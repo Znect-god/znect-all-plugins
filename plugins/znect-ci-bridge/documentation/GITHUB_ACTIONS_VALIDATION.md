@@ -17,7 +17,7 @@ Branch: `ci-bridge`
 Triggers:
 - Push to `ci-bridge` when `plugins/znect-ci-bridge/**` or the workflow file changes.
 - Pull request targeting `ci-bridge` with those paths changed.
-- Manual `workflow_dispatch`.
+- Manual `workflow_dispatch`; the same workflow is also present on the default `main` branch solely to expose GitHub's Run workflow control. In the Actions page, select the `ci-bridge` branch before starting a manual run.
 
 The workflow checks out the exact triggering SHA and runs on the standard `ubuntu-latest` GitHub-hosted runner:
 
