@@ -1,18 +1,60 @@
-name: Znect CI Bridge checks (retired — central Znect Build owns validation)
-
-# Retired for the CI Bridge engineering path.
-# CI Bridge validation is owned by central Znect Build.
-# This inert workflow is retained for repository history only.
-# It performs no checkout, runner allocation, tests, build, deployment or secret access.
+name: Znect CI Bridge validation
 
 on:
-  workflow_dispatch
+  push:
+    branches:
+      - ci-bridge
+    paths:
+      - "plugins/znect-ci-bridge/**"
+      - ".github/workflows/znect-ci-bridge.yml"
+  pull_request:
+    branches:
+      - ci-bridge
+    paths:
+      - "plugins/znect-ci-bridge/**"
+      - ".github/workflows/znect-ci-bridge.yml"
+  workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bridge-validation-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  retired:
-    if: ${{ false }}
+  validate:
+    name: TypeScript, tests, audit and Worker dry-run
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
     steps:
-      - run: echo "This workflow is retired. Use central Znect Build for CI Bridge validation."
+      - name: Checkout exact triggering revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: TypeScript and Vitest checks
+        run: npm run check
+
+      - name: Validate smoke-test script syntax
+        run: node --check scripts/preview-smoke-test.mjs
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        run: npx --no-install wrangler deploy --dry-run
