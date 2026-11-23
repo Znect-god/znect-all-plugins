@@ -1,4 +1,4 @@
-name: Znect CI Bridge validation
+name: Znect CI Bridge engineering smoke checks (non-authoritative)
 
 on:
   push:
