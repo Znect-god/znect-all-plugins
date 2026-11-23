@@ -17,6 +17,7 @@ The intended ChatGPT access path must work on the Free plan and must not require
 - CI Bridge must not trigger, retry, cancel, approve or modify CircleCI pipelines, jobs, project settings, contexts or environment variables.
 - CircleCI runs CI Bridge source validation using the centrally maintained recipe in `Znect-god/znect-build`; the exact source commit is supplied by full SHA.
 - GitHub Actions is not used as an executor. Legacy GitHub Actions workflows in Znect Build are inert.
+- The repository-local GitHub Actions workflow `Znect CI Bridge engineering smoke checks (non-authoritative)` is an auxiliary source-check only. Its result must not be presented as CircleCI execution, a CI Bridge runtime probe, or official central validation. CircleCI in `Znect-god/znect-build` remains the authoritative execution platform.
 - The former GitHub Actions-based Znect Build adapter, routes, tests and token requirement have been retired from Bridge source (see implementation roadmap stage 53). Do not reintroduce that adapter.
 - A small legacy CircleCI API v1.1 compatibility surface remains separate from the primary API v3 adapter; it must remain read-only and must never be used to infer or translate a v1.1 build number into a v3 UUID.
 - Do not expose a public unauthenticated report endpoint, place credentials in query strings, or ask the user to paste secrets into ChatGPT.
