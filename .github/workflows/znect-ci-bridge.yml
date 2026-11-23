@@ -1,0 +1,50 @@
+name: Znect CI Bridge validation
+
+# This default-branch copy exposes the manual Run workflow button.
+# Select the ci-bridge branch in the GitHub Actions UI before starting it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bridge-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript, tests, audit and Worker dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
+    steps:
+      - name: Checkout exact selected revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: TypeScript and Vitest checks
+        run: npm run check
+
+      - name: Validate smoke-test script syntax
+        run: node --check scripts/preview-smoke-test.mjs
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        run: npx --no-install wrangler deploy --dry-run
