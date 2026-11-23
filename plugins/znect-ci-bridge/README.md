@@ -14,7 +14,7 @@ Znect CI Bridge is a free-tier-first, read-only Cloudflare Worker for inspecting
 - **CircleCI:** the CI execution environment that runs builds and validation workflows; CI Bridge only observes it through a read-only API adapter.
 - **Znect Build:** separate build-infrastructure repository containing central build recipes and validation configuration; it is not a second CI Bridge source repository.
 - **CI Bridge:** reads CircleCI through a bounded read-only API v3 adapter. It never triggers, retries, cancels, approves or modifies CircleCI pipelines, jobs or settings.
-- **GitHub Actions:** not used as an executor. Legacy GitHub Actions workflows in Znect Build are inert.
+- **GitHub Actions:** the free standard GitHub-hosted runner path for CI Bridge source validation in this public repository. It runs tests, audit and a Cloudflare Worker dry-run only; it does not deploy or access production secrets. This replaces CircleCI as the CI Bridge development-validation executor.
 - **ChatGPT access:** MCP is optional/legacy and not required. The private Browser JSON API uses a separate Bearer token; the dashboard can export a bounded JSON report for explicit user-reviewed handoff. Direct authenticated ChatGPT Free access to the private API remains unverified.
 
 ## Current implementation state — 2026-11-19
@@ -24,7 +24,7 @@ Znect CI Bridge is a free-tier-first, read-only Cloudflare Worker for inspecting
 - The dashboard exports one bounded JSON report, including up to three failed-run diagnostic bundles, with a 600 KB byte-size ceiling and partial-data markers. Each job diagnostic includes normalized JSONL/JUnit test counts; the report declares that handoff is a user-reviewed JSON attachment, not automatic ChatGPT API access.
 - Znect Build's CircleCI exact-SHA workflow and the central validation recipe are implemented on an isolated feature branch. The workflow defaults to disabled and records source SHA, recipe SHA and CircleCI pipeline identity.
 - The automatic CircleCI push connection for `Znect-god/znect-build` is now verified by a successful `ci/circleci: validate-ci-bridge-source` status on recipe commit `50aa518e87894d99b332d764e59bd0e58cead6bd` (job `06b87f8a-f766-44eb-bd2a-e37d3dc25fd0`). The recipe targeted source HEAD `988bb2594d5429df3cedabf9aca08c017bbac3f7`. The source repository does not yet contain a fresh run log or retrieved provenance manifest, so the exact source SHA recorded by CircleCI's artifact is not independently confirmed. This verifies the repository push-to-CircleCI path, not the Bridge runtime's CircleCI API connection.
-- The separate GitHub Actions-based Znect Build adapter, provider type, Browser/MCP routes and GitHub token requirement have been removed. Znect Build must be registered as an ordinary CircleCI project connection.
+- GitHub Actions validates the CI Bridge source repository; it is not a replacement for the runtime CircleCI provider. The Bridge continues to inspect CircleCI projects through its existing read-only API adapter.
 - Direct ChatGPT Free authentication to the private Browser API is unresolved. Manual JSON export remains the honest fallback; it is not automatic connectivity.
 - No current-branch Preview deployment, Production change, release or live CircleCI event round-trip is claimed.
 
@@ -39,9 +39,7 @@ Znect CI Bridge is a free-tier-first, read-only Cloudflare Worker for inspecting
 
 ## Validation flow
 
-The CircleCI configuration and central recipe are maintained in [Znect Build](https://github.com/Znect-god/znect-build/tree/feat/ci-bridge-node-worker-recipe).
-
-The normal development path is automatic: a push to `feat/ci-bridge-node-worker-recipe` in `Znect-god/znect-build` creates a CircleCI pipeline (provided the CircleCI GitHub/VCS project connection is active), and `ci-bridge-auto-validation` validates the current head of the canonical `ci-bridge` source branch. No pipeline parameters or manual Run Pipeline action are required for this path. The job resolves and records the source SHA, checks out that exact commit and verifies the resolved SHA before running:
+CI Bridge source validation runs directly in this public repository through [GitHub Actions](https://github.com/Znect-god/znect-all-plugins/actions/workflows/znect-ci-bridge.yml). A push to `ci-bridge` that changes the plugin or this workflow, a pull request targeting `ci-bridge`, or a manual `workflow_dispatch` starts the same validation job. It checks out the exact triggering commit and runs:
 
 1. `npm ci`
 2. `npm audit --audit-level=high`
@@ -49,7 +47,7 @@ The normal development path is automatic: a push to `feat/ci-bridge-node-worker-
 4. `node --check scripts/preview-smoke-test.mjs`
 5. `npx --no-install wrangler deploy --dry-run`
 
-The recipe performs no deployment. A separate `ci-bridge-exact-sha-validation` workflow remains available for explicitly requested historical/reproducible SHA checks via `run_ci_bridge_validation=true`. Automatic execution still depends on CircleCI receiving the GitHub push event; the repository config alone cannot establish or prove that external project connection.
+The workflow uses only the standard GitHub-hosted `ubuntu-latest` runner and read-only repository permissions. It does not deploy, require Cloudflare secrets, or invoke CircleCI. The existing CircleCI adapter remains the runtime data source that CI Bridge observes; the switch applies only to building and validating CI Bridge itself. See [GitHub Actions validation](documentation/GITHUB_ACTIONS_VALIDATION.md).
 
 ## Security boundaries
 
