@@ -49,13 +49,15 @@
 - [ ] Приёмка всех локализованных сообщений (в том числе provider errors, составные статусы), реальный браузер/Android и accessibility acceptance.
 - [x] MCP: 12 read-only tools, text + structured JSON, проверка идентичности, shared landing UI; инженерная проверка 99a8cd4.
 ## 7. Проверка
-- [x] Source security review: структурная redaction, защита OAuth introspection credential, остановка бюджета после artifact 429, строгий local HTTP content/body/concurrency, single resource audience. Новые regression tests; требует CI.
-- [ ] Точная ревизия каждого кандидата: dependency audit, typecheck, полные unit/integration tests, Worker dry-run и Node MCP handshake; использовать согласованный бесплатный/включённый CI, не инициировать внешние сборки или deployment без согласования.
+- [x] Source security review: структурная redaction, защита OAuth introspection credential, остановка бюджета после artifact 429, строгий local HTTP content/body/concurrency, single resource audience. Подтверждено c21e2c6, run 45604067381: 337 core, 264 Standard, 11 MCP.
+- [x] Инженерный baseline c21e2c6 прошёл все три проверки; следующий SHA проверять отдельно.
+- [x] Расширенный операторский read-only probe с явной run/job/log/test/artifact identity, metadata-only output; matrix приёмки. (исходники, требуется CI)
+- [ ] Точная ревизия выпускного кандидата: dependency audit, typecheck, полные unit/integration tests, Worker dry-run и Node MCP handshake; использовать согласованный бесплатный/включённый CI, не инициировать внешние сборки или deployment без согласования.
 - [ ] Реальный CircleCI read-only round-trip: project, runs, workflows, jobs, logs, tests, artifacts; для Standard также реальный signed webhook, дедупликация и события.
 - [ ] Negative tests: отсутствие доступа, межпроектная изоляция, неверный UUID, HTTP mutation, утечки, лимиты, частичные данные, malformed response. Проверить работу на смартфоне.
 ## 8. Релиз
 - [ ] Независимые версионируемые артефакты и инструкции; документация миграции/rollback, лицензии, security review.
-- [ ] Standard 1.0 можно выпускать независимо от доступности MCP в ChatGPT; MCP 1.0 требует отдельного подтверждения заявленных клиентских сценариев.
+- [ ] Один релиз продукта 1.0; заявлять только реально подтверждённые режимы и клиентские сценарии. Не считать отсутствие ChatGPT linking успешным подключением.
 - [ ] Итоговый статус каждой редакции только по фактическим evidence: SHA, команды, результаты, runtime verification. Не считать наличие кода успешным тестом.
  
 **Границы:** кандидаты проверены инженерным CI; live deployment, runtime CircleCI и удалённое подключение ChatGPT не подтверждены. Не изменять Forge, Znect Build, CircleCI settings или Production без отдельного решения. Автоматический GitHub smoke workflow существующей ветки может запускаться при push; его результат не является live runtime proof.

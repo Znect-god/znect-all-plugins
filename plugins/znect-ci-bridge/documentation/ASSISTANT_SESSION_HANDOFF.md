@@ -12,3 +12,5 @@ UI acceptance guide: UI_ACCEPTANCE.md. Next verify new revision, then resolve br
 First UI candidate e41ff452dafed09a18e2411804d4c3b3e747066e passed all engineering checks (45603410954: 332 core, 259 Standard, 11 MCP); 302c35a Standard 260 passed. Latest adds executed actual dashboard event/state regression (DOM adapter, not real browser) and bundles UI acceptance doc; verify exact SHA before moving to stage 7.
 
 Stage 7: 99a8cd4 all three checks passed. Security changes: redact JSON values structurally, redact introspection secret, stop on artifact 429, local HTTP strict media/body/admission, require sole OAuth audience. Verify current exact SHA before acceptance; no live provider or device proof.
+
+Verified stage 7 security baseline c21e2c6c051ceca5a494fea0383b02aaeabf1846, run 45604067381: 337 core, 264 Standard, 11 MCP, all passed. Latest adds scoped operator probe through granular job endpoints and RELEASE_ACCEPTANCE_MATRIX.md. Next verify exact SHA and prepare release candidate (not publish), resolve live gates with operator. No external live tests performed.

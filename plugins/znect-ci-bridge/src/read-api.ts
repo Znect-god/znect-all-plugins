@@ -668,6 +668,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       return boundedJson(redactedBoundedJson({
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
+        connection: { id: connection.id, provider: "circleci" },
         workflows: workflowReports,
         network_budget: networkBudget,
         diagnostics_summary: {

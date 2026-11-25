@@ -17,3 +17,6 @@ Set `STANDARD_ORIGIN` to the explicitly approved HTTPS host (or loopback local H
 - Actual signed webhook delivery must be authorized separately and checked against an existing completed workflow; no synthetic production event insertion. Confirm deduplication and preserved history.
 - Test mobile browser export and review secret redaction; confirm no MCP endpoint/dependencies in Standard.
 - If migration fails, retain/restore previous verified Worker version and registry; do not delete Durable Object storage. Production switching is a separate decision. Standalone MCP remote OAuth/tunnel and ChatGPT account support are independent tasks.
+
+### Extended optional job acceptance
+Set BRIDGE_JOB_ID only with an explicit BRIDGE_RUN_ID. The job must appear in the selected run's bounded workflows before reading its details, tests and artifact list. Optional BRIDGE_STEP_NUM and BRIDGE_EXECUTION select an observed stderr step; BRIDGE_ARTIFACT_PATH and optional BRIDGE_ARTIFACT_EXECUTION select a unique listed diagnostic text artifact. Reads are bounded, sequential and same-origin, and stop on HTTP errors including 429. Outputs only verification metadata and partial markers. Do not use a sensitive log/artifact without authorization. An empty or omitted step/artifact does not count as verified. Live testing still requires operator-approved endpoint and token.
