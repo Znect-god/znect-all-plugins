@@ -1,0 +1,63 @@
+// Offline integrity verification. Run only from a trusted checkout or trusted verifier copy.
+import { readFileSync,readdirSync,lstatSync,realpathSync } from "node:fs";
+import { resolve,join,relative,sep } from "node:path";
+import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
+const fail=message=>{throw new Error(message);};
+const sha=/^[a-f0-9]{40}$/;
+const hash=path=>createHash("sha256").update(readFileSync(path)).digest("hex");
+export function verifyProduct(directory,expectedSourceSha){
+  if(typeof directory!=="string"||!directory)fail("Specify the extracted candidate directory.");
+  if(expectedSourceSha!==undefined&&!sha.test(expectedSourceSha))fail("Invalid expected source SHA.");
+  const supplied=resolve(directory);
+  if(!lstatSync(supplied).isDirectory()||lstatSync(supplied).isSymbolicLink())fail("Candidate root must be a real directory.");
+  const root=realpathSync(supplied);
+  const files=new Set();
+  function walk(dir){
+    for(const item of readdirSync(dir,{withFileTypes:true})){
+      const full=join(dir,item.name);
+      const path=relative(root,full).split(sep).join("/");
+      if(!/^[A-Za-z0-9._/-]+$/.test(path)||path.split("/").some(x=>!x||x==="."||x===".."||x.startsWith(".")||x==="node_modules"))fail("Unexpected candidate path.");
+      if(item.isSymbolicLink())fail("Symbolic links are forbidden.");
+      if(item.isDirectory()){walk(full);continue;}
+      if(!item.isFile())fail("Unexpected candidate filesystem entry.");
+      files.add(path);
+      if(files.size>1000)fail("Candidate file count exceeded.");
+    }
+  }
+  walk(root);
+  const sumsPath=join(root,"SHA256SUMS");
+  if(!files.has("SHA256SUMS")||lstatSync(sumsPath).size>200000)fail("Missing or oversized checksum manifest.");
+  const expected=new Map();
+  for(const line of readFileSync(sumsPath,"utf8").trimEnd().split("\n")){
+    const match=/^([a-f0-9]{64})  ([A-Za-z0-9._/-]+)$/.exec(line);
+    if(!match||match[2]==="SHA256SUMS"||match[2].startsWith("/")||match[2].split("/").some(x=>!x||x==="."||x===".."||x.startsWith("."))||expected.has(match[2]))fail("Invalid or duplicate checksum path.");
+    expected.set(match[2],match[1]);
+  }
+  files.delete("SHA256SUMS");
+  if(expected.size!==files.size)fail("Candidate file inventory mismatch.");
+  for(const path of files){
+    if(!expected.has(path))fail("Unlisted candidate file.");
+    const full=join(root,path);
+    if(lstatSync(full).size>10000000||hash(full)!==expected.get(path))fail("Candidate checksum mismatch: "+path);
+  }
+  const required=["PRODUCT.json","plugin.json","README.md","scripts/verify-product.mjs","scripts/check-edition-lock.mjs","documentation/START_HERE.md","documentation/RECOVERY_AND_ROLLBACK.md","standard/package.json","standard/package-lock.json","standard/wrangler.toml","standard/src/standard.ts","mcp/package.json","mcp/package-lock.json","mcp/editions/mcp/src/remote.ts"];
+  for(const path of required)if(!files.has(path))fail("Missing required candidate file: "+path);
+  const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
+  const product=json("PRODUCT.json"),plugin=json("plugin.json");
+  if(product.format_version!==1||product.product_id!=="znect-ci-bridge"||plugin.id!==product.product_id||plugin.version!==product.product_version||product.status!=="source_candidate_not_released"||product.live_verified!==false||product.contains_credentials!==false)fail("Invalid product manifest.");
+  if(product.source_sha!==null&&(typeof product.source_sha!=="string"||!sha.test(product.source_sha)))fail("Invalid candidate source identity.");
+  if(expectedSourceSha!==undefined&&product.source_sha!==expectedSourceSha)fail("Candidate source SHA mismatch.");
+  for(const mode of ["standard","mcp"]){
+    const pkg=json(mode+"/package.json"),lock=json(mode+"/package-lock.json");
+    if(pkg.version!==product.product_version||lock.version!==pkg.version||lock.packages?.[""]?.version!==pkg.version||pkg.name!==lock.name||product.modes?.[mode]?.path!==mode)fail("Runtime version or layout mismatch.");
+    const forbidden=mode==="standard"?/(?:^|\/)node_modules\/(?:@modelcontextprotocol\/[^/]+|agents)(?:\/|$)/:/(?:^|\/)node_modules\/(?:@cloudflare\/[^/]+|wrangler|workerd|miniflare|agents)(?:\/|$)/;
+    if(lock.lockfileVersion!==3||Object.keys(lock.packages??{}).some(path=>forbidden.test(path)))fail("Runtime lock isolation mismatch.");
+  }
+  for(const path of files)if(path.startsWith("standard/editions/mcp/")||path==="standard/src/index.ts"||path==="mcp/wrangler.toml")fail("Runtime isolation mismatch.");
+  return {product_id:product.product_id,product_version:product.product_version,source_sha:product.source_sha,files_verified:files.size,integrity:"passed",authenticity_verified:false,live_verified:false};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  try{if(process.argv.length<3||process.argv.length>4)fail("Usage: node verify-product.mjs /path/to/candidate [expected-source-sha]");console.log(JSON.stringify(verifyProduct(process.argv[2],process.argv[3]),null,2));}
+  catch(error){console.error("FAIL: "+(error instanceof Error?error.message:"Verification failed."));process.exitCode=1;}
+}

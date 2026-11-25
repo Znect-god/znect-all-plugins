@@ -1,6 +1,6 @@
 import { describe,it,expect } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync,readFileSync,existsSync,rmSync } from "node:fs";
+import { mkdtempSync,readFileSync,existsSync,rmSync,writeFileSync,symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -19,6 +19,13 @@ describe("unified source distribution",()=>{
       const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
       expect(sums.length).toBeGreaterThan(20);
       for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}
+      const verify=()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+      expect(JSON.parse(verify())).toMatchObject({integrity:"passed",authenticity_verified:false,live_verified:false});
+      const file=join(dest,"README.md"),original=readFileSync(file);
+      writeFileSync(file,"tampered");expect(verify).toThrow();writeFileSync(file,original);
+      const added=join(dest,"extra.txt");writeFileSync(added,"unexpected");expect(verify).toThrow();rmSync(added);
+      const link=join(dest,"symlink");symlinkSync(file,link);expect(verify).toThrow();rmSync(link);
+      expect(()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest,"f".repeat(40)],{stdio:"pipe"})).toThrow();
       expect(()=>execFileSync(process.execPath,[resolve("scripts/stage-product.mjs"),dest],{stdio:"pipe"})).toThrow();
     }finally{rmSync(dir,{recursive:true,force:true});}
   });

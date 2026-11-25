@@ -10,7 +10,7 @@
       "MCP: independent Node.js stdio, loopback HTTP, HTTPS with external OAuth issuer (candidate)"
     ],
     "tested": [
-      "2026-11-25 engineering checks for dddb03297f06fcb749eadb0474616939e2d8a489; no live deployment proof"
+      "2026-11-25 engineering checks for c75cd048d14888c5049aaf84c78471d938b4920c; no live deployment proof"
     ]
   },
   "permissions": [
@@ -43,20 +43,21 @@
   "testing": {
     "historical_evidence": "documentation/history/plugin-legacy.json",
     "source_engineering": {
-      "sha": "71abb5b67403a8c4e28f4c2a598cffa13432ecac",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45602083303",
-      "legacy_and_core_tests": 323,
-      "standard_tests": 251,
+      "sha": "c75cd048d14888c5049aaf84c78471d938b4920c",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45604285441",
+      "legacy_and_core_tests": 339,
+      "standard_tests": 266,
       "mcp_tests": 11,
       "dependency_audits": "0 reported vulnerabilities",
-      "standard_bundle_kib": 163.92,
-      "standard_gzip_kib": 38.09,
+      "standard_bundle_kib": 208.17,
+      "standard_gzip_kib": 48.19,
       "sbom": "both modes generated"
     },
     "pending": [
-      "Exact SHA unified modes and source distribution checks",
+      "Exact SHA candidate staging and verification",
       "Live provider, public peer HTTPS and target AI client",
-      "Android UI acceptance"
+      "Android UI acceptance",
+      "License and release approval"
     ]
   },
   "secrets": [
@@ -108,6 +109,8 @@
       "standard",
       "mcp"
     ],
-    "status": "source candidate; not released"
+    "status": "source candidate; not released",
+    "verifier": "scripts/verify-product.mjs",
+    "release_target": "1.0.0"
   }
 }

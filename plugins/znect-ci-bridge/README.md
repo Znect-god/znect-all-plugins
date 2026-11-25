@@ -5,7 +5,7 @@ One product and version, two independent connection modes share the read-only Ci
 - **Standard:** no MCP SDK or agents; Cloudflare Worker, authenticated REST, browser dashboard, signed webhook inbox and user-reviewed JSON. Future Forge integration through REST/export.
 - **MCP:** independent Node.js server, stdio and local HTTP, no Cloudflare or Standard runtime. Twelve read-only tools (including authenticated bridge identity). Remote OAuth/HTTPS and supported ChatGPT account verification pending.
  
-See [unified product architecture](documentation/UNIFIED_PRODUCT_ARCHITECTURE.md), [architecture](documentation/DUAL_EDITION_ARCHITECTURE.md), [setup](documentation/DUAL_EDITION_SETUP.md), [roadmap](documentation/IMPLEMENTATION_ROADMAP.md), [continuation checkpoint](documentation/ASSISTANT_SESSION_HANDOFF.md).
+Start with [installation guide](documentation/START_HERE.md) and [recovery](documentation/RECOVERY_AND_ROLLBACK.md). See [unified product architecture](documentation/UNIFIED_PRODUCT_ARCHITECTURE.md), [architecture](documentation/DUAL_EDITION_ARCHITECTURE.md), [setup](documentation/DUAL_EDITION_SETUP.md), [roadmap](documentation/IMPLEMENTATION_ROADMAP.md), [continuation checkpoint](documentation/ASSISTANT_SESSION_HANDOFF.md).
  
 From the plugin root with Node >=22.12, prepare the unified source distribution with `node scripts/stage-product.mjs /tmp/znect-bridge`. It contains PRODUCT.json, both optional runtime packages, documentation and checksums; no install or deploy. To prepare only one mode:
 - `node scripts/stage-edition.mjs standard /tmp/znect-standard`

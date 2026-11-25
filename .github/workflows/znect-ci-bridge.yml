@@ -106,3 +106,36 @@ jobs:
           path: ${{ runner.temp }}/znect-edition/sbom.cdx.json
           retention-days: 14
           if-no-files-found: error
+
+  source-candidate:
+    name: Unified verified source candidate (not release)
+    needs: [validate, edition-isolation]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Stage and verify exact source candidate
+        run: |
+          node scripts/stage-product.mjs "$RUNNER_TEMP/znect-ci-bridge"
+          node scripts/verify-product.mjs "$RUNNER_TEMP/znect-ci-bridge" "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/znect-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-ci-bridge | gzip -n > "$RUNNER_TEMP/znect-candidate/znect-ci-bridge-source.tar.gz"
+          cd "$RUNNER_TEMP/znect-candidate"
+          sha256sum znect-ci-bridge-source.tar.gz > SHA256SUMS
+      - name: Retain engineering candidate (no deployment or public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-source-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-candidate/
+          retention-days: 14
+          if-no-files-found: error

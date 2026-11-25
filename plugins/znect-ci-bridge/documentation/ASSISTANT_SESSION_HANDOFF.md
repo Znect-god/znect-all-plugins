@@ -14,3 +14,5 @@ First UI candidate e41ff452dafed09a18e2411804d4c3b3e747066e passed all engineeri
 Stage 7: 99a8cd4 all three checks passed. Security changes: redact JSON values structurally, redact introspection secret, stop on artifact 429, local HTTP strict media/body/admission, require sole OAuth audience. Verify current exact SHA before acceptance; no live provider or device proof.
 
 Verified stage 7 security baseline c21e2c6c051ceca5a494fea0383b02aaeabf1846, run 45604067381: 337 core, 264 Standard, 11 MCP, all passed. Latest adds scoped operator probe through granular job endpoints and RELEASE_ACCEPTANCE_MATRIX.md. Next verify exact SHA and prepare release candidate (not publish), resolve live gates with operator. No external live tests performed.
+
+Stage 8 baseline c75cd048d14888c5049aaf84c78471d938b4920c, run 45604285441: 339 core, 266 Standard, 11 MCP passed. New unified source candidate staging/verification and gated internal CI artifact; exact-SHA checks pending. START_HERE.md, RECOVERY_AND_ROLLBACK.md. No release/tag, no license decision, no live deployment or provider tests. Next verify gated artifact, record evidence, then operator acceptance.

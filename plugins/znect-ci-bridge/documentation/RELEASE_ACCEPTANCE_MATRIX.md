@@ -1,5 +1,5 @@
 # Unified CI Bridge — acceptance matrix
-Engineering candidate baseline c21e2c6c051ceca5a494fea0383b02aaeabf1846: [run 45604067381](https://github.com/Znect-god/znect-all-plugins/actions/runs/45604067381), 337 core/legacy, 264 Standard, 11 MCP tests passed, zero reported dependency vulnerabilities, separate SBOMs, Worker dry-run. This is not release certification. Later changes require their own exact-SHA check.
+Engineering candidate baseline c75cd048d14888c5049aaf84c78471d938b4920c: [run 45604285441](https://github.com/Znect-god/znect-all-plugins/actions/runs/45604285441), 339 core/legacy, 266 Standard, 11 MCP tests passed, zero reported dependency vulnerabilities, separate SBOMs, Worker dry-run. This is not release certification. Later changes require their own exact-SHA check.
  
 | Gate | Evidence / status |
 | --- | --- |
@@ -16,3 +16,5 @@ Engineering candidate baseline c21e2c6c051ceca5a494fea0383b02aaeabf1846: [run 45
 | License, release version/tag and publication | Pending explicit decision; no release yet |
  
 Do not mark 1.0 complete based on mocked provider tests. One product release manifest lists availability of each mode; do not claim unsupported live scenarios. No deployment or CircleCI mutation. See STANDARD_RUNTIME_ACCEPTANCE.md, MCP_REMOTE_ACCEPTANCE.md and UI_ACCEPTANCE.md.
+
+Stage 8: unified source candidate archive is prepared only after all existing engineering jobs succeed; CI retention is not public release. Verify inventory/checksums and exact source SHA; authenticity and live status remain separate. START_HERE.md and RECOVERY_AND_ROLLBACK.md are included. License undecided.
