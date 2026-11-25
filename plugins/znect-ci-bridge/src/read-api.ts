@@ -219,7 +219,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       try {
         const response = await env.readEvents(project.id, after, limit);
         const result = await readEventPage(response, limit, after, new Set(project.connections.filter((connection) => connection.provider === "circleci").map((connection) => connection.projectSlug!)));
-        return boundedJson(JSON.stringify(result), 60_000);
+        return boundedJson(redactedBoundedJson(result, env, 60_000), 60_000);
       } catch {
         return json({ error: "Event storage is temporarily unavailable or returned invalid data." }, 503);
       }

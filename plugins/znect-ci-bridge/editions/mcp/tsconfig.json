@@ -18,6 +18,6 @@
   "include": [
     "src/**/*.ts",
     "editions/mcp/src/**/*.ts",
-    "test/mcp-standalone.test.ts"
+    "test/mcp-standalone.node.ts"
   ]
 }

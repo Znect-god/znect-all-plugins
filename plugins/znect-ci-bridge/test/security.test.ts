@@ -49,6 +49,9 @@ describe("safeEqual", () => {
 });
 
 describe("redactKnownSecrets", () => {
+  it("redacts the configured CircleCI webhook secret", () => {
+    expect(redactKnownSecrets("webhook value abc-private-signature", { CIRCLECI_WEBHOOK_SECRET: "abc-private-signature" })).toBe("webhook value [REDACTED]");
+  });
   it("redacts both configured secret values", () => {
     expect(
       redactKnownSecrets("Circle abc123; MCP def456", {

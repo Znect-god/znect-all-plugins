@@ -10,12 +10,12 @@
     "stdio": "tsx editions/mcp/src/stdio.ts",
     "http": "tsx editions/mcp/src/http.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/mcp-standalone.test.ts",
+    "test": "tsx --test test/mcp-standalone.node.ts",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
-    "@modelcontextprotocol/node": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {

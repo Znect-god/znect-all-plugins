@@ -37,6 +37,6 @@ if (edition === "standard") {
 } else {
   copy("editions/mcp/tsconfig.json","tsconfig.json");
   for(const file of ["server.ts","http.ts","stdio.ts"]) copy("editions/mcp/src/"+file);
-  copy("test/mcp-standalone.test.ts");
+  copy("test/mcp-standalone.node.ts");
 }
 console.log("Staged "+edition+" in "+dest);
