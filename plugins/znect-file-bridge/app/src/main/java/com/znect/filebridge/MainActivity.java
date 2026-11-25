@@ -27,7 +27,8 @@ public final class MainActivity extends Activity {
     private final ArrayList<Uri> pending=new ArrayList<>();
     private SharedPreferences prefs;
     private TextView folder,status;
-    private Button choose,pick,github,profiles,history,cancel;
+    private Button choose,pick,github,profiles,history,cancel,sync;
+    private static final int MAX_SYNC_ASSETS=100;
     private volatile boolean cancelled;
     private boolean openPickerAfterFolder, confirmShowing;
     private static final int MAX_PENDING=100;
@@ -59,6 +60,7 @@ public final class MainActivity extends Activity {
         choose=button(root,"Выбрать папку",v->chooseFolder());
         pick=button(root,"Импортировать файлы",v->pickFiles());
         github=button(root,"Получить сборку из GitHub",v->githubDialog());
+        sync=button(root,"Проверить новые файлы",v->syncDialog());
         profiles=button(root,"Профили папок",v->profilesDialog());
         history=button(root,"История передач",v->historyDialog());
         cancel=button(root,"Отменить операцию",v->{cancelled=true;cancel.setEnabled(false);status.setText("Отмена…");});
@@ -66,6 +68,7 @@ public final class MainActivity extends Activity {
         if(state!=null) { status.setText(state.getString("status","")); openPickerAfterFolder=state.getBoolean("openPicker"); }
         else status.setText("Выберите папку. Затем поделитесь файлом из ChatGPT или файлового менеджера.");
         refresh(); if(state==null) receive(getIntent()); else if(!pending.isEmpty()&&hasFolder()) root.post(this::confirmPending);
+        if(state==null&&Intent.ACTION_MAIN.equals(getIntent().getAction())&&hasFolder()&&prefs.getBoolean("syncOnOpen",false)) root.post(()->{if(!busy&&pending.isEmpty())checkSync(prefs.getString("syncRepo",""));});
     }
     private Button button(LinearLayout parent,String text,View.OnClickListener click) {
         Button b=new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(click); parent.addView(b); return b;
@@ -77,7 +80,7 @@ public final class MainActivity extends Activity {
     private void refresh() {
         String name="не выбрана";
         if(hasFolder()) { try { name=DocumentsContract.getTreeDocumentId(tree); } catch(Exception ignored) {name=tree.toString();} }
-        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled);
+        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled);
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out); out.putParcelableArrayList("pending",new ArrayList<>(pending)); out.putString("status",status.getText().toString()); out.putBoolean("openPicker",openPickerAfterFolder);
@@ -174,14 +177,70 @@ public final class MainActivity extends Activity {
         begin("Получение списка сборок…"); io.execute(()->{try{
             URL url=new URL("https://api.github.com/repos/"+repo+"/releases/latest"); HttpsURLConnection c=request(url,token,"application/vnd.github+json");
             JSONArray assets; try(InputStream in=c.getInputStream()){assets=new JSONObject(readText(in,4*1024*1024)).getJSONArray("assets");checkCancelled();}finally{c.disconnect();}
-            ArrayList<Asset> items=new ArrayList<>();for(int i=0;i<assets.length();i++){JSONObject a=assets.getJSONObject(i);if("uploaded".equals(a.optString("state")))items.add(new Asset(a.getLong("id"),safeName(a.getString("name")),a.getLong("size"),a.optString("digest","")));}
+            ArrayList<Asset> items=parseAssets(assets);
             runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;refresh();if(cancelled){status.setText("Операция отменена.");confirmPending();return;}if(items.isEmpty()){status.setText("В релизе нет файлов.");if(!pending.isEmpty())confirmPending();return;}String[] labels=items.stream().map(a->a.name+" ("+a.size+" Б)").toArray(String[]::new);new AlertDialog.Builder(this).setTitle("Выберите файл").setItems(labels,(d,w)->download(repo,token,items.get(w))).setNegativeButton("Отмена",(d,w)->confirmPending()).setOnCancelListener(d->confirmPending()).show();});
         }catch(Exception e){finishWork("GitHub: "+e.getMessage());}});
     }
     private static final class Asset{final long id,size;final String name,digest;Asset(long i,String n,long s,String d){id=i;name=n;size=s;digest=d;}}
+    private static ArrayList<Asset> parseAssets(JSONArray assets)throws JSONException{
+        ArrayList<Asset> items=new ArrayList<>();
+        for(int i=0;i<assets.length()&&items.size()<MAX_SYNC_ASSETS;i++){
+            JSONObject a=assets.getJSONObject(i);long id=a.getLong("id"),size=a.getLong("size");
+            if("uploaded".equals(a.optString("state"))&&id>0&&size>=0)items.add(new Asset(id,safeName(a.getString("name")),size,a.optString("digest","")));
+        }
+        return items;
+    }
+    private String syncKey(String repo,Uri dest,Asset a){return repo.toLowerCase(Locale.ROOT)+"|"+dest+"|"+a.id+"|"+a.size+"|"+a.digest;}
+    private synchronized boolean seen(String repo,Uri dest,Asset a){return prefs.getStringSet("syncSeen",Collections.emptySet()).contains(syncKey(repo,dest,a));}
+    private synchronized void markSeen(String repo,Uri dest,Asset a){
+        Set<String> seen=new HashSet<>(prefs.getStringSet("syncSeen",Collections.emptySet()));
+        if(seen.size()>=5000&&!seen.contains(syncKey(repo,dest,a)))return;
+        seen.add(syncKey(repo,dest,a));prefs.edit().putStringSet("syncSeen",seen).commit();
+    }
+    private static boolean validRepo(String r){return r.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")&&!Arrays.asList(r.split("/")).contains("..")&&!Arrays.asList(r.split("/")).contains(".");}
+    private void syncDialog(){
+        if(busy||!hasFolder())return;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);box.setPadding(p,0,p,0);
+        EditText repo=new EditText(this);repo.setSingleLine(true);repo.setHint("owner/repository");repo.setText(prefs.getString("syncRepo",prefs.getString("repo","")));box.addView(repo);
+        CheckBox onOpen=new CheckBox(this);onOpen.setText("Проверять при запуске приложения");onOpen.setChecked(prefs.getBoolean("syncOnOpen",false));box.addView(onOpen);
+        TextView note=new TextView(this);note.setText("Только публичный репозиторий. Новые файлы последнего релиза будут предложены для сохранения в текущую папку. Уже полученные файлы не предлагаются повторно. Никакой фоновой сети.");box.addView(note);
+        new AlertDialog.Builder(this).setTitle("Синхронизация").setView(box).setPositiveButton("Проверить",(d,w)->{
+            String r=repo.getText().toString().trim();if(!validRepo(r)){status.setText("Введите owner/repository");return;}
+            prefs.edit().putString("syncRepo",r).putBoolean("syncOnOpen",onOpen.isChecked()).apply();checkSync(r);
+        }).setNeutralButton("Отключить",(d,w)->{prefs.edit().putBoolean("syncOnOpen",false).apply();status.setText("Проверка при запуске отключена.");}).setNegativeButton("Отмена",null).show();
+    }
+    private void checkSync(String repo){
+        if(busy||!hasFolder()||!validRepo(repo))return;
+        final Uri dest=tree;begin("Проверка новых файлов…");
+        io.execute(()->{try{
+            HttpsURLConnection c=request(new URL("https://api.github.com/repos/"+repo+"/releases/latest"),"","application/vnd.github+json");
+            ArrayList<Asset> items;
+            try(InputStream in=c.getInputStream()){items=parseAssets(new JSONObject(readText(in,4*1024*1024)).getJSONArray("assets"));}finally{c.disconnect();}
+            checkCancelled();items.removeIf(a->seen(repo,dest,a));
+            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;refresh();
+                if(cancelled){status.setText("Проверка отменена.");confirmPending();return;}
+                if(!dest.equals(tree)||!hasFolder()){status.setText("Папка изменилась. Проверьте снова.");return;}
+                if(items.isEmpty()){status.setText("Новых файлов нет.");confirmPending();return;}
+                boolean[] selected=new boolean[items.size()];Arrays.fill(selected,true);
+                String[] labels=items.stream().map(a->a.name+" ("+a.size+" Б)").toArray(String[]::new);
+                new AlertDialog.Builder(this).setTitle("Новые файлы → "+folder.getText()).setMultiChoiceItems(labels,selected,(d,w,on)->selected[w]=on)
+                    .setPositiveButton("Получить",(d,w)->{ArrayList<Asset> queue=new ArrayList<>();for(int i=0;i<items.size();i++)if(selected[i])queue.add(items.get(i));if(!queue.isEmpty())downloadQueue(repo,dest,queue);else confirmPending();})
+                    .setNegativeButton("Отмена",(d,w)->confirmPending()).setOnCancelListener(d->confirmPending()).show();
+            });
+        }catch(Exception e){finishWork("Синхронизация: "+e.getMessage());}});
+    }
+    private void downloadQueue(String repo,Uri dest,ArrayList<Asset> assets){
+        if(busy||!hasFolder()||!dest.equals(tree))return;begin("Сохранение новых файлов…");
+        io.execute(()->{StringBuilder log=new StringBuilder();try{
+            for(Asset a:assets){checkCancelled();try{String actual=downloadOne(repo,"",a,dest);markSeen(repo,dest,a);record("GitHub",actual,dest,true);log.append("Сохранено: ").append(actual).append('\n');}catch(Exception e){record("GitHub",a.name,dest,false);log.append("Ошибка: ").append(a.name).append(" — ").append(e.getMessage()).append('\n');}}
+        }catch(Exception e){log.append(e.getMessage());}finally{finishWork(log.toString());}});
+    }
     private void download(String repo,String token,Asset a){
         if(busy||!hasFolder())return; Uri dest=tree;begin("Скачивание: "+a.name);
-        io.execute(()->{HttpsURLConnection c=null;File temp=null;try{
+        io.execute(()->{try{String actual=downloadOne(repo,token,a,dest);markSeen(repo,dest,a);record("GitHub",actual,dest,true);finishWork("Сохранено: "+actual+(a.digest.startsWith("sha256:")?"\nSHA-256 проверен":"\nРазмер проверен; хеш не предоставлен"));}catch(Exception e){record("GitHub",a.name,dest,false);finishWork("GitHub: "+e.getMessage());}});
+    }
+    private String downloadOne(String repo,String token,Asset a,Uri dest)throws Exception{
+        HttpsURLConnection c=null;File temp=null;try{
             URL url=new URL("https://api.github.com/repos/"+repo+"/releases/assets/"+a.id);c=request(url,token,"application/octet-stream");
             for(int i=0;i<5;i++){checkCancelled();int code=c.getResponseCode();if(code!=301&&code!=302&&code!=303&&code!=307&&code!=308)break;String loc=c.getHeaderField("Location");if(loc==null)throw new IOException("Нет адреса перенаправления");URL next=new URL(url,loc);c.disconnect();url=next;c=request(url,"","application/octet-stream");}
             if(c.getResponseCode()!=200)throw new IOException("HTTP "+c.getResponseCode());
@@ -189,8 +248,8 @@ public final class MainActivity extends Activity {
             try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(temp)){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){checkCancelled();total+=n;if(total>a.size)throw new IOException("Размер больше заявленного");sha.update(buf,0,n);out.write(buf,0,n);}}
             checkCancelled();if(total!=a.size)throw new IOException("Размер файла не совпадает");
             if(a.digest.startsWith("sha256:")){StringBuilder hex=new StringBuilder();for(byte b:sha.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));if(!a.digest.substring(7).equalsIgnoreCase(hex.toString()))throw new IOException("SHA-256 не совпадает");}
-            try(InputStream in=new FileInputStream(temp)){String actual=save(dest,a.name,guessMime(a.name),in,a.size);record("GitHub",actual,dest,true);finishWork("Сохранено: "+actual+(a.digest.startsWith("sha256:")?"\nSHA-256 проверен":"\nРазмер проверен; хеш не предоставлен"));}
-        }catch(Exception e){record("GitHub",a.name,dest,false);finishWork("GitHub: "+e.getMessage());}finally{if(c!=null)c.disconnect();if(temp!=null)temp.delete();}});
+            try(InputStream in=new FileInputStream(temp)){return save(dest,a.name,guessMime(a.name),in,a.size);}
+        }finally{if(c!=null)c.disconnect();if(temp!=null)temp.delete();}
     }
     private void addPending(Uri u){
         if(u!=null&&"content".equals(u.getScheme())&&!pending.contains(u)&&pending.size()<MAX_PENDING)pending.add(u);
