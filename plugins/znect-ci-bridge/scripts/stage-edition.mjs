@@ -29,6 +29,9 @@ if (edition === "standard") {
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
+  copy("src/private-pilot.ts");
+  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts"])copy("scripts/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.

@@ -121,6 +121,7 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   const call=async(url,token,method="GET",body)=>{
     try {
       return await fetchImpl(url,{method,headers:{Authorization:"Bearer "+token,Accept:"application/json",
+        ...(url.startsWith(API+"/")?{"User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28"}:{}),
         ...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),
         redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
     } catch {throw new Error("Relay network request failed.");}

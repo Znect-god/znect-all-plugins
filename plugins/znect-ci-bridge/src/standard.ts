@@ -6,9 +6,13 @@ import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } fr
 import { findCircleCiProject, loadProjectRegistry } from "./registry";
 import { safeEqual, limitText } from "./security";
 import { handleReadOnlyRequest } from "./read-api";
+import { runPrivatePilot } from "./private-pilot";
 export { BuildEventStore };
 
 interface Env {
+  ZNECT_PRIVATE_RELAY_ENABLED?: string;
+  ZNECT_PRIVATE_RELAY_PILOT?: string;
+  ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   CIRCLECI_TOKEN: string;
   WEB_ACCESS_TOKEN: string;
   CIRCLECI_WEBHOOK_SECRET: string;
@@ -207,6 +211,10 @@ async function handleCircleCiWebhook(request: Request, env: Env): Promise<Respon
 }
 
 export default {
+  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    // Source only: no Cron Trigger installed here. Explicit operator activation required.
+    await runPrivatePilot(env);
+  },
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
