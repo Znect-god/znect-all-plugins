@@ -70,7 +70,25 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   report.export_generated_at=new Date().toISOString();
   report.read_only=true;
   var serialized=JSON.stringify(report,null,2);
-  if(new TextEncoder().encode(serialized).length>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.");
+  var encoder=new TextEncoder();
+  // Keep the run list and as many whole diagnostic reports as fit. Never truncate JSON
+  // or silently claim completeness. Omit the oldest fetched details first.
+  if(profile==="diagnostic"&&encoder.encode(serialized).length>600000){
+    var omitted=0;
+    for(var i=diagnostics.length-1;i>=0&&encoder.encode(serialized).length>600000;i--){
+      if(!diagnostics[i].report)continue;
+      diagnostics[i]={run_id:diagnostics[i].run_id,error:"omitted_export_size_limit"};
+      omitted++;
+      report.completeness.diagnostics_included=false;
+      report.completeness.diagnostics_returned=diagnostics.filter(function(item){return !!item.report;}).length;
+      report.completeness.diagnostics_partial=true;
+      report.completeness.diagnostics_size_limited=true;
+      report.completeness.diagnostics_omitted_for_size=omitted;
+      report.completeness.export_complete=false;
+      serialized=JSON.stringify(report,null,2);
+    }
+  }
+  if(encoder.encode(serialized).length>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.");
   check();
   return {serialized:serialized,complete:report.completeness.export_complete===true,profile:profile};
 }
