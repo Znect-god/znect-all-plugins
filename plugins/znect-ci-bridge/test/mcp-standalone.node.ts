@@ -13,10 +13,12 @@ async function rpc(method:string,params:Record<string,unknown>={}){
   const body=await response.text();
   return JSON.parse(body.split(/\r?\n/).find(x=>x.startsWith("data:"))?.slice(5).trim()??body);
 }
-test("standalone MCP lists only the eleven read-only tools and configured projects",async()=>{
+test("standalone MCP lists only the twelve read-only tools and configured projects",async()=>{
   const listed=await rpc("tools/list");
-  assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
+  assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_bridge_info","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
   assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
+  const info=await rpc("tools/call",{name:"get_bridge_info",arguments:{}});
+  assert.equal(info.result.structuredContent.active_mode,"mcp");assert.equal(info.result.structuredContent.provider_connectivity,"not_checked");assert.equal(info.result.structuredContent.client_authentication,"verified_for_this_request");
   const result=await rpc("tools/call",{name:"list_projects",arguments:{}});
   assert.deepEqual(result.result.structuredContent,JSON.parse(result.result.content[0].text));
   const output=JSON.stringify(result);
@@ -84,6 +86,8 @@ test("actual Node HTTP process binds loopback, authenticates and serves tools", 
     }
     throw new Error("HTTP process ended without readiness");
   })());
+  const health=await fetch(url.replace("/mcp","/health"));assert.equal(health.status,200);assert.equal((await health.json()).transport,"loopback-http");
+  const landing=await fetch(url.replace("/mcp","/"));assert.equal(landing.status,200);assert.match(await landing.text(),/Connection modes/);
   const headers={Authorization:"Bearer "+machineToken,"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"};
   const body=JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
   assert.equal((await fetch(url,{method:"POST",headers:{...headers,Authorization:"Bearer wrong"},body})).status,401);
@@ -112,6 +116,6 @@ test("actual Node stdio process initializes and lists tools without HTTP", {time
   send({jsonrpc:"2.0",method:"notifications/initialized"});
   send({jsonrpc:"2.0",id:2,method:"tools/list",params:{}});
   const list=await response(2);
-  assert.equal(list.result.tools.length,11);
+  assert.equal(list.result.tools.length,12);
   child.stdin.end();
 });

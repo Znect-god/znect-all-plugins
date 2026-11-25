@@ -49,7 +49,7 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
     const token=(init?.body as URLSearchParams).get("token");
     return Response.json({...claims,sub:token==="foreign"?"foreign":"operator",scope:token==="wrong-scope"?"ci:write":"ci:read",active:token!=="revoked"});
   };
-  const server=createRemoteServer({cert:ca,key:readFileSync(key)},config,remoteEnv,verifier);
+  const server=createRemoteServer({cert:ca,key:readFileSync(key)},config,remoteEnv,verifier,"https://standard.example");
   await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
   t.after(()=>{server.closeAllConnections();server.close();});
   const addr=server.address();assert.ok(addr&&typeof addr!=="string");const port=addr.port;
@@ -61,6 +61,9 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
       });req.on("error",reject);req.end(method==="POST"?body:undefined);
     });
   }
+  const health=await call("/health",undefined,{Origin:"https://standard.example"},"GET");assert.equal(health.status,200);assert.equal(health.headers["access-control-allow-origin"],"https://standard.example");assert.equal(JSON.parse(health.text).active_mode,"mcp");
+  assert.equal((await call("/health",undefined,{Origin:"https://evil.example"},"GET")).status,403);
+  assert.match((await call("/",undefined,{},"GET")).text,/Connection modes/);
   const discovery=await call("/.well-known/oauth-protected-resource/mcp",undefined,{},"GET");
   assert.equal(discovery.status,200);assert.equal(JSON.parse(discovery.text).resource,config.resource);
   const denied=await call("/mcp");assert.equal(denied.status,401);assert.match(String(denied.headers["www-authenticate"]),/oauth-protected-resource/);

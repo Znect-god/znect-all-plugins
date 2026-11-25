@@ -6,6 +6,22 @@ const ctx={} as ExecutionContext;
 const request=(path:string,method="GET",token="web-secret")=>new Request("https://bridge.example"+path,{method,headers:{authorization:"Bearer "+token}});
 afterEach(()=>vi.unstubAllGlobals());
 describe("independent Standard transport",()=>{
+  it("shows both modes and verifies public peer identity without sharing credentials",async()=>{
+    const configured={...env,MCP_PEER_ORIGIN:"https://mcp.example"};
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    const landing=await worker.fetch(new Request("https://bridge.example/"),configured,ctx);
+    expect(await landing.text()).toContain('href="https://mcp.example/"');
+    expect(landing.headers.get("content-security-policy")).toContain("https://mcp.example");
+    const health=await worker.fetch(new Request("https://bridge.example/health",{headers:{origin:"https://mcp.example"}}),configured,ctx);
+    expect(health.headers.get("access-control-allow-origin")).toBe("https://mcp.example");
+    expect(await health.json()).toMatchObject({active_mode:"standard",ai_client_connection:"not_checked"});
+    const other=await worker.fetch(new Request("https://bridge.example/health",{headers:{origin:"https://other.example"}}),configured,ctx);
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+    expect((await worker.fetch(request("/api/v1/bridge","GET","wrong"),configured,ctx)).status).toBe(401);
+    const info=await worker.fetch(request("/api/v1/bridge"),configured,ctx);
+    expect(await info.json()).toMatchObject({active_mode:"standard",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked"});
+    expect(mock).not.toHaveBeenCalled();
+  });
   it("provides only a public edition marker and authenticated non-secret runtime metadata",async()=>{
     const configured={...env,BUILD_SOURCE_SHA:"a".repeat(40)};
     const mock=vi.fn();vi.stubGlobal("fetch",mock);

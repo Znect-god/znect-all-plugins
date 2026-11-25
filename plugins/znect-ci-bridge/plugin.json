@@ -3,7 +3,7 @@
   "name": "Znect CI Bridge",
   "version": "0.1.0",
   "status": "in-development",
-  "description": "Read-only CircleCI diagnostics: Standard without MCP and standalone Node MCP (stdio/local HTTP/HTTPS OAuth candidate).",
+  "description": "One Znect CI Bridge product with independent REST/Worker and MCP connection modes.",
   "platforms": {
     "intended": [
       "Standard: Cloudflare Worker, dashboard and REST clients",
@@ -16,7 +16,7 @@
   "permissions": [
     "Read-only registered CircleCI project data over HTTPS GET",
     "Standard: authenticated GET-only API, signed webhook writes only to own event store",
-    "MCP: eleven read-only tools, no CircleCI mutations"
+    "MCP: twelve read-only tools, no CircleCI mutations"
   ],
   "dependencies": [
     "Shared TypeScript diagnostic source",
@@ -88,10 +88,17 @@
     "mcp": {
       "entrypoints": [
         "editions/mcp/src/stdio.ts",
-        "editions/mcp/src/http.ts"
+        "editions/mcp/src/http.ts",
+        "editions/mcp/src/remote.ts"
       ],
       "manifest": "editions/mcp/package.json",
       "lockfile": "editions/mcp/package-lock.json"
     }
+  },
+  "connection_modes": {
+    "standard": "REST/Worker",
+    "mcp": "standalone Node MCP",
+    "simultaneous": true,
+    "identity": "shared version; independent authentication and health"
   }
 }

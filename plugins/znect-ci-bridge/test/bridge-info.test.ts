@@ -1,0 +1,21 @@
+import { describe,it,expect } from "vitest";
+import { bridgeInfo,bridgeHealth,healthCors,peerOrigin } from "../src/bridge-info";
+import { connectionPanel,connectionCsp } from "../src/connection-panel";
+describe("one product / two independent modes",()=>{
+ it("distinguishes health, request authentication, provider and client state",()=>{
+   const a=bridgeHealth("standard","worker-rest"),b=bridgeInfo("mcp","oauth-https",true);
+   expect(a.service).toBe(b.service);expect(a.product_version).toBe(b.product_version);
+   expect(a.connection_modes).toEqual(["standard","mcp"]);
+   expect(a).toMatchObject({active_mode:"standard",worker_required:true,mcp_enabled:false,client_authentication:"not_checked",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
+   expect(b).toMatchObject({active_mode:"mcp",worker_required:false,mcp_enabled:true,client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
+ });
+ it("only permits explicitly configured clean HTTPS origins for public health",()=>{
+   for(const bad of ["http://bridge.example","https://user:pass@bridge.example","https://bridge.example/mcp","https://bridge.example/?token=x","javascript:alert(1)"])expect(peerOrigin(bad)).toBeUndefined();
+   expect(healthCors("https://mcp.example","https://mcp.example/")).toEqual({"Access-Control-Allow-Origin":"https://mcp.example","Vary":"Origin"});
+   expect(healthCors("https://other.example","https://mcp.example")).toEqual({});
+   expect(connectionCsp("https://mcp.example")).toContain("connect-src 'self' https://mcp.example");
+   expect(connectionPanel("standard","worker-rest","https://mcp.example")).toContain('href="https://mcp.example/"');
+   expect(connectionPanel("standard","worker-rest","javascript:alert(1)")).not.toContain("javascript:alert");
+   expect(connectionPanel("mcp","oauth-https")).toContain('credentials:"omit"');
+ });
+});

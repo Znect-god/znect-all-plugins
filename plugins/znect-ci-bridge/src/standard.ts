@@ -1,5 +1,7 @@
 // Standard edition: no MCP server, SDK, transport or MCP credential.
 import { DASHBOARD_HTML } from "./ui";
+import { bridgeHealth, bridgeInfo, healthCors } from "./bridge-info";
+import { connectionPanel, connectionCsp, CONNECTION_PANEL_CSS } from "./connection-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
 import { findCircleCiProject, loadProjectRegistry } from "./registry";
 import { safeEqual, limitText } from "./security";
@@ -12,6 +14,7 @@ interface Env {
   CIRCLECI_WEBHOOK_SECRET: string;
   ZNECT_PROJECT_REGISTRY?: string;
   BUILD_SOURCE_SHA?: string;
+  MCP_PEER_ORIGIN?: string;
   EVENT_STORE: DurableObjectNamespace;
   API_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -110,6 +113,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
+  if (new URL(request.url).pathname === "/api/v1/bridge") return json(bridgeInfo("standard","worker-rest",true));
   if (new URL(request.url).pathname === "/api/v1/runtime") {
     let registryStatus: "configured"|"empty"|"invalid" = "invalid";
     let projectCount: number|null = null;
@@ -208,17 +212,20 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;
       try { projectCount = getProjectRegistry(env).projects.length; } catch { /* health remains non-sensitive */ }
-      return json({ service: "znect-ci-bridge", status: "ok", edition: "standard", project_count: projectCount, mode: "read-only" });
+      const response=json({...bridgeHealth("standard","worker-rest"),project_count:projectCount});
+      for(const [key,value] of Object.entries(healthCors(request.headers.get("origin")??undefined,env.MCP_PEER_ORIGIN)))response.headers.set(key,value);
+      return response;
     }
     if (url.pathname === "/" && request.method === "GET") {
-      return new Response(DASHBOARD_HTML, {
+      const html=DASHBOARD_HTML.replace("</style>",CONNECTION_PANEL_CSS+"</style>").replace("</header>","</header>"+connectionPanel("standard","worker-rest",env.MCP_PEER_ORIGIN));
+      return new Response(html, {
         status: 200,
         headers: {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
           "referrer-policy": "no-referrer",
-          "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "content-security-policy": connectionCsp(env.MCP_PEER_ORIGIN)
         }
       });
     }

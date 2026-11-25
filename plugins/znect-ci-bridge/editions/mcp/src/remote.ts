@@ -8,8 +8,10 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import type { ReadApiEnv } from "../../../src/read-api";
 import { buildServer, configuration } from "./server";
 import { authorize, challenge, oauthConfiguration, protectedResourceMetadata, type OAuthConfig } from "./oauth";
+import { bridgeHealth, healthCors } from "../../../src/bridge-info";
+import { connectionCsp, mcpLanding } from "../../../src/connection-panel";
 
-export function createRemoteServer(tls:ServerOptions,config:OAuthConfig,env:ReadApiEnv,fetcher:typeof fetch=fetch){
+export function createRemoteServer(tls:ServerOptions,config:OAuthConfig,env:ReadApiEnv,fetcher:typeof fetch=fetch,configuredPeer?:string){
   const resource=new URL(config.resource);
   // Bounded process-wide admission; no unbounded map keyed by user-controlled values.
   let active=0,used=0,windowStart=Date.now();
@@ -20,7 +22,16 @@ export function createRemoteServer(tls:ServerOptions,config:OAuthConfig,env:Read
     try{
       // Ignore proxy-forwarded identity and host headers. TLS terminates in this process.
       if(req.headers.host!==resource.host)return reject(403);
+      if(req.method==="GET"&&req.url==="/health"){
+        const cors=healthCors(req.headers.origin,configuredPeer);
+        if(req.headers.origin!==undefined&&req.headers.origin!==resource.origin&&!cors["Access-Control-Allow-Origin"])return reject(403);
+        res.writeHead(200,{"Content-Type":"application/json; charset=utf-8",...cors});return res.end(JSON.stringify(bridgeHealth("mcp","oauth-https")));
+      }
       if(req.headers.origin!==undefined&&req.headers.origin!==resource.origin)return reject(403);
+      if(req.method==="GET"&&req.url==="/"){
+        res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":connectionCsp(configuredPeer)});
+        return res.end(mcpLanding("oauth-https",configuredPeer));
+      }
       if(req.method==="GET"&&(req.url==="/.well-known/oauth-protected-resource/mcp"||req.url==="/.well-known/oauth-protected-resource")){
         res.writeHead(200,{"Content-Type":"application/json; charset=utf-8"});return res.end(JSON.stringify(protectedResourceMetadata(config)));
       }
@@ -67,7 +78,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const port=Number(process.env.MCP_HTTPS_PORT??"8443");
     const host=process.env.MCP_BIND_HOST??"127.0.0.1";
     if(!Number.isInteger(port)||port<1||port>65535||!["127.0.0.1","0.0.0.0","::1","::"].includes(host))throw new Error("Invalid HTTPS listener configuration.");
-    const server=createRemoteServer({cert:readFileSync(certFile),key:readFileSync(keyFile)},config,env);
+    const server=createRemoteServer({cert:readFileSync(certFile),key:readFileSync(keyFile)},config,env,fetch,process.env.STANDARD_PEER_ORIGIN);
     server.listen(port,host,()=>console.error("Znect CI Bridge MCP HTTPS resource server started."));
     server.on("error",()=>{console.error("Unable to start HTTPS resource server.");process.exitCode=1;});
   }catch{console.error("MCP HTTPS startup failed. Check protected issuer, registry and TLS configuration.");process.exitCode=1;}

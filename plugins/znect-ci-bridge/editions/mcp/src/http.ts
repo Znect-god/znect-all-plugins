@@ -4,23 +4,28 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import { safeEqual } from "../../../src/security";
 import { buildServer, configuration } from "./server";
+import { bridgeHealth } from "../../../src/bridge-info";
+import { mcpLanding, connectionCsp } from "../../../src/connection-panel";
 const env = configuration();
 const access = process.env.MCP_ACCESS_TOKEN;
 if (!access || access.length < 32 || access === env.CIRCLECI_TOKEN) throw new Error("Set a separate MCP_ACCESS_TOKEN (at least 32 characters).");
 const port = Number(process.env.PORT ?? "8788");
 if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw new Error("Invalid PORT.");
-const handler = toNodeHandler(createMcpHandler(() => buildServer(env)));
+const handler = toNodeHandler(createMcpHandler(() => buildServer(env,false,"loopback-http")));
 let active = 0;
 const server = createServer(async (req, res) => {
   const reject = (code: number) => { res.writeHead(code, { "Cache-Control": "no-store" }); res.end(); };
   try {
-    if (req.url !== "/mcp") return reject(404);
-    if (!["GET","POST","DELETE"].includes(req.method ?? "")) return reject(405);
+
     const address = server.address();
     if (!address || typeof address === "string") return reject(503);
     const boundPort = address.port;
     if (req.headers.host !== `127.0.0.1:${boundPort}` && req.headers.host !== `localhost:${boundPort}`) return reject(403);
     if (req.headers.origin !== undefined) return reject(403);
+    if(req.method==="GET"&&req.url==="/health"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});res.end(JSON.stringify(bridgeHealth("mcp","loopback-http")));return;}
+    if(req.method==="GET"&&req.url==="/"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":connectionCsp()});res.end(mcpLanding("loopback-http"));return;}
+    if (req.url !== "/mcp") return reject(404);
+    if (!["GET","POST","DELETE"].includes(req.method ?? "")) return reject(405);
     res.setHeader("Cache-Control","no-store");
     const match = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "");
     if (!(await safeEqual(match?.[1] ?? "", access))) return reject(401);

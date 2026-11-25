@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { handleReadOnlyRequest, type ReadApiEnv } from "../../../src/read-api";
 import { loadProjectRegistry } from "../../../src/registry";
+import { BRIDGE_VERSION, bridgeInfo, type BridgeTransport } from "../../../src/bridge-info";
 
 export function configuration(): ReadApiEnv {
   const token = process.env.CIRCLECI_TOKEN;
@@ -13,8 +14,8 @@ export function configuration(): ReadApiEnv {
 }
 const scope = { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional() };
 const run = { ...scope, run_id: z.string().uuid() };
-export function buildServer(env: ReadApiEnv, oauth = false) {
-  const server = new McpServer({ name: "znect-ci-bridge-mcp", version: "0.1.0" }, { capabilities: { tools: {} } });
+export function buildServer(env: ReadApiEnv, oauth = false, transport:BridgeTransport=oauth?"oauth-https":"stdio") {
+  const server = new McpServer({ name: "znect-ci-bridge-mcp", version: BRIDGE_VERSION }, { capabilities: { tools: {} } });
   async function read(path: string, params: Record<string, string | number | undefined> = {}) {
     const url = new URL(path, "https://internal.invalid");
     for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
@@ -41,6 +42,7 @@ export function buildServer(env: ReadApiEnv, oauth = false) {
   const job = { ...scope, job_id: z.string().uuid() };
   const max_chars = z.number().int().min(1).max(40000).default(30000);
   const execution = z.number().int().min(0).max(10000);
+  server.registerTool("get_bridge_info",{description:"Identify the connected Znect CI Bridge and this authenticated MCP transport; CircleCI and other AI sessions are not implied.",...authMetadata,annotations,inputSchema:z.object({})},async()=>{const info=bridgeInfo("mcp",transport,true);return {content:[{type:"text" as const,text:JSON.stringify(info)}],structuredContent:info};});
   server.registerTool("list_projects", { description: "List configured CI projects; registration is not proof of connectivity.", ...authMetadata, annotations, inputSchema: z.object({}) }, async () => read("/api/v1/projects"));
   server.registerTool("get_status", { description: "Check live read-only CircleCI connectivity for a registered connection.", ...authMetadata, annotations, inputSchema: z.object(scope) }, async args => read("/api/v1/status", args));
   server.registerTool("list_runs", { description: "List up to 30 recent CircleCI runs.", ...authMetadata, annotations, inputSchema: z.object({ ...scope, limit: z.number().int().min(1).max(30).default(10) }) }, async args => read("/api/v1/runs", args));
