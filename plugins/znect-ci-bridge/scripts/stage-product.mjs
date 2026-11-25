@@ -31,7 +31,7 @@ try{
     execFileSync(process.execPath,[join(root,"scripts/stage-edition.mjs"),mode,join(canonical,mode)],{stdio:"inherit"});
   }
   mkdirSync(join(canonical,"documentation"));
-  const docs=["UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md"];
+  const docs=["UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md"];
   for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
   cpSync(join(root,"plugin.json"),join(canonical,"plugin.json"));
   const manifest={format_version:1,product_id:plugin.id,product_version:version,status:"source_candidate_not_released",

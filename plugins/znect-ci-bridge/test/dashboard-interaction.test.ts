@@ -1,0 +1,74 @@
+import { describe,it,expect } from "vitest";
+import { runInNewContext } from "node:vm";
+import { DASHBOARD_HTML } from "../src/ui";
+// Execute the actual emitted browser scripts using a minimal DOM adapter.
+// This covers event/state logic, not browser rendering, accessibility or device acceptance.
+class Node {
+  children:Node[]=[];handlers:Record<string,()=>unknown>={};dataset:Record<string,string>={};
+  textContent="";value="";className="";hidden=false;disabled=false;type="";
+  constructor(public tag="div"){}
+  appendChild(child:Node){this.children.push(child);if(this.tag==="select"&&this.children.length===1)this.value=child.value;return child;}
+  replaceChildren(...items:Node[]){this.children=items;if(this.tag==="select")this.value=items[0]?.value??"";}
+  addEventListener(event:string,fn:()=>unknown){this.handlers[event]=fn;}
+  click(){if(!this.disabled)return this.handlers.click?.();}
+  scrollIntoView(){}
+  setAttribute(key:string,value:string){(this as any)[key]=value;}
+  getAttribute(key:string){return (this as any)[key]??null;}
+}
+const runId="123e4567-e89b-42d3-a456-426614174001",jobId="123e4567-e89b-42d3-a456-426614174002";
+const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
+describe("emitted dashboard interaction",()=>{
+  it("loads a selected job, reads only scoped logs, suppresses duplicate and stale requests",async()=>{
+    const nodes:Record<string,Node>={};
+    const get=(id:string)=>nodes[id]??=(new Node(["project","connection","job-step","job-stream","job-artifact","ui-language","ui-theme"].includes(id)?"select":"div"));
+    get("ui-theme").value="auto";get("job-stream").value="stdout";
+    const root={lang:"en",dataset:{}};
+    const media={matches:true,addEventListener(){}};
+    const win={matchMedia:()=>media};
+    const calls:{path:string;auth:string|null}[]=[];
+    let release:((value:Response)=>void)|undefined;
+    let holdLog=false;
+    const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
+    const fetcher=async(path:string,init:RequestInit)=>{
+      const url=new URL(path,"https://bridge.example");
+      calls.push({path,auth:new Headers(init.headers).get("authorization")});
+      if(url.pathname==="/api/v1/projects")return Response.json({projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]},{id:"other",name:"Other",connections:[{id:"other-ci",provider:"circleci"}]}]});
+      if(url.pathname==="/api/v1/status")return Response.json({provider_availability:"available",project:{name:url.searchParams.get("project_id")},connection:{id:url.searchParams.get("connection_id")}});
+      if(url.pathname==="/api/v1/runs")return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"}]:[]});
+      if(url.pathname==="/api/v1/event-correlations")return Response.json({correlations:[]});
+      if(url.pathname==="/api/v1/runs/"+runId)return Response.json({run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
+      if(url.pathname==="/api/v1/jobs/"+jobId)return Response.json({...scope,job:{id:jobId,steps:[{name:"Tests",execution:2,actions:[{stepNumber:3}]}]}});
+      if(url.pathname==="/api/v1/jobs/"+jobId+"/logs"){
+        const body=Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"<script>untrusted()</script>",truncated:false});
+        if(holdLog)return new Promise<Response>(resolve=>{release=resolve;});
+        return body;
+      }
+      throw Error("Unexpected path "+path);
+    };
+    const document={documentElement:root,getElementById:get,createElement:(tag:string)=>new Node(tag),querySelectorAll:()=>[],body:new Node()};
+    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder};
+    const scripts=Array.from(DASHBOARD_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g),match=>match[1]);
+    expect(scripts.length).toBe(2);
+    for(const script of scripts)runInNewContext(script,context);
+    get("token").value="web-test-token";
+    get("connect").click();await settle();
+    const run=get("runs").children[0];
+    expect(run).toBeDefined();run.children.find(child=>child.tag==="button")!.click();await settle();
+    const workflow=get("details").children[1],line=workflow.children[1];
+    line.children.find(child=>child.tag==="button")!.click();await settle();
+    expect(get("job-panel").hidden).toBe(false);
+    expect(get("job-read-log").disabled).toBe(false);
+    get("job-read-log").click();await settle();
+    expect(get("job-output").textContent).toBe("<script>untrusted()</script>");
+    const path=calls.at(-1)!.path;
+    expect(path).toContain("project_id=forge");expect(path).toContain("connection_id=circle");expect(path).toContain("step_num=3");expect(path).toContain("execution=2");
+    expect(calls.every(call=>call.auth==="Bearer web-test-token"&&call.path.startsWith("/api/v1/"))).toBe(true);
+    holdLog=true;const before=calls.length;
+    get("job-read-log").click();get("job-read-log").click();
+    expect(calls.length).toBe(before+1);expect(get("job-read-log").disabled).toBe(true);
+    get("project").value="other";get("project").handlers.change();await settle();
+    expect(get("job-panel").hidden).toBe(true);
+    release!(Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"stale private log",truncated:false}));await settle();
+    expect(get("job-output").textContent).toBe("");expect(get("job-panel").hidden).toBe(true);
+  });
+});

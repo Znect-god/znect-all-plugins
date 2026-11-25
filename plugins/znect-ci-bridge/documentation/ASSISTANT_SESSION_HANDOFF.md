@@ -8,3 +8,5 @@ Next: check latest stage 6 UI exact-SHA CI, fix failures, complete localization 
 User decision after stage 5: one product/version, two independent modes with shared connection panel, public health, authenticated bridge identity; read UNIFIED_PRODUCT_ARCHITECTURE.md first. Current engineering changes require CI; proceed with one release package manifest, UI accessibility/localization, actual acceptance. No live deployment or Forge changes.
 
 UI acceptance guide: UI_ACCEPTANCE.md. Next verify new revision, then resolve browser/device gates and stage 7 acceptance. Main controls bilingual; raw provider data is deliberately unchanged; composed statuses may require refresh. Do not mark physical device or real provider verified.
+
+First UI candidate e41ff452dafed09a18e2411804d4c3b3e747066e passed all engineering checks (45603410954: 332 core, 259 Standard, 11 MCP); 302c35a Standard 260 passed. Latest adds executed actual dashboard event/state regression (DOM adapter, not real browser) and bundles UI acceptance doc; verify exact SHA before moving to stage 7.
