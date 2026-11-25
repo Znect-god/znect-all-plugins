@@ -66,3 +66,25 @@ test("documented pipeline values resolve missing VCS fields without trusting req
  const data=await enrichPilotRuns({config:JSON.stringify(pilot),now,data:envelope([missing]),readLegacy:async()=>pipeline,readValues:async id=>{assert.equal(id,run.id);calls++;return values;},verified});
  assert.equal(calls,1);assert.equal(data.runs[0].commitSha,pilot.recipe_sha);
 });
+
+test("abbreviated V3 SHA only corroborates a full V2 SHA and never authorizes a different commit",async()=>{
+ const abbreviated={...run,commitSha:pilot.recipe_sha.slice(0,7)};
+ const pipeline={id:run.id,project_slug:"gh/Znect-god/znect-build",vcs:{branch:run.branch,revision:pilot.recipe_sha.toUpperCase()}};
+ const verified=new Map(),opts={config:JSON.stringify(pilot),now,data:envelope([abbreviated]),readLegacy:async()=>pipeline,verified};
+ assert.equal(verifyLegacyRunRevision(abbreviated,pipeline),pilot.recipe_sha);
+ assert.equal(verifyLegacyRunRevision({...run,commitSha:pilot.recipe_sha.toUpperCase()},pipeline),pilot.recipe_sha);
+ const data=await enrichPilotRuns(opts);assert.equal(data.runs[0].commitSha,pilot.recipe_sha);
+ assert.equal((await invoke(data.runs)).status,"published");
+ const diagnostic={project:{id:"znect-build"},connection:{id:"circleci-main"},run:abbreviated};
+ assert.equal(bindDiagnosticRevision(diagnostic,run.id,verified).run.commitSha,pilot.recipe_sha);
+ for(const bad of ["b".repeat(7),"b".repeat(40)]){
+   assert.throws(()=>verifyLegacyRunRevision({...run,commitSha:bad},pipeline),/conflicting revision/);
+   assert.throws(()=>bindDiagnosticRevision({...diagnostic,run:{...run,commitSha:bad}},run.id,verified),/conflicting revision/);
+ }
+ for(const bad of ["a","unknown","[REDACTED]",{sha:pilot.recipe_sha}]){
+   assert.throws(()=>verifyLegacyRunRevision({...run,commitSha:bad},pipeline),/v3 revision format/);
+ }
+ const other={...pipeline,vcs:{...pipeline.vcs,revision:"a".repeat(7)+"c".repeat(33)}};
+ const different=await enrichPilotRuns({...opts,verified:new Map(),readLegacy:async()=>other});
+ assert.equal((await invoke(different.runs,()=>{throw Error("unexpected publish")})).status,"recipe_revision_mismatch");
+});

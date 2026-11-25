@@ -54,6 +54,16 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
 // The legacy pipeline-run lookup is read-only. Never infer revision from the
 // requested SHA, branch name, GitHub HEAD, commit message or timestamp.
 const missing=value=>value===undefined||value===null||value==="";
+// Only a full provider-observed SHA authorizes the requested run. An abbreviated
+// v3 SHA is corroboration, never a source of the missing characters.
+const fullRevision=value=>typeof value==="string"&&/^[a-f0-9]{40}$/i.test(value)?value.toLowerCase():null;
+function corroborateRevision(value,revision) {
+  if(missing(value))return;
+  if(typeof value!=="string"||! /^[a-f0-9]{7,40}$/i.test(value))
+    throw Error("Legacy run identity mismatch: v3 revision format.");
+  if(!revision.startsWith(value.toLowerCase()))
+    throw Error("Legacy run identity mismatch: conflicting revision.");
+}
 function legacyIdentity(run,pipeline){
   if(!rec(run)||!UUID.test(run.id??"")||run.projectId!=="znect-build"||!rec(pipeline)||
     pipeline.id!==run.id)throw Error("Legacy run identity mismatch: id.");
@@ -67,12 +77,12 @@ function legacyIdentity(run,pipeline){
   if(!missing(pipeline.vcs)&&!rec(pipeline.vcs))throw Error("Legacy run identity mismatch: vcs.");
   const vcs=rec(pipeline.vcs)?pipeline.vcs:{};
   if(!missing(vcs.branch)&&vcs.branch!==run.branch)throw Error("Legacy run identity mismatch: branch.");
-  if(!missing(vcs.revision)&&!SHA.test(vcs.revision))throw Error("Legacy run identity mismatch: revision.");
+  if(!missing(vcs.revision)&&!fullRevision(vcs.revision))throw Error("Legacy run identity mismatch: revision.");
   return {opaque,vcs};
 }
 export function verifyLegacyRunRevision(run,pipeline,values){
   const {opaque,vcs}=legacyIdentity(run,pipeline);
-  let revision=vcs.revision;
+  let revision=fullRevision(vcs.revision);
   if(opaque||missing(vcs.branch)||missing(revision)){
     if(!rec(values))throw Error("Legacy run identity mismatch: missing values.");
     if(values["pipeline.id"]!==run.id)throw Error("Legacy run identity mismatch: values id.");
@@ -80,13 +90,13 @@ export function verifyLegacyRunRevision(run,pipeline,values){
       typeof values["pipeline.git.repo_name"]!=="string"||values["pipeline.git.repo_name"].toLowerCase()!=="znect-build")
       throw Error("Legacy run identity mismatch: values repository.");
     if(values["pipeline.git.branch"]!==run.branch)throw Error("Legacy run identity mismatch: values branch.");
-    const observed=values["pipeline.git.revision"];
-    if(typeof observed!=="string"||!SHA.test(observed)||(!missing(revision)&&revision!==observed))
+    const observed=fullRevision(values["pipeline.git.revision"]);
+    if(!observed||(revision!==null&&revision!==observed))
       throw Error("Legacy run identity mismatch: values revision.");
     revision=observed;
   }
-  if(!SHA.test(revision??"")||(!missing(run.commitSha)&&run.commitSha!==revision))
-    throw Error("Legacy run identity mismatch: conflicting revision.");
+  if(!revision)throw Error("Legacy run identity mismatch: revision.");
+  corroborateRevision(run.commitSha,revision);
   return revision;
 }
 export async function enrichPilotRuns({config,now,data,readLegacy,readValues,verified}) {
@@ -116,8 +126,8 @@ export function bindDiagnosticRevision(data,runId,verified){
   if(!evidence)return data;
   if(!rec(data)||data.project?.id!=="znect-build"||data.connection?.id!=="circleci-main"||
     data.run?.id!==runId||data.run?.projectId!=="znect-build"||data.response_truncated===true||
-    (data.run.branch!==undefined&&data.run.branch!==evidence.branch)||
-    (data.run.commitSha!==undefined&&data.run.commitSha!==null&&data.run.commitSha!==""&&data.run.commitSha!==evidence.revision))
+    (data.run.branch!==undefined&&data.run.branch!==evidence.branch))
     throw Error("Legacy run identity mismatch.");
+  corroborateRevision(data.run.commitSha,evidence.revision);
   return {...data,run:{...data.run,commitSha:evidence.revision}};
 }

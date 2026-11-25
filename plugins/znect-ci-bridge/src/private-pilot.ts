@@ -116,6 +116,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Legacy run identity mismatch: values branch.","legacy_identity_values_branch"],
       ["Legacy run identity mismatch: values revision.","legacy_identity_values_revision"],
       ["Legacy run identity mismatch: conflicting revision.","legacy_identity_conflicting_revision"],
+      ["Legacy run identity mismatch: v3 revision format.","legacy_identity_v3_revision_format"],
       ["Legacy run lookup limit.","legacy_run_lookup_limit"],
       ["Legacy run lookup network failed.","legacy_run_network_failed"],
       ["Legacy run lookup rate limited.","legacy_run_rate_limited"],
