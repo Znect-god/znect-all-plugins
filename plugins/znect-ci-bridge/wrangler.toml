@@ -9,7 +9,7 @@ keep_vars = true
 # Secrets are added separately in Cloudflare. Never put tokens in this file.
 # Operator already configured this schedule; the handler remains opt-in and time-bounded.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 # Do not deploy a revision unless native TypeScript and test checks pass.
 [build]
