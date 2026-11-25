@@ -37,7 +37,7 @@ try{
     execFileSync(process.execPath,[join(root,"scripts/stage-edition.mjs"),mode,join(canonical,mode)],{stdio:"inherit"});
   }
   mkdirSync(join(canonical,"documentation"));
-  const docs=["UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md"];
+  const docs=["UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md"];
   for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
   cpSync(join(root,"plugin.json"),join(canonical,"plugin.json"));
   mkdirSync(join(canonical,"scripts"));

@@ -74,3 +74,6 @@
 - [x] Stage 9 source increment: opt-in one-run metadata-only private result relay, explicit terminal recipe SHA/identity checks, create-only GitHub report path, mock Node tests. [Contract and pending gates](PRIVATE_REPORT_RELAY.md). Runtime integration, full tests, branch isolation, credentials, verified Forge source provenance and redacted log transport remain open.
 
 - [x] Private relay hardening: correct action-stage identity, immutable existing-path preflight, partial count mismatch, Web API encoding; isolated mock sequence and dedup gate passed. Not deployed.
+
+- [x] Legacy/Standard source candidate: disabled scheduled private publisher, strict expiring Forge pilot selector, internal scoped diagnostics, no public write route. Source c67b6f; 11/11 test bodies passed in isolated JS harness with mock Web/Node APIs. Native Node/full typecheck/CI/Worker validation not run. Included relay tests in npm run check and staging contract.
+- [ ] Runtime activation remains gated on exact revision validation, branch isolation, secure private Contents credential, configured single pilot, approved cron and deployment; metadata-only transport first, no full logs yet. No real automatic delivery or build trigger demonstrated.

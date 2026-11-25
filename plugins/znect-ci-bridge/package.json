@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run test"
+    "test:relay": "node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs",
+    "check": "npm run typecheck && npm run test && npm run test:relay"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
