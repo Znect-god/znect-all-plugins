@@ -55,6 +55,7 @@ export function buildPrivateReport(request, data) {
       throw new Error("Workflow identity mismatch.");
     }
     seenWorkflows.add(w.workflow.id);
+    if (w.jobs_truncated === true || w.jobs_status === "unavailable" || count(w.failed_jobs_observed) === null || w.failed_jobs_observed !== w.failed_jobs.length) partial = true;
     const jobs = [];
     for (const j of w.failed_jobs) {
       const jobId = j?.job?.id ?? j?.job_id;
@@ -66,11 +67,11 @@ export function buildPrivateReport(request, data) {
       if (Array.isArray(j.failed_steps)) {
         if (j.failed_steps.length > 40) partial = true;
         for (const step of j.failed_steps.slice(0,40)) {
-          const stage = STAGES.get(step?.name) ?? "other";
+          // CircleCI groups actions by parallel execution; the action, not its group, names the step.
           if (!Array.isArray(step?.actions)) {partial=true;continue;}
           if (step.actions.length > 20) partial=true;
           for (const action of step.actions.slice(0,20)) {
-            steps.push({stage,execution:count(step.execution),step:count(action?.stepNumber),
+            steps.push({stage:STAGES.get(action?.name) ?? "other",execution:count(step.execution),step:count(action?.stepNumber),
               exit_code:Number.isInteger(action?.exitCode)&&action.exitCode>=-255&&action.exitCode<=255?action.exitCode:null});
           }
         }
@@ -89,6 +90,12 @@ export function buildPrivateReport(request, data) {
     recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
     status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
     provenance_verified:false,read_only_circleci:true};
+}
+function encodeBase64(text) {
+  const bytes=new TextEncoder().encode(text);
+  let binary="";
+  for(let i=0;i<bytes.length;i+=4096)binary+=String.fromCharCode(...bytes.subarray(i,i+4096));
+  return btoa(binary);
 }
 async function boundedJson(response, maxBytes) {
   if (!response.body) throw new Error("Relay response has no body.");
@@ -129,16 +136,20 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   if(!branch.ok) throw new Error("Dedicated report branch is not available.");
   const b=await boundedJson(branch,65536);
   if(b.name!==BRANCH) throw new Error("Report branch mismatch.");
+  const path="ci-reports/forge/"+request.request_id+"/"+request.run_id+".json";
+  const existing=await call(gh+"/contents/"+path+"?ref="+BRANCH,githubToken);
+  if(existing.status===200){try{await existing.body?.cancel();}catch{}return {published:false,reason:"already_exists",path,branch:BRANCH};}
+  if(existing.status!==404){try{await existing.body?.cancel();}catch{}throw new Error("Cannot establish report path availability.");}
+  try{await existing.body?.cancel();}catch{}
   const upstream=await call(BRIDGE+"/api/v1/diagnostics/"+request.run_id+"?project_id="+PROJECT+"&connection_id="+CONNECTION,webToken);
   if(!upstream.ok) throw new Error("CircleCI diagnostics unavailable.");
   const report=buildPrivateReport(request,await boundedJson(upstream,524288));
   const serialized=JSON.stringify(report,null,2)+"\n";
   if(new TextEncoder().encode(serialized).length>65536) throw new Error("Private report exceeds limit.");
   // Create-only; no sha supplied, so an existing report cannot be overwritten.
-  const path="ci-reports/forge/"+request.request_id+"/"+request.run_id+".json";
   const result=await call(gh+"/contents/"+path,githubToken,"PUT",{
     branch:BRANCH,message:"ci: store bounded Forge result [skip ci]",
-    content:Buffer.from(serialized,"utf8").toString("base64")
+    content:encodeBase64(serialized)
   });
   if(result.status!==201){try{await result.body?.cancel();}catch{}throw new Error("Report creation not confirmed; inspect existing path before retrying.");}
   const created=await boundedJson(result,65536);

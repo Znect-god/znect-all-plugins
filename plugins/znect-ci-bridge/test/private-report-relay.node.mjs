@@ -6,7 +6,7 @@ const request={request_id:"forge-pilot-001",project_id:"znect-forge",build_targe
 const fixture=()=>({project:{id:"znect-build"},connection:{id:"circleci-main"},data_trust:"untrusted_ci_output",
 run:{id:run,projectId:"znect-build",commitSha:request.recipe_sha,status:"failed",commitMessage:"private secret"},
 diagnostics_summary:{incomplete:false},workflows:[{workflow:{id:wf,runId:run,status:"failed"},jobs_inspected:1,failed_jobs_observed:1,
-failed_jobs:[{job:{id:job,projectId:"znect-build",runId:run,workflowId:wf,status:"failed"},failed_steps:[{name:"Assemble debug APK",execution:0,actions:[{stepNumber:1,exitCode:1}]}],failed_step_logs:[{stdout:"private secret"}],report_artifacts:[{content:"private secret"}]}]}]});
+failed_jobs:[{job:{id:job,projectId:"znect-build",runId:run,workflowId:wf,status:"failed"},failed_steps:[{name:"Checkout",execution:0,actions:[{name:"Assemble debug APK",stepNumber:1,exitCode:1}]}],failed_step_logs:[{stdout:"private secret"}],report_artifacts:[{content:"private secret"}]}]}]});
 test("allowlisted metadata; no logs, no fabricated provenance",()=>{
  const r=buildPrivateReport(request,fixture());
  assert.equal(r.status,"failed");assert.equal(r.source_sha_verified,false);assert.equal(r.provenance_verified,false);
@@ -28,10 +28,19 @@ test("public destination blocks any diagnostic read or write",async()=>{
 });
 test("mock create-only relay scopes credentials and never writes CircleCI",async()=>{
  const calls=[];const path="ci-reports/forge/"+request.request_id+"/"+run+".json";
- const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),Response.json(fixture()),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),new Response(null,{status:404}),Response.json(fixture()),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
  const out=await relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
- assert.equal(out.published,true);assert.deepEqual(calls.map(c=>c.opts.method),["GET","GET","GET","PUT"]);
- assert.equal(calls[2].opts.headers.Authorization,"Bearer web-fixture");assert.equal(calls[3].opts.headers.Authorization,"Bearer git-fixture");
- const body=JSON.parse(calls[3].opts.body);assert.equal(body.branch,"ci-reports");assert.equal(body.sha,undefined);
+ assert.equal(out.published,true);assert.deepEqual(calls.map(c=>c.opts.method),["GET","GET","GET","GET","PUT"]);
+ assert.equal(calls[3].opts.headers.Authorization,"Bearer web-fixture");assert.equal(calls[4].opts.headers.Authorization,"Bearer git-fixture");
+ const body=JSON.parse(calls[4].opts.body);assert.equal(body.branch,"ci-reports");assert.equal(body.sha,undefined);
  assert.ok(!Buffer.from(body.content,"base64").toString().includes("private secret"));
+});
+
+test("existing report stops before CircleCI read or GitHub write",async()=>{
+ const calls=[];const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),Response.json({type:"file"})];
+ const out=await relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
+ assert.equal(out.reason,"already_exists");assert.equal(calls.length,3);assert.ok(calls.every(c=>c.opts.method==="GET"&&c.url.startsWith("https://api.github.com/")));
+});
+test("reports missing failed jobs as partial even if upstream claims completeness",()=>{
+ const d=fixture();d.workflows[0].failed_jobs_observed=2;assert.equal(buildPrivateReport(request,d).diagnostics_partial,true);
 });

@@ -72,3 +72,5 @@
 - [ ] Прогнать точную ревизию, согласовать обновление Worker с сохранением Production secrets/bindings/registry и rollback. Не заявлять автоматический канал готовым до end-to-end проверки. Нужные новые секреты/настройки запросить только при подтверждённой необходимости; текущая конфигурация пользователя не меняется.
 
 - [x] Stage 9 source increment: opt-in one-run metadata-only private result relay, explicit terminal recipe SHA/identity checks, create-only GitHub report path, mock Node tests. [Contract and pending gates](PRIVATE_REPORT_RELAY.md). Runtime integration, full tests, branch isolation, credentials, verified Forge source provenance and redacted log transport remain open.
+
+- [x] Private relay hardening: correct action-stage identity, immutable existing-path preflight, partial count mismatch, Web API encoding; isolated mock sequence and dedup gate passed. Not deployed.

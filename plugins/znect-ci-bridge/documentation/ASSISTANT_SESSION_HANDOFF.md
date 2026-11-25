@@ -23,3 +23,6 @@ Owner wants automatic report reading and build requests without MCP; manual expo
 
 ## Private relay source increment
 Added opt-in one-shot trusted Node relay, fixed private Znect Build destination and create-only branch/path, terminal exact recipe SHA and scope checks, metadata-only allowlist and synthetic Node test source. See PRIVATE_REPORT_RELAY.md. No branch provisioning, credentials, deployment, real report write or build trigger. Requested Forge source SHA not verified; detailed log transport remains pending. Run standalone Node tests and exact-SHA full checks before runtime wiring.
+
+## Private relay hardening
+Corrected stage identification to action.name rather than parallel execution name; added report existence probe before CircleCI read, safe create-only write remains; incomplete failed-job observations marked partial; Web API encoding. Isolated mock HTTP checks passed; full suite and real deployment still pending.
