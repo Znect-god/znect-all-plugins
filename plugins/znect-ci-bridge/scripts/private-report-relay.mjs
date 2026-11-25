@@ -1,0 +1,147 @@
+// Opt-in, one-run, metadata-only relay. No CLI entrypoint or automatic scheduling.
+// Runtime must invoke this from a trusted process, never from project build code.
+const OWNER_REPO = "Znect-god/znect-build";
+const BRANCH = "ci-reports";
+const API = "https://api.github.com";
+const BRIDGE = "https://znect-ci-bridge.znect699.workers.dev";
+const PROJECT = "znect-build", CONNECTION = "circleci-main";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SHA = /^[a-f0-9]{40}$/;
+const REQUEST = /^[a-z0-9][a-z0-9-]{7,79}$/;
+const STATES = new Set(["success","succeeded","failed","failure","running","created","pending","queued","canceled","cancelled","on_hold","not_run","unknown"]);
+const SOURCE_STATES = new Set(["available","partial","unavailable","empty","none_found","not_applicable"]);
+const STAGES = new Map([
+  ["Validate exact Forge APK build request","validate_request"],
+  ["Fetch and verify exact Forge source commit","fetch_source"],
+  ["Materialize verified Forge source","materialize_source"],
+  ["Verify JDK and install pinned Android SDK","prepare_android_sdk"],
+  ["Run Forge debug unit tests and Android lint","test_and_lint"],
+  ["Assemble debug APK","assemble_apk"]
+]);
+const record = x => x !== null && typeof x === "object" && !Array.isArray(x);
+const count = x => Number.isSafeInteger(x) && x >= 0 && x <= 1000000 ? x : null;
+const state = x => STATES.has(x) ? x : "unknown";
+const sourceState = x => SOURCE_STATES.has(x) ? x : "unavailable";
+const id = x => typeof x === "string" && UUID.test(x);
+function validateRequest(r) {
+  if (!record(r) || r.project_id !== "znect-forge" || r.build_target !== "android-debug" ||
+      typeof r.request_id !== "string" || !REQUEST.test(r.request_id) || !id(r.run_id) ||
+      typeof r.recipe_sha !== "string" || !SHA.test(r.recipe_sha) ||
+      typeof r.source_sha !== "string" || !SHA.test(r.source_sha)) throw new Error("Invalid Forge relay request.");
+}
+function testCounts(t) {
+  if (!record(t) || t.count_scope !== "observed_records") return null;
+  const counts = Object.fromEntries(["total","passed","failed","skipped","unknown"].map(k=>[k,count(t[k])]));
+  return {...counts,count_scope:"observed_records",status:sourceState(t.status),incomplete:t.incomplete !== false};
+}
+export function buildPrivateReport(request, data) {
+  validateRequest(request);
+  if (!record(data) || data.project?.id !== PROJECT || data.connection?.id !== CONNECTION ||
+      data.data_trust !== "untrusted_ci_output" || data.run?.id !== request.run_id ||
+      data.run?.projectId !== PROJECT || data.run?.commitSha !== request.recipe_sha ||
+      data.response_truncated === true || !Array.isArray(data.workflows) || data.workflows.length > 5) {
+    throw new Error("CI report identity, recipe SHA or completeness envelope mismatch.");
+  }
+  const runStatus = state(data.run.status);
+  if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)) {
+    throw new Error("Run has no confirmed terminal status.");
+  }
+  const workflows = [];
+  const seenWorkflows = new Set(), seenJobs = new Set();
+  let partial = data.diagnostics_summary?.incomplete !== false;
+  for (const w of data.workflows) {
+    if (!record(w) || !id(w.workflow?.id) || w.workflow.runId !== request.run_id ||
+        seenWorkflows.has(w.workflow.id) || !Array.isArray(w.failed_jobs) || w.failed_jobs.length > 3) {
+      throw new Error("Workflow identity mismatch.");
+    }
+    seenWorkflows.add(w.workflow.id);
+    const jobs = [];
+    for (const j of w.failed_jobs) {
+      const jobId = j?.job?.id ?? j?.job_id;
+      if (!id(jobId) || seenJobs.has(jobId) || (j.job && (j.job.projectId !== PROJECT ||
+          j.job.runId !== request.run_id || j.job.workflowId !== w.workflow.id))) throw new Error("Job identity mismatch.");
+      seenJobs.add(jobId);
+      if (!j.job) partial = true;
+      const steps = [];
+      if (Array.isArray(j.failed_steps)) {
+        if (j.failed_steps.length > 40) partial = true;
+        for (const step of j.failed_steps.slice(0,40)) {
+          const stage = STAGES.get(step?.name) ?? "other";
+          if (!Array.isArray(step?.actions)) {partial=true;continue;}
+          if (step.actions.length > 20) partial=true;
+          for (const action of step.actions.slice(0,20)) {
+            steps.push({stage,execution:count(step.execution),step:count(action?.stepNumber),
+              exit_code:Number.isInteger(action?.exitCode)&&action.exitCode>=-255&&action.exitCode<=255?action.exitCode:null});
+          }
+        }
+      }
+      jobs.push({id:jobId,status:state(j.job?.status),tests:testCounts(j.test_summary),
+        failed_steps:steps,logs_status:sourceState(j.failed_step_logs_status),
+        test_results_status:sourceState(j.test_results_status),artifacts_status:sourceState(j.report_artifacts_status)});
+    }
+    workflows.push({id:w.workflow.id,status:state(w.workflow.status),jobs_observed:count(w.jobs_inspected),
+      failed_jobs_observed:count(w.failed_jobs_observed),failed_jobs:jobs});
+  }
+  // Project source SHA is REQUESTED, never claim it was observed in the run.
+  return {schema_version:1,service:"znect-ci-bridge",data_trust:"untrusted_ci_output",
+    request_id:request.request_id,project_id:"znect-forge",build_target:"android-debug",
+    provider_project_id:PROJECT,connection_id:CONNECTION,run_id:request.run_id,
+    recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
+    status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
+    provenance_verified:false,read_only_circleci:true};
+}
+async function boundedJson(response, maxBytes) {
+  if (!response.body) throw new Error("Relay response has no body.");
+  const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+  let size=0, text="";
+  try {
+    while (true) {
+      const {done,value}=await reader.read();
+      if (done) break;
+      size+=value.byteLength;
+      if (size>maxBytes) throw new Error("Relay response exceeds limit.");
+      text+=decoder.decode(value,{stream:true});
+    }
+    text+=decoder.decode();
+    return JSON.parse(text);
+  } finally { try {await reader.cancel();} catch {} }
+}
+export async function relayPrivateReport({enabled,request,webToken,githubToken,fetchImpl=fetch}) {
+  if (enabled !== true) return {published:false,reason:"disabled"};
+  validateRequest(request);
+  if (typeof webToken!=="string" || !webToken || typeof githubToken!=="string" || !githubToken ||
+      webToken===githubToken || /[\r\n]/.test(webToken+githubToken)) throw new Error("Independent relay credentials required.");
+  const call=async(url,token,method="GET",body)=>{
+    try {
+      return await fetchImpl(url,{method,headers:{Authorization:"Bearer "+token,Accept:"application/json",
+        ...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),
+        redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
+    } catch {throw new Error("Relay network request failed.");}
+  };
+  const gh=API+"/repos/"+OWNER_REPO;
+  const metadata=await call(gh,githubToken);
+  if(!metadata.ok) throw new Error("Cannot verify private GitHub destination.");
+  const repo=await boundedJson(metadata,65536);
+  if(repo.full_name!==OWNER_REPO || repo.private!==true || repo.visibility!=="private" || repo.archived!==false) {
+    throw new Error("Relay destination is not the expected active private repository.");
+  }
+  const branch=await call(gh+"/branches/"+BRANCH,githubToken);
+  if(!branch.ok) throw new Error("Dedicated report branch is not available.");
+  const b=await boundedJson(branch,65536);
+  if(b.name!==BRANCH) throw new Error("Report branch mismatch.");
+  const upstream=await call(BRIDGE+"/api/v1/diagnostics/"+request.run_id+"?project_id="+PROJECT+"&connection_id="+CONNECTION,webToken);
+  if(!upstream.ok) throw new Error("CircleCI diagnostics unavailable.");
+  const report=buildPrivateReport(request,await boundedJson(upstream,524288));
+  const serialized=JSON.stringify(report,null,2)+"\n";
+  if(new TextEncoder().encode(serialized).length>65536) throw new Error("Private report exceeds limit.");
+  // Create-only; no sha supplied, so an existing report cannot be overwritten.
+  const path="ci-reports/forge/"+request.request_id+"/"+request.run_id+".json";
+  const result=await call(gh+"/contents/"+path,githubToken,"PUT",{
+    branch:BRANCH,message:"ci: store bounded Forge result [skip ci]",
+    content:Buffer.from(serialized,"utf8").toString("base64")
+  });
+  if(result.status!==201){try{await result.body?.cancel();}catch{}throw new Error("Report creation not confirmed; inspect existing path before retrying.");}
+  const created=await boundedJson(result,65536);
+  if(created.content?.path!==path || !SHA.test(created.commit?.sha??""))throw new Error("Unexpected GitHub creation response; verify path before retrying.");
+  return {published:true,path,branch:BRANCH,commit_sha:created.commit.sha};
+}

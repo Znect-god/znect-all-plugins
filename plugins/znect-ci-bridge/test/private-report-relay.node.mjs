@@ -1,0 +1,37 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {buildPrivateReport,relayPrivateReport} from "../scripts/private-report-relay.mjs";
+const run="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
+const request={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",run_id:run,recipe_sha:"a".repeat(40),source_sha:"b".repeat(40)};
+const fixture=()=>({project:{id:"znect-build"},connection:{id:"circleci-main"},data_trust:"untrusted_ci_output",
+run:{id:run,projectId:"znect-build",commitSha:request.recipe_sha,status:"failed",commitMessage:"private secret"},
+diagnostics_summary:{incomplete:false},workflows:[{workflow:{id:wf,runId:run,status:"failed"},jobs_inspected:1,failed_jobs_observed:1,
+failed_jobs:[{job:{id:job,projectId:"znect-build",runId:run,workflowId:wf,status:"failed"},failed_steps:[{name:"Assemble debug APK",execution:0,actions:[{stepNumber:1,exitCode:1}]}],failed_step_logs:[{stdout:"private secret"}],report_artifacts:[{content:"private secret"}]}]}]});
+test("allowlisted metadata; no logs, no fabricated provenance",()=>{
+ const r=buildPrivateReport(request,fixture());
+ assert.equal(r.status,"failed");assert.equal(r.source_sha_verified,false);assert.equal(r.provenance_verified,false);
+ assert.equal(r.workflows[0].failed_jobs[0].failed_steps[0].stage,"assemble_apk");
+ assert.ok(!JSON.stringify(r).includes("private secret"));
+});
+test("reject wrong recipe, scope, cross-run jobs, and nonterminal status",()=>{
+ for(const change of [d=>d.run.commitSha="c".repeat(40),d=>d.project.id="other",d=>d.workflows[0].failed_jobs[0].job.runId=wf,d=>d.run.status="running"]){
+  const d=fixture();change(d);assert.throws(()=>buildPrivateReport(request,d));
+ }
+});
+test("disabled performs no network requests",async()=>{
+ assert.deepEqual(await relayPrivateReport({enabled:false,fetchImpl:()=>{throw Error("unexpected fetch")}}),{published:false,reason:"disabled"});
+});
+test("public destination blocks any diagnostic read or write",async()=>{
+ let calls=0;await assert.rejects(relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async()=>{
+ calls++;return Response.json({full_name:"Znect-god/znect-build",private:false,visibility:"public",archived:false});
+ }}),/not the expected/);assert.equal(calls,1);
+});
+test("mock create-only relay scopes credentials and never writes CircleCI",async()=>{
+ const calls=[];const path="ci-reports/forge/"+request.request_id+"/"+run+".json";
+ const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),Response.json(fixture()),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const out=await relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
+ assert.equal(out.published,true);assert.deepEqual(calls.map(c=>c.opts.method),["GET","GET","GET","PUT"]);
+ assert.equal(calls[2].opts.headers.Authorization,"Bearer web-fixture");assert.equal(calls[3].opts.headers.Authorization,"Bearer git-fixture");
+ const body=JSON.parse(calls[3].opts.body);assert.equal(body.branch,"ci-reports");assert.equal(body.sha,undefined);
+ assert.ok(!Buffer.from(body.content,"base64").toString().includes("private secret"));
+});
