@@ -143,15 +143,12 @@ public final class MainActivity extends Activity {
     }
     private String displayName(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return safeName(c.getString(0));}catch(Exception ignored){} return "file";}
     private long sourceSize(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.SIZE},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return c.getLong(0);}catch(Exception ignored){}return -1;}
-    static String safeName(String s){String clean=s==null?"file":s.replaceAll("[\\\\/\\p{Cntrl}]","_").trim(); if(clean.isEmpty()||clean.equals(".")||clean.equals(".."))return "file"; return clean;}
+    static String safeName(String s){return TransferRules.safeName(s);}
     private String uniqueName(Uri dest,String name)throws IOException{
         Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(dest,DocumentsContract.getTreeDocumentId(dest));
         Set<String> names=new HashSet<>();
         try(Cursor c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){if(c==null)throw new IOException("Папка недоступна");while(c.moveToNext())if(!c.isNull(0))names.add(c.getString(0).toLowerCase(Locale.ROOT));}
-        if(!names.contains(name.toLowerCase(Locale.ROOT))) return name;
-        int dot=name.lastIndexOf('.'); String base=dot>0?name.substring(0,dot):name, ext=dot>0?name.substring(dot):"";
-        for(int i=1;i<10000;i++){String candidate=base+" ("+i+")"+ext;if(!names.contains(candidate.toLowerCase(Locale.ROOT)))return candidate;}
-        throw new IOException("Слишком много совпадающих имён");
+        return TransferRules.uniqueName(name,names);
     }
     private String save(Uri dest,String name,String mime,InputStream in,long expected)throws IOException{
         checkCancelled(); String desired=uniqueName(dest,safeName(name)); Uri parent=DocumentsContract.buildDocumentUriUsingTree(dest,DocumentsContract.getTreeDocumentId(dest));
@@ -190,14 +187,14 @@ public final class MainActivity extends Activity {
         }
         return items;
     }
-    private String syncKey(String repo,Uri dest,Asset a){return repo.toLowerCase(Locale.ROOT)+"|"+dest+"|"+a.id+"|"+a.size+"|"+a.digest;}
+    private String syncKey(String repo,Uri dest,Asset a){return TransferRules.syncKey(repo,dest.toString(),a.id,a.size,a.digest);}
     private synchronized boolean seen(String repo,Uri dest,Asset a){return prefs.getStringSet("syncSeen",Collections.emptySet()).contains(syncKey(repo,dest,a));}
     private synchronized void markSeen(String repo,Uri dest,Asset a){
         Set<String> seen=new HashSet<>(prefs.getStringSet("syncSeen",Collections.emptySet()));
         if(seen.size()>=5000&&!seen.contains(syncKey(repo,dest,a)))return;
         seen.add(syncKey(repo,dest,a));prefs.edit().putStringSet("syncSeen",seen).commit();
     }
-    private static boolean validRepo(String r){return r.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")&&!Arrays.asList(r.split("/")).contains("..")&&!Arrays.asList(r.split("/")).contains(".");}
+    private static boolean validRepo(String r){return TransferRules.validRepo(r);}
     private void syncDialog(){
         if(busy||!hasFolder())return;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);box.setPadding(p,0,p,0);
