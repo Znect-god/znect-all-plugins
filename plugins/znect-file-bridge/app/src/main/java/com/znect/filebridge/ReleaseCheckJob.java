@@ -14,7 +14,7 @@ public final class ReleaseCheckJob extends JobService {
     private static final int ID=731, NOTICE=732;
     private static final String CHANNEL="bridge_releases";
     private volatile Thread worker;
-    private volatile HttpsURLConnection connection;
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     static boolean schedule(Context c){
         JobScheduler scheduler=c.getSystemService(JobScheduler.class);
         if(scheduler==null)return false;
@@ -32,13 +32,12 @@ public final class ReleaseCheckJob extends JobService {
         if(worker!=null)return false;
         Thread t=new Thread(()->{
             try{check();}catch(Exception ignored){}
-            finally{if(worker==Thread.currentThread()){worker=null;jobFinished(params,false);}}
+            finally{Thread finished=Thread.currentThread();main.post(()->{if(worker==finished){worker=null;jobFinished(params,false);}});}
         },"bridge-release-check");
         worker=t;t.start();return true;
     }
     @Override public boolean onStopJob(JobParameters params){
         Thread t=worker;worker=null;if(t!=null)t.interrupt();
-        HttpsURLConnection c=connection;if(c!=null)c.disconnect();
         return false;
     }
     private void check()throws Exception{
@@ -49,7 +48,7 @@ public final class ReleaseCheckJob extends JobService {
         if(manager==null||!manager.areNotificationsEnabled())return;
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         HttpsURLConnection c=(HttpsURLConnection)new URL("https://api.github.com/repos/"+repo+"/releases/latest").openConnection();
-        connection=c;c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("User-Agent","Znect-File-Bridge/0.1.0");
+        c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("User-Agent","Znect-File-Bridge/0.1.0");
         JSONObject release;
         try{
             if(c.getResponseCode()!=200)return;
@@ -58,7 +57,7 @@ public final class ReleaseCheckJob extends JobService {
                 while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted()||out.size()+n>4*1024*1024)return;out.write(buf,0,n);}
                 release=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
             }
-        }finally{c.disconnect();if(connection==c)connection=null;}
+        }finally{c.disconnect();}
         JSONArray assets=release.optJSONArray("assets");if(assets==null)return;
         StringBuilder signature=new StringBuilder(repo.toLowerCase(java.util.Locale.ROOT));int count=0;
         for(int i=0;i<assets.length()&&i<100;i++){
@@ -76,7 +75,10 @@ public final class ReleaseCheckJob extends JobService {
         Notification notification=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("Znect File Bridge").setContentText("Файлы релиза: "+repo+" ("+count+")")
             .setContentIntent(pending).setAutoCancel(true).build();
-        manager.notify(NOTICE,notification);
-        settings.edit().putString("lastNotice",key).commit();
+        Thread origin=Thread.currentThread();main.post(()->{
+            if(worker!=origin||!settings.getBoolean("enabled",false)||!repo.equals(settings.getString("repo","")))return;
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            try{manager.notify(NOTICE,notification);settings.edit().putString("lastNotice",key).apply();}catch(SecurityException ignored){}
+        });
     }
 }

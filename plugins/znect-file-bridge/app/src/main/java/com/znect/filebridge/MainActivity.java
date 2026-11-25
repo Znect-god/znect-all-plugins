@@ -298,7 +298,8 @@ public final class MainActivity extends Activity {
         }).setNeutralButton("Отключить",(d,w)->{bg.edit().putBoolean("enabled",false).commit();ReleaseCheckJob.stop(this);status.setText("Фоновая проверка отключена.");}).setNegativeButton("Закрыть",null).show();
     }
     private void scheduleBackground(){
-        if(!android.app.NotificationManager.class.cast(getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()){
+        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
+        if(nm==null||!nm.areNotificationsEnabled()){
             getSharedPreferences("bridge_background",MODE_PRIVATE).edit().putBoolean("enabled",false).commit();ReleaseCheckJob.stop(this);status.setText("Уведомления отключены. Фоновая проверка не включена.");return;
         }
         boolean ok=ReleaseCheckJob.schedule(this);
@@ -409,10 +410,6 @@ public final class MainActivity extends Activity {
             clearQueue();done=true;log.append("Очередь завершена.");
         }catch(Exception e){log.append("Очередь сохранена. ").append(e.getMessage());}
         finally{final boolean completed=done;runOnUiThread(()->{if(completed&&!dest.equals(tree)&&!profileUses(dest)&&!localQueueUses(dest))release(dest);});finishWork(log.toString());}});
-    }
-    private void download(String repo,String token,Asset a){
-        if(busy||!hasFolder())return;
-        downloadQueue(repo,tree,new ArrayList<>(Collections.singletonList(a)),token);
     }
     private String downloadOne(String repo,String token,Asset a,Uri dest)throws Exception{
         HttpsURLConnection c=null;File temp=null;try{
