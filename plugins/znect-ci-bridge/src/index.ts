@@ -1064,7 +1064,9 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;
       try { projectCount = getProjectRegistry(env).projects.length; } catch { /* health remains non-sensitive */ }
-      return json({ service: "znect-ci-bridge", status: "ok", project_count: projectCount, mode: "read-only" });
+      const response = json({ service: "znect-ci-bridge", status: "ok", project_count: projectCount, mode: "read-only" });
+      response.headers.set("x-znect-relay-protocol", "2");
+      return response;
     }
     if (url.pathname === "/" && request.method === "GET") {
       return new Response(DASHBOARD_HTML, {
