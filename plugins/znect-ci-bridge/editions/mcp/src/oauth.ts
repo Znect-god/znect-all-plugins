@@ -45,13 +45,15 @@ export function validateIntrospection(value:unknown,config:OAuthConfig,now=Math.
       (c.nbf!==undefined&&(typeof c.nbf!=="number"||!Number.isSafeInteger(c.nbf)||c.nbf>now))||
       (c.token_type!==undefined&&(typeof c.token_type!=="string"||c.token_type.toLowerCase()!=="bearer")))return invalid();
   const audiences=typeof c.aud==="string"?[c.aud]:Array.isArray(c.aud)&&c.aud.every(a=>typeof a==="string")?c.aud:[];
-  if(!audiences.includes(config.resource))return invalid();
+  // Require this resource as the sole distinct audience; do not accept broadly reusable tokens.
+  if(audiences.length!==1||audiences[0]!==config.resource)return invalid();
   if(typeof c.scope!=="string"||!c.scope.split(/\s+/).includes(READ_SCOPE))return {ok:false,status:403,reason:"insufficient_scope"};
   if(!config.allowedSubjects.has(c.sub))return {ok:false,status:403,reason:"subject_denied"};
   return {ok:true,subject:c.sub};
 }
 function formComponent(s:string):string{return new URLSearchParams({v:s}).toString().slice(2);}
 export async function authorize(header:string|undefined,config:OAuthConfig,fetcher:typeof fetch=fetch):Promise<AuthResult>{
+  if(!header||header.length>8200)return invalid();
   const match=/^Bearer ([A-Za-z0-9._~+\/-]+=*)$/i.exec(header??"");
   if(!match||match[1].length>8192)return invalid();
   const token=match[1];

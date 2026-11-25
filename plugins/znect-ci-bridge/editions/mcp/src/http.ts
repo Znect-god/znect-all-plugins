@@ -13,7 +13,9 @@ const port = Number(process.env.PORT ?? "8788");
 if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw new Error("Invalid PORT.");
 const handler = toNodeHandler(createMcpHandler(() => buildServer(env,false,"loopback-http")));
 let active = 0;
-const server = createServer(async (req, res) => {
+const server = createServer({maxHeaderSize:16384},async (req, res) => {
+  res.setHeader("X-Content-Type-Options","nosniff");
+  res.setHeader("Referrer-Policy","no-referrer");
   const reject = (code: number) => { res.writeHead(code, { "Cache-Control": "no-store" }); res.end(); };
   try {
 
@@ -32,19 +34,20 @@ const server = createServer(async (req, res) => {
     if (active >= 4) return reject(429);
     // Require a bounded Content-Length for POST in this local candidate.
     if (req.method === "POST") {
-      const n = Number(req.headers["content-length"]);
-      if (!Number.isSafeInteger(n) || n < 0 || n > 65536 || req.headers["transfer-encoding"]) return reject(413);
+      const raw=req.headers["content-length"];
+      if(typeof raw!=="string"||!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))||Number(raw)<1||Number(raw)>65536||req.headers["transfer-encoding"])return reject(413);
+      if(!/^application\/json(?:;|$)/i.test(req.headers["content-type"]??""))return reject(415);
     }
     active++;
-    let released = false;
-    const release = () => { if (!released) { released = true; active--; } };
-    res.once("close", release);
-    res.once("finish", release);
-    try { await handler(req, res); } catch { release(); if (!res.headersSent) reject(500); else res.destroy(); }
+    // Keep admission until the handler settles, even if the client disconnects.
+    try { await handler(req,res); } catch {if(!res.headersSent)reject(500);else res.destroy();} finally {active--;}
   } catch { if (!res.headersSent) reject(500); else res.destroy(); }
 });
 server.requestTimeout = 30_000;
 server.headersTimeout = 10_000;
+server.keepAliveTimeout=5000;
+server.maxConnections=32;
+server.setTimeout(75000,socket=>socket.destroy());
 server.listen(port, "127.0.0.1", () => {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Unable to determine local server port.");

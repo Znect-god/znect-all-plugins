@@ -1,4 +1,4 @@
-import type { NetworkBudget } from "./network-budget";
+import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
 /** Normalize network failures so runtime internals and request details never reach callers. */
 export async function fetchWithSafeErrors(
   url: string,
@@ -45,6 +45,7 @@ export interface SecretEnv {
   WEB_ACCESS_TOKEN?: string;
   CIRCLECI_WEBHOOK_SECRET?: string;
   ZNECT_BUILD_GITHUB_TOKEN?: string;
+  MCP_INTROSPECTION_CLIENT_SECRET?: string;
 }
 
 export async function safeEqual(a: string, b: string): Promise<boolean> {
@@ -62,7 +63,7 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
 
 export function redactKnownSecrets(value: string, env: SecretEnv): string {
   let redacted = value;
-  for (const secret of [env.CIRCLECI_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN]) {
+  for (const secret of [env.CIRCLECI_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET]) {
     if (secret) {
       const escaped = JSON.stringify(secret).slice(1,-1);
       if (escaped !== secret) redacted = redacted.split(escaped).join("[REDACTED]");
@@ -90,6 +91,27 @@ export function redactKnownSecrets(value: string, env: SecretEnv): string {
     redacted = redacted.replace(pattern, replacement);
   }
   return redacted;
+}
+
+// Redact data, not serialized JSON syntax. Preserve field structure and mask sensitive values.
+export function redactJsonData(value:unknown,env:SecretEnv):unknown {
+  const sensitive=/^(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|token|password|passwd|secret|private[_-]?key|aws_secret_access_key|authorization|cookie|set-cookie)$/i;
+  function visit(node:unknown,depth:number):unknown {
+    if(depth>80)return "[REDACTED: nesting limit]";
+    if(typeof node==="string")return redactKnownSecrets(node,env);
+    if(Array.isArray(node))return node.map(child=>visit(child,depth+1));
+    if(node!==null&&typeof node==="object"){
+      const result:Record<string,unknown>=Object.create(null);
+      for(const [key,child] of Object.entries(node)){
+        const safeKey=redactKnownSecrets(key,env);
+        if(Object.prototype.hasOwnProperty.call(result,safeKey)){result[safeKey]="[REDACTED]";continue;}
+        result[safeKey]=sensitive.test(key)?"[REDACTED]":visit(child,depth+1);
+      }
+      return result;
+    }
+    return node;
+  }
+  return visit(value,0);
 }
 
 export function allowedArtifactUrl(value: string): URL | null {
@@ -287,6 +309,10 @@ export async function fetchAllowedArtifact(
       redirect: "manual",
       signal: AbortSignal.timeout(15_000)
     }, "CircleCI artifact", budget);
+    if(response.status===429){
+      const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
+      budget?.markRateLimit(error);await discardResponseBody(response);throw error;
+    }
     if (![301, 302, 303, 307, 308].includes(response.status)) {
       return response;
     }

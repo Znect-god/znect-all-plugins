@@ -93,6 +93,9 @@ test("actual Node HTTP process binds loopback, authenticates and serves tools", 
   assert.equal((await fetch(url,{method:"POST",headers:{...headers,Authorization:"Bearer wrong"},body})).status,401);
   assert.equal((await fetch(url,{method:"POST",headers:{...headers,Origin:"https://untrusted.example"},body})).status,403);
   assert.equal((await fetch(url.replace("/mcp","/other"),{method:"GET",headers})).status,404);
+  assert.equal((await fetch(url,{method:"POST",headers:{...headers,"Content-Type":"text/plain"},body})).status,415);
+  assert.equal((await fetch(url,{method:"POST",headers,body:"x".repeat(65537)})).status,413);
+  assert.equal((await fetch(url,{method:"PUT",headers,body})).status,405);
   const response=await fetch(url,{method:"POST",headers,body});
   assert.equal(response.status,200);
   const raw=await response.text();

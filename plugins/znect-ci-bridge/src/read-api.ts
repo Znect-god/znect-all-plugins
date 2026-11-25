@@ -9,7 +9,7 @@ import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
 import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
 import { normalizeJobTestResults } from "./normalize-test-results";
-import { limitText, redactKnownSecrets, stringifyBoundedJson, type SecretEnv } from "./security";
+import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
   CIRCLECI_TOKEN: string;
@@ -193,12 +193,11 @@ async function readEventPage(
 }
 
 function redactedBoundedJson(value: unknown, env: ReadApiEnv, maxChars: number): string {
-  const redacted = redactKnownSecrets(JSON.stringify(value), env);
-  return stringifyBoundedJson(JSON.parse(redacted), maxChars);
+  return stringifyBoundedJson(redactJsonData(value,env) as Record<string,unknown>,maxChars);
 }
 
 function rateLimitResponse(error: CircleCiRateLimitError): Response {
-  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy":"no-referrer" });
   if (error.retryAfterSeconds !== null) headers.set("retry-after", String(error.retryAfterSeconds));
   return new Response(JSON.stringify({ error: error.message, code: "circleci_rate_limited", retry_after_seconds: error.retryAfterSeconds }), { status: 429, headers });
 }

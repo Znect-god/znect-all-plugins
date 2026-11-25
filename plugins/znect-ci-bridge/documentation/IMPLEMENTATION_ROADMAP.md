@@ -45,10 +45,11 @@
 - [x] Решение пользователя: один продукт, одна версия, два независимых режима подключения (REST/Worker и MCP), общая панель видимости, public health без секретов, authenticated bridge identity. Проверено 585736f, run 45602687023.
 - [x] Единый source staging продукта (PRODUCT.json, две изолированные runtime-папки, version parity, SHA256SUMS), тест. Проверено 4393df3, run 45602876198; это не релиз.
 - [ ] Проверить взаимную видимость настроенных HTTPS endpoints и реальное подключение ИИ отдельно; не считать public health доказательством подключения.
-- [x] Мобильные стили, системная/светлая/тёмная тема, EN/RU основные и динамические подписи, панель диагностики заданий (логи, тесты, артефакты), проверки scope и путей. Первый UI-кандидат проверен e41ff45, run 45603410954 (332 core/259 Standard/11 MCP); текущие доработки и interaction test требуют CI.
+- [x] Мобильные стили, системная/светлая/тёмная тема, EN/RU основные и динамические подписи, панель диагностики заданий (логи, тесты, артефакты), проверки scope и путей. Первый UI-кандидат проверен e41ff45, run 45603410954 (332 core/259 Standard/11 MCP); доработки и interaction test подтверждены 99a8cd4, run 45603707788.
 - [ ] Приёмка всех локализованных сообщений (в том числе provider errors, составные статусы), реальный браузер/Android и accessibility acceptance.
-- [ ] MCP: минимальные понятные названия tools и машиночитаемый вывод; отдельный UI не обязателен.
+- [x] MCP: 12 read-only tools, text + structured JSON, проверка идентичности, shared landing UI; инженерная проверка 99a8cd4.
 ## 7. Проверка
+- [x] Source security review: структурная redaction, защита OAuth introspection credential, остановка бюджета после artifact 429, строгий local HTTP content/body/concurrency, single resource audience. Новые regression tests; требует CI.
 - [ ] Точная ревизия каждого кандидата: dependency audit, typecheck, полные unit/integration tests, Worker dry-run и Node MCP handshake; использовать согласованный бесплатный/включённый CI, не инициировать внешние сборки или deployment без согласования.
 - [ ] Реальный CircleCI read-only round-trip: project, runs, workflows, jobs, logs, tests, artifacts; для Standard также реальный signed webhook, дедупликация и события.
 - [ ] Negative tests: отсутствие доступа, межпроектная изоляция, неверный UUID, HTTP mutation, утечки, лимиты, частичные данные, malformed response. Проверить работу на смартфоне.

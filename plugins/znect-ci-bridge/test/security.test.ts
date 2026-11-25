@@ -286,3 +286,31 @@ describe("stringifyBoundedJson", () => {
     );
   });
 });
+
+describe("structured output redaction",()=>{
+  it("preserves JSON syntax for escaped and punctuation-containing secrets and masks sensitive fields",async()=>{
+    const {redactJsonData}=await import("../src/security");
+    const secret='a"b\\c\nvalue';
+    const input={output:"before "+secret+" after",nested:{password:"multi word secret",authorization:"opaque value",normal:"ok"},array:[secret,3,true,null]};
+    const result=redactJsonData(input,{MCP_INTROSPECTION_CLIENT_SECRET:secret});
+    expect(JSON.parse(JSON.stringify(result))).toEqual({output:"before [REDACTED] after",nested:{password:"[REDACTED]",authorization:"[REDACTED]",normal:"ok"},array:["[REDACTED]",3,true,null]});
+    expect(JSON.stringify(result)).not.toContain("multi word secret");
+  });
+  it("does not turn hostile JSON keys into prototype mutation",async()=>{
+    const {redactJsonData}=await import("../src/security");
+    const result=redactJsonData(JSON.parse('{"__proto__":{"polluted":true},"constructor":"safe"}'),{}) as Record<string,unknown>;
+    expect(Object.getPrototypeOf(result)).toBeNull();expect(result["__proto__"]).toMatchObject({polluted:true});
+    expect(({} as any).polluted).toBeUndefined();
+  });
+  it("stops the operation after an artifact host 429",async()=>{
+    const {NetworkBudget,CircleCiRateLimitError}=await import("../src/network-budget");
+    const budget=new NetworkBudget();
+    const mock=vi.fn(async()=>new Response("private rate response",{status:429,headers:{"Retry-After":"15"}}));
+    vi.stubGlobal("fetch",mock);
+    try{
+      await expect(fetchAllowedArtifact(new URL("https://bucket.s3.amazonaws.com/report.txt"),3,budget)).rejects.toBeInstanceOf(CircleCiRateLimitError);
+      await expect(fetchAllowedArtifact(new URL("https://bucket.s3.amazonaws.com/another.txt"),3,budget)).rejects.toBeInstanceOf(CircleCiRateLimitError);
+      expect(mock).toHaveBeenCalledTimes(1);expect(budget.snapshot()).toMatchObject({upstream_rate_limited:true,retry_after_seconds:15});
+    }finally{vi.unstubAllGlobals();}
+  });
+});

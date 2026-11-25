@@ -11,7 +11,7 @@ const config:OAuthConfig={resource:"https://bridge.example/mcp",issuer:"https://
 const claims={active:true,iss:config.issuer,aud:[config.resource],sub:"operator",scope:"ci:read",exp:Math.floor(Date.now()/1000)+600,token_type:"Bearer"};
 test("OAuth accepts only active resource-bound, unexpired authorized subjects with ci:read",()=>{
   assert.deepEqual(validateIntrospection(claims,config),{ok:true,subject:"operator"});
-  for(const patch of [{active:false},{iss:"https://evil.example"},{aud:"https://other.example/mcp"},{exp:1},{nbf:claims.exp},{sub:""},{token_type:"refresh_token"},{exp:undefined},{aud:undefined}]){
+  for(const patch of [{active:false},{iss:"https://evil.example"},{aud:"https://other.example/mcp"},{aud:[config.resource,"https://other.example/mcp"]},{exp:1},{nbf:claims.exp},{sub:""},{token_type:"refresh_token"},{exp:undefined},{aud:undefined}]){
     assert.deepEqual(validateIntrospection({...claims,...patch},config),{ok:false,status:401,reason:"invalid_token"});
   }
   assert.deepEqual(validateIntrospection({...claims,scope:"ci:write"},config),{ok:false,status:403,reason:"insufficient_scope"});
@@ -27,6 +27,7 @@ test("introspection uses only pinned issuer URL, bounded response and no redirec
   };
   assert.equal((await authorize("Bearer access-123",config,mock)).ok,true);
   assert.equal((await authorize(undefined,config,mock)).ok,false);
+  assert.equal((await authorize("Bearer "+"a".repeat(9000),config,mock)).ok,false);
   assert.equal(calls,1);
   const down:typeof fetch=async()=>new Response("private error",{status:503});
   assert.deepEqual(await authorize("Bearer access-123",config,down),{ok:false,status:503,reason:"unavailable"});
@@ -71,6 +72,8 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
   assert.equal((await call("/mcp","foreign")).status,403);
   assert.equal((await call("/mcp","revoked")).status,401);
   assert.equal((await call("/mcp","valid",{Origin:"https://evil.example"})).status,403);
+  assert.equal((await call("/mcp","valid",{"Content-Type":"text/plain"})).status,415);
+  assert.equal((await call("/mcp","valid",{},"PUT")).status,405);
   const accepted=await call("/mcp","valid");assert.equal(accepted.status,200);assert.match(accepted.text,/get_job_logs/);
   assert.match(accepted.text,/securitySchemes/);assert.doesNotMatch(accepted.text,/fake-circle-token|test-resource-secret/);
 });

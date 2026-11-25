@@ -19,6 +19,7 @@ export function createRemoteServer(tls:ServerOptions,config:OAuthConfig,env:Read
     const reject=(status:number,headers:Record<string,string>={})=>{res.writeHead(status,{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...headers});res.end();};
     res.setHeader("Cache-Control","no-store");
     res.setHeader("X-Content-Type-Options","nosniff");
+    res.setHeader("Referrer-Policy","no-referrer");
     try{
       // Ignore proxy-forwarded identity and host headers. TLS terminates in this process.
       if(req.headers.host!==resource.host)return reject(403);
@@ -57,7 +58,7 @@ export function createRemoteServer(tls:ServerOptions,config:OAuthConfig,env:Read
         // Each approved subject sees the same configured registry; private single-operator edition.
         // The incoming OAuth credential is never passed upstream to CircleCI.
         const bearer=req.headers.authorization!.slice(7);
-        const handler=toNodeHandler(createMcpHandler(()=>buildServer({...env,MCP_ACCESS_TOKEN:bearer},true)));
+        const handler=toNodeHandler(createMcpHandler(()=>buildServer({...env,MCP_ACCESS_TOKEN:bearer,MCP_INTROSPECTION_CLIENT_SECRET:config.clientSecret},true)));
         await handler(req,res);
       }finally{active--;}
     }catch{if(!res.headersSent)reject(500);else res.destroy();}

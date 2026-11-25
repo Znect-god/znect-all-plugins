@@ -10,3 +10,5 @@ User decision after stage 5: one product/version, two independent modes with sha
 UI acceptance guide: UI_ACCEPTANCE.md. Next verify new revision, then resolve browser/device gates and stage 7 acceptance. Main controls bilingual; raw provider data is deliberately unchanged; composed statuses may require refresh. Do not mark physical device or real provider verified.
 
 First UI candidate e41ff452dafed09a18e2411804d4c3b3e747066e passed all engineering checks (45603410954: 332 core, 259 Standard, 11 MCP); 302c35a Standard 260 passed. Latest adds executed actual dashboard event/state regression (DOM adapter, not real browser) and bundles UI acceptance doc; verify exact SHA before moving to stage 7.
+
+Stage 7: 99a8cd4 all three checks passed. Security changes: redact JSON values structurally, redact introspection secret, stop on artifact 429, local HTTP strict media/body/admission, require sole OAuth audience. Verify current exact SHA before acceptance; no live provider or device proof.
