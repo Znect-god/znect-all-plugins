@@ -49,7 +49,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
     bearer_token_included:false,test_summary_count_scope:"observed_records"};
   if(profile==="summary"){
     // Allowlist only identity and known status fields, omit commit text, raw logs, artifacts and events.
-    var status=function(s){return ["success","succeeded","failed","failure","running","created","pending","canceled","cancelled","on_hold","unknown"].includes(s)?s:"unknown";};
+    var status=function(s){return ["success","succeeded","failed","failure","running","created","pending","canceled","cancelled","on_hold","not_run","unknown"].includes(s)?s:"unknown";};
     var safeRuns=items.map(function(r){return {id:r.id,projectId:projectId,status:status(r.status),
       ...(typeof r.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)?{commitSha:r.commitSha}:{}),
       ...(typeof r.createdAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(r.createdAt)?{createdAt:r.createdAt}:{})};});

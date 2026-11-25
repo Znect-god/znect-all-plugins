@@ -13,6 +13,26 @@ describe("reviewed handoff export",()=>{
     expect(result.serialized).not.toContain("private commit");expect(result.serialized).not.toContain("private event");expect(result.serialized).not.toContain("attacker.example");
     expect(JSON.parse(result.serialized)).toMatchObject({export_profile:"summary",completeness:{diagnostics_omitted:true,events_omitted:true}});
   });
+  it("preserves not_run and other allowed provider statuses in summary exports",async()=>{
+    const statuses=["not_run","success","failed","running","canceled","on_hold","unknown","unrecognized_status"];
+    const report=base();
+    report.runs.items=statuses.map((status,index)=>({id:"123e4567-e89b-42d3-a456-42661417400"+(index+1),projectId:"forge",status}));
+    const result=await prepare(async()=>report,"forge","circle","summary",()=>true);
+    const exported=JSON.parse(result.serialized);
+    expect(exported.runs.items.map((run:any)=>run.status)).toEqual([...statuses.slice(0,-1),"unknown"]);
+    expect(exported.runs.failed_count).toBe(1);
+    expect(exported.runs.returned).toBe(statuses.length);
+  });
+  it("does not request failure diagnostics for not_run",async()=>{
+    const report=base();
+    report.runs.items[0].status="not_run";
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?report:detail(id2));
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    const exported=JSON.parse(result.serialized);
+    expect(exported.runs.items[0].status).toBe("not_run");
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(exported.diagnostics.map((item:any)=>item.run_id)).toEqual([id2]);
+  });
   it("fetches fixed scoped diagnostic paths sequentially, refuses wrong connection",async()=>{
     const read=vi.fn(async(path:string)=>path.includes("/report?")?base():path.includes(id)?detail(id):{...detail(id2),connection:{id:"other"}});
     const result=await prepare(read,"forge","circle","diagnostic",()=>true);
