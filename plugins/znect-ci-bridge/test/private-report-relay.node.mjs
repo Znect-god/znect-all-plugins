@@ -90,3 +90,23 @@ test("inbox network and HTTP failures are classified without upstream message or
  const responses=[meta(),new Response("not json",{status:200})];
  await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>responses.shift()}),/Inbox file malformed/);
 });
+
+// Regression: workerd rejects redirect:"error" at request construction.
+// Mock that behavior and explicitly verify that a 3xx never triggers another request.
+test("all relay paths use Workers-compatible manual redirect and reject 3xx without forwarding credentials",async()=>{
+ const now=Date.parse("2026-11-25T16:00:00.000Z");
+ const config=JSON.stringify({request_id:request.request_id,project_id:"znect-forge",build_target:"android-debug",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"work/forge-0.7.0-apk-artifact",not_before:"2026-11-25T15:00:00.000Z",expires_at:"2026-11-25T17:00:00.000Z"});
+ const calls=[];
+ const fetchImpl=async(url,opts)=>{
+   if(opts.redirect==="error")throw TypeError("Workers unsupported redirect mode");
+   assert.equal(opts.redirect,"manual");
+   calls.push(url);
+   return new Response(null,{status:302,headers:{Location:"https://untrusted.example/"}});
+ };
+ const common={enabled:true,githubToken:"git-fixture",fetchImpl};
+ await assert.rejects(readRelayRequest({...common,fallback:"old"}),/Relay redirect refused/);
+ await assert.rejects(relayPrivateReport({...common,request,webToken:"web-fixture"}),/Relay redirect refused/);
+ await assert.rejects(publishRelayStatus({...common,config,now,status:"relay_redirect_refused"}),/Relay redirect refused/);
+ assert.equal(calls.length,3);
+ assert.ok(calls.every(url=>url==="https://api.github.com/repos/Znect-god/znect-build"));
+});

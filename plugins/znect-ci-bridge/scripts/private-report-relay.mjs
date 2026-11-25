@@ -19,6 +19,16 @@ const STAGES = new Map([
   ["Run Forge debug unit tests and Android lint","test_and_lint"],
   ["Assemble debug APK","assemble_apk"]
 ]);
+// Workers supports manual redirects, not the Fetch standard's "error" mode.
+// Never follow Location or forward an authorization header to another origin.
+async function fetchNoRedirect(fetchImpl,url,init) {
+  const response=await fetchImpl(url,init);
+  if(response.status>=300&&response.status<400){
+    try{await response.body?.cancel();}catch{}
+    throw Error("Relay redirect refused.");
+  }
+  return response;
+}
 const record = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const count = x => Number.isSafeInteger(x) && x >= 0 && x <= 1000000 ? x : null;
 const state = x => STATES.has(x) ? x : "unknown";
@@ -178,11 +188,14 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
       webToken===githubToken || /[\r\n]/.test(webToken+githubToken)) throw new Error("Independent relay credentials required.");
   const call=async(url,token,method="GET",body)=>{
     try {
-      return await fetchImpl(url,{method,headers:{Authorization:"Bearer "+token,Accept:"application/json",
+      return await fetchNoRedirect(fetchImpl,url,{method,headers:{Authorization:"Bearer "+token,Accept:"application/json",
         ...(url.startsWith(API+"/")?{"User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28"}:{}),
         ...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),
-        redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
-    } catch {throw new Error("Relay network request failed.");}
+        redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(20000)});
+    } catch(error) {
+      if(error instanceof Error&&error.message==="Relay redirect refused.")throw error;
+      throw new Error("Relay network request failed.");
+    }
   };
   const gh=API+"/repos/"+OWNER_REPO;
   const metadata=await call(gh,githubToken);
@@ -223,10 +236,10 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(enabled!==true || typeof githubToken!=="string" || !githubToken || /[\r\n]/.test(githubToken))return {published:false,reason:"disabled"};
   const pilot=parsePilot(config,now);
   if(!pilot)return {published:false,reason:"outside_window"};
-  const allowed=new Set(["awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","credentials_missing_or_conflicting","run_list_unavailable","invalid_run_list","run_list_too_large","github_access_failed","github_destination_refused","github_branch_unavailable","github_path_check_failed","diagnostics_unavailable","diagnostics_identity_mismatch","github_write_unconfirmed","github_write_ambiguous","relay_failed"]);
+  const allowed=new Set(["awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","credentials_missing_or_conflicting","run_list_unavailable","invalid_run_list","run_list_too_large","github_access_failed","github_destination_refused","github_branch_unavailable","github_path_check_failed","diagnostics_unavailable","diagnostics_identity_mismatch","github_write_unconfirmed","github_write_ambiguous","relay_failed","relay_redirect_refused","relay_network_failed","relay_body_missing","relay_body_limit","run_not_terminal","workflow_identity_mismatch","job_identity_mismatch","github_branch_mismatch","report_size_limit","relay_destination_refused","invalid_relay_request","poll_unexpected_failure"]);
   if(!allowed.has(status)&&!["relay_network_failed","relay_body_missing","relay_body_limit","run_not_terminal","workflow_identity_mismatch","job_identity_mismatch","github_branch_mismatch","report_size_limit","relay_destination_refused","invalid_relay_request","poll_unexpected_failure"].includes(status))return {published:false,reason:"status_not_allowed"};
   const gh=API+"/repos/"+OWNER_REPO;
-  const call=(path,method="GET",body)=>fetchImpl(gh+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const call=(path,method="GET",body)=>fetchNoRedirect(fetchImpl,gh+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
   const meta=await call("");
   if(!meta.ok)throw Error("Status destination unavailable.");
   const dest=await boundedJson(meta,65536);
@@ -253,17 +266,17 @@ export async function readRelayRequest({enabled,githubToken,fallback,fetchImpl=f
   if(enabled!==true)return undefined;
   if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Independent relay credentials required.");
   const gh=API+"/repos/"+OWNER_REPO;
-  const call=path=>fetchImpl(gh+path,{method:"GET",headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28"},redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const call=path=>fetchNoRedirect(fetchImpl,gh+path,{method:"GET",headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28"},redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
   const safeStatus=(status)=>[401,403,404,429].includes(status)?String(status):status>=500?"5xx":"other";
   let meta;
-  try {meta=await call("");}catch{throw Error("Inbox metadata network failed.");}
+  try {meta=await call("");}catch(error){if(error instanceof Error&&error.message==="Relay redirect refused.")throw error;throw Error("Inbox metadata network failed.");}
   if(!meta.ok){const code=safeStatus(meta.status);try{await meta.body?.cancel();}catch{}throw Error("Inbox metadata HTTP "+code+".");}
   let dest;
   try {dest=await boundedJson(meta,65536);}catch{throw Error("Inbox metadata malformed.");}
   if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Relay destination is not the expected active private repository.");
   const path="ci-reports/relay-request.json";
   let response;
-  try{response=await call("/contents/"+path+"?ref="+BRANCH);}catch{throw Error("Inbox file network failed.");}
+  try{response=await call("/contents/"+path+"?ref="+BRANCH);}catch(error){if(error instanceof Error&&error.message==="Relay redirect refused.")throw error;throw Error("Inbox file network failed.");}
   if(response.status===404){try{await response.body?.cancel();}catch{}return fallback;}
   if(!response.ok){const code=safeStatus(response.status);try{await response.body?.cancel();}catch{}throw Error("Inbox file HTTP "+code+".");}
   let file;

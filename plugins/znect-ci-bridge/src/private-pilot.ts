@@ -84,6 +84,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Inbox file decoding failed.","inbox_file_decoding_failed"],
       ["Invalid private request inbox.","inbox_file_invalid"],
       ["Private request inbox unavailable.","inbox_file_unavailable"],
+      ["Relay redirect refused.","relay_redirect_refused"],
       ["Relay network request failed.","relay_network_failed"],
       ["Relay response has no body.","relay_body_missing"],
       ["Relay response exceeds limit.","relay_body_limit"],
