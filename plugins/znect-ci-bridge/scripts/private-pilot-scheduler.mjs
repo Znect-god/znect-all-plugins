@@ -11,8 +11,9 @@ export function parsePilot(raw,now) {
   let r;try{r=JSON.parse(raw);}catch{throw Error("Invalid pilot configuration.");}
   const keys=["request_id","project_id","build_target","recipe_sha","source_sha","recipe_branch","not_before","expires_at"];
   if(!rec(r)||Object.keys(r).length!==keys.length||Object.keys(r).some(k=>!keys.includes(k))||
-     r.project_id!=="znect-forge"||r.build_target!=="android-debug"||r.recipe_branch!==BRANCH||
+     r.project_id!=="znect-forge"||r.build_target!=="android-debug"||
      typeof r.request_id!=="string"||!REQUEST.test(r.request_id)||
+     (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id))||
      typeof r.recipe_sha!=="string"||!SHA.test(r.recipe_sha)||typeof r.source_sha!=="string"||!SHA.test(r.source_sha))throw Error("Invalid pilot configuration.");
   if(typeof r.not_before!=="string"||typeof r.expires_at!=="string")throw Error("Invalid pilot window.");
   const start=Date.parse(r.not_before),end=Date.parse(r.expires_at);

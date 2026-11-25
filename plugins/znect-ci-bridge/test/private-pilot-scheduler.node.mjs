@@ -27,3 +27,10 @@ test("one exact terminal run yields only scoped immutable request",async()=>{
  assert.equal(result.status,"published");
  assert.equal((await invoke([run],async()=>({published:false,reason:"already_exists"}))).status,"already_exists");
 });
+
+test("unique push request branch must be derived from exact request ID",async()=>{
+ const p={...pilot,recipe_branch:"requests/forge/"+pilot.request_id};
+ const result=await invoke([{...run,branch:p.recipe_branch}],async()=>({published:true}),{config:JSON.stringify(p)});
+ assert.equal(result.status,"published");
+ assert.throws(()=>parsePilot(JSON.stringify({...p,recipe_branch:"requests/forge/forge-other"}),now));
+});

@@ -27,7 +27,7 @@ test("public destination blocks any diagnostic read or write",async()=>{
  }}),/not the expected/);assert.equal(calls,1);
 });
 test("mock create-only relay scopes credentials and never writes CircleCI",async()=>{
- const calls=[];const path="ci-reports/forge/"+request.request_id+"/"+run+".json";
+ const calls=[];const path="ci-reports/forge/"+request.request_id+".json";
  const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),new Response(null,{status:404}),Response.json(fixture()),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
  const out=await relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
  assert.equal(out.published,true);assert.deepEqual(calls.map(c=>c.opts.method),["GET","GET","GET","GET","PUT"]);
@@ -43,4 +43,11 @@ test("existing report stops before CircleCI read or GitHub write",async()=>{
 });
 test("reports missing failed jobs as partial even if upstream claims completeness",()=>{
  const d=fixture();d.workflows[0].failed_jobs_observed=2;assert.equal(buildPrivateReport(request,d).diagnostics_partial,true);
+});
+
+test("typed compiler signatures preserve source locations without copying free-form log text",()=>{
+ const d=fixture();d.workflows[0].failed_jobs[0].failed_step_logs=[{stdout:"e: file:///home/circleci/project/app/src/main/java/com/znect/Forge.kt:123:45 Unresolved reference: private-secret-symbol\nExecution failed for task ':app:compileDebugKotlin'\nAuthorization: Bearer private-secret-token"}];
+ const report=buildPrivateReport(request,d),j=report.workflows[0].failed_jobs[0];
+ assert.deepEqual(j.error_signatures,[{kind:"unresolved_reference",file:"app/src/main/java/com/znect/Forge.kt",line:123,column:45},{kind:"gradle_task_failed",task:":app:compileDebugKotlin"}]);
+ assert.equal(j.error_signatures_inspected,true);assert.ok(!JSON.stringify(report).includes("private-secret"));
 });

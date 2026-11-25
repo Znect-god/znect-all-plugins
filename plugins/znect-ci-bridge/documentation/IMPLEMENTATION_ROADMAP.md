@@ -77,3 +77,5 @@
 
 - [x] Legacy/Standard source candidate: disabled scheduled private publisher, strict expiring Forge pilot selector, internal scoped diagnostics, no public write route. Source c67b6f; 11/11 test bodies passed in isolated JS harness with mock Web/Node APIs. Native Node/full typecheck/CI/Worker validation not run. Included relay tests in npm run check and staging contract.
 - [ ] Runtime activation remains gated on exact revision validation, branch isolation, secure private Contents credential, configured single pilot, approved cron and deployment; metadata-only transport first, no full logs yet. No real automatic delivery or build trigger demonstrated.
+
+- [x] Znect Build source-only one-shot push request candidate (e4fe895): offline generated config, exact branch/window, trusted create-only claim predecessor; original config unchanged. Bridge accepts matching branch and deterministic report path; bounded compiler signatures without raw log text. Live activation, exact-SHA tests, credential/context and report-branch isolation remain gates.

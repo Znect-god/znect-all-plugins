@@ -34,6 +34,54 @@ function testCounts(t) {
   const counts = Object.fromEntries(["total","passed","failed","skipped","unknown"].map(k=>[k,count(t[k])]));
   return {...counts,count_scope:"observed_records",status:sourceState(t.status),incomplete:t.incomplete !== false};
 }
+// Never forward arbitrary log lines. Extract bounded, typed compiler/build signatures.
+// Only relative project paths under app/src and fixed failure/task labels are emitted.
+function errorSignatures(logs) {
+  const findings=[],seen=new Set();
+  let inspected=0,limited=false;
+  const add=f=>{const k=JSON.stringify(f);if(seen.has(k))return;if(findings.length>=12){limited=true;return;}seen.add(k);findings.push(f);};
+  if(!Array.isArray(logs))return {findings,inspected:false,limited:false};
+  const tasks=new Set([":app:testDebugUnitTest",":app:lintDebug",":app:assembleDebug",":app:compileDebugKotlin",":app:compileDebugJavaWithJavac",":app:processDebugResources",":app:mergeDebugResources",":app:checkDebugAarMetadata"]);
+  const kinds=[
+    [/unresolved reference/i,"unresolved_reference"],
+    [/cannot find symbol/i,"cannot_find_symbol"],
+    [/type mismatch|incompatible types/i,"type_mismatch"],
+    [/overload resolution ambiguity/i,"ambiguous_overload"],
+    [/expecting |syntax error|';' expected/i,"syntax_error"],
+    [/duplicate class|redeclaration/i,"duplicate_declaration"],
+    [/manifest merger failed/i,"manifest_merge_failed"],
+    [/resource linking failed|aapt2.*error/i,"resource_link_failed"],
+    [/could not resolve|could not find/i,"dependency_resolution_failed"],
+    [/outofmemoryerror|java heap space/i,"out_of_memory"],
+    [/failed tests|tests failed/i,"tests_failed"],
+    [/lint found errors|lint found fatal/i,"lint_failed"]
+  ];
+  for(const entry of logs.slice(0,3)){
+    for(const stream of ["stdout","stderr"]){
+      const raw=entry?.[stream];
+      if(typeof raw!=="string"||raw.length===0||raw==="Unable to retrieve this output stream.")continue;
+      inspected++;
+      if(raw.length>12000)limited=true;
+      const lines=raw.slice(0,12000).split(/\r?\n/);
+      for(const line of lines){
+        if(line.length>1500){limited=true;continue;}
+        const task=/Execution failed for task '(:app:[A-Za-z0-9]+)'/.exec(line)?.[1];
+        if(tasks.has(task))add({kind:"gradle_task_failed",task});
+        const kind=kinds.find(([re])=>re.test(line))?.[1];
+        if(!kind)continue;
+        // Match only a project-relative source path; drop absolute paths and all free-form text.
+        const loc=/(?:^|[\/\\\s])((?:app\/src\/)[A-Za-z0-9_./-]{1,160}\.(?:kt|java|xml)):(\d{1,6})(?::(\d{1,5}))?/.exec(line);
+        if(loc&&!loc[1].split("/").some(x=>x===".."||x==="."||x==="")){
+          const file=loc[1],lineNumber=Number(loc[2]),column=loc[3]?Number(loc[3]):null;
+          if(lineNumber>0){add({kind,file,line:lineNumber,column});continue;}
+        }
+        add({kind});
+      }
+    }
+  }
+  if(logs.length>3)limited=true;
+  return {findings,inspected:inspected>0,limited};
+}
 export function buildPrivateReport(request, data) {
   validateRequest(request);
   if (!record(data) || data.project?.id !== PROJECT || data.connection?.id !== CONNECTION ||
@@ -76,8 +124,12 @@ export function buildPrivateReport(request, data) {
           }
         }
       }
+      if(steps.length>40)partial=true;
+      const signatures=errorSignatures(j.failed_step_logs);
+      if(signatures.limited)partial=true;
       jobs.push({id:jobId,status:state(j.job?.status),tests:testCounts(j.test_summary),
-        failed_steps:steps,logs_status:sourceState(j.failed_step_logs_status),
+        failed_steps:steps.slice(0,40),error_signatures:signatures.findings,error_signatures_inspected:signatures.inspected,
+        error_signatures_limited:signatures.limited,logs_status:sourceState(j.failed_step_logs_status),
         test_results_status:sourceState(j.test_results_status),artifacts_status:sourceState(j.report_artifacts_status)});
     }
     workflows.push({id:w.workflow.id,status:state(w.workflow.status),jobs_observed:count(w.jobs_inspected),
@@ -137,7 +189,8 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   if(!branch.ok) throw new Error("Dedicated report branch is not available.");
   const b=await boundedJson(branch,65536);
   if(b.name!==BRANCH) throw new Error("Report branch mismatch.");
-  const path="ci-reports/forge/"+request.request_id+"/"+request.run_id+".json";
+  // Deterministic path known to ChatGPT from request_id alone, even before the run ID exists.
+  const path="ci-reports/forge/"+request.request_id+".json";
   const existing=await call(gh+"/contents/"+path+"?ref="+BRANCH,githubToken);
   if(existing.status===200){try{await existing.body?.cancel();}catch{}return {published:false,reason:"already_exists",path,branch:BRANCH};}
   if(existing.status!==404){try{await existing.body?.cancel();}catch{}throw new Error("Cannot establish report path availability.");}
