@@ -29,6 +29,8 @@ public final class MainActivity extends Activity {
     private TextView folder,status;
     private Button choose,pick,github,profiles,history,cancel,sync,recover;
     private CheckBox sorting;
+    private Button background;
+    private static final int NOTIFICATION_PERMISSION=3;
     private boolean sortActive;
     private static final int MAX_SYNC_ASSETS=100;
     private volatile boolean cancelled;
@@ -66,13 +68,15 @@ public final class MainActivity extends Activity {
         profiles=button(root,"Профили папок",v->profilesDialog());
         history=button(root,"История передач",v->historyDialog());
         recover=button(root,"Незавершённые загрузки",v->recoverQueue());
+        background=button(root,"Фоновая проверка GitHub",v->backgroundDialog());
         sorting=new CheckBox(this);sorting.setText("Сортировать по типу файла");sorting.setChecked(prefs.getBoolean("sortTypes",false));sorting.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean("sortTypes",on).apply());root.addView(sorting);
         cancel=button(root,"Отменить операцию",v->{cancelled=true;cancel.setEnabled(false);status.setText("Отмена…");});
         status=new TextView(this); status.setTextIsSelectable(true); status.setPadding(0,pad,0,0); root.addView(status);
         if(state!=null) { status.setText(state.getString("status","")); openPickerAfterFolder=state.getBoolean("openPicker"); }
         else status.setText("Выберите папку. Затем поделитесь файлом из ChatGPT или файлового менеджера.");
-        refresh(); if(state==null) receive(getIntent()); else if(!pending.isEmpty()&&hasFolder()) root.post(this::confirmPending);
-        if(state==null&&Intent.ACTION_MAIN.equals(getIntent().getAction())&&hasFolder()&&prefs.getBoolean("syncOnOpen",false)) root.post(()->{if(!busy&&pending.isEmpty()&&!prefs.contains("publicQueue"))checkSync(prefs.getString("syncRepo",""));});
+        refresh(); if(state==null) receive(getIntent());
+        if(state==null&&getIntent().getBooleanExtra("releaseNotice",false))root.post(()->{if(!busy&&pending.isEmpty()&&hasFolder())checkSync(getSharedPreferences("bridge_background",MODE_PRIVATE).getString("repo",""));else if(!hasFolder())status.setText("Выберите папку, затем проверьте новые файлы.");}); else if(!pending.isEmpty()&&hasFolder()) root.post(this::confirmPending);
+        if(state==null&&Intent.ACTION_MAIN.equals(getIntent().getAction())&&hasFolder()&& !getIntent().getBooleanExtra("releaseNotice",false)&&prefs.getBoolean("syncOnOpen",false)) root.post(()->{if(!busy&&pending.isEmpty()&&!prefs.contains("publicQueue"))checkSync(prefs.getString("syncRepo",""));});
     }
     private Button button(LinearLayout parent,String text,View.OnClickListener click) {
         Button b=new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(click); parent.addView(b); return b;
@@ -84,12 +88,12 @@ public final class MainActivity extends Activity {
     private void refresh() {
         String name="не выбрана";
         if(hasFolder()) { try { name=DocumentsContract.getTreeDocumentId(tree); } catch(Exception ignored) {name=tree.toString();} }
-        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled); sorting.setEnabled(!busy);recover.setEnabled(!busy&&prefs.contains("publicQueue"));
+        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled); sorting.setEnabled(!busy);background.setEnabled(!busy);recover.setEnabled(!busy&&prefs.contains("publicQueue"));
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out); out.putParcelableArrayList("pending",new ArrayList<>(pending)); out.putString("status",status.getText().toString()); out.putBoolean("openPicker",openPickerAfterFolder);
     }
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); receive(intent); }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); receive(intent); if(intent.getBooleanExtra("releaseNotice",false)&&!busy&&pending.isEmpty()&&hasFolder())checkSync(getSharedPreferences("bridge_background",MODE_PRIVATE).getString("repo","")); }
     private void receive(Intent intent) {
         if(intent==null) return;
         String a=intent.getAction(); if(!Intent.ACTION_SEND.equals(a)&&!Intent.ACTION_SEND_MULTIPLE.equals(a)) return;
@@ -202,6 +206,34 @@ public final class MainActivity extends Activity {
         seen.add(syncKey(repo,dest,a));prefs.edit().putStringSet("syncSeen",seen).commit();
     }
     private static boolean validRepo(String r){return TransferRules.validRepo(r);}
+    private void backgroundDialog(){
+        android.content.SharedPreferences bg=getSharedPreferences("bridge_background",MODE_PRIVATE);
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);box.setPadding(p,0,p,0);
+        EditText repo=new EditText(this);repo.setSingleLine(true);repo.setHint("owner/repository");repo.setText(bg.getString("repo",prefs.getString("syncRepo","")));box.addView(repo);
+        TextView note=new TextView(this);note.setText("Проверка публичного последнего релиза примерно раз в 6 часов при наличии сети. Android может отложить её. Только уведомление, без загрузки файлов и токенов.");box.addView(note);
+        new AlertDialog.Builder(this).setTitle("Фоновая проверка").setView(box).setPositiveButton("Включить",(d,w)->{
+            String r=repo.getText().toString().trim();if(!validRepo(r)){status.setText("Введите owner/repository");return;}
+            if(!bg.edit().putString("repo",r).putBoolean("enabled",true).remove("lastNotice").commit()){status.setText("Не удалось сохранить настройку.");return;}
+            if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},NOTIFICATION_PERMISSION);
+            }else scheduleBackground();
+        }).setNeutralButton("Отключить",(d,w)->{bg.edit().putBoolean("enabled",false).commit();ReleaseCheckJob.stop(this);status.setText("Фоновая проверка отключена.");}).setNegativeButton("Закрыть",null).show();
+    }
+    private void scheduleBackground(){
+        if(!android.app.NotificationManager.class.cast(getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()){
+            getSharedPreferences("bridge_background",MODE_PRIVATE).edit().putBoolean("enabled",false).commit();ReleaseCheckJob.stop(this);status.setText("Уведомления отключены. Фоновая проверка не включена.");return;
+        }
+        boolean ok=ReleaseCheckJob.schedule(this);
+        if(!ok)getSharedPreferences("bridge_background",MODE_PRIVATE).edit().putBoolean("enabled",false).commit();
+        status.setText(ok?"Фоновая проверка включена (примерно раз в 6 часов).":"Не удалось запланировать проверку.");
+    }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(request,permissions,results);
+        if(request==NOTIFICATION_PERMISSION){
+            if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)scheduleBackground();
+            else{getSharedPreferences("bridge_background",MODE_PRIVATE).edit().putBoolean("enabled",false).commit();ReleaseCheckJob.stop(this);status.setText("Разрешение не выдано. Фоновая проверка отключена.");}
+        }
+    }
     private void syncDialog(){
         if(busy||!hasFolder())return;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);box.setPadding(p,0,p,0);
