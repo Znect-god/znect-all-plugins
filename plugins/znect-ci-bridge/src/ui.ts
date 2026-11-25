@@ -171,10 +171,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
         var diagnosticsReturned=diagnostics.filter(function(item){return !!item.report;}).length;
         var failedCount=Number(report.runs&&report.runs.failed_count||0);
         report.completeness.diagnostics_included=diagnosticsReturned===diagnostics.length&&failedCount<=diagnostics.length;
-        report.completeness.diagnostics_partial=diagnostics.some(function(item){return !item.report||item.report.diagnostics_summary?.incomplete!==false;});
+        report.completeness.diagnostics_partial=diagnostics.some(function(item){return !item.report||item.report.response_truncated===true||item.report.diagnostics_summary?.incomplete!==false;});
         report.completeness.diagnostics_returned=diagnosticsReturned;
         report.completeness.diagnostics_limited=failedCount>diagnostics.length;
-        report.completeness.export_complete=report.completeness.runs_limited!==true&&report.completeness.events_limited!==true&&report.events?.available===true&&report.completeness.diagnostics_included===true&&report.completeness.diagnostics_partial!==true;
+        report.completeness.export_complete=report.response_truncated!==true&&report.completeness.runs_limited!==true&&report.completeness.events_limited!==true&&report.events?.available===true&&report.completeness.diagnostics_included===true&&report.completeness.diagnostics_partial!==true;
         var serialized=JSON.stringify(report,null,2);
         var blob=new Blob([serialized],{type:"application/json"});
         if(blob.size>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit.");

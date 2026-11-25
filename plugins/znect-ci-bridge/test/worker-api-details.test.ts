@@ -17,6 +17,35 @@ const jobId = "123e4567-e89b-42d3-a456-426614174003";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Read-only browser API run details", () => {
+  it("preserves a valid workflow when another workflow's job list fails",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000";
+    const failedWorkflow="123e4567-e89b-42d3-a456-426614174099";
+    const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"succeeded"}};
+    const mock=vi.fn().mockImplementation(async(input:RequestInfo|URL)=>{
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(url.pathname==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+      if(url.pathname===`/api/v3/runs/${runId}`)return Response.json({data:run});
+      if(url.pathname==="/api/v3/workflows")return Response.json({data:[
+        {id:workflowId,references:{run:{id:runId}},attributes:{name:"good"}},
+        {id:failedWorkflow,references:{run:{id:runId}},attributes:{name:"unavailable"}}
+      ],page:{next:null}});
+      if(url.pathname==="/api/v3/jobs"&&url.searchParams.get("filter[workflow_id]")===workflowId)return Response.json({data:[{id:jobId,attributes:{name:"unit-tests",phase:"completed",outcome:"success"},references:{project:{id:projectId},workflow:{id:workflowId}}}]});
+      if(url.pathname==="/api/v3/jobs")return Response.json({private:"upstream secret"},{status:503});
+      throw new Error("Unexpected upstream request");
+    });
+    vi.stubGlobal("fetch",mock);
+    for(const route of ["runs","diagnostics"]){
+      const response=await worker.fetch(new Request(`https://bridge.example/api/v1/${route}/${runId}?project_id=znect-forge`,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+      expect(response.status).toBe(200);
+      const result=await response.json() as any;
+      expect(result.workflows[0].jobs_total).toBe(1);
+      expect(result.workflows[1]).toMatchObject({jobs_total:null,jobs_status:"unavailable"});
+      expect(result.diagnostics_summary).toMatchObject({workflows_inspected:1,incomplete:true});
+      expect(result.network_budget.requests_used).toBe(6);
+      expect(JSON.stringify(result)).not.toContain("upstream secret");
+    }
+  });
   it("returns provider-neutral run summaries from the selected project's adapter", async () => {
     const projectId = "123e4567-e89b-42d3-a456-426614174000";
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {

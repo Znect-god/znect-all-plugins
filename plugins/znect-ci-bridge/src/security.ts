@@ -63,10 +63,15 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
 export function redactKnownSecrets(value: string, env: SecretEnv): string {
   let redacted = value;
   for (const secret of [env.CIRCLECI_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN]) {
-    if (secret) redacted = redacted.split(secret).join("[REDACTED]");
+    if (secret) {
+      const escaped = JSON.stringify(secret).slice(1,-1);
+      if (escaped !== secret) redacted = redacted.split(escaped).join("[REDACTED]");
+      redacted = redacted.split(secret).join("[REDACTED]");
+    }
   }
 
   const patterns: Array<[RegExp, string]> = [
+    [/([?&](?:x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential)=)[^&#\s"\x27\\]+/gi, "$1[REDACTED]"],
     [/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]"],
     [/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]"],
     [/\bBasic\s+[A-Za-z0-9+/=]{12,}/gi, "Basic [REDACTED]"],

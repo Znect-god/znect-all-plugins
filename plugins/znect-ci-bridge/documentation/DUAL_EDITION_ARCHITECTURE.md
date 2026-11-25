@@ -16,3 +16,6 @@ CircleCI token только серверный, минимально возмо�
  
 ## Статус
 Обе редакции проверены в изолированных staging-каталогах на 474189c: Standard 223 теста / 157 пакетов без MCP; MCP 2 теста / 40 пакетов без Cloudflare. Оба lockfile сохранены; MCP lock получен из успешного CI и требует повторного npm ci на новом SHA. Root lock содержит legacy MCP только для переходного комбинированного Worker, не для Standard. Live runtime и remote OAuth/TLS не подтверждены. См. [инструкцию](DUAL_EDITION_SETUP.md) и [дорожную карту](IMPLEMENTATION_ROADMAP.md).
+
+## Shared operation limits (source evidence 7a86913)
+Every provider adapter instance has its own 40 upstream request budget (including redirect hops), 8 MiB retained response bytes and 60-second operation deadline, in addition to per-fetch/per-body limits. No shared global credential cache. Failed or inaccessible workflow/job data is marked unavailable, counts are unknown where appropriate; no fabricated successful results. Diagnostic `network_budget` and `diagnostics_summary.incomplete` are transport-neutral. CI validates both edition locks and generates independent SBOMs. Live quotas, completeness and runtime connectivity remain unverified.

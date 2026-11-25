@@ -224,6 +224,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   private readonly runCache = new Map<string, Promise<CiRun>>();
   private readonly workflowCache = new Map<string, Promise<CiWorkflow[]>>();
   private readonly jobCache = new Map<string, Promise<CiJob>>();
+  private readonly workflowJobsCache = new Map<string, Promise<CiJob[]>>();
 
   constructor(
     private readonly token: string,
@@ -278,10 +279,12 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     if (!workflows.some((workflow) => workflow.id === workflowId)) {
       throw new Error("CircleCI workflow does not belong to the selected run and project.");
     }
-    const project = await this.project(scope);
-    const jobs = await listCircleCiJobs(this.token, workflowId, this.budget);
-    for (const job of jobs) assertCircleCiJobOwnership(job, project.id, workflowId);
-    return jobs.map((job) => mapJob(job, scope.projectId, workflowId, runId));
+    return cachedPromise(this.workflowJobsCache, workflowId, async () => {
+      const project = await this.project(scope);
+      const jobs = await listCircleCiJobs(this.token, workflowId, this.budget);
+      for (const job of jobs) assertCircleCiJobOwnership(job, project.id, workflowId);
+      return jobs.map((job) => mapJob(job, scope.projectId, workflowId, runId));
+    });
   }
 
   async getJob(scope: CiProjectScope, jobId: string): Promise<CiJob> {

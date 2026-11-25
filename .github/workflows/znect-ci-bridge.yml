@@ -94,3 +94,15 @@ jobs:
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
         run: npm run dry-run
+      - name: Generate edition SBOM
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          npm sbom --sbom-format cyclonedx > sbom.cdx.json
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync("sbom.cdx.json","utf8")); if(s.bomFormat!=="CycloneDX"||!Array.isArray(s.components))process.exit(1); console.log("SBOM components:",s.components.length)'
+      - name: Retain source engineering SBOM (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-${{ matrix.edition }}-sbom-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-edition/sbom.cdx.json
+          retention-days: 14
+          if-no-files-found: error

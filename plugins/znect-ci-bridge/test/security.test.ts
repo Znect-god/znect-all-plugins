@@ -49,6 +49,15 @@ describe("safeEqual", () => {
 });
 
 describe("redactKnownSecrets", () => {
+  it("redacts escaped configured secrets in JSON without breaking syntax", () => {
+    const secret='value"with\\slash';
+    const raw=JSON.stringify({message:secret});
+    expect(JSON.parse(redactKnownSecrets(raw,{CIRCLECI_TOKEN:secret}))).toEqual({message:"[REDACTED]"});
+  });
+  it("redacts signed artifact URL credential parameters in logs", () => {
+    const raw="https://example.s3.amazonaws.com/report?X-Amz-Signature=secret&X-Amz-Credential=private&safe=ok";
+    expect(redactKnownSecrets(raw,{})).toBe("https://example.s3.amazonaws.com/report?X-Amz-Signature=[REDACTED]&X-Amz-Credential=[REDACTED]&safe=ok");
+  });
   it("redacts the configured CircleCI webhook secret", () => {
     expect(redactKnownSecrets("webhook value abc-private-signature", { CIRCLECI_WEBHOOK_SECRET: "abc-private-signature" })).toBe("webhook value [REDACTED]");
   });

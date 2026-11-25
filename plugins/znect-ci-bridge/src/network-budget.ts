@@ -1,13 +1,14 @@
 // Per-operation budget. No shared/global state and no user-controlled overrides.
 // The byte budget limits buffered upstream content (a network chunk can be larger).
-export const DEFAULT_NETWORK_LIMITS = Object.freeze({requests: 40, bytes: 8 * 1024 * 1024, ms: 60_000});
+export interface NetworkLimits { requests: number; bytes: number; ms: number }
+export const DEFAULT_NETWORK_LIMITS: Readonly<NetworkLimits> = Object.freeze({requests: 40, bytes: 8 * 1024 * 1024, ms: 60_000});
 export type NetworkLimitReason = "requests" | "bytes" | "deadline";
 export class NetworkBudget {
   private readonly deadline: number;
   private requestsUsed = 0;
   private bytesUsed = 0;
   private reason: NetworkLimitReason | null = null;
-  constructor(private readonly limits: Readonly<typeof DEFAULT_NETWORK_LIMITS> = DEFAULT_NETWORK_LIMITS, private readonly now: () => number = Date.now) {
+  constructor(private readonly limits: Readonly<NetworkLimits> = DEFAULT_NETWORK_LIMITS, private readonly now: () => number = Date.now) {
     for (const n of Object.values(limits)) if (!Number.isSafeInteger(n) || n < 1) throw new Error("Invalid internal network budget.");
     this.deadline = now() + limits.ms;
   }

@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { DASHBOARD_HTML } from "../src/ui";
 
 describe("browser dashboard security", () => {
+  it("never calls a truncated diagnostic export complete",()=>{
+    expect(DASHBOARD_HTML).toContain("item.report.response_truncated===true");
+    expect(DASHBOARD_HTML).toContain("export_complete=report.response_truncated!==true");
+  });
   it("renders untrusted API values only as text nodes", () => {
     expect(DASHBOARD_HTML).toContain("node.textContent=String(text)");
     expect(DASHBOARD_HTML).toContain("rawBox.textContent=JSON.stringify(data,null,2)");

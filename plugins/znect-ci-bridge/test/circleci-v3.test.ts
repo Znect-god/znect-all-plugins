@@ -26,6 +26,11 @@ const JOB_ID = "123e4567-e89b-42d3-a456-426614174003";
 describe("CircleCI API v3 client", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("rejects duplicated job identities in the same workflow collection", async () => {
+    vi.stubGlobal("fetch",vi.fn().mockImplementation(()=>Response.json({data:[{id:JOB_ID},{id:JOB_ID}]})));
+    await expect(listCircleCiJobs("token",WORKFLOW_ID)).rejects.toThrow("repeated a job ID");
+  });
+
   it("recognizes UUIDs and rejects slug-like resource IDs", () => {
     expect(isCircleCiUuid(PROJECT_ID)).toBe(true);
     expect(isCircleCiUuid("gh/Znect-god/znect-forge")).toBe(false);

@@ -422,6 +422,7 @@ export async function listCircleCiJobs(
     throw new Error("CircleCI workflow returned more than 200 jobs; refusing an unbounded response.");
   }
   for (const job of result.data) assertUuid(job.id, "job ID");
+  assertUniqueResourceIds(result.data, "job", new Set());
   return result.data;
 }
 
