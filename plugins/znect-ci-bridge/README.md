@@ -7,11 +7,11 @@ One product and version, two independent connection modes share the read-only Ci
  
 See [unified product architecture](documentation/UNIFIED_PRODUCT_ARCHITECTURE.md), [architecture](documentation/DUAL_EDITION_ARCHITECTURE.md), [setup](documentation/DUAL_EDITION_SETUP.md), [roadmap](documentation/IMPLEMENTATION_ROADMAP.md), [continuation checkpoint](documentation/ASSISTANT_SESSION_HANDOFF.md).
  
-From the plugin root with Node >=22.12:
+From the plugin root with Node >=22.12, prepare the unified source distribution with `node scripts/stage-product.mjs /tmp/znect-bridge`. It contains PRODUCT.json, both optional runtime packages, documentation and checksums; no install or deploy. To prepare only one mode:
 - `node scripts/stage-edition.mjs standard /tmp/znect-standard`
 - `node scripts/stage-edition.mjs mcp /tmp/znect-mcp`
 Use a fresh absolute directory outside the checkout. In each staging directory: `npm ci`, `npm run check`. Standard: `npm run dry-run` (no deploy); MCP: `npm run stdio` or `npm run http` only after setting local secret environment per setup guide. Do not send secrets in chat or commit them.
  
-Verified source baseline: [474189c / engineering run 45597415752](https://github.com/Znect-god/znect-all-plugins/actions/runs/45597415752), 295 legacy/core tests, 223 isolated Standard tests, 2 isolated MCP tests, successful audits, typechecks and Standard Worker dry-run. No live deployment or provider proof. Root legacy package remains for migration; Standard staging excludes it. Historical README and manifest under documentation/history.
+Verified pre-unification baseline: [71abb5b / engineering run 45602083303](https://github.com/Znect-god/znect-all-plugins/actions/runs/45602083303), 323 legacy/core tests, 251 isolated Standard tests, 11 isolated MCP tests, successful audits, typechecks and Standard Worker dry-run. Unified mode changes await exact-SHA checks. No live deployment or provider proof. Root legacy package remains for migration.
  
 Never trigger/retry/cancel/approve CircleCI from Bridge; never deploy or change external settings without separate approval.

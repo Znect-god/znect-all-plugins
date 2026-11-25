@@ -7,14 +7,14 @@ export function peerOrigin(raw?:string):string|undefined {
   if(!raw)return undefined;
   try {
     const url=new URL(raw);
-    if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash)return undefined;
+    if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash||!/^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(url.hostname))return undefined;
     return url.origin;
   }catch{return undefined;}
 }
 export function bridgeInfo(mode:BridgeMode,transport:BridgeTransport,authenticated=false){
   return {service:BRIDGE_PRODUCT,product_version:BRIDGE_VERSION,connection_modes:["standard","mcp"],
     active_mode:mode,transport,permissions:"read-only",bridge_status:"available",
-    client_authentication:authenticated?"verified_for_this_request":"not_checked",
+    client_authentication:authenticated?(transport==="stdio"?"local_process_trust":"verified_for_this_request"):"not_checked",
     provider_connectivity:"not_checked",ai_client_connection:"not_checked",
     worker_required:mode==="standard",mcp_enabled:mode==="mcp",
     event_history:mode==="standard"?"configuration_required":"not_supported"};

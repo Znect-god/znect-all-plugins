@@ -1,0 +1,25 @@
+import { describe,it,expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync,readFileSync,existsSync,rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join,resolve } from "node:path";
+import { createHash } from "node:crypto";
+describe("unified source distribution",()=>{
+  it("stages one version with isolated optional runtimes and verifiable checksums",()=>{
+    const dir=mkdtempSync(join(tmpdir(),"znect-product-")),dest=join(dir,"product");
+    try{
+      execFileSync(process.execPath,[resolve("scripts/stage-product.mjs"),dest],{stdio:"pipe"});
+      const manifest=JSON.parse(readFileSync(join(dest,"PRODUCT.json"),"utf8"));
+      expect(manifest).toMatchObject({product_id:"znect-ci-bridge",status:"source_candidate_not_released",simultaneous_supported:true,live_verified:false,modes:{standard:{requires_mcp:false},mcp:{requires_worker:false}}});
+      for(const mode of ["standard","mcp"])expect(JSON.parse(readFileSync(join(dest,mode,"package.json"),"utf8")).version).toBe(manifest.product_version);
+      expect(existsSync(join(dest,"standard","editions","mcp"))).toBe(false);
+      expect(existsSync(join(dest,"mcp","wrangler.toml"))).toBe(false);
+      expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
+      expect(existsSync(join(dest,".env"))).toBe(false);
+      const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
+      expect(sums.length).toBeGreaterThan(20);
+      for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}
+      expect(()=>execFileSync(process.execPath,[resolve("scripts/stage-product.mjs"),dest],{stdio:"pipe"})).toThrow();
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  });
+});

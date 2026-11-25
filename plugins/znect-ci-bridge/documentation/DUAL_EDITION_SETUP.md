@@ -1,3 +1,6 @@
+# Один продукт, два режима
+Основная архитектура и единый комплект исходников описаны в [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md). Используйте `node scripts/stage-product.mjs /absolute/new-directory` для обоих runtime или staging одного режима ниже. Названия Standard/MCP далее относятся к внутренним компонентам, не разным версиям.
+
 # Инструкция: Standard и MCP (кандидаты, не production)
 ## Общая подготовка
 Checkout Znect-god/znect-all-plugins, branch ci-bridge, directory plugins/znect-ci-bridge. Node >=22 для разработки. Secret values задаёт оператор локально или в защищённом хостинге; не помещать их в Git, URL, отчёты и чат. Реестр ZNECT_PROJECT_REGISTRY: JSON version 1 с projects, repositories, connections (id/provider/projectSlug). Пример только идентификаторов см. RUNTIME_READINESS.md. Использовать фактические CircleCI slug. Проверить токен и read-only probe, не считать /health доказательством подключения.

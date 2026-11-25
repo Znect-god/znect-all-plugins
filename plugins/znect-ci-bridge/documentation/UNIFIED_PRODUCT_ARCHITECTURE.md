@@ -9,8 +9,8 @@
  
 ## Три независимых уровня
 1. Public /health: bridge identity, version, active mode, transport, availability; не доказательство подключения провайдера или клиента.
-2. Authenticated GET /api/v1/bridge или MCP get_bridge_info: текущий запрос авторизован на этом runtime. get_status отдельно проверяет реальный CircleCI scope.
+2. Authenticated GET /api/v1/bridge или MCP get_bridge_info: текущий запрос авторизован на этом runtime (STDIO: доверие локальному процессу, а не отдельная OAuth-аутентификация). get_status отдельно проверяет реальный CircleCI scope.
 3. Только реальный tools/call в конкретном AI-клиенте подтверждает его подключение. Нельзя определить чужую сессию ChatGPT из health/REST или показывать фиктивный статус.
  
 ## Компоненты и релиз
-Единая версия 0.1.0 в разработке, 1.0 только после приёмки. Два изолированных lockfile и staging по-прежнему обязательны: пользователю не нужно устанавливать MCP для REST или Cloudflare для MCP. Один release manifest со ссылками на runtime packages — следующий шаг. Не смешивать secrets, не использовать public proxy и не менять production. Legacy комбинированный Worker сохраняется до миграции. Live peer/CircleCI/ChatGPT и Android UI ещё требуют приёмки.
+Единая версия 0.1.0 в разработке, 1.0 только после приёмки. Два изолированных lockfile и staging по-прежнему обязательны: пользователю не нужно устанавливать MCP для REST или Cloudflare для MCP. Единый source staging: `node scripts/stage-product.mjs /absolute/new-directory` формирует PRODUCT.json, standard/, mcp/, документацию и SHA256SUMS. Проверяется совпадение версии product/runtime manifests/locks. Это единый комплект исходников для выбора одного или обоих режимов, не готовый релиз; зависимостей, credentials и deployment нет. Не смешивать secrets, не использовать public proxy и не менять production. Legacy комбинированный Worker сохраняется до миграции. Live peer/CircleCI/ChatGPT и Android UI ещё требуют приёмки.

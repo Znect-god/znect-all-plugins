@@ -43,20 +43,20 @@
   "testing": {
     "historical_evidence": "documentation/history/plugin-legacy.json",
     "source_engineering": {
-      "sha": "dddb03297f06fcb749eadb0474616939e2d8a489",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45598896281",
-      "legacy_and_core_tests": 312,
-      "standard_tests": 240,
-      "mcp_tests": 5,
+      "sha": "71abb5b67403a8c4e28f4c2a598cffa13432ecac",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45602083303",
+      "legacy_and_core_tests": 323,
+      "standard_tests": 251,
+      "mcp_tests": 11,
       "dependency_audits": "0 reported vulnerabilities",
-      "standard_bundle_kib": 157.85,
-      "standard_gzip_kib": 36.18,
-      "sbom": "both editions generated and retained"
+      "standard_bundle_kib": 163.92,
+      "standard_gzip_kib": 38.09,
+      "sbom": "both modes generated"
     },
     "pending": [
-      "Verify latest issuer discovery preflight and source revision",
-      "Live IdP, public TLS, client registration and ChatGPT linking",
-      "Live CircleCI and Cloudflare configuration"
+      "Exact SHA unified modes and source distribution checks",
+      "Live provider, public peer HTTPS and target AI client",
+      "Android UI acceptance"
     ]
   },
   "secrets": [
@@ -100,5 +100,14 @@
     "mcp": "standalone Node MCP",
     "simultaneous": true,
     "identity": "shared version; independent authentication and health"
+  },
+  "product_distribution": {
+    "script": "scripts/stage-product.mjs",
+    "manifest": "PRODUCT.json",
+    "runtime_directories": [
+      "standard",
+      "mcp"
+    ],
+    "status": "source candidate; not released"
   }
 }

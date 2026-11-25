@@ -18,7 +18,7 @@ test("standalone MCP lists only the twelve read-only tools and configured projec
   assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_bridge_info","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
   assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
   const info=await rpc("tools/call",{name:"get_bridge_info",arguments:{}});
-  assert.equal(info.result.structuredContent.active_mode,"mcp");assert.equal(info.result.structuredContent.provider_connectivity,"not_checked");assert.equal(info.result.structuredContent.client_authentication,"verified_for_this_request");
+  assert.equal(info.result.structuredContent.active_mode,"mcp");assert.equal(info.result.structuredContent.provider_connectivity,"not_checked");assert.equal(info.result.structuredContent.client_authentication,"local_process_trust");
   const result=await rpc("tools/call",{name:"list_projects",arguments:{}});
   assert.deepEqual(result.result.structuredContent,JSON.parse(result.result.content[0].text));
   const output=JSON.stringify(result);

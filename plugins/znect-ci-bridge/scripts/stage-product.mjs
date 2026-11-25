@@ -1,0 +1,54 @@
+// Prepare ONE product source distribution with two independently installable runtimes.
+// No dependency installation, network access, archive publication or deployment.
+import { cpSync,existsSync,mkdirSync,readFileSync,realpathSync,readdirSync,writeFileSync,rmSync } from "node:fs";
+import { dirname,isAbsolute,join,relative,resolve,sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+const root=realpathSync(fileURLToPath(new URL("../",import.meta.url)));
+const output=process.argv[2];
+if(!output||!isAbsolute(output)||process.argv.length!==3)throw Error("Usage: node scripts/stage-product.mjs /absolute/new-directory");
+const dest=resolve(output);
+if(existsSync(dest))throw Error("Destination must not exist.");
+const parent=realpathSync(dirname(dest));
+const canonical=join(parent, dest.split(sep).pop());
+const rel=relative(root,canonical);
+if(rel===""||(!rel.startsWith(".."+sep)&&rel!==".."))throw Error("Destination must be outside source.");
+const readJson=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
+const plugin=readJson("plugin.json");
+const version=plugin.version;
+if(plugin.id!=="znect-ci-bridge"||typeof version!=="string"||!/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(version))throw Error("Invalid product version.");
+const versionSource=readFileSync(join(root,"src/bridge-info.ts"),"utf8");
+if(!versionSource.includes('export const BRIDGE_VERSION = "'+version+'";'))throw Error("Runtime version does not match product version.");
+for(const mode of ["standard","mcp"]){
+  const pkg=readJson("editions/"+mode+"/package.json");
+  const lock=readJson("editions/"+mode+"/package-lock.json");
+  if(pkg.version!==version||lock.version!==version||lock.packages?.[""]?.version!==version||pkg.name!==lock.name)throw Error("Version mismatch in "+mode);
+}
+mkdirSync(canonical);
+try{
+  for(const mode of ["standard","mcp"]){
+    execFileSync(process.execPath,[join(root,"scripts/stage-edition.mjs"),mode,join(canonical,mode)],{stdio:"inherit"});
+  }
+  mkdirSync(join(canonical,"documentation"));
+  const docs=["UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md"];
+  for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
+  cpSync(join(root,"plugin.json"),join(canonical,"plugin.json"));
+  const manifest={format_version:1,product_id:plugin.id,product_version:version,status:"source_candidate_not_released",
+    modes:{standard:{path:"standard",runtime:"Cloudflare Worker",requires_mcp:false,commands:["npm ci","npm run check","npm run dry-run"]},
+      mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
+    simultaneous_supported:true,live_verified:false,contains_credentials:false};
+  writeFileSync(join(canonical,"PRODUCT.json"),JSON.stringify(manifest,null,2)+"\n");
+  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
+  const files=[];
+  function walk(dir){
+    for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+      const path=join(dir,entry.name);
+      if(entry.isDirectory())walk(path);
+      else if(entry.isFile())files.push(createHash("sha256").update(readFileSync(path)).digest("hex")+"  "+relative(canonical,path).split(sep).join("/"));
+      else throw Error("Unexpected staged filesystem entry.");
+    }
+  }
+  walk(canonical);writeFileSync(join(canonical,"SHA256SUMS"),files.join("\n")+"\n");
+  console.log("Staged one product "+version+" (two optional runtimes), no deployment.");
+}catch(error){rmSync(canonical,{recursive:true,force:true});throw error;}
