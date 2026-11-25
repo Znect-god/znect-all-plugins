@@ -3,7 +3,17 @@ main = "src/index.ts"
 compatibility_date = "2026-11-11"
 compatibility_flags = ["nodejs_compat"]
 
+# Preserve dashboard-managed text variables; encrypted secrets remain managed by Cloudflare.
+keep_vars = true
+
 # Secrets are added separately in Cloudflare. Never put tokens in this file.
+# Operator already configured this schedule; the handler remains opt-in and time-bounded.
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Do not deploy a revision unless native TypeScript and test checks pass.
+[build]
+command = "npm run check"
 
 # Approximate per-token limit: 60 MCP requests per 60 seconds per Cloudflare location.
 # Choose a namespace_id unique within your Cloudflare account before deployment.
