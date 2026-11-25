@@ -17,6 +17,15 @@ const forge = {
 };
 
 describe("project registry", () => {
+  it("supports opaque GitHub App slugs without changing their identity",()=>{
+    const slug="circleci/34R3kN5RtfEE7v4sa4nWAU/4nYdoKGkb6RXn7JGt8SQtg";
+    const entry={...forge,connections:[{id:"circleci-main",provider:"circleci",projectSlug:slug}]};
+    const registry=parseProjectRegistry(JSON.stringify({version:1,projects:[entry]}));
+    expect(findCircleCiProject(registry,slug)?.connection.projectSlug).toBe(slug);
+    for(const invalid of ["circleci/../repo","circleci/a/b?token=x","circleci/a/b/c","gh/../repo"]){
+      expect(()=>parseProjectRegistry(JSON.stringify({version:1,projects:[{...entry,connections:[{...entry.connections[0],projectSlug:invalid}]}]}))).toThrow(/valid projectSlug/);
+    }
+  });
   it("parses a multi-project registry and resolves projects and provider connections", () => {
     const registry = parseProjectRegistry(JSON.stringify({
       version: 1,

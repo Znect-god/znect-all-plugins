@@ -24,6 +24,13 @@ const WORKFLOW_ID = "123e4567-e89b-42d3-a456-426614174002";
 const JOB_ID = "123e4567-e89b-42d3-a456-426614174003";
 
 describe("CircleCI API v3 client", () => {
+  it("resolves the complete opaque project slug through the fixed API filter",async()=>{
+    const slug="circleci/34R3kN5RtfEE7v4sa4nWAU/4nYdoKGkb6RXn7JGt8SQtg";
+    const mock=vi.fn().mockImplementation(()=>Response.json({data:[{id:PROJECT_ID,attributes:{slug}}]}));
+    vi.stubGlobal("fetch",mock);
+    await expect(resolveCircleCiProject("token",slug)).resolves.toMatchObject({id:PROJECT_ID});
+    expect(new URL(mock.mock.calls[0][0]).searchParams.get("filter[slug]")).toBe(slug);
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it("rejects duplicated job identities in the same workflow collection", async () => {

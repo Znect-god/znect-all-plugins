@@ -4,6 +4,15 @@ import { circleV3Get } from "../src/circleci-v3";
 import { fetchAllowedArtifact, readBoundedText } from "../src/security";
 afterEach(()=>vi.unstubAllGlobals());
 describe("shared per-operation network budget",()=>{
+  it("stops an entire operation after an upstream rate limit without retrying",async()=>{
+    const mock=vi.fn().mockImplementation(()=>new Response("private",{status:429,headers:{"Retry-After":"17"}}));
+    vi.stubGlobal("fetch",mock);
+    const budget=new NetworkBudget();
+    await expect(circleV3Get("token","/api/v3/projects",budget)).rejects.toThrow("Retry after 17 seconds");
+    await expect(circleV3Get("token","/api/v3/runs",budget)).rejects.toThrow("Retry after 17 seconds");
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(budget.snapshot()).toMatchObject({upstream_rate_limited:true,retry_after_seconds:17,limit_reached:true});
+  });
   it("blocks additional upstream requests before fetch",async()=>{
     const f=vi.fn().mockImplementation(()=>Response.json({data:[]}));
     vi.stubGlobal("fetch",f);

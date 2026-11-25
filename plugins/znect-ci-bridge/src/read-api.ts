@@ -1,4 +1,4 @@
-import { NetworkBudget } from "./network-budget";
+import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
@@ -197,6 +197,11 @@ function redactedBoundedJson(value: unknown, env: ReadApiEnv, maxChars: number):
   return stringifyBoundedJson(JSON.parse(redacted), maxChars);
 }
 
+function rateLimitResponse(error: CircleCiRateLimitError): Response {
+  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  if (error.retryAfterSeconds !== null) headers.set("retry-after", String(error.retryAfterSeconds));
+  return new Response(JSON.stringify({ error: error.message, code: "circleci_rate_limited", retry_after_seconds: error.retryAfterSeconds }), { status: 429, headers });
+}
 export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
@@ -252,14 +257,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
         const selected = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
         connection = selected.connection;
         runs = await selected.adapter.listRuns(selected.scope, runLimit);
-      } catch {
+      } catch (error) {
+        if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
         return json({ error: "CircleCI run data is temporarily unavailable or the selected connection is invalid." }, 502);
       }
-      const events = Array.isArray(page.events) ? page.events : [];
+      const events = Array.isArray(page.events) ? page.events as Record<string, unknown>[] : [];
       const payload = {
         project: { id: project.id, name: project.name },
         connection: { id: connection.id, provider: "circleci", project_slug: connection.projectSlug },
-        correlations: correlateEventsWithRuns(events, runs),
+        correlations: correlateEventsWithRuns(events.filter(event => event.project_slug === connection.projectSlug), runs),
         next_cursor: page.next_cursor,
         matching: {
           strategy: "exact commit SHA + compatible branch + distance to the execution interval when available, otherwise the CircleCI API v3 run created_at timestamp (24-hour window)",
@@ -286,7 +292,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
           permissions: "read-only",
           read_probe: { recent_runs_available: recentRuns.length }
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
         return json({
           service: "znect-ci-bridge",
           connected: false,
@@ -317,7 +324,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       let runs: Awaited<ReturnType<typeof adapter.listRuns>>;
       try {
         runs = await adapter.listRuns(scope, runLimit);
-      } catch {
+      } catch (error) {
+        if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
         return json({ error: "CircleCI report could not retrieve recent runs for the selected project connection." }, 502);
       }
 
@@ -378,7 +386,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
           requested: eventLimit,
           ...(eventsError ? { error: eventsError } : {})
         },
-        correlations: eventsAvailable ? correlateEventsWithRuns(events, runs) : [],
+        correlations: eventsAvailable ? correlateEventsWithRuns(events.filter(event => event.project_slug === connection.projectSlug), runs) : [],
         completeness: {
           runs_limited: runs.length === runLimit,
           events_available: eventsAvailable,
@@ -621,6 +629,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
     }
     return json({ error: "API route not found." }, 404);
   } catch (error) {
+    if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
     const message = error instanceof Error ? error.message : "CI provider request failed.";
     return json({ error: limitText(redactKnownSecrets(message, env), 500).text }, 502);
   }

@@ -1,4 +1,5 @@
-import type { NetworkBudget } from "./network-budget";
+import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
+import { isCircleCiProjectSlug } from "./registry";
 import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, retryAfterSeconds } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
@@ -83,6 +84,13 @@ export async function circleV3Get<T>(token: string, path: string, budget?: Netwo
   }, "CircleCI API", budget);
 
   if (!response.ok) {
+    // Stop issuing further requests in this operation after a 429. No blind retries.
+    if (response.status === 429) {
+      const error = new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
+      budget?.markRateLimit(error);
+      await discardResponseBody(response);
+      throw error;
+    }
     await discardResponseBody(response);
     const safeMessage = response.status === 401
       ? "CircleCI API v3 authentication failed (HTTP 401). Check whether CIRCLECI_TOKEN is a valid, unexpired Personal API Token."
@@ -90,9 +98,7 @@ export async function circleV3Get<T>(token: string, path: string, budget?: Netwo
         ? "CircleCI API v3 authorization failed (HTTP 403). The authenticated account or token does not have access to this project."
         : response.status === 404
         ? "The requested CircleCI API v3 resource was not found or is not accessible."
-        : response.status === 429
-          ? `CircleCI API v3 rate limit exceeded.${retryAfterSeconds(response.headers.get("retry-after")) === null ? " Retry after the indicated interval." : ` Retry after ${retryAfterSeconds(response.headers.get("retry-after"))} seconds.`}`
-          : `CircleCI API v3 returned HTTP ${response.status}.`;
+        : `CircleCI API v3 returned HTTP ${response.status}.`;
     throw new Error(safeMessage);
   }
 
@@ -122,6 +128,13 @@ export async function circleV3GetText(
 
   if (response.status === 204) return { text: "", truncated: false };
   if (!response.ok) {
+    // Stop issuing further requests in this operation after a 429. No blind retries.
+    if (response.status === 429) {
+      const error = new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
+      budget?.markRateLimit(error);
+      await discardResponseBody(response);
+      throw error;
+    }
     await discardResponseBody(response);
     const safeMessage = response.status === 401
       ? "CircleCI API v3 authentication failed (HTTP 401). Check whether CIRCLECI_TOKEN is a valid, unexpired Personal API Token."
@@ -129,9 +142,7 @@ export async function circleV3GetText(
         ? "CircleCI API v3 authorization failed (HTTP 403). The authenticated account or token does not have access to this project."
         : response.status === 404
         ? "The requested CircleCI job output was not found or is not accessible."
-        : response.status === 429
-          ? `CircleCI API v3 rate limit exceeded.${retryAfterSeconds(response.headers.get("retry-after")) === null ? " Retry after the indicated interval." : ` Retry after ${retryAfterSeconds(response.headers.get("retry-after"))} seconds.`}`
-          : `CircleCI API v3 returned HTTP ${response.status}.`;
+        : `CircleCI API v3 returned HTTP ${response.status}.`;
     throw new Error(safeMessage);
   }
 
@@ -143,7 +154,7 @@ export async function resolveCircleCiProject(
   projectSlug: string,
   budget?: NetworkBudget
 ): Promise<V3Resource<Record<string, unknown>>> {
-  if (!/^(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(projectSlug)) {
+  if (!isCircleCiProjectSlug(projectSlug)) {
     throw new Error("Invalid CircleCI GitHub project slug.");
   }
   const query = new URLSearchParams({ "filter[slug]": projectSlug });

@@ -31,6 +31,19 @@ const ctx = {} as ExecutionContext;
 afterEach(() => vi.unstubAllGlobals());
 
 describe("read-only browser event correlation API", () => {
+  it("does not match events from another configured connection even with the same revision",async()=>{
+    const registry=JSON.parse(REGISTRY);
+    registry.projects[0].connections.push({id:"other-circle",provider:"circleci",projectSlug:"gh/Znect-god/other"});
+    const eventStore={idFromName:()=> "forge",get:()=>({fetch:async()=>Response.json({events:[{cursor:1,id:EVENT_ID,type:"workflow-completed",happened_at:"2026-11-17T18:00:30.000Z",project_slug:"gh/Znect-god/other",branch:"work/bridge",revision:REVISION}],next_cursor:1})})};
+    vi.stubGlobal("fetch",vi.fn().mockImplementation(async(input:RequestInfo|URL)=>{
+      const path=new URL(String(input)).pathname;
+      if(path==="/api/v3/projects")return Response.json({data:[{id:PROJECT_UUID,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      return Response.json({data:[{id:RUN_UUID,attributes:{created_at:"2026-11-17T18:00:00.000Z"},references:{project:{id:PROJECT_UUID},event:{attributes:{vcs:{branch:"work/bridge",revision:REVISION}}}}}],page:{next:null}});
+    }));
+    const response=await worker.fetch(new Request("https://bridge.example/api/v1/event-correlations?project_id=znect-forge&connection_id=forge-circleci",{headers:{authorization:"Bearer web-test-token"}}),{...env,ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),EVENT_STORE:eventStore} as Parameters<typeof worker.fetch>[1],ctx);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({correlations:[],next_cursor:1});
+  });
   it("returns bounded correlations between stored webhook events and CircleCI API v3 runs", async () => {
     const eventStore = {
       idFromName: (name: string) => name,

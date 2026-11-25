@@ -17,6 +17,17 @@ const jobId = "123e4567-e89b-42d3-a456-426614174003";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Read-only browser API run details", () => {
+  it("propagates a safe 429 and Retry-After instead of retrying or exposing upstream content",async()=>{
+    const mock=vi.fn().mockImplementation(()=>new Response("private upstream token",{status:429,headers:{"Retry-After":"12"}}));
+    vi.stubGlobal("fetch",mock);
+    for(const path of ["/api/v1/runs","/api/v1/status","/api/v1/report"]){
+      const response=await worker.fetch(new Request("https://bridge.example"+path+"?project_id=znect-forge",{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("12");
+      expect(await response.json()).toMatchObject({code:"circleci_rate_limited",retry_after_seconds:12});
+    }
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
   it("preserves a valid workflow when another workflow's job list fails",async()=>{
     const projectId="123e4567-e89b-42d3-a456-426614174000";
     const failedWorkflow="123e4567-e89b-42d3-a456-426614174099";

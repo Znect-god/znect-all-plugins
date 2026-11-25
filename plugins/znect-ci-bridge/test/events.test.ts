@@ -20,6 +20,12 @@ const workflowPayload = {
 };
 
 describe("CircleCI webhook verification", () => {
+  it("accepts an opaque GitHub App project slug only if explicitly registered",()=>{
+    const slug="circleci/34R3kN5RtfEE7v4sa4nWAU/4nYdoKGkb6RXn7JGt8SQtg";
+    const payload={...workflowPayload,project:{slug}};
+    expect(normalizeCircleCiWebhook(payload,"workflow-completed")).toBeNull();
+    expect(normalizeCircleCiWebhook(payload,"workflow-completed",new Set([slug]))?.project_slug).toBe(slug);
+  });
   it("accepts the documented HMAC-SHA256 example", async () => {
     const body = new TextEncoder().encode("foo").buffer;
     expect(await verifyCircleCiSignature(

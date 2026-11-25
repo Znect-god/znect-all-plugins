@@ -1,4 +1,4 @@
-import { loadProjectRegistry } from "./registry";
+import { isCircleCiProjectSlug, loadProjectRegistry } from "./registry";
 
 export interface BridgeEvent {
   id: string;
@@ -24,7 +24,6 @@ const DEFAULT_PROJECT_SLUGS = new Set([
   "gh/Znect-god/znect-forge",
   "github/Znect-god/znect-forge"
 ]);
-const PROJECT_SLUG_RE = /^(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_EVENT_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_EVENTS = 500;
@@ -35,7 +34,7 @@ function isNormalizedStoredEvent(value: unknown, acceptedProjectSlugs: ReadonlyS
   const event = value as Record<string, unknown>;
   if (typeof event.id !== "string" || !UUID_RE.test(event.id) ||
       (event.type !== "workflow-completed" && event.type !== "job-completed") ||
-      typeof event.project_slug !== "string" || event.project_slug.length > 256 || !PROJECT_SLUG_RE.test(event.project_slug) || !acceptedProjectSlugs.has(event.project_slug) ||
+      typeof event.project_slug !== "string" || event.project_slug.length > 256 || !isCircleCiProjectSlug(event.project_slug) || !acceptedProjectSlugs.has(event.project_slug) ||
       typeof event.happened_at !== "string") return false;
   const timestamp = Date.parse(event.happened_at);
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== event.happened_at ||
@@ -157,7 +156,7 @@ export function normalizeCircleCiWebhook(
 
   const project = record(root.project);
   const projectSlug = safeString(project.slug, 256);
-  if (!projectSlug || !PROJECT_SLUG_RE.test(projectSlug) || !acceptedProjectSlugs.has(projectSlug)) return null;
+  if (!projectSlug || !isCircleCiProjectSlug(projectSlug) || !acceptedProjectSlugs.has(projectSlug)) return null;
 
   const id = safeString(root.id, 64);
   if (!id || !UUID_RE.test(id)) throw new Error("Invalid CircleCI webhook event ID.");

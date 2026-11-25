@@ -12,7 +12,7 @@
 - [x] Подготовить Standard lock из проверенного исходного npm lock: 157 пакетов, без MCP и agents; независимый npm ci подтверждён. Исправить неверную версию MCP Node adapter (2.1.2 для server 2.4.0) и отделить Node test runner от Vitest.
 - [x] Независимые сборки подтверждены на 474189c (run 45597415752): Standard 223 теста / 157 пакетов, MCP 2 теста / 40 пакетов, обе dependency isolation проверки, audit и typecheck успешны; Standard dry-run успешен. MCP lock из CI сохранён и повторно проверен на b03a381.
 - [x] Повторный npm ci обоих edition locks и реальный local STDIO + HTTP process test подтверждены на b03a381 (run 45597738874): 295 legacy/core, 223 Standard, 4 MCP; все проверки успешны. (выполнено)
-- [x] Вспомогательная CI-генерация CycloneDX SBOM для каждой изолированной редакции добавлена; фактическая проверка артефактов требует текущего CI.
+- [x] Вспомогательная CI-генерация CycloneDX SBOM для каждой изолированной редакции добавлена; обе независимые проверки и генерация SBOM прошли на 6568c21 (45598342655).
 - [ ] Выпускной parity/migration gate зависит от этапов 3, 4 и 7. Не удалять legacy до подтверждения безопасной миграции.
 - [x] Изолированный Standard выполняет общие и browser/webhook тесты; MCP отдельный test runner. (выполнено для инженерной сборки 474189c)
 - [ ] Расширить parity; удалить переходный комбинированный entrypoint и зависимости только после согласованной миграции.
@@ -20,9 +20,11 @@
 - [x] В новом общем REST/MCP пути исправить неизвестный total при усечении jobs; сохранить observed.
 - [x] Исправить redaction webhook-секрета, redaction отдельных event pages и флаг частичной диагностики при export; добавлена регрессия секрета, проверки подтверждены на b03a381.
 - [x] Общий per-operation network budget (40 upstream запросов включая redirects, 8 MiB buffered data, 60 секунд) и частичные workflow/job diagnostics; добавлены unit tests. (реализовано и подтверждено инженерным CI 7a86913, run 45598002686: 299 legacy/core, 227 Standard, 4 MCP)
-- [x] Добавить per-operation cache списка jobs, отклонение дубликатов job UUID, тест частичного отказа workflow, redaction escaped secrets и подписанных URL, флаг response_truncated для экспорта. (исходники; требует тестирования нового SHA)
-- [ ] Верификация полноты/пагинации на live provider, безопасная стратегия retries/429; не повторять автоматически без ограниченного бюджета.
-- [ ] Проверить v3 идентификаторы GitHub App, revision, parallel executions, artifact allowlist, редактирование секретов, недоверенные инструкции в логах.
+- [x] Добавить per-operation cache списка jobs, отклонение дубликатов job UUID, тест частичного отказа workflow, redaction escaped secrets и подписанных URL, флаг response_truncated для экспорта. (проверено 6568c21, run 45598342655)
+- [x] Реализовать безопасную стратегию 429: остановка текущей операции, без автоматического retry, сохранение Retry-After и частичных результатов; regression tests. (требует тестирования нового SHA)
+- [ ] Live provider: пагинация, rate limits, фактическая доступность и проверка scope.
+- [x] Поддержать opaque GitHub App slug в registry, v3 resolution и webhook, ограничить correlation выбранным connection. (требует тестирования нового SHA)
+- [ ] Live coverage revision, parallel executions, artifact allowlist и проверка недоверенных логов; MCP parity.
 - [ ] Расширить MCP до подтверждённого паритета по диагностике; события в standalone опциональны и требуют отдельного хранилища/ингресса.
 ## 4. Runtime и безопасность
 - [ ] Проверить действующий Cloudflare deployment/source SHA, registry, bindings по именам; Preview только по разрешению, существующие проекты и история событий сохраняются.

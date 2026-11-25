@@ -15,7 +15,7 @@ export interface ProjectComponent {
 export interface ProjectConnection {
   id: string;
   provider: CiProvider;
-  /** Provider-native project identifier; for CircleCI this is gh/owner/repo. */
+  /** Provider-native project identifier; for CircleCI this is gh/owner/repo or an opaque circleci/org/project slug. */
   projectSlug?: string;
 }
 
@@ -35,7 +35,13 @@ export interface ProjectRegistry {
 const MAX_REGISTRY_BYTES = 32_768;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const CIRCLECI_SLUG_PATTERN = /^(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+// CircleCI GitHub OAuth slugs are human-readable; GitHub App slugs are opaque.
+// Preserve the exact value from Project Settings, never derive IDs from it.
+export function isCircleCiProjectSlug(value: string): boolean {
+  return value.length <= 256 && (/^(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value) ||
+    /^circleci\/[A-Za-z0-9_-]{1,120}\/[A-Za-z0-9_-]{1,120}$/.test(value)) &&
+    value.split("/").every(part => part !== "." && part !== "..");
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -154,7 +160,7 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
       const projectSlug = item.projectSlug === undefined
         ? undefined
         : requiredString(item.projectSlug, `projects[${projectIndex}].connections[${index}].projectSlug`, 256);
-      if (provider === "circleci" && (!projectSlug || !CIRCLECI_SLUG_PATTERN.test(projectSlug))) {
+      if (provider === "circleci" && (!projectSlug || !isCircleCiProjectSlug(projectSlug))) {
         throw new Error(`CircleCI connection ${connectionId} requires a valid projectSlug.`);
       }
       return { id: connectionId, provider, ...(projectSlug ? { projectSlug } : {}) };
