@@ -1,3 +1,4 @@
+import { NetworkBudget } from "../network-budget";
 import {
   assertCircleCiJobOwnership,
   assertCircleCiWorkflowOwnership,
@@ -228,7 +229,8 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     private readonly token: string,
     private readonly projectSlug: string,
     private readonly projectId: string,
-    private readonly connectionId: string
+    private readonly connectionId: string,
+    private readonly budget = new NetworkBudget()
   ) {}
 
   private assertScope(scope: CiProjectScope): void {
@@ -239,7 +241,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
 
   private async project(scope: CiProjectScope) {
     this.assertScope(scope);
-    const pending = this.projectPromise ??= resolveCircleCiProject(this.token, this.projectSlug);
+    const pending = this.projectPromise ??= resolveCircleCiProject(this.token, this.projectSlug, this.budget);
     // Project resolution is shared while in flight, but a rejected lookup can be retried.
     void pending.catch(() => {
       if (this.projectPromise === pending) this.projectPromise = undefined;
@@ -249,7 +251,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
 
   async listRuns(scope: CiProjectScope, limit: number): Promise<CiRun[]> {
     const project = await this.project(scope);
-    const runs = await listCircleCiRuns(this.token, project.id, limit);
+    const runs = await listCircleCiRuns(this.token, project.id, limit, this.budget);
     return runs.map((run) => mapRun(run, scope.projectId));
   }
 
@@ -257,7 +259,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     this.assertScope(scope);
     return cachedPromise(this.runCache, runId, async () => {
       const project = await this.project(scope);
-      const run = await getCircleCiRunForProject(this.token, runId, project.id);
+      const run = await getCircleCiRunForProject(this.token, runId, project.id, this.budget);
       return mapRun(run, scope.projectId);
     });
   }
@@ -265,7 +267,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   async listWorkflows(scope: CiProjectScope, runId: string): Promise<CiWorkflow[]> {
     await this.getRun(scope, runId);
     return cachedPromise(this.workflowCache, runId, async () => {
-      const workflows = await listCircleCiWorkflows(this.token, runId, 2);
+      const workflows = await listCircleCiWorkflows(this.token, runId, 2, this.budget);
       for (const workflow of workflows) assertCircleCiWorkflowOwnership(workflow, runId);
       return workflows.map((workflow) => mapWorkflow(workflow, runId));
     });
@@ -277,7 +279,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
       throw new Error("CircleCI workflow does not belong to the selected run and project.");
     }
     const project = await this.project(scope);
-    const jobs = await listCircleCiJobs(this.token, workflowId);
+    const jobs = await listCircleCiJobs(this.token, workflowId, this.budget);
     for (const job of jobs) assertCircleCiJobOwnership(job, project.id, workflowId);
     return jobs.map((job) => mapJob(job, scope.projectId, workflowId, runId));
   }
@@ -286,7 +288,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     this.assertScope(scope);
     return cachedPromise(this.jobCache, jobId, async () => {
       const project = await this.project(scope);
-      const job = await getCircleCiJob(this.token, jobId);
+      const job = await getCircleCiJob(this.token, jobId, this.budget);
       assertCircleCiJobOwnership(job, project.id);
       const workflowId = workflowReference(job);
       if (workflowId && !isCircleCiUuid(workflowId)) {
@@ -304,19 +306,19 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   }): Promise<CiLogOutput> {
     await this.getJob(scope, jobId);
     return getCircleCiJobStepOutput(
-      this.token, jobId, options.step, options.stream, options.execution ?? 0, options.maxBytes
+      this.token, jobId, options.step, options.stream, options.execution ?? 0, options.maxBytes, this.budget
     );
   }
 
   async getTestReport(scope: CiProjectScope, jobId: string, maxBytes: number): Promise<CiTestReport> {
     await this.getJob(scope, jobId);
-    const result = await getCircleCiJobTests(this.token, jobId, maxBytes);
+    const result = await getCircleCiJobTests(this.token, jobId, maxBytes, this.budget);
     return { format: "jsonl", content: result.text, truncated: result.truncated };
   }
 
   async listArtifacts(scope: CiProjectScope, jobId: string): Promise<CiArtifact[]> {
     await this.getJob(scope, jobId);
-    const artifacts = await listCircleCiJobArtifacts(this.token, jobId);
+    const artifacts = await listCircleCiJobArtifacts(this.token, jobId, this.budget);
     return artifacts.map((artifact) => mapArtifact(artifact, jobId))
       .filter((artifact): artifact is CiArtifact => artifact !== undefined);
   }
@@ -329,7 +331,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     execution?: number
   ): Promise<CiArtifactContent> {
     await this.getJob(scope, jobId);
-    const result = await getCircleCiJobArtifact(this.token, jobId, path, maxBytes, execution);
+    const result = await getCircleCiJobArtifact(this.token, jobId, path, maxBytes, execution, this.budget);
     return {
       path: result.path,
       content: result.text,
@@ -343,7 +345,8 @@ export function createCircleCiReadOnlyAdapter(
   token: string,
   projectSlug: string,
   projectId: string,
-  connectionId: string
+  connectionId: string,
+  budget?: NetworkBudget
 ): ReadOnlyCiProviderAdapter {
-  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId);
+  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget);
 }

@@ -1,3 +1,4 @@
+import type { NetworkBudget } from "./network-budget";
 import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, retryAfterSeconds } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
@@ -69,7 +70,7 @@ function validateApiPath(path: string): URL {
 }
 
 /** Fixed-origin, GET-only CircleCI API v3 request with bounded JSON parsing. */
-export async function circleV3Get<T>(token: string, path: string): Promise<T> {
+export async function circleV3Get<T>(token: string, path: string, budget?: NetworkBudget): Promise<T> {
   const url = validateApiPath(path);
   const response = await fetchWithSafeErrors(url.toString(), {
     method: "GET",
@@ -79,7 +80,7 @@ export async function circleV3Get<T>(token: string, path: string): Promise<T> {
     },
     redirect: "manual",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-  });
+  }, "CircleCI API", budget);
 
   if (!response.ok) {
     await discardResponseBody(response);
@@ -95,14 +96,15 @@ export async function circleV3Get<T>(token: string, path: string): Promise<T> {
     throw new Error(safeMessage);
   }
 
-  return readBoundedJson<T>(response, MAX_JSON_BYTES);
+  return readBoundedJson<T>(response, MAX_JSON_BYTES, budget);
 }
 
 /** Fixed-origin, GET-only text endpoint for job stdout/stderr. */
 export async function circleV3GetText(
   token: string,
   path: string,
-  maxBytes = MAX_TEXT_BYTES
+  maxBytes = MAX_TEXT_BYTES,
+  budget?: NetworkBudget
 ): Promise<{ text: string; truncated: boolean }> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new Error("maxBytes must be a non-negative safe integer.");
@@ -116,7 +118,7 @@ export async function circleV3GetText(
     },
     redirect: "manual",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-  });
+  }, "CircleCI API", budget);
 
   if (response.status === 204) return { text: "", truncated: false };
   if (!response.ok) {
@@ -133,12 +135,13 @@ export async function circleV3GetText(
     throw new Error(safeMessage);
   }
 
-  return readBoundedText(response, maxBytes);
+  return readBoundedText(response, maxBytes, budget);
 }
 
 export async function resolveCircleCiProject(
   token: string,
-  projectSlug: string
+  projectSlug: string,
+  budget?: NetworkBudget
 ): Promise<V3Resource<Record<string, unknown>>> {
   if (!/^(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(projectSlug)) {
     throw new Error("Invalid CircleCI GitHub project slug.");
@@ -146,7 +149,7 @@ export async function resolveCircleCiProject(
   const query = new URLSearchParams({ "filter[slug]": projectSlug });
   const result = await circleV3Get<V3Collection<Record<string, unknown>>>(
     token,
-    `/api/v3/projects?${query.toString()}`
+    `/api/v3/projects?${query.toString()}`, budget
   );
   if (!Array.isArray(result.data) || result.data.length !== 1) {
     throw new Error("CircleCI project slug did not resolve to exactly one project.");
@@ -171,7 +174,8 @@ export async function resolveCircleCiProject(
 export async function getCircleCiRunForProject(
   token: string,
   runId: string,
-  projectId: string
+  projectId: string,
+  budget?: NetworkBudget
 ): Promise<V3Resource> {
   assertUuid(projectId, "project ID");
   assertUuid(runId, "run ID");
@@ -188,7 +192,7 @@ export async function getCircleCiRunForProject(
     if (cursor) query.set("page[cursor]", cursor);
     const page = await circleV3Get<V3Collection>(
       token,
-      "/api/v3/runs?" + query.toString()
+      "/api/v3/runs?" + query.toString(), budget
     );
     if (!Array.isArray(page.data)) {
       throw new Error("CircleCI API v3 returned an invalid project-scoped runs collection.");
@@ -199,7 +203,7 @@ export async function getCircleCiRunForProject(
     }
     assertUniqueResourceIds(page.data, "run", seenRunIds);
     if (page.data.some((run) => run.id === runId)) {
-      const detail = await getCircleCiRun(token, runId);
+      const detail = await getCircleCiRun(token, runId, budget);
       assertCircleCiRunOwnership(detail, projectId);
       return detail;
     }
@@ -258,10 +262,11 @@ export function assertCircleCiJobOwnership(
 
 export async function getCircleCiRun(
   token: string,
-  runId: string
+  runId: string,
+  budget?: NetworkBudget
 ): Promise<V3Resource> {
   assertUuid(runId, "run ID");
-  const result = await circleV3Get<V3SingleResource>(token, `/api/v3/runs/${runId}`);
+  const result = await circleV3Get<V3SingleResource>(token, `/api/v3/runs/${runId}`, budget);
   if (!result || !result.data || result.data.id !== runId) {
     throw new Error("CircleCI API v3 returned an invalid or mismatched run resource.");
   }
@@ -271,7 +276,8 @@ export async function getCircleCiRun(
 export async function listCircleCiRuns(
   token: string,
   projectId: string,
-  limit: number
+  limit: number,
+  budget?: NetworkBudget
 ): Promise<V3Resource[]> {
   assertUuid(projectId, "project ID");
   if (!Number.isInteger(limit) || limit < 1 || limit > 30) {
@@ -293,7 +299,7 @@ export async function listCircleCiRuns(
     if (cursor) query.set("page[cursor]", cursor);
     const page = await circleV3Get<V3Collection>(
       token,
-      `/api/v3/runs?${query.toString()}`
+      `/api/v3/runs?${query.toString()}`, budget
     );
     if (!Array.isArray(page.data)) throw new Error("CircleCI API v3 returned an invalid runs collection.");
     const next = readNextCursor(page, "runs");
@@ -340,7 +346,8 @@ async function listCircleCiCollection(
   pathForCursor: (cursor: string | null) => string,
   resourceLabel: "workflow",
   token: string,
-  maxPages = MAX_COLLECTION_PAGES
+  maxPages = MAX_COLLECTION_PAGES,
+  budget?: NetworkBudget
 ): Promise<V3Resource[]> {
   if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > MAX_COLLECTION_PAGES) {
     throw new Error(`Collection page limit must be between 1 and ${MAX_COLLECTION_PAGES}.`);
@@ -353,7 +360,7 @@ async function listCircleCiCollection(
   for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
     const page: V3Collection = await circleV3Get<V3Collection>(
       token,
-      pathForCursor(cursor)
+      pathForCursor(cursor), budget
     );
     if (!Array.isArray(page.data)) {
       throw new Error(`CircleCI API v3 returned an invalid ${resourceLabel}s collection.`);
@@ -383,7 +390,8 @@ async function listCircleCiCollection(
 export async function listCircleCiWorkflows(
   token: string,
   runId: string,
-  maxPages = MAX_COLLECTION_PAGES
+  maxPages = MAX_COLLECTION_PAGES,
+  budget?: NetworkBudget
 ): Promise<V3Resource[]> {
   assertUuid(runId, "run ID");
   return listCircleCiCollection((cursor) => {
@@ -393,18 +401,19 @@ export async function listCircleCiWorkflows(
     });
     if (cursor) query.set("page[cursor]", cursor);
     return `/api/v3/workflows?${query.toString()}`;
-  }, "workflow", token, maxPages);
+  }, "workflow", token, maxPages, budget);
 }
 
 export async function listCircleCiJobs(
   token: string,
-  workflowId: string
+  workflowId: string,
+  budget?: NetworkBudget
 ): Promise<V3Resource[]> {
   assertUuid(workflowId, "workflow ID");
   const query = new URLSearchParams({ "filter[workflow_id]": workflowId });
   const result = await circleV3Get<V3Collection>(
     token,
-    `/api/v3/jobs?${query.toString()}`
+    `/api/v3/jobs?${query.toString()}`, budget
   );
   if (!Array.isArray(result.data)) {
     throw new Error("CircleCI API v3 returned an invalid jobs collection.");
@@ -418,10 +427,11 @@ export async function listCircleCiJobs(
 
 export async function getCircleCiJob(
   token: string,
-  jobId: string
+  jobId: string,
+  budget?: NetworkBudget
 ): Promise<V3Resource> {
   assertUuid(jobId, "job ID");
-  const result = await circleV3Get<V3SingleResource>(token, `/api/v3/jobs/${jobId}`);
+  const result = await circleV3Get<V3SingleResource>(token, `/api/v3/jobs/${jobId}`, budget);
   if (!result || !result.data || result.data.id !== jobId) {
     throw new Error("CircleCI API v3 returned an invalid or mismatched job resource.");
   }
@@ -434,7 +444,8 @@ export async function getCircleCiJobStepOutput(
   stepNum: number,
   stream: "stdout" | "stderr",
   execution = 0,
-  maxBytes = MAX_TEXT_BYTES
+  maxBytes = MAX_TEXT_BYTES,
+  budget?: NetworkBudget
 ): Promise<{ text: string; truncated: boolean }> {
   assertUuid(jobId, "job ID");
   if (!Number.isInteger(stepNum) || stepNum < 0) throw new Error("Step number must be a non-negative integer.");
@@ -447,7 +458,7 @@ export async function getCircleCiJobStepOutput(
   return circleV3GetText(
     token,
     `/api/v3/jobs/${jobId}/${stream}?${query.toString()}`,
-    maxBytes
+    maxBytes, budget
   );
 }
 
@@ -467,21 +478,23 @@ export interface CircleCiArtifact {
 export async function getCircleCiJobTests(
   token: string,
   jobId: string,
-  maxBytes = MAX_TEXT_BYTES
+  maxBytes = MAX_TEXT_BYTES,
+  budget?: NetworkBudget
 ): Promise<{ text: string; truncated: boolean }> {
   assertUuid(jobId, "job ID");
-  return circleV3GetText(token, `/api/v3/jobs/${jobId}/tests`, maxBytes);
+  return circleV3GetText(token, `/api/v3/jobs/${jobId}/tests`, maxBytes, budget);
 }
 
 /** List artifact metadata for one job; presigned URLs are kept internal. */
 export async function listCircleCiJobArtifacts(
   token: string,
-  jobId: string
+  jobId: string,
+  budget?: NetworkBudget
 ): Promise<CircleCiArtifact[]> {
   assertUuid(jobId, "job ID");
   const result = await circleV3Get<V3Collection<CircleCiArtifact["attributes"]>>(
     token,
-    `/api/v3/jobs/${jobId}/artifacts`
+    `/api/v3/jobs/${jobId}/artifacts`, budget
   );
   if (!Array.isArray(result.data)) {
     throw new Error("CircleCI API v3 returned an invalid artifacts collection.");
@@ -499,7 +512,8 @@ export async function getCircleCiJobArtifact(
   jobId: string,
   artifactPath: string,
   maxBytes = MAX_TEXT_BYTES,
-  execution?: number
+  execution?: number,
+  budget?: NetworkBudget
 ): Promise<{ path: string; text: string; truncated: boolean; execution?: number }> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new Error("maxBytes must be a non-negative safe integer.");
@@ -511,7 +525,7 @@ export async function getCircleCiJobArtifact(
       artifactPath.startsWith("/") || artifactPath.split("/").some((part) => part === "." || part === "..")) {
     throw new Error("Invalid CircleCI artifact path.");
   }
-  const artifacts = await listCircleCiJobArtifacts(token, jobId);
+  const artifacts = await listCircleCiJobArtifacts(token, jobId, budget);
   const matches = artifacts.filter((artifact) =>
     artifact.attributes?.path === artifactPath &&
     (execution === undefined || artifact.attributes?.execution === execution)
@@ -531,12 +545,12 @@ export async function getCircleCiJobArtifact(
   if (typeof rawUrl !== "string") throw new Error("CircleCI artifact does not include a download URL.");
   const url = allowedArtifactUrl(rawUrl);
   if (!url) throw new Error("CircleCI artifact URL is not on an allowed HTTPS host.");
-  const response = await fetchAllowedArtifact(url);
+  const response = await fetchAllowedArtifact(url, 3, budget);
   if (!response.ok) {
     await discardResponseBody(response);
     throw new Error(`CircleCI artifact download failed (HTTP ${response.status}).`);
   }
-  const bounded = await readBoundedText(response, maxBytes);
+  const bounded = await readBoundedText(response, maxBytes, budget);
   return {
     path: artifactPath,
     ...(typeof selectedExecution === "number" ? { execution: selectedExecution } : {}),

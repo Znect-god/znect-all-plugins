@@ -1,3 +1,4 @@
+import { NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
@@ -28,11 +29,13 @@ function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?
 
 function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string) {
   const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
+  const budget = new NetworkBudget();
   return {
     project,
     connection,
     scope: { projectId: project.id, connectionId: connection.id },
-    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id)
+    budget,
+    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget)
   };
 }
 
@@ -404,12 +407,13 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
       const workflows = await adapter.listWorkflows(scope, run.id);
-      const provenance = await inspectCiBridgeProvenance(adapter, scope, run, workflows);
       const workflowReports: Array<Record<string, unknown>> = [];
       let failedJobsInspected = 0;
+      let failedJobAttempts = 0;
+      let workflowsInspected = 0;
       let failedJobLimitReached = false;
       let logActionsInspected = 0;
       let logActionLimitReached = false;
@@ -418,17 +422,33 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       let reportArtifactLimitReached = false;
 
       for (const workflow of workflows.slice(0, 5)) {
-        const jobs = await adapter.listJobs(scope, run.id, workflow.id);
+        let jobs;
+        try { jobs = await adapter.listJobs(scope, run.id, workflow.id); }
+        catch {
+          reportDataIncomplete = true;
+          workflowReports.push({ workflow, jobs_total: null, jobs_inspected: 0, failed_jobs_total: null,
+            failed_jobs_observed: 0, failed_jobs: [], jobs_status: "unavailable" });
+          continue;
+        }
+        workflowsInspected++;
         const inspectedJobs = jobs.slice(0, 40);
         const jobsTruncated = jobs.length > inspectedJobs.length;
         if (jobsTruncated) { jobLimitReached = true; }
         const failedJobs = inspectedJobs.filter((job) => job.status === "failed" || job.status === "failure");
         const reports: Array<Record<string, unknown>> = [];
         for (const job of failedJobs) {
-          if (failedJobsInspected >= 3) { failedJobLimitReached = true; break; }
+          if (failedJobAttempts >= 3) { failedJobLimitReached = true; break; }
+          failedJobAttempts++;
+          let details;
+          try {
+            details = await adapter.getJob(scope, job.id);
+            if (details.workflowId !== workflow.id) throw new Error("CI job does not belong to the selected run workflow.");
+          } catch {
+            reportDataIncomplete = true;
+            reports.push({ job_id: job.id, diagnostics_status: "unavailable" });
+            continue;
+          }
           failedJobsInspected++;
-          const details = await adapter.getJob(scope, job.id);
-          if (details.workflowId !== workflow.id) throw new Error("CI job does not belong to the selected run workflow.");
           const failedSteps = (details.steps ?? []).flatMap((step) => {
             const actions = step.actions.filter((action) => (action.status === "failed" || action.outcome === "failed") && action.isInsignificant !== true);
             return actions.length ? [{ name: step.name, execution: step.execution, actions }] : [];
@@ -539,18 +559,21 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
           failed_jobs: reports
         });
       }
+      const provenance = await inspectCiBridgeProvenance(adapter, scope, run, workflows);
+      const networkBudget = budget.snapshot();
       const payload = {
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
         provenance,
+        network_budget: networkBudget,
         workflows: workflowReports,
         diagnostics_summary: buildDiagnosticsSummary({
           workflowsTotal: workflows.length,
-          workflowsInspected: workflowReports.length,
+          workflowsInspected,
           failedJobsInspected,
           failedJobLimitReached,
           jobsTruncated: jobLimitReached,
-          reportDataIncomplete,
+          reportDataIncomplete: reportDataIncomplete || networkBudget.limit_reached,
           reportArtifactLimitReached,
           logActionsInspected,
           logActionLimitReached
@@ -564,30 +587,34 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
       const workflows = await adapter.listWorkflows(scope, run.id);
       const inspected = workflows.slice(0, 10);
       const workflowReports = await Promise.all(inspected.map(async (workflow) => {
-        const jobs = await adapter.listJobs(scope, run.id, workflow.id);
-        return {
-          workflow,
-          jobs: jobs.slice(0, 40),
-          jobs_total: jobs.length,
-          jobs_truncated: jobs.length > 40
-        };
+        try {
+          const jobs = await adapter.listJobs(scope, run.id, workflow.id);
+          return { workflow, jobs: jobs.slice(0, 40), jobs_total: jobs.length,
+            jobs_truncated: jobs.length > 40, jobs_status: "available" };
+        } catch {
+          return { workflow, jobs: [], jobs_total: null, jobs_truncated: null, jobs_status: "unavailable" };
+        }
       }));
-      const jobsTruncated = workflowReports.some((report) => report.jobs_truncated);
+      const jobsTruncated = workflowReports.some((report) => report.jobs_truncated === true);
+      const jobsUnavailable = workflowReports.some((report) => report.jobs_status === "unavailable");
+      const networkBudget = budget.snapshot();
       return boundedJson(redactedBoundedJson({
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
         workflows: workflowReports,
+        network_budget: networkBudget,
         diagnostics_summary: {
           workflows_total: workflows.length,
-          workflows_inspected: workflowReports.length,
+          workflows_inspected: workflowReports.filter(report => report.jobs_status === "available").length,
           workflows_truncated: workflows.length > inspected.length,
           jobs_truncated: jobsTruncated,
-          incomplete: workflows.length > inspected.length || jobsTruncated
+          jobs_unavailable: jobsUnavailable,
+          incomplete: workflows.length > inspected.length || jobsTruncated || jobsUnavailable || networkBudget.limit_reached
         },
         limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
       }, env, 120_000), 120_000);

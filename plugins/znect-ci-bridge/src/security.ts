@@ -1,11 +1,14 @@
+import type { NetworkBudget } from "./network-budget";
 /** Normalize network failures so runtime internals and request details never reach callers. */
 export async function fetchWithSafeErrors(
   url: string,
   init: RequestInit,
-  label = "CircleCI API"
+  label = "CircleCI API",
+  budget?: NetworkBudget
 ): Promise<Response> {
+  const boundedInit = budget ? { ...init, signal: budget.begin(init.signal) } : init;
   try {
-    return await fetch(url, init);
+    return await fetch(url, boundedInit);
   } catch (error) {
     const name = error instanceof Error ? error.name : "";
     if (name === "TimeoutError" || name === "AbortError") {
@@ -115,13 +118,17 @@ export function allowedArtifactUrl(value: string): URL | null {
 
 export async function readBoundedText(
   response: Response,
-  maxBytes: number
+  maxBytes: number,
+  budget?: NetworkBudget
 ): Promise<{ text: string; truncated: boolean }> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new Error("maxBytes must be a non-negative safe integer.");
   }
-  if (!response.body || maxBytes === 0) {
-    return { text: "", truncated: Boolean(response.body && maxBytes === 0) };
+  if (!response.body) return { text: "", truncated: false };
+  if (maxBytes === 0 || budget?.bytesRemaining() === 0) {
+    if (maxBytes > 0) budget?.markByteLimit();
+    await discardResponseBody(response);
+    return { text: "", truncated: true };
   }
 
   const reader = response.body.getReader();
@@ -130,19 +137,27 @@ export async function readBoundedText(
   let truncated = false;
   try {
     while (true) {
+      budget?.assertTime();
       const { done, value } = await reader.read();
       if (done) break;
-      const remaining = maxBytes - total;
+      const localRemaining = maxBytes - total;
+      const remaining = Math.min(localRemaining, budget?.bytesRemaining() ?? localRemaining);
       if (value.byteLength > remaining) {
+        if (remaining < localRemaining) budget?.markByteLimit();
         if (remaining > 0) chunks.push(value.slice(0, remaining));
+        budget?.consumeBytes(Math.max(remaining, 0));
         total += Math.max(remaining, 0);
         truncated = true;
         await reader.cancel();
         break;
       }
+      budget?.consumeBytes(value.byteLength);
       chunks.push(value);
       total += value.byteLength;
     }
+  } catch (error) {
+    try { await reader.cancel(); } catch { /* best-effort cancellation */ }
+    throw error;
   } finally {
     reader.releaseLock();
   }
@@ -234,9 +249,10 @@ export function stringifyBoundedJson(value: Record<string, unknown>, maxChars: n
 
 export async function readBoundedJson<T>(
   response: Response,
-  maxBytes: number
+  maxBytes: number,
+  budget?: NetworkBudget
 ): Promise<T> {
-  const bounded = await readBoundedText(response, maxBytes);
+  const bounded = await readBoundedText(response, maxBytes, budget);
   if (bounded.truncated) {
     throw new Error("CircleCI API response exceeded the configured size limit.");
   }
@@ -249,7 +265,8 @@ export async function readBoundedJson<T>(
 
 export async function fetchAllowedArtifact(
   initialUrl: URL,
-  maxRedirects = 3
+  maxRedirects = 3,
+  budget?: NetworkBudget
 ): Promise<Response> {
   // Enforce the allowlist at the network boundary as well as at the current
   // caller. This prevents a future caller from turning this helper into an
@@ -264,7 +281,7 @@ export async function fetchAllowedArtifact(
       method: "GET",
       redirect: "manual",
       signal: AbortSignal.timeout(15_000)
-    }, "CircleCI artifact");
+    }, "CircleCI artifact", budget);
     if (![301, 302, 303, 307, 308].includes(response.status)) {
       return response;
     }
