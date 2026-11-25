@@ -27,7 +27,9 @@ public final class MainActivity extends Activity {
     private final ArrayList<Uri> pending=new ArrayList<>();
     private SharedPreferences prefs;
     private TextView folder,status;
-    private Button choose,pick,github,profiles,history,cancel,sync;
+    private Button choose,pick,github,profiles,history,cancel,sync,recover;
+    private CheckBox sorting;
+    private boolean sortActive;
     private static final int MAX_SYNC_ASSETS=100;
     private volatile boolean cancelled;
     private boolean openPickerAfterFolder, confirmShowing;
@@ -63,12 +65,14 @@ public final class MainActivity extends Activity {
         sync=button(root,"Проверить новые файлы",v->syncDialog());
         profiles=button(root,"Профили папок",v->profilesDialog());
         history=button(root,"История передач",v->historyDialog());
+        recover=button(root,"Незавершённые загрузки",v->recoverQueue());
+        sorting=new CheckBox(this);sorting.setText("Сортировать по типу файла");sorting.setChecked(prefs.getBoolean("sortTypes",false));sorting.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean("sortTypes",on).apply());root.addView(sorting);
         cancel=button(root,"Отменить операцию",v->{cancelled=true;cancel.setEnabled(false);status.setText("Отмена…");});
         status=new TextView(this); status.setTextIsSelectable(true); status.setPadding(0,pad,0,0); root.addView(status);
         if(state!=null) { status.setText(state.getString("status","")); openPickerAfterFolder=state.getBoolean("openPicker"); }
         else status.setText("Выберите папку. Затем поделитесь файлом из ChatGPT или файлового менеджера.");
         refresh(); if(state==null) receive(getIntent()); else if(!pending.isEmpty()&&hasFolder()) root.post(this::confirmPending);
-        if(state==null&&Intent.ACTION_MAIN.equals(getIntent().getAction())&&hasFolder()&&prefs.getBoolean("syncOnOpen",false)) root.post(()->{if(!busy&&pending.isEmpty())checkSync(prefs.getString("syncRepo",""));});
+        if(state==null&&Intent.ACTION_MAIN.equals(getIntent().getAction())&&hasFolder()&&prefs.getBoolean("syncOnOpen",false)) root.post(()->{if(!busy&&pending.isEmpty()&&!prefs.contains("publicQueue"))checkSync(prefs.getString("syncRepo",""));});
     }
     private Button button(LinearLayout parent,String text,View.OnClickListener click) {
         Button b=new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(click); parent.addView(b); return b;
@@ -80,7 +84,7 @@ public final class MainActivity extends Activity {
     private void refresh() {
         String name="не выбрана";
         if(hasFolder()) { try { name=DocumentsContract.getTreeDocumentId(tree); } catch(Exception ignored) {name=tree.toString();} }
-        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled);
+        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled); sorting.setEnabled(!busy);recover.setEnabled(!busy&&prefs.contains("publicQueue"));
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out); out.putParcelableArrayList("pending",new ArrayList<>(pending)); out.putString("status",status.getText().toString()); out.putBoolean("openPicker",openPickerAfterFolder);
@@ -117,7 +121,7 @@ public final class MainActivity extends Activity {
                 if(flags!=(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) throw new SecurityException("Нет доступа на чтение и запись");
                 getContentResolver().takePersistableUriPermission(chosen,flags);
                 Uri previous=tree; tree=chosen; prefs.edit().putString("folder",tree.toString()).apply();
-                if(previous!=null&&!previous.equals(chosen)&&!profileUses(previous)) try{getContentResolver().releasePersistableUriPermission(previous,flags);}catch(Exception ignored){}
+                if(previous!=null&&!previous.equals(chosen)&&!profileUses(previous)&&!queueUses(previous)) try{getContentResolver().releasePersistableUriPermission(previous,flags);}catch(Exception ignored){}
                 status.setText("Папка сохранена."); refresh(); if(!pending.isEmpty()){openPickerAfterFolder=false;confirmPending();} else if(openPickerAfterFolder){openPickerAfterFolder=false;pickFiles();}
             }catch(Exception e){status.setText("Не удалось сохранить доступ: "+e.getMessage());}
         } else if(req==FILES){
@@ -144,23 +148,26 @@ public final class MainActivity extends Activity {
     private String displayName(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return safeName(c.getString(0));}catch(Exception ignored){} return "file";}
     private long sourceSize(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.SIZE},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return c.getLong(0);}catch(Exception ignored){}return -1;}
     static String safeName(String s){return TransferRules.safeName(s);}
-    private String uniqueName(Uri dest,String name)throws IOException{
-        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(dest,DocumentsContract.getTreeDocumentId(dest));
+    private String uniqueName(Uri dest,Uri parent,String name)throws IOException{
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(dest,DocumentsContract.getDocumentId(parent));
         Set<String> names=new HashSet<>();
         try(Cursor c=getContentResolver().query(children,new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){if(c==null)throw new IOException("Папка недоступна");while(c.moveToNext())if(!c.isNull(0))names.add(c.getString(0).toLowerCase(Locale.ROOT));}
         return TransferRules.uniqueName(name,names);
     }
     private String save(Uri dest,String name,String mime,InputStream in,long expected)throws IOException{
-        checkCancelled(); String desired=uniqueName(dest,safeName(name)); Uri parent=DocumentsContract.buildDocumentUriUsingTree(dest,DocumentsContract.getTreeDocumentId(dest));
+        checkCancelled(); Uri parent=DocumentsContract.buildDocumentUriUsingTree(dest,DocumentsContract.getTreeDocumentId(dest));
+        String category=sortActive?TransferRules.category(name):"";
+        if(!category.isEmpty())parent=categoryFolder(dest,parent,category);
+        String desired=uniqueName(dest,parent,safeName(name));
         Uri out=DocumentsContract.createDocument(getContentResolver(),parent,mime==null?"application/octet-stream":mime,desired);
         if(out==null)throw new IOException("Не удалось создать файл");
         try{
             long count=0; try(OutputStream stream=getContentResolver().openOutputStream(out,"w")){if(stream==null)throw new IOException("Не удалось открыть файл"); byte[] buffer=new byte[65536]; int n; while((n=in.read(buffer))!=-1){checkCancelled();if(expected>=0&&count+n>expected)throw new IOException("Размер превышает заявленный");stream.write(buffer,0,n);count+=n;}}
             checkCancelled();if(expected>=0&&expected!=count)throw new IOException("Размер файла не совпадает: "+count+" / "+expected);
-            return displayName(out);
+            return category.isEmpty()?displayName(out):category+"/"+displayName(out);
         }catch(Exception e){boolean removed=false; try{removed=DocumentsContract.deleteDocument(getContentResolver(),out);}catch(Exception ignored){} throw new IOException(e.getMessage()+(removed?"":"; проверьте неполный файл в папке"),e);}
     }
-    private void begin(String msg){cancelled=false;busy=true;status.setText(msg);refresh();}
+    private void begin(String msg){cancelled=false;sortActive=prefs.getBoolean("sortTypes",false);busy=true;status.setText(msg);refresh();}
     private void finishWork(String msg){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;busy=false;status.setText(msg);refresh();if(!pending.isEmpty())confirmPending();});}
     private void githubDialog(){
         if(busy||!hasFolder())return;
@@ -208,6 +215,7 @@ public final class MainActivity extends Activity {
     }
     private void checkSync(String repo){
         if(busy||!hasFolder()||!validRepo(repo))return;
+        if(prefs.contains("publicQueue")){recoverQueue();return;}
         final Uri dest=tree;begin("Проверка новых файлов…");
         io.execute(()->{try{
             HttpsURLConnection c=request(new URL("https://api.github.com/repos/"+repo+"/releases/latest"),"","application/vnd.github+json");
@@ -226,14 +234,64 @@ public final class MainActivity extends Activity {
             });
         }catch(Exception e){finishWork("Синхронизация: "+e.getMessage());}});
     }
+    private boolean queueUses(Uri uri){
+        try{return uri.toString().equals(new JSONObject(prefs.getString("publicQueue","{}")).optString("folder"));}catch(JSONException e){return false;}
+    }
+    private boolean writable(Uri uri){
+        return getContentResolver().getPersistedUriPermissions().stream().anyMatch(p->p.getUri().equals(uri)&&p.isReadPermission()&&p.isWritePermission());
+    }
     private void downloadQueue(String repo,Uri dest,ArrayList<Asset> assets){
-        if(busy||!hasFolder()||!dest.equals(tree))return;begin("Сохранение новых файлов…");
-        io.execute(()->{StringBuilder log=new StringBuilder();try{
-            for(Asset a:assets){checkCancelled();try{String actual=downloadOne(repo,"",a,dest);markSeen(repo,dest,a);record("GitHub",actual,dest,true);log.append("Сохранено: ").append(actual).append('\n');}catch(Exception e){record("GitHub",a.name,dest,false);log.append("Ошибка: ").append(a.name).append(" — ").append(e.getMessage()).append('\n');}}
-        }catch(Exception e){log.append(e.getMessage());}finally{finishWork(log.toString());}});
+        if(busy||!hasFolder()||!dest.equals(tree))return;
+        if(prefs.contains("publicQueue")){recoverQueue();return;}
+        try{
+            JSONArray list=new JSONArray();for(Asset a:assets)list.put(new JSONObject().put("id",a.id).put("size",a.size).put("name",a.name).put("digest",a.digest));
+            JSONObject q=new JSONObject().put("repo",repo).put("folder",dest.toString()).put("sort",prefs.getBoolean("sortTypes",false)).put("assets",list).put("inFlight",false);
+            persistQueue(q);runQueue(q);
+        }catch(Exception e){status.setText("Не удалось сохранить очередь: "+e.getMessage());refresh();}
+    }
+    private void persistQueue(JSONObject q)throws IOException{
+        if(!prefs.edit().putString("publicQueue",q.toString()).commit())throw new IOException("Не удалось записать состояние очереди");
+    }
+    private void clearQueue()throws IOException{
+        if(!prefs.edit().remove("publicQueue").commit())throw new IOException("Не удалось удалить состояние очереди");
+    }
+    private void recoverQueue(){
+        if(busy)return;
+        try{
+            JSONObject q=new JSONObject(prefs.getString("publicQueue","{}"));JSONArray list=q.getJSONArray("assets");Uri dest=Uri.parse(q.getString("folder"));
+            String msg="Осталось файлов: "+list.length()+"\nПапка: "+DocumentsContract.getTreeDocumentId(dest);
+            if(q.optBoolean("inFlight"))msg+="\nПредыдущая передача могла прерваться во время записи. Проверьте папку: повтор может создать файл с новым именем; неполный файл не удаляется автоматически.";
+            if(!writable(dest))msg+="\nДоступ отозван. Выберите исходную папку повторно, затем возобновите.";
+            new AlertDialog.Builder(this).setTitle("Незавершённая очередь").setMessage(msg)
+                .setPositiveButton("Возобновить",(d,w)->{if(!writable(dest)){status.setText("Нет доступа к исходной папке.");return;}runQueue(q);})
+                .setNeutralButton("Удалить очередь",(d,w)->new AlertDialog.Builder(this).setMessage("Удалить очередь без удаления сохранённых файлов?").setPositiveButton("Удалить",(x,y)->{try{clearQueue();if(!dest.equals(tree)&&!profileUses(dest))release(dest);status.setText("Очередь удалена.");}catch(IOException e){status.setText(e.getMessage());}refresh();}).setNegativeButton("Отмена",null).show())
+                .setNegativeButton("Закрыть",null).show();
+        }catch(Exception e){status.setText("Состояние очереди повреждено: "+e.getMessage());new AlertDialog.Builder(this).setMessage("Удалить повреждённую очередь? Файлы останутся.").setPositiveButton("Удалить",(d,w)->{prefs.edit().remove("publicQueue").commit();refresh();}).setNegativeButton("Отмена",null).show();}
+    }
+    private void runQueue(JSONObject q){
+        if(busy)return;
+        final String repo=q.optString("repo");final Uri dest=Uri.parse(q.optString("folder"));
+        if(!validRepo(repo)||!writable(dest)){status.setText("Репозиторий или папка недоступны.");return;}
+        begin("Сохранение очереди…");sortActive=q.optBoolean("sort");
+        io.execute(()->{StringBuilder log=new StringBuilder();boolean done=false;try{
+            JSONArray list=q.getJSONArray("assets");
+            while(list.length()>0){
+                checkCancelled();JSONObject item=list.getJSONObject(0);
+                Asset a=new Asset(item.getLong("id"),safeName(item.getString("name")),item.getLong("size"),item.optString("digest",""));
+                if(a.id<=0||a.size<0)throw new IOException("Некорректные метаданные файла");
+                if(!seen(repo,dest,a)){
+                    q.put("inFlight",true);persistQueue(q);
+                    String actual=downloadOne(repo,"",a,dest);
+                    markSeen(repo,dest,a);record("GitHub",actual,dest,true);log.append("Сохранено: ").append(actual).append('\n');
+                }else log.append("Уже получен: ").append(a.name).append('\n');
+                list.remove(0);q.put("inFlight",false);persistQueue(q);
+            }
+            clearQueue();done=true;log.append("Очередь завершена.");
+        }catch(Exception e){log.append("Очередь сохранена. ").append(e.getMessage());}
+        finally{final boolean completed=done;runOnUiThread(()->{if(completed&&!dest.equals(tree)&&!profileUses(dest))release(dest);});finishWork(log.toString());}});
     }
     private void download(String repo,String token,Asset a){
-        if(busy||!hasFolder())return; Uri dest=tree;begin("Скачивание: "+a.name);
+        if(busy||!hasFolder())return; Uri dest=tree; if(token.isEmpty()){downloadQueue(repo,dest,new ArrayList<>(Collections.singletonList(a)));return;}begin("Скачивание: "+a.name);
         io.execute(()->{try{String actual=downloadOne(repo,token,a,dest);markSeen(repo,dest,a);record("GitHub",actual,dest,true);finishWork("Сохранено: "+actual+(a.digest.startsWith("sha256:")?"\nSHA-256 проверен":"\nРазмер проверен; хеш не предоставлен"));}catch(Exception e){record("GitHub",a.name,dest,false);finishWork("GitHub: "+e.getMessage());}});
     }
     private String downloadOne(String repo,String token,Asset a,Uri dest)throws Exception{
@@ -251,6 +309,20 @@ public final class MainActivity extends Activity {
     private void addPending(Uri u){
         if(u!=null&&"content".equals(u.getScheme())&&!pending.contains(u)&&pending.size()<MAX_PENDING)pending.add(u);
     }
+    private Uri categoryFolder(Uri dest,Uri parent,String category)throws IOException{
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(dest,DocumentsContract.getDocumentId(parent));
+        String[] cols={DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try(Cursor c=getContentResolver().query(children,cols,null,null,null)){
+            if(c==null)throw new IOException("Папка недоступна");
+            while(c.moveToNext())if(category.equalsIgnoreCase(c.getString(0))){
+                if(!DocumentsContract.Document.MIME_TYPE_DIR.equals(c.getString(2)))throw new IOException("Имя папки занято файлом: "+category);
+                return DocumentsContract.buildDocumentUriUsingTree(dest,c.getString(1));
+            }
+        }
+        Uri result=DocumentsContract.createDocument(getContentResolver(),parent,DocumentsContract.Document.MIME_TYPE_DIR,category);
+        if(result==null)throw new IOException("Не удалось создать папку "+category);
+        return result;
+    }
     private void checkCancelled()throws IOException{if(cancelled||Thread.currentThread().isInterrupted())throw new IOException("Операция отменена");}
     private JSONObject profileData(){try{return new JSONObject(prefs.getString("profiles","{}"));}catch(JSONException e){return new JSONObject();}}
     private boolean profileUses(Uri uri){JSONObject data=profileData();Iterator<String> keys=data.keys();while(keys.hasNext())if(uri.toString().equals(data.optString(keys.next())))return true;return false;}
@@ -262,7 +334,7 @@ public final class MainActivity extends Activity {
                 Uri selected=Uri.parse(data.optString(names.get(w)));Uri old=tree;tree=selected;
                 if(!hasFolder()){tree=old;status.setText("Доступ к папке отозван. Выберите её заново.");return;}
                 prefs.edit().putString("folder",tree.toString()).apply();
-                if(old!=null&&!old.equals(tree)&&!profileUses(old))release(old);
+                if(old!=null&&!old.equals(tree)&&!profileUses(old)&&!queueUses(old))release(old);
                 refresh();status.setText("Профиль: "+names.get(w));confirmPending();
             }else if(w==names.size()){
                 if(!hasFolder()){status.setText("Сначала выберите папку.");return;}
@@ -271,11 +343,11 @@ public final class MainActivity extends Activity {
                     String name=input.getText().toString().trim();if(name.isEmpty()||name.length()>60){status.setText("Введите имя до 60 символов.");return;}
                     JSONObject fresh=profileData();if(fresh.length()>=12&&!fresh.has(name)){status.setText("До 12 профилей.");return;}
                     Uri old=fresh.has(name)?Uri.parse(fresh.optString(name)):null;
-                    try{fresh.put(name,tree.toString());prefs.edit().putString("profiles",fresh.toString()).apply();if(old!=null&&!old.equals(tree)&&!profileUses(old))release(old);status.setText("Профиль сохранён: "+name);}catch(JSONException e){status.setText("Ошибка сохранения профиля.");}
+                    try{fresh.put(name,tree.toString());prefs.edit().putString("profiles",fresh.toString()).apply();if(old!=null&&!old.equals(tree)&&!profileUses(old)&&!queueUses(old))release(old);status.setText("Профиль сохранён: "+name);}catch(JSONException e){status.setText("Ошибка сохранения профиля.");}
                 }).setNegativeButton("Отмена",null).show();
             }else if(!names.isEmpty()){
                 new AlertDialog.Builder(this).setTitle("Удалить профиль (файлы останутся)").setItems(names.toArray(new String[0]),(a,b)->{
-                    JSONObject fresh=profileData();Uri removed=Uri.parse(fresh.optString(names.get(b)));fresh.remove(names.get(b));prefs.edit().putString("profiles",fresh.toString()).apply();if(!removed.equals(tree)&&!profileUses(removed))release(removed);status.setText("Профиль удалён.");
+                    JSONObject fresh=profileData();Uri removed=Uri.parse(fresh.optString(names.get(b)));fresh.remove(names.get(b));prefs.edit().putString("profiles",fresh.toString()).apply();if(!removed.equals(tree)&&!profileUses(removed)&&!queueUses(removed))release(removed);status.setText("Профиль удалён.");
                 }).show();
             }
         }).setNegativeButton("Закрыть",null).show();

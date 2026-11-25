@@ -27,6 +27,15 @@ public class TransferRulesTest {
         assertEquals("clockwork.apk",TransferRules.uniqueName("clockwork.apk",existing));
         assertEquals(".env (1)",TransferRules.uniqueName(".env",Collections.singleton(".env")));
     }
+    @Test public void categoryRules(){
+        assertEquals("APK",TransferRules.category("app.APK"));
+        assertEquals("Archives",TransferRules.category("source.tar.gz"));
+        assertEquals("Documents",TransferRules.category("notes.pdf"));
+        assertEquals("Images",TransferRules.category("icon.PNG"));
+        assertEquals("Source",TransferRules.category("Main.java"));
+        assertEquals("Other",TransferRules.category(".env"));
+        assertEquals("Other",TransferRules.category(null));
+    }
     @Test public void dedupIsScoped(){
         String key=TransferRules.syncKey("Owner/Repo","folder-A",10,100,"sha256:a");
         assertEquals(key,TransferRules.syncKey("owner/repo","folder-A",10,100,"sha256:a"));

@@ -23,6 +23,18 @@ final class TransferRules {
         }
         throw new IOException("Слишком много совпадающих имён");
     }
+    static String category(String name){
+        String safe=safeName(name); int dot=safe.lastIndexOf('.');
+        String ext=dot>0?safe.substring(dot+1).toLowerCase(Locale.ROOT):"";
+        switch(ext){
+            case "apk": case "aab": case "apks": case "xapk": return "APK";
+            case "zip": case "7z": case "rar": case "tar": case "gz": case "xz": return "Archives";
+            case "pdf": case "doc": case "docx": case "txt": case "md": case "odt": case "xlsx": case "csv": case "pptx": return "Documents";
+            case "png": case "jpg": case "jpeg": case "gif": case "webp": case "svg": return "Images";
+            case "java": case "kt": case "xml": case "json": case "py": case "js": case "ts": case "gradle": case "yml": case "yaml": return "Source";
+            default: return "Other";
+        }
+    }
     static String syncKey(String repo,String folder,long id,long size,String digest){
         return repo.toLowerCase(Locale.ROOT)+"|"+folder+"|"+id+"|"+size+"|"+digest;
     }
