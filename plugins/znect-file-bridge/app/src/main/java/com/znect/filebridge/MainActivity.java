@@ -29,7 +29,7 @@ public final class MainActivity extends Activity {
     private TextView folder,status;
     private Button choose,pick,github,profiles,history,cancel,sync,recover;
     private CheckBox sorting;
-    private Button background;
+    private Button background,localRecovery;
     private static final int NOTIFICATION_PERMISSION=3;
     private boolean sortActive;
     private static final int MAX_SYNC_ASSETS=100;
@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
         history=button(root,"История передач",v->historyDialog());
         recover=button(root,"Незавершённые загрузки",v->recoverQueue());
         background=button(root,"Фоновая проверка GitHub",v->backgroundDialog());
+        localRecovery=button(root,"Незавершённый локальный импорт",v->recoverLocal());
         sorting=new CheckBox(this);sorting.setText("Сортировать по типу файла");sorting.setChecked(prefs.getBoolean("sortTypes",false));sorting.setOnCheckedChangeListener((b,on)->prefs.edit().putBoolean("sortTypes",on).apply());root.addView(sorting);
         cancel=button(root,"Отменить операцию",v->{cancelled=true;cancel.setEnabled(false);status.setText("Отмена…");});
         status=new TextView(this); status.setTextIsSelectable(true); status.setPadding(0,pad,0,0); root.addView(status);
@@ -88,7 +89,7 @@ public final class MainActivity extends Activity {
     private void refresh() {
         String name="не выбрана";
         if(hasFolder()) { try { name=DocumentsContract.getTreeDocumentId(tree); } catch(Exception ignored) {name=tree.toString();} }
-        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled); sorting.setEnabled(!busy);background.setEnabled(!busy);recover.setEnabled(!busy&&prefs.contains("publicQueue"));
+        folder.setText("Папка: "+name); choose.setEnabled(!busy); pick.setEnabled(!busy); github.setEnabled(!busy&&hasFolder()); sync.setEnabled(!busy&&hasFolder()); profiles.setEnabled(!busy); history.setEnabled(!busy); cancel.setEnabled(busy&&!cancelled); sorting.setEnabled(!busy);background.setEnabled(!busy);localRecovery.setEnabled(!busy&&prefs.contains("localQueue"));recover.setEnabled(!busy&&prefs.contains("publicQueue"));
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out); out.putParcelableArrayList("pending",new ArrayList<>(pending)); out.putString("status",status.getText().toString()); out.putBoolean("openPicker",openPickerAfterFolder);
@@ -103,6 +104,7 @@ public final class MainActivity extends Activity {
         ClipData clip=intent.getClipData(); if(clip!=null) for(int i=0;i<clip.getItemCount();i++) {Uri u=clip.getItemAt(i).getUri(); if(u!=null) found.add(u);}
         } catch(RuntimeException e){status.setText("Некорректные данные передачи.");return;}
         for(Uri u:found) addPending(u);
+        if(found.size()>MAX_PENDING)status.setText("За один раз доступно до 100 файлов. Остальные отправьте отдельно.");
         if(found.isEmpty()||pending.isEmpty()) {status.setText("Получена ссылка или текст, а не файл. Скачайте файл и импортируйте его."); return;}
         if(busy) return;
         if(!hasFolder()) chooseFolder(); else confirmPending();
@@ -113,7 +115,7 @@ public final class MainActivity extends Activity {
     }
     private void pickFiles() {
         if(!hasFolder()){openPickerAfterFolder=true;chooseFolder(); return;}
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivityForResult(i,FILES);
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION); startActivityForResult(i,FILES);
     }
     @Override protected void onActivityResult(int req,int result,Intent data) {
         super.onActivityResult(req,result,data);
@@ -125,7 +127,7 @@ public final class MainActivity extends Activity {
                 if(flags!=(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) throw new SecurityException("Нет доступа на чтение и запись");
                 getContentResolver().takePersistableUriPermission(chosen,flags);
                 Uri previous=tree; tree=chosen; prefs.edit().putString("folder",tree.toString()).apply();
-                if(previous!=null&&!previous.equals(chosen)&&!profileUses(previous)&&!queueUses(previous)) try{getContentResolver().releasePersistableUriPermission(previous,flags);}catch(Exception ignored){}
+                if(previous!=null&&!previous.equals(chosen)&&!profileUses(previous)&&!queueUses(previous)&&!localQueueUses(previous)) try{getContentResolver().releasePersistableUriPermission(previous,flags);}catch(Exception ignored){}
                 status.setText("Папка сохранена."); refresh(); if(!pending.isEmpty()){openPickerAfterFolder=false;confirmPending();} else if(openPickerAfterFolder){openPickerAfterFolder=false;pickFiles();}
             }catch(Exception e){status.setText("Не удалось сохранить доступ: "+e.getMessage());}
         } else if(req==FILES){
@@ -142,13 +144,89 @@ public final class MainActivity extends Activity {
     }
     private void startImport(){
         if(busy||!hasFolder()||pending.isEmpty())return;
+        if(prefs.contains("localQueue")){status.setText("Сначала возобновите или удалите предыдущую локальную очередь. Новые файлы ожидают подтверждения.");recoverLocal();return;}
         ArrayList<Uri> inputs=new ArrayList<>(pending); pending.clear(); Uri dest=tree;
-        begin("Импорт файлов…");
-        io.execute(()->{StringBuilder log=new StringBuilder(); for(Uri u:inputs){if(cancelled){log.append("Операция отменена.\n");break;} String n="file"; try{
-            n=displayName(u); String mime=getContentResolver().getType(u); long size=sourceSize(u);
-            try(InputStream in=getContentResolver().openInputStream(u)){if(in==null)throw new IOException("Файл недоступен"); String actual=save(dest,n,mime,in,size); log.append("Сохранено: ").append(actual).append('\n');record("Импорт",actual,dest,true);}
-        }catch(Exception e){log.append("Ошибка: ").append(n).append(" — ").append(e.getMessage()).append('\n');record("Импорт",n,dest,false);}} finishWork(log.toString());});
+        // Persist permissions only after explicit confirmation. ACTION_SEND providers may decline.
+        ArrayList<Uri> durable=new ArrayList<>(), ephemeral=new ArrayList<>();
+        for(Uri u:inputs){
+            if(isPersistedSource(u)){durable.add(u);continue;}
+            try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+            if(isPersistedSource(u))durable.add(u);else ephemeral.add(u);
+        }
+        if(!durable.isEmpty()){
+            try{
+                JSONArray items=new JSONArray();for(Uri u:durable)items.put(u.toString());
+                JSONObject q=new JSONObject().put("folder",dest.toString()).put("sort",prefs.getBoolean("sortTypes",false)).put("items",items).put("inFlight",false);
+                saveLocal(q);runLocal(q,ephemeral);
+            }catch(Exception e){for(Uri u:durable)releaseSource(u);status.setText("Очередь не сохранена: "+e.getMessage());refresh();}
+        }else{
+            begin("Импорт файлов (без восстановления)…");
+            io.execute(()->{StringBuilder log=new StringBuilder();importEphemeral(ephemeral,dest,log);finishWork(log.toString());});
+        }
     }
+    private boolean isPersistedSource(Uri uri){
+        return getContentResolver().getPersistedUriPermissions().stream().anyMatch(p->p.getUri().equals(uri)&&p.isReadPermission());
+    }
+    private void releaseSource(Uri uri){
+        // Never remove a directory grant used by a destination/profile.
+        if(uri.equals(tree)||profileUses(uri)||queueUses(uri)||localQueueUses(uri))return;
+        try{getContentResolver().releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
+    }
+    private boolean localQueueUses(Uri uri){
+        try{return uri.toString().equals(new JSONObject(prefs.getString("localQueue","{}")).optString("folder"));}catch(JSONException e){return false;}
+    }
+    private void saveLocal(JSONObject q)throws IOException{
+        if(!prefs.edit().putString("localQueue",q.toString()).commit())throw new IOException("Не удалось сохранить локальную очередь");
+    }
+    private void importEphemeral(ArrayList<Uri> inputs,Uri dest,StringBuilder log){
+        for(Uri u:inputs){
+            if(cancelled){log.append("Остальные временные файлы отправьте повторно.\n");break;}
+            try{importOne(u,dest,log);}catch(Exception e){record("Импорт",displayName(u),dest,false);log.append("Ошибка: ").append(displayName(u)).append(" — ").append(e.getMessage()).append('\n');}
+        }
+    }
+    private void importOne(Uri u,Uri dest,StringBuilder log)throws IOException{
+        checkCancelled();String n=displayName(u);String mime=getContentResolver().getType(u);long size=sourceSize(u);
+        try(InputStream in=getContentResolver().openInputStream(u)){
+            if(in==null)throw new IOException("Файл недоступен");
+            String actual=save(dest,n,mime,in,size);record("Импорт",actual,dest,true);log.append("Сохранено: ").append(actual).append('\n');
+        }
+    }
+    private void recoverLocal(){
+        if(busy)return;
+        try{
+            JSONObject q=new JSONObject(prefs.getString("localQueue","{}"));JSONArray list=q.getJSONArray("items");Uri dest=Uri.parse(q.getString("folder"));
+            String message="Осталось файлов: "+list.length()+"\nПапка: "+DocumentsContract.getTreeDocumentId(dest);
+            if(q.optBoolean("inFlight"))message+="\nПредыдущая запись могла прерваться: проверьте целевую папку. Повтор может создать дубликат.";
+            new AlertDialog.Builder(this).setTitle("Локальная очередь").setMessage(message)
+                .setPositiveButton("Возобновить",(d,w)->{if(writable(dest))runLocal(q,new ArrayList<>());else status.setText("Повторно выберите исходную папку назначения.");})
+                .setNeutralButton("Удалить очередь",(d,w)->new AlertDialog.Builder(this).setMessage("Удалить очередь, не удаляя файлы?").setPositiveButton("Удалить",(x,y)->{
+                    if(!prefs.edit().remove("localQueue").commit()){status.setText("Ошибка удаления очереди.");return;}
+                    for(int i=0;i<list.length();i++)releaseSource(Uri.parse(list.optString(i)));
+                    if(!dest.equals(tree)&&!profileUses(dest)&&!queueUses(dest))release(dest);
+                    status.setText("Очередь удалена.");refresh();confirmPending();
+                }).setNegativeButton("Отмена",null).show()).setNegativeButton("Закрыть",null).show();
+        }catch(Exception e){status.setText("Повреждена локальная очередь.");new AlertDialog.Builder(this).setMessage("Удалить повреждённую очередь? Файлы останутся.").setPositiveButton("Удалить",(d,w)->{prefs.edit().remove("localQueue").commit();refresh();}).setNegativeButton("Отмена",null).show();}
+    }
+    private void runLocal(JSONObject q,ArrayList<Uri> ephemeral){
+        if(busy)return;Uri dest=Uri.parse(q.optString("folder"));
+        if(!writable(dest)){status.setText("Нет доступа к папке назначения.");return;}
+        begin("Локальный импорт…");sortActive=q.optBoolean("sort");
+        io.execute(()->{StringBuilder log=new StringBuilder();boolean complete=false;
+            try{
+                JSONArray list=q.getJSONArray("items");
+                while(list.length()>0){
+                    checkCancelled();Uri source=Uri.parse(list.getString(0));
+                    if(!"content".equals(source.getScheme())||!isPersistedSource(source))throw new IOException("Доступ к исходному файлу утрачен: "+displayName(source));
+                    q.put("inFlight",true);saveLocal(q);importOne(source,dest,log);
+                    list.remove(0);q.put("inFlight",false);saveLocal(q);releaseSource(source);
+                }
+                if(!prefs.edit().remove("localQueue").commit())throw new IOException("Не удалось завершить очередь");
+                complete=true;importEphemeral(ephemeral,dest,log);
+            }catch(Exception e){log.append("Очередь сохранена: ").append(e.getMessage());if(!ephemeral.isEmpty())log.append("\nВременные файлы отправьте повторно.");}
+            finally{final boolean done=complete;runOnUiThread(()->{if(done&&!dest.equals(tree)&&!profileUses(dest)&&!queueUses(dest))release(dest);});finishWork(log.toString());}
+        });
+    }
+
     private String displayName(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return safeName(c.getString(0));}catch(Exception ignored){} return "file";}
     private long sourceSize(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.SIZE},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return c.getLong(0);}catch(Exception ignored){}return -1;}
     static String safeName(String s){return TransferRules.safeName(s);}
@@ -172,7 +250,7 @@ public final class MainActivity extends Activity {
         }catch(Exception e){boolean removed=false; try{removed=DocumentsContract.deleteDocument(getContentResolver(),out);}catch(Exception ignored){} throw new IOException(e.getMessage()+(removed?"":"; проверьте неполный файл в папке"),e);}
     }
     private void begin(String msg){cancelled=false;sortActive=prefs.getBoolean("sortTypes",false);busy=true;status.setText(msg);refresh();}
-    private void finishWork(String msg){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;busy=false;status.setText(msg);refresh();if(!pending.isEmpty())confirmPending();});}
+    private void finishWork(String msg){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;busy=false;status.setText(msg);refresh();if(!pending.isEmpty()&&!prefs.contains("localQueue"))confirmPending();});}
     private void githubDialog(){
         if(busy||!hasFolder())return;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);box.setPadding(p,0,p,0);
@@ -296,7 +374,7 @@ public final class MainActivity extends Activity {
             if(!writable(dest))msg+="\nДоступ отозван. Выберите исходную папку повторно, затем возобновите.";
             new AlertDialog.Builder(this).setTitle("Незавершённая очередь").setMessage(msg)
                 .setPositiveButton("Возобновить",(d,w)->{if(!writable(dest)){status.setText("Нет доступа к исходной папке.");return;}runQueue(q);})
-                .setNeutralButton("Удалить очередь",(d,w)->new AlertDialog.Builder(this).setMessage("Удалить очередь без удаления сохранённых файлов?").setPositiveButton("Удалить",(x,y)->{try{clearQueue();if(!dest.equals(tree)&&!profileUses(dest))release(dest);status.setText("Очередь удалена.");}catch(IOException e){status.setText(e.getMessage());}refresh();}).setNegativeButton("Отмена",null).show())
+                .setNeutralButton("Удалить очередь",(d,w)->new AlertDialog.Builder(this).setMessage("Удалить очередь без удаления сохранённых файлов?").setPositiveButton("Удалить",(x,y)->{try{clearQueue();if(!dest.equals(tree)&&!profileUses(dest)&&!localQueueUses(dest))release(dest);status.setText("Очередь удалена.");}catch(IOException e){status.setText(e.getMessage());}refresh();}).setNegativeButton("Отмена",null).show())
                 .setNegativeButton("Закрыть",null).show();
         }catch(Exception e){status.setText("Состояние очереди повреждено: "+e.getMessage());new AlertDialog.Builder(this).setMessage("Удалить повреждённую очередь? Файлы останутся.").setPositiveButton("Удалить",(d,w)->{prefs.edit().remove("publicQueue").commit();refresh();}).setNegativeButton("Отмена",null).show();}
     }
@@ -320,7 +398,7 @@ public final class MainActivity extends Activity {
             }
             clearQueue();done=true;log.append("Очередь завершена.");
         }catch(Exception e){log.append("Очередь сохранена. ").append(e.getMessage());}
-        finally{final boolean completed=done;runOnUiThread(()->{if(completed&&!dest.equals(tree)&&!profileUses(dest))release(dest);});finishWork(log.toString());}});
+        finally{final boolean completed=done;runOnUiThread(()->{if(completed&&!dest.equals(tree)&&!profileUses(dest)&&!localQueueUses(dest))release(dest);});finishWork(log.toString());}});
     }
     private void download(String repo,String token,Asset a){
         if(busy||!hasFolder())return; Uri dest=tree; if(token.isEmpty()){downloadQueue(repo,dest,new ArrayList<>(Collections.singletonList(a)));return;}begin("Скачивание: "+a.name);
@@ -366,7 +444,7 @@ public final class MainActivity extends Activity {
                 Uri selected=Uri.parse(data.optString(names.get(w)));Uri old=tree;tree=selected;
                 if(!hasFolder()){tree=old;status.setText("Доступ к папке отозван. Выберите её заново.");return;}
                 prefs.edit().putString("folder",tree.toString()).apply();
-                if(old!=null&&!old.equals(tree)&&!profileUses(old)&&!queueUses(old))release(old);
+                if(old!=null&&!old.equals(tree)&&!profileUses(old)&&!queueUses(old)&&!localQueueUses(old))release(old);
                 refresh();status.setText("Профиль: "+names.get(w));confirmPending();
             }else if(w==names.size()){
                 if(!hasFolder()){status.setText("Сначала выберите папку.");return;}
@@ -375,11 +453,11 @@ public final class MainActivity extends Activity {
                     String name=input.getText().toString().trim();if(name.isEmpty()||name.length()>60){status.setText("Введите имя до 60 символов.");return;}
                     JSONObject fresh=profileData();if(fresh.length()>=12&&!fresh.has(name)){status.setText("До 12 профилей.");return;}
                     Uri old=fresh.has(name)?Uri.parse(fresh.optString(name)):null;
-                    try{fresh.put(name,tree.toString());prefs.edit().putString("profiles",fresh.toString()).apply();if(old!=null&&!old.equals(tree)&&!profileUses(old)&&!queueUses(old))release(old);status.setText("Профиль сохранён: "+name);}catch(JSONException e){status.setText("Ошибка сохранения профиля.");}
+                    try{fresh.put(name,tree.toString());prefs.edit().putString("profiles",fresh.toString()).apply();if(old!=null&&!old.equals(tree)&&!profileUses(old)&&!queueUses(old)&&!localQueueUses(old))release(old);status.setText("Профиль сохранён: "+name);}catch(JSONException e){status.setText("Ошибка сохранения профиля.");}
                 }).setNegativeButton("Отмена",null).show();
             }else if(!names.isEmpty()){
                 new AlertDialog.Builder(this).setTitle("Удалить профиль (файлы останутся)").setItems(names.toArray(new String[0]),(a,b)->{
-                    JSONObject fresh=profileData();Uri removed=Uri.parse(fresh.optString(names.get(b)));fresh.remove(names.get(b));prefs.edit().putString("profiles",fresh.toString()).apply();if(!removed.equals(tree)&&!profileUses(removed)&&!queueUses(removed))release(removed);status.setText("Профиль удалён.");
+                    JSONObject fresh=profileData();Uri removed=Uri.parse(fresh.optString(names.get(b)));fresh.remove(names.get(b));prefs.edit().putString("profiles",fresh.toString()).apply();if(!removed.equals(tree)&&!profileUses(removed)&&!queueUses(removed)&&!localQueueUses(removed))release(removed);status.setText("Профиль удалён.");
                 }).show();
             }
         }).setNegativeButton("Закрыть",null).show();
