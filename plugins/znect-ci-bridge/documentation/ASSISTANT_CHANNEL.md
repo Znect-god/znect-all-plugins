@@ -1,5 +1,7 @@
 # Znect CI Bridge — Assistant Channel and Free Access
 
+> **2026-11-25 — historical / subordinate to current dual-edition plan.** For current scope, build and acceptance see [architecture](DUAL_EDITION_ARCHITECTURE.md), [setup](DUAL_EDITION_SETUP.md) and [roadmap](IMPLEMENTATION_ROADMAP.md). Legacy MCP Worker and old CI policy described below are historical; Standard has no MCP, standalone MCP has no Cloudflare requirement. Existing evidence applies only to its stated source revision; do not infer current runtime readiness.
+
 ## Intended access model
 
 The intended ChatGPT access path must work on the Free plan and must not require a custom MCP connection.
@@ -80,4 +82,3 @@ The intended ChatGPT access path must work on the Free plan and must not require
 A private Bearer-protected REST endpoint is not automatically callable by a ChatGPT conversation merely because the endpoint exists. The dashboard's user-reviewed JSON download is an explicit fallback handoff, not automatic ChatGPT authentication.
 
 Custom MCP availability is not a substitute for the Free-plan requirement. The current OpenAI Help Center documents custom MCP server connections for eligible paid/workspace plans; this project must not make MCP mandatory for its Free-plan target. Platform availability can change, so verify current OpenAI documentation before asserting plan access.
-

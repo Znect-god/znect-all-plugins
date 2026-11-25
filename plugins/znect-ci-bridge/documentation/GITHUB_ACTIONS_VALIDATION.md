@@ -1,5 +1,7 @@
 # GitHub Actions validation
 
+> **2026-11-25 — historical / subordinate to current dual-edition plan.** For current scope, build and acceptance see [architecture](DUAL_EDITION_ARCHITECTURE.md), [setup](DUAL_EDITION_SETUP.md) and [roadmap](IMPLEMENTATION_ROADMAP.md). Legacy MCP Worker and old CI policy described below are historical; Standard has no MCP, standalone MCP has no Cloudflare requirement. Existing evidence applies only to its stated source revision; do not infer current runtime readiness.
+
 ## Purpose
 
 GitHub Actions is the CI executor for developing and validating the Znect CI Bridge source code in this public repository. It replaces CircleCI as the executor for CI Bridge source checks.

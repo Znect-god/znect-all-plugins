@@ -3,158 +3,93 @@
   "name": "Znect CI Bridge",
   "version": "0.1.0",
   "status": "in-development",
-  "description": "In-development CircleCI read-only diagnostics bridge with a private authenticated Browser JSON API and bounded dashboard report export; optional MCP compatibility is not required for ChatGPT access.",
+  "description": "Read-only CircleCI diagnostics in two independent editions: Standard (no MCP) and standalone Node MCP; shared core, manual JSON and future Forge integration.",
   "platforms": {
     "intended": [
-      "Cloudflare Workers",
-      "Authenticated Browser JSON API clients",
-      "Browser dashboard and manual JSON report handoff",
-      "Optional MCP-compatible clients"
+      "Standard: Cloudflare Worker, browser dashboard, REST/JSON clients",
+      "MCP: independent Node.js local stdio or loopback HTTP; remote OAuth/HTTPS not yet implemented"
     ],
     "tested": [
-      "Historical Worker tests and Preview smoke checks exist on earlier revisions; the current canonical ci-bridge branch head has not yet been validated through the opt-in CircleCI exact-SHA workflow."
+      "2026-11-25 source engineering checks for 474189c07339c0e8c30a950c8cb238c2fe767446; no live deployment proof"
     ]
   },
   "permissions": [
-    "Network access to the configured Cloudflare Worker and approved CircleCI API endpoints",
-    "Read-only CircleCI project/build data using a secret token",
-    "Primary ChatGPT handoff through the authenticated Browser JSON API using WEB_ACCESS_TOKEN",
-    "Optional separate MCP authentication using MCP_ACCESS_TOKEN; MCP is not required for Browser API access"
+    "Read-only registered CircleCI project data over HTTPS GET",
+    "Standard: authenticated GET-only API, signed webhook writes only to own event store",
+    "MCP: six read-only tools, no CircleCI mutations"
   ],
   "dependencies": [
-    "Node.js 24 toolchain for development",
-    "Cloudflare Workers runtime",
-    "Zod 4.6.7",
-    "Wrangler 4.160.0",
-    "CircleCI API v3 (current), with legacy API v1.1 compatibility tools",
-    "MCP TypeScript server/client SDK 2.4.0 (optional compatibility interface; not required for ChatGPT Browser API access)"
+    "Shared TypeScript diagnostic source",
+    "Standard: independent npm lock; Cloudflare Workers runtime; no MCP/agents packages",
+    "MCP: Node >=22.12, server SDK 2.4.0, Node middleware 2.1.2; no Cloudflare/agents packages",
+    "Legacy combined package temporarily retained for migration"
   ],
   "security_controls": [
-    "Bearer authentication for /mcp with fixed-length digest comparison",
-    "Streamable HTTP Origin validation delegated to Cloudflare Agents SDK v2; rejects malformed, opaque, and untrusted browser origins",
-    "Registry-scoped CircleCI project paths and read-only GET requests",
-    "CircleCI redirect rejection and 15-second outbound request timeouts; artifact redirects are manually revalidated",
-    "HTTPS artifact URL allowlist and default-port restriction",
-    "Streaming log body byte ceiling",
-    "Per-action and aggregate log output character limits",
-    "Configured Worker secrets redacted from returned logs",
-    "Secrets supplied through Cloudflare Worker Secrets",
-    "CircleCI API JSON response body size ceiling",
-    "Nested workflow/job inspection and automatic diagnostics have explicit page, failed-job, log-action, and artifact budgets to remain below the 50-subrequest Workers Free ceiling",
-    "Maximum three allowlisted artifact redirects",
-    "Fail-closed HTTP 503 when rate limiting is missing or unavailable",
-    "Best-effort pattern redaction for common Bearer/Basic, GitHub/GitLab/Slack, Stripe, Google, npm, AWS, JWT, PEM, and key/value credential formats",
-    "Separate Bearer authentication for /mcp (MCP_ACCESS_TOKEN) and /api/v1/* (WEB_ACCESS_TOKEN)",
-    "Cloudflare Rate Limiting binding: 60 authenticated MCP and browser API requests per 60 seconds per Cloudflare location",
-    "Authenticated rate-limit keys are SHA-256 digests of their respective access tokens; raw tokens are not used as keys",
-    "Failed MCP and browser API authentication attempts use a separate SHA-256 client-IP digest bucket",
-    "CircleCI outbound webhook ingress verifies v1 HMAC-SHA256 signatures against the exact raw request body",
-    "Webhook events are correlated to API v3 runs only by exact commit revision, compatible branch, and bounded event/run execution interval; ambiguous candidates are not silently selected",
-    "Webhook payloads are capped at 64 KiB, filtered to CircleCI project slugs explicitly registered in the project registry, normalized to allowlisted fields, and deduplicated by CircleCI event ID",
-    "SQLite-backed Durable Object stores at most 500 normalized events and prunes events older than 30 days"
+    "Registered project/connection scope and provider resource ownership checks",
+    "Fixed-origin GET-only CircleCI calls; bounded reads and pagination; artifact allowlist",
+    "Separate Web and MCP credentials; no credentials in URLs, reports or chats",
+    "Standard: signed bounded webhook ingestion, Durable Object deduplication, API_RATE_LIMITER",
+    "MCP local HTTP: loopback, Host/Origin guard, separate bearer, body/concurrency limit; remote OAuth pending",
+    "Best-effort secret redaction, explicit partial data, untrusted logs"
   ],
   "limitations": [
-    "In development; not production-ready",
-    "The current ci-bridge branch head has not been deployed to Preview or Production; earlier Preview smoke checks are historical evidence only.",
-    "CircleCI API v3 project resolution and read-only access to the fixed Forge project were verified by the authenticated Preview smoke test; broader live run/job/log/artifact response coverage remains to be verified.",
-    "Configured Worker secrets and common credential formats are redacted heuristically; custom or encoded upstream secrets may still appear in logs",
-    "Cloudflare built-in rate limiting is approximate and per location, not a strict global limit; dedicated edge WAF hardening remains advisable.",
-    "Rate-limit namespace ID must be unique within the user's Cloudflare account",
-    "Heuristic log-secret redaction cannot guarantee detection of all custom or encoded credentials",
-    "Event inbox is queryable through MCP and browser API but does not push unsolicited messages into an open ChatGPT conversation; a supported notification delivery or polling channel remains to be implemented",
-    "CircleCI project webhook registration and automatic Add Webhook ping/check succeeded; an actual CircleCI workflow-completed delivery and end-to-end inbox retrieval remain unverified.",
-    "The dashboard can download a bounded JSON report for manual review and attachment; direct ChatGPT-session authentication to the private Browser JSON API remains an unresolved platform integration requirement."
+    "In development; neither new edition is deployed or runtime-verified against CircleCI",
+    "Standalone MCP does not currently store webhook events",
+    "No confirmed custom MCP access on target ChatGPT account; no automatic chat delivery without supported client mechanism",
+    "Legacy Worker retained until separately authorized migration",
+    "Global request/time/byte budget and remote authentication still pending"
   ],
   "testing": {
-    "historical_evidence": [
-      "Local archive extraction in Termux",
-      "npm install completed after direct dependency version adjustments",
-      "npm run typecheck completed successfully in Termux",
-      "Linux GitHub Actions npm install completed successfully",
-      "Linux GitHub Actions Wrangler deploy --dry-run passed with bounded log retrieval and configured-secret redaction",
-      "GitHub Actions npm audit --audit-level=high: zero vulnerabilities after dependency updates",
-      "GitHub Actions TypeScript typecheck passed on current branch",
-      "GitHub Actions Wrangler 4.160.0 deploy --dry-run passed",
-      "GitHub Actions passed npm ci using the committed package-lock.json",
-      "GitHub Actions npm audit --audit-level=high passed with zero vulnerabilities",
-      "GitHub Actions TypeScript typecheck passed on the rate-limited Worker revision",
-      "GitHub Actions Vitest suite passed: 22 tests across security helpers and Worker HTTP/authentication/rate-limit boundaries",
-      "GitHub Actions Wrangler 4.160.0 deploy --dry-run recognized the MCP_RATE_LIMITER binding",
-      "Latest GitHub Actions run using the simplified read-only CI workflow passed npm ci, npm audit, TypeScript typecheck, all 22 tests, and Wrangler dry-run",
-      "CircleCI API v3 migration research documented; no token or live endpoint was used",
-      "Mocked CircleCI HTTP adapter tests cover fixed-origin GET requests, path confinement, 401/403/429 errors, sanitized failures, malformed JSON, and oversized responses",
-      "Artifact allowlist regression tests cover regional S3 endpoints and reject unrelated AWS service hosts",
-      "Artifact redirect regression tests cover the configured redirect-hop limit",
-      "GitHub Actions run 43088128444 passed npm ci, npm audit with zero vulnerabilities, TypeScript typecheck, 29 tests across three files, and Wrangler dry-run with MCP_RATE_LIMITER",
-      "Worker API regression test verifies configured CircleCI, MCP, and browser credentials are redacted from upstream error responses",
-      "Security helper regression tests verify oversized diagnostic JSON remains parseable and is marked as truncated",
-      "Current CI validates the latest read-only MCP Worker bundle with dependency audit, TypeScript, Vitest, and Wrangler dry-run",
-      "MCP transport regression tests reject untrusted, null, and file Origin headers with HTTP 403",
-      "CircleCI timeout/network errors and Retry-After parsing covered by mocked tests",
-      "Nested CircleCI pagination enforces caller-selected page ceilings; run diagnostics are bounded to fit Workers Free subrequest limits",
-      "Browser dashboard security tests verify text-only DOM rendering, no token persistence, omitted ambient credentials, redirect rejection, and no-referrer requests",
-      "Browser run-details API enforces the same 10-workflow/40-job inspection ceilings as MCP and marks truncated workflow summaries incomplete",
-      "CircleCI v1 webhook HMAC verification and normalized event parsing tests added",
-      "Worker tests added for signed webhook acceptance, invalid signatures, foreign-project filtering, and authenticated event inbox API",
-      "GitHub Actions run 43566730976 on commit e15809b passed npm ci, typecheck/unit tests, isolated Cloudflare Preview deployment, Preview-only CIRCLECI_WEBHOOK_SECRET installation, and authenticated read-only smoke checks.",
-      "Authenticated Preview smoke test verified live CircleCI API v3 project access, 13 read-only MCP tools, browser event inbox, synthetic v1 HMAC-signed webhook acceptance, duplicate suppression, durable SQLite event storage, and event retrieval through browser API and MCP.",
-      "GitHub Actions run 43568768594 passed isolated Preview deployment, Preview-only webhook secret installation, secret-name diagnostics, and authenticated read-only smoke test.",
-      "GitHub Actions run 43568774133 passed the same isolated Preview validation on the latest test/documentation revision.",
-      "CircleCI project webhook was registered successfully; CircleCI's automatic Add Webhook ping/check received a 2xx response from the isolated Preview endpoint."
-    ],
-    "historical_note": "All GitHub Actions run records and historical Preview checks listed here predate the current central Znect Build validation policy. They are retained as historical evidence only and do not validate the current feature-branch HEAD.",
-    "current_branch": {
-      "source_changes": "Committed on the canonical ci-bridge branch; current source/test execution pending.",
-      "worker_typecheck": "pending through the opt-in CircleCI exact-SHA validation workflow",
-      "vitest_suite": "pending through the opt-in CircleCI exact-SHA validation workflow",
-      "dependency_audit": "pending through the opt-in CircleCI exact-SHA validation workflow",
-      "wrangler_dry_run": "pending through the opt-in CircleCI exact-SHA validation workflow",
-      "central_build_run": "no CircleCI validation run yet; exact-SHA workflow defaults to disabled",
-      "preview": "not updated or verified for current branch",
-      "production": "not changed"
+    "historical_evidence": "documentation/history/plugin-legacy.json",
+    "source_engineering": {
+      "sha": "474189c07339c0e8c30a950c8cb238c2fe767446",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45597415752",
+      "legacy_and_core_tests": 295,
+      "standard_tests": 223,
+      "mcp_tests": 2,
+      "dependency_audits": "0 reported vulnerabilities",
+      "standard_bundle_kib": 146.95,
+      "standard_gzip_kib": 33.5
     },
     "pending": [
-      "Verify the Znect Build CircleCI project connection and free-plan resource availability without enabling paid add-ons.",
-      "After explicit authorization, run dependency install, npm audit --audit-level=high, TypeScript typecheck, full Vitest suite, smoke-script syntax check and Wrangler deploy --dry-run through the CircleCI exact-SHA workflow.",
-      "Register Znect Build as a normal CircleCI project connection in the runtime registry and verify its run, job, log, test and manifest-artifact reads through the generic CircleCI adapter.",
-      "Verify the existing isolated Cloudflare Preview against the exact reviewed source after separate explicit deployment authorization.",
-      "Verify real CircleCI workflow webhook delivery, event inbox persistence, correlation and bounded diagnostics.",
-      "Establish a supported private ChatGPT Free access mechanism without MCP, public unauthenticated access, query-string secrets or manual secret sharing.",
-      "Complete independent security review and release readiness."
+      "Reverify committed MCP lock and real local transport tests on new revision",
+      "Live CircleCI and Cloudflare configuration",
+      "Remote MCP authentication and target account"
     ]
   },
   "secrets": [
-    "CIRCLECI_TOKEN",
-    "MCP_ACCESS_TOKEN",
-    "WEB_ACCESS_TOKEN",
-    "CIRCLECI_WEBHOOK_SECRET"
+    "CIRCLECI_TOKEN (both, separately provisioned)",
+    "WEB_ACCESS_TOKEN (Standard)",
+    "CIRCLECI_WEBHOOK_SECRET (Standard webhook)",
+    "MCP_ACCESS_TOKEN (MCP local HTTP)"
   ],
   "license": "undecided",
   "integration_architecture": {
-    "primary_assistant_access": "Private authenticated GET-only Browser JSON API at /api/v1/* using WEB_ACCESS_TOKEN. The existing dashboard can export a bounded JSON report for explicit manual handoff; direct ChatGPT-session authentication remains unverified.",
-    "mcp_requirement": "MCP is optional compatibility functionality and is not required as the intended ChatGPT-to-CircleCI access channel.",
-    "credential_separation": "WEB_ACCESS_TOKEN and MCP_ACCESS_TOKEN remain separate; neither token is interchangeable or stored in repository files.",
-    "assistant_permissions": "Read-only. No CircleCI pipeline/job trigger, rerun, cancel, or settings mutation capability."
+    "standard": "Private REST + dashboard + manual report + planned Forge integration",
+    "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
+    "shared_core": "src/read-api.ts and provider/diagnostics modules",
+    "assistant_permissions": "Read-only CircleCI, no mutation"
   },
   "ci_execution_policy": {
-    "executor": "CircleCI",
-    "repository": "Znect-god/znect-build",
-    "workflow": "ci-bridge-exact-sha-validation",
-    "scope": "Validation of CI Bridge source in Znect All Plugins using the centrally maintained Znect Build recipe",
-    "trigger": "Explicit CircleCI pipeline parameter run_ci_bridge_validation=true; defaults to false and requires a full source SHA",
-    "prohibited_runners": [
-      "GitHub Actions workflows",
-      "Repository-local CI Bridge executor"
-    ],
-    "provider_boundary": "CircleCI executes source validation. CI Bridge observes CircleCI through its existing read-only API v3 adapter and must not trigger, retry, cancel, approve or modify pipelines.",
-    "assistant_access": "Read-only inspection of CircleCI runs, workflows, jobs, logs, tests and allowlisted artifacts; no pipeline mutation.",
-    "current_state": "CircleCI configuration, exact-SHA checkout, provenance manifest and source contract tests are committed on the isolated Znect Build feature branch. The GitHub Actions-based Znect Build adapter and /api/v1/build/* routes have been removed; Znect Build must be registered as an ordinary CircleCI project. CircleCI project connectivity and live execution remain unverified; no pipeline has been triggered.",
-    "checks": [
-      "npm ci",
-      "npm audit --audit-level=high",
-      "npm run check",
-      "node --check scripts/preview-smoke-test.mjs",
-      "npx --no-install wrangler deploy --dry-run"
-    ]
+    "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
+    "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
+    "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
+    "current_state": "Source checks only; no new CircleCI runs or deployments authorized or performed"
+  },
+  "editions": {
+    "standard": {
+      "entrypoint": "src/standard.ts",
+      "config": "wrangler.standard.toml",
+      "manifest": "editions/standard/package.json",
+      "lockfile": "editions/standard/package-lock.json"
+    },
+    "mcp": {
+      "entrypoints": [
+        "editions/mcp/src/stdio.ts",
+        "editions/mcp/src/http.ts"
+      ],
+      "manifest": "editions/mcp/package.json",
+      "lockfile": "editions/mcp/package-lock.json"
+    }
   }
 }

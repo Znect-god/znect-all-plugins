@@ -8,7 +8,7 @@ const env = configuration();
 const access = process.env.MCP_ACCESS_TOKEN;
 if (!access || access.length < 32 || access === env.CIRCLECI_TOKEN) throw new Error("Set a separate MCP_ACCESS_TOKEN (at least 32 characters).");
 const port = Number(process.env.PORT ?? "8788");
-if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Invalid PORT.");
+if (!Number.isInteger(port) || (port !== 0 && port < 1024) || port > 65535) throw new Error("Invalid PORT.");
 const handler = toNodeHandler(createMcpHandler(() => buildServer(env)));
 let active = 0;
 const server = createServer(async (req, res) => {
@@ -16,8 +16,12 @@ const server = createServer(async (req, res) => {
   try {
     if (req.url !== "/mcp") return reject(404);
     if (!["GET","POST","DELETE"].includes(req.method ?? "")) return reject(405);
-    if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`) return reject(403);
+    const address = server.address();
+    if (!address || typeof address === "string") return reject(503);
+    const boundPort = address.port;
+    if (req.headers.host !== `127.0.0.1:${boundPort}` && req.headers.host !== `localhost:${boundPort}`) return reject(403);
     if (req.headers.origin !== undefined) return reject(403);
+    res.setHeader("Cache-Control","no-store");
     const match = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "");
     if (!(await safeEqual(match?.[1] ?? "", access))) return reject(401);
     if (active >= 4) return reject(429);
@@ -36,4 +40,8 @@ const server = createServer(async (req, res) => {
 });
 server.requestTimeout = 30_000;
 server.headersTimeout = 10_000;
-server.listen(port, "127.0.0.1", () => console.error("Znect CI Bridge MCP local endpoint: http://127.0.0.1:" + port + "/mcp"));
+server.listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Unable to determine local server port.");
+  console.error("Znect CI Bridge MCP local endpoint: http://127.0.0.1:" + address.port + "/mcp");
+});

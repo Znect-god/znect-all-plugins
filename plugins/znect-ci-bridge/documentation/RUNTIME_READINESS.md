@@ -1,5 +1,7 @@
 # CI Bridge runtime readiness
 
+> **2026-11-25 — historical / subordinate to current dual-edition plan.** For current scope, build and acceptance see [architecture](DUAL_EDITION_ARCHITECTURE.md), [setup](DUAL_EDITION_SETUP.md) and [roadmap](IMPLEMENTATION_ROADMAP.md). Legacy MCP Worker and old CI policy described below are historical; Standard has no MCP, standalone MCP has no Cloudflare requirement. Existing evidence applies only to its stated source revision; do not infer current runtime readiness.
+
 **Scope:** read-only verification of the deployed Cloudflare Worker and its CircleCI connection. This document does not authorize deployment, secret changes, webhook registration, or Production changes.
 
 ## What source inspection confirms

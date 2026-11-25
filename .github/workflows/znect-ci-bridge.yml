@@ -78,15 +78,9 @@ jobs:
       - name: Stage only allowed sources
         working-directory: plugins/znect-ci-bridge
         run: node scripts/stage-edition.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition"
-      - name: Generate candidate lock if not yet committed
+      - name: Require committed edition lock
         working-directory: ${{ runner.temp }}/znect-edition
-        run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --ignore-scripts
-            echo "ZNECT_CANDIDATE_LOCK_BEGIN"
-            base64 -w 76 package-lock.json
-            echo "ZNECT_CANDIDATE_LOCK_END"
-          fi
+        run: test -f package-lock.json
       - name: Check dependency isolation
         working-directory: plugins/znect-ci-bridge
         run: node scripts/check-edition-lock.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition/package-lock.json"

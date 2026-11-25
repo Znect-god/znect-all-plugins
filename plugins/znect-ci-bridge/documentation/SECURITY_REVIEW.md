@@ -1,5 +1,7 @@
 # Security review notes
 
+> **2026-11-25 — historical / subordinate to current dual-edition plan.** For current scope, build and acceptance see [architecture](DUAL_EDITION_ARCHITECTURE.md), [setup](DUAL_EDITION_SETUP.md) and [roadmap](IMPLEMENTATION_ROADMAP.md). Legacy MCP Worker and old CI policy described below are historical; Standard has no MCP, standalone MCP has no Cloudflare requirement. Existing evidence applies only to its stated source revision; do not infer current runtime readiness.
+
 > **Current channel boundary (2026-11-18):** ChatGPT-facing access uses the private authenticated Browser JSON API; the dashboard's bounded JSON download is an explicit manual fallback handoff. MCP is legacy optional functionality, not the ChatGPT channel. CircleCI is the CI execution platform and observed provider; CI Bridge reads CircleCI only. Znect Build is the development and central recipe repository, and its `.circleci/config.yml` executes validation. GitHub Actions is not used as an executor. No repository-local CI executor or Android exporter is present in all-plugins. The MCP-specific findings below apply only to the legacy optional surface; they do not make MCP a requirement.
 
 **Review date:** 2026-11-18  
