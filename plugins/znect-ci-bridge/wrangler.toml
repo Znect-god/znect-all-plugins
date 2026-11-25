@@ -11,6 +11,14 @@ keep_vars = true
 [triggers]
 crons = ["* * * * *"]
 
+# Preserve invocation logs for scheduled relay diagnostics across deployments.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = true
+head_sampling_rate = 1
+
 # Do not deploy a revision unless native TypeScript and test checks pass.
 [build]
 command = "npm run check"
