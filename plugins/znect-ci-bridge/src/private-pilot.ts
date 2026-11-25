@@ -1,6 +1,6 @@
 // Optional operator-authorized scheduled report relay. No public write route.
 import { pollPilot } from "../scripts/private-pilot-scheduler.mjs";
-import { relayPrivateReport } from "../scripts/private-report-relay.mjs";
+import { relayPrivateReport, publishRelayStatus } from "../scripts/private-report-relay.mjs";
 import { handleReadOnlyRequest, type ReadApiEnv } from "./read-api";
 
 export interface PrivatePilotEnv extends ReadApiEnv {
@@ -49,10 +49,20 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now()): P
 
 // Log only fixed control-plane codes; never emit upstream messages, config or secrets.
 export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<void> {
+  const now=Date.now();
+  const receipt=async (status:string) => {
+    // Do not transmit any credential reused for another service.
+    const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
+    if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))return;
+    try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config:env.ZNECT_PRIVATE_RELAY_PILOT,now,status,githubToken:token});}
+    catch {console.error("znect-private-relay: control_receipt_unavailable");}
+  };
   try {
-    const result = await runPrivatePilot(env);
+    const result = await runPrivatePilot(env,now);
     const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published"]);
-    console.log("znect-private-relay:", allowed.has(result.status) ? result.status : "unknown_status");
+    const status=allowed.has(result.status) ? result.status : "unknown_status";
+    console.log("znect-private-relay:",status);
+    await receipt(status);
   } catch (error) {
     const codes = new Map([
       ["Independent private relay credentials required.","credentials_missing_or_conflicting"],
@@ -71,7 +81,9 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Report creation not confirmed; inspect existing path before retrying.","github_write_unconfirmed"],
       ["Unexpected GitHub creation response; verify path before retrying.","github_write_ambiguous"]
     ]);
-    console.error("znect-private-relay:", error instanceof Error ? codes.get(error.message) ?? "relay_failed" : "relay_failed");
+    const status=error instanceof Error ? codes.get(error.message) ?? "relay_failed" : "relay_failed";
+    console.error("znect-private-relay:",status);
+    await receipt(status);
     // Preserve failed invocation status, without propagating untrusted details.
     throw new Error("Private scheduled relay failed.");
   }

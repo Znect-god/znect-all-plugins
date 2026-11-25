@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {buildPrivateReport,relayPrivateReport} from "../scripts/private-report-relay.mjs";
+import {buildPrivateReport,relayPrivateReport,publishRelayStatus} from "../scripts/private-report-relay.mjs";
 const run="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
 const request={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",run_id:run,recipe_sha:"a".repeat(40),source_sha:"b".repeat(40)};
 const fixture=()=>({project:{id:"znect-build"},connection:{id:"circleci-main"},data_trust:"untrusted_ci_output",
@@ -50,4 +50,20 @@ test("typed compiler signatures preserve source locations without copying free-f
  const report=buildPrivateReport(request,d),j=report.workflows[0].failed_jobs[0];
  assert.deepEqual(j.error_signatures,[{kind:"unresolved_reference",file:"app/src/main/java/com/znect/Forge.kt",line:123,column:45},{kind:"gradle_task_failed",task:":app:compileDebugKotlin"}]);
  assert.equal(j.error_signatures_inspected,true);assert.ok(!JSON.stringify(report).includes("private-secret"));
+});
+
+test("control receipt is immutable, scoped and cannot impersonate a build result",async()=>{
+ const now=Date.parse("2026-11-25T16:00:00.000Z"),config=JSON.stringify({request_id:request.request_id,project_id:"znect-forge",build_target:"android-debug",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"work/forge-0.7.0-apk-artifact",not_before:"2026-11-25T15:00:00.000Z",expires_at:"2026-11-25T17:00:00.000Z"});
+ const status="missing_recipe_revision",path="ci-reports/relay-status/"+request.request_id+"/"+status+".json";
+ const calls=[],meta=()=>Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false});
+ const options={enabled:true,config,now,status,githubToken:"git-fixture"};
+ const responses=[meta(),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const result=await publishRelayStatus({...options,fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
+ assert.equal(result.published,true);assert.deepEqual(calls.map(c=>c.opts.method),["GET","GET","GET","PUT"]);
+ const body=JSON.parse(calls[3].opts.body),receipt=JSON.parse(Buffer.from(body.content,"base64").toString());
+ assert.equal(body.sha,undefined);assert.equal(receipt.kind,"relay_control_status");assert.equal(receipt.build_result,false);assert.equal(receipt.provenance_verified,false);
+ assert.ok(!JSON.stringify(receipt).includes("git-fixture"));assert.ok(calls.every(c=>c.url.startsWith("https://api.github.com/repos/Znect-god/znect-build")));
+ const repeat=[meta(),Response.json({type:"file"})];assert.equal((await publishRelayStatus({...options,fetchImpl:async()=>repeat.shift()})).reason,"already_exists");
+ assert.equal((await publishRelayStatus({...options,status:"arbitrary private error",fetchImpl:()=>{throw Error("unexpected network")}})).reason,"status_not_allowed");
+ assert.equal((await publishRelayStatus({...options,now:Date.parse("2026-11-25T17:00:00.000Z"),fetchImpl:()=>{throw Error("unexpected network")}})).reason,"outside_window");
 });

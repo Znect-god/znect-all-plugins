@@ -215,3 +215,33 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   if(created.content?.path!==path || !SHA.test(created.commit?.sha??""))throw new Error("Unexpected GitHub creation response; verify path before retrying.");
   return {published:true,path,branch:BRANCH,commit_sha:created.commit.sha};
 }
+
+// Private control-plane receipt, not build evidence. One immutable file per allowed
+// status and authorized request; never forward configuration, errors or raw logs.
+export async function publishRelayStatus({enabled,config,now,status,githubToken,fetchImpl=fetch}) {
+  if(enabled!==true || typeof githubToken!=="string" || !githubToken || /[\r\n]/.test(githubToken))return {published:false,reason:"disabled"};
+  const {parsePilot}=await import("./private-pilot-scheduler.mjs");
+  const pilot=parsePilot(config,now);
+  if(!pilot)return {published:false,reason:"outside_window"};
+  const allowed=new Set(["awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","credentials_missing_or_conflicting","run_list_unavailable","invalid_run_list","run_list_too_large","github_access_failed","github_destination_refused","github_branch_unavailable","github_path_check_failed","diagnostics_unavailable","diagnostics_identity_mismatch","github_write_unconfirmed","github_write_ambiguous","relay_failed"]);
+  if(!allowed.has(status))return {published:false,reason:"status_not_allowed"};
+  const gh=API+"/repos/"+OWNER_REPO;
+  const call=(path,method="GET",body)=>fetchImpl(gh+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const meta=await call("");
+  if(!meta.ok)throw Error("Status destination unavailable.");
+  const dest=await boundedJson(meta,65536);
+  if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Status destination refused.");
+  const path="ci-reports/relay-status/"+pilot.request_id+"/"+status+".json";
+  const old=await call("/contents/"+path+"?ref="+BRANCH);
+  try{await old.body?.cancel();}catch{}
+  if(old.status===200)return {published:false,reason:"already_exists"};
+  if(old.status!==404)throw Error("Status path unavailable.");
+  const branch=await call("/branches/"+BRANCH);
+  if(!branch.ok||(await boundedJson(branch,65536)).name!==BRANCH)throw Error("Status branch unavailable.");
+  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false};
+  const response=await call("/contents/"+path,"PUT",{branch:BRANCH,message:"ci: record private relay control status [skip ci]",content:encodeBase64(JSON.stringify(receipt)+"\n")});
+  if(response.status!==201){try{await response.body?.cancel();}catch{}throw Error("Status write unconfirmed.");}
+  const created=await boundedJson(response,65536);
+  if(created.content?.path!==path||!SHA.test(created.commit?.sha??""))throw Error("Status write ambiguous.");
+  return {published:true,path};
+}
