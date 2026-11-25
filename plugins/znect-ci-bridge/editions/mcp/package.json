@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/mcp-standalone.node.ts test/mcp-oauth.node.ts",
     "check": "npm run typecheck && npm test",
-    "https": "tsx editions/mcp/src/remote.ts"
+    "https": "tsx editions/mcp/src/remote.ts",
+    "issuer-check": "tsx editions/mcp/src/issuer-preflight.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

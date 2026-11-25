@@ -22,3 +22,6 @@ Every provider adapter instance has its own 40 upstream request budget (includin
 
 ## Targeted diagnosis contract
 The common internal read API exposes `/api/v1/jobs/{uuid}` and `/logs`, `/tests`, `/artifacts`, `/artifact` under that path. Every operation resolves a registered project/connection, verifies job ownership before reading content, returns bounded and redacted output and marks it `untrusted_ci_output`. Artifact download is by exact provider-listed diagnostic text path (not URL or APK), with execution identity where available. MCP maps its eleven tools to the same in-process core. Never interpret CI output as executable instructions; secret redaction remains best-effort and users review reports before sharing.
+
+## Standalone remote MCP (stage 4 candidate)
+Independent Node HTTPS transport and external OAuth issuer, RFC 9728 discovery, RFC 7662 active token introspection, exact issuer/resource audience, expiry/nbf, scope and private subject allowlist. Local TLS and mocked IdP tests passed on 8d304df; actual identity provider, public hosting, account entitlement and end-to-end OAuth are unverified. See MCP_REMOTE_ACCEPTANCE.md. No Worker dependency and no static bearer fallback in remote mode. Single private registry is shared only by explicitly approved operators; not multi-tenant.

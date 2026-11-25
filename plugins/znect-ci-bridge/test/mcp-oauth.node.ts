@@ -71,3 +71,33 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
   const accepted=await call("/mcp","valid");assert.equal(accepted.status,200);assert.match(accepted.text,/get_job_logs/);
   assert.match(accepted.text,/securitySchemes/);assert.doesNotMatch(accepted.text,/fake-circle-token|test-resource-secret/);
 });
+
+test("issuer preflight verifies public discovery without any secrets and refuses incompatible metadata",async()=>{
+  const {checkIssuer}=await import("../editions/mcp/src/issuer-preflight");
+  const meta={issuer:config.issuer,authorization_endpoint:config.issuer+"/authorize",token_endpoint:config.issuer+"/token",
+    introspection_endpoint:config.introspectionEndpoint,code_challenge_methods_supported:["S256"],response_types_supported:["code"],
+    grant_types_supported:["authorization_code"],introspection_endpoint_auth_methods_supported:["client_secret_basic"],
+    client_id_metadata_document_supported:true,scopes_supported:["ci:read"],token_endpoint_auth_methods_supported:["none"]};
+  let calls=0;
+  const fetcher:typeof fetch=async(input,init)=>{
+    calls++;assert.equal(input,config.issuer+"/.well-known/oauth-authorization-server");assert.equal(init?.method,"GET");
+    assert.equal(init?.redirect,"error");assert.equal(new Headers(init?.headers).has("authorization"),false);assert.equal(init?.body,undefined);
+    return Response.json(meta);
+  };
+  const result=await checkIssuer(config.issuer,config.introspectionEndpoint,fetcher);
+  assert.equal(result.metadata_verified,true);assert.equal(result.live_oauth_verified,false);assert.equal(result.resource_bound_token_verified,false);assert.equal(calls,1);
+  for(const patch of [{issuer:"https://evil.example"},{code_challenge_methods_supported:["plain"]},{introspection_endpoint:"https://evil.example/introspect"},{response_types_supported:["token"]}]){
+    await assert.rejects(checkIssuer(config.issuer,config.introspectionEndpoint,async()=>Response.json({...meta,...patch})));
+  }
+});
+test("issuer discovery uses RFC 8414 path then OIDC fallback on 404 only",async()=>{
+  const {checkIssuer}=await import("../editions/mcp/src/issuer-preflight");
+  const issuer="https://id.example/tenant",endpoint="https://id.example/tenant/introspect";
+  const paths:string[]=[];
+  await checkIssuer(issuer,endpoint,async(input)=>{
+    paths.push(String(input));
+    if(paths.length===1)return new Response(null,{status:404});
+    return Response.json({issuer,authorization_endpoint:issuer+"/authorize",token_endpoint:issuer+"/token",introspection_endpoint:endpoint,code_challenge_methods_supported:["S256"],response_types_supported:["code"]});
+  });
+  assert.deepEqual(paths,["https://id.example/.well-known/oauth-authorization-server/tenant","https://id.example/tenant/.well-known/openid-configuration"]);
+});

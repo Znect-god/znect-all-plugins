@@ -3,11 +3,11 @@
   "name": "Znect CI Bridge",
   "version": "0.1.0",
   "status": "in-development",
-  "description": "Read-only CircleCI diagnostics in two independent editions: Standard (no MCP) and standalone Node MCP; shared core, manual JSON and future Forge integration.",
+  "description": "Read-only CircleCI diagnostics: Standard without MCP and standalone Node MCP (stdio/local HTTP/HTTPS OAuth candidate).",
   "platforms": {
     "intended": [
-      "Standard: Cloudflare Worker, browser dashboard, REST/JSON clients",
-      "MCP: independent Node.js local stdio or loopback HTTP; remote OAuth/HTTPS not yet implemented"
+      "Standard: Cloudflare Worker, dashboard and REST clients",
+      "MCP: independent Node.js stdio, loopback HTTP, HTTPS with external OAuth issuer (candidate)"
     ],
     "tested": [
       "2026-11-25 engineering checks for dddb03297f06fcb749eadb0474616939e2d8a489; no live deployment proof"
@@ -30,14 +30,15 @@
     "Separate Web and MCP credentials; no credentials in URLs, reports or chats",
     "Standard: signed bounded webhook ingestion, Durable Object deduplication, API_RATE_LIMITER",
     "MCP local HTTP: loopback, Host/Origin guard, separate bearer, body/concurrency limit; remote OAuth pending",
-    "Best-effort secret redaction, explicit partial data, untrusted logs"
+    "Best-effort secret redaction, explicit partial data, untrusted logs",
+    "Remote MCP candidate: TLS, RFC 9728 metadata, RFC 7662 introspection, issuer/resource/scope/expiry/subject validation; no static fallback"
   ],
   "limitations": [
     "In development; neither new edition is deployed or runtime-verified against CircleCI",
     "Standalone MCP does not currently store webhook events",
     "No confirmed custom MCP access on target ChatGPT account; no automatic chat delivery without supported client mechanism",
     "Legacy Worker retained until separately authorized migration",
-    "Global request/time/byte budget and remote authentication still pending"
+    "Shared operation budget implemented; live provider and remote OAuth acceptance pending"
   ],
   "testing": {
     "historical_evidence": "documentation/history/plugin-legacy.json",
@@ -53,9 +54,9 @@
       "sbom": "both editions generated and retained"
     },
     "pending": [
-      "Verify current runtime endpoint and probe on latest SHA",
-      "Live CircleCI and Cloudflare configuration",
-      "Remote MCP authentication and target account"
+      "Verify latest issuer discovery preflight and source revision",
+      "Live IdP, public TLS, client registration and ChatGPT linking",
+      "Live CircleCI and Cloudflare configuration"
     ]
   },
   "secrets": [

@@ -31,7 +31,8 @@
 - [ ] Проверить действующий Cloudflare deployment/source SHA, registry, bindings по именам; Preview только по разрешению, существующие проекты и история событий сохраняются.
 - [x] Подготовить отдельный безопасный runtime endpoint и операторский read-only probe для Standard; инструкция миграции/rollback. (подтверждено 537fb19, run 45599113415)
 - [ ] Выполнить реальный read-only CircleCI probe на согласованном Preview/Production, без передачи токенов в чат.
-- [x] MCP HTTPS resource-server: external OAuth issuer, RFC 9728 metadata, RFC 7662 introspection, audience/issuer/expiry/scope/subject checks, TLS/Host/Origin, bounded admission, tests. (исходники; требуется CI)
+- [x] MCP HTTPS resource-server: external OAuth issuer, RFC 9728 metadata, RFC 7662 introspection, audience/issuer/expiry/scope/subject checks, TLS/Host/Origin, bounded admission, tests. (исходники; 9 MCP tests, включая локальный TLS и mock introspection, прошли в 45600242024 на 8d304df; live OAuth не проверен)
+- [x] Добавить операторскую проверку публичного discovery (без секретов и регистрации), PKCE S256 и соответствия introspection URL; mock tests. (требует тестирования нового SHA)
 - [ ] Настроить внешний IdP с Authorization Code + PKCE S256, поддерживаемым ChatGPT client registration и resource-bound access tokens; развернуть только после согласования. Проверить фактическое OAuth linking, revoke, runtime, client eligibility; не публиковать private data.
 ## 5. Каналы передачи данных
 - [ ] Standard: проверить браузерный JSON export и ручную передачу; документировать лимиты, provenance, частичность.
