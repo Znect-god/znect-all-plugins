@@ -6,6 +6,28 @@ const ctx={} as ExecutionContext;
 const request=(path:string,method="GET",token="web-secret")=>new Request("https://bridge.example"+path,{method,headers:{authorization:"Bearer "+token}});
 afterEach(()=>vi.unstubAllGlobals());
 describe("independent Standard transport",()=>{
+  it("provides only a public edition marker and authenticated non-secret runtime metadata",async()=>{
+    const configured={...env,BUILD_SOURCE_SHA:"a".repeat(40)};
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    const health=await worker.fetch(new Request("https://bridge.example/health"),configured,ctx);
+    const publicData=await health.json();
+    expect(publicData).toMatchObject({edition:"standard",mode:"read-only"});
+    expect(publicData).not.toHaveProperty("configuration");
+    expect(publicData).not.toHaveProperty("configured_source_sha");
+    const denied=await worker.fetch(request("/api/v1/runtime","GET","wrong"),configured,ctx);
+    expect(denied.status).toBe(401);
+    const response=await worker.fetch(request("/api/v1/runtime"),configured,ctx);
+    const data=await response.text();
+    expect(JSON.parse(data)).toMatchObject({edition:"standard",mcp_enabled:false,registry_status:"configured",configured_source_sha:"a".repeat(40),provider_connectivity:"not_checked",configuration:{circleci_token_present:true,event_store_binding_present:false}});
+    for(const secret of ["circle-secret","web-secret","hook-secret"])expect(data).not.toContain(secret);
+    expect(mock).not.toHaveBeenCalled();
+  });
+  it("reports malformed registry and absent source identity without echoing raw config",async()=>{
+    const response=await worker.fetch(request("/api/v1/runtime"),{...env,ZNECT_PROJECT_REGISTRY:"private invalid registry",BUILD_SOURCE_SHA:"wrong value"},ctx);
+    const data=await response.text();
+    expect(JSON.parse(data)).toMatchObject({registry_status:"invalid",project_count:null,configured_source_sha:null,provider_connectivity:"not_checked"});
+    expect(data).not.toContain("private invalid registry");
+  });
   it("never exposes a MCP route and never contacts CircleCI for it",async()=>{
     const f=vi.fn();vi.stubGlobal("fetch",f);
     for(const method of ["GET","POST","DELETE"]) expect((await worker.fetch(request("/mcp",method),env,ctx)).status).toBe(404);

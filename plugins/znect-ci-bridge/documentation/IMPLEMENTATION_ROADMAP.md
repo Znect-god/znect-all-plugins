@@ -21,15 +21,16 @@
 - [x] Исправить redaction webhook-секрета, redaction отдельных event pages и флаг частичной диагностики при export; добавлена регрессия секрета, проверки подтверждены на b03a381.
 - [x] Общий per-operation network budget (40 upstream запросов включая redirects, 8 MiB buffered data, 60 секунд) и частичные workflow/job diagnostics; добавлены unit tests. (реализовано и подтверждено инженерным CI 7a86913, run 45598002686: 299 legacy/core, 227 Standard, 4 MCP)
 - [x] Добавить per-operation cache списка jobs, отклонение дубликатов job UUID, тест частичного отказа workflow, redaction escaped secrets и подписанных URL, флаг response_truncated для экспорта. (проверено 6568c21, run 45598342655)
-- [x] Реализовать безопасную стратегию 429: остановка текущей операции, без автоматического retry, сохранение Retry-After и частичных результатов; regression tests. (требует тестирования нового SHA)
+- [x] Реализовать безопасную стратегию 429: остановка текущей операции, без автоматического retry, сохранение Retry-After и частичных результатов; regression tests. (подтверждено b9bbdaf, run 45598730947)
 - [ ] Live provider: пагинация, rate limits, фактическая доступность и проверка scope.
-- [x] Поддержать opaque GitHub App slug в registry, v3 resolution и webhook, ограничить correlation выбранным connection. (требует тестирования нового SHA)
+- [x] Поддержать opaque GitHub App slug в registry, v3 resolution и webhook, ограничить correlation выбранным connection. (подтверждено b9bbdaf, run 45598730947)
 - [ ] Live coverage revision, parallel executions, artifact allowlist и проверка недоверенных логов; MCP parity.
-- [x] Добавить пять точечных инструментов jobs в MCP и общий REST API (details/logs/tests/artifacts/artifact), строгий scope, ограничения текстовых артефактов, untrusted output markers и regression tests. (требует тестирования текущего SHA)
+- [x] Добавить пять точечных инструментов jobs в MCP и общий REST API (details/logs/tests/artifacts/artifact), строгий scope, ограничения текстовых артефактов, untrusted output markers и regression tests. (подтверждено dddb032, run 45598896281)
 - [ ] Live parity и события standalone: опциональны, потребуют отдельного хранилища/ингресса; не добавлять legacy v1.1 инструменты в новые редакции.
 ## 4. Runtime и безопасность
 - [ ] Проверить действующий Cloudflare deployment/source SHA, registry, bindings по именам; Preview только по разрешению, существующие проекты и история событий сохраняются.
-- [ ] Standard: отдельная конфигурация, токены, лимиты; независимая сборка и реальный read-only CircleCI probe.
+- [x] Подготовить отдельный безопасный runtime endpoint и операторский read-only probe для Standard; инструкция миграции/rollback. (исходники; требует тестирования текущего SHA)
+- [ ] Выполнить реальный read-only CircleCI probe на согласованном Preview/Production, без передачи токенов в чат.
 - [ ] MCP: Node-хост или поддерживаемый туннель; OAuth discovery, scopes, audience, expiry, issuer, TLS, Host/Origin, лимиты, защита от подделки запросов; никакого открытого endpoint с секретными данными.
 ## 5. Каналы передачи данных
 - [ ] Standard: проверить браузерный JSON export и ручную передачу; документировать лимиты, provenance, частичность.
@@ -47,4 +48,4 @@
 - [ ] Standard 1.0 можно выпускать независимо от доступности MCP в ChatGPT; MCP 1.0 требует отдельного подтверждения заявленных клиентских сценариев.
 - [ ] Итоговый статус каждой редакции только по фактическим evidence: SHA, команды, результаты, runtime verification. Не считать наличие кода успешным тестом.
  
-**Границы:** текущие кандидаты не развёрнуты и не проверены новым прогоном. Не изменять Forge, Znect Build, CircleCI settings или Production без отдельного решения. Автоматический GitHub smoke workflow существующей ветки может запускаться при push; его результат не является live runtime proof.
+**Границы:** кандидаты проверены инженерным CI; live deployment, runtime CircleCI и удалённое подключение ChatGPT не подтверждены. Не изменять Forge, Znect Build, CircleCI settings или Production без отдельного решения. Автоматический GitHub smoke workflow существующей ветки может запускаться при push; его результат не является live runtime proof.

@@ -10,7 +10,7 @@
       "MCP: independent Node.js local stdio or loopback HTTP; remote OAuth/HTTPS not yet implemented"
     ],
     "tested": [
-      "2026-11-25 source engineering checks for 474189c07339c0e8c30a950c8cb238c2fe767446; no live deployment proof"
+      "2026-11-25 engineering checks for dddb03297f06fcb749eadb0474616939e2d8a489; no live deployment proof"
     ]
   },
   "permissions": [
@@ -42,17 +42,18 @@
   "testing": {
     "historical_evidence": "documentation/history/plugin-legacy.json",
     "source_engineering": {
-      "sha": "474189c07339c0e8c30a950c8cb238c2fe767446",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45597415752",
-      "legacy_and_core_tests": 295,
-      "standard_tests": 223,
-      "mcp_tests": 2,
+      "sha": "dddb03297f06fcb749eadb0474616939e2d8a489",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45598896281",
+      "legacy_and_core_tests": 312,
+      "standard_tests": 240,
+      "mcp_tests": 5,
       "dependency_audits": "0 reported vulnerabilities",
-      "standard_bundle_kib": 146.95,
-      "standard_gzip_kib": 33.5
+      "standard_bundle_kib": 157.85,
+      "standard_gzip_kib": 36.18,
+      "sbom": "both editions generated and retained"
     },
     "pending": [
-      "Reverify committed MCP lock and real local transport tests on new revision",
+      "Verify current runtime endpoint and probe on latest SHA",
       "Live CircleCI and Cloudflare configuration",
       "Remote MCP authentication and target account"
     ]

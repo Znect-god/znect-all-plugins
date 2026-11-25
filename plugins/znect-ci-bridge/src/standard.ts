@@ -11,6 +11,7 @@ interface Env {
   WEB_ACCESS_TOKEN: string;
   CIRCLECI_WEBHOOK_SECRET: string;
   ZNECT_PROJECT_REGISTRY?: string;
+  BUILD_SOURCE_SHA?: string;
   EVENT_STORE: DurableObjectNamespace;
   API_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -109,6 +110,25 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
+  if (new URL(request.url).pathname === "/api/v1/runtime") {
+    let registryStatus: "configured"|"empty"|"invalid" = "invalid";
+    let projectCount: number|null = null;
+    try {
+      projectCount = getProjectRegistry(env).projects.length;
+      registryStatus = projectCount > 0 ? "configured" : "empty";
+    } catch { /* never disclose malformed configuration */ }
+    const configuredSha = env.BUILD_SOURCE_SHA && /^[a-f0-9]{40}$/i.test(env.BUILD_SOURCE_SHA) ? env.BUILD_SOURCE_SHA.toLowerCase() : null;
+    return json({
+      service:"znect-ci-bridge",edition:"standard",mode:"read-only",
+      configured_source_sha:configuredSha,
+      source_sha_evidence:"operator_configured_not_deployment_proof",
+      registry_status:registryStatus,project_count:projectCount,
+      configuration:{circleci_token_present:Boolean(env.CIRCLECI_TOKEN),web_access_token_present:Boolean(env.WEB_ACCESS_TOKEN),
+        webhook_secret_present:Boolean(env.CIRCLECI_WEBHOOK_SECRET),event_store_binding_present:Boolean(env.EVENT_STORE),
+        api_rate_limiter_binding_present:Boolean(env.API_RATE_LIMITER)},
+      provider_connectivity:"not_checked",mcp_enabled:false
+    });
+  }
   return handleReadOnlyRequest(request, {
     ...env,
     readEvents: env.EVENT_STORE ? (projectId, after, limit) =>
@@ -188,7 +208,7 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;
       try { projectCount = getProjectRegistry(env).projects.length; } catch { /* health remains non-sensitive */ }
-      return json({ service: "znect-ci-bridge", status: "ok", project_count: projectCount, mode: "read-only" });
+      return json({ service: "znect-ci-bridge", status: "ok", edition: "standard", project_count: projectCount, mode: "read-only" });
     }
     if (url.pathname === "/" && request.method === "GET") {
       return new Response(DASHBOARD_HTML, {

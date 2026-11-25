@@ -28,6 +28,8 @@ if (edition === "standard") {
   for (const file of ["standard.ts","events.ts","ui.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
+  copy("scripts/standard-runtime-probe.mjs");
+  copy("test/standard-runtime-probe.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.
   for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {
