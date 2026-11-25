@@ -1,3 +1,4 @@
+import { UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { BRIDGE_VERSION, peerOrigin, type BridgeMode, type BridgeTransport } from "./bridge-info";
 export const CONNECTION_PANEL_CSS=`
 .bridge-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
@@ -15,7 +16,7 @@ const script=String.raw`
  var button=document.getElementById("bridge-check");
  var peer=panel.dataset.peer||"";
  var active=panel.dataset.mode;
- function status(id,text){document.getElementById(id).textContent=text;}
+ function status(id,text){var node=document.getElementById(id);node.removeAttribute("data-ui-text");node.textContent=window.bridgeTranslate?window.bridgeTranslate(text):text;}
  async function probe(origin,expected){
    var response=await fetch(origin+"/health",{method:"GET",credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
    if(!response.ok)throw new Error("health");
@@ -48,7 +49,7 @@ export function connectionPanel(mode:BridgeMode,transport:BridgeTransport,config
  const safePeer=(peer??"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
  const own=mode==="standard"?"Without MCP":"With MCP";
  const other=mode==="standard"?"With MCP":"Without MCP";
- return `<section class="panel" id="bridge-connections" data-mode="${mode}" data-peer="${safePeer}" aria-labelledby="bridge-title">
+ return localizeStaticMarkup(`<section class="panel" id="bridge-connections" data-mode="${mode}" data-peer="${safePeer}" aria-labelledby="bridge-title">
  <h2 id="bridge-title">Connection modes</h2><p>One Znect CI Bridge · version ${BRIDGE_VERSION} · read-only</p>
  <div class="bridge-modes"><section class="bridge-mode bridge-active"><h3>${own}</h3><p class="bridge-label">Current mode · ${transport}</p>
  <p id="bridge-own-status" role="status">Page loaded; health not checked</p><p>CircleCI: use an authenticated read probe.</p>
@@ -58,12 +59,12 @@ export function connectionPanel(mode:BridgeMode,transport:BridgeTransport,config
  ${peer?`<a href="${safePeer}/" rel="noreferrer">Open this mode</a>`:"<p>Ask the operator to configure the counterpart HTTPS origin. Both modes can run separately.</p>"}</section></div>
  <button id="bridge-check" type="button">Check Bridge availability</button>
  <p class="small">Bridge availability, CircleCI access and AI-client authorization are separate checks. No credentials are sent to the other mode.</p>
- </section><script>${script}</script>`;
+ </section><script>${script}</script>`);
 }
 export function connectionCsp(configuredPeer?:string){
  const peer=peerOrigin(configuredPeer);
  return "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'"+(peer?" "+peer:"")+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 }
 export function mcpLanding(transport:"loopback-http"|"oauth-https",configuredPeer?:string){
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}button{font:inherit;padding:10px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${CONNECTION_PANEL_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${connectionPanel("mcp",transport,configuredPeer)}<p>Use an authorized MCP client for diagnostics. No tokens are entered on this public page.</p></main></body></html>`;
+ return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}button{font:inherit;padding:10px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${CONNECTION_PANEL_CSS}${UI_PREFERENCES_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${UI_PREFERENCES_HTML}${connectionPanel("mcp",transport,configuredPeer)}<p>Use an authorized MCP client for diagnostics. No tokens are entered on this public page.</p></main><script>${UI_PREFERENCES_SCRIPT}</script></body></html>`);
 }

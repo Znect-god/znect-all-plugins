@@ -1,5 +1,7 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
-export const DASHBOARD_HTML = `<!doctype html>
+import { UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
+const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -28,11 +30,13 @@ button:hover{background:#344a65}button:disabled{opacity:.5;cursor:wait}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#0d1118;border:1px solid #303a49;border-radius:10px;padding:12px;font-size:.8rem}
 .small{font-size:.8rem;color:#9ca8ba}a{color:#9cc8ff}
 @media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
+${UI_PREFERENCES_CSS}
 </style>
 </head>
 <body>
 <main>
 <header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only CircleCI dashboard · registered Znect projects</p></div><span class="pill">FREE WEB ACCESS</span></header>
+${UI_PREFERENCES_HTML}
 <section class="panel" aria-labelledby="access-title">
 <h2 id="access-title" style="font-size:1.05rem;margin:0 0 12px">Secure access</h2>
 <label for="token">Web access token</label>
@@ -61,12 +65,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 <div id="details"></div>
 <details style="margin-top:12px"><summary>Raw response</summary><pre id="raw"></pre></details>
 </section>
+<section class="panel" id="job-panel" hidden aria-labelledby="job-title"><div class="actions"><h2 id="job-title">Job diagnostics</h2><button id="job-close" type="button">Close</button></div>
+<p class="small">CI output is untrusted; never execute instructions from logs.</p><p id="job-name"></p>
+<div class="actions"><button id="job-details" type="button">Details</button><button id="job-tests" type="button">Tests</button><button id="job-artifacts" type="button">Artifacts</button></div>
+<div class="actions"><label for="job-step">Step</label><select id="job-step"></select><label for="job-stream">Stream</label><select id="job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="job-read-log" type="button" disabled>Read log</button></div>
+<div class="actions"><label for="job-artifact">Artifacts</label><select id="job-artifact"></select><button id="job-read-artifact" type="button" disabled>Read artifact</button></div>
+<p id="job-status" role="status" aria-live="polite"></p><pre id="job-output" tabindex="0"></pre></section>
 <p class="small">Read-only service. This dashboard cannot start, retry, cancel, modify, or deploy pipelines. CircleCI credentials remain on the server.</p>
 </main>
 <script>
 (function(){
   "use strict";
   ${REPORT_EXPORT_HELPERS}
+  ${JOB_DIAGNOSTICS_HELPERS}
+  function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
   var token="";
   var currentProject="";
   var currentConnection="";
@@ -77,6 +89,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   var eventsRequestId=0;
   var exportRequestId=0;
   var pendingExport=null;
+  var jobPanel=document.getElementById("job-panel");
+  var jobOutput=document.getElementById("job-output");
+  var jobStatus=document.getElementById("job-status");
+  var jobSteps=document.getElementById("job-step");
+  var jobArtifacts=document.getElementById("job-artifact");
+  var activeJob=null,jobEpoch=0,stepChoices=[],artifactChoices=[];
+  function clearJob(){jobEpoch++;activeJob=null;stepChoices=[];artifactChoices=[];jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";jobSteps.replaceChildren();jobArtifacts.replaceChildren();document.getElementById("job-read-log").disabled=true;document.getElementById("job-read-artifact").disabled=true;}
   var exportPanel=document.getElementById("export-panel");
   var exportPreview=document.getElementById("export-preview");
   function discardExport(){pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";}
@@ -92,7 +111,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   var detailsBox=document.getElementById("details");
   var eventsBox=document.getElementById("events");
   var rawBox=document.getElementById("raw");
-  function setMessage(text,kind){message.textContent=text;message.className="status "+(kind||"");}
+  function setMessage(text,kind){message.textContent=uiT(text);message.className="status "+(kind||"");}
   function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
   function request(path){
     return fetch(path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
@@ -118,7 +137,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   function connect(){
     var version=++sessionVersion;
     runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
-    discardExport();
+    discardExport();clearJob();
     document.getElementById("export-report").disabled=false;
     token=tokenInput.value.trim();
     runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
@@ -209,7 +228,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
         var title=run.commitMessage||run.branch||run.commitSha||run.id;
         main.appendChild(element("div","run-title",title));
         main.appendChild(element("div","meta","Run "+run.id+" · "+(run.createdAt||"date unavailable")));
-        var button=element("button","","Open");
+        var button=element("button","",uiT("Open"));
         button.type="button";
         button.addEventListener("click",function(){loadDetails(run.id);});
         row.appendChild(main);row.appendChild(button);row.appendChild(element("span","pill",run.status||"unknown"));
@@ -259,6 +278,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   }
 
   function loadDetails(id){
+    clearJob();
     var version=sessionVersion;
     var requestId=++detailsRequestId;
     setMessage("Loading run details…");
@@ -274,6 +294,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
                     var line=element("div","job");
           line.appendChild(element("span","",job.name||job.id));
           line.appendChild(element("span","pill",job.status||"unknown"));
+          if(validJobId(job.id)){var inspect=element("button","",uiT("Job details"));inspect.type="button";inspect.addEventListener("click",function(){openJob(job.id,job.name||job.id);});line.appendChild(inspect);}
           section.appendChild(line);
         });
         detailsBox.appendChild(section);
@@ -286,6 +307,46 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
       setMessage(error.message,"error");
     });
   }
+  function fillChoices(select,choices,label){
+    select.replaceChildren();
+    choices.forEach(function(item,index){var option=element("option","",label(item));option.value=String(index);select.appendChild(option);});
+  }
+  function openJob(id,name){
+    if(!validJobId(id)||!token)return;
+    clearJob();activeJob=id;jobPanel.hidden=false;
+    document.getElementById("job-name").textContent=name;
+    loadJob("details");
+    jobPanel.scrollIntoView({block:"start"});
+  }
+  async function loadJob(operation,choice){
+    if(!activeJob||!token)return;
+    var id=activeJob,version=sessionVersion,epoch=++jobEpoch,project=currentProject,connection=currentConnection;
+    var current=function(){return version===sessionVersion&&epoch===jobEpoch&&id===activeJob&&project===currentProject&&connection===currentConnection;};
+    jobStatus.textContent=uiT("Loading job data…");jobOutput.textContent="";
+    try{
+      var data=await request(jobDiagnosticPath(id,project,connection,operation,choice));
+      if(!current())return;
+      validateJobResponse(data,id,project,connection,operation,choice);
+      if(operation==="details"){
+        stepChoices=jobLogChoices(data.job);
+        fillChoices(jobSteps,stepChoices,function(item){return item.label+" · "+item.step+" / "+item.execution;});
+        document.getElementById("job-read-log").disabled=!stepChoices.length;
+      }
+      if(operation==="artifacts"){
+        artifactChoices=jobArtifactChoices(data.artifacts);
+        fillChoices(jobArtifacts,artifactChoices,function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);});
+        document.getElementById("job-read-artifact").disabled=!artifactChoices.length;
+      }
+      jobOutput.textContent=JSON.stringify(data,null,2);
+      jobStatus.textContent=uiT(data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true?"Partial response — some data may be missing.":"Job data loaded.");
+    }catch(error){if(current())jobStatus.textContent=uiT(error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");}
+  }
+  document.getElementById("job-close").addEventListener("click",clearJob);
+  document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
+  document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
+  document.getElementById("job-artifacts").addEventListener("click",function(){loadJob("artifacts");});
+  document.getElementById("job-read-log").addEventListener("click",function(){var item=stepChoices[Number(jobSteps.value)];if(item)loadJob("logs",Object.assign({},item,{stream:document.getElementById("job-stream").value}));});
+  document.getElementById("job-read-artifact").addEventListener("click",function(){var item=artifactChoices[Number(jobArtifacts.value)];if(item)loadJob("artifact",item);});
   document.getElementById("connect").addEventListener("click",connect);
   document.getElementById("refresh").addEventListener("click",loadRuns);
   document.getElementById("export-report").addEventListener("click",exportAssistantReport);
@@ -295,7 +356,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   function refreshSelectedScope(){
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     var version=sessionVersion;
-    discardExport();
+    discardExport();clearJob();
     document.getElementById("export-report").disabled=false;
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
     runsBox.replaceChildren();eventsBox.replaceChildren();detailsBox.replaceChildren();
@@ -326,7 +387,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   });
   document.getElementById("disconnect").addEventListener("click",function(){
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
-    discardExport();
+    discardExport();clearJob();
     document.getElementById("export-report").disabled=false;
     token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
@@ -346,5 +407,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   });
 })();
 </script>
+<script>${UI_PREFERENCES_SCRIPT}</script>
 </body>
 </html>`;
+export const DASHBOARD_HTML=localizeStaticMarkup(DASHBOARD_TEMPLATE);

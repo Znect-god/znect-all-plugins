@@ -1,5 +1,5 @@
 # Znect CI Bridge — единая дорожная карта одного продукта
-Дата согласования: 2026-11-25. Ветка: ci-bridge. Предыдущий план сохранён [в архиве](history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [DUAL_EDITION_ARCHITECTURE](DUAL_EDITION_ARCHITECTURE.md).
+Дата согласования: 2026-11-25. Ветка: ci-bridge. Предыдущий план сохранён [в архиве](history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md).
  
 ## 1. Консолидация архитектуры
 - [x] Разделить внутренние runtime-компоненты Standard (без MCP) и MCP (самостоятельный Node-сервер), единое ядро CircleCI и строго read-only.
@@ -39,13 +39,14 @@
 - [ ] Проверить реальный browser export, manual attachment и smartphone.
 - [x] Подготовить кандидат API и export contract для Forge/универсального ИИ; хранение токена, выбор scope, ручная передача. (документ FORGE_HANDOFF_CONTRACT.md)
 - [ ] Согласование и реализация в Forge отдельной задачей; здесь Forge не менять.
-- [x] MCP: совместимый text + structuredContent JSON, scope connection events, явная частичность; tests. (исходники; требуется CI)
+- [x] MCP: совместимый text + structuredContent JSON, scope connection events, явная частичность; tests. (подтверждено 71abb5b, run 45602083303)
 - [ ] Inspector/live OAuth или официальный tunnel и проверка на подходящем аккаунте ChatGPT. Free/Plus прямое подключение не обещать.
 ## 6. Интерфейс
-- [x] Решение пользователя: один продукт, одна версия, два независимых режима подключения (REST/Worker и MCP), общая панель видимости, public health без секретов, authenticated bridge identity. Исходники; требуется CI.
-- [x] Единый source staging продукта (PRODUCT.json, две изолированные runtime-папки, version parity, SHA256SUMS), тест. Требует CI; это не релиз.
+- [x] Решение пользователя: один продукт, одна версия, два независимых режима подключения (REST/Worker и MCP), общая панель видимости, public health без секретов, authenticated bridge identity. Проверено 585736f, run 45602687023.
+- [x] Единый source staging продукта (PRODUCT.json, две изолированные runtime-папки, version parity, SHA256SUMS), тест. Проверено 4393df3, run 45602876198; это не релиз.
 - [ ] Проверить взаимную видимость настроенных HTTPS endpoints и реальное подключение ИИ отдельно; не считать public health доказательством подключения.
-- [ ] Мобильная минималистичная панель Standard, проекты, сборки, диагностика, события, экспорт; светлая/тёмная темы, доступность и локализация.
+- [x] Мобильные стили, системная/светлая/тёмная тема, EN/RU основные подписи, панель диагностики заданий (логи, тесты, артефакты), проверки scope и путей. Исходники; требуется CI.
+- [ ] Полная языковая проверка динамических сообщений, реальный браузер/Android и accessibility acceptance.
 - [ ] MCP: минимальные понятные названия tools и машиночитаемый вывод; отдельный UI не обязателен.
 ## 7. Проверка
 - [ ] Точная ревизия каждого кандидата: dependency audit, typecheck, полные unit/integration tests, Worker dry-run и Node MCP handshake; использовать согласованный бесплатный/включённый CI, не инициировать внешние сборки или deployment без согласования.

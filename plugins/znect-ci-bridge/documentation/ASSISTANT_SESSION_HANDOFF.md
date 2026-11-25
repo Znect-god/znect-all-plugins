@@ -1,8 +1,8 @@
 # CI Bridge — continuation checkpoint (2026-11-25)
 Only Znect-god/znect-all-plugins, ci-bridge, plugins/znect-ci-bridge. Do not modify main, Forge, Clockwork, Znect Build or Cloudflare from this task. User superseded the two-edition product decision: one product/version, two independent modes (Standard no MCP; standalone MCP without mandatory Worker); manual report or future Forge handoff accepted. Read IMPLEMENTATION_ROADMAP.md, DUAL_EDITION_ARCHITECTURE.md, DUAL_EDITION_SETUP.md before starting. Historical context and operational evidence preserved in history/ASSISTANT_SESSION_HANDOFF_2026-11-19.md; do not carry unrelated Forge tasks into this project.
  
-Latest verified pre-unification revision 71abb5b67403a8c4e28f4c2a598cffa13432ecac, run https://github.com/Znect-god/znect-all-plugins/actions/runs/45602083303: 323 legacy/core, 251 Standard, 11 MCP, both audits/SBOM and dry-run successful. No live deployment, IdP/provider or device verification.
+Latest verified unified product staging 4393df3ca1578cc1e1eca6bdc85164ba640e4f18, run https://github.com/Znect-god/znect-all-plugins/actions/runs/45602876198: 327 legacy/core, 254 Standard, 11 MCP, all three jobs passed. No live deployment or device verification.
  
-Next: check exact-SHA unified mode and source staging CI; then continue stage 6 mobile UI, light/dark, ru/en and granular job view. Real peer configuration and ChatGPT connection require operator provisioning and client acceptance. No secret values in chat or production change. User wants stage-level reports.
+Next: check latest stage 6 UI exact-SHA CI, fix failures, complete localization of dynamic labels and real browser/device acceptance when possible. Source job diagnostics and UI preferences added; external live gates pending separately.
 
 User decision after stage 5: one product/version, two independent modes with shared connection panel, public health, authenticated bridge identity; read UNIFIED_PRODUCT_ARCHITECTURE.md first. Current engineering changes require CI; proceed with one release package manifest, UI accessibility/localization, actual acceptance. No live deployment or Forge changes.
