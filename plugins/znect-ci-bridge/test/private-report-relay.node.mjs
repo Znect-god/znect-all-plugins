@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {buildPrivateReport,relayPrivateReport,publishRelayStatus} from "../scripts/private-report-relay.mjs";
+import {buildPrivateReport,relayPrivateReport,publishRelayStatus,readRelayRequest} from "../scripts/private-report-relay.mjs";
 const run="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
 const request={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",run_id:run,recipe_sha:"a".repeat(40),source_sha:"b".repeat(40)};
 const fixture=()=>({project:{id:"znect-build"},connection:{id:"circleci-main"},data_trust:"untrusted_ci_output",
@@ -66,4 +66,16 @@ test("control receipt is immutable, scoped and cannot impersonate a build result
  const repeat=[meta(),Response.json({type:"file"})];assert.equal((await publishRelayStatus({...options,fetchImpl:async()=>repeat.shift()})).reason,"already_exists");
  assert.equal((await publishRelayStatus({...options,status:"arbitrary private error",fetchImpl:()=>{throw Error("unexpected network")}})).reason,"status_not_allowed");
  assert.equal((await publishRelayStatus({...options,now:Date.parse("2026-11-25T17:00:00.000Z"),fetchImpl:()=>{throw Error("unexpected network")}})).reason,"outside_window");
+});
+
+test("private inbox read is bounded, GET-only and fails closed",async()=>{
+ const raw=JSON.stringify({fixture:true}),path="ci-reports/relay-request.json",meta=()=>Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false});
+ const calls=[],opts={enabled:true,githubToken:"fixture",fallback:"old"};
+ const responses=[meta(),Response.json({type:"file",path,encoding:"base64",sha:"a".repeat(40),size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")})];
+ assert.equal(await readRelayRequest({...opts,fetchImpl:async(url,o)=>{calls.push(o.method);return responses.shift();}}),raw);
+ assert.deepEqual(calls,["GET","GET"]);
+ const absent=[meta(),new Response(null,{status:404})];assert.equal(await readRelayRequest({...opts,fetchImpl:async()=>absent.shift()}),"old");
+ const denied=[meta(),new Response(null,{status:403})];await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>denied.shift()}),/unavailable/);
+ const malformed=[meta(),Response.json({type:"file",path,encoding:"base64",sha:"a".repeat(40),size:3000,content:"invalid"})];await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>malformed.shift()}),/Invalid private request inbox/);
+ assert.equal(await readRelayRequest({...opts,enabled:false,fetchImpl:()=>{throw Error("unexpected network")}}),undefined);
 });

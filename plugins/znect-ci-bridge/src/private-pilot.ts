@@ -1,6 +1,6 @@
 // Optional operator-authorized scheduled report relay. No public write route.
 import { pollPilot } from "../scripts/private-pilot-scheduler.mjs";
-import { relayPrivateReport, publishRelayStatus } from "../scripts/private-report-relay.mjs";
+import { relayPrivateReport, publishRelayStatus, readRelayRequest } from "../scripts/private-report-relay.mjs";
 import { handleReadOnlyRequest, type ReadApiEnv } from "./read-api";
 
 export interface PrivatePilotEnv extends ReadApiEnv {
@@ -11,7 +11,7 @@ export interface PrivatePilotEnv extends ReadApiEnv {
 const ORIGIN = "https://znect-ci-bridge.znect699.workers.dev";
 const SCOPE = "project_id=znect-build&connection_id=circleci-main";
 const DEST = "/repos/Znect-god/znect-build";
-export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now()): Promise<{status:string}> {
+export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), config = env.ZNECT_PRIVATE_RELAY_PILOT): Promise<{status:string}> {
   if (env.ZNECT_PRIVATE_RELAY_ENABLED !== "true") return {status:"disabled"};
   const webToken = env.WEB_ACCESS_TOKEN, gitToken = env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
   if (!env.CIRCLECI_TOKEN || !webToken || !gitToken || webToken === gitToken ||
@@ -35,7 +35,7 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now()): P
         ["GET","PUT"].includes(init?.method ?? "")) return fetch(input, init);
     throw Error("Unexpected private relay destination.");
   };
-  return pollPilot({enabled:true,config:env.ZNECT_PRIVATE_RELAY_PILOT,now,
+  return pollPilot({enabled:true,config,now,
     readRuns:async () => {
       const response = await internal("/api/v1/runs?limit=30&" + SCOPE);
       if (!response.ok) throw Error("Scoped run list unavailable.");
@@ -50,15 +50,23 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now()): P
 // Log only fixed control-plane codes; never emit upstream messages, config or secrets.
 export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<void> {
   const now=Date.now();
+  let config=env.ZNECT_PRIVATE_RELAY_PILOT;
   const receipt=async (status:string) => {
     // Do not transmit any credential reused for another service.
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))return;
-    try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config:env.ZNECT_PRIVATE_RELAY_PILOT,now,status,githubToken:token});}
+    try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config,now,status,githubToken:token});}
     catch {console.error("znect-private-relay: control_receipt_unavailable");}
   };
   try {
-    const result = await runPrivatePilot(env,now);
+    if(env.ZNECT_PRIVATE_RELAY_ENABLED==="true"){
+      const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
+      if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))throw Error("Independent private relay credentials required.");
+      // Do not log a stale environment request if the inbox could not be read.
+      config=undefined;
+      config=await readRelayRequest({enabled:true,githubToken:token,fallback:env.ZNECT_PRIVATE_RELAY_PILOT});
+    }
+    const result = await runPrivatePilot(env,now,config);
     const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published"]);
     const status=allowed.has(result.status) ? result.status : "unknown_status";
     console.log("znect-private-relay:",status);

@@ -245,3 +245,27 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(created.content?.path!==path||!SHA.test(created.commit?.sha??""))throw Error("Status write ambiguous.");
   return {published:true,path};
 }
+
+// Single operator-authorized request inbox. Read-only GitHub access here.
+// A missing inbox preserves the old environment pilot; malformed or inaccessible
+// inbox never falls back. The scheduler must still validate exact run identity.
+export async function readRelayRequest({enabled,githubToken,fallback,fetchImpl=fetch}) {
+  if(enabled!==true)return undefined;
+  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Independent relay credentials required.");
+  const gh=API+"/repos/"+OWNER_REPO;
+  const call=path=>fetchImpl(gh+path,{method:"GET",headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28"},redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const meta=await call("");
+  if(!meta.ok)throw Error("Cannot verify private GitHub destination.");
+  const dest=await boundedJson(meta,65536);
+  if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Relay destination is not the expected active private repository.");
+  const path="ci-reports/relay-request.json";
+  const response=await call("/contents/"+path+"?ref="+BRANCH);
+  if(response.status===404){try{await response.body?.cancel();}catch{}return fallback;}
+  if(!response.ok){try{await response.body?.cancel();}catch{}throw Error("Private request inbox unavailable.");}
+  const file=await boundedJson(response,16384);
+  if(file.type!=="file"||file.path!==path||file.encoding!=="base64"||!SHA.test(file.sha??"")||
+    !Number.isSafeInteger(file.size)||file.size<1||file.size>2048||typeof file.content!=="string"||file.content.length>4096)throw Error("Invalid private request inbox.");
+  const decoded=atob(file.content.replace(/\n/g,""));
+  if(decoded.length!==file.size)throw Error("Invalid private request inbox.");
+  return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(decoded,c=>c.charCodeAt(0)));
+}
