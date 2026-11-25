@@ -15,7 +15,7 @@ Android 11+ ограничивает выбор корня накопителя,
 ## Сборка
 JDK 17, Android SDK 35, Gradle 8.9, AGP 8.7.3. Из каталога проекта: gradle :app:assembleDebug.
 APK: app/build/outputs/apk/debug/app-debug.apk.
-Gradle wrapper не включен. На актуальном Git blob TransferRules отдельно пройдены 16 проверок javac/java; полноценная Gradle-сборка, JUnit и Android-тесты еще не проводились. Предпочтительный сборочный канал — Znect Build + CircleCI, изолированная ветка [Znect Build / file-bridge](https://github.com/Znect-god/znect-build/tree/file-bridge) подготовлена для исходного снимка db273ec6ce799cd94a2d1a6cdb6ffc2d6bc5ec0d; требуется запуск CI. Не изменять существующий CI Bridge.
+Gradle wrapper не включен. На актуальном Git blob TransferRules отдельно пройдены 16 проверок javac/java; полноценная Gradle-сборка, JUnit и Android-тесты еще не проводились. Предпочтительный сборочный канал — Znect Build + CircleCI, изолированная ветка [Znect Build / file-bridge](https://github.com/Znect-god/znect-build/tree/file-bridge) подготовлена для исходного снимка 096edcdde14fa5326bd4a975f633458d515e0ed6; требуется запуск CI. Не изменять существующий CI Bridge.
 
 ## Политика файлов
 GitHub — дополнительный канал для собственных или разрешенных к распространению материалов. Репозиторий публичный; не размещать секреты, частные данные и материалы без необходимых прав. Локальный импорт не публикует файлы. Автоматической отправки файлов на GitHub нет.
