@@ -3,7 +3,7 @@ Version 0.1.0 — in development. Canonical branch ci-bridge in Znect-god/znect-
  
 Two independent editions share the read-only CircleCI diagnostic core:
 - **Standard:** no MCP SDK or agents; Cloudflare Worker, authenticated REST, browser dashboard, signed webhook inbox and user-reviewed JSON. Future Forge integration through REST/export.
-- **MCP:** independent Node.js server, stdio and local HTTP, no Cloudflare or Standard runtime. Six read-only diagnostic tools. Remote OAuth/HTTPS and supported ChatGPT account verification pending.
+- **MCP:** independent Node.js server, stdio and local HTTP, no Cloudflare or Standard runtime. Eleven read-only diagnostic tools. Remote OAuth/HTTPS and supported ChatGPT account verification pending.
  
 See [architecture](documentation/DUAL_EDITION_ARCHITECTURE.md), [setup](documentation/DUAL_EDITION_SETUP.md), [roadmap](documentation/IMPLEMENTATION_ROADMAP.md), [continuation checkpoint](documentation/ASSISTANT_SESSION_HANDOFF.md).
  

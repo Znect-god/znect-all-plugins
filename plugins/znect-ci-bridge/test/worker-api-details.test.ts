@@ -17,6 +17,52 @@ const jobId = "123e4567-e89b-42d3-a456-426614174003";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Read-only browser API run details", () => {
+  it("reads scoped granular job diagnostics and refuses binary paths before any upstream request",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000";
+    const fetchMock=vi.fn().mockImplementation(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(url.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"tests",outcome:"failed"}}});
+      if(url.pathname==="/api/v3/jobs/"+jobId+"/stdout"){
+        expect(url.searchParams.get("filter[step_num]")).toBe("1");
+        expect(url.searchParams.get("filter[execution]")).toBe("2");
+        return new Response("diagnostic circle-test-token");
+      }
+      if(url.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:[{id:"report-id",attributes:{path:"reports/junit.xml",size:10,execution:2,url:"https://example.circle-artifacts.com/private"}}]});
+      throw new Error("unexpected fetch");
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    const path="/api/v1/jobs/"+jobId;
+    const call=(suffix:string)=>worker.fetch(new Request("https://bridge.example"+path+suffix,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    const logs=await call("/logs?project_id=znect-forge&step_num=1&execution=2");
+    expect(logs.status).toBe(200);
+    expect(await logs.json()).toMatchObject({output:"diagnostic [REDACTED]",execution:2,data_trust:"untrusted_ci_output"});
+    const listed=await call("/artifacts?project_id=znect-forge");
+    expect(listed.status).toBe(200);
+    const body=await listed.text();
+    expect(body).toContain("reports/junit.xml");
+    expect(body).not.toContain("https://example.circle-artifacts.com/private");
+    const previous=fetchMock.mock.calls.length;
+    for(const artifact of ["app-debug.apk","secrets.json","../junit.xml","https://example.com/file.txt"]){
+      expect((await call("/artifact?project_id=znect-forge&artifact_path="+encodeURIComponent(artifact))).status).toBe(400);
+    }
+    expect(fetchMock.mock.calls.length).toBe(previous);
+  });
+  it("does not read granular logs for a job belonging to another provider project",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000";
+    const foreign="123e4567-e89b-42d3-a456-426614174999";
+    const mock=vi.fn().mockImplementation(async(input:RequestInfo|URL)=>{
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(url.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:foreign},workflow:{id:workflowId}}}});
+      throw new Error("unexpected unscoped log read");
+    });
+    vi.stubGlobal("fetch",mock);
+    const response=await worker.fetch(new Request("https://bridge.example/api/v1/jobs/"+jobId+"/logs?project_id=znect-forge&step_num=0",{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    expect(response.status).toBe(502);
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
   it("propagates a safe 429 and Retry-After instead of retrying or exposing upstream content",async()=>{
     const mock=vi.fn().mockImplementation(()=>new Response("private upstream token",{status:429,headers:{"Retry-After":"12"}}));
     vi.stubGlobal("fetch",mock);

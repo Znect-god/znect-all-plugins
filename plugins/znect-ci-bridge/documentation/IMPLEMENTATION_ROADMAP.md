@@ -25,7 +25,8 @@
 - [ ] Live provider: пагинация, rate limits, фактическая доступность и проверка scope.
 - [x] Поддержать opaque GitHub App slug в registry, v3 resolution и webhook, ограничить correlation выбранным connection. (требует тестирования нового SHA)
 - [ ] Live coverage revision, parallel executions, artifact allowlist и проверка недоверенных логов; MCP parity.
-- [ ] Расширить MCP до подтверждённого паритета по диагностике; события в standalone опциональны и требуют отдельного хранилища/ингресса.
+- [x] Добавить пять точечных инструментов jobs в MCP и общий REST API (details/logs/tests/artifacts/artifact), строгий scope, ограничения текстовых артефактов, untrusted output markers и regression tests. (требует тестирования текущего SHA)
+- [ ] Live parity и события standalone: опциональны, потребуют отдельного хранилища/ингресса; не добавлять legacy v1.1 инструменты в новые редакции.
 ## 4. Runtime и безопасность
 - [ ] Проверить действующий Cloudflare deployment/source SHA, registry, bindings по именам; Preview только по разрешению, существующие проекты и история событий сохраняются.
 - [ ] Standard: отдельная конфигурация, токены, лимиты; независимая сборка и реальный read-only CircleCI probe.

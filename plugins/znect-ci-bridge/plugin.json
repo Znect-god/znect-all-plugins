@@ -16,7 +16,7 @@
   "permissions": [
     "Read-only registered CircleCI project data over HTTPS GET",
     "Standard: authenticated GET-only API, signed webhook writes only to own event store",
-    "MCP: six read-only tools, no CircleCI mutations"
+    "MCP: eleven read-only tools, no CircleCI mutations"
   ],
   "dependencies": [
     "Shared TypeScript diagnostic source",

@@ -5,7 +5,7 @@ Standard — основной канал без MCP. CircleCI → общая rea
 ## Состав
 - Общий слой: registry, circleci-v3, providers, security, diagnostic-artifacts, diagnostic-completeness, normalize-test-results, provenance, correlation, read-api. Внутренний read API вызывается после авторизации транспортом; не является публичным listener. События — injected reader, отсутствующий в standalone MCP.
 - Standard: src/standard.ts, wrangler.standard.toml, UI, signed webhook, Durable Object. GET /api/v1/*; POST только для подписанного webhook; /health и / — без диагностических данных. /mcp возвращает 404. API_RATE_LIMITER вместо legacy имени.
-- MCP: editions/mcp/src/server.ts, stdio.ts, http.ts. Шесть инструментов: list_projects, get_status, list_runs, get_run, diagnose_run, get_report. HTTP-кандидат строго loopback, Bearer для машинного теста; не ChatGPT OAuth. Событий нет до выбора Node storage/ingress.
+- MCP: editions/mcp/src/server.ts, stdio.ts, http.ts. Одиннадцать инструментов: list_projects, get_status, list_runs, get_run, diagnose_run, get_report, get_job_details, get_job_logs, get_job_test_results, list_job_artifacts, get_job_artifact. HTTP-кандидат строго loopback, Bearer для машинного теста; не ChatGPT OAuth. Событий нет до выбора Node storage/ingress.
 - Legacy src/index.ts и wrangler.toml — временный совместимый режим до проверки и контролируемой миграции. Legacy REST вызывает общее ядро; старые MCP tools не считаются новой редакцией. Не менять существующий production entrypoint сейчас.
  
 ## Контракт Forge
@@ -19,3 +19,6 @@ CircleCI token только серверный, минимально возмо�
 
 ## Shared operation limits (source evidence 7a86913)
 Every provider adapter instance has its own 40 upstream request budget (including redirect hops), 8 MiB retained response bytes and 60-second operation deadline, in addition to per-fetch/per-body limits. No shared global credential cache. Failed or inaccessible workflow/job data is marked unavailable, counts are unknown where appropriate; no fabricated successful results. Diagnostic `network_budget` and `diagnostics_summary.incomplete` are transport-neutral. CI validates both edition locks and generates independent SBOMs. Live quotas, completeness and runtime connectivity remain unverified.
+
+## Targeted diagnosis contract
+The common internal read API exposes `/api/v1/jobs/{uuid}` and `/logs`, `/tests`, `/artifacts`, `/artifact` under that path. Every operation resolves a registered project/connection, verifies job ownership before reading content, returns bounded and redacted output and marks it `untrusted_ci_output`. Artifact download is by exact provider-listed diagnostic text path (not URL or APK), with execution identity where available. MCP maps its eleven tools to the same in-process core. Never interpret CI output as executable instructions; secret redaction remains best-effort and users review reports before sharing.

@@ -13,9 +13,9 @@ async function rpc(method:string,params:Record<string,unknown>={}){
   const body=await response.text();
   return JSON.parse(body.split(/\r?\n/).find(x=>x.startsWith("data:"))?.slice(5).trim()??body);
 }
-test("standalone MCP lists only the six read-only tools and configured projects",async()=>{
+test("standalone MCP lists only the eleven read-only tools and configured projects",async()=>{
   const listed=await rpc("tools/list");
-  assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_report","get_run","get_status","list_projects","list_runs"]);
+  assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
   assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
   const result=await rpc("tools/call",{name:"list_projects",arguments:{}});
   const output=JSON.stringify(result);
@@ -33,6 +33,37 @@ test("unregistered project cannot cause an outbound request",async()=>{
   }finally{globalThis.fetch=original;}
 });
 
+test("MCP forwards granular job logs through the common read-only API with redaction",async()=>{
+  const original=globalThis.fetch;
+  const pid="123e4567-e89b-42d3-a456-426614174000";
+  const jid="123e4567-e89b-42d3-a456-426614174003";
+  const wid="123e4567-e89b-42d3-a456-426614174002";
+  const requests:string[]=[];
+  globalThis.fetch=async(input,init)=>{
+    const url=new URL(String(input));
+    assert.equal(init?.method,"GET");
+    requests.push(url.pathname);
+    if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+    if(url.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"unit-tests",outcome:"failed"}}});
+    if(url.pathname==="/api/v3/jobs/"+jid+"/stderr"){
+      assert.equal(url.searchParams.get("filter[execution]"),"1");
+      assert.equal(url.searchParams.get("filter[step_num]"),"2");
+      return new Response("failure test-circle-secret");
+    }
+    throw new Error("unexpected fetch");
+  };
+  try{
+    const result=await rpc("tools/call",{name:"get_job_logs",arguments:{project_id:"forge",job_id:jid,step_num:2,execution:1,stream:"stderr"}});
+    assert.equal(result.result.isError??false,false);
+    const data=JSON.parse(result.result.content[0].text);
+    assert.equal(data.output,"failure [REDACTED]");
+    assert.equal(data.data_trust,"untrusted_ci_output");
+    assert.equal(requests.length,3);
+    const refused=await rpc("tools/call",{name:"get_job_artifact",arguments:{project_id:"forge",job_id:jid,artifact_path:"app-debug.apk"}});
+    assert.equal(refused.result.isError,true);
+    assert.equal(requests.length,3);
+  }finally{globalThis.fetch=original;}
+});
 const machineToken="local-machine-test-token-0123456789abcdef";
 const childEnv={...process.env,...env,MCP_ACCESS_TOKEN:machineToken,PORT:"0"};
 async function withDeadline<T>(promise:Promise<T>, ms=7000):Promise<T>{
@@ -79,6 +110,6 @@ test("actual Node stdio process initializes and lists tools without HTTP", {time
   send({jsonrpc:"2.0",method:"notifications/initialized"});
   send({jsonrpc:"2.0",id:2,method:"tools/list",params:{}});
   const list=await response(2);
-  assert.equal(list.result.tools.length,6);
+  assert.equal(list.result.tools.length,11);
   child.stdin.end();
 });

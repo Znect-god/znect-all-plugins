@@ -354,6 +354,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       const payload = {
         service: "znect-ci-bridge",
         report_version: 1,
+        data_trust: "untrusted_ci_output",
         generated_at: generatedAt,
         provider: "circleci",
         permissions: "read-only",
@@ -410,6 +411,53 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       return boundedJson(redactedBoundedJson({ project: { id: project.id, name: project.name, provider: adapter.provider }, runs }, env, 100_000), 100_000);
     }
     const segments = url.pathname.split("/");
+    if ((segments.length === 5 || segments.length === 6) && segments[1] === "api" && segments[2] === "v1" && segments[3] === "jobs") {
+      const jobId = segments[4];
+      const operation = segments[5] ?? "details";
+      if (!["details","logs","tests","artifacts","artifact"].includes(operation)) return json({error:"Unknown job operation."},404);
+      if (!isCircleCiUuid(jobId)) return json({error:"A valid CI job UUID is required."},400);
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({error:"project_id query parameter is required."},400);
+      const maxChars = Number(url.searchParams.get("max_chars") ?? "30000");
+      if (!Number.isSafeInteger(maxChars) || maxChars < 1 || maxChars > 40000) return json({error:"max_chars must be 1–40000."},400);
+      const executionRaw = url.searchParams.get("execution");
+      const execution = executionRaw === null ? undefined : Number(executionRaw);
+      if (execution !== undefined && (!/^\d+$/.test(executionRaw!) || !Number.isSafeInteger(execution) || execution > 10000)) return json({error:"Invalid parallel execution index."},400);
+      const stepRaw = url.searchParams.get("step_num");
+      const step = stepRaw === null ? -1 : Number(stepRaw);
+      const stream = url.searchParams.get("stream") ?? "stdout";
+      if (operation === "logs" && (stepRaw === null || !/^\d+$/.test(stepRaw) || !Number.isSafeInteger(step) || step > 100000 || !["stdout","stderr"].includes(stream))) return json({error:"A valid step_num and stdout/stderr stream are required."},400);
+      const path = url.searchParams.get("artifact_path");
+      // Text-only diagnostics. Never accept a caller-supplied URL or arbitrary binary/credential file.
+      if (operation === "artifact" && (!path || path.length > 512 || !/\.(?:xml|json|jsonl|txt|log)$/i.test(path) ||
+          path.split("/").some(part => !part || part === "." || part === "..") || /[\\\u0000-\u001f\u007f]/.test(path) ||
+          /(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path))) {
+        return json({error:"Only an exact listed diagnostic text artifact path is accepted."},400);
+      }
+      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const base = {job_id:jobId, project_id:scope.projectId, connection_id:scope.connectionId, data_trust:"untrusted_ci_output", read_only:true};
+      let payload: Record<string,unknown>;
+      if (operation === "details") {
+        payload = {...base, job:await adapter.getJob(scope,jobId)};
+      } else if (operation === "logs") {
+        const result = await adapter.getJobLogs(scope,jobId,{step,execution:execution ?? 0,stream:stream as "stdout"|"stderr",maxBytes:maxChars*4});
+        const limited = limitText(redactKnownSecrets(result.text,env),maxChars,result.truncated);
+        payload = {...base,step_num:step,execution:execution ?? 0,stream,output:limited.text,truncated:limited.truncated};
+      } else if (operation === "tests") {
+        const result = await adapter.getTestReport(scope,jobId,maxChars*4);
+        const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
+        payload = {...base,format:result.format,results:limited.text,truncated:limited.truncated};
+      } else if (operation === "artifacts") {
+        const artifacts = await adapter.listArtifacts(scope,jobId);
+        payload = {...base,artifacts:artifacts.map(({id,path,size,execution})=>({id,path,size,execution}))};
+      } else {
+        const result = await adapter.getArtifact(scope,jobId,path!,maxChars*4,execution);
+        if (result.path !== path || (execution !== undefined && execution !== result.execution)) throw new Error("Artifact identity mismatch.");
+        const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
+        payload = {...base,artifact_path:result.path,execution:result.execution,content:limited.text,truncated:limited.truncated};
+      }
+      return boundedJson(redactedBoundedJson({...payload,network_budget:budget.snapshot()},env,85000),85000);
+    }
     if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "diagnostics") {
       const runId = segments[4];
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
@@ -574,6 +622,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
         run,
         provenance,
         network_budget: networkBudget,
+        data_trust: "untrusted_ci_output",
         workflows: workflowReports,
         diagnostics_summary: buildDiagnosticsSummary({
           workflowsTotal: workflows.length,
