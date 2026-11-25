@@ -24,10 +24,10 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
     MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN, CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,
     ZNECT_PROJECT_REGISTRY:env.ZNECT_PROJECT_REGISTRY, ZNECT_BUILD_GITHUB_TOKEN:gitToken };
   const verified = new Map<string,{revision:string;branch:string}>();
-  const readLegacy=async (id:string):Promise<unknown>=>{
+  const readLegacy=async (id:string,values=false):Promise<unknown>=>{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Legacy run identity mismatch.");
     let response:Response;
-    try{response=await fetch("https://circleci.com/api/v2/pipeline/"+id,{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN!,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});}
+    try{response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(values?"/values":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN!,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});}
     catch{throw Error("Legacy run lookup network failed.");}
     if(!response.ok){const status=response.status;await discardResponseBody(response);
       if(status===429)throw Error("Legacy run lookup rate limited.");
@@ -61,7 +61,7 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
       if (!response.ok) throw Error("Scoped run list unavailable.");
       const text = await response.text();
       if (new TextEncoder().encode(text).length > 400000) throw Error("Scoped run list exceeds limit.");
-      return enrichPilotRuns({config,now,data:JSON.parse(text),readLegacy,verified});
+      return enrichPilotRuns({config,now,data:JSON.parse(text),readLegacy,readValues:id=>readLegacy(id,true),verified});
     },
     publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch})
   });
@@ -105,6 +105,17 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Invalid private request inbox.","inbox_file_invalid"],
       ["Private request inbox unavailable.","inbox_file_unavailable"],
       ["Legacy run identity mismatch.","legacy_run_identity_mismatch"],
+      ["Legacy run identity mismatch: id.","legacy_identity_id"],
+      ["Legacy run identity mismatch: project.","legacy_identity_project"],
+      ["Legacy run identity mismatch: vcs.","legacy_identity_vcs"],
+      ["Legacy run identity mismatch: branch.","legacy_identity_branch"],
+      ["Legacy run identity mismatch: revision.","legacy_identity_revision"],
+      ["Legacy run identity mismatch: missing values.","legacy_identity_missing_values"],
+      ["Legacy run identity mismatch: values id.","legacy_identity_values_id"],
+      ["Legacy run identity mismatch: values repository.","legacy_identity_values_repository"],
+      ["Legacy run identity mismatch: values branch.","legacy_identity_values_branch"],
+      ["Legacy run identity mismatch: values revision.","legacy_identity_values_revision"],
+      ["Legacy run identity mismatch: conflicting revision.","legacy_identity_conflicting_revision"],
       ["Legacy run lookup limit.","legacy_run_lookup_limit"],
       ["Legacy run lookup network failed.","legacy_run_network_failed"],
       ["Legacy run lookup rate limited.","legacy_run_rate_limited"],

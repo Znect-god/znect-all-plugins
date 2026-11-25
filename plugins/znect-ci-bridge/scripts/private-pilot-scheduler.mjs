@@ -53,15 +53,43 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
 
 // The legacy pipeline-run lookup is read-only. Never infer revision from the
 // requested SHA, branch name, GitHub HEAD, commit message or timestamp.
-export function verifyLegacyRunRevision(run,pipeline) {
+const missing=value=>value===undefined||value===null||value==="";
+function legacyIdentity(run,pipeline){
   if(!rec(run)||!UUID.test(run.id??"")||run.projectId!=="znect-build"||!rec(pipeline)||
-    pipeline.id!==run.id||!["gh/Znect-god/znect-build","github/Znect-god/znect-build"].includes(pipeline.project_slug)||
-    !rec(pipeline.vcs)||pipeline.vcs.branch!==run.branch||!SHA.test(pipeline.vcs.revision??"")||
-    (run.commitSha!==undefined&&run.commitSha!==null&&run.commitSha!==""&&run.commitSha!==pipeline.vcs.revision))
-    throw Error("Legacy run identity mismatch.");
-  return pipeline.vcs.revision;
+    pipeline.id!==run.id)throw Error("Legacy run identity mismatch: id.");
+  const slug=typeof pipeline.project_slug==="string"?pipeline.project_slug.toLowerCase():"";
+  // GitHub owner/repo names are case-insensitive; no relaxation for any other repository.
+  const named=["gh/znect-god/znect-build","github/znect-god/znect-build"].includes(slug);
+  // GitHub App project slugs are opaque. Require separate documented repository
+  // identity from the same pipeline's values before accepting them.
+  const opaque=/^circleci\/[a-z0-9_-]{1,100}\/[a-z0-9_-]{1,100}$/.test(slug);
+  if(!named&&!opaque)throw Error("Legacy run identity mismatch: project.");
+  if(!missing(pipeline.vcs)&&!rec(pipeline.vcs))throw Error("Legacy run identity mismatch: vcs.");
+  const vcs=rec(pipeline.vcs)?pipeline.vcs:{};
+  if(!missing(vcs.branch)&&vcs.branch!==run.branch)throw Error("Legacy run identity mismatch: branch.");
+  if(!missing(vcs.revision)&&!SHA.test(vcs.revision))throw Error("Legacy run identity mismatch: revision.");
+  return {opaque,vcs};
 }
-export async function enrichPilotRuns({config,now,data,readLegacy,verified}) {
+export function verifyLegacyRunRevision(run,pipeline,values){
+  const {opaque,vcs}=legacyIdentity(run,pipeline);
+  let revision=vcs.revision;
+  if(opaque||missing(vcs.branch)||missing(revision)){
+    if(!rec(values))throw Error("Legacy run identity mismatch: missing values.");
+    if(values["pipeline.id"]!==run.id)throw Error("Legacy run identity mismatch: values id.");
+    if(typeof values["pipeline.git.repo_owner"]!=="string"||values["pipeline.git.repo_owner"].toLowerCase()!=="znect-god"||
+      typeof values["pipeline.git.repo_name"]!=="string"||values["pipeline.git.repo_name"].toLowerCase()!=="znect-build")
+      throw Error("Legacy run identity mismatch: values repository.");
+    if(values["pipeline.git.branch"]!==run.branch)throw Error("Legacy run identity mismatch: values branch.");
+    const observed=values["pipeline.git.revision"];
+    if(typeof observed!=="string"||!SHA.test(observed)||(!missing(revision)&&revision!==observed))
+      throw Error("Legacy run identity mismatch: values revision.");
+    revision=observed;
+  }
+  if(!SHA.test(revision??"")||(!missing(run.commitSha)&&run.commitSha!==revision))
+    throw Error("Legacy run identity mismatch: conflicting revision.");
+  return revision;
+}
+export async function enrichPilotRuns({config,now,data,readLegacy,readValues,verified}) {
   const pilot=parsePilot(config,now);
   if(!pilot||!rec(data)||data.project?.id!=="znect-build"||data.project?.provider!=="circleci"||
     data.response_truncated===true||!Array.isArray(data.runs)||data.runs.length>30)return data;
@@ -72,7 +100,11 @@ export async function enrichPilotRuns({config,now,data,readLegacy,verified}) {
   const replacements=new Map();
   for(const run of candidates){
     if(typeof run.id!=="string"||!UUID.test(run.id)||replacements.has(run.id))throw Error("Legacy run identity mismatch.");
-    const revision=verifyLegacyRunRevision(run,await readLegacy(run.id));
+    const pipeline=await readLegacy(run.id);
+    const {opaque,vcs}=legacyIdentity(run,pipeline);
+    const needsValues=opaque||missing(vcs.branch)||missing(vcs.revision);
+    const values=needsValues&&typeof readValues==="function"?await readValues(run.id):undefined;
+    const revision=verifyLegacyRunRevision(run,pipeline,values);
     const resolved={...run,commitSha:revision};
     replacements.set(run.id,resolved);
     verified.set(run.id,{revision,branch:run.branch});

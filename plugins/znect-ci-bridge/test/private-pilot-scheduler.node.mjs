@@ -51,3 +51,18 @@ test("legacy revision lookup is bounded and never fills identity from requested 
  assert.equal((await invoke(mismatch.runs,()=>{throw Error("unexpected publish")})).status,"recipe_revision_mismatch");
  await assert.rejects(enrichPilotRuns({...opts,data:envelope([absent,absent,absent,absent])}),/lookup limit/);
 });
+
+test("documented pipeline values resolve missing VCS fields without trusting requested revision",async()=>{
+ const missing={...run,commitSha:undefined};
+ const values={"pipeline.id":run.id,"pipeline.git.repo_owner":"Znect-god","pipeline.git.repo_name":"znect-build","pipeline.git.branch":run.branch,"pipeline.git.revision":pilot.recipe_sha};
+ const pipeline={id:run.id,project_slug:"GH/ZNECT-GOD/ZNECT-BUILD",vcs:{branch:run.branch}};
+ assert.equal(verifyLegacyRunRevision(missing,pipeline,values),pilot.recipe_sha);
+ assert.equal(verifyLegacyRunRevision(missing,{...pipeline,project_slug:"circleci/org123/project456"},values),pilot.recipe_sha);
+ assert.equal(verifyLegacyRunRevision(missing,{...pipeline,vcs:{branch:run.branch,revision:pilot.recipe_sha}}),pilot.recipe_sha);
+ assert.throws(()=>verifyLegacyRunRevision(missing,{...pipeline,project_slug:"gh/other/znect-build"},values),/mismatch: project/);
+ for(const [key,value] of [["pipeline.id","bad"],["pipeline.git.repo_owner","other"],["pipeline.git.branch","other"],["pipeline.git.revision","bad"]])assert.throws(()=>verifyLegacyRunRevision(missing,pipeline,{...values,[key]:value}),/mismatch: values/);
+ assert.throws(()=>verifyLegacyRunRevision(missing,{...pipeline,project_slug:"circleci/org/project",vcs:{branch:run.branch,revision:"c".repeat(40)}},values),/mismatch: values revision/);
+ let calls=0;const verified=new Map();
+ const data=await enrichPilotRuns({config:JSON.stringify(pilot),now,data:envelope([missing]),readLegacy:async()=>pipeline,readValues:async id=>{assert.equal(id,run.id);calls++;return values;},verified});
+ assert.equal(calls,1);assert.equal(data.runs[0].commitSha,pilot.recipe_sha);
+});
