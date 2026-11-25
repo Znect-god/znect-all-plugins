@@ -17,7 +17,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   var items=report.runs.items;
   var seen=new Set();
   for(var run of items){
-    if(!record(run)||!uuid.test(run.id)||run.projectId!==projectId||seen.has(run.id))throw new Error("Invalid or duplicate run identity.");
+    if(!record(run)||typeof run.id!=="string"||!uuid.test(run.id)||run.projectId!==projectId||seen.has(run.id))throw new Error("Invalid or duplicate run identity.");
     seen.add(run.id);
   }
   var failed=items.filter(function(run){return run.status==="failed"||run.status==="failure";});
@@ -35,7 +35,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
            data.run?.id!==run.id||data.run?.projectId!==projectId)throw new Error("Diagnostic identity mismatch.");
         diagnostics.push({run_id:run.id,report:data});
         if(data.response_truncated===true||data.diagnostics_summary?.incomplete!==false)partial=true;
-        if(data.network_budget?.upstream_rate_limited===true)stopped=true;
+        if(data.network_budget?.upstream_rate_limited===true){stopped=true;partial=true;}
       }catch(error){
         check();
         stopped=error?.status===429;

@@ -26,6 +26,13 @@ describe("reviewed handoff export",()=>{
     expect(read).toHaveBeenCalledTimes(2);
     expect(JSON.parse(result.serialized).diagnostics.map((d:any)=>d.error)).toEqual(["rate_limited","skipped_after_rate_limit"]);
   });
+  it("stops on a partial provider-rate-limited result and retains the completed portion",async()=>{
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?base():{...detail(id),network_budget:{upstream_rate_limited:true}});
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.complete).toBe(false);
+    expect(JSON.parse(result.serialized).diagnostics[1].error).toBe("skipped_after_rate_limit");
+  });
   it("rejects stale scope, malformed report and duplicate run IDs",async()=>{
     const read=vi.fn(async()=>base());await expect(prepare(read,"forge","circle","diagnostic",()=>false)).rejects.toThrow("cancelled");expect(read).not.toHaveBeenCalled();
     await expect(prepare(async()=>({...base(),connection:{id:"other"}}),"forge","circle","summary",()=>true)).rejects.toThrow("identity");

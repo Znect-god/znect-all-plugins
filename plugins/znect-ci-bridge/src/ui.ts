@@ -298,6 +298,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
     discardExport();
     document.getElementById("export-report").disabled=false;
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
+    runsBox.replaceChildren();eventsBox.replaceChildren();detailsBox.replaceChildren();
     setMessage("Switching CI connection…");
     request("/api/v1/status?"+scopeQuery()).then(function(data){
       if(version!==sessionVersion)return;

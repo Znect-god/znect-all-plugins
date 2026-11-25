@@ -43,6 +43,11 @@ describe("read-only browser event correlation API", () => {
     const response=await worker.fetch(new Request("https://bridge.example/api/v1/event-correlations?project_id=znect-forge&connection_id=forge-circleci",{headers:{authorization:"Bearer web-test-token"}}),{...env,ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),EVENT_STORE:eventStore} as Parameters<typeof worker.fetch>[1],ctx);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({correlations:[],next_cursor:1});
+    const report=await worker.fetch(new Request("https://bridge.example/api/v1/report?project_id=znect-forge&connection_id=forge-circleci&event_limit=1",{headers:{authorization:"Bearer web-test-token"}}),{...env,ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),EVENT_STORE:eventStore} as Parameters<typeof worker.fetch>[1],ctx);
+    expect(report.status).toBe(200);
+    const exported=await report.json();
+    expect(exported).toMatchObject({events:{items:[],returned:0,scanned:1,next_cursor:1,cursor_scope:"project_event_store"},correlations:[],completeness:{events_limited:true}});
+    expect(JSON.stringify(exported)).not.toContain("gh/Znect-god/other");
   });
   it("returns bounded correlations between stored webhook events and CircleCI API v3 runs", async () => {
     const eventStore = {

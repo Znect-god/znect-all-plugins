@@ -12,3 +12,5 @@ JSON report_version=1, service=znect-ci-bridge, provider=circleci, data_trust=un
  
 ## Acceptance
 Validate version and scope, malformed JSON, duplicate IDs, foreign connections, invalid token, 429, oversized and truncated data, cancellation, secret review, manual user-selected save/share. Device tests on Android required. Do not mark Forge integration complete until a separate implementation and device verification. Browser flow currently has source-level VM tests and requires mobile UI acceptance.
+
+Report events are filtered to the selected connection; `events.scanned` is the count scanned in the project-level event page, `next_cursor` advances over that page even if no matching events are returned. `events_limited` is conservative and based on scanned count. MCP results include the same bounded JSON in text and structuredContent for compatible clients; no automatic transfer to another chat or service.

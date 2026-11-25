@@ -27,7 +27,14 @@ export function buildServer(env: ReadApiEnv, oauth = false) {
       report.assistant_handoff = { mode: "mcp_tool_response", automatic_api_access: true, mcp_required: true, bearer_token_included: false, test_summary_count_scope: "observed_records" };
       text = JSON.stringify(report);
     }
-    return { content: [{ type: "text" as const, text }], ...(response.ok ? {} : { isError: true }) };
+    // Preserve text for older clients and supply the identical JSON as structured output.
+    // An error never includes raw upstream response bodies.
+    let structuredContent: Record<string, unknown> | undefined;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) structuredContent = parsed as Record<string, unknown>;
+    } catch { /* non-JSON errors are handled by the text fallback */ }
+    return { content: [{ type: "text" as const, text }], ...(structuredContent ? { structuredContent } : {}), ...(response.ok ? {} : { isError: true }) };
   }
   const authMetadata = oauth ? { _meta: { securitySchemes: [{type:"oauth2",scopes:["ci:read"]}] } } : {};
   const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };

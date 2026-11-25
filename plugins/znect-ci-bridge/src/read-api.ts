@@ -332,6 +332,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       let events: Record<string, unknown>[] = [];
       let nextCursor = after;
       let eventsAvailable = false;
+      let eventsScanned = 0;
       let eventsError: string | undefined;
       if (env.readEvents) {
         try {
@@ -340,7 +341,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
             response, eventLimit, after,
             new Set(project.connections.filter((item) => item.provider === "circleci").map((item) => item.projectSlug!))
           );
-          events = page.events as Record<string, unknown>[];
+          const scanned = page.events as Record<string, unknown>[];
+          eventsScanned = scanned.length;
+          events = scanned.filter(event => event.project_slug === connection.projectSlug);
           nextCursor = page.next_cursor as number;
           eventsAvailable = true;
         } catch {
@@ -383,15 +386,17 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
           available: eventsAvailable,
           items: events,
           returned: events.length,
+          scanned: eventsScanned,
+          cursor_scope: "project_event_store",
           next_cursor: nextCursor,
           requested: eventLimit,
           ...(eventsError ? { error: eventsError } : {})
         },
-        correlations: eventsAvailable ? correlateEventsWithRuns(events.filter(event => event.project_slug === connection.projectSlug), runs) : [],
+        correlations: eventsAvailable ? correlateEventsWithRuns(events, runs) : [],
         completeness: {
           runs_limited: runs.length === runLimit,
           events_available: eventsAvailable,
-          events_limited: eventsAvailable && events.length === eventLimit,
+          events_limited: eventsAvailable && eventsScanned === eventLimit,
           diagnostics_included: false,
           diagnostics_note: "Fetch the listed diagnostics endpoints for failed runs; each response is separately bounded and redacted."
         },

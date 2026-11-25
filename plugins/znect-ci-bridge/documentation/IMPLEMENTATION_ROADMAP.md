@@ -35,11 +35,12 @@
 - [x] Добавить операторскую проверку публичного discovery (без секретов и регистрации), PKCE S256 и соответствия introspection URL; mock tests. (подтверждено aafee58, run 45600435479)
 - [ ] Настроить внешний IdP с Authorization Code + PKCE S256, поддерживаемым ChatGPT client registration и resource-bound access tokens; развернуть только после согласования. Проверить фактическое OAuth linking, revoke, runtime, client eligibility; не публиковать private data.
 ## 5. Каналы передачи данных
-- [x] Standard: безопасные summary/diagnostic профили, scope/identity, sequential diagnostics, stop on 429, preview + explicit save, executable regression tests. (исходники; требуется CI)
+- [x] Standard: безопасные summary/diagnostic профили, scope/identity, sequential diagnostics, stop on 429, preview + explicit save, executable regression tests. (изолированный Standard 250/250 на af36631, run 45601918489; требуется проверка нового SHA)
 - [ ] Проверить реальный browser export, manual attachment и smartphone.
 - [x] Подготовить кандидат API и export contract для Forge/универсального ИИ; хранение токена, выбор scope, ручная передача. (документ FORGE_HANDOFF_CONTRACT.md)
 - [ ] Согласование и реализация в Forge отдельной задачей; здесь Forge не менять.
-- [ ] MCP: Inspector, local stdio/HTTP, затем OAuth/HTTPS или официальный tunnel и проверка на подходящем аккаунте ChatGPT. Free/Plus прямое подключение не обещать.
+- [x] MCP: совместимый text + structuredContent JSON, scope connection events, явная частичность; tests. (исходники; требуется CI)
+- [ ] Inspector/live OAuth или официальный tunnel и проверка на подходящем аккаунте ChatGPT. Free/Plus прямое подключение не обещать.
 ## 6. Интерфейс
 - [ ] Мобильная минималистичная панель Standard, проекты, сборки, диагностика, события, экспорт; светлая/тёмная темы, доступность и локализация.
 - [ ] MCP: минимальные понятные названия tools и машиночитаемый вывод; отдельный UI не обязателен.

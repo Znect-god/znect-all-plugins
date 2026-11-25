@@ -18,6 +18,7 @@ test("standalone MCP lists only the eleven read-only tools and configured projec
   assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
   assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
   const result=await rpc("tools/call",{name:"list_projects",arguments:{}});
+  assert.deepEqual(result.result.structuredContent,JSON.parse(result.result.content[0].text));
   const output=JSON.stringify(result);
   assert.match(output,/forge/);
   assert.doesNotMatch(output,/test-circle-secret|test-mcp-secret/);
@@ -56,6 +57,7 @@ test("MCP forwards granular job logs through the common read-only API with redac
     const result=await rpc("tools/call",{name:"get_job_logs",arguments:{project_id:"forge",job_id:jid,step_num:2,execution:1,stream:"stderr"}});
     assert.equal(result.result.isError??false,false);
     const data=JSON.parse(result.result.content[0].text);
+    assert.deepEqual(result.result.structuredContent,data);
     assert.equal(data.output,"failure [REDACTED]");
     assert.equal(data.data_trust,"untrusted_ci_output");
     assert.equal(requests.length,3);
