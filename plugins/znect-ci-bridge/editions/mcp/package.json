@@ -4,11 +4,14 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "scripts": {
-    "stdio": "tsx src/stdio.ts",
-    "http": "tsx src/http.ts"
+    "stdio": "tsx editions/mcp/src/stdio.ts",
+    "http": "tsx editions/mcp/src/http.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/mcp-standalone.test.ts",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
@@ -16,6 +19,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "tsx": "4.20.6"
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "@types/node": "22.15.3"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
   }
 }

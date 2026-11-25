@@ -1,0 +1,42 @@
+// Prepare an isolated package outside the source checkout. No install, network or deploy here.
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
+const [edition, output] = process.argv.slice(2);
+if (!["standard", "mcp"].includes(edition) || !output || !isAbsolute(output)) {
+  throw new Error("Usage: node scripts/stage-edition.mjs standard|mcp /absolute/new-directory");
+}
+const dest = resolve(output);
+if (existsSync(dest)) throw new Error("Destination must not exist.");
+const parent = realpathSync(dirname(dest));
+const relativeToSource = relative(root, join(parent, dest.split(/[\\/]/).pop()));
+if (!relativeToSource.startsWith("..") || isAbsolute(relativeToSource)) throw new Error("Destination must be outside the source package.");
+const common = ["circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts"];
+const commonTests = ["circleci-v3.test.ts","correlation.test.ts","diagnostic-artifacts.test.ts","diagnostic-completeness.test.ts","normalize-test-results.test.ts","provenance.test.ts","providers-circleci.test.ts","registry.test.ts","security.test.ts"];
+function copy(source, target=source) {
+  const file = join(dest,target);
+  mkdirSync(dirname(file),{recursive:true});
+  cpSync(join(root,source),file);
+}
+mkdirSync(dest);
+for (const file of common) copy("src/"+file);
+copy("editions/"+edition+"/package.json","package.json");
+const lock = "editions/"+edition+"/package-lock.json";
+if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
+if (edition === "standard") {
+  for (const file of ["standard.ts","events.ts","ui.ts"]) copy("src/"+file);
+  copy("wrangler.standard.toml","wrangler.toml");
+  copy("tsconfig.json");
+  for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts"]) copy("test/"+file);
+  // Re-use the existing browser and webhook suites against the independent entrypoint.
+  for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {
+    const content=readFileSync(join(root,"test",file),"utf8").replaceAll('"../src/index"','"../src/standard"').replaceAll("MCP_RATE_LIMITER","API_RATE_LIMITER");
+    writeFileSync(join(dest,"test",file),content);
+  }
+} else {
+  copy("editions/mcp/tsconfig.json","tsconfig.json");
+  for(const file of ["server.ts","http.ts","stdio.ts"]) copy("editions/mcp/src/"+file);
+  copy("test/mcp-standalone.test.ts");
+}
+console.log("Staged "+edition+" in "+dest);

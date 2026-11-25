@@ -58,3 +58,45 @@ jobs:
 
       - name: Validate Cloudflare Worker bundle without deploying
         run: npx --no-install wrangler deploy --dry-run
+
+  edition-isolation:
+    name: Independent ${{ matrix.edition }} package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, mcp]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Stage only allowed sources
+        working-directory: plugins/znect-ci-bridge
+        run: node scripts/stage-edition.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition"
+      - name: Generate candidate lock if not yet committed
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts
+            echo "ZNECT_CANDIDATE_LOCK_BEGIN"
+            base64 -w 76 package-lock.json
+            echo "ZNECT_CANDIDATE_LOCK_END"
+          fi
+      - name: Check dependency isolation
+        working-directory: plugins/znect-ci-bridge
+        run: node scripts/check-edition-lock.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition/package-lock.json"
+      - name: Install, audit and verify independent package
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run check
+      - name: Standard Worker dry run (no deployment)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: npm run dry-run

@@ -15,6 +15,7 @@ const server = createServer(async (req, res) => {
   const reject = (code: number) => { res.writeHead(code, { "Cache-Control": "no-store" }); res.end(); };
   try {
     if (req.url !== "/mcp") return reject(404);
+    if (!["GET","POST","DELETE"].includes(req.method ?? "")) return reject(405);
     if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`) return reject(403);
     if (req.headers.origin !== undefined) return reject(403);
     const match = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "");

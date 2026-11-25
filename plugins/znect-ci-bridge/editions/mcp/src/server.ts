@@ -20,7 +20,14 @@ export function buildServer(env: ReadApiEnv) {
     for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
     // Internal invocation only. No HTTP connection to Standard or Cloudflare.
     const response = await handleReadOnlyRequest(new Request(url), env);
-    return { content: [{ type: "text" as const, text: await response.text() }], ...(response.ok ? {} : { isError: true }) };
+    let text = await response.text();
+    // Report describes this actual transport, not the dashboard attachment path.
+    if (path === "/api/v1/report" && response.ok) {
+      const report = JSON.parse(text);
+      report.assistant_handoff = { mode: "mcp_tool_response", automatic_api_access: true, mcp_required: true, bearer_token_included: false, test_summary_count_scope: "observed_records" };
+      text = JSON.stringify(report);
+    }
+    return { content: [{ type: "text" as const, text }], ...(response.ok ? {} : { isError: true }) };
   }
   const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
   server.registerTool("list_projects", { description: "List configured CI projects; registration is not proof of connectivity.", annotations, inputSchema: z.object({}) }, async () => read("/api/v1/projects"));
