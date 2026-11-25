@@ -255,16 +255,16 @@ public final class MainActivity extends Activity {
         if(busy||!hasFolder())return;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);int p=(int)(20*getResources().getDisplayMetrics().density);box.setPadding(p,0,p,0);
         EditText repo=new EditText(this);repo.setSingleLine(true);repo.setHint("owner/repository");repo.setText(prefs.getString("repo",""));box.addView(repo);
-        EditText token=new EditText(this);token.setSingleLine(true);token.setHint("Токен чтения (только для private)");token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);box.addView(token);
+        EditText token=new EditText(this);token.setSingleLine(true);token.setHint("Токен чтения (только для private)");token.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);token.setSaveEnabled(false);token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);box.addView(token);
         TextView note=new TextView(this);note.setText("Токен используется только в памяти для этого запроса. Выбирается последний опубликованный релиз.");box.addView(note);
-        new AlertDialog.Builder(this).setTitle("GitHub Releases").setView(box).setNegativeButton("Отмена",null).setPositiveButton("Найти",(d,w)->{String r=repo.getText().toString().trim();String t=token.getText().toString().trim();token.setText("");if(!r.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")||Arrays.asList(r.split("/")).contains("..")||Arrays.asList(r.split("/")).contains(".")){status.setText("Введите owner/repository");return;}prefs.edit().putString("repo",r).apply();loadRelease(r,t);}).show();
+        new AlertDialog.Builder(this).setTitle("GitHub Releases").setView(box).setNegativeButton("Отмена",null).setPositiveButton("Найти",(d,w)->{String r=repo.getText().toString().trim();String t=token.getText().toString().trim();token.setText("");if(!validRepo(r)){status.setText("Введите owner/repository");return;}prefs.edit().putString("repo",r).apply();loadRelease(r,t);}).show();
     }
     private void loadRelease(String repo,String token){
         begin("Получение списка сборок…"); io.execute(()->{try{
             URL url=new URL("https://api.github.com/repos/"+repo+"/releases/latest"); HttpsURLConnection c=request(url,token,"application/vnd.github+json");
             JSONArray assets; try(InputStream in=c.getInputStream()){assets=new JSONObject(readText(in,4*1024*1024)).getJSONArray("assets");checkCancelled();}finally{c.disconnect();}
             ArrayList<Asset> items=parseAssets(assets);
-            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;refresh();if(cancelled){status.setText("Операция отменена.");confirmPending();return;}if(items.isEmpty()){status.setText("В релизе нет файлов.");if(!pending.isEmpty())confirmPending();return;}String[] labels=items.stream().map(a->a.name+" ("+a.size+" Б)").toArray(String[]::new);new AlertDialog.Builder(this).setTitle("Выберите файл").setItems(labels,(d,w)->download(repo,token,items.get(w))).setNegativeButton("Отмена",(d,w)->confirmPending()).setOnCancelListener(d->confirmPending()).show();});
+            runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;refresh();if(cancelled){status.setText("Операция отменена.");confirmPending();return;}if(items.isEmpty()){status.setText("В релизе нет файлов.");if(!pending.isEmpty())confirmPending();return;}String[] labels=items.stream().map(a->a.name+" ("+a.size+" Б)").toArray(String[]::new);boolean[] selected=new boolean[items.size()];new AlertDialog.Builder(this).setTitle("Выберите файлы").setMultiChoiceItems(labels,selected,(d,w,on)->selected[w]=on).setPositiveButton("Получить",(d,w)->{ArrayList<Asset> queue=new ArrayList<>();for(int i=0;i<items.size();i++)if(selected[i])queue.add(items.get(i));if(!queue.isEmpty())downloadQueue(repo,tree,queue,token);else confirmPending();}).setNegativeButton("Отмена",(d,w)->confirmPending()).setOnCancelListener(d->confirmPending()).show();});
         }catch(Exception e){finishWork("GitHub: "+e.getMessage());}});
     }
     private static final class Asset{final long id,size;final String name,digest;Asset(long i,String n,long s,String d){id=i;name=n;size=s;digest=d;}}
@@ -350,13 +350,14 @@ public final class MainActivity extends Activity {
     private boolean writable(Uri uri){
         return getContentResolver().getPersistedUriPermissions().stream().anyMatch(p->p.getUri().equals(uri)&&p.isReadPermission()&&p.isWritePermission());
     }
-    private void downloadQueue(String repo,Uri dest,ArrayList<Asset> assets){
+    private void downloadQueue(String repo,Uri dest,ArrayList<Asset> assets){downloadQueue(repo,dest,assets,"");}
+    private void downloadQueue(String repo,Uri dest,ArrayList<Asset> assets,String token){
         if(busy||!hasFolder()||!dest.equals(tree))return;
         if(prefs.contains("publicQueue")){recoverQueue();return;}
         try{
             JSONArray list=new JSONArray();for(Asset a:assets)list.put(new JSONObject().put("id",a.id).put("size",a.size).put("name",a.name).put("digest",a.digest));
-            JSONObject q=new JSONObject().put("repo",repo).put("folder",dest.toString()).put("sort",prefs.getBoolean("sortTypes",false)).put("assets",list).put("inFlight",false);
-            persistQueue(q);runQueue(q);
+            JSONObject q=new JSONObject().put("repo",repo).put("folder",dest.toString()).put("sort",prefs.getBoolean("sortTypes",false)).put("assets",list).put("inFlight",false).put("requiresToken",!token.isEmpty());
+            persistQueue(q);runQueue(q,token);
         }catch(Exception e){status.setText("Не удалось сохранить очередь: "+e.getMessage());refresh();}
     }
     private void persistQueue(JSONObject q)throws IOException{
@@ -372,13 +373,22 @@ public final class MainActivity extends Activity {
             String msg="Осталось файлов: "+list.length()+"\nПапка: "+DocumentsContract.getTreeDocumentId(dest);
             if(q.optBoolean("inFlight"))msg+="\nПредыдущая передача могла прерваться во время записи. Проверьте папку: повтор может создать файл с новым именем; неполный файл не удаляется автоматически.";
             if(!writable(dest))msg+="\nДоступ отозван. Выберите исходную папку повторно, затем возобновите.";
+            if(q.optBoolean("requiresToken"))msg+="\nДля приватного репозитория потребуется повторно ввести токен чтения.";
             new AlertDialog.Builder(this).setTitle("Незавершённая очередь").setMessage(msg)
-                .setPositiveButton("Возобновить",(d,w)->{if(!writable(dest)){status.setText("Нет доступа к исходной папке.");return;}runQueue(q);})
+                .setPositiveButton("Возобновить",(d,w)->{if(!writable(dest)){status.setText("Нет доступа к исходной папке.");return;}resumeQueue(q);})
                 .setNeutralButton("Удалить очередь",(d,w)->new AlertDialog.Builder(this).setMessage("Удалить очередь без удаления сохранённых файлов?").setPositiveButton("Удалить",(x,y)->{try{clearQueue();if(!dest.equals(tree)&&!profileUses(dest)&&!localQueueUses(dest))release(dest);status.setText("Очередь удалена.");}catch(IOException e){status.setText(e.getMessage());}refresh();}).setNegativeButton("Отмена",null).show())
                 .setNegativeButton("Закрыть",null).show();
         }catch(Exception e){status.setText("Состояние очереди повреждено: "+e.getMessage());new AlertDialog.Builder(this).setMessage("Удалить повреждённую очередь? Файлы останутся.").setPositiveButton("Удалить",(d,w)->{prefs.edit().remove("publicQueue").commit();refresh();}).setNegativeButton("Отмена",null).show();}
     }
-    private void runQueue(JSONObject q){
+    private void resumeQueue(JSONObject q){
+        if(!q.optBoolean("requiresToken")){runQueue(q,"");return;}
+        EditText input=new EditText(this);input.setSingleLine(true);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);input.setHint("Токен GitHub только для чтения");input.setSaveEnabled(false);input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        new AlertDialog.Builder(this).setTitle("Доступ к приватному репозиторию").setView(input).setPositiveButton("Возобновить",(d,w)->{
+            String token=input.getText().toString().trim();input.setText("");
+            if(token.isEmpty()){status.setText("Токен не введён.");return;}runQueue(q,token);
+        }).setNegativeButton("Отмена",null).show();
+    }
+    private void runQueue(JSONObject q,String token){
         if(busy)return;
         final String repo=q.optString("repo");final Uri dest=Uri.parse(q.optString("folder"));
         if(!validRepo(repo)||!writable(dest)){status.setText("Репозиторий или папка недоступны.");return;}
@@ -391,8 +401,8 @@ public final class MainActivity extends Activity {
                 if(a.id<=0||a.size<0)throw new IOException("Некорректные метаданные файла");
                 if(!seen(repo,dest,a)){
                     q.put("inFlight",true);persistQueue(q);
-                    String actual=downloadOne(repo,"",a,dest);
-                    markSeen(repo,dest,a);record("GitHub",actual,dest,true);log.append("Сохранено: ").append(actual).append('\n');
+                    String actual=downloadOne(repo,token,a,dest);
+                    markSeen(repo,dest,a);record("GitHub",actual,dest,true);log.append("Сохранено: ").append(actual).append(a.digest.startsWith("sha256:")?" (SHA-256 проверен)":" (размер проверен)").append('\n');
                 }else log.append("Уже получен: ").append(a.name).append('\n');
                 list.remove(0);q.put("inFlight",false);persistQueue(q);
             }
@@ -401,8 +411,8 @@ public final class MainActivity extends Activity {
         finally{final boolean completed=done;runOnUiThread(()->{if(completed&&!dest.equals(tree)&&!profileUses(dest)&&!localQueueUses(dest))release(dest);});finishWork(log.toString());}});
     }
     private void download(String repo,String token,Asset a){
-        if(busy||!hasFolder())return; Uri dest=tree; if(token.isEmpty()){downloadQueue(repo,dest,new ArrayList<>(Collections.singletonList(a)));return;}begin("Скачивание: "+a.name);
-        io.execute(()->{try{String actual=downloadOne(repo,token,a,dest);markSeen(repo,dest,a);record("GitHub",actual,dest,true);finishWork("Сохранено: "+actual+(a.digest.startsWith("sha256:")?"\nSHA-256 проверен":"\nРазмер проверен; хеш не предоставлен"));}catch(Exception e){record("GitHub",a.name,dest,false);finishWork("GitHub: "+e.getMessage());}});
+        if(busy||!hasFolder())return;
+        downloadQueue(repo,tree,new ArrayList<>(Collections.singletonList(a)),token);
     }
     private String downloadOne(String repo,String token,Asset a,Uri dest)throws Exception{
         HttpsURLConnection c=null;File temp=null;try{
