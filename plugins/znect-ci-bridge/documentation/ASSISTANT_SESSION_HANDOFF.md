@@ -6,3 +6,5 @@ Latest verified unified product staging 4393df3ca1578cc1e1eca6bdc85164ba640e4f18
 Next: check latest stage 6 UI exact-SHA CI, fix failures, complete localization of dynamic labels and real browser/device acceptance when possible. Source job diagnostics and UI preferences added; external live gates pending separately.
 
 User decision after stage 5: one product/version, two independent modes with shared connection panel, public health, authenticated bridge identity; read UNIFIED_PRODUCT_ARCHITECTURE.md first. Current engineering changes require CI; proceed with one release package manifest, UI accessibility/localization, actual acceptance. No live deployment or Forge changes.
+
+UI acceptance guide: UI_ACCEPTANCE.md. Next verify new revision, then resolve browser/device gates and stage 7 acceptance. Main controls bilingual; raw provider data is deliberately unchanged; composed statuses may require refresh. Do not mark physical device or real provider verified.

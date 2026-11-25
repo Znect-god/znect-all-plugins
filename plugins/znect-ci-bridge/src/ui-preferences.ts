@@ -108,7 +108,35 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Artifact list": "Список артефактов",
   "Artifact content": "Содержимое артефакта",
   "Select a log step": "Выберите шаг",
-  "Select an artifact": "Выберите артефакт"
+  "Select an artifact": "Выберите артефакт",
+  "Connected to": "Подключено к",
+  "via": "через",
+  "Read-only access confirmed.": "Доступ только на чтение подтверждён.",
+  "Run": "Сборка",
+  "date unavailable": "дата недоступна",
+  "branch unavailable": "ветка недоступна",
+  "revision unavailable": "ревизия недоступна",
+  "time unavailable": "время недоступно",
+  "status unavailable": "статус недоступен",
+  "Webhook event has no commit revision.": "В событии нет ревизии коммита.",
+  "No recent run met the correlation criteria.": "Нет сборок, соответствующих критериям.",
+  "Ambiguous": "Неоднозначно",
+  "CI event": "Событие CI",
+  "success": "успешно",
+  "succeeded": "успешно",
+  "failed": "ошибка",
+  "failure": "ошибка",
+  "running": "выполняется",
+  "pending": "ожидает",
+  "canceled": "отменено",
+  "cancelled": "отменено",
+  "created": "создано",
+  "Current mode": "Текущий режим",
+  "One Znect CI Bridge": "Единый Znect CI Bridge",
+  "version": "версия",
+  "read-only": "только чтение",
+  "Endpoint": "Адрес",
+  "(same origin).": "(тот же сервер)."
 };
 export const UI_PREFERENCES_HTML='<div class="ui-preferences"><label><span data-ui-text="Language">Language</span> <select id="ui-language"><option value="en">English</option><option value="ru">Русский</option></select></label><label><span data-ui-text="Theme">Theme</span> <select id="ui-theme"><option value="auto" data-ui-text="System">System</option><option value="light" data-ui-text="Light">Light</option><option value="dark" data-ui-text="Dark">Dark</option></select></label></div>';
 export const UI_PREFERENCES_CSS=`
@@ -134,14 +162,21 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 :root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
 `;
 export function localizeStaticMarkup(html:string):string{
- // Only fixed author-owned text nodes and attributes, not response content.
- return html.replace(/>([^<>]+)</g,(full,value:string)=>{
-   if(!Object.prototype.hasOwnProperty.call(UI_TRANSLATIONS,value))return full;
-   return '><span data-ui-text="'+value.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+value+'</span><';
- }).replace(/(placeholder|aria-label)="([^"]+)"/g,(full,attribute:string,value:string)=>{
-   if(!Object.prototype.hasOwnProperty.call(UI_TRANSLATIONS,value))return full;
-   return full+' data-ui-'+attribute+'="'+value+'"';
- }).replace(/<option([^>]*?)><span data-ui-text="([^"]+)">([^<]+)<\/span><\/option>/g,'<option$1 data-ui-text="$2">$3</option>');
+ // Process only fixed HTML; never rewrite JavaScript/CSS, or duplicate translation attributes.
+ return html.split(/(<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>)/gi).map(part=>{
+   if(/^<(?:script|style)\b/i.test(part))return part;
+   return part.replace(/<([a-z][a-z0-9-]*)([^>]*)>([^<>]+)<\/\1>/gi,(full,tag:string,attrs:string,value:string)=>{
+     if(/\bdata-ui-text=/.test(attrs)||!Object.prototype.hasOwnProperty.call(UI_TRANSLATIONS,value))return full;
+     return '<'+tag+attrs+' data-ui-text="'+value.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+value+'</'+tag+'>';
+   }).replace(/<([a-z][a-z0-9-]*)([^>]*)>/gi,(full,tag:string,attrs:string)=>{
+     for(const attribute of ["placeholder","aria-label"]){
+       if(attrs.includes("data-ui-"+attribute+"="))continue;
+       const match=new RegExp("(?:^|\\s)"+attribute+'="([^"]+)"').exec(attrs);
+       if(match&&Object.prototype.hasOwnProperty.call(UI_TRANSLATIONS,match[1]))attrs+=' data-ui-'+attribute+'="'+match[1]+'"';
+     }
+     return '<'+tag+attrs+'>';
+   });
+ }).join("");
 }
 const browser=String.raw`
 (function(){
@@ -151,6 +186,7 @@ const browser=String.raw`
  var words=DICTIONARY;
  function translate(key){return root.lang==="ru"&&Object.prototype.hasOwnProperty.call(words,key)?words[key]:key;}
  window.bridgeTranslate=translate;
+ window.bridgeSetUiText=function(node,key){node.dataset.uiText=key;node.textContent=translate(key);};
  function applyLanguage(){
    root.lang=language.value==="ru"?"ru":"en";
    document.querySelectorAll("[data-ui-text]").forEach(function(node){node.textContent=translate(node.dataset.uiText);});

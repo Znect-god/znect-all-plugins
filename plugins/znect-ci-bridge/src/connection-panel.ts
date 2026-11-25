@@ -16,7 +16,8 @@ const script=String.raw`
  var button=document.getElementById("bridge-check");
  var peer=panel.dataset.peer||"";
  var active=panel.dataset.mode;
- function status(id,text){var node=document.getElementById(id);node.removeAttribute("data-ui-text");node.textContent=window.bridgeTranslate?window.bridgeTranslate(text):text;}
+ function status(id,text){var node=document.getElementById(id);if(window.bridgeSetUiText)window.bridgeSetUiText(node,text);else node.textContent=text;}
+ function t(key){return window.bridgeTranslate?window.bridgeTranslate(key):key;}
  async function probe(origin,expected){
    var response=await fetch(origin+"/health",{method:"GET",credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
    if(!response.ok)throw new Error("health");
@@ -31,12 +32,12 @@ const script=String.raw`
    if(peer)status("bridge-peer-status","Checking…");
    try{
      var own=await probe(location.origin,active);
-     if(current===epoch)status("bridge-own-status","Bridge reachable · "+own.product_version);
+     if(current===epoch)status("bridge-own-status",t("Bridge reachable")+" · "+own.product_version);
    }catch{if(current===epoch)status("bridge-own-status","Bridge not verified");}
    if(peer){
      try{
        var other=await probe(peer,active==="standard"?"mcp":"standard");
-       if(current===epoch)status("bridge-peer-status","Bridge reachable · "+other.product_version+" · client not verified");
+       if(current===epoch)status("bridge-peer-status",t("Bridge reachable")+" · "+other.product_version+" · "+t("client not verified"));
      }catch{if(current===epoch)status("bridge-peer-status","Not verified — offline, wrong identity or cross-origin access unavailable");}
    }
    if(current===epoch)button.disabled=false;
@@ -50,10 +51,10 @@ export function connectionPanel(mode:BridgeMode,transport:BridgeTransport,config
  const own=mode==="standard"?"Without MCP":"With MCP";
  const other=mode==="standard"?"With MCP":"Without MCP";
  return localizeStaticMarkup(`<section class="panel" id="bridge-connections" data-mode="${mode}" data-peer="${safePeer}" aria-labelledby="bridge-title">
- <h2 id="bridge-title">Connection modes</h2><p>One Znect CI Bridge · version ${BRIDGE_VERSION} · read-only</p>
- <div class="bridge-modes"><section class="bridge-mode bridge-active"><h3>${own}</h3><p class="bridge-label">Current mode · ${transport}</p>
+ <h2 id="bridge-title">Connection modes</h2><p><span>One Znect CI Bridge</span> · <span>version</span> ${BRIDGE_VERSION} · <span>read-only</span></p>
+ <div class="bridge-modes"><section class="bridge-mode bridge-active"><h3>${own}</h3><p class="bridge-label"><span>Current mode</span> · ${transport}</p>
  <p id="bridge-own-status" role="status">Page loaded; health not checked</p><p>CircleCI: use an authenticated read probe.</p>
- ${mode==="mcp"?'<p>MCP client: call get_bridge_info, then get_status for your project. This page does not authenticate the AI client.</p><p>Endpoint: <code>/mcp</code> (same origin).</p>':'<p>Worker REST, webhook history and manual JSON export. MCP is not required.</p>'}</section>
+ ${mode==="mcp"?'<p>MCP client: call get_bridge_info, then get_status for your project. This page does not authenticate the AI client.</p><p><span>Endpoint</span>: <code>/mcp</code> <span>(same origin).</span></p>':'<p>Worker REST, webhook history and manual JSON export. MCP is not required.</p>'}</section>
  <section class="bridge-mode"><h3>${other}</h3><p class="bridge-label">Optional independent mode</p>
  <p id="bridge-peer-status" role="status">${peer?"Configured · not checked":"Not configured"}</p>
  ${peer?`<a href="${safePeer}/" rel="noreferrer">Open this mode</a>`:"<p>Ask the operator to configure the counterpart HTTPS origin. Both modes can run separately.</p>"}</section></div>
