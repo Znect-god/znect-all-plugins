@@ -50,3 +50,42 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
   const result=await publish(request);
   return {status:result.published===true?"published":result.reason==="already_exists"?"already_exists":"not_published"};
 }
+
+// The legacy pipeline-run lookup is read-only. Never infer revision from the
+// requested SHA, branch name, GitHub HEAD, commit message or timestamp.
+export function verifyLegacyRunRevision(run,pipeline) {
+  if(!rec(run)||!UUID.test(run.id??"")||run.projectId!=="znect-build"||!rec(pipeline)||
+    pipeline.id!==run.id||!["gh/Znect-god/znect-build","github/Znect-god/znect-build"].includes(pipeline.project_slug)||
+    !rec(pipeline.vcs)||pipeline.vcs.branch!==run.branch||!SHA.test(pipeline.vcs.revision??"")||
+    (run.commitSha!==undefined&&run.commitSha!==null&&run.commitSha!==""&&run.commitSha!==pipeline.vcs.revision))
+    throw Error("Legacy run identity mismatch.");
+  return pipeline.vcs.revision;
+}
+export async function enrichPilotRuns({config,now,data,readLegacy,verified}) {
+  const pilot=parsePilot(config,now);
+  if(!pilot||!rec(data)||data.project?.id!=="znect-build"||data.project?.provider!=="circleci"||
+    data.response_truncated===true||!Array.isArray(data.runs)||data.runs.length>30)return data;
+  const candidates=data.runs.filter(r=>rec(r)&&r.projectId==="znect-build"&&r.branch===pilot.recipe_branch&&
+    !SHA.test(r.commitSha??"")&&typeof r.createdAt==="string"&&Date.parse(r.createdAt)>=Date.parse(pilot.not_before)&&
+    Date.parse(r.createdAt)<Date.parse(pilot.expires_at)&&Date.parse(r.createdAt)<=now);
+  if(candidates.length>3)throw Error("Legacy run lookup limit.");
+  const replacements=new Map();
+  for(const run of candidates){
+    if(typeof run.id!=="string"||!UUID.test(run.id)||replacements.has(run.id))throw Error("Legacy run identity mismatch.");
+    const revision=verifyLegacyRunRevision(run,await readLegacy(run.id));
+    const resolved={...run,commitSha:revision};
+    replacements.set(run.id,resolved);
+    verified.set(run.id,{revision,branch:run.branch});
+  }
+  return {...data,runs:data.runs.map(r=>replacements.get(r.id)??r)};
+}
+export function bindDiagnosticRevision(data,runId,verified){
+  const evidence=verified.get(runId);
+  if(!evidence)return data;
+  if(!rec(data)||data.project?.id!=="znect-build"||data.connection?.id!=="circleci-main"||
+    data.run?.id!==runId||data.run?.projectId!=="znect-build"||data.response_truncated===true||
+    (data.run.branch!==undefined&&data.run.branch!==evidence.branch)||
+    (data.run.commitSha!==undefined&&data.run.commitSha!==null&&data.run.commitSha!==""&&data.run.commitSha!==evidence.revision))
+    throw Error("Legacy run identity mismatch.");
+  return {...data,run:{...data.run,commitSha:evidence.revision}};
+}

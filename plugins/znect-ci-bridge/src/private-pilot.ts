@@ -1,7 +1,8 @@
 // Optional operator-authorized scheduled report relay. No public write route.
-import { pollPilot } from "../scripts/private-pilot-scheduler.mjs";
+import { pollPilot, enrichPilotRuns, bindDiagnosticRevision } from "../scripts/private-pilot-scheduler.mjs";
 import { relayPrivateReport, publishRelayStatus, readRelayRequest } from "../scripts/private-report-relay.mjs";
 import { handleReadOnlyRequest, type ReadApiEnv } from "./read-api";
+import { readBoundedJson, discardResponseBody } from "./security";
 
 export interface PrivatePilotEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
@@ -22,13 +23,32 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
   const readEnv: ReadApiEnv = { CIRCLECI_TOKEN:env.CIRCLECI_TOKEN, WEB_ACCESS_TOKEN:webToken,
     MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN, CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,
     ZNECT_PROJECT_REGISTRY:env.ZNECT_PROJECT_REGISTRY, ZNECT_BUILD_GITHUB_TOKEN:gitToken };
+  const verified = new Map<string,{revision:string;branch:string}>();
+  const readLegacy=async (id:string):Promise<unknown>=>{
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Legacy run identity mismatch.");
+    let response:Response;
+    try{response=await fetch("https://circleci.com/api/v2/pipeline/"+id,{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN!,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});}
+    catch{throw Error("Legacy run lookup network failed.");}
+    if(!response.ok){const status=response.status;await discardResponseBody(response);
+      if(status===429)throw Error("Legacy run lookup rate limited.");
+      if(status===401||status===403)throw Error("Legacy run lookup denied.");
+      if(status===404)throw Error("Legacy run lookup not found.");
+      throw Error("Legacy run lookup unavailable.");
+    }
+    try{return await readBoundedJson<unknown>(response,65536);}catch{throw Error("Legacy run lookup malformed.");}
+  };
   const internal = (path:string) => handleReadOnlyRequest(new Request(ORIGIN + path, {method:"GET"}), readEnv);
   const scopedFetch: typeof fetch = async (input, init) => {
     if (typeof input !== "string") throw Error("Unexpected private relay destination.");
     const url = new URL(input);
     if (url.origin === ORIGIN && init?.method === "GET" &&
         /^\/api\/v1\/diagnostics\/[0-9a-f-]{36}$/i.test(url.pathname) && url.search === "?" + SCOPE) {
-      return internal(url.pathname + url.search);
+      const response=await internal(url.pathname + url.search);
+      const runId=url.pathname.split("/").at(-1)!;
+      if(!response.ok||!verified.has(runId))return response;
+      const data=await readBoundedJson<unknown>(response,524288);
+      const bound=bindDiagnosticRevision(data,runId,verified);
+      return Response.json(bound);
     }
     if (url.origin === "https://api.github.com" && !url.username && !url.password &&
         (url.pathname === DEST || url.pathname.startsWith(DEST + "/")) &&
@@ -41,7 +61,7 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
       if (!response.ok) throw Error("Scoped run list unavailable.");
       const text = await response.text();
       if (new TextEncoder().encode(text).length > 400000) throw Error("Scoped run list exceeds limit.");
-      return JSON.parse(text);
+      return enrichPilotRuns({config,now,data:JSON.parse(text),readLegacy,verified});
     },
     publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch})
   });
@@ -84,6 +104,14 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Inbox file decoding failed.","inbox_file_decoding_failed"],
       ["Invalid private request inbox.","inbox_file_invalid"],
       ["Private request inbox unavailable.","inbox_file_unavailable"],
+      ["Legacy run identity mismatch.","legacy_run_identity_mismatch"],
+      ["Legacy run lookup limit.","legacy_run_lookup_limit"],
+      ["Legacy run lookup network failed.","legacy_run_network_failed"],
+      ["Legacy run lookup rate limited.","legacy_run_rate_limited"],
+      ["Legacy run lookup denied.","legacy_run_denied"],
+      ["Legacy run lookup not found.","legacy_run_not_found"],
+      ["Legacy run lookup unavailable.","legacy_run_unavailable"],
+      ["Legacy run lookup malformed.","legacy_run_malformed"],
       ["Relay redirect refused.","relay_redirect_refused"],
       ["Relay network request failed.","relay_network_failed"],
       ["Relay response has no body.","relay_body_missing"],

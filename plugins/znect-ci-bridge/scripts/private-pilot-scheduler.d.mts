@@ -3,3 +3,7 @@ export interface PilotRequest {
 }
 export function parsePilot(raw:unknown,now:number):unknown;
 export function pollPilot(options:{enabled:boolean;config?:string;now:number;readRuns:()=>Promise<unknown>;publish:(request:PilotRequest)=>Promise<{published:boolean;reason?:string}>}):Promise<{status:string}>;
+
+export function verifyLegacyRunRevision(run:unknown,pipeline:unknown):string;
+export function enrichPilotRuns(options:{config?:string;now:number;data:unknown;readLegacy:(id:string)=>Promise<unknown>;verified:Map<string,{revision:string;branch:string}>}):Promise<unknown>;
+export function bindDiagnosticRevision(data:unknown,runId:string,verified:Map<string,{revision:string;branch:string}>):unknown;

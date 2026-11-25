@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parsePilot,pollPilot} from "../scripts/private-pilot-scheduler.mjs";
+import {parsePilot,pollPilot,verifyLegacyRunRevision,enrichPilotRuns,bindDiagnosticRevision} from "../scripts/private-pilot-scheduler.mjs";
 const now=Date.parse("2026-11-25T16:00:00.000Z");
 const pilot={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",recipe_sha:"a".repeat(40),source_sha:"b".repeat(40),recipe_branch:"work/forge-0.7.0-apk-artifact",not_before:"2026-11-25T15:00:00.000Z",expires_at:"2026-11-25T17:00:00.000Z"};
 const run={id:"123e4567-e89b-42d3-a456-426614174001",projectId:"znect-build",commitSha:pilot.recipe_sha,branch:pilot.recipe_branch,createdAt:"2026-11-25T15:30:00.000Z",status:"failed"};
@@ -37,3 +37,17 @@ test("unique push request branch must be derived from exact request ID",async()=
 });
 
 test("one-time acceptance branch bound to its date-specific request",()=>{const p={...pilot,request_id:"forge-acceptance-20261125",recipe_branch:"work/forge-0.7.0-once-20261125"};assert.equal(parsePilot(JSON.stringify(p),now).recipe_branch,p.recipe_branch);assert.throws(()=>parsePilot(JSON.stringify({...p,recipe_branch:"work/forge-0.7.0-once-20261126"}),now));});
+
+test("legacy revision lookup is bounded and never fills identity from requested SHA",async()=>{
+ const absent={...run,commitSha:undefined},verified=new Map(),pipeline={id:run.id,project_slug:"gh/Znect-god/znect-build",vcs:{branch:run.branch,revision:pilot.recipe_sha}};
+ const opts={config:JSON.stringify(pilot),now,data:envelope([absent]),verified,readLegacy:async id=>{assert.equal(id,run.id);return pipeline;}};
+ const d=await enrichPilotRuns(opts);assert.equal(d.runs[0].commitSha,pilot.recipe_sha);
+ const diagnostic={project:{id:"znect-build"},connection:{id:"circleci-main"},run:{id:run.id,projectId:"znect-build",branch:run.branch}};
+ assert.equal(bindDiagnosticRevision(diagnostic,run.id,verified).run.commitSha,pilot.recipe_sha);
+ assert.throws(()=>bindDiagnosticRevision({...diagnostic,run:{...diagnostic.run,commitSha:"c".repeat(40)}},run.id,verified),/identity mismatch/);
+ for(const changed of [{id:"123e4567-e89b-42d3-a456-426614174002"},{project_slug:"gh/other/repo"},{vcs:{...pipeline.vcs,branch:"other"}},{vcs:{...pipeline.vcs,revision:"bad"}}])assert.throws(()=>verifyLegacyRunRevision(absent,{...pipeline,...changed}),/identity mismatch/);
+ assert.throws(()=>verifyLegacyRunRevision({...absent,commitSha:"c".repeat(40)},pipeline),/identity mismatch/);
+ const mismatch=await enrichPilotRuns({...opts,verified:new Map(),readLegacy:async()=>({...pipeline,vcs:{...pipeline.vcs,revision:"c".repeat(40)}})});
+ assert.equal((await invoke(mismatch.runs,()=>{throw Error("unexpected publish")})).status,"recipe_revision_mismatch");
+ await assert.rejects(enrichPilotRuns({...opts,data:envelope([absent,absent,absent,absent])}),/lookup limit/);
+});
