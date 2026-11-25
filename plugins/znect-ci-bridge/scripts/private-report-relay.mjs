@@ -1,3 +1,4 @@
+import {parsePilot} from "./private-pilot-scheduler.mjs";
 // Opt-in, one-run, metadata-only relay. No CLI entrypoint or automatic scheduling.
 // Runtime must invoke this from a trusted process, never from project build code.
 const OWNER_REPO = "Znect-god/znect-build";
@@ -220,11 +221,10 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
 // status and authorized request; never forward configuration, errors or raw logs.
 export async function publishRelayStatus({enabled,config,now,status,githubToken,fetchImpl=fetch}) {
   if(enabled!==true || typeof githubToken!=="string" || !githubToken || /[\r\n]/.test(githubToken))return {published:false,reason:"disabled"};
-  const {parsePilot}=await import("./private-pilot-scheduler.mjs");
   const pilot=parsePilot(config,now);
   if(!pilot)return {published:false,reason:"outside_window"};
   const allowed=new Set(["awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","credentials_missing_or_conflicting","run_list_unavailable","invalid_run_list","run_list_too_large","github_access_failed","github_destination_refused","github_branch_unavailable","github_path_check_failed","diagnostics_unavailable","diagnostics_identity_mismatch","github_write_unconfirmed","github_write_ambiguous","relay_failed"]);
-  if(!allowed.has(status))return {published:false,reason:"status_not_allowed"};
+  if(!allowed.has(status)&&!["relay_network_failed","relay_body_missing","relay_body_limit","run_not_terminal","workflow_identity_mismatch","job_identity_mismatch","github_branch_mismatch","report_size_limit","relay_destination_refused","invalid_relay_request","poll_unexpected_failure"].includes(status))return {published:false,reason:"status_not_allowed"};
   const gh=API+"/repos/"+OWNER_REPO;
   const call=(path,method="GET",body)=>fetchImpl(gh+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
   const meta=await call("");
@@ -254,18 +254,25 @@ export async function readRelayRequest({enabled,githubToken,fallback,fetchImpl=f
   if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Independent relay credentials required.");
   const gh=API+"/repos/"+OWNER_REPO;
   const call=path=>fetchImpl(gh+path,{method:"GET",headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28"},redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
-  const meta=await call("");
-  if(!meta.ok)throw Error("Cannot verify private GitHub destination.");
-  const dest=await boundedJson(meta,65536);
+  const safeStatus=(status)=>[401,403,404,429].includes(status)?String(status):status>=500?"5xx":"other";
+  let meta;
+  try {meta=await call("");}catch{throw Error("Inbox metadata network failed.");}
+  if(!meta.ok){const code=safeStatus(meta.status);try{await meta.body?.cancel();}catch{}throw Error("Inbox metadata HTTP "+code+".");}
+  let dest;
+  try {dest=await boundedJson(meta,65536);}catch{throw Error("Inbox metadata malformed.");}
   if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Relay destination is not the expected active private repository.");
   const path="ci-reports/relay-request.json";
-  const response=await call("/contents/"+path+"?ref="+BRANCH);
+  let response;
+  try{response=await call("/contents/"+path+"?ref="+BRANCH);}catch{throw Error("Inbox file network failed.");}
   if(response.status===404){try{await response.body?.cancel();}catch{}return fallback;}
-  if(!response.ok){try{await response.body?.cancel();}catch{}throw Error("Private request inbox unavailable.");}
-  const file=await boundedJson(response,16384);
+  if(!response.ok){const code=safeStatus(response.status);try{await response.body?.cancel();}catch{}throw Error("Inbox file HTTP "+code+".");}
+  let file;
+  try{file=await boundedJson(response,16384);}catch{throw Error("Inbox file malformed.");}
   if(file.type!=="file"||file.path!==path||file.encoding!=="base64"||!SHA.test(file.sha??"")||
     !Number.isSafeInteger(file.size)||file.size<1||file.size>2048||typeof file.content!=="string"||file.content.length>4096)throw Error("Invalid private request inbox.");
-  const decoded=atob(file.content.replace(/\n/g,""));
-  if(decoded.length!==file.size)throw Error("Invalid private request inbox.");
-  return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(decoded,c=>c.charCodeAt(0)));
+  try{
+    const decoded=atob(file.content.replace(/[\r\n]/g,""));
+    if(decoded.length!==file.size)throw Error("size mismatch");
+    return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(decoded,c=>c.charCodeAt(0)));
+  }catch{throw Error("Inbox file decoding failed.");}
 }

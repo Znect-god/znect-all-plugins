@@ -51,6 +51,7 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
 export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<void> {
   const now=Date.now();
   let config=env.ZNECT_PRIVATE_RELAY_PILOT;
+  let phase: "inbox" | "poll" = "inbox";
   const receipt=async (status:string) => {
     // Do not transmit any credential reused for another service.
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
@@ -66,6 +67,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       config=undefined;
       config=await readRelayRequest({enabled:true,githubToken:token,fallback:env.ZNECT_PRIVATE_RELAY_PILOT});
     }
+    phase="poll";
     const result = await runPrivatePilot(env,now,config);
     const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published"]);
     const status=allowed.has(result.status) ? result.status : "unknown_status";
@@ -75,6 +77,23 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
     const codes = new Map([
       ["Independent private relay credentials required.","credentials_missing_or_conflicting"],
       ["Independent relay credentials required.","credentials_missing_or_conflicting"],
+      ["Inbox metadata network failed.","inbox_metadata_network_failed"],
+      ["Inbox file network failed.","inbox_file_network_failed"],
+      ["Inbox metadata malformed.","inbox_metadata_malformed"],
+      ["Inbox file malformed.","inbox_file_malformed"],
+      ["Inbox file decoding failed.","inbox_file_decoding_failed"],
+      ["Invalid private request inbox.","inbox_file_invalid"],
+      ["Private request inbox unavailable.","inbox_file_unavailable"],
+      ["Relay network request failed.","relay_network_failed"],
+      ["Relay response has no body.","relay_body_missing"],
+      ["Relay response exceeds limit.","relay_body_limit"],
+      ["Run has no confirmed terminal status.","run_not_terminal"],
+      ["Workflow identity mismatch.","workflow_identity_mismatch"],
+      ["Job identity mismatch.","job_identity_mismatch"],
+      ["Report branch mismatch.","github_branch_mismatch"],
+      ["Private report exceeds limit.","report_size_limit"],
+      ["Unexpected private relay destination.","relay_destination_refused"],
+      ["Invalid Forge relay request.","invalid_relay_request"],
       ["Invalid pilot configuration.","invalid_pilot_config"],
       ["Invalid pilot window.","invalid_pilot_window"],
       ["Scoped run list unavailable.","run_list_unavailable"],
@@ -89,7 +108,12 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Report creation not confirmed; inspect existing path before retrying.","github_write_unconfirmed"],
       ["Unexpected GitHub creation response; verify path before retrying.","github_write_ambiguous"]
     ]);
-    const status=error instanceof Error ? codes.get(error.message) ?? "relay_failed" : "relay_failed";
+    for(const part of ["metadata","file"]){
+      for(const http of ["401","403","404","429","5xx","other"]){
+        codes.set("Inbox "+part+" HTTP "+http+".","inbox_"+part+"_http_"+http);
+      }
+    }
+    const status=error instanceof Error ? codes.get(error.message) ?? phase+"_unexpected_failure" : phase+"_unexpected_failure";
     console.error("znect-private-relay:",status);
     await receipt(status);
     // Preserve failed invocation status, without propagating untrusted details.

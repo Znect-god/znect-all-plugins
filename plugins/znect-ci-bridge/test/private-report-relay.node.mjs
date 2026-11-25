@@ -75,7 +75,18 @@ test("private inbox read is bounded, GET-only and fails closed",async()=>{
  assert.equal(await readRelayRequest({...opts,fetchImpl:async(url,o)=>{calls.push(o.method);return responses.shift();}}),raw);
  assert.deepEqual(calls,["GET","GET"]);
  const absent=[meta(),new Response(null,{status:404})];assert.equal(await readRelayRequest({...opts,fetchImpl:async()=>absent.shift()}),"old");
- const denied=[meta(),new Response(null,{status:403})];await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>denied.shift()}),/unavailable/);
+ const denied=[meta(),new Response(null,{status:403})];await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>denied.shift()}),/Inbox file HTTP 403/);
  const malformed=[meta(),Response.json({type:"file",path,encoding:"base64",sha:"a".repeat(40),size:3000,content:"invalid"})];await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>malformed.shift()}),/Invalid private request inbox/);
  assert.equal(await readRelayRequest({...opts,enabled:false,fetchImpl:()=>{throw Error("unexpected network")}}),undefined);
+});
+
+test("inbox network and HTTP failures are classified without upstream message or credential",async()=>{
+ const opts={enabled:true,githubToken:"fixture-secret",fallback:"old"};
+ await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>{throw Error("fixture-secret");}}),/^Error: Inbox metadata network failed\.$/);
+ for(const code of [401,403,404,429,503]){
+  await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>new Response("fixture-secret",{status:code})}),new RegExp("Inbox metadata HTTP "+(code===503?"5xx":code)));
+ }
+ const meta=()=>Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false});
+ const responses=[meta(),new Response("not json",{status:200})];
+ await assert.rejects(readRelayRequest({...opts,fetchImpl:async()=>responses.shift()}),/Inbox file malformed/);
 });
