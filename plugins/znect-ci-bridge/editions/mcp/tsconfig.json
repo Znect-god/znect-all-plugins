@@ -18,6 +18,7 @@
   "include": [
     "src/**/*.ts",
     "editions/mcp/src/**/*.ts",
-    "test/mcp-standalone.node.ts"
+    "test/mcp-standalone.node.ts",
+    "test/mcp-oauth.node.ts"
   ]
 }

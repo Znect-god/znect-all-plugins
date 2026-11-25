@@ -10,8 +10,9 @@
     "stdio": "tsx editions/mcp/src/stdio.ts",
     "http": "tsx editions/mcp/src/http.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/mcp-standalone.node.ts",
-    "check": "npm run typecheck && npm test"
+    "test": "tsx --test test/mcp-standalone.node.ts test/mcp-oauth.node.ts",
+    "check": "npm run typecheck && npm test",
+    "https": "tsx editions/mcp/src/remote.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
