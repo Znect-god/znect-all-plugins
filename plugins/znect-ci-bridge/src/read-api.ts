@@ -463,7 +463,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
       const workflows = await adapter.listWorkflows(scope, run.id);
       const workflowReports: Array<Record<string, unknown>> = [];
@@ -621,6 +621,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
         provenance,
+        connection: { id: connection.id, provider: "circleci" },
         network_budget: networkBudget,
         data_trust: "untrusted_ci_output",
         workflows: workflowReports,
@@ -644,7 +645,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
       const workflows = await adapter.listWorkflows(scope, run.id);
       const inspected = workflows.slice(0, 10);

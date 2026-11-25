@@ -32,11 +32,13 @@
 - [x] Подготовить отдельный безопасный runtime endpoint и операторский read-only probe для Standard; инструкция миграции/rollback. (подтверждено 537fb19, run 45599113415)
 - [ ] Выполнить реальный read-only CircleCI probe на согласованном Preview/Production, без передачи токенов в чат.
 - [x] MCP HTTPS resource-server: external OAuth issuer, RFC 9728 metadata, RFC 7662 introspection, audience/issuer/expiry/scope/subject checks, TLS/Host/Origin, bounded admission, tests. (исходники; 9 MCP tests, включая локальный TLS и mock introspection, прошли в 45600242024 на 8d304df; live OAuth не проверен)
-- [x] Добавить операторскую проверку публичного discovery (без секретов и регистрации), PKCE S256 и соответствия introspection URL; mock tests. (требует тестирования нового SHA)
+- [x] Добавить операторскую проверку публичного discovery (без секретов и регистрации), PKCE S256 и соответствия introspection URL; mock tests. (подтверждено aafee58, run 45600435479)
 - [ ] Настроить внешний IdP с Authorization Code + PKCE S256, поддерживаемым ChatGPT client registration и resource-bound access tokens; развернуть только после согласования. Проверить фактическое OAuth linking, revoke, runtime, client eligibility; не публиковать private data.
 ## 5. Каналы передачи данных
-- [ ] Standard: проверить браузерный JSON export и ручную передачу; документировать лимиты, provenance, частичность.
-- [ ] Znect Forge: согласовать API контракт, безопасное хранение токена, выбор проекта и экспорт пользователем; интеграция отдельной будущей задачей, Forge в этом этапе не менять.
+- [x] Standard: безопасные summary/diagnostic профили, scope/identity, sequential diagnostics, stop on 429, preview + explicit save, executable regression tests. (исходники; требуется CI)
+- [ ] Проверить реальный browser export, manual attachment и smartphone.
+- [x] Подготовить кандидат API и export contract для Forge/универсального ИИ; хранение токена, выбор scope, ручная передача. (документ FORGE_HANDOFF_CONTRACT.md)
+- [ ] Согласование и реализация в Forge отдельной задачей; здесь Forge не менять.
 - [ ] MCP: Inspector, local stdio/HTTP, затем OAuth/HTTPS или официальный tunnel и проверка на подходящем аккаунте ChatGPT. Free/Plus прямое подключение не обещать.
 ## 6. Интерфейс
 - [ ] Мобильная минималистичная панель Standard, проекты, сборки, диагностика, события, экспорт; светлая/тёмная темы, доступность и локализация.

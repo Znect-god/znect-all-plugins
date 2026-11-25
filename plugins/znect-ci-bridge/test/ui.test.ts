@@ -3,8 +3,8 @@ import { DASHBOARD_HTML } from "../src/ui";
 
 describe("browser dashboard security", () => {
   it("never calls a truncated diagnostic export complete",()=>{
-    expect(DASHBOARD_HTML).toContain("item.report.response_truncated===true");
-    expect(DASHBOARD_HTML).toContain("export_complete=report.response_truncated!==true");
+    expect(DASHBOARD_HTML).toContain("data.response_truncated===true");
+    expect(DASHBOARD_HTML).toContain("report.completeness.export_complete=complete&&returned===failed.length&&!partial");
   });
   it("renders untrusted API values only as text nodes", () => {
     expect(DASHBOARD_HTML).toContain("node.textContent=String(text)");
@@ -31,7 +31,7 @@ describe("browser dashboard security", () => {
     expect(DASHBOARD_HTML).toContain('request("/api/v1/runs?limit=20&"+scopeQuery())');
     expect(DASHBOARD_HTML).toContain("run.commitMessage||run.branch||run.commitSha||run.id");
     expect(DASHBOARD_HTML).toContain("workflow.name||workflow.id||\"Workflow\"");
-    expect(DASHBOARD_HTML).toContain('encodeURIComponent(runId)+"?"+scopeQuery()');
+    expect(DASHBOARD_HTML).toContain('encodeURIComponent(run.id)+"?"+scope');
   });
 
   it("shows webhook event correlation results for the selected project and connection", () => {
@@ -44,15 +44,14 @@ describe("browser dashboard security", () => {
   });
   it("exports a bounded ChatGPT-ready report and only follows validated run UUIDs", () => {
     expect(DASHBOARD_HTML).toContain('id="export-report"');
-    expect(DASHBOARD_HTML).toContain('request("/api/v1/report?run_limit=10&event_limit=20&after=0&"+scopeQuery())');
-    expect(DASHBOARD_HTML).toContain('report.runs.diagnostics.slice(0,3)');
-    expect(DASHBOARD_HTML).toContain('request("/api/v1/diagnostics/"+encodeURIComponent(runId)+"?"+scopeQuery())');
+    expect(DASHBOARD_HTML).toContain('read("/api/v1/report?run_limit=10&event_limit=20&after=0&"+scope)');
+    expect(DASHBOARD_HTML).toContain('failed.slice(0,3)');
+    expect(DASHBOARD_HTML).toContain('read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope)');
     expect(DASHBOARD_HTML).toContain('report.completeness.diagnostics_included');
-    expect(DASHBOARD_HTML).toContain('report.completeness.diagnostics_limited=failedCount>diagnostics.length');
-    expect(DASHBOARD_HTML).toContain('report.completeness.export_complete=report.response_truncated!==true&&report.completeness.runs_limited!==true&&report.completeness.events_limited!==true&&report.events?.available===true&&report.completeness.diagnostics_included===true&&report.completeness.diagnostics_partial!==true');
-    expect(DASHBOARD_HTML).toContain('report.completeness.export_complete?"Assistant report exported.');
-    expect(DASHBOARD_HTML).toContain('"Partial assistant report exported. Review run, event and diagnostic completeness markers');
-    expect(DASHBOARD_HTML).toContain('"Partial assistant report exported.');
+    expect(DASHBOARD_HTML).toContain('report.completeness.diagnostics_limited=failed.length>3');
+    expect(DASHBOARD_HTML).toContain('exportPreview.textContent=result.serialized');
+    expect(DASHBOARD_HTML).toContain('addEventListener("click",saveReviewedReport)');
+    expect(DASHBOARD_HTML).toContain('value="summary"');
     expect(DASHBOARD_HTML).toContain('blob.size>600000');
     expect(DASHBOARD_HTML).toContain('new Blob([serialized],{type:"application/json"})');
     expect(DASHBOARD_HTML).toContain('URL.createObjectURL(blob)');

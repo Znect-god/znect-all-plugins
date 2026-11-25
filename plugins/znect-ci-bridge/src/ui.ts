@@ -1,3 +1,4 @@
+import { REPORT_EXPORT_HELPERS } from "./report-export";
 export const DASHBOARD_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -42,7 +43,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 <section class="panel" id="runs-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
 <div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
+<div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option></select></div>
 <div id="runs" style="margin-top:12px"></div>
+</section>
+<section class="panel" id="export-panel" hidden aria-labelledby="export-title">
+<h2 id="export-title">Review report before sharing</h2>
+<p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
+<pre id="export-preview" tabindex="0"></pre>
+<div class="actions"><button id="export-save" type="button">Save reviewed JSON</button><button id="export-cancel" type="button">Discard</button></div>
 </section>
 <section class="panel" id="events-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent webhook events</h2><button id="refresh-events" type="button">Refresh events</button></div>
@@ -58,6 +66,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 <script>
 (function(){
   "use strict";
+  ${REPORT_EXPORT_HELPERS}
   var token="";
   var currentProject="";
   var currentConnection="";
@@ -67,6 +76,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   var detailsRequestId=0;
   var eventsRequestId=0;
   var exportRequestId=0;
+  var pendingExport=null;
+  var exportPanel=document.getElementById("export-panel");
+  var exportPreview=document.getElementById("export-preview");
+  function discardExport(){pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";}
   var tokenInput=document.getElementById("token");
   var projectSelect=document.getElementById("project");
   var connectionSelect=document.getElementById("connection");
@@ -84,7 +97,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   function request(path){
     return fetch(path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
-      return response.json().then(function(data){if(!response.ok)throw new Error(data.error||("Request failed: "+response.status));return data;});
+      return response.json().then(function(data){if(!response.ok){var error=new Error(data.error||("Request failed: "+response.status));error.status=response.status;throw error;}return data;});
     });
   }
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
@@ -105,6 +118,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   function connect(){
     var version=++sessionVersion;
     runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
+    discardExport();
     document.getElementById("export-report").disabled=false;
     token=tokenInput.value.trim();
     runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
@@ -146,55 +160,38 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   }
   function exportAssistantReport(){
     if(!token||!currentProject||!currentConnection){setMessage("Connect to a registered CircleCI project first.","error");return;}
+    discardExport();
     var version=sessionVersion;
     var requestId=++exportRequestId;
+    var project=currentProject,connection=currentConnection;
+    var current=function(){return version===sessionVersion&&requestId===exportRequestId&&project===currentProject&&connection===currentConnection;};
     var button=document.getElementById("export-report");
     button.disabled=true;
     setMessage("Building the bounded assistant report…");
-    request("/api/v1/report?run_limit=10&event_limit=20&after=0&"+scopeQuery()).then(function(report){
-      if(version!==sessionVersion||requestId!==exportRequestId)return null;
-      var links=report&&report.runs&&Array.isArray(report.runs.diagnostics)?report.runs.diagnostics.slice(0,3):[];
-      return Promise.all(links.map(function(item){
-        var runId=item&&item.run_id;
-        if(typeof runId!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(runId)){
-          return Promise.resolve({run_id:null,error:"The Bridge returned an invalid diagnostic run identifier."});
-        }
-        return request("/api/v1/diagnostics/"+encodeURIComponent(runId)+"?"+scopeQuery()).then(function(data){
-          return {run_id:runId,report:data};
-        }).catch(function(error){
-          return {run_id:runId,error:error.message};
-        });
-      })).then(function(diagnostics){
-        if(version!==sessionVersion||requestId!==exportRequestId)return null;
-        report.diagnostics=diagnostics;
-        if(!report.completeness||typeof report.completeness!=="object")report.completeness={};
-        var diagnosticsReturned=diagnostics.filter(function(item){return !!item.report;}).length;
-        var failedCount=Number(report.runs&&report.runs.failed_count||0);
-        report.completeness.diagnostics_included=diagnosticsReturned===diagnostics.length&&failedCount<=diagnostics.length;
-        report.completeness.diagnostics_partial=diagnostics.some(function(item){return !item.report||item.report.response_truncated===true||item.report.diagnostics_summary?.incomplete!==false;});
-        report.completeness.diagnostics_returned=diagnosticsReturned;
-        report.completeness.diagnostics_limited=failedCount>diagnostics.length;
-        report.completeness.export_complete=report.response_truncated!==true&&report.completeness.runs_limited!==true&&report.completeness.events_limited!==true&&report.events?.available===true&&report.completeness.diagnostics_included===true&&report.completeness.diagnostics_partial!==true;
-        var serialized=JSON.stringify(report,null,2);
-        var blob=new Blob([serialized],{type:"application/json"});
-        if(blob.size>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit.");
-        var objectUrl=URL.createObjectURL(blob);
-        var link=document.createElement("a");
-        var safeProject=currentProject.replace(/[^A-Za-z0-9_-]/g,"-");
-        var stamp=new Date().toISOString().replace(/[:.]/g,"-");
-        link.href=objectUrl;
-        link.download="znect-ci-report-"+safeProject+"-"+stamp+".json";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);
-        setMessage(report.completeness.export_complete?"Assistant report exported. Review the JSON before sharing it with ChatGPT.":"Partial assistant report exported. Review run, event and diagnostic completeness markers before sharing it with ChatGPT.",report.completeness.export_complete?"good":"error");
-      });
-    }).catch(function(error){
-      if(version===sessionVersion&&requestId===exportRequestId)setMessage(error.message,"error");
-    }).then(function(){
-      if(version===sessionVersion&&requestId===exportRequestId)button.disabled=false;
-    });
+    prepareAssistantExport(request,project,connection,document.getElementById("export-profile").value,current).then(function(result){
+      if(!current())return;
+      pendingExport={serialized:result.serialized,project:project,complete:result.complete};
+      exportPreview.textContent=result.serialized;
+      exportPanel.hidden=false;
+      exportPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      setMessage("Review the report, then save it manually. Nothing has been shared.");
+    }).catch(function(error){if(current())setMessage(error.message,"error");}).then(function(){if(current())button.disabled=false;});
+  }
+  function saveReviewedReport(){
+    if(!pendingExport)return;
+    var serialized=pendingExport.serialized;
+    var blob=new Blob([serialized],{type:"application/json"});
+    if(blob.size>600000){discardExport();setMessage("Export exceeds the size limit.","error");return;}
+    var objectUrl=URL.createObjectURL(blob);
+    var link=document.createElement("a");
+    var safeProject=pendingExport.project.replace(/[^A-Za-z0-9_-]/g,"-");
+    var stamp=new Date().toISOString().replace(/[:.]/g,"-");
+    link.href=objectUrl;
+    link.download="znect-ci-report-"+safeProject+"-"+stamp+".json";
+    document.body.appendChild(link);link.click();link.remove();
+    window.setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);
+    discardExport();
+    setMessage("Reviewed JSON saved. Attach it manually to your chosen AI if desired.","good");
   }
   function loadRuns(){
     if(!token)return;
@@ -292,13 +289,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   document.getElementById("connect").addEventListener("click",connect);
   document.getElementById("refresh").addEventListener("click",loadRuns);
   document.getElementById("export-report").addEventListener("click",exportAssistantReport);
+  document.getElementById("export-save").addEventListener("click",saveReviewedReport);
+  document.getElementById("export-cancel").addEventListener("click",discardExport);
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
-    eventsRequestId++;exportRequestId++;
+    sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
+    var version=sessionVersion;
+    discardExport();
     document.getElementById("export-report").disabled=false;
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
     setMessage("Switching CI connection…");
     request("/api/v1/status?"+scopeQuery()).then(function(data){
+      if(version!==sessionVersion)return;
       if(data.provider_availability==="available"){
         setMessage("Connected to "+(data.project.name||"CircleCI project")+" via "+(data.connection.id||"selected connection")+".","good");
         loadRuns();loadEventCorrelations();
@@ -308,6 +310,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
         eventsBox.replaceChildren(element("p","status error","CircleCI must be reachable to correlate webhook events."));
       }
     }).catch(function(error){
+      if(version!==sessionVersion)return;
       eventsBox.replaceChildren(element("p","status error",error.message));
       setMessage(error.message,"error");
     });
@@ -322,6 +325,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
   });
   document.getElementById("disconnect").addEventListener("click",function(){
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
+    discardExport();
     document.getElementById("export-report").disabled=false;
     token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";

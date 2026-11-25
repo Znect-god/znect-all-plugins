@@ -25,12 +25,12 @@ copy("editions/"+edition+"/package.json","package.json");
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for (const file of ["standard.ts","events.ts","ui.ts"]) copy("src/"+file);
+  for (const file of ["standard.ts","events.ts","ui.ts","report-export.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
   copy("test/standard-runtime-probe.test.ts");
-  for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts"]) copy("test/"+file);
+  for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.
   for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {
     const content=readFileSync(join(root,"test",file),"utf8").replaceAll('"../src/index"','"../src/standard"').replaceAll("MCP_RATE_LIMITER","API_RATE_LIMITER");
