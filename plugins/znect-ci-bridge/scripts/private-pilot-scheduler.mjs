@@ -13,7 +13,8 @@ export function parsePilot(raw,now) {
   if(!rec(r)||Object.keys(r).length!==keys.length||Object.keys(r).some(k=>!keys.includes(k))||
      r.project_id!=="znect-forge"||r.build_target!=="android-debug"||
      typeof r.request_id!=="string"||!REQUEST.test(r.request_id)||
-     (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id))||
+     (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id)&&
+      !(/^forge-acceptance-[0-9]{8}$/.test(r.request_id)&&r.recipe_branch==="work/forge-0.7.0-once-"+r.request_id.slice(-8)))||
      typeof r.recipe_sha!=="string"||!SHA.test(r.recipe_sha)||typeof r.source_sha!=="string"||!SHA.test(r.source_sha))throw Error("Invalid pilot configuration.");
   if(typeof r.not_before!=="string"||typeof r.expires_at!=="string")throw Error("Invalid pilot window.");
   const start=Date.parse(r.not_before),end=Date.parse(r.expires_at);

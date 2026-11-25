@@ -35,3 +35,5 @@ test("unique push request branch must be derived from exact request ID",async()=
  assert.equal(result.status,"published");
  assert.throws(()=>parsePilot(JSON.stringify({...p,recipe_branch:"requests/forge/forge-other"}),now));
 });
+
+test("one-time acceptance branch bound to its date-specific request",()=>{const p={...pilot,request_id:"forge-acceptance-20261125",recipe_branch:"work/forge-0.7.0-once-20261125"};assert.equal(parsePilot(JSON.stringify(p),now).recipe_branch,p.recipe_branch);assert.throws(()=>parsePilot(JSON.stringify({...p,recipe_branch:"work/forge-0.7.0-once-20261126"}),now));});
