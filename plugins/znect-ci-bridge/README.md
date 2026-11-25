@@ -1,5 +1,7 @@
 # Znect CI Bridge
 
+> **Актуальное решение 2026-11-25:** две независимые редакции Standard (без MCP) и MCP (Node без обязательного Worker). См. [архитектуру](documentation/DUAL_EDITION_ARCHITECTURE.md), [инструкцию](documentation/DUAL_EDITION_SETUP.md) и [единую дорожную карту](documentation/IMPLEMENTATION_ROADMAP.md). Ниже — историческое описание переходного комбинированного Worker; оно не является целевой архитектурой. Новые кандидаты не развёрнуты и не проверены отдельной сборкой.
+
 **Status:** `in-development` — experimental; not production-ready.  
 **Version:** `0.1.0`  
 **Source repository:** `Znect-god/znect-all-plugins`  
