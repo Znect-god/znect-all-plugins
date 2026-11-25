@@ -46,3 +46,33 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now()): P
     publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch})
   });
 }
+
+// Log only fixed control-plane codes; never emit upstream messages, config or secrets.
+export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<void> {
+  try {
+    const result = await runPrivatePilot(env);
+    const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published"]);
+    console.log("znect-private-relay:", allowed.has(result.status) ? result.status : "unknown_status");
+  } catch (error) {
+    const codes = new Map([
+      ["Independent private relay credentials required.","credentials_missing_or_conflicting"],
+      ["Independent relay credentials required.","credentials_missing_or_conflicting"],
+      ["Invalid pilot configuration.","invalid_pilot_config"],
+      ["Invalid pilot window.","invalid_pilot_window"],
+      ["Scoped run list unavailable.","run_list_unavailable"],
+      ["Invalid scoped run list.","invalid_run_list"],
+      ["Scoped run list exceeds limit.","run_list_too_large"],
+      ["Cannot verify private GitHub destination.","github_access_failed"],
+      ["Relay destination is not the expected active private repository.","github_destination_refused"],
+      ["Dedicated report branch is not available.","github_branch_unavailable"],
+      ["Cannot establish report path availability.","github_path_check_failed"],
+      ["CircleCI diagnostics unavailable.","diagnostics_unavailable"],
+      ["CI report identity, recipe SHA or completeness envelope mismatch.","diagnostics_identity_mismatch"],
+      ["Report creation not confirmed; inspect existing path before retrying.","github_write_unconfirmed"],
+      ["Unexpected GitHub creation response; verify path before retrying.","github_write_ambiguous"]
+    ]);
+    console.error("znect-private-relay:", error instanceof Error ? codes.get(error.message) ?? "relay_failed" : "relay_failed");
+    // Preserve failed invocation status, without propagating untrusted details.
+    throw new Error("Private scheduled relay failed.");
+  }
+}

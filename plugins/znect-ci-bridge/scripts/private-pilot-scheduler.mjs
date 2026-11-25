@@ -34,7 +34,14 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
   const matches=data.runs.filter(run=>rec(run)&&run.projectId==="znect-build"&&run.commitSha===pilot.recipe_sha&&
     run.branch===pilot.recipe_branch&&typeof run.createdAt==="string"&&Number.isFinite(Date.parse(run.createdAt))&&
     Date.parse(run.createdAt)>=start&&Date.parse(run.createdAt)<end&&Date.parse(run.createdAt)<=now);
-  if(matches.length===0)return {status:"awaiting_exact_run"};
+  if(matches.length===0){
+    const candidates=data.runs.filter(run=>rec(run)&&run.projectId==="znect-build"&&run.branch===pilot.recipe_branch&&
+      typeof run.createdAt==="string"&&Number.isFinite(Date.parse(run.createdAt))&&Date.parse(run.createdAt)>=start&&
+      Date.parse(run.createdAt)<end&&Date.parse(run.createdAt)<=now);
+    // Only diagnose missing identity; never authorize by branch/time alone.
+    return {status:candidates.some(run=>typeof run.commitSha!=="string"||!SHA.test(run.commitSha))?
+      "missing_recipe_revision":candidates.length?"recipe_revision_mismatch":"awaiting_exact_run"};
+  }
   if(matches.length!==1||typeof matches[0].id!=="string"||!UUID.test(matches[0].id))return {status:"ambiguous_run"};
   if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,

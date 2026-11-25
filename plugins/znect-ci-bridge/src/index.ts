@@ -1,5 +1,5 @@
 import { handleReadOnlyRequest } from "./read-api";
-import { runPrivatePilot } from "./private-pilot";
+import { runPrivatePilotScheduled } from "./private-pilot";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
@@ -1057,7 +1057,7 @@ async function handleCircleCiWebhook(request: Request, env: Env): Promise<Respon
 export default {
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     // Source only: no Cron Trigger installed here. Explicit operator activation required.
-    await runPrivatePilot(env);
+    await runPrivatePilotScheduled(env);
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);

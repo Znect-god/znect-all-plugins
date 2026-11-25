@@ -43,6 +43,11 @@ function errorSignatures(logs) {
   if(!Array.isArray(logs))return {findings,inspected:false,limited:false};
   const tasks=new Set([":app:testDebugUnitTest",":app:lintDebug",":app:assembleDebug",":app:compileDebugKotlin",":app:compileDebugJavaWithJavac",":app:processDebugResources",":app:mergeDebugResources",":app:checkDebugAarMetadata"]);
   const kinds=[
+    [/Central execution gate is closed/i,"source_execution_gate_closed"],
+    [/Missing read-only ZNECT_BUILD_SOURCE_READ_TOKEN/i,"source_read_credential_missing"],
+    [/Fetched source SHA does not match|Pinned source SHA verification failed/i,"source_revision_mismatch"],
+    [/remote: Repository not found|fatal: repository .* not found/i,"source_repository_inaccessible"],
+    [/Authentication failed|could not read Username|HTTP 401|HTTP 403/i,"source_authentication_failed"],
     [/unresolved reference/i,"unresolved_reference"],
     [/cannot find symbol/i,"cannot_find_symbol"],
     [/type mismatch|incompatible types/i,"type_mismatch"],

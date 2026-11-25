@@ -16,7 +16,8 @@ test("rejects wrong project, branch, unbounded window and extra fields",()=>{
 });
 test("only exact in-window SHA and branch; no guesses from missing revision",async()=>{
  const fail=()=>{throw Error("unexpected publish")};
- assert.equal((await invoke([{...run,commitSha:undefined}],fail)).status,"awaiting_exact_run");
+ assert.equal((await invoke([{...run,commitSha:undefined}],fail)).status,"missing_recipe_revision");
+ assert.equal((await invoke([{...run,commitSha:"c".repeat(40)}],fail)).status,"recipe_revision_mismatch");
  assert.equal((await invoke([{...run,createdAt:"2026-11-25T14:00:00.000Z"}],fail)).status,"awaiting_exact_run");
  assert.equal((await invoke([{...run,branch:"main"}],fail)).status,"awaiting_exact_run");
  assert.equal((await invoke([{...run,status:"running"}],fail)).status,"awaiting_terminal");
