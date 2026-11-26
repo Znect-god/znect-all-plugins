@@ -52,6 +52,11 @@ describe("emitted dashboard interaction",()=>{
     for(const script of scripts)runInNewContext(script,context);
     get("token").value="web-test-token";
     get("connect").click();await settle();
+    expect(calls.map(call=>new URL(call.path,"https://bridge.example").pathname)).toEqual(["/api/v1/projects","/api/v1/runs"]);
+    expect(get("runs-panel").hidden).toBe(false);
+    expect(get("message").textContent).toContain("Read-only access confirmed.");
+    get("refresh-events").click();await settle();
+    expect(calls.at(-1)!.path).toContain("/api/v1/event-correlations?");
     const run=get("runs").children[0];
     expect(run).toBeDefined();run.children.find(child=>child.tag==="button")!.click();await settle();
     const workflow=get("details").children[1],line=workflow.children[1];
@@ -66,7 +71,10 @@ describe("emitted dashboard interaction",()=>{
     holdLog=true;const before=calls.length;
     get("job-read-log").click();get("job-read-log").click();
     expect(calls.length).toBe(before+1);expect(get("job-read-log").disabled).toBe(true);
+    const scopeStart=calls.length;
     get("project").value="other";get("project").handlers.change();await settle();
+    expect(calls.slice(scopeStart).map(call=>new URL(call.path,"https://bridge.example").pathname)).toEqual(["/api/v1/runs"]);
+    expect(calls.at(-1)!.path).toContain("connection_id=other-ci");
     expect(get("job-panel").hidden).toBe(true);
     release!(Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"stale private log",truncated:false}));await settle();
     expect(get("job-output").textContent).toBe("");expect(get("job-panel").hidden).toBe(true);
