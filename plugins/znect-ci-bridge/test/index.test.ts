@@ -466,7 +466,7 @@ describe("MCP tool schemas and error boundary", () => {
     expect(response.status).toBe(200);
     const payload = await parseRpc(response);
     expect(payload.result?.isError).toBe(true);
-    expect(JSON.stringify(payload)).toContain("CircleCI event storage is temporarily unavailable or returned invalid data.");
+    expect(JSON.stringify(payload)).toContain("Event storage is temporarily unavailable or returned invalid data.");
     expect(JSON.stringify(payload)).not.toContain("private storage detail");
   });
 
@@ -488,7 +488,7 @@ describe("MCP tool schemas and error boundary", () => {
     expect(response.status).toBe(200);
     const payload = await parseRpc(response);
     expect(payload.result?.isError).toBe(true);
-    expect(JSON.stringify(payload)).toContain("CircleCI event storage is temporarily unavailable or returned invalid data.");
+    expect(JSON.stringify(payload)).toContain("Event storage is temporarily unavailable or returned invalid data.");
     expect(JSON.stringify(payload)).not.toContain("private storage detail");
     expect(fetchMock).not.toHaveBeenCalled();
   });
