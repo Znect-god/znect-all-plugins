@@ -28,7 +28,7 @@ describe("browser MCP console",()=>{
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
       const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body});
       const name=body.params.name;
-      const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:{run:{id:runId},workflows:[],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable"}:{})};
+      const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:{run:{id:runId},workflows:[],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable",pipeline_errors:{status:"config_error_observed",error_count:1}}:{})};
       const payload={jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
       const response=name==="list_recent_runs"?new Response("data: "+JSON.stringify(payload)+"\n\n",{headers:{"content-type":"text/event-stream"}}):Response.json(payload);
       if(hold)return new Promise<Response>(resolve=>{release=resolve;});
@@ -62,6 +62,8 @@ describe("browser MCP console",()=>{
     expect(get("mcp-details-status").textContent).toBe("Run details loaded partially.");
     expect(get("mcp-copy-json").disabled).toBe(false);
     expect(get("mcp-output").textContent).toContain("workflows_status");
+    expect(get("mcp-details-summary").children.map(node=>node.textContent)).toContain("CircleCI reported a configuration error. Exact cause is not available.");
+    expect(get("mcp-details-summary").children.at(-1)?.children.map(node=>node.textContent)).toEqual(["Reported pipeline errors",": 1"]);
     expect(panel.scrollCalls).toHaveLength(1);
     // Even when the browser ignores scrollIntoView, the coordinate fallback aligns the panel.
     panel.ignoreScroll=true;panel.top=600;
