@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { describe,it,expect } from "vitest";
-import { UI_TRANSLATIONS,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "../src/ui-preferences";
+import { PIPELINE_OBSERVATION_HELPER,UI_TRANSLATIONS,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "../src/ui-preferences";
 import { DASHBOARD_HTML } from "../src/ui";
 describe("language and theme UI",()=>{
  it("marks fixed UI text without modifying raw script content",()=>{
@@ -33,4 +33,15 @@ it("executes language and system-theme controls without storing credentials",()=
  language.value="en";handlers.language();expect(label.textContent).toBe("Connect");expect(dynamic.textContent).toBe("Loading job data…");
  media.matches=true;handlers.media();expect(root.dataset.theme).toBe("dark");
  theme.value="light";handlers.theme();expect(root.dataset.theme).toBe("light");
+});
+
+it("renders only known observation codes and bounded numeric counts",()=>{
+  const observe=runInNewContext(PIPELINE_OBSERVATION_HELPER+"\npipelineObservation");
+  expect(observe({status:"config_error_observed",error_count:1,message:"untrusted"})).toEqual({key:"CircleCI reported a configuration error. Exact cause is not available.",kind:"error",count:1});
+  expect(observe({status:"metadata_missing",error_count:1}).count).toBeNull();
+  expect(observe({status:"pipeline_error_observed",error_count:"1"}).count).toBeNull();
+  expect(observe({status:"no_errors_reported",error_count:0}).count).toBe(0);
+  expect(observe({status:"untrusted"})).toBeNull();
+  expect(UI_TRANSLATIONS["Refresh events"]).toBe("Обновить события");
+  expect(DASHBOARD_HTML).toContain('data-ui-text="Refresh events"');
 });

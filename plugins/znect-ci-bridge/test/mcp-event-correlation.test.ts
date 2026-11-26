@@ -76,7 +76,7 @@ describe("MCP event correlation tool", () => {
     const payload = await parseRpc(response);
     expect(payload.result?.isError).toBe(true);
     const output = JSON.stringify(payload.result?.content ?? []);
-    expect(output).toContain("CircleCI run data is temporarily unavailable.");
+    expect(output).toContain("CircleCI run data is temporarily unavailable or the selected connection is invalid.");
     expect(output).not.toContain("upstream private token detail");
     expect(output).not.toContain("circle-test-token");
   });
@@ -90,7 +90,6 @@ describe("MCP event correlation tool", () => {
             cursor: 1,
             id: EVENT_ID,
             type: "workflow-completed",
-            project_slug: "gh/Znect-god/znect-forge",
             project_slug: "gh/Znect-god/znect-forge",
             happened_at: "2026-11-17T18:00:30.000Z",
             branch: "work/bridge",

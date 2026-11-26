@@ -22,6 +22,13 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.": "Данные CI недоверенные. Проверьте JSON на наличие конфиденциальных сведений. Ничего не отправляется в ИИ автоматически.",
   "Save reviewed JSON": "Сохранить JSON",
   "Discard": "Отменить",
+  "Refresh events": "Обновить события",
+  "not_run": "не запущено",
+  "CircleCI reported a configuration error. Exact cause is not available.": "CircleCI зарегистрировал ошибку конфигурации. Точная причина недоступна.",
+  "CircleCI reported a pipeline error. Exact cause is not available.": "CircleCI зарегистрировал ошибку запуска. Точная причина недоступна.",
+  "CircleCI returned no pipeline errors in the observed metadata.": "В полученных метаданных CircleCI ошибок запуска не зарегистрировано.",
+  "Pipeline error metadata could not be verified.": "Не удалось проверить сведения об ошибках запуска.",
+  "Reported pipeline errors": "Зарегистрировано ошибок запуска",
   "Recent webhook events": "Последние события webhook",
   "Run details": "Детали сборки",
   "Copy JSON": "Копировать JSON",
@@ -255,3 +262,21 @@ const browser=String.raw`
 })();
 `;
 export const UI_PREFERENCES_SCRIPT=browser.replace("DICTIONARY",JSON.stringify(UI_TRANSLATIONS));
+
+// UI-only interpretation of fixed, verified observation codes. Never display provider error text.
+export const PIPELINE_OBSERVATION_HELPER=String.raw`
+function pipelineObservation(value){
+  if(!value||typeof value!=="object")return null;
+  var key,kind="error";
+  switch(value.status){
+    case "config_error_observed":key="CircleCI reported a configuration error. Exact cause is not available.";break;
+    case "pipeline_error_observed":key="CircleCI reported a pipeline error. Exact cause is not available.";break;
+    case "no_errors_reported":key="CircleCI returned no pipeline errors in the observed metadata.";kind="meta";break;
+    case "metadata_missing":case "metadata_invalid":case "identity_mismatch":case "unavailable":case "rate_limited":
+      return {key:"Pipeline error metadata could not be verified.",kind:"meta",count:null};
+    default:return null;
+  }
+  var count=Number.isSafeInteger(value.error_count)&&value.error_count>=0?value.error_count:null;
+  return {key:key,kind:kind,count:count};
+}
+`;

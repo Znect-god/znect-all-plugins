@@ -1,5 +1,5 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
-import { DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { PIPELINE_OBSERVATION_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -58,6 +58,7 @@ ${UI_PREFERENCES_HTML}
   "use strict";
   ${REPORT_EXPORT_HELPERS}
   ${JOB_DIAGNOSTICS_HELPERS}
+  ${PIPELINE_OBSERVATION_HELPER}
   function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
   function uiSet(node,key){if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
@@ -289,6 +290,11 @@ ${UI_PREFERENCES_HTML}
           detailsBox.appendChild(element("p","meta","diagnostics_legacy_workflows_pagination: "+reason));
       }else if(Array.isArray(data.workflows)&&data.workflows.length===0){
         detailsBox.appendChild(uiElement("p","meta","No workflows returned by the complete provider list."));
+      }
+      var observation=pipelineObservation(data.pipeline_errors);
+      if(observation){
+        detailsBox.appendChild(uiElement("p",observation.kind,observation.key));
+        if(observation.count!==null){var countLine=element("p","meta");countLine.appendChild(uiElement("span","","Reported pipeline errors"));countLine.appendChild(element("span","",": "+observation.count));detailsBox.appendChild(countLine);}
       }
       (data.workflows||[]).forEach(function(entry){
         var workflow=entry.workflow||{};

@@ -1,4 +1,5 @@
-import { fetchWithSafeErrors, readBoundedJson, retryAfterSeconds } from "./security";
+import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
+import { discardResponseBody, fetchWithSafeErrors, readBoundedJson, retryAfterSeconds } from "./security";
 
 const CIRCLECI_API = "https://circleci.com/api/v1.1";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -10,7 +11,8 @@ const MAX_CIRCLECI_JSON_BYTES = 1_000_000;
  */
 export async function circleGet<T>(
   token: string,
-  path: string
+  path: string,
+  budget?: NetworkBudget
 ): Promise<T> {
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
     throw new Error("Invalid internal CircleCI API path.");
@@ -31,9 +33,11 @@ export async function circleGet<T>(
     headers: { "Circle-Token": token, "Accept": "application/json" },
     redirect: "manual",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-  });
+  }, "CircleCI API", budget);
 
   if (!response.ok) {
+    if(response.status===429&&budget)budget.markRateLimit(new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after"))));
+    await discardResponseBody(response);
     const safeMessage = response.status === 401 || response.status === 403
       ? "CircleCI rejected the configured read-only token. Check the Worker secret."
       : response.status === 429
@@ -42,5 +46,5 @@ export async function circleGet<T>(
     throw new Error(safeMessage);
   }
 
-  return await readBoundedJson<T>(response, MAX_CIRCLECI_JSON_BYTES);
+  return await readBoundedJson<T>(response, MAX_CIRCLECI_JSON_BYTES,budget);
 }

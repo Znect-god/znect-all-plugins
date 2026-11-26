@@ -27,7 +27,7 @@ describe("emitted dashboard interaction",()=>{
     const win={matchMedia:()=>media};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
-    let holdLog=false,holdRuns=false;
+    let holdLog=false,holdRuns=false,partialRun=false;
     let releaseRuns:((value:Response)=>void)|undefined;
     const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
     const fetcher=async(path:string,init:RequestInit)=>{
@@ -40,7 +40,7 @@ describe("emitted dashboard interaction",()=>{
         return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"}]:[]});
       }
       if(url.pathname==="/api/v1/event-correlations")return Response.json({correlations:[]});
-      if(url.pathname==="/api/v1/runs/"+runId)return Response.json({run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
+      if(url.pathname==="/api/v1/runs/"+runId)return Response.json(partialRun?{run:{id:runId,status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{reason:"missing_cursor"},pipeline_errors:{status:"config_error_observed",error_count:1},diagnostics_summary:{incomplete:true}}:{run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
       if(url.pathname==="/api/v1/jobs/"+jobId)return Response.json({...scope,job:{id:jobId,steps:[{name:"Tests",execution:2,actions:[{stepNumber:3}]}]}});
       if(url.pathname==="/api/v1/jobs/"+jobId+"/logs"){
         const body=Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"<script>untrusted()</script>",truncated:false});
@@ -70,7 +70,11 @@ describe("emitted dashboard interaction",()=>{
     get("refresh-events").click();await settle();
     expect(calls.at(-1)!.path).toContain("/api/v1/event-correlations?");
     const run=get("runs").children[0];
-    expect(run).toBeDefined();run.children.find(child=>child.tag==="button")!.click();await settle();
+    expect(run).toBeDefined();
+    partialRun=true;run.children.find(child=>child.tag==="button")!.click();await settle();
+    expect(get("details").children.map(node=>node.textContent)).toContain("CircleCI reported a configuration error. Exact cause is not available.");
+    expect(get("details").children.at(-1)?.children.map(node=>node.textContent)).toEqual(["Reported pipeline errors",": 1"]);
+    partialRun=false;run.children.find(child=>child.tag==="button")!.click();await settle();
     const workflow=get("details").children[1],line=workflow.children[1];
     line.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("job-panel").hidden).toBe(false);

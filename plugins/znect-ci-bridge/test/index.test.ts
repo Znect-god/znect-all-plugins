@@ -334,7 +334,7 @@ describe("MCP tool schemas and error boundary", () => {
         step_num: { type: "integer", minimum: 0 },
         execution: { type: "integer", minimum: 0 },
         stream: { enum: ["stdout", "stderr"] },
-        max_chars: { type: "integer", minimum: 1, maximum: 80_000 }
+        max_chars: { type: "integer", minimum: 1, maximum: 40_000 }
       }
     });
     expect(byName.get_job_artifact.inputSchema).toMatchObject({
@@ -419,6 +419,9 @@ describe("MCP tool schemas and error boundary", () => {
     expect(payload.result?.isError).not.toBe(true);
     const result = JSON.parse(payload.result.content[0].text);
     const failedJob = result.workflows[0].failed_jobs[0];
+    expect(result.data_trust).toBe("untrusted_ci_output");
+    expect(result.network_budget).toMatchObject({max_requests:40,limit_reached:false});
+    expect(failedJob.job).toMatchObject({id:jobId,projectId:"znect-forge",workflowId});
 
     expect(failedJob.failed_steps).toMatchObject([{
       execution_index: 1,
@@ -463,7 +466,7 @@ describe("MCP tool schemas and error boundary", () => {
     expect(response.status).toBe(200);
     const payload = await parseRpc(response);
     expect(payload.result?.isError).toBe(true);
-    expect(JSON.stringify(payload)).toContain("CircleCI event storage is temporarily unavailable or returned invalid data.");
+    expect(JSON.stringify(payload)).toContain("Event storage is temporarily unavailable or returned invalid data.");
     expect(JSON.stringify(payload)).not.toContain("private storage detail");
   });
 
@@ -485,9 +488,19 @@ describe("MCP tool schemas and error boundary", () => {
     expect(response.status).toBe(200);
     const payload = await parseRpc(response);
     expect(payload.result?.isError).toBe(true);
-    expect(JSON.stringify(payload)).toContain("CircleCI event storage is temporarily unavailable or returned invalid data.");
+    expect(JSON.parse(payload.result.content[0].text)).toEqual({error:"CircleCI event storage is temporarily unavailable or returned invalid data."});
     expect(JSON.stringify(payload)).not.toContain("private storage detail");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects binary and credential artifacts in combined MCP before upstream IO",async()=>{
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    for(const path of ["app.apk","secrets.json","../report.txt"]){
+      const response=await worker.fetch(rpcRequest(43,"tools/call",{name:"get_job_artifact",arguments:{project_id:"znect-forge",job_id:"123e4567-e89b-42d3-a456-426614174003",artifact_path:path}}),env,ctx);
+      const payload=await parseRpc(response);
+      expect(payload.result?.isError).toBe(true);
+    }
+    expect(mock).not.toHaveBeenCalled();
   });
 
   it("rejects invalid tool arguments before making an upstream request", async () => {

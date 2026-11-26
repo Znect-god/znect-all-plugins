@@ -20,15 +20,26 @@ const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
 describe("browser MCP console",()=>{
   it("uses actual MCP protocol shape, scoped tools, no REST fallback, and clears stale responses",async()=>{
     const nodes:Record<string,Node>={};
-    const get=(id:string)=>nodes[id]??=new Node(["mcp-project","mcp-connection"].includes(id)?"select":"div");
+    const get=(id:string)=>nodes[id]??=new Node(["mcp-project","mcp-connection","mcp-job-step","mcp-job-artifact","mcp-job-stream"].includes(id)?"select":"div");
     const document={getElementById:get,createElement:(tag:string)=>new Node(tag)};
     const calls:{path:string;headers:Headers;body:any}[]=[];
     const runId="123e4567-e89b-42d3-a456-426614174001";
-    let hold=false,partial=false,fail=false,release:((response:Response)=>void)|undefined;
+    const jobId="123e4567-e89b-42d3-a456-426614174002",workflowId="123e4567-e89b-42d3-a456-426614174003";
+    get("mcp-job-stream").value="stderr";
+    let hold=false,partial=false,fail=false,wrongJob=false,release:((response:Response)=>void)|undefined;
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
       const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body});
       const name=body.params.name;
-      const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:{run:{id:runId},workflows:[],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable"}:{})};
+      const job={id:jobId,projectId:"forge",workflowId,runId,name:"unit tests",steps:[{name:"Tests",execution:2,actions:[{stepNumber:7}]}]};
+      const jobScope={job_id:wrongJob?runId:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
+      const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
+        name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:
+        name==="get_job_details"?{...jobScope,job}:
+        name==="get_job_logs"?{...jobScope,step_num:7,execution:2,stream:"stderr",output:"test failure",truncated:false}:
+        name==="get_job_test_results"?{...jobScope,results:"test report"}:
+        name==="list_job_artifacts"?{...jobScope,artifacts:[{path:"report.txt",execution:2},{path:"secrets.json"},{path:"app.apk"}]}:
+        name==="get_job_artifact"?{...jobScope,artifact_path:"report.txt",execution:2,content:"report content"}:
+        {run:{id:runId},workflows:partial?[]:[{workflow:{id:workflowId},jobs:[job,{...job,id:runId,projectId:"foreign"}]}],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable",pipeline_errors:{status:"config_error_observed",error_count:1}}:{})};
       const payload={jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
       const response=name==="list_recent_runs"?new Response("data: "+JSON.stringify(payload)+"\n\n",{headers:{"content-type":"text/event-stream"}}):Response.json(payload);
       if(hold)return new Promise<Response>(resolve=>{release=resolve;});
@@ -58,10 +69,29 @@ describe("browser MCP console",()=>{
     expect(panel.scrollCalls).toEqual([{behavior:"instant",block:"start"}]);
     expect(calls.at(-1)!.body.params.name).toBe("get_run_details");
     expect(get("mcp-output").textContent).toContain(runId);
+    expect(get("mcp-job-list").children).toHaveLength(1);
+    get("mcp-job-list").children[0].children[1].click();await settle();
+    expect(get("mcp-job-panel").hidden).toBe(false);
+    expect(calls.at(-1)!.body.params.name).toBe("get_job_details");
+    get("mcp-job-read-log").click();await settle();
+    expect(calls.at(-1)!.body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",job_id:jobId,step_num:7,execution:2,stream:"stderr",max_chars:30000});
+    expect(get("mcp-job-output").textContent).toBe("test failure");
+    get("mcp-job-tests").click();await settle();expect(get("mcp-job-output").textContent).toBe("test report");
+    get("mcp-job-artifacts").click();await settle();
+    expect(get("mcp-job-artifact").children).toHaveLength(1);
+    get("mcp-job-read-artifact").click();await settle();
+    expect(calls.at(-1)!.body.params.arguments).toMatchObject({job_id:jobId,artifact_path:"report.txt",execution:2});
+    expect(get("mcp-job-output").textContent).toBe("report content");
+    wrongJob=true;get("mcp-job-read-log").click();await settle();
+    expect(get("mcp-job-output").textContent).toBe("");
+    expect(get("mcp-job-status").textContent).toBe("Invalid MCP response.");
+    wrongJob=false;get("mcp-job-close").click();expect(get("mcp-job-panel").hidden).toBe(true);
     partial=true;get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");
     expect(get("mcp-details-status").textContent).toBe("Run details loaded partially.");
     expect(get("mcp-copy-json").disabled).toBe(false);
     expect(get("mcp-output").textContent).toContain("workflows_status");
+    expect(get("mcp-details-summary").children.map(node=>node.textContent)).toContain("CircleCI reported a configuration error. Exact cause is not available.");
+    expect(get("mcp-details-summary").children.at(-1)?.children.map(node=>node.textContent)).toEqual(["Reported pipeline errors",": 1"]);
     expect(panel.scrollCalls).toHaveLength(1);
     // Even when the browser ignores scrollIntoView, the coordinate fallback aligns the panel.
     panel.ignoreScroll=true;panel.top=600;
@@ -82,6 +112,9 @@ describe("browser MCP console",()=>{
     expect(get("mcp-runs-panel").hidden).toBe(true);expect(get("mcp-runs").children).toHaveLength(0);expect(get("mcp-output").textContent).toBe("");
     flushFrames();
     expect(panel.scrollCalls).toHaveLength(3);
+    expect(get("mcp-job-panel").hidden).toBe(true);
+    expect(get("mcp-job-output").textContent).toBe("");
+    expect(calls.every(c=>c.path==="/mcp")).toBe(true);
   });
 });
 
