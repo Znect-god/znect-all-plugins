@@ -70,6 +70,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var box=get("mcp-details-summary");box.replaceChildren();
     function line(key,kind){var node=element("p");node.className=kind;if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;box.appendChild(node);}
     if(data.workflows_status==="unavailable")line("Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.","error");
+    if(data.workflows_status==="partial")line("Workflow list is partial: only individually verified workflows are shown; totals are unknown.","error");
     var observation=pipelineObservation(data.pipeline_errors);
     if(observation){
       line(observation.key,observation.kind);
