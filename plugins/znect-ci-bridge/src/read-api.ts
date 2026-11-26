@@ -509,10 +509,28 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         url.searchParams.get("connection_id")!=="circleci-main"||!isCircleCiUuid(internalTarget.workflowId)||
         (internalTarget.singleExecutionJobId!==undefined&&!isCircleCiUuid(internalTarget.singleExecutionJobId))))
         return json({error:"Invalid internal diagnostic target."},400);
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId);
+      // Explicit interactive mode may recover independently verified observations.
+      // Internal relay diagnostics never accept this opt-in and retain strict semantics.
+      const modes=url.searchParams.getAll("mode");
+      if(modes.length>1||(modes.length===1&&(modes[0]!=="observed"||internalTarget!==undefined)))
+        return json({error:"Invalid diagnostic mode."},400);
+      const interactive=modes[0]==="observed";
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
-      const workflows = await adapter.listWorkflows(scope, run.id);
+      let workflows:Awaited<ReturnType<typeof adapter.listWorkflows>>;
+      let observed:Awaited<ReturnType<typeof adapter.inspectObservedWorkflow>>[]|undefined;
+      try{workflows=await adapter.listWorkflows(scope,run.id);}
+      catch(error){
+        if(!interactive||!(error instanceof LegacyWorkflowPaginationError)||error.reason!=="missing_cursor")throw error;
+        observed=[];
+        for(const id of error.observedIds.slice(0,5)){
+          if(budget.snapshot().limit_reached)break;
+          try{observed.push(await adapter.inspectObservedWorkflow(scope,run.id,id));}
+          catch(failure){if(failure instanceof CircleCiRateLimitError)throw failure;}
+        }
+        workflows=observed.map(entry=>entry.workflow);
+      }
       diagnosticStage = "processing";
       const workflowReports: Array<Record<string, unknown>> = [];
       let failedJobsInspected = 0;
@@ -522,12 +540,18 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       let logActionsInspected = 0;
       let logActionLimitReached = false;
       let jobLimitReached = false;
-      let reportDataIncomplete = internalTarget !== undefined;
+      let reportDataIncomplete = internalTarget !== undefined || observed !== undefined;
       let reportArtifactLimitReached = false;
 
       for (const workflow of workflows.slice(0, 5)) {
         let jobs;
-        try { jobs = await adapter.listJobs(scope, run.id, workflow.id); }
+        const recovered=observed?.find(entry=>entry.workflow.id===workflow.id);
+        try {
+          if(recovered){
+            if(recovered.jobs_status!=="partial")throw Error("Observed workflow jobs unavailable.");
+            jobs=recovered.jobs;
+          }else jobs=await adapter.listJobs(scope,run.id,workflow.id);
+        }
         catch {
           reportDataIncomplete = true;
           workflowReports.push({ workflow, jobs_total: null, jobs_inspected: 0, failed_jobs_total: null,
@@ -664,15 +688,19 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         }
         workflowReports.push({
           workflow,
-          jobs_total: jobs.length,
+          jobs_total: recovered?null:jobs.length,
           jobs_inspected: inspectedJobs.length,
-          jobs_truncated: jobsTruncated,
-          failed_jobs_total: jobsTruncated ? null : failedJobs.length,
+          jobs_truncated: recovered?null:jobsTruncated,
+          ...(recovered?{jobs_status:"partial",jobs_observed:recovered.jobs_observed}:{}),
+          failed_jobs_total: recovered||jobsTruncated ? null : failedJobs.length,
           failed_jobs_observed: failedJobs.length,
           failed_jobs: reports
         });
       }
-      const provenance = await inspectCiBridgeProvenance(adapter, scope, run, workflows);
+      // A partial collection cannot establish presence, absence or uniqueness of provenance.
+      const provenance = observed!==undefined
+        ? {status:"unavailable",reason:"workflow_collection_incomplete"}
+        : await inspectCiBridgeProvenance(adapter, scope, run, workflows);
       const networkBudget = budget.snapshot();
       const payload = {
         project: { id: project.id, name: project.name, provider: adapter.provider },
@@ -684,8 +712,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId,
           ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{}),
           ...(internalTarget.singleExecutionJobId?{single_execution_job_id:internalTarget.singleExecutionJobId}:{})} : {}),
+        ...(interactive?{diagnostics_mode:"observed",read_only:true}:{}),
+        ...(observed!==undefined?{workflows_status:observed.length?"partial":"unavailable",
+          workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason:"missing_cursor"}}:{}),
         workflows: workflowReports,
-        diagnostics_summary: buildDiagnosticsSummary({
+        diagnostics_summary: {...buildDiagnosticsSummary({
           workflowsTotal: workflows.length,
           workflowsInspected,
           failedJobsInspected,
@@ -695,7 +726,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           reportArtifactLimitReached,
           logActionsInspected,
           logActionLimitReached
-        }),
+        }),...(observed!==undefined?{workflows_total:null,workflows_observed:observed.length,workflows_truncated:null,jobs_truncated:null,incomplete:true}: {})},
         limits: { max_workflows: 5, max_jobs_per_workflow: 40, max_failed_jobs_per_run: 3, max_failed_actions_with_logs_per_run: 3, max_report_artifacts_per_job: MAX_REPORT_ARTIFACTS_PER_JOB, max_report_bytes_per_job: MAX_REPORT_BYTES_PER_JOB }
       };
       return boundedJson(redactedBoundedJson(payload, env, 120_000), 120_000);
