@@ -10,7 +10,7 @@ This repository is the central home for Znect plugins, integrations, developer t
 
 ```text
 plugins/                 Individual plugin projects
-  znect-ci-bridge/       CyBridge catalog entry — read-only CI diagnostics (engineering candidate)
+  znect-ci-bridge/       CIBridge catalog entry — read-only CI diagnostics (engineering candidate)
 documentation/           Repository-wide standards and guides
 templates/               Starter files for new plugins
 ```
@@ -31,7 +31,7 @@ A status describes maturity, not a guarantee of security. Each plugin must docum
 
 | Plugin | Status | Current version | Purpose |
 |---|---|---:|---|
-| [Znect CyBridge](plugins/znect-ci-bridge/) | `in-development` | `0.1.0` | Read-only CircleCI diagnostics, independent Standard and MCP modes |
+| [Znect CI Bridge](plugins/znect-ci-bridge/) | `in-development` | `0.1.0` | Read-only CircleCI diagnostics, independent Standard and MCP modes |
 
 ## Required information for every plugin
 
@@ -56,4 +56,4 @@ Changes should be focused, documented, and reviewable. Do not silently promote a
 
 No repository-wide open-source license has been selected yet. Until a license is added, do not assume that the code may be reused, redistributed, or sublicensed merely because this repository is public. Each plugin's licensing terms must be made explicit before public release.
 
-**Znect CyBridge:** [Znect Beta License 1.0](plugins/znect-ci-bridge/LICENSE.md) — non-commercial beta terms; commercial use requires prior written permission. See the [Znect intellectual property registry](documentation/intellectual-property/README.md) for the recorded source and license approval. This does not apply the CyBridge license to other plugins.
+**Znect CI Bridge:** [Znect Beta License 1.0](plugins/znect-ci-bridge/LICENSE.md) — non-commercial beta terms; commercial use requires prior written permission. See the [Znect intellectual property registry](documentation/intellectual-property/README.md) for the recorded source and license approval. This does not apply the CIBridge license to other plugins.

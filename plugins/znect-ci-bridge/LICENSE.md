@@ -4,11 +4,11 @@ Non-commercial beta licensing terms — 26 November 2026.
 All rights reserved except as expressly granted below. Commercial use requires prior written permission.
 Copyright © 2026 the respective copyright holders of the original Znect CI Bridge materials (project brand: Znect / Жнец).
  
-**Status:** these non-commercial beta terms have been approved by the project maintainer on 26 November 2026. They apply to authorized beta distributions of Znect CI Bridge (CyBridge) by the relevant copyright holders. This approval does not establish ownership of third-party material, retroactively change earlier licenses, or authorize publication before rights and dependency compliance have been verified.
+**Status:** these non-commercial beta terms have been approved by the project maintainer on 26 November 2026. They apply to authorized beta distributions of Znect CI Bridge (CIBridge) by the relevant copyright holders. This approval does not establish ownership of third-party material, retroactively change earlier licenses, or authorize publication before rights and dependency compliance have been verified.
  
 ## 1. Scope
  
-“Software” means the original Znect CI Bridge source code, documentation and other original project materials specifically distributed under this license by their copyright holders (“Licensor”). It includes the Standard, MCP and combined Worker editions of CyBridge. It does not include unrelated repositories or products, third-party components, trademarks belonging to others, or users' own projects and data.
+“Software” means the original Znect CI Bridge source code, documentation and other original project materials specifically distributed under this license by their copyright holders (“Licensor”). It includes the Standard, MCP and combined Worker editions of CIBridge. It does not include unrelated repositories or products, third-party components, trademarks belonging to others, or users' own projects and data.
  
 ## 2. Permission — non-commercial use only
 
@@ -54,4 +54,4 @@ Project contact: https://github.com/Znect-god/znect-all-plugins (project owner /
  
 ## Краткое пояснение (не заменяет условия)
  
-Лицензия Znect (Жнец) для бесплатной беты CyBridge: разрешает только личное, учебное, исследовательское и тестовое некоммерческое использование, частное развёртывание и изменения для этих целей. Любое коммерческое использование, в том числе внутреннее использование в бизнесе, работа на работодателя или заказчика, разработка коммерческих продуктов, монетизация и платные услуги, требует предварительного письменного разрешения правообладателя. Перепродажа, самостоятельное публичное распространение, публичный хостинг и присвоение авторства не разрешены; исключения для обязательных норм закона, прав сторонних компонентов и разрешённых правилами GitHub действий сохраняются. Это лицензия с доступным исходным кодом, не open-source. Условия утверждены владельцем проекта; перед внешним распространением необходимо подтвердить правообладателя и соблюдение лицензий сторонних компонентов.
+Лицензия Znect (Жнец) для бесплатной беты CIBridge: разрешает только личное, учебное, исследовательское и тестовое некоммерческое использование, частное развёртывание и изменения для этих целей. Любое коммерческое использование, в том числе внутреннее использование в бизнесе, работа на работодателя или заказчика, разработка коммерческих продуктов, монетизация и платные услуги, требует предварительного письменного разрешения правообладателя. Перепродажа, самостоятельное публичное распространение, публичный хостинг и присвоение авторства не разрешены; исключения для обязательных норм закона, прав сторонних компонентов и разрешённых правилами GitHub действий сохраняются. Это лицензия с доступным исходным кодом, не open-source. Условия утверждены владельцем проекта; перед внешним распространением необходимо подтвердить правообладателя и соблюдение лицензий сторонних компонентов.

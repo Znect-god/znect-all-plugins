@@ -1,7 +1,7 @@
-# Znect CyBridge
+# Znect CI Bridge
 **Version 0.1.0 — engineering candidate. Not a public 1.0 release.**
 
-CyBridge observes existing CircleCI projects: runs, workflows, failed job logs, test reports, supported diagnostic text artifacts and reviewed JSON exports. It does not start, retry, cancel or approve builds. Standard (Cloudflare Worker/REST/dashboard) and standalone MCP (Node.js) can work independently; a combined Worker is retained. No Znect Build, Forge or mandatory AI subscription is required.
+CIBridge observes existing CircleCI projects: runs, workflows, failed job logs, test reports, supported diagnostic text artifacts and reviewed JSON exports. It does not start, retry, cancel or approve builds. Standard (Cloudflare Worker/REST/dashboard) and standalone MCP (Node.js) can work independently; a combined Worker is retained. No Znect Build, Forge or mandatory AI subscription is required.
 
 This main-branch folder is a catalog and rights record, not an installable source tree.
 

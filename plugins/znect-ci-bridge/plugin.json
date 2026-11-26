@@ -1,7 +1,7 @@
 {
   "id": "znect-ci-bridge",
-  "name": "Znect CyBridge",
-  "short_name": "CyBridge",
+  "name": "Znect CI Bridge",
+  "short_name": "CIBridge",
   "version": "0.1.0",
   "status": "in-development",
   "description": "One Znect CI Bridge product with independent REST/Worker and MCP connection modes.",
