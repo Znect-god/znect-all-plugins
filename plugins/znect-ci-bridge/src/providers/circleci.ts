@@ -341,6 +341,23 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     });
   }
 
+  // Browser recovery only: individually verify the candidate's run ownership,
+  // then verify every returned job's project/workflow. Never populate the strict
+  // complete-list cache or promote an incomplete collection into a complete one.
+  async inspectObservedWorkflow(scope:CiProjectScope,runId:string,workflowId:string){
+    await this.getRun(scope,runId);
+    const resource=await getCircleCiWorkflowForRun(this.token,workflowId,runId,this.budget);
+    const workflow=mapWorkflow(resource,runId);
+    try{
+      const project=await this.project(scope);
+      const jobs=await listCircleCiJobs(this.token,workflowId,this.budget);
+      for(const job of jobs)assertCircleCiJobOwnership(job,project.id,workflowId);
+      return {workflow,jobs:jobs.slice(0,40).map(job=>mapJob(job,scope.projectId,workflowId,runId)),jobs_observed:jobs.length,jobs_total:null,jobs_truncated:null,jobs_status:"partial" as const};
+    }catch{
+      return {workflow,jobs:[],jobs_observed:0,jobs_total:null,jobs_truncated:null,jobs_status:"unavailable" as const};
+    }
+  }
+
   async listJobs(scope: CiProjectScope, runId: string, workflowId: string): Promise<CiJob[]> {
     const workflows = await this.listWorkflows(scope, runId);
     if (!workflows.some((workflow) => workflow.id === workflowId)) {
@@ -420,6 +437,6 @@ export function createCircleCiReadOnlyAdapter(
   budget?: NetworkBudget,
   targetedWorkflowId?: string,
   singleExecutionJobId?: string
-): ReadOnlyCiProviderAdapter {
+): CircleCiReadOnlyAdapter {
   return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget,targetedWorkflowId,singleExecutionJobId);
 }
