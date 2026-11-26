@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
-const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobFailureSummary});",{URLSearchParams});
+const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobFailureSummary,jobLogChoiceLabel});",{URLSearchParams});
 const id="123e4567-e89b-42d3-a456-426614174001";
 describe("scoped job diagnostics UI",()=>{
  it("constructs fixed relative reads with validated step and execution",()=>{
@@ -26,6 +26,25 @@ describe("scoped job diagnostics UI",()=>{
  });
  it("selects actual provider steps and parallel executions only",()=>{
   expect(helpers.jobLogChoices({steps:[{name:"test",execution:2,actions:[{stepNumber:1},{stepNumber:1},{stepNumber:-1}]},{name:"build",execution:3,actions:[{stepNumber:1}]}]})).toEqual([{label:"test",step:1,execution:2},{label:"build",step:1,execution:3}]);
+ });
+ it("uses each action name instead of repeating the execution name and prioritizes significant failures",()=>{
+  const choices=helpers.jobLogChoices({steps:[{name:"Spin up environment",execution:0,actions:[
+   {stepNumber:0,name:"Spin up environment",status:"success"},
+   {stepNumber:99,name:"Checkout source",status:"failed",isInsignificant:true},
+   {stepNumber:101,name:"Fetch authorized source",outcome:"failed"},
+   {stepNumber:102,name:"Upload report",status:"success"}
+  ]}]});
+  expect(choices.map((item:any)=>item.label)).toEqual(["Fetch authorized source","Spin up environment","Checkout source","Upload report"]);
+  expect(choices[0]).toEqual({step:101,execution:0,label:"Fetch authorized source",failed:true});
+  expect(helpers.jobLogChoiceLabel(choices[0],()=> "Ошибка")).toBe("⚠ Ошибка: Fetch authorized source · 101 / 0");
+  expect(helpers.jobLogChoiceLabel(choices[1])).toBe("Spin up environment · 0 / 0");
+ });
+ it("keeps a late failure within the visible step limit and does not infer a missing execution",()=>{
+  const actions=Array.from({length:220},(_,stepNumber)=>({stepNumber,name:"Step "+stepNumber,status:stepNumber===219?"failed":"success"}));
+  const choices=helpers.jobLogChoices({steps:[{name:"unverified",actions:[{stepNumber:1,name:"Not verified",status:"failed"}]},{execution:0,actions}]});
+  expect(choices).toHaveLength(200);
+  expect(choices[0]).toMatchObject({step:219,execution:0,failed:true});
+  expect(choices.some((item:any)=>item.label==="Not verified")).toBe(false);
  });
  it("exposes only fixed job diagnostic error codes and allowlisted shape metadata",()=>{
   const keys=["index","execution","num","number","node_index","execution_index","parallel_execution_index","parallel_run_index","parallel_index","run_index","parallel_run","position","id","steps","actions","parallelism","job_parallelism"];
