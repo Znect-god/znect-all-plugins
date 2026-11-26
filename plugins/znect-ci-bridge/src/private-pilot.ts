@@ -12,7 +12,7 @@ export interface PrivatePilotEnv extends ReadApiEnv {
 const ORIGIN = "https://znect-ci-bridge.znect699.workers.dev";
 const SCOPE = "project_id=znect-build&connection_id=circleci-main";
 const DEST = "/repos/Znect-god/znect-build";
-export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), config = env.ZNECT_PRIVATE_RELAY_PILOT): Promise<{status:string}> {
+export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), config = env.ZNECT_PRIVATE_RELAY_PILOT): Promise<{status:string;run_id?:string}> {
   if (env.ZNECT_PRIVATE_RELAY_ENABLED !== "true") return {status:"disabled"};
   const webToken = env.WEB_ACCESS_TOKEN, gitToken = env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
   if (!env.CIRCLECI_TOKEN || !webToken || !gitToken || webToken === gitToken ||
@@ -74,11 +74,11 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
   const now=Date.now();
   let config=env.ZNECT_PRIVATE_RELAY_PILOT;
   let phase: "inbox" | "poll" = "inbox";
-  const receipt=async (status:string) => {
+  const receipt=async (status:string,runId?:string) => {
     // Do not transmit any credential reused for another service.
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))return;
-    try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config,now,status,githubToken:token});}
+    try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config,now,status,runId,githubToken:token});}
     catch {console.error("znect-private-relay: control_receipt_unavailable");}
   };
   try {
@@ -91,10 +91,10 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
     }
     phase="poll";
     const result = await runPrivatePilot(env,now,config);
-    const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published"]);
+    const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","preflight_run_succeeded","preflight_run_failed","preflight_run_not_run","preflight_run_canceled"]);
     const status=allowed.has(result.status) ? result.status : "unknown_status";
     console.log("znect-private-relay:",status);
-    await receipt(status);
+    await receipt(status,result.run_id);
   } catch (error) {
     const codes = new Map([
       ["Independent private relay credentials required.","credentials_missing_or_conflicting"],

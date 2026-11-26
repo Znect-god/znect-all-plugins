@@ -17,10 +17,12 @@ export function parsePilot(raw,now) {
      (Object.prototype.hasOwnProperty.call(r,"required_diagnostic_protocol")&&(!r.diagnostic_attempt||r.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))||
      (Object.prototype.hasOwnProperty.call(r,"diagnostic_attempt")&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9))||
      (Object.prototype.hasOwnProperty.call(r,"workflow_id")&&(typeof r.workflow_id!=="string"||!UUID.test(r.workflow_id)))||
-     r.project_id!=="znect-forge"||r.build_target!=="android-debug"||
+     r.project_id!=="znect-forge"||!["android-debug","source-preflight"].includes(r.build_target)||
      typeof r.request_id!=="string"||!REQUEST.test(r.request_id)||
-     (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id)&&
-      !(/^forge-acceptance-[0-9]{8}$/.test(r.request_id)&&r.recipe_branch==="work/forge-0.7.0-once-"+r.request_id.slice(-8)))||
+     (r.build_target==="source-preflight"?
+       (!/^forge-source-preflight-[0-9]{8}$/.test(r.request_id)||r.recipe_branch!=="diagnostics/"+r.request_id||Object.keys(r).length!==keys.length):
+       (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id)&&
+      !(/^forge-acceptance-[0-9]{8}$/.test(r.request_id)&&r.recipe_branch==="work/forge-0.7.0-once-"+r.request_id.slice(-8))))||
      typeof r.recipe_sha!=="string"||!SHA.test(r.recipe_sha)||typeof r.source_sha!=="string"||!SHA.test(r.source_sha))throw Error("Invalid pilot configuration.");
   if(typeof r.not_before!=="string"||typeof r.expires_at!=="string")throw Error("Invalid pilot window.");
   const start=Date.parse(r.not_before),end=Date.parse(r.expires_at);
@@ -51,6 +53,14 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
   }
   if(matches.length!==1||typeof matches[0].id!=="string"||!UUID.test(matches[0].id))return {status:"ambiguous_run"};
   if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
+  if(pilot.build_target==="source-preflight"){
+    const state=matches[0].status;
+    const status=state==="success"||state==="succeeded"?"preflight_run_succeeded":
+      state==="failed"||state==="failure"?"preflight_run_failed":
+      state==="not_run"?"preflight_run_not_run":"preflight_run_canceled";
+    // Observe provider run status only, never publish an APK diagnostics report.
+    return {status,run_id:matches[0].id};
+  }
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
     recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{})};
   const result=await publish(request);

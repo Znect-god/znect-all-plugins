@@ -116,3 +116,13 @@ test("single-execution authorization requires exact job UUID, workflow, bounded 
  for(const patch of [{single_execution_job_id:"bad"},{workflow_id:undefined},{diagnostic_attempt:undefined},{required_diagnostic_protocol:undefined}])
   assert.throws(()=>parsePilot(JSON.stringify({...p,...patch}),now),/Invalid pilot configuration/);
 });
+
+test("source preflight only observes exact provider terminal run and never invokes APK publisher",async()=>{
+ const p={...pilot,request_id:"forge-source-preflight-20261126",recipe_branch:"diagnostics/forge-source-preflight-20261126",build_target:"source-preflight"};
+ const r={...run,branch:p.recipe_branch};const fail=()=>{throw Error("unexpected APK publish")};
+ for(const [state,status] of [["success","preflight_run_succeeded"],["failed","preflight_run_failed"],["not_run","preflight_run_not_run"],["canceled","preflight_run_canceled"]])
+  assert.deepEqual(await invoke([{...r,status:state}],fail,{config:JSON.stringify(p)}),{status,run_id:r.id});
+ assert.equal((await invoke([{...r,commitSha:"c".repeat(40)}],fail,{config:JSON.stringify(p)})).status,"recipe_revision_mismatch");
+ assert.equal((await invoke([],fail,{config:JSON.stringify(p)})).status,"awaiting_exact_run");
+ for(const patch of [{recipe_branch:"main"},{build_target:"android-debug"},{workflow_id:r.id}])assert.throws(()=>parsePilot(JSON.stringify({...p,...patch}),now));
+});
