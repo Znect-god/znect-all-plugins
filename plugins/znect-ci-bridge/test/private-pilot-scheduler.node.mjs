@@ -129,3 +129,13 @@ test("source preflight only observes exact provider terminal run and never invok
  assert.equal((await invoke([],fail,{config:JSON.stringify(p)})).status,"awaiting_exact_run");
  for(const patch of [{recipe_branch:"main"},{build_target:"android-debug"},{workflow_id:r.id}])assert.throws(()=>parsePilot(JSON.stringify({...p,...patch}),now));
 });
+
+ test("APK relay does not publish non-ended provider phases or ambiguous not_run",async()=>{
+  const fail=()=>{throw Error("unexpected publish")};
+  for(const phase of ["created","setup","pending","running","unknown",null]){
+    for(const status of ["not_run","failed","success"])assert.equal((await invoke([{...run,status,providerPhase:phase}],fail)).status,"awaiting_terminal");
+  }
+  assert.equal((await invoke([{...run,status:"not_run"}],fail)).status,"awaiting_terminal");
+  assert.equal((await invoke([{...run,status:"not_run",providerPhase:"ended"}])).status,"published");
+  assert.equal((await invoke([{...run,status:"failed",providerPhase:"ended"}])).status,"published");
+ });
