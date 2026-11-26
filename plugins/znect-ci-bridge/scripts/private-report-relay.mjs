@@ -1,4 +1,4 @@
-import {parsePilot} from "./private-pilot-scheduler.mjs";
+import {parsePilot,DIAGNOSTIC_PROTOCOL} from "./private-pilot-scheduler.mjs";
 // Opt-in, one-run, metadata-only relay. No CLI entrypoint or automatic scheduling.
 // Runtime must invoke this from a trusted process, never from project build code.
 const OWNER_REPO = "Znect-god/znect-build";
@@ -109,6 +109,8 @@ export function buildPrivateReport(request, data) {
   if(request.workflow_id&&(data.diagnostics_scope!=="targeted_workflow"||data.targeted_workflow_id!==request.workflow_id||
      data.workflows.length!==1||data.workflows[0]?.workflow?.id!==request.workflow_id))
     throw Error("Workflow identity mismatch.");
+  if(request.required_diagnostic_protocol!==undefined&&(!request.diagnostic_attempt||request.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL||data.diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))
+    throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   const runStatus = state(data.run.status);
   if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)) {
     throw new Error("Run has no confirmed terminal status.");
@@ -163,6 +165,7 @@ export function buildPrivateReport(request, data) {
     status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
     ...(request.workflow_id?{diagnostics_scope:"targeted_workflow",targeted_workflow_id:request.workflow_id}:{}),
     ...(request.diagnostic_attempt?{diagnostic_attempt:request.diagnostic_attempt}:{}),
+    ...(data.diagnostic_protocol===DIAGNOSTIC_PROTOCOL?{diagnostic_protocol:DIAGNOSTIC_PROTOCOL}:{}),
     provenance_verified:false,read_only_circleci:true};
 }
 function encodeBase64(text) {

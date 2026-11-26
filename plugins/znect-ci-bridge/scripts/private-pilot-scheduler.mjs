@@ -4,6 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const REQUEST=/^[a-z0-9][a-z0-9-]{7,79}$/;
 const BRANCH="work/forge-0.7.0-apk-artifact";
 const MAX_WINDOW=24*60*60*1000;
+export const DIAGNOSTIC_PROTOCOL="execution-shape-v2";
 const TERMINAL=new Set(["success","succeeded","failed","failure","canceled","cancelled","not_run"]);
 const rec=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 export function parsePilot(raw,now) {
@@ -11,7 +12,8 @@ export function parsePilot(raw,now) {
   let r;try{r=JSON.parse(raw);}catch{throw Error("Invalid pilot configuration.");}
   const keys=["request_id","project_id","build_target","recipe_sha","source_sha","recipe_branch","not_before","expires_at"];
   if(!rec(r)||keys.some(k=>!Object.prototype.hasOwnProperty.call(r,k))||
-     Object.keys(r).some(k=>!keys.includes(k)&&k!=="workflow_id"&&k!=="diagnostic_attempt")||
+     Object.keys(r).some(k=>!keys.includes(k)&&k!=="workflow_id"&&k!=="diagnostic_attempt"&&k!=="required_diagnostic_protocol")||
+     (Object.prototype.hasOwnProperty.call(r,"required_diagnostic_protocol")&&(!r.diagnostic_attempt||r.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))||
      (Object.prototype.hasOwnProperty.call(r,"diagnostic_attempt")&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9))||
      (Object.prototype.hasOwnProperty.call(r,"workflow_id")&&(typeof r.workflow_id!=="string"||!UUID.test(r.workflow_id)))||
      r.project_id!=="znect-forge"||r.build_target!=="android-debug"||
@@ -49,7 +51,7 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
   if(matches.length!==1||typeof matches[0].id!=="string"||!UUID.test(matches[0].id))return {status:"ambiguous_run"};
   if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
-    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{})};
+    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{})};
   const result=await publish(request);
   return {status:result.published===true?"published":result.reason==="already_exists"?"already_exists":"not_published"};
 }

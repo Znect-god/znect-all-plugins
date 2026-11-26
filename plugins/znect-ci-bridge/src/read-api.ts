@@ -1,3 +1,4 @@
+import { DIAGNOSTIC_PROTOCOL } from "../scripts/private-pilot-scheduler.mjs";
 import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
@@ -677,7 +678,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         connection: { id: connection.id, provider: "circleci" },
         network_budget: networkBudget,
         data_trust: "untrusted_ci_output",
-        ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId} : {}),
+        ...(internalTarget ? {diagnostic_protocol:DIAGNOSTIC_PROTOCOL,diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId} : {}),
         workflows: workflowReports,
         diagnostics_summary: buildDiagnosticsSummary({
           workflowsTotal: workflows.length,

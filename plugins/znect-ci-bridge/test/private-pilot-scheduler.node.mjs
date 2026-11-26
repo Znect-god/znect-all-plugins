@@ -103,3 +103,9 @@ test("diagnostic retries remain bounded, targeted, and tied to the original term
  for(const n of [0,1,10,2.5,"2",null])assert.throws(()=>parsePilot(JSON.stringify({...p,diagnostic_attempt:n}),now));
  assert.throws(()=>parsePilot(JSON.stringify({...pilot,diagnostic_attempt:2}),now));
 });
+
+test("protocol fence rejects unsupported versions before any I/O",async()=>{
+ const p={...pilot,workflow_id:"123e4567-e89b-42d3-a456-426614174002",diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v2"};
+ assert.equal((await invoke([run],async r=>{assert.equal(r.required_diagnostic_protocol,p.required_diagnostic_protocol);return {published:true};},{config:JSON.stringify(p)})).status,"published");
+ for(const v of ["old",null,1])await assert.rejects(invoke([run],()=>{throw Error("unexpected publish")},{config:JSON.stringify({...p,required_diagnostic_protocol:v}),readRuns:async()=>{throw Error("unexpected read")}}),/Invalid pilot configuration/);
+});
