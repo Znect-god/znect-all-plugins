@@ -3,7 +3,7 @@ import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
-import { isCircleCiUuid } from "./circleci-v3";
+import { isCircleCiUuid, LegacyWorkflowPaginationError } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
 import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
@@ -705,7 +705,24 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
       const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
-      const workflows = await adapter.listWorkflows(scope, run.id);
+      // The verified run is still useful when neither provider pagination envelope
+      // establishes a complete workflow list. Do not expose any partial workflows
+      // or infer that none exist; strict /diagnostics and relay remain unchanged.
+      let workflows: Awaited<ReturnType<typeof adapter.listWorkflows>>;
+      try { workflows = await adapter.listWorkflows(scope, run.id); }
+      catch (error) {
+        if (!(error instanceof LegacyWorkflowPaginationError)) throw error;
+        return boundedJson(redactedBoundedJson({
+          project: { id: project.id, name: project.name, provider: adapter.provider },
+          run, connection: { id: connection.id, provider: "circleci" },
+          workflows: [], workflows_status: "unavailable",
+          workflows_error: { code: "diagnostics_legacy_workflows_pagination", reason: error.reason },
+          network_budget: budget.snapshot(),
+          diagnostics_summary: { workflows_total: null, workflows_inspected: 0,
+            workflows_truncated: null, jobs_truncated: null, jobs_unavailable: true, incomplete: true },
+          limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
+        }, env, 120_000), 120_000);
+      }
       const inspected = workflows.slice(0, 10);
       const workflowReports = await Promise.all(inspected.map(async (workflow) => {
         try {
