@@ -437,18 +437,19 @@ describe("partial run details when legacy pagination is unverifiable",()=>{
         if(url.pathname===`/api/v3/runs/${runId}`)return Response.json({data:run});
         if(url.pathname==="/api/v3/workflows")return Response.json({data:[]});
         if(url.pathname===`/api/v2/pipeline/${runId}/workflow`)return Response.json(page);
+        if(url.pathname===`/api/v2/pipeline/${runId}`)return Response.json({id:runId,project_slug:"gh/Znect-god/znect-forge",errors:[]});
         throw Error("unexpected request");
       });
       vi.stubGlobal("fetch",mock);
       const call=(route:string)=>worker.fetch(new Request(`https://bridge.example/api/v1/${route}/${runId}?project_id=znect-forge`,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
       const response=await call("runs");
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({run:{id:runId,providerPhase:"ended",status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason},diagnostics_summary:{workflows_total:null,workflows_truncated:null,incomplete:true}});
-      expect(mock).toHaveBeenCalledTimes(5);
+      expect(await response.json()).toMatchObject({run:{id:runId,providerPhase:"ended",status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason},pipeline_errors:{status:"no_errors_reported",error_count:0},diagnostics_summary:{workflows_total:null,workflows_truncated:null,incomplete:true}});
+      expect(mock).toHaveBeenCalledTimes(6);
       const strict=await call("diagnostics");
       expect(strict.status).toBe(502);
       expect(await strict.json()).toMatchObject({code:"diagnostics_legacy_workflows_pagination"});
-      expect(mock).toHaveBeenCalledTimes(10);
+      expect(mock).toHaveBeenCalledTimes(11);
     }
   });
 });
