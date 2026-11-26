@@ -105,13 +105,13 @@ test("diagnostic retries remain bounded, targeted, and tied to the original term
 });
 
 test("protocol fence rejects unsupported versions before any I/O",async()=>{
- const p={...pilot,workflow_id:"123e4567-e89b-42d3-a456-426614174002",diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v6"};
+ const p={...pilot,workflow_id:"123e4567-e89b-42d3-a456-426614174002",diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v7"};
  assert.equal((await invoke([run],async r=>{assert.equal(r.required_diagnostic_protocol,p.required_diagnostic_protocol);return {published:true};},{config:JSON.stringify(p)})).status,"published");
  for(const v of ["old",null,1])await assert.rejects(invoke([run],()=>{throw Error("unexpected publish")},{config:JSON.stringify({...p,required_diagnostic_protocol:v}),readRuns:async()=>{throw Error("unexpected read")}}),/Invalid pilot configuration/);
 });
 
 test("single-execution authorization requires exact job UUID, workflow, bounded retry and current protocol",async()=>{
- const p={...pilot,workflow_id:"123e4567-e89b-42d3-a456-426614174002",diagnostic_attempt:7,required_diagnostic_protocol:"execution-shape-v6",single_execution_job_id:"123e4567-e89b-42d3-a456-426614174003"};
+ const p={...pilot,workflow_id:"123e4567-e89b-42d3-a456-426614174002",diagnostic_attempt:7,required_diagnostic_protocol:"execution-shape-v7",single_execution_job_id:"123e4567-e89b-42d3-a456-426614174003"};
  assert.equal((await invoke([run],async r=>{assert.equal(r.single_execution_job_id,p.single_execution_job_id);assert.equal(r.run_id,run.id);return {published:true};},{config:JSON.stringify(p)})).status,"published");
  for(const patch of [{single_execution_job_id:"bad"},{workflow_id:undefined},{diagnostic_attempt:undefined},{required_diagnostic_protocol:undefined}])
   assert.throws(()=>parsePilot(JSON.stringify({...p,...patch}),now),/Invalid pilot configuration/);

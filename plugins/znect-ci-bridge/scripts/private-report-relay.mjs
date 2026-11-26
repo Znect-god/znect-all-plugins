@@ -83,7 +83,13 @@ function errorSignatures(logs) {
     [/connection timed out|operation timed out|failed to connect|connection refused|connection reset|network is unreachable|could not connect|requested URL returned error:\s*5\d\d\b/i,"source_git_transport_failed"],
     [/RPC failed|early EOF|unexpected disconnect|fetch-pack:|index-pack failed|invalid index-pack output|remote end hung up unexpectedly/i,"source_git_transfer_failed"],
     [/dubious ownership|not a git repository|cannot (?:lock|update) ref|unable to create .*lock|no space left on device|read-only file system|permission denied/i,"source_git_local_failure"],
-    [/fatal:.*(?:unable to access|could not read from remote repository)/i,"source_git_remote_access_failed"],
+    [/URL rejected|URL using bad\/illegal format|malformed input to a URL|bad URL|illegal URL|unsupported protocol|port number was not a decimal number/i,"source_git_url_invalid"],
+    [/proxy authentication required|CONNECT tunnel failed|proxy CONNECT aborted|received HTTP code .* from proxy/i,"source_git_proxy_failed"],
+    [/HTTP\/2 stream|HTTP\/2 framing|HTTP\/3|HTTP\/2 protocol|HTTP\/2 error|HTTP\/2 stream .* not closed cleanly/i,"source_git_http_protocol_failed"],
+    [/server certificate verification failed|error setting certificate|problem with the SSL CA cert|CAfile:|CApath:|certificate has expired|certificate is not yet valid/i,"source_git_tls_failed"],
+    [/redirect.*(?:loop|maximum|too many)|maximum.*redirects/i,"source_git_redirect_failed"],
+    [/could not read from remote repository/i,"source_git_remote_read_failed"],
+    [/fatal:.*unable to access/i,"source_git_remote_access_failed"],
     [/\bfatal:/i,"source_git_fatal_unclassified"]
   ];
   for(const entry of logs.slice(0,3)){
@@ -96,6 +102,12 @@ function errorSignatures(logs) {
       for(const line of lines){
         if(line.length>1500){limited=true;continue;}
         if(STAGES.get(entry?.action_name)==="fetch_source"){
+          // Parse only a numeric HTTP error code from an exact provider phrase.
+          // Do not capture URLs, arbitrary suffixes, credentials, or raw log text.
+          const codeMatch=/(?:requested URL returned error:\s*|HTTP code\s+)([45]\d\d)\b/i.exec(line);
+          const httpStatus=codeMatch?Number(codeMatch[1]):null;
+          if(httpStatus!==null&&![401,403,404].includes(httpStatus)&&httpStatus<500)
+            add({kind:"source_git_http_error",http_status:httpStatus});
           const gitKind=gitKinds.find(([re])=>re.test(line))?.[1];
           if(gitKind){add({kind:gitKind});continue;}
         }

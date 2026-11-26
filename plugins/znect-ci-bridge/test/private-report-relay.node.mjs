@@ -142,11 +142,11 @@ test("diagnostic supplement keeps initial report immutable and retains known sta
 });
 
 test("protocol-fenced report rejects stale diagnostic envelope",()=>{
- const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v6"};
+ const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v7"};
  data.diagnostics_scope="targeted_workflow";data.targeted_workflow_id=workflow_id;
  assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
  data.diagnostic_protocol="old";assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
- data.diagnostic_protocol="execution-shape-v6";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v6");
+ data.diagnostic_protocol="execution-shape-v7";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v7");
 });
 
 test("execution schema report accepts fixed type vocabulary only",()=>{
@@ -168,5 +168,15 @@ test("source-stage Git failures are classified without leaking log text or remot
  assert.deepEqual(signatures.map(x=>x.kind),["source_git_object_unavailable","source_git_dns_failed","source_authentication_failed","source_git_transfer_failed","source_git_fatal_unclassified"]);
  assert.ok(!JSON.stringify(out).includes("private-secret"));
  j.failed_step_logs=[{action_name:"Assemble debug APK",stdout:"fatal: unknown private-secret"}];
+ assert.deepEqual(buildPrivateReport(request,data).workflows[0].failed_jobs[0].error_signatures,[]);
+});
+
+test("remote-access diagnostics extract only fixed subtypes and bounded HTTP codes",()=>{
+ const data=fixture(),j=data.workflows[0].failed_jobs[0];
+ j.failed_step_logs=[{action_name:"Fetch and verify exact Forge source commit",stdout:"fatal: unable to access 'https://private-secret.invalid': The requested URL returned error: 400\nfatal: unable to access 'https://private-secret.invalid': URL rejected: Malformed input to a URL function\nfatal: unable to access 'https://private-secret.invalid': CONNECT tunnel failed, response 407\nfatal: Could not read from remote repository.\nfatal: unable to access 'https://private-secret.invalid': The requested URL returned error: 999"}];
+ const out=buildPrivateReport(request,data),sig=out.workflows[0].failed_jobs[0].error_signatures;
+ assert.deepEqual(sig,[{kind:"source_git_http_error",http_status:400},{kind:"source_git_remote_access_failed"},{kind:"source_git_url_invalid"},{kind:"source_git_proxy_failed"},{kind:"source_git_remote_read_failed"}]);
+ assert.ok(!JSON.stringify(out).includes("private-secret"));
+ j.failed_step_logs=[{action_name:"Assemble debug APK",stdout:"fatal: unable to access: The requested URL returned error: 400"}];
  assert.deepEqual(buildPrivateReport(request,data).workflows[0].failed_jobs[0].error_signatures,[]);
 });
