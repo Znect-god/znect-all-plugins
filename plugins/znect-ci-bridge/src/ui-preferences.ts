@@ -29,6 +29,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Read-only service. This dashboard cannot start, retry, cancel, modify, or deploy pipelines. CircleCI credentials remain on the server.": "Только чтение. Панель не запускает, не перезапускает, не отменяет и не изменяет сборки. Учётные данные CircleCI остаются на сервере.",
   "Connection modes": "Режимы подключения",
   "Without MCP": "Без MCP",
+  "REST API · GitHub · Web": "REST API · GitHub · Web",
+  "MCP Server · MCP Clients": "MCP-сервер · MCP-клиенты",
   "With MCP": "С MCP",
   "The MCP endpoint uses its own access token in an authorized MCP client. The web access token is not used here.": "Для MCP используется отдельный токен в авторизованном MCP-клиенте. Токен веб-доступа здесь не используется.",
   "MCP client connectivity has not been verified by opening this page.": "Открытие страницы не подтверждает подключение MCP-клиента.",
