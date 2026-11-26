@@ -87,6 +87,7 @@ ${UI_PREFERENCES_HTML}
   var lastDetails=null;
   var sessionVersion=0;
   var runsRequestId=0;
+  var runsPending=false,eventsPending=false;
   var detailsRequestId=0;
   var eventsRequestId=0;
   var exportRequestId=0;
@@ -137,11 +138,17 @@ ${UI_PREFERENCES_HTML}
     connectionSelect.value=currentConnection;
     connectionSelect.disabled=connections.length<2;
   }
+  function resetReadControls(){
+    runsPending=false;eventsPending=false;
+    document.getElementById("refresh").disabled=false;
+    document.getElementById("refresh-events").disabled=false;
+    document.getElementById("export-report").disabled=true;
+  }
   function connect(){
     var version=++sessionVersion;
     runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
-    document.getElementById("export-report").disabled=false;
+    resetReadControls();
     token=tokenInput.value.trim();
     runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
@@ -162,19 +169,10 @@ ${UI_PREFERENCES_HTML}
       var firstProject=registeredProjects.some(function(project){return project.id==="znect-forge";})?"znect-forge":registeredProjects[0].id;
       selectProject(firstProject);
       projectSelect.value=currentProject;
-      return request("/api/v1/status?"+scopeQuery());
-    }).then(function(data){
-      if(version!==sessionVersion)return;
-      if(data.provider_availability==="available"){
-        setMessage(uiT("Connected to")+" "+(data.project.name||"CircleCI")+" "+uiT("via")+" "+data.connection.id+". "+uiT("Read-only access confirmed."),"good");
-        runsPanel.hidden=false;eventsPanel.hidden=false;
-        loadRuns();loadEventCorrelations();
-      }else{
-        setMessage("Project and connection are configured, but the CircleCI provider is currently unavailable.","error");
-        runsPanel.hidden=false;eventsPanel.hidden=false;
-        runsBox.replaceChildren(element("p","status error",data.error||"Provider availability could not be confirmed."));
-        eventsBox.replaceChildren(element("p","status error","CircleCI must be reachable to correlate webhook events."));
-      }
+      runsPanel.hidden=false;eventsPanel.hidden=false;
+      eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
+      setMessage("Web access verified. Checking CircleCI history…");
+      loadRuns();
     }).catch(function(error){
       if(version!==sessionVersion)return;
       token="";tokenInput.value="";setMessage(error.message,"error");
@@ -216,14 +214,19 @@ ${UI_PREFERENCES_HTML}
     setMessage("Reviewed JSON saved. Attach it manually to your chosen AI if desired.","good");
   }
   function loadRuns(){
-    if(!token)return;
+    if(!token||!currentProject||!currentConnection||runsPending)return;
+    runsPending=true;document.getElementById("refresh").disabled=true;
     var version=sessionVersion;
     var requestId=++runsRequestId;
     runsBox.replaceChildren(uiElement("p","status","Loading runs…"));
     request("/api/v1/runs?limit=20&"+scopeQuery()).then(function(data){
       if(version!==sessionVersion||requestId!==runsRequestId)return;
       runsBox.replaceChildren();
-      var items=Array.isArray(data.runs)?data.runs:[];
+      if(!Array.isArray(data.runs))throw Error("Invalid run history response.");
+      var selected=registeredProjects.find(function(item){return item.id===currentProject;});
+      setMessage(uiT("Connected to")+" "+(selected?selected.name:currentProject)+" "+uiT("via")+" "+currentConnection+". "+uiT("Read-only access confirmed."),"good");
+      document.getElementById("export-report").disabled=false;
+      var items=data.runs;
       if(!items.length){runsBox.appendChild(uiElement("p","status","No recent runs were returned."));return;}
       items.forEach(function(run){
                 var row=element("div","run");
@@ -240,10 +243,16 @@ ${UI_PREFERENCES_HTML}
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==runsRequestId)return;
       runsBox.replaceChildren(element("p","status error",error.message));
+      setMessage(error.message,"error");
+    }).finally(function(){
+      if(version===sessionVersion&&requestId===runsRequestId){
+        runsPending=false;document.getElementById("refresh").disabled=false;
+      }
     });
   }
   function loadEventCorrelations(){
-    if(!token||!currentProject||!currentConnection)return;
+    if(!token||!currentProject||!currentConnection||eventsPending)return;
+    eventsPending=true;document.getElementById("refresh-events").disabled=true;
     var version=sessionVersion;
     var requestId=++eventsRequestId;
     eventsBox.replaceChildren(uiElement("p","status","Loading webhook events…"));
@@ -277,6 +286,10 @@ ${UI_PREFERENCES_HTML}
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==eventsRequestId)return;
       eventsBox.replaceChildren(element("p","status error",error.message));
+    }).finally(function(){
+      if(version===sessionVersion&&requestId===eventsRequestId){
+        eventsPending=false;document.getElementById("refresh-events").disabled=false;
+      }
     });
   }
 
@@ -371,27 +384,12 @@ ${UI_PREFERENCES_HTML}
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
-    var version=sessionVersion;
-    discardExport();clearJob();
-    document.getElementById("export-report").disabled=false;
+    discardExport();clearJob();resetReadControls();
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
-    runsBox.replaceChildren();eventsBox.replaceChildren();detailsBox.replaceChildren();
+    runsBox.replaceChildren();detailsBox.replaceChildren();
+    eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
     setMessage("Switching CI connection…");
-    request("/api/v1/status?"+scopeQuery()).then(function(data){
-      if(version!==sessionVersion)return;
-      if(data.provider_availability==="available"){
-        setMessage(uiT("Connected to")+" "+(data.project.name||"CircleCI")+" "+uiT("via")+" "+data.connection.id+".","good");
-        loadRuns();loadEventCorrelations();
-      }else{
-        setMessage("Project and connection are configured, but the provider is unavailable.","error");
-        runsBox.replaceChildren(element("p","status error",data.error||"Provider availability could not be confirmed."));
-        eventsBox.replaceChildren(element("p","status error","CircleCI must be reachable to correlate webhook events."));
-      }
-    }).catch(function(error){
-      if(version!==sessionVersion)return;
-      eventsBox.replaceChildren(element("p","status error",error.message));
-      setMessage(error.message,"error");
-    });
+    loadRuns();
   }
   projectSelect.addEventListener("change",function(){
     selectProject(projectSelect.value);
@@ -404,7 +402,7 @@ ${UI_PREFERENCES_HTML}
   document.getElementById("disconnect").addEventListener("click",function(){
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
-    document.getElementById("export-report").disabled=false;
+    resetReadControls();
     token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
     setMessage("Token cleared from this tab.","");
