@@ -15,7 +15,8 @@ export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:s
     const label=mode==="mcp"?"MCP":"Without MCP";
     const body=icon(mode)+'<span>'+label+'</span>';
     const current=active===mode?' aria-current="page"':"";
-    return href?'<a class="mode-tab" href="'+href+'" rel="noreferrer"'+current+'>'+body+'</a>':
+    const safeHref=href==="/"||href==="/connect/mcp"?href:peerOrigin(href)?peerOrigin(href)+"/":undefined;
+    return safeHref?'<a class="mode-tab" href="'+safeHref+'" rel="noreferrer"'+current+'>'+body+'</a>':
       '<span class="mode-tab" aria-disabled="true"'+current+'>'+body+'</span>';
   };
   return localizeStaticMarkup('<nav class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav>');
