@@ -4,6 +4,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
 import { DASHBOARD_HTML } from "./ui";
+import { hybridMcpLanding, MODE_NAV_CSS, modeNavigation } from "./connection-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
 import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
 export { BuildEventStore };
@@ -1068,8 +1069,10 @@ export default {
       response.headers.set("x-znect-relay-protocol", "2");
       return response;
     }
-    if (url.pathname === "/" && request.method === "GET") {
-      return new Response(DASHBOARD_HTML, {
+    if ((url.pathname === "/" || url.pathname === "/connect/mcp") && request.method === "GET") {
+      const html = url.pathname === "/connect/mcp" ? hybridMcpLanding() :
+        DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp"));
+      return new Response(html, {
         status: 200,
         headers: {
           "content-type": "text/html; charset=utf-8",
