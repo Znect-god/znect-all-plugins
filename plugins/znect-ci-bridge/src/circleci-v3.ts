@@ -401,6 +401,13 @@ async function listCircleCiCollection(
 // The v3 collection must not be treated as complete if its pagination envelope
 // is missing. Read the same run through the documented v2 endpoint instead.
 // Both APIs use the same run/pipeline UUID; check every returned relationship.
+export class LegacyWorkflowPaginationError extends Error {
+  constructor(readonly reason: "invalid_items" | "missing_cursor" | "empty_cursor" | "invalid_cursor" | "cursor_limit" | "repeated_cursor") {
+    super("CircleCI legacy workflow pagination invalid.");
+    this.name = "LegacyWorkflowPaginationError";
+  }
+}
+
 async function listLegacyWorkflows(token:string,runId:string,maxPages:number,budget?:NetworkBudget):Promise<V3Resource[]> {
   const result:V3Resource[]=[];
   const ids=new Set<string>(),cursors=new Set<string>();
@@ -421,9 +428,13 @@ async function listLegacyWorkflows(token:string,runId:string,maxPages:number,bud
       throw Error("CircleCI legacy workflow list unavailable.");
     }
     const page=await readBoundedJson<{items?:unknown;next_page_token?:unknown}>(response,MAX_JSON_BYTES,budget);
-    if(!page||!Array.isArray(page.items)||!Object.prototype.hasOwnProperty.call(page,"next_page_token")||
-       (page.next_page_token!==null&&(typeof page.next_page_token!=="string"||page.next_page_token.length===0||page.next_page_token.length>4096)))
-      throw Error("CircleCI legacy workflow pagination invalid.");
+    if(!page||!Array.isArray(page.items))throw new LegacyWorkflowPaginationError("invalid_items");
+    if(!Object.prototype.hasOwnProperty.call(page,"next_page_token"))throw new LegacyWorkflowPaginationError("missing_cursor");
+    if(page.next_page_token!==null){
+      if(typeof page.next_page_token!=="string")throw new LegacyWorkflowPaginationError("invalid_cursor");
+      if(page.next_page_token.length===0)throw new LegacyWorkflowPaginationError("empty_cursor");
+      if(page.next_page_token.length>4096)throw new LegacyWorkflowPaginationError("cursor_limit");
+    }
     if(result.length+page.items.length>maxPages*COLLECTION_PAGE_SIZE)
       throw Error("CircleCI legacy workflow list limit.");
     for(const item of page.items){
@@ -437,7 +448,7 @@ async function listLegacyWorkflows(token:string,runId:string,maxPages:number,bud
     }
     if(page.next_page_token===null)return result;
     const next=page.next_page_token as string;
-    if(cursors.has(next))throw Error("CircleCI legacy workflow pagination invalid.");
+    if(cursors.has(next))throw new LegacyWorkflowPaginationError("repeated_cursor");
     cursors.add(next);cursor=next;
   }
   throw Error("CircleCI legacy workflow list limit.");

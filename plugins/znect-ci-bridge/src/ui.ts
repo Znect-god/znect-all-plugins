@@ -289,6 +289,14 @@ ${UI_PREFERENCES_HTML}
       if(version!==sessionVersion||requestId!==detailsRequestId)return;
       lastDetails=data;detailsPanel.hidden=false;detailsBox.replaceChildren();
       var run=data.run||{};      detailsBox.appendChild(element("p","meta","Run "+run.id+" · "+(run.status||"status unavailable")));
+      if(data.workflows_status==="unavailable"){
+        detailsBox.appendChild(uiElement("p","error","Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown."));
+        var reason=data.workflows_error&&data.workflows_error.reason;
+        if(["invalid_items","missing_cursor","empty_cursor","invalid_cursor","cursor_limit","repeated_cursor"].includes(reason))
+          detailsBox.appendChild(element("p","meta","diagnostics_legacy_workflows_pagination: "+reason));
+      }else if(Array.isArray(data.workflows)&&data.workflows.length===0){
+        detailsBox.appendChild(uiElement("p","meta","No workflows returned by the complete provider list."));
+      }
       (data.workflows||[]).forEach(function(entry){
         var workflow=entry.workflow||{};
         var section=element("section","workflow");
@@ -304,7 +312,8 @@ ${UI_PREFERENCES_HTML}
       });
       rawBox.textContent=JSON.stringify(data,null,2);
       detailsPanel.scrollIntoView({behavior:"smooth",block:"start"});
-      setMessage("Run details loaded.","good");
+      if(data.diagnostics_summary&&data.diagnostics_summary.incomplete===true)setMessage("Run details loaded partially.","error");
+      else setMessage("Run details loaded.","good");
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==detailsRequestId)return;
       setMessage(error.message,"error");
