@@ -14,6 +14,10 @@ describe("unified source distribution",()=>{
       for(const mode of ["standard","mcp"])expect(JSON.parse(readFileSync(join(dest,mode,"package.json"),"utf8")).version).toBe(manifest.product_version);
       expect(existsSync(join(dest,"standard","editions","mcp"))).toBe(false);
       expect(existsSync(join(dest,"mcp","wrangler.toml"))).toBe(false);
+      // The shared read-only API must not depend on the private Worker relay.
+      expect(existsSync(join(dest,"mcp","scripts","private-pilot-scheduler.mjs"))).toBe(false);
+      expect(existsSync(join(dest,"mcp","src","private-pilot.ts"))).toBe(false);
+      expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
       const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");

@@ -1,4 +1,3 @@
-import { DIAGNOSTIC_PROTOCOL } from "../scripts/private-pilot-scheduler.mjs";
 import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
@@ -236,7 +235,7 @@ function classifyJobDetailFailure(error:unknown):string {
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
   return "job_detail_unavailable";
 }
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string}): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
@@ -680,7 +679,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         connection: { id: connection.id, provider: "circleci" },
         network_budget: networkBudget,
         data_trust: "untrusted_ci_output",
-        ...(internalTarget ? {diagnostic_protocol:DIAGNOSTIC_PROTOCOL,diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId} : {}),
+        ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId,
+          ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{})} : {}),
         workflows: workflowReports,
         diagnostics_summary: buildDiagnosticsSummary({
           workflowsTotal: workflows.length,
