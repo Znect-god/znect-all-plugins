@@ -941,4 +941,28 @@ describe("Worker HTTP boundary", () => {
     expect(String(fetchMock.mock.calls[1][0])).toContain("https://circleci.com/api/v3/runs?");
     expect(String(fetchMock.mock.calls[1][0])).toContain("filter%5Bproject_id%5D=" + projectId);
   });
+  it("preserves verified MCP run metadata when legacy workflow pagination is incomplete",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000",runId="123e4567-e89b-42d3-a456-426614174001";
+    const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"not_run"}};
+    const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const path=new URL(String(input)).pathname;
+      if(path==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(path==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+      if(path==="/api/v3/runs/"+runId)return Response.json({data:run});
+      if(path==="/api/v3/workflows")return Response.json({data:[]});
+      if(path==="/api/v2/pipeline/"+runId+"/workflow")return Response.json({items:[]});
+      if(path==="/api/v2/pipeline/"+runId)return Response.json({id:runId,project_slug:"gh/Znect-god/znect-forge",errors:[]});
+      throw Error("unexpected upstream request");
+    });
+    vi.stubGlobal("fetch",mock);
+    const response=await worker.fetch(new Request("https://bridge.example/mcp",{method:"POST",headers:{authorization:"Bearer bridge-test-token","content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":"get_run_details"},body:JSON.stringify({jsonrpc:"2.0",id:9,method:"tools/call",params:{name:"get_run_details",arguments:{project_id:"znect-forge",run_id:runId},_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})}),env,ctx);
+    expect(response.status).toBe(200);
+    const body=await response.text(),line=body.split("\n").find(l=>l.startsWith("data:"));
+    const rpc=JSON.parse(line?line.slice(5).trim():body);
+    expect(rpc.result.isError).not.toBe(true);
+    expect(JSON.parse(rpc.result.content[0].text)).toMatchObject({run:{id:runId,status:"not_run"},workflows:[],workflows_status:"unavailable",truncated:null,pipeline_errors:{status:"no_errors_reported",error_count:0},diagnostics_summary:{workflows_total:null,incomplete:true}});
+    expect(mock).toHaveBeenCalledTimes(6);
+  });
+
 });
