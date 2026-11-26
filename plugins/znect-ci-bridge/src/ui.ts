@@ -101,7 +101,7 @@ ${UI_PREFERENCES_HTML}
   function request(path){
     return fetch(path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
-      return response.json().then(function(data){if(!response.ok){var error=new Error(data.error||("Request failed: "+response.status));error.status=response.status;throw error;}return data;});
+      return response.json().then(function(data){if(!response.ok){var error=new Error(data.error||("Request failed: "+response.status));error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
     });
   }
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
@@ -355,7 +355,7 @@ ${UI_PREFERENCES_HTML}
       if(operation==="tests"&&typeof data.results==="string")jobOutput.textContent=data.results;
       if(operation==="artifact"&&typeof data.content==="string")jobOutput.textContent=data.content;
       uiSet(jobStatus,data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true?"Partial response — some data may be missing.":"Job data loaded.");
-    }catch(error){if(current())uiSet(jobStatus,error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");}
+    }catch(error){if(current()){uiSet(jobStatus,error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");if(error?.jobFailure)jobOutput.textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{if(current())jobControls(false);}
   }
   document.getElementById("job-close").addEventListener("click",clearJob);
