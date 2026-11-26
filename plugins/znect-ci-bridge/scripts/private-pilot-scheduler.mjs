@@ -66,8 +66,8 @@ export async function pollPilot({enabled,config,now,readRuns,publish,readPreflig
     let diagnostic_status;
     if(state==="not_run"&&typeof readPreflightDiagnostic==="function"){
       try{diagnostic_status=await readPreflightDiagnostic(matches[0]);}
-      catch{diagnostic_status="preflight_not_run_diagnostic_unavailable";}
-      if(!PREFLIGHT_DIAGNOSTICS.has(diagnostic_status))diagnostic_status="preflight_not_run_diagnostic_unavailable";
+      catch(error){diagnostic_status=classifyPreflightFailure(error);}
+      if(!isPreflightDiagnosticStatus(diagnostic_status))diagnostic_status="preflight_not_run_diagnostic_unavailable";
     }
     return {status,run_id:matches[0].id,...(diagnostic_status?{diagnostic_status}:{})};
   }
@@ -129,7 +129,31 @@ export function verifyLegacyRunRevision(run,pipeline,values){
 }
 // Observe only a fixed classification for an already selected ended/not_run preflight.
 // A complete empty page is evidence of no workflows; missing pagination is not.
-const PREFLIGHT_DIAGNOSTICS=new Set(["preflight_not_run_config_error_observed","preflight_not_run_pipeline_error_observed","preflight_not_run_no_workflows","preflight_not_run_workflows_observed","preflight_not_run_diagnostic_unavailable"]);
+const PREFLIGHT_FAILURES=new Map([
+  ["Legacy run lookup network failed.","network_failed"],
+  ["Legacy run lookup rate limited.","rate_limited"],
+  ["Legacy run lookup denied.","access_denied"],
+  ["Legacy run lookup not found.","not_found"],
+  ["Legacy run lookup unavailable.","upstream_unavailable"],
+  ["Legacy run lookup malformed.","malformed"],
+  ["Invalid preflight error metadata.","malformed"],
+  ["Invalid preflight workflow page.","pagination_unverified"],
+  ["Invalid preflight workflow identity.","identity_mismatch"],
+  ["Invalid preflight diagnostic scope.","identity_mismatch"],
+  ["Preflight diagnostic revision mismatch.","identity_mismatch"],
+  ...["id","project","vcs","branch","revision","missing values","values id","values repository","values branch","values revision","conflicting revision","v3 revision format"].map(k=>["Legacy run identity mismatch: "+k+".","identity_mismatch"])
+]);
+const PREFLIGHT_DIAGNOSTICS=new Set([
+  "preflight_not_run_config_error_observed","preflight_not_run_pipeline_error_observed",
+  "preflight_not_run_no_workflows","preflight_not_run_workflows_observed",
+  "preflight_not_run_diagnostic_unavailable",
+  ...Array.from(new Set(PREFLIGHT_FAILURES.values()),v=>"preflight_not_run_diagnostic_"+v)
+]);
+export function isPreflightDiagnosticStatus(value){return PREFLIGHT_DIAGNOSTICS.has(value);}
+function classifyPreflightFailure(error){
+  const category=error instanceof Error?PREFLIGHT_FAILURES.get(error.message):undefined;
+  return "preflight_not_run_diagnostic_"+(category??"unavailable");
+}
 export async function observePreflightNotRun({run,readPipeline,readValues,readWorkflows}){
   if(!rec(run)||run.providerPhase!=="ended"||run.status!=="not_run"||
     !SHA.test(run.commitSha??"")||typeof run.id!=="string"||!UUID.test(run.id)||
@@ -142,7 +166,7 @@ export async function observePreflightNotRun({run,readPipeline,readValues,readWo
   if(verifyLegacyRunRevision(run,pipeline,values)!==run.commitSha)throw Error("Preflight diagnostic revision mismatch.");
   if(!Array.isArray(pipeline.errors)||pipeline.errors.length>100||
      pipeline.errors.some(e=>!rec(e)||typeof e.type!=="string"))throw Error("Invalid preflight error metadata.");
-  if(pipeline.errors.some(e=>e.type==="config"))return "preflight_not_run_config_error_observed";
+  if(pipeline.errors.some(e=>["config","config-deprecated-syntax","config-fetch"].includes(e.type)))return "preflight_not_run_config_error_observed";
   if(pipeline.errors.length)return "preflight_not_run_pipeline_error_observed";
   const page=await readWorkflows(run.id);
   if(!rec(page)||!Array.isArray(page.items)||page.items.length>100||
@@ -156,7 +180,7 @@ export async function observePreflightNotRun({run,readPipeline,readValues,readWo
     seen.add(w.id);
   }
   if(seen.size)return "preflight_not_run_workflows_observed";
-  return page.next_page_token===null?"preflight_not_run_no_workflows":"preflight_not_run_diagnostic_unavailable";
+  return page.next_page_token===null?"preflight_not_run_no_workflows":"preflight_not_run_diagnostic_pagination_unverified";
 }
 export async function enrichPilotRuns({config,now,data,readLegacy,readValues,verified}) {
   const pilot=parsePilot(config,now);
