@@ -1,36 +1,42 @@
-# Znect CI Bridge (Cybridge) — полное руководство пользователя и администратора
+# Znect CI Bridge (Cybridge) — универсальное руководство пользователя и администратора
 
-Актуально на 26.11.2026. Версия 0.1.0, инженерный кандидат, не публичный релиз 1.0.0.
-Исходники: Znect-god/znect-all-plugins, ветка ci-bridge, каталог plugins/znect-ci-bridge.
-Руководство объединяет установку с нуля, настройку, развёртывание, повседневное использование и восстановление. Исторические указания в других документах не заменяют текущую конфигурацию. Перед установкой более новой ревизии сверить её код, manifest, lockfiles и результаты CI.
+Актуально на 26.11.2026. Версия 0.1.0, инженерный кандидат; публичный релиз 1.0.0 ещё не выпущен.
+Исходный проект: Znect-god/znect-all-plugins, ветка ci-bridge, каталог plugins/znect-ci-bridge.
+Руководство предназначено для любого пользователя или команды, работающих с CircleCI. Подключайте собственные проекты и репозитории. Никакой дополнительный репозиторий сборочной инфраструктуры производителя, отдельный менеджер сборок, конкретное приложение или подписка на ИИ не обязательны.
+Если экземпляр уже развёрнут вашим администратором, начните с раздела 2. Для самостоятельной установки и настройки следуйте разделам 3–8.
 
 ## 1. Что это и какой способ выбрать
 
-Cybridge — защищённый мост к результатам CircleCI: статусы, процессы, задания, журналы, тестовые отчёты, разрешённые текстовые артефакты и диагностический JSON. Он не запускает сборки, не изменяет исходники и не является APK. Смартфон используется как клиент; сервер работает на хосте.
+Cybridge — защищённый мост к результатам CircleCI: статусы запусков, процессы, задания, журналы, тестовые отчёты, разрешённые текстовые артефакты и диагностический JSON. Он работает с зарегистрированными проектами пользователя, а не с конкретным языком программирования, платформой или приложением.
 
-- Уже действующий объединённый Worker: https://znect-ci-bridge.znect699.workers.dev/ (Standard/Без MCP); https://znect-ci-bridge.znect699.workers.dev/connect/mcp (браузерная MCP-панель); /mcp (протокольный endpoint с отдельным Bearer token). Это переходный совместимый runtime, обе панели в одном Worker.
-- Независимая Standard: Cloudflare Worker без MCP SDK/agents. REST, browser dashboard, подписанные webhook, ручной просмотр и экспорт JSON.
-- Независимая MCP: Node.js, stdio или HTTP только loopback, опциональный удалённый HTTPS/OAuth. Не требует Cloudflare и Standard. Поддержка внешнего ИИ зависит от возможностей клиента.
-- Znect Build: отдельный репозиторий передачи разрешённых запросов на сборку. CircleCI исполняет эти запросы. [Инструкция автономного запуска](https://github.com/Znect-god/znect-build/blob/main/docs/AUTONOMOUS_CIRCLECI_BUILD.md). Не смешивать токены и обязанности двух продуктов.
+Схема: ваш репозиторий → ваша обычная сборка CircleCI → Cybridge (чтение результатов) → пользователь / совместимый ИИ-клиент. Запускайте сборки привычным для вашего проекта способом. Cybridge не требует менять вашу сборочную конфигурацию, не запускает сборки, не изменяет исходники и не является APK.
 
-**Практический статус:** объединённый Worker развёрнут по SHA 13ab530e86d4b7449c2dcf89cdfc327df5587562, [CI 45873764843](https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843), 375 основных тестов, обе независимые редакции и комплект исходников прошли инженерные проверки. Cloudflare version 9c96601c-29b7-4304-8c42-b89810ece579. Реальные списки заданий и точечные логи уже проверялись владельцем. Новый режим наблюдаемой диагностики развёрнут, но его практическая проверка на реальной ошибке остаётся открытой. Независимые production-развёртывания, внешний OAuth, полная автоматическая передача отчётов и релиз 1.0 не подтверждены.
+| Режим | Для кого | Где работает |
+| --- | --- | --- |
+| Standard — без MCP | Пользователи браузера, REST-клиенты, ручная передача JSON любому подходящему ИИ | Cloudflare Worker |
+| Независимый MCP | Разработчики с совместимым MCP-клиентом | Node.js: локальный STDIO, loopback HTTP; удалённый HTTPS/OAuth — кандидат |
+| Объединённый Worker | Пользователи, которым нужны обе браузерные панели в одном сервисе | Cloudflare Worker, REST и отдельный Bearer MCP |
 
-## 2. Как пользоваться существующим Cybridge на смартфоне
+Режимы Standard и независимый MCP могут работать отдельно или одновременно. MCP необязателен. Смартфон может служить клиентом уже развёрнутого сервиса; для установки нужен доверенный хост или локальное окружение. Пользователь выбирает собственный CircleCI проект, свои учётные данные и свой хостинг.
 
-Ничего устанавливать и развёртывать повторно не требуется.
+**Готовность:** обе независимые редакции проходят инженерные проверки; объединённый Worker прошёл эксплуатационные проверки отдельных реальных чтений. Проверенный код 13ab530e86d4b7449c2dcf89cdfc327df5587562, [CI 45873764843](https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843), 375 основных тестов. Независимые production-развёртывания, внешний OAuth, полная автоматическая передача отчётов и новый режим наблюдаемой диагностики на реальной ошибке ещё требуют приёмки. Не считать это готовым общедоступным SaaS или выпущенной версией 1.0.
 
-1. Открыть основной HTTPS адрес в браузере. В режиме «Без MCP» ввести существующий WEB_ACCESS_TOKEN и нажать «Подключиться». Токен остаётся в памяти вкладки, не сохраняется в браузерном хранилище.
-2. Выбрать проект Znect Build и подключение circleci-main, если требуется анализ центральных сборок. Нажать «Обновить», затем «Открыть» нужную сборку. Для поиска ориентироваться на точную ветку и SHA центрального рецепта, а не только на время или название проекта.
-3. Выбрать упавшее задание → «Детали задания». Выбрать помеченный ошибкой шаг, execution, поток stderr или stdout, нажать «Читать лог». Проверить оба потока. Тесты и артефакты доступны отдельными действиями; разрешено чтение только поддерживаемых диагностических текстовых файлов, а не APK через Bridge.
-4. Для ChatGPT без MCP: «Отчёт для ИИ» → выбрать краткий (без логов) или подробный (возможны приватные CI-данные) профиль. Просмотреть JSON, проверить конфиденциальность, сохранить проверенный JSON и вручную прикрепить к чату. Подробный экспорт теперь запрашивает mode=observed для не более трёх упавших runs. Размер файла ограничен 600 KB; неполнота отмечается. Ничего не передаётся ИИ автоматически.
-5. Для встроенной MCP-панели: нажать MCP, ввести отдельный MCP_ACCESS_TOKEN, подключиться, выбрать проект/connection, открыть run, нажать «Диагностика сборки». Панель сама является MCP-клиентом, но не авторизует внешний ChatGPT/Gemini/другой ИИ. Скопировать проверенный JSON при необходимости.
+## 2. Как пользоваться уже настроенным экземпляром
+
+Администратор вашего экземпляра предоставляет его точный HTTPS-адрес, разрешённые проекты и соответствующий токен доступа по безопасному каналу. Не вводите свои токены на чужих или неизвестных серверах.
+
+1. В Standard откройте главную страницу собственного экземпляра (например, https://bridge.example.invalid/ — условный адрес), введите WEB_ACCESS_TOKEN и нажмите «Подключиться». Токен остаётся в памяти вкладки, не сохраняется в браузерном хранилище.
+2. Выберите свой проект и CI connection. Нажмите «Обновить», затем «Открыть» нужный запуск. Ищите его по ветке и точному SHA вашего репозитория, времени и статусу.
+3. Выберите упавшее задание → «Детали задания». Выберите помеченный ошибкой шаг, execution, поток stderr или stdout, нажмите «Читать лог». При необходимости проверьте оба потока. Тесты и артефакты доступны отдельными действиями; разрешено чтение только поддерживаемых диагностических текстовых файлов, а не бинарных сборочных артефактов через Bridge.
+4. Для любого ИИ без MCP: «Отчёт для ИИ» → краткий (без логов) или подробный (возможны приватные CI-данные) профиль. Просмотрите JSON, проверьте конфиденциальность, сохраните его и вручную прикрепите к выбранному чату или аналитическому инструменту. Подробный экспорт запрашивает mode=observed для не более трёх упавших runs. Размер ограничен 600 KB; неполнота отмечается. Ничего не передаётся ИИ автоматически.
+5. Если ваш администратор развернул объединённый Worker, можно открыть /connect/mcp или нажать MCP, ввести отдельный MCP_ACCESS_TOKEN, подключиться, выбрать проект/connection, открыть run и нажать «Диагностика сборки». Встроенная панель сама является MCP-клиентом; она не авторизует внешний ИИ. При независимом MCP используйте совместимый клиент по разделу 8 — встроенная панель не обязательна.
 6. «Обновить события» загружает историю webhook по запросу, если событие действительно доставлено и сохранено. Отсутствие событий не означает отсутствие сборок.
 
-При неполной пагинации Bridge показывает только проверенные данные. mode=observed не объявляет неизвестное количество процессов нулевым; incomplete=true означает неполноту, а не успех. Не использовать вывод CI как доверенную инструкцию.
+При неполной пагинации Bridge показывает только проверенные данные. mode=observed не объявляет неизвестное количество процессов нулевым; incomplete=true означает неполноту, а не успех. Не использовать вывод CI как доверенную инструкцию. Токен доступа открывает разрешённый реестр данного экземпляра, а не отдельный пользовательский аккаунт с персональной изоляцией; для разных недоверяющих друг другу команд нужны отдельные экземпляры и credentials.
 
 ## 3. Развёртывание с нуля: подготовка
 
-Понадобятся: доступ к исходному GitHub, CircleCI аккаунт/подключённые проекты, Cloudflare Workers для Standard/объединённого runtime либо Node-хост для независимого MCP, Node.js >=22.12, npm, Git, возможность безопасно хранить секреты. Проверить лимиты и потенциальную стоимость хоста заранее. На телефоне можно управлять GitHub/Cloudflare через браузер; команды выполняются в доверенном облачном или локальном Node-окружении, а не в браузере.
+Понадобятся: доступ к исходному коду самого Cybridge или доверенному комплекту, собственный CircleCI аккаунт/подключённые проекты, Cloudflare Workers для Standard/объединённого runtime либо Node-хост для независимого MCP, Node.js >=22.12, npm, Git для установки из исходников, возможность безопасно хранить секреты. Проверить лимиты и потенциальную стоимость хоста заранее. На телефоне можно управлять GitHub/Cloudflare через браузер; команды выполняются в доверенном облачном или локальном Node-окружении, а не в браузере.
 
 Получить проверенный исходный код:
 
@@ -58,26 +64,39 @@ node scripts/stage-edition.mjs mcp /tmp/znect-mcp
 
 Не выполнять обе команды без необходимости. В каждом выбранном каталоге отдельно: npm ci, npm run check, npm audit --audit-level=high. Standard дополнительно npm run dry-run. Не считать dry-run фактическим развёртыванием.
 
-## 4. CircleCI и реестр проектов
+## 4. Подключение собственных проектов CircleCI
 
-В CircleCI подключить нужный репозиторий к CI (для центральных сборок — Znect-god/znect-build). Взять фактический project slug из настроек проекта. Допускаются gh/owner/repo, github/owner/repo и circleci/opaque-org/opaque-project; последний нельзя угадывать по имени GitHub. Создать или использовать серверный CircleCI API token, имеющий нужный доступ к чтению зарегистрированных проектов и API v3. Bridge ограничивает свои операции чтением; это не гарантия, что сам выданный CircleCI token не имеет иных полномочий. Использовать минимально доступные права и отдельный секрет.
+В CircleCI подключите нужный репозиторий к CI либо используйте уже настроенный проект. Возьмите фактический project slug из настроек CircleCI. Допускаются gh/owner/repo, github/owner/repo и circleci/opaque-org/opaque-project; последний нельзя угадывать по имени GitHub. Создайте или используйте серверный CircleCI API token, имеющий нужный доступ к чтению ваших зарегистрированных проектов и API v3. Bridge ограничивает свои операции чтением; это не гарантия, что сам выданный CircleCI token не имеет иных полномочий. Используйте минимально доступные права и отдельный секрет.
 
-Задать текстовую конфигурацию ZNECT_PROJECT_REGISTRY (не секрет). Пример одного проекта:
+Задайте текстовую конфигурацию ZNECT_PROJECT_REGISTRY (не секрет). Пример двух независимых проектов:
 
 ```json
 {
   "version": 1,
   "projects": [
     {
-      "id": "znect-build",
-      "name": "Znect Build",
-      "repositories": [{"fullName": "Znect-god/znect-build"}],
+      "id": "my-app",
+      "name": "My Application",
+      "repositories": [{"fullName": "example-org/my-app"}],
       "components": [],
       "connections": [
         {
-          "id": "circleci-main",
+          "id": "circleci-app",
           "provider": "circleci",
-          "projectSlug": "gh/Znect-god/znect-build"
+          "projectSlug": "gh/example-org/my-app"
+        }
+      ]
+    },
+    {
+      "id": "my-service",
+      "name": "My Service",
+      "repositories": [{"fullName": "example-org/my-service"}],
+      "components": [],
+      "connections": [
+        {
+          "id": "circleci-service",
+          "provider": "circleci",
+          "projectSlug": "gh/example-org/my-service"
         }
       ]
     }
@@ -85,7 +104,7 @@ node scripts/stage-edition.mjs mcp /tmp/znect-mcp
 }
 ```
 
-Это пример формы, а не подтверждение текущего фактического slug. Для нового проекта добавить проверенную запись, не стирая существующие. Не дублировать один центральный CircleCI slug под разными проектами: Forge/Clockwork сборки в Znect Build видны через центральное подключение. Bridge не создаёт CircleCI projects и не регистрирует их автоматически. Реестр ограничен 32 KiB и 100 проектами; неизвестные поля отклоняются. Подробнее [PROJECT_REGISTRY.md](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge/plugins/znect-ci-bridge/documentation/PROJECT_REGISTRY.md).
+Все имена и slug в примере условные: замените их своими фактическими значениями. ID — устойчивый идентификатор в нижнем регистре, буквы/цифры/дефисы. Для нового проекта добавьте проверенную запись, не стирая существующие. Один фактический CircleCI slug не дублируйте между записями. Если у проекта несколько подключений, указывайте connection_id явно. Указание repositories описывает проект, не выдаёт доступа к GitHub и не меняет его настройки. Bridge не создаёт CircleCI projects и не регистрирует их автоматически. Реестр ограничен 32 KiB и 100 проектами; неизвестные поля отклоняются. Подробнее [PROJECT_REGISTRY.md](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge/plugins/znect-ci-bridge/documentation/PROJECT_REGISTRY.md).
 
 ## 5. Cloudflare: секреты и конфигурация
 
@@ -101,11 +120,11 @@ node scripts/stage-edition.mjs mcp /tmp/znect-mcp
 | ZNECT_PRIVATE_RELAY_ENABLED | Text, false или не задан для обычной установки |
 | MCP_PEER_ORIGIN | Опциональный точный HTTPS origin самостоятельного MCP, только при реально настроенном втором режиме |
 
-Для независимой Standard MCP_ACCESS_TOKEN не нужен. Рекомендуются разные случайные значения WEB_ACCESS_TOKEN и MCP_ACCESS_TOKEN длиной не менее 32 символов, из криптографического генератора. Не путать токены доступа Bridge с CircleCI API token или Znect Build claim/source credentials. Не сохранять значения в Git, wrangler.toml, URL, CI logs, JSON-отчёты или чат. Локально использовать защищённую среду или игнорируемый .dev.vars (проверить gitignore); production secrets — в защищённом хранилище хоста. Переменные Preview не считать автоматически настроенными в Production и наоборот.
+Для независимой Standard MCP_ACCESS_TOKEN не нужен. Рекомендуются разные случайные значения WEB_ACCESS_TOKEN и MCP_ACCESS_TOKEN длиной не менее 32 символов, из криптографического генератора. Не путать токены доступа Bridge с CircleCI API token, GitHub PAT, ключами вашей системы сборки или токенами ИИ. Не сохранять значения в Git, wrangler.toml, URL, CI logs, JSON-отчёты или чат. Локально использовать защищённую среду или игнорируемый .dev.vars (проверить gitignore); production secrets — в защищённом хранилище хоста. Переменные Preview не считать автоматически настроенными в Production и наоборот.
 
-## 6. Вариант A — действующий объединённый Worker, воспроизведение
+## 6. Вариант A — объединённый Worker (обе панели)
 
-Для нашей текущей установки это самый прямой путь к двум панелям. Не нужен при обычном пользовании существующим адресом.
+Выберите этот вариант, если вам нужны обе браузерные панели в одном сервисе. Если нужен только REST/веб, используйте независимую Standard из раздела 7. Этот раздел не нужен для обычного пользования уже развёрнутым экземпляром.
 
 Исходный каталог plugins/znect-ci-bridge, package.json и wrangler.toml из root пакета. В свежем окружении выполнить:
 
@@ -118,7 +137,7 @@ npx --no-install wrangler deploy --dry-run
 
 Для локальной проверки npm run dev. Для реального нового деплоя после разрешения владельца авторизовать Wrangler в нужном Cloudflare аккаунте (wrangler login или защищённая CI credential) и выполнить npm run deploy. Сначала использовать отдельно согласованный тестовый Worker/Preview, не существующий production. Выбрать уникальные имена Worker и rate-limit namespace, отдельное хранилище EVENT_STORE. Не изменять зарегистрированный production namespace, миграцию v1 или существующие события. Исходный wrangler.toml по умолчанию содержит имя znect-ci-bridge, MCP_RATE_LIMITER, EVENT_STORE, миграцию SQLite BuildEventStore, keep_vars=true и Cron * * * * *. Для нового обычного экземпляра не включать необязательный relay и ненужный Cron; конфигурацию отдельно проверить до публикации. Cron в существующем runtime не доказывает активность relay.
 
-Альтернативный управляемый способ с телефона: в Cloudflare Workers & Pages подключить GitHub repository, выбрать ветку ci-bridge и Root directory plugins/znect-ci-bridge, проверочную команду npm ci && npm run check и deploy command npx --no-install wrangler deploy; для Preview использовать безопасную отдельную конфигурацию/проверенный preview deployment, не production deploy command. Если платформа уже устанавливает зависимости, избежать дублирования. Это рекомендуемые параметры для нового подключения, а не утверждение о текущих значениях dashboard. Сверить build/deploy command, branch, root, account и API token scope в реальном dashboard. Не менять существующее подключение, если оно работает. После деплоя настроить secrets/registry и проверить exact version ID и source SHA. Код GitHub не содержит production secrets; сам GitHub push не доказывает успешный deploy.
+Альтернативный управляемый способ с телефона: в Cloudflare Workers & Pages подключить GitHub repository, выбрать ветку ci-bridge и Root directory plugins/znect-ci-bridge, проверочную команду npm ci && npm run check и deploy command npx --no-install wrangler deploy; для Preview использовать безопасную отдельную конфигурацию/проверенный preview deployment, не production deploy command. Если платформа уже устанавливает зависимости, избежать дублирования. Это рекомендуемые параметры для нового подключения, а не утверждение о текущих значениях dashboard. Сверить build/deploy command, branch, root, account и API token scope в реальном dashboard. Для собственного экземпляра подключайте репозиторий, на который у вас есть права, например свой fork, и задайте собственный Worker name. Не менять существующее подключение, если оно работает. После деплоя настроить secrets/registry и проверить exact version ID и source SHA. Код GitHub не содержит production secrets; сам GitHub push не доказывает успешный deploy.
 
 Маршруты: /health (public), / (Standard panel), /connect/mcp (MCP panel), /api/v1/* (WEB_ACCESS_TOKEN), /mcp (MCP_ACCESS_TOKEN), /webhooks/circleci (подпись). MCP_RATE_LIMITER обязателен для защищённых reads. Доступ к /health не подтверждает доступ к CircleCI.
 
@@ -161,24 +180,24 @@ npm audit --audit-level=high
 
 Для независимого MCP доступны get_bridge_info, list_projects, get_status, list_runs, get_run, diagnose_run, get_report, get_job_details, get_job_logs, get_job_test_results, list_job_artifacts, get_job_artifact. В объединённом Worker используются list_projects, check_connection, list_recent_runs, get_run_details, diagnose_run, job tools, event tools и legacy build tools. Не путать названия независимого и combined API; фактический tools/list имеет приоритет.
 
-REST только через защищённый клиент, заголовок Authorization: Bearer WEB_ACCESS_TOKEN (значение берётся из secret store, не вставлять в адрес). Пример маршрутов с project_id=znect-build&connection_id=circleci-main:
+REST только через защищённый клиент, заголовок Authorization: Bearer WEB_ACCESS_TOKEN (значение берётся из secret store, не вставлять в адрес). Пример маршрутов с project_id=my-app&connection_id=circleci-app:
 
 - GET /api/v1/projects
-- GET /api/v1/status?project_id=znect-build&connection_id=circleci-main
-- GET /api/v1/runs?project_id=znect-build&connection_id=circleci-main&limit=10
-- GET /api/v1/runs/{run_uuid}?project_id=znect-build&connection_id=circleci-main
-- GET /api/v1/diagnostics/{run_uuid}?project_id=znect-build&connection_id=circleci-main&mode=observed
-- GET /api/v1/jobs/{job_uuid}?project_id=znect-build&connection_id=circleci-main
-- GET /api/v1/jobs/{job_uuid}/logs?project_id=znect-build&connection_id=circleci-main&step_num=7&execution=0&stream=stderr (пример параметров, заменить фактическими)
-- GET /api/v1/report?project_id=znect-build&connection_id=circleci-main
+- GET /api/v1/status?project_id=my-app&connection_id=circleci-app
+- GET /api/v1/runs?project_id=my-app&connection_id=circleci-app&limit=10
+- GET /api/v1/runs/{run_uuid}?project_id=my-app&connection_id=circleci-app
+- GET /api/v1/diagnostics/{run_uuid}?project_id=my-app&connection_id=circleci-app&mode=observed
+- GET /api/v1/jobs/{job_uuid}?project_id=my-app&connection_id=circleci-app
+- GET /api/v1/jobs/{job_uuid}/logs?project_id=my-app&connection_id=circleci-app&step_num=7&execution=0&stream=stderr (пример параметров, заменить фактическими)
+- GET /api/v1/report?project_id=my-app&connection_id=circleci-app
 
 Для diagnose_run MCP можно задать mode="observed"; без параметра сохраняется строгий режим. run_uuid — идентификатор API v3, не pipeline_id, workflow_id, job_id или номер старой сборки. Найти соответствующий run в списке по точному SHA и ветке, не подставлять произвольный ID. Для внешней автоматизации использовать только согласованные read-only запросы. Никаких trigger/retry/cancel/approve через Bridge.
 
-## 10. Webhook и приватный relay (необязательно)
+## 10. Webhook (необязательно)
 
-Webhook: в CircleCI Project Settings → Webhooks после разрешения администратора создать подписанную подписку на события workflow-completed и job-completed, URL точного Worker /webhooks/circleci, совпадающий CIRCLECI_WEBHOOK_SECRET на обеих сторонах. Проверить реальный slug, EVENT_STORE, подпись circleci-signature и реальную доставку. Повтор события не должен дублировать запись. Не вставлять искусственные production события ради теста. Проверить лимиты хранения/стоимость.
+В CircleCI Project Settings → Webhooks после разрешения администратора проекта создайте подписанную подписку на события workflow-completed и job-completed. Укажите точный адрес собственного Worker с путём /webhooks/circleci, задайте совпадающий CIRCLECI_WEBHOOK_SECRET на обеих сторонах. Проверьте фактический slug, EVENT_STORE, подпись circleci-signature и реальную доставку. Повтор события не должен дублировать запись. Не вставляйте искусственные production события ради теста. Проверьте лимиты хранения/стоимость.
 
-Приватный relay: отдельная экспериментальная передача ограниченных метаданных в private Znect Build ci-reports. Обычная установка не требует ZNECT_PRIVATE_RELAY_GITHUB_TOKEN или ZNECT_PRIVATE_RELAY_PILOT. Оставить ZNECT_PRIVATE_RELAY_ENABLED выключенным. При отдельной активации руководствоваться [PRIVATE_REPORT_RELAY.md](PRIVATE_REPORT_RELAY.md), проверить фактическую версию scheduler и строгую диагностику, приватность destination, независимые credentials и срок запроса. Не публиковать raw logs или секреты в публичный all-plugins. Полный автоматический диагностический relay ещё не принят; ручной экспорт не является доказательством его работы.
+Независимый MCP не хранит webhook events. Для обычного чтения результатов CircleCI подписка не обязательна. Экспериментальная автоматическая публикация приватных диагностических отчётов не является общей функцией, готовой для всех проектов; оставьте ZNECT_PRIVATE_RELAY_ENABLED выключенным. Для обычной установки не нужны токены записи GitHub или параметры этой экспериментальной функции. Не публикуйте приватные логи и секреты в открытые репозитории.
 
 ## 11. Приёмка после установки/обновления
 
@@ -186,7 +205,7 @@ Webhook: в CircleCI Project Settings → Webhooks после разрешени
 
 1. /health отвечает, правильный сервис; без токена protected route отклонён, неверный токен не проходит.
 2. С правильным токеном projects содержит нужный registry, status подтверждает connected/read-only, реальные runs отображаются.
-3. Выбран конкретный известный success и failure; отдельно проверить workflows/jobs, actual stdout/stderr, тесты, разрешённый text artifact и partial markers. Не считать пустой список доказательством отсутствия данных. Для практической приёмки observed использовать уже существующий failed Forge run, без новой сборки. Его центральный recipe SHA 0cf5a00e3e835fca7686de65c4201a16d1cc15bd; workflow 0d6f8d02-f7f7-41ff-b93f-3495a287c2d3, build job 9177ce1a-5dda-4c4b-ba52-8f47108c4ae8. Найти API v3 run через историю, не принимать pipeline UUID за run UUID.
+3. Выбран конкретный известный success и failure; отдельно проверить workflows/jobs, actual stdout/stderr, тесты, разрешённый text artifact и partial markers. Не считать пустой список доказательством отсутствия данных. Для практической приёмки observed используйте уже существующий упавший запуск своего проекта, не запуская новый CI только ради чтения. Найдите API v3 run через историю по SHA и ветке, не принимайте pipeline UUID за run UUID.
 4. Чужие project/job IDs отклоняются, вывод редактируется, запросы ограничены, 429 не провоцирует бесконечные retries.
 5. Standard: проверенный экспорт JSON, мобильная навигация, /mcp=404 у standalone. MCP: tools/list, безопасное подключение, реальный read tool; для remote также logout/revoke и отказ.
 6. Если webhook нужен — реальная подписанная доставка и история; если независимые режимы вместе — peer origin, без переноса токенов. /health не заменяет тест авторизации. Не считать только npm run check доказательством production readiness.
@@ -204,7 +223,7 @@ Webhook: в CircleCI Project Settings → Webhooks после разрешени
 | missing_cursor / incomplete | Частичная диагностика; использовать observed для интерактивного чтения; не выдавать её за полную |
 | 429 | Дождаться Retry-After, не создавать циклы запросов |
 | MCP снаружи не подключается | Транспорт, TLS, поддержка клиента/тарифа, OAuth issuer/audience/scope; браузерная панель не доказательство |
-| APK failed | Анализировать реальный job log; Cybridge не перезапускает сборку |
+| Сборка или тест failed | Анализировать реальный job log; Cybridge не перезапускает сборку |
 
 Перед обновлением сохранить предыдущую проверенную версию, registry, имена secret bindings, event namespace identity; секреты не копировать в отчёты. Обновлять только после exact-SHA engineering checks и тестового развёртывания. При сбое восстановить прежний deployment ID/Node package и конфигурацию штатным механизмом хоста; не удалять Durable Object storage, не откатывать SQLite миграцию вслепую, не менять токены без необходимости. [RECOVERY_AND_ROLLBACK.md](RECOVERY_AND_ROLLBACK.md).
 
@@ -215,8 +234,8 @@ Webhook: в CircleCI Project Settings → Webhooks после разрешени
 - [Standard runtime acceptance](STANDARD_RUNTIME_ACCEPTANCE.md)
 - [Удалённый MCP и OAuth](MCP_REMOTE_ACCEPTANCE.md)
 - [Приёмка UI](UI_ACCEPTANCE.md)
-- [Матрица готовности](RELEASE_ACCEPTANCE_MATRIX.md)
-- [Дорожная карта](IMPLEMENTATION_ROADMAP.md)
+- [Матрица готовности (инженерная документация)](RELEASE_ACCEPTANCE_MATRIX.md)
+- [Дорожная карта (инженерная документация)](IMPLEMENTATION_ROADMAP.md)
 - [Откат](RECOVERY_AND_ROLLBACK.md)
 
 Не считать 1.0 выпущенной до закрытия оставшихся live gates и решения о лицензии/публикации. Это руководство по существующему коду и проверенным способам работы, с явно отмеченными неподтверждёнными этапами, а не обещание, что все виды deployment уже проверены.
