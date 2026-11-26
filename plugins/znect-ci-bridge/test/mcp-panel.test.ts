@@ -1,6 +1,6 @@
 import { describe,it,expect,vi } from "vitest";
 import { runInNewContext } from "node:vm";
-import { MCP_PANEL_SCRIPT } from "../src/mcp-panel";
+import { MCP_PANEL_SCRIPT, hybridMcpLanding } from "../src/mcp-panel";
 class Node {
   value="";hidden=false;disabled=false;textContent="";className="";type="";
   children:Node[]=[];handlers:Record<string,()=>unknown>={};
@@ -45,4 +45,13 @@ describe("browser MCP console",()=>{
     release!(Response.json({jsonrpc:"2.0",id:calls.at(-1)!.body.id,result:{content:[{type:"text",text:JSON.stringify({runs:[{id:runId}]})}]}}));await settle();
     expect(get("mcp-runs-panel").hidden).toBe(true);expect(get("mcp-runs").children).toHaveLength(0);expect(get("mcp-output").textContent).toBe("");
   });
+});
+
+it("renders the combined Worker MCP console without a web token field",()=>{
+    const mcp=hybridMcpLanding();
+    expect(mcp).toContain('href="/connect/mcp" rel="noreferrer" aria-current="page"');
+    expect(mcp).toContain('id="mcp-endpoint">/mcp</code>');
+    expect(mcp).toContain('id="mcp-token" type="password"');
+    expect(mcp).not.toContain('id="token"');
+    expect(mcp).toContain('fetch("/mcp"');
 });
