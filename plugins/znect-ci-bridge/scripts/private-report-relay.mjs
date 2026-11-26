@@ -139,6 +139,9 @@ export function buildPrivateReport(request, data) {
   if(request.workflow_id&&(data.diagnostics_scope!=="targeted_workflow"||data.targeted_workflow_id!==request.workflow_id||
      data.workflows.length!==1||data.workflows[0]?.workflow?.id!==request.workflow_id))
     throw Error("Workflow identity mismatch.");
+  // The single-execution interpretation hint is job-specific, not a workflow-wide override.
+  if(data.single_execution_job_id!==request.single_execution_job_id)
+    throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   if(request.required_diagnostic_protocol!==undefined&&(!request.diagnostic_attempt||request.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL||data.diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))
     throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   const runStatus = state(data.run.status);
@@ -200,6 +203,7 @@ export function buildPrivateReport(request, data) {
     status:runStatus,provider_phase:"ended",workflows,diagnostics_partial:partial,raw_logs_included:false,
     ...(request.workflow_id?{diagnostics_scope:"targeted_workflow",targeted_workflow_id:request.workflow_id}:{}),
     ...(request.diagnostic_attempt?{diagnostic_attempt:request.diagnostic_attempt}:{}),
+    ...(request.single_execution_job_id?{single_execution_job_id:request.single_execution_job_id}:{}),
     ...(data.diagnostic_protocol===DIAGNOSTIC_PROTOCOL?{diagnostic_protocol:DIAGNOSTIC_PROTOCOL}:{}),
     provenance_verified:false,read_only_circleci:true};
 }
@@ -248,6 +252,10 @@ function sameReportIdentity(data,request){
     data.provider_project_id===PROJECT&&data.connection_id===CONNECTION&&data.run_id===request.run_id&&
     data.recipe_sha===request.recipe_sha&&data.requested_source_sha===request.source_sha&&
     data.diagnostic_attempt===request.diagnostic_attempt&&data.targeted_workflow_id===request.workflow_id&&
+    data.single_execution_job_id===request.single_execution_job_id&&
+    data.source_sha_verified===false&&data.provenance_verified===false&&data.raw_logs_included===false&&data.read_only_circleci===true&&
+    ["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(data.status)&&
+    (data.provider_phase===undefined||data.provider_phase==="ended")&&Array.isArray(data.workflows)&&
     (request.workflow_id===undefined?data.diagnostics_scope===undefined:data.diagnostics_scope==="targeted_workflow")&&
     (request.required_diagnostic_protocol===undefined||data.diagnostic_protocol===request.required_diagnostic_protocol);
 }
@@ -257,6 +265,7 @@ function sameReceiptIdentity(data,pilot,status,runId,preflight,diagnosticStatus)
     (data.build_target===undefined?!preflight:data.build_target===pilot.build_target)&&
     (data.requested_source_sha===undefined?!preflight:data.requested_source_sha===pilot.source_sha)&&
     (data.diagnostic_attempt===undefined||data.diagnostic_attempt===pilot.diagnostic_attempt)&&
+    (data.single_execution_job_id===undefined?!pilot.single_execution_job_id:data.single_execution_job_id===pilot.single_execution_job_id)&&
     data.run_id===runId&&(runId===undefined?data.provider_phase===undefined:data.provider_phase==="ended")&&
     (diagnosticStatus?data.provider_outcome==="not_run":data.provider_outcome===undefined)&&
     (!preflight||(data.source_sha_verified===false&&data.job_success_verified===false));
@@ -357,7 +366,7 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(old.status!==404)throw Error("Status path unavailable.");
   const branch=await call("/branches/"+BRANCH);
   if(!branch.ok||(await boundedJson(branch,65536)).name!==BRANCH)throw Error("Status branch unavailable.");
-  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,build_target:pilot.build_target,requested_source_sha:pilot.source_sha,...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{}),...(diagnosticStatus?{provider_outcome:"not_run"}:{})}:{})};
+  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,build_target:pilot.build_target,requested_source_sha:pilot.source_sha,...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{}),status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{}),...(diagnosticStatus?{provider_outcome:"not_run"}:{})}:{})};
   const response=await call("/contents/"+path,"PUT",{branch:BRANCH,message:"ci: record private relay control status [skip ci]",content:encodeBase64(JSON.stringify(receipt)+"\n")});
   if(response.status!==201){try{await response.body?.cancel();}catch{}throw Error("Status write unconfirmed.");}
   const created=await boundedJson(response,65536);
