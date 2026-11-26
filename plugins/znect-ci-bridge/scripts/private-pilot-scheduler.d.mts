@@ -10,3 +10,5 @@ export function enrichPilotRuns(options:{config?:string;now:number;data:unknown;
 export function bindDiagnosticRevision(data:unknown,runId:string,verified:Map<string,{revision:string;branch:string}>):unknown;
 
 export function observePreflightNotRun(options:{run:unknown;readPipeline:(id:string)=>Promise<unknown>;readValues:(id:string)=>Promise<unknown>;readWorkflows:(id:string)=>Promise<unknown>}):Promise<string>;
+
+export function isPreflightDiagnosticStatus(value:unknown):boolean;
