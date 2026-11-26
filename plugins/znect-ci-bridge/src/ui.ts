@@ -1,5 +1,5 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
-import { UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -9,27 +9,7 @@ const DASHBOARD_TEMPLATE = `<!doctype html>
 <meta name="color-scheme" content="dark light">
 <title>Znect CI Bridge</title>
 <style>
-:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e8eaf0;background:#11141b;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#202b3a,#11141b 58%);color:#e8eaf0}
-main{width:min(960px,100%);margin:0 auto;padding:28px 18px 56px}
-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
-h1{font-size:clamp(1.5rem,4vw,2.1rem);margin:0;letter-spacing:-.04em}
-.sub{color:#9ca8ba;margin:6px 0 0;font-size:.92rem}
-.panel{background:#1a202b;border:1px solid #303a49;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 12px 30px #0002}
-label{display:block;font-size:.88rem;color:#bdc7d6;margin-bottom:8px}
-input{width:100%;padding:13px 14px;border:1px solid #465367;border-radius:10px;background:#10151e;color:#fff;font:inherit}select{padding:10px 12px;border:1px solid #465367;border-radius:10px;background:#10151e;color:#fff;font:inherit;min-width:180px}
-button{border:1px solid #52647d;border-radius:10px;padding:10px 14px;background:#29384c;color:#fff;font:inherit;cursor:pointer}
-button:hover{background:#344a65}button:disabled{opacity:.5;cursor:wait}
-.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
-.status{font-size:.9rem;color:#aab6c7;min-height:1.4em}.error{color:#ff9d9d}.good{color:#9de2b4}
-.run{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #303a49}
-.run:first-child{border-top:0}.run-main{min-width:0}.run-title{font-weight:650;overflow-wrap:anywhere}.meta{color:#9ca8ba;font-size:.85rem;margin-top:4px}
-.pill{font-size:.75rem;border:1px solid #53657d;border-radius:999px;padding:4px 9px;white-space:nowrap}
-.workflow{border-top:1px solid #303a49;padding:12px 0}.workflow h3{font-size:1rem;margin:0 0 8px}
-.job{display:flex;justify-content:space-between;gap:10px;padding:7px 0;color:#c5ceda;font-size:.9rem}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#0d1118;border:1px solid #303a49;border-radius:10px;padding:12px;font-size:.8rem}
-.small{font-size:.8rem;color:#9ca8ba}a{color:#9cc8ff}
-@media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
+${DASHBOARD_CSS}
 ${UI_PREFERENCES_CSS}
 </style>
 </head>
