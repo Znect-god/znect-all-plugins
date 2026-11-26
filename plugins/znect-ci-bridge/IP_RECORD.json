@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "record_id": "ZNECT-IP-0001",
+  "project": "Znect CyBridge",
+  "short_name": "CyBridge",
+  "brand": "Znect / Жнец",
+  "record_date": "2026-11-26",
+  "repository": "Znect-god/znect-all-plugins",
+  "source_branch": "ci-bridge",
+  "source_path": "plugins/znect-ci-bridge/",
+  "maintainer_account": "Znect-god",
+  "rights_holder_status": "legal identity, chain of title and contributor rights not independently verified",
+  "license": {
+    "id": "LicenseRef-ZBL-1.0",
+    "name": "Znect Beta License 1.0",
+    "commercial_use": "prior written permission required",
+    "approval_pr": 25,
+    "approval_status": "maintainer-approved terms; external distribution acceptance pending",
+    "git_blob_sha1": "4955eaf12c894f3cf930fe44a1ccccd82bec3486"
+  },
+  "evidence": {
+    "commit": "1048fee6629a564a434d35a4caa1d87b437f7802",
+    "tree_git_sha1": "456bc4808d0254a91eebc63a88ec806fd8d27e7e",
+    "github_reported_committer_time": "2026-11-26T19:40:17Z",
+    "github_reported_signature_verified": true,
+    "third_party_notices_git_blob_sha1": "577a0c84b66bd7b640cc2a884313a755a83b69e3",
+    "manifest_git_blob_sha1": "3836425639bc29c1890728864ae2a1635f2c1908",
+    "scope": "Historical approved snapshot; not a digest of the corrected current files"
+  },
+  "status": "engineering candidate; no final public release claimed",
+  "independent_timestamp": "not obtained",
+  "registration": "internal public project record only; not official registration",
+  "naming_correction": "CyBridge (Y); approved ZBL-1.0 terms unchanged; PR #26 alternative not adopted"
+}
