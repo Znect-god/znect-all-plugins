@@ -658,3 +658,38 @@ describe("targeted workflow detail",()=>{
    await expect(getCircleCiWorkflowForRun("token",WORKFLOW_ID,RUN_ID)).rejects.toThrow("does not belong");
  });
 });
+
+describe("bounded legacy pipeline error observation",()=>{
+  it("returns only safe classifications and verifies the pipeline and configured project",async()=>{
+    const {observeLegacyPipelineErrors}=await import("../src/circleci-v3");
+    const project_slug="gh/Znect-god/znect-forge";
+    for(const [patch,expected] of [
+      [{errors:[{type:"config-deprecated-syntax",message:"private secret"}]},{status:"config_error_observed",error_count:1}],
+      [{errors:[{type:"other",message:"private secret"}]},{status:"pipeline_error_observed",error_count:1}],
+      [{errors:[]},{status:"no_errors_reported",error_count:0}],
+      [{errors:undefined},{status:"metadata_missing"}],
+      [{errors:[{type:3}]},{status:"metadata_invalid"}],
+      [{errors:Array.from({length:101},()=>({type:"config"}))},{status:"metadata_invalid"}],
+      [{id:PROJECT_ID,errors:[]},{status:"identity_mismatch"}],
+      [{project_slug:"gh/foreign/repo",errors:[]},{status:"identity_mismatch"}]
+    ] as const){
+      const mock=vi.fn().mockResolvedValueOnce(Response.json({id:RUN_ID,project_slug,...patch}));
+      vi.stubGlobal("fetch",mock);
+      const result=await observeLegacyPipelineErrors("token",RUN_ID,project_slug);
+      expect(result).toEqual(expected);
+      expect(JSON.stringify(result)).not.toContain("private secret");
+      expect(mock).toHaveBeenCalledTimes(1);
+      expect(mock.mock.calls[0][0]).toBe("https://circleci.com/api/v2/pipeline/"+RUN_ID);
+      expect(mock.mock.calls[0][1]).toMatchObject({method:"GET",redirect:"manual"});
+    }
+  });
+  it("does not retry a rate limit or forward provider response content",async()=>{
+    const {observeLegacyPipelineErrors}=await import("../src/circleci-v3");
+    for(const [http,expected] of [[429,"rate_limited"],[403,"unavailable"],[503,"unavailable"]] as const){
+      const mock=vi.fn().mockResolvedValueOnce(new Response("secret",{status:http,headers:{"Retry-After":"12"}}));
+      vi.stubGlobal("fetch",mock);
+      expect(await observeLegacyPipelineErrors("token",RUN_ID,"gh/Znect-god/znect-forge")).toEqual({status:expected});
+      expect(mock).toHaveBeenCalledTimes(1);
+    }
+  });
+});

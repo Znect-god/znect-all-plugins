@@ -401,6 +401,53 @@ async function listCircleCiCollection(
 // The v3 collection must not be treated as complete if its pagination envelope
 // is missing. Read the same run through the documented v2 endpoint instead.
 // Both APIs use the same run/pipeline UUID; check every returned relationship.
+export type PipelineErrorObservation = {
+  status: "config_error_observed" | "pipeline_error_observed" | "no_errors_reported" |
+    "metadata_missing" | "metadata_invalid" | "identity_mismatch" | "unavailable" | "rate_limited";
+  error_count?: number;
+};
+// Only call after the v3 run has been verified against the selected project.
+// This is an observation of error metadata, not proof that workflows never ran.
+export async function observeLegacyPipelineErrors(
+  token:string,runId:string,projectSlug:string,budget?:NetworkBudget
+):Promise<PipelineErrorObservation>{
+  assertUuid(runId,"run ID");
+  if(!isCircleCiProjectSlug(projectSlug))throw Error("Invalid CircleCI GitHub project slug.");
+  const canonical=(slug:string):string=>/^(gh|github)\//i.test(slug)?
+    slug.replace(/^(gh|github)\//i,"gh/").toLowerCase():slug;
+  try{
+    const response=await fetchWithSafeErrors("https://circleci.com/api/v2/pipeline/"+runId,{
+      method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},
+      redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    },"CircleCI API",budget);
+    if(!response.ok){
+      if(response.status===429){
+        const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
+        budget?.markRateLimit(error);await discardResponseBody(response);
+        return {status:"rate_limited"};
+      }
+      await discardResponseBody(response);
+      return {status:"unavailable"};
+    }
+    const page=await readBoundedJson<unknown>(response,65536,budget);
+    if(!page||typeof page!=="object"||Array.isArray(page))return {status:"metadata_invalid"};
+    const record=page as Record<string,unknown>;
+    if(record.id!==runId||typeof record.project_slug!=="string"||
+      canonical(record.project_slug)!==canonical(projectSlug))return {status:"identity_mismatch"};
+    if(!Object.prototype.hasOwnProperty.call(record,"errors"))return {status:"metadata_missing"};
+    if(!Array.isArray(record.errors)||record.errors.length>100||
+      record.errors.some(item=>!item||typeof item!=="object"||Array.isArray(item)||
+        typeof item.type!=="string"||item.type.length===0||item.type.length>128))return {status:"metadata_invalid"};
+    const count=record.errors.length;
+    if(count===0)return {status:"no_errors_reported",error_count:0};
+    return {status:record.errors.some(item=>["config","config-deprecated-syntax","config-fetch"].includes(item.type))?
+      "config_error_observed":"pipeline_error_observed",error_count:count};
+  }catch(error){
+    if(error instanceof CircleCiRateLimitError)return {status:"rate_limited"};
+    return {status:"unavailable"};
+  }
+}
+
 export class LegacyWorkflowPaginationError extends Error {
   constructor(readonly reason: "invalid_items" | "missing_cursor" | "empty_cursor" | "invalid_cursor" | "cursor_limit" | "repeated_cursor") {
     super("CircleCI legacy workflow pagination invalid.");
