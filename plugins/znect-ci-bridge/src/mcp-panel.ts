@@ -1,10 +1,10 @@
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
+import { DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
 export const MCP_PANEL_HTML=`
 <section class="panel" aria-labelledby="mcp-access-title">
-<h2 id="mcp-access-title">MCP connection</h2>
+<h2 id="mcp-access-title" style="font-size:1.05rem;margin:0 0 12px">MCP connection</h2>
 <p><span>Endpoint</span>: <code id="mcp-endpoint">/mcp</code></p>
 <div class="actions"><button id="mcp-copy-endpoint" type="button">Copy endpoint</button></div>
 <p id="mcp-copy-status" class="status" role="status"></p>
@@ -15,14 +15,12 @@ export const MCP_PANEL_HTML=`
 <p class="small">This browser is an MCP client. Connecting here does not authorize another AI client.</p>
 </section>
 <section class="panel" id="mcp-runs-panel" hidden>
-<h2>Recent runs</h2>
-<label for="mcp-project">Project</label><select id="mcp-project"></select>
-<label for="mcp-connection">CI connection</label><select id="mcp-connection"></select>
-<div class="actions"><button id="mcp-refresh" type="button">Refresh</button></div>
+<h2 style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>
+<div class="actions"><label for="mcp-project" style="margin:0">Project</label><select id="mcp-project" aria-label="Select Znect project"></select><label for="mcp-connection" style="margin:0">CI connection</label><select id="mcp-connection" aria-label="Select CircleCI connection"></select><button id="mcp-refresh" type="button">Refresh</button></div>
 <p id="mcp-runs-status" class="status" role="status"></p><div id="mcp-runs"></div>
 </section>
 <section class="panel" id="mcp-details-panel" hidden>
-<h2>Run details</h2>
+<h2 style="font-size:1.05rem;margin:0 0 12px">Run details</h2>
 <div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button></div>
 <p id="mcp-details-status" class="status" role="status"></p>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
@@ -30,13 +28,8 @@ export const MCP_PANEL_HTML=`
 </section>
 `;
 export const MCP_PANEL_CSS=`
-#mcp-token{box-sizing:border-box;width:100%;min-height:44px;font:inherit;padding:10px;border:1px solid #52647d;border-radius:10px}
-#mcp-runs-panel select{display:block;width:100%;box-sizing:border-box;font:inherit;margin:6px 0 12px;padding:8px}
-#mcp-runs-panel button,#mcp-details-panel button,#mcp-connect,#mcp-disconnect,#mcp-copy-endpoint{border:1px solid #52647d;border-radius:10px;margin:3px;min-height:44px}
-#mcp-runs .mcp-run{border-top:1px solid #52647d;padding:10px 0;display:flex;gap:8px;align-items:center;justify-content:space-between}
-#mcp-runs .mcp-run span{min-width:0;overflow-wrap:anywhere}
-#mcp-output{max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}
-.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.status{font-size:.9rem;overflow-wrap:anywhere}
+#mcp-endpoint{overflow-wrap:anywhere}
+#mcp-copy-status:empty{display:none}
 `;
 export const MCP_PANEL_SCRIPT=String.raw`
 (function(){
@@ -46,9 +39,9 @@ export const MCP_PANEL_SCRIPT=String.raw`
   var input=get("mcp-token"),project=get("mcp-project"),connection=get("mcp-connection"),runs=get("mcp-runs"),output=get("mcp-output");
   var endpoint=location.origin+"/mcp";
   get("mcp-endpoint").textContent=endpoint;
-  function status(id,key){var node=get(id);if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
+  function status(id,key,kind){var node=get(id);node.className="status"+(kind?" "+kind:"");if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function element(tag,text){var node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);return node;}
-  function controls(busy){["mcp-refresh","mcp-diagnose","mcp-copy-json"].forEach(function(id){get(id).disabled=busy;});}
+  function controls(busy){get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;}
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearDetails(){selectedRun="";raw="";output.textContent="";get("mcp-details-panel").hidden=true;}
   function disconnect(){invalidate();token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
@@ -81,29 +74,30 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(!Array.isArray(item)||item.length!==1||item[0].type!=="text"||typeof item[0].text!=="string")throw Error("Invalid MCP response.");
     return JSON.parse(item[0].text);
   }
+  function controllerMessage(error,signal){return signal.aborted?"MCP request timed out.":(["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable."].includes(error&&error.message)?error.message:"MCP request failed.");}
   async function perform(work,statusId){
     invalidate();var version=epoch,controller=new AbortController();active=controller;controls(true);
     var timeout=setTimeout(function(){controller.abort();},65000);
     var current=function(){return version===epoch;};
     try{await work(controller.signal,current);}
-    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,safe);}}
+    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");}}
     finally{clearTimeout(timeout);if(current()){active=null;controls(false);}}
   }
   function openRun(id,diagnose){
     if(!token||!id||active)return;
     selectedRun=id;output.textContent="";raw="";get("mcp-details-panel").hidden=false;
     status("mcp-details-status","Loading run details…");
-    perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;status("mcp-details-status","MCP response received.");},"mcp-details-status");
+    perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
   }
   async function fetchRuns(signal,current){
     runs.replaceChildren();clearDetails();status("mcp-runs-status","Loading runs…");
     var data=await call("list_recent_runs",Object.assign(scope(),{limit:20}),signal);
     if(!current())return;
     if(!Array.isArray(data.runs))throw Error("Invalid MCP response.");
-    status("mcp-runs-status",data.runs.length?"MCP response received.":"No recent runs were returned.");
+    status("mcp-runs-status",data.runs.length?"MCP response received.":"No recent runs were returned.","good");
     data.runs.forEach(function(run){
-      var row=element("div");row.className="mcp-run";
-      row.appendChild(element("span",(run.commitMessage||run.branch||run.id)+" · "+(run.status||"unknown")));
+      var row=element("div");row.className="run";
+      var info=element("div");info.className="run-main";var title=element("div",run.commitMessage||run.branch||run.id);title.className="run-title";info.appendChild(title);var meta=element("div",(run.branch||"")+" · "+(run.status||"unknown"));meta.className="meta";info.appendChild(meta);row.appendChild(info);
       var button=element("button",window.bridgeTranslate?window.bridgeTranslate("Open"):"Open");button.type="button";
       button.addEventListener("click",function(){openRun(run.id,false);});row.appendChild(button);runs.appendChild(row);
     });
@@ -118,8 +112,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
       projects=data.projects.filter(function(p){return typeof p.id==="string"&&Array.isArray(p.connections)&&p.connections.some(function(c){return c.provider==="circleci";});});
       if(!projects.length)throw Error("No registered project has a CircleCI connection.");
       projects.forEach(function(p){var option=element("option",p.name||p.id);option.value=p.id;project.appendChild(option);});chooseConnections();
-      get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.");
-      try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status","MCP tool failed.");}
+      get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
+      try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}
     },"mcp-message");
   });
   get("mcp-disconnect").addEventListener("click",disconnect);
@@ -135,5 +129,5 @@ export const MCP_PANEL_SCRIPT=String.raw`
 `;
 
 export function hybridMcpLanding(){
-  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
+  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
 }
