@@ -488,3 +488,60 @@ describe("partial run details when legacy pagination is unverifiable",()=>{
   });
 
 });
+
+describe("explicit observed failure diagnostics",()=>{
+  it.each([true,false])("returns verified observed failure evidence without claiming completeness (serial verification=%s)",async(serial)=>{
+    const providerProject="123e4567-e89b-42d3-a456-426614174000";
+    const foreignWorkflow="123e4567-e89b-42d3-a456-426614174099";
+    const run={id:runId,references:{project:{id:providerProject}},attributes:{phase:"ended",current_outcome:"failed"}};
+    const job={id:jobId,references:{project:{id:providerProject},workflow:{id:workflowId}},attributes:{name:"build",outcome:"failed"}};
+    const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const url=new URL(String(input)),p=url.pathname;
+      if(p==="/api/v3/projects")return Response.json({data:[{id:providerProject,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(p==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+      if(p==="/api/v3/runs/"+runId)return Response.json({data:run});
+      if(p==="/api/v3/workflows")return Response.json({data:[{id:workflowId},{id:foreignWorkflow}],page:{}});
+      if(p==="/api/v2/pipeline/"+runId+"/workflow")return Response.json({items:[]});
+      if(p==="/api/v3/workflows/"+workflowId)return Response.json({data:{id:workflowId,references:{run:{id:runId}},attributes:{name:"build",outcome:"failed"}}});
+      if(p==="/api/v3/workflows/"+foreignWorkflow)return Response.json({data:{id:foreignWorkflow,references:{run:{id:foreignWorkflow}}}});
+      if(p==="/api/v3/jobs"&&url.searchParams.get("filter[workflow_id]")===workflowId)return Response.json({data:[job]});
+      if(p==="/api/v3/jobs/"+jobId)return Response.json({data:{...job,attributes:{...job.attributes,parallel_executions:[{steps:[{name:"Build APK",num:7,phase:"completed",type:"run",outcome:"failed",exit_code:1}]}]}}});
+      if(p==="/api/v2/workflow/"+workflowId+"/job")return Response.json({items:[{id:jobId,job_number:123,project_slug:"gh/Znect-god/znect-forge"}]});
+      if(p==="/api/v2/project/gh/Znect-god/znect-forge/job/123")return Response.json({number:123,project:{slug:"gh/Znect-god/znect-forge"},latest_workflow:{id:workflowId},parallelism:serial?1:2,parallel_runs:[{index:0}]});
+      if(p==="/api/v3/jobs/"+jobId+"/stdout"||p==="/api/v3/jobs/"+jobId+"/stderr"){
+        expect(url.searchParams.get("filter[step_num]")).toBe("7");
+        expect(url.searchParams.get("filter[execution]")).toBe("0");
+        return new Response(p.endsWith("/stdout")?"synthetic build failure circle-test-token":"exit 1");
+      }
+      if(p==="/api/v3/jobs/"+jobId+"/tests")return new Response('{"name":"synthetic test","result":"failure"}\n');
+      if(p==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:[]});
+      throw Error("unexpected request");
+    });
+    vi.stubGlobal("fetch",mock);
+    const call=(query:string)=>worker.fetch(new Request("https://bridge.example/api/v1/diagnostics/"+runId+"?project_id=znect-forge"+query,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    const response=await call("&mode=observed");
+    expect(response.status).toBe(200);
+    const body=await response.json() as any;
+    expect(body).toMatchObject({diagnostics_mode:"observed",read_only:true,data_trust:"untrusted_ci_output",workflows_status:"partial",provenance:{status:"unavailable",reason:"workflow_collection_incomplete"},diagnostics_summary:{workflows_total:null,workflows_observed:1,workflows_truncated:null,jobs_truncated:null,incomplete:true}});
+    expect(body.workflows).toHaveLength(1);
+    expect(body.workflows[0]).toMatchObject({workflow:{id:workflowId,runId},jobs_status:"partial",jobs_total:null,failed_jobs_total:null,failed_jobs_observed:1});
+    const report=body.workflows[0].failed_jobs[0];
+    if(serial){
+      expect(report).toMatchObject({job_detail_status:"available",failed_step_logs:[{step_num:7,execution:0,stdout:"synthetic build failure [REDACTED]",stderr:"exit 1"}]});
+      expect(JSON.stringify(body)).not.toContain("circle-test-token");
+    }else{
+      expect(report).toMatchObject({diagnostics_status:"unavailable"});
+      expect(mock.mock.calls.some(([input])=>/\/(stdout|stderr|tests|artifacts)$/.test(new URL(String(input)).pathname))).toBe(false);
+    }
+    expect(mock.mock.calls.some(([input])=>new URL(String(input)).searchParams.get("filter[workflow_id]")===foreignWorkflow)).toBe(false);
+    mock.mockClear();
+    expect((await call("")).status).toBe(502);
+    expect(mock.mock.calls.some(([input])=>new URL(String(input)).pathname.endsWith("/"+workflowId))).toBe(false);
+    mock.mockClear();
+    for(const mode of ["&mode=unsafe","&mode=observed&mode=observed"]){
+      expect((await call(mode)).status).toBe(400);
+    }
+    expect(mock).not.toHaveBeenCalled();
+  });
+});

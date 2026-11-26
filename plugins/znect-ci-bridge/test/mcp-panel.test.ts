@@ -86,7 +86,7 @@ describe("browser MCP console",()=>{
     expect(get("mcp-job-output").textContent).toBe("");
     expect(get("mcp-job-status").textContent).toBe("Invalid MCP response.");
     wrongJob=false;get("mcp-job-close").click();expect(get("mcp-job-panel").hidden).toBe(true);
-    partial=true;get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");
+    partial=true;get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");expect(calls.at(-1)!.body.params.arguments.mode).toBe("observed");
     expect(get("mcp-details-status").textContent).toBe("Run details loaded partially.");
     expect(get("mcp-copy-json").disabled).toBe(false);
     expect(get("mcp-output").textContent).toContain("workflows_status");
