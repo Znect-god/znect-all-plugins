@@ -30,6 +30,7 @@ describe("compact mode navigation",()=>{
     expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg><span[^>]*>Without MCP<\/span>/);
     expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg><span[^>]*>MCP<\/span>/);
     expect(modeNavigation("standard","/")).toContain('aria-disabled="true"');
+    expect(modeNavigation("standard","/","javascript:alert(1)")).not.toContain("javascript:alert");
     const mcp=hybridMcpLanding();
     expect(mcp).toContain('href="/connect/mcp" rel="noreferrer" aria-current="page"');
     expect(mcp).toContain("<code>/mcp</code>");
