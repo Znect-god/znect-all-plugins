@@ -538,8 +538,21 @@ describe("Worker HTTP boundary", () => {
     expect(response.headers.get("content-security-policy")).toContain("connect-src 'self'");
     const html = await response.text();
     expect(html).toContain("Znect CI Bridge");
-    expect(html).toContain("/api/v1/status");
+    expect(html).toContain("/api/v1/runs");
+    expect(html).toContain('href="/connect/mcp"');
     expect(html).toContain("not saved to browser storage");
+  });
+
+  it("serves the MCP navigation page without credentials or CircleCI traffic",async()=>{
+    const fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);
+    const response=await worker.fetch(new Request("https://bridge.example/connect/mcp"),env,ctx);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    const html=await response.text();
+    expect(html).toContain('href="/connect/mcp" rel="noreferrer" aria-current="page"');
+    expect(html).toContain("<code>/mcp</code>");
+    expect(html).not.toContain('id="token"');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns CircleCI connection status through the authenticated API", async () => {
