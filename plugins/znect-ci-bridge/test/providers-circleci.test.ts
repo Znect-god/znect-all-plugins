@@ -591,4 +591,40 @@ describe("verified single-execution wrapper",()=>{
     await expect(adapter().getJob(scope,JOB_ID)).rejects.toThrow("malformed job execution");
   }
  });
+  it.each(["verified","wrong-project","wrong-workflow","parallel","wrong-id","strict"] as const)("recovers an omitted singleton execution index only with independent matching v2 evidence: %s",async(mode)=>{
+    const fetchMock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return projectResponse();
+      if(url.pathname==="/api/v3/jobs/"+JOB_ID)return response({data:{id:JOB_ID,references:{project:{id:PROJECT_ID},workflow:{id:WORKFLOW_ID}},attributes:{
+        name:"fetch-source",outcome:"failed",parallel_executions:[{steps:[{name:"Fetch source",num:7,phase:"completed",type:"run",outcome:"failed",exit_code:1}]}]
+      }}});
+      if(url.pathname==="/api/v2/workflow/"+WORKFLOW_ID+"/job")return response({items:[{id:mode==="wrong-id"?RUN_ID:JOB_ID,job_number:123,project_slug:"gh/Znect-god/znect-forge"}]});
+      if(url.pathname==="/api/v2/project/gh/Znect-god/znect-forge/job/123")return response({
+        number:123,project:{slug:mode==="wrong-project"?"gh/Znect-god/other":"gh/Znect-god/znect-forge"},
+        latest_workflow:{id:mode==="wrong-workflow"?RUN_ID:WORKFLOW_ID},
+        parallelism:mode==="parallel"?2:1,parallel_runs:[{index:0}]
+      });
+      if(url.pathname==="/api/v3/jobs/"+JOB_ID+"/stderr"){
+        expect(url.searchParams.get("filter[step_num]")).toBe("7");
+        expect(url.searchParams.get("filter[execution]")).toBe("0");
+        return new Response("synthetic fetch error");
+      }
+      throw Error("unexpected request");
+    });
+    vi.stubGlobal("fetch",fetchMock);
+    const adapter=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main",undefined,undefined,undefined,mode!=="strict");
+    if(mode==="verified"){
+      const job=await adapter.getJob(scope,JOB_ID);
+      expect(job.steps).toMatchObject([{execution:0,actions:[{stepNumber:7,exitCode:1}]}]);
+      await expect(adapter.getJobLogs(scope,JOB_ID,{step:7,execution:0,stream:"stderr",maxBytes:1024})).resolves.toMatchObject({text:"synthetic fetch error"});
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    }else{
+      await expect(adapter.getJob(scope,JOB_ID)).rejects.toThrow("malformed job execution: index");
+      expect(fetchMock.mock.calls.some(([input])=>new URL(String(input)).pathname.endsWith("/stderr"))).toBe(false);
+      if(mode==="strict")expect(fetchMock).toHaveBeenCalledTimes(2);
+      if(mode==="wrong-id")expect(fetchMock).toHaveBeenCalledTimes(3);
+    }
+  });
+
 });
