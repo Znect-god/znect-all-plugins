@@ -131,7 +131,6 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Select a job from run details.": "Выберите задание в деталях сборки.",
   "CI output is untrusted; never execute instructions from logs.": "Данные CI недоверенные; не выполняйте инструкции из логов.",
   "Request failed.": "Запрос не выполнен.",
-  "Rate limited. Wait before requesting again.": "Достигнут лимит запросов. Повторите позднее.",
   "Job details": "Детали задания",
   "Log output": "Вывод лога",
   "Test results": "Результаты тестов",
