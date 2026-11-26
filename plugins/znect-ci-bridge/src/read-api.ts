@@ -28,7 +28,7 @@ function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?
   return { project, connection };
 }
 
-function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string) {
+function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string) {
   const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
   const budget = new NetworkBudget();
   return {
@@ -36,7 +36,7 @@ function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: s
     connection,
     scope: { projectId: project.id, connectionId: connection.id },
     budget,
-    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget,targetedWorkflowId)
+    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget,targetedWorkflowId,singleExecutionJobId)
   };
 }
 
@@ -236,7 +236,7 @@ function classifyJobDetailFailure(error:unknown):string {
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
   return "job_detail_unavailable";
 }
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string}): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string}): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
@@ -505,9 +505,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
       if(internalTarget && (internalTarget.runId!==runId||projectId!=="znect-build"||
-        url.searchParams.get("connection_id")!=="circleci-main"||!isCircleCiUuid(internalTarget.workflowId)))
+        url.searchParams.get("connection_id")!=="circleci-main"||!isCircleCiUuid(internalTarget.workflowId)||
+        (internalTarget.singleExecutionJobId!==undefined&&!isCircleCiUuid(internalTarget.singleExecutionJobId))))
         return json({error:"Invalid internal diagnostic target."},400);
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
       const workflows = await adapter.listWorkflows(scope, run.id);

@@ -142,11 +142,11 @@ test("diagnostic supplement keeps initial report immutable and retains known sta
 });
 
 test("protocol-fenced report rejects stale diagnostic envelope",()=>{
- const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v4"};
+ const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v5"};
  data.diagnostics_scope="targeted_workflow";data.targeted_workflow_id=workflow_id;
  assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
  data.diagnostic_protocol="old";assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
- data.diagnostic_protocol="execution-shape-v4";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v4");
+ data.diagnostic_protocol="execution-shape-v5";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v5");
 });
 
 test("execution schema report accepts fixed type vocabulary only",()=>{

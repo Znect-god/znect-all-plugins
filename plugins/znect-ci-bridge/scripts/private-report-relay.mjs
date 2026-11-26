@@ -38,7 +38,7 @@ function validateRequest(r) {
   if (!record(r) || r.project_id !== "znect-forge" || r.build_target !== "android-debug" ||
       typeof r.request_id !== "string" || !REQUEST.test(r.request_id) || !id(r.run_id) ||
       typeof r.recipe_sha !== "string" || !SHA.test(r.recipe_sha) ||
-      typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id)) || (r.diagnostic_attempt!==undefined&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9))) throw new Error("Invalid Forge relay request.");
+      typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id)) || (r.diagnostic_attempt!==undefined&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9)) || (r.single_execution_job_id!==undefined&&(!id(r.single_execution_job_id)||!r.workflow_id||!r.diagnostic_attempt||r.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))) throw new Error("Invalid Forge relay request.");
 }
 function testCounts(t) {
   if (!record(t) || t.count_scope !== "observed_records") return null;

@@ -128,12 +128,13 @@ export function executionIndexSchema(error:unknown):string|undefined {
   return error instanceof ExecutionIndexShapeError?error.schema:undefined;
 }
 
-function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
+function mapJobSteps(attrs: Record<string, unknown>, verifiedSingleExecution = false): CiJobStep[] {
   const raw = attrs.parallel_executions;
   if (raw === undefined || raw === null) return [];
   // Canonical shape: array of step arrays. Also accept explicit execution
   // objects or a numeric-keyed execution map only when the identity is unambiguous.
-  // Never infer an execution index for a wrapper without an explicit number.
+  // A singleton wrapper may omit its index only when single execution has
+  // been independently established for this exact job, or explicitly reported.
   const executions: Array<{index:number;steps:unknown[]}> = [];
   const seenExecutions = new Set<number>();
   const malformed = (kind:string):never => {
@@ -158,7 +159,11 @@ function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
         // execution records use json:"execution". Do not accept conflicting IDs.
         const hasIndex=Object.prototype.hasOwnProperty.call(row,"index");
         const hasExecution=Object.prototype.hasOwnProperty.call(row,"execution");
-        const index=hasIndex?row.index:row.execution;
+        const singleExecution=(attrs.parallelism===1||(verifiedSingleExecution&&attrs.parallelism===undefined));
+        const noIndexFields=EXECUTION_SCHEMA_FIELDS.filter(key=>!["steps","actions","parallelism"].includes(key)).every(key=>!Object.prototype.hasOwnProperty.call(row,key));
+        const inferredZero=raw.length===1&&singleExecution&&noIndexFields&&
+          (!Object.prototype.hasOwnProperty.call(row,"parallelism")||row.parallelism===1);
+        const index=hasIndex?row.index:hasExecution?row.execution:inferredZero?0:undefined;
         if((hasIndex&&hasExecution&&row.index!==row.execution)||typeof index!=="number"||
           !Number.isSafeInteger(index)||index<0||index>1023||seenExecutions.has(index))
           throw new ExecutionIndexShapeError(row,attrs);
@@ -219,9 +224,9 @@ function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
   return result;
 }
 
-function mapJob(resource: V3Resource, projectId: string, workflowId?: string, runId?: string): CiJob {
+function mapJob(resource: V3Resource, projectId: string, workflowId?: string, runId?: string, verifiedSingleExecution=false): CiJob {
   const attrs = attributes(resource);
-  const steps = mapJobSteps(attrs);
+  const steps = mapJobSteps(attrs,verifiedSingleExecution);
   const startedAt = iso(attrs.started_at);
   const completedAt = iso(attrs.ended_at);
   return {
@@ -289,7 +294,8 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     private readonly projectId: string,
     private readonly connectionId: string,
     private readonly budget = new NetworkBudget(),
-    private readonly targetedWorkflowId?: string
+    private readonly targetedWorkflowId?: string,
+    private readonly singleExecutionJobId?: string
   ) {}
 
   private assertScope(scope: CiProjectScope): void {
@@ -357,7 +363,8 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
       if (workflowId && !isCircleCiUuid(workflowId)) {
         throw new Error("CircleCI job contains an invalid workflow ownership reference.");
       }
-      return mapJob(job, scope.projectId, workflowId);
+      const verifiedSingleExecution=jobId===this.singleExecutionJobId&&!!this.targetedWorkflowId&&workflowId===this.targetedWorkflowId;
+      return mapJob(job, scope.projectId, workflowId,undefined,verifiedSingleExecution);
     });
   }
 
@@ -410,7 +417,8 @@ export function createCircleCiReadOnlyAdapter(
   projectId: string,
   connectionId: string,
   budget?: NetworkBudget,
-  targetedWorkflowId?: string
+  targetedWorkflowId?: string,
+  singleExecutionJobId?: string
 ): ReadOnlyCiProviderAdapter {
-  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget,targetedWorkflowId);
+  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget,targetedWorkflowId,singleExecutionJobId);
 }

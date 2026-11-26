@@ -46,7 +46,7 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
       const runId=url.pathname.split("/").at(-1)!;
       if(runId!==request.run_id)throw Error("Unexpected private relay destination.");
       const response=await handleReadOnlyRequest(new Request(ORIGIN+url.pathname+url.search,{method:"GET"}),readEnv,
-        request.workflow_id?{runId,workflowId:request.workflow_id}:undefined);
+        request.workflow_id?{runId,workflowId:request.workflow_id,singleExecutionJobId:request.single_execution_job_id}:undefined);
       if(!response.ok||!verified.has(runId))return response;
       const data=await readBoundedJson<unknown>(response,524288);
       const bound=bindDiagnosticRevision(data,runId,verified);

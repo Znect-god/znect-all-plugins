@@ -565,3 +565,29 @@ describe("safe execution schema probe",()=>{
   expect(executionIndexSchema(new Error("private-value"))).toBeUndefined();
  });
 });
+
+describe("verified single-execution wrapper",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ const step={name:"Fetch source",num:4,phase:"completed",type:"run",outcome:"failed",exit_code:1};
+ const adapterFor=(shape:unknown,attrs:Record<string,unknown>={},target?:string,workflow=WORKFLOW_ID)=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(response({
+    data:{id:JOB_ID,references:{project:{id:PROJECT_ID},workflow:{id:workflow}},attributes:{outcome:"failed",parallel_executions:shape,...attrs}}
+  })));
+  return new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main",undefined,WORKFLOW_ID,target);
+ };
+ it("maps singleton unnumbered wrapper only with confirmed serial execution",async()=>{
+  for(const adapter of [()=>adapterFor([{steps:[step]}],{},JOB_ID),()=>adapterFor([{steps:[step]}],{parallelism:1})]){
+   expect((await adapter().getJob(scope,JOB_ID)).steps).toMatchObject([{execution:0,actions:[{stepNumber:4,status:"failed"}]}]);
+  }
+ });
+ it("refuses ambiguous, contradictory, and out-of-scope fallback",async()=>{
+  for(const adapter of [()=>adapterFor([{steps:[step]}]),()=>adapterFor([{steps:[step]}],{parallelism:2},JOB_ID),
+   ()=>adapterFor([{steps:[step]},{steps:[step]}],{},JOB_ID),
+   ()=>adapterFor([{index:null,steps:[step]}],{},JOB_ID),
+   ()=>adapterFor([{node_index:2,steps:[step]}],{},JOB_ID),
+   ()=>adapterFor([{steps:[step]}],{},RUN_ID),
+   ()=>adapterFor([{steps:[step]}],{},JOB_ID,RUN_ID)]){
+    await expect(adapter().getJob(scope,JOB_ID)).rejects.toThrow("malformed job execution");
+  }
+ });
+});
