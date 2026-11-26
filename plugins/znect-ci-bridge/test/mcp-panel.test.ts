@@ -6,6 +6,8 @@ import { DASHBOARD_HTML } from "../src/ui";
 class Node {
   value="";hidden=false;disabled=false;textContent="";className="";type="";
   children:Node[]=[];handlers:Record<string,()=>unknown>={};
+  scrollCalls:ScrollIntoViewOptions[]=[];
+  scrollIntoView(options:ScrollIntoViewOptions){if(this.hidden)throw Error("Cannot reveal hidden panel");this.scrollCalls.push(options);}
   constructor(readonly tag="div"){}
   addEventListener(type:string,fn:()=>unknown){this.handlers[type]=fn;}
   replaceChildren(...items:Node[]){this.children=items;if(this.tag==="select")this.value=items[0]?.value??"";}
@@ -30,7 +32,8 @@ describe("browser MCP console",()=>{
       if(hold)return new Promise<Response>(resolve=>{release=resolve;});
       return response;
     });
-    const window={addEventListener(){}};
+    let reducedMotion=false;
+    const window={addEventListener(){},matchMedia:()=>({matches:reducedMotion})};
     runInNewContext(MCP_PANEL_SCRIPT,{document,window,location:{origin:"https://bridge.example"},navigator:{},fetch:fetcher,AbortController,TextDecoder,setTimeout,clearTimeout});
     expect(calls).toHaveLength(0);
     get("mcp-token").value="mcp-test-secret";get("mcp-connect").click();await settle();
@@ -39,16 +42,26 @@ describe("browser MCP console",()=>{
     expect(calls[1].body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",limit:20});
     expect(get("mcp-token").value).toBe("");
     expect(get("mcp-message").textContent).toContain("MCP access verified.");
-    get("mcp-runs").children[0].children[1].click();await settle();
+    const panel=get("mcp-details-panel");
+    expect(panel.scrollCalls).toHaveLength(0);
+    get("mcp-runs").children[0].children[1].click();
+    expect(panel.hidden).toBe(false);
+    expect(panel.scrollCalls).toEqual([{behavior:"smooth",block:"start"}]);
+    await settle();
     expect(calls.at(-1)!.body.params.name).toBe("get_run_details");
     expect(get("mcp-output").textContent).toContain(runId);
     partial=true;get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");
     expect(get("mcp-details-status").textContent).toBe("Run details loaded partially.");
     expect(get("mcp-copy-json").disabled).toBe(false);
     expect(get("mcp-output").textContent).toContain("workflows_status");
+    expect(panel.scrollCalls).toHaveLength(1);
+    reducedMotion=true;
+    get("mcp-runs").children[0].children[1].click();await settle();
+    expect(panel.scrollCalls).toEqual([{behavior:"smooth",block:"start"},{behavior:"auto",block:"start"}]);
     hold=true;get("mcp-refresh").click();await settle();get("mcp-disconnect").click();
     release!(Response.json({jsonrpc:"2.0",id:calls.at(-1)!.body.id,result:{content:[{type:"text",text:JSON.stringify({runs:[{id:runId}]})}]}}));await settle();
     expect(get("mcp-runs-panel").hidden).toBe(true);expect(get("mcp-runs").children).toHaveLength(0);expect(get("mcp-output").textContent).toBe("");
+    expect(panel.scrollCalls).toHaveLength(2);
   });
 });
 
