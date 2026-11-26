@@ -75,6 +75,8 @@ Only the names are documented here. Never commit or share their values.
 7. Deploy to a non-production Cloudflare environment and record test evidence.
 8. Complete documentation and only then consider promotion to `testing`.
 
-## License
+## License and current development branch
 
-Undecided. Do not assume reuse or redistribution permissions until licensing is explicitly selected.
+This main-branch entry records the historical prototype. For the current engineering candidate and setup guide see the [ci-bridge branch](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge/plugins/znect-ci-bridge).
+
+[Znect Beta License 1.0](LICENSE.md) — maintainer-approved non-commercial beta terms. Commercial use requires prior written permission. See [Copyright](COPYRIGHT.md), [Authors](AUTHORS.md), [Provenance](PROVENANCE.md) and [Third-party notices](THIRD_PARTY_NOTICES.md). External distribution and release acceptance remain pending.

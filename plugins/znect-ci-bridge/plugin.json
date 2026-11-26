@@ -47,5 +47,8 @@
     "CIRCLECI_TOKEN",
     "MCP_ACCESS_TOKEN"
   ],
-  "license": "undecided"
+  "license": "LicenseRef-ZBL-1.0",
+  "license_status": "Maintainer-approved non-commercial beta terms; external distribution acceptance pending",
+  "current_source_branch": "ci-bridge",
+  "ip_record": "ZNECT-IP-0001"
 }

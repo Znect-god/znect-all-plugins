@@ -55,3 +55,5 @@ Changes should be focused, documented, and reviewable. Do not silently promote a
 ## Licensing
 
 No repository-wide open-source license has been selected yet. Until a license is added, do not assume that the code may be reused, redistributed, or sublicensed merely because this repository is public. Each plugin's licensing terms must be made explicit before public release.
+
+**Znect CI Bridge (Cibridge):** [Znect Beta License 1.0](plugins/znect-ci-bridge/LICENSE.md) — non-commercial beta terms; commercial use requires prior written permission. See the [Znect intellectual property registry](documentation/intellectual-property/README.md) for the recorded source and license approval. This does not apply the Cibridge license to other plugins.
