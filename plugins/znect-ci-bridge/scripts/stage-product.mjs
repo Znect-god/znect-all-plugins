@@ -48,7 +48,7 @@ try{
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
     simultaneous_supported:true,live_verified:false,contains_credentials:false};
   writeFileSync(join(canonical,"PRODUCT.json"),JSON.stringify(manifest,null,2)+"\n");
-  writeFileSync(join(canonical,"README.md"),"# Znect CyBridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. Non-commercial beta terms only; public distribution pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
+  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. Non-commercial beta terms only; public distribution pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
   const files=[];
   function walk(dir){
     for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){

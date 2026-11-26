@@ -551,6 +551,6 @@
 - Added MCP regression-test source covering execution index 1 and incomplete job-list counts.
 - Tests and TypeScript checks remain unexecuted pending the authorized opt-in CircleCI validation workflow.
 
-## Unreleased — CyBridge license and documentation audit
+## Unreleased — CIBridge license and documentation audit
 - Corrected brand spelling; retained ZBL-1.0 terms and technical identifiers.
 - Required license/notices in staged packages; synchronized public user guide and acceptance evidence. Current-revision verification and distribution gates remain open.

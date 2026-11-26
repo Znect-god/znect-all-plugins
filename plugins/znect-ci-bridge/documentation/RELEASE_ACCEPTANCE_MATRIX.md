@@ -41,4 +41,4 @@ Production source 7b13877b0ebcc1b3cd0a31196dd47803578fa2a4, engineering [run 458
 Acceptance of the new observed mode requires native exact-head CI and preview, then production metadata and actual diagnosis of the existing failed Forge pipeline (no rerun). A successful partial diagnosis is not a successful APK or strict/provenance acceptance.
 
 ## License/package audit correction (2026-11-26)
-Canonical brand: CyBridge. PR #25 approved ZBL-1.0; alternative PR #26 is not approved. Candidate packaging now requires the same license and notices in the root and both independent runtimes. Exact-revision runtime/package tests remain pending. See [RELEASE_AUDIT.md](RELEASE_AUDIT.md); no public release or live rollout is authorized.
+Canonical brand: CIBridge. PR #25 approved ZBL-1.0; alternative PR #26 is not approved. Candidate packaging now requires the same license and notices in the root and both independent runtimes. Exact-revision runtime/package tests remain pending. See [RELEASE_AUDIT.md](RELEASE_AUDIT.md); no public release or live rollout is authorized.

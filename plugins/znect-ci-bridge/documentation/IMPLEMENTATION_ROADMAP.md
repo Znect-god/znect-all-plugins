@@ -80,7 +80,7 @@
 
 - [x] Znect Build source-only one-shot push request candidate (e4fe895): offline generated config, exact branch/window, trusted create-only claim predecessor; original config unchanged. Bridge accepts matching branch and deterministic report path; bounded compiler signatures without raw log text. Live activation, exact-SHA tests, credential/context and report-branch isolation remain gates.
 
-## 10. CyBridge — лицензия и комплект распространения
+## 10. CIBridge — лицензия и комплект распространения
 - [x] Утверждена ZBL-1.0 (PR #25); альтернативная лицензия PR #26 не принимается.
 - [ ] Проверить новый комплект на точной ревизии, включая обязательные копии лицензии и notices, ссылки и целостность.
 - [ ] Подтвердить правообладателей, фактический состав поставки и применимые сторонние лицензии. Не публиковать до приёмки. См. [RELEASE_AUDIT.md](RELEASE_AUDIT.md).
