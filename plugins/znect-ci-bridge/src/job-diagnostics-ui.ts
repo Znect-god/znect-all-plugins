@@ -41,13 +41,20 @@ function jobLogChoices(job){
  var choices=[],seen=new Set();
  for(var step of Array.isArray(job?.steps)?job.steps:[]){
    for(var action of Array.isArray(step?.actions)?step.actions:[]){
-     var n=action?.stepNumber,e=step.execution??0;
+     var n=action?.stepNumber,e=step.execution;
      if(!jobInteger(n,100000)||!jobInteger(e,10000)||seen.has(n+":"+e))continue;
-     seen.add(n+":"+e);choices.push({step:n,execution:e,label:typeof step.name==="string"?step.name.slice(0,120):"Step"});
-     if(choices.length>=200)return choices;
+     var name=typeof action.name==="string"&&action.name.trim()?action.name:typeof step.name==="string"&&step.name.trim()?step.name:"Step";
+     var failed=action.isInsignificant!==true&&["failed","failure"].some(function(status){return action.outcome===status||action.status===status;});
+     seen.add(n+":"+e);choices.push({step:n,execution:e,label:name.slice(0,120),...(failed?{failed:true}:{})});
    }
  }
- return choices;
+ // Stable ordering: preserve provider order within failure/non-failure groups.
+ // Apply the display cap only afterwards so late failed steps remain visible.
+ return choices.sort(function(a,b){return Number(!!b.failed)-Number(!!a.failed);}).slice(0,200);
+}
+function jobLogChoiceLabel(item,translate){
+ var tr=typeof translate==="function"?translate:function(text){return text;};
+ return (item.failed?"⚠ "+tr("Failed step")+": ":"")+item.label+" · "+item.step+" / "+item.execution;
 }
 function jobArtifactChoices(artifacts){
  var choices=[],seen=new Set();
