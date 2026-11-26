@@ -1,4 +1,3 @@
-import { MCP_PANEL_HTML,MCP_PANEL_CSS,MCP_PANEL_SCRIPT } from "./mcp-panel";
 import { UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { BRIDGE_VERSION, peerOrigin, type BridgeMode, type BridgeTransport } from "./bridge-info";
 export const MODE_NAV_CSS=`
@@ -84,9 +83,6 @@ export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:s
     return '<div class="mode-slot">'+link+'</div>';
   };
   return localizeStaticMarkup('<nav id="mode-navigation" class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav><script>'+MODE_HINT_SCRIPT+'</script>');
-}
-export function hybridMcpLanding(){
-  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
 }
 export const CONNECTION_PANEL_CSS=MODE_NAV_CSS+`
 .bridge-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
