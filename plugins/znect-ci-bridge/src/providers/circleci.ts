@@ -133,7 +133,12 @@ function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
     }else if(raw.every(item=>item!==null&&typeof item==="object"&&!Array.isArray(item))){
       for(const item of raw){
         const row=item as Record<string,unknown>;
-        add(row.execution,row.steps);
+        // CircleCI CLI's JobV3Execution uses json:"index"; resource-usage
+        // execution records use json:"execution". Do not accept conflicting IDs.
+        const hasIndex=Object.prototype.hasOwnProperty.call(row,"index");
+        const hasExecution=Object.prototype.hasOwnProperty.call(row,"execution");
+        if(hasIndex&&hasExecution&&row.index!==row.execution)malformed("index");
+        add(hasIndex?row.index:row.execution,row.steps);
       }
     }else malformed("array entries");
   }else if(typeof raw==="object"){

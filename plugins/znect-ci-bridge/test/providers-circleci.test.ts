@@ -533,13 +533,13 @@ describe("parallel execution shape compatibility",()=>{
     return new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
   }
   it("preserves explicit execution indexes instead of renumbering them",async()=>{
-    for(const shape of [[{execution:3,steps:[step]}],{"3":[step]}]){
+    for(const shape of [[{execution:3,steps:[step]}],[{index:3,steps:[step]}],[{index:3,execution:3,steps:[step]}],{"3":[step]}]){
       const job=await adapterFor(shape).getJob(scope,JOB_ID);
       expect(job.steps).toMatchObject([{execution:3,actions:[{stepNumber:4,exitCode:1,status:"failed"}]}]);
     }
   });
   it("rejects ambiguous shapes and duplicate execution or step numbers",async()=>{
-    for(const shape of [[{steps:[step]}],[{execution:0,steps:[step]},{execution:0,steps:[step]}],[[step],null],{"01":[step]},1]){
+    for(const shape of [[{steps:[step]}],[{index:3,execution:2,steps:[step]}],[{index:3,steps:[step]},{execution:3,steps:[step]}],[{index:null,execution:3,steps:[step]}],[{execution:0,steps:[step]},{execution:0,steps:[step]}],[[step],null],{"01":[step]},1]){
       await expect(adapterFor(shape).getJob(scope,JOB_ID)).rejects.toThrow("malformed job execution");
     }
     await expect(adapterFor([[step,step]]).getJob(scope,JOB_ID)).rejects.toThrow("malformed job step data");
