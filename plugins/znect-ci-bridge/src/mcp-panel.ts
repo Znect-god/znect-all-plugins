@@ -85,8 +85,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function openRun(id,diagnose){
     if(!token||!id||active)return;
-    selectedRun=id;output.textContent="";raw="";get("mcp-details-panel").hidden=false;
+    selectedRun=id;output.textContent="";raw="";var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
+    // Reveal the loading/result panel immediately, including on upstream failure.
+    // Do not scroll again when an asynchronous response arrives or the scope changes.
+    if(!diagnose)panel.scrollIntoView({behavior:window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
     perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
   }
   async function fetchRuns(signal,current){
