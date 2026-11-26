@@ -1,30 +1,34 @@
 # Znect Beta License 1.0 (ZBL-1.0)
  
-Proposed licensing terms — 26 November 2026.
+Non-commercial beta licensing terms — 26 November 2026.
+All rights reserved except as expressly granted below. Commercial use requires prior written permission.
 Copyright © 2026 the respective copyright holders of the original Znect CI Bridge materials (project brand: Znect / Жнец).
  
-**Status:** this is a proposed license for authorized beta distributions of Znect CI Bridge (Cibridge). The rights holders must confirm their authority and approve these terms before distributing a copy under them. This draft, by itself, does not relicense previously distributed code or grant rights in third-party material. For an approved distribution, the terms below apply.
+**Status:** these non-commercial beta terms have been approved by the project maintainer on 26 November 2026. They apply to authorized beta distributions of Znect CI Bridge (Cibridge) by the relevant copyright holders. This approval does not establish ownership of third-party material, retroactively change earlier licenses, or authorize publication before rights and dependency compliance have been verified.
  
 ## 1. Scope
  
 “Software” means the original Znect CI Bridge source code, documentation and other original project materials specifically distributed under this license by their copyright holders (“Licensor”). It includes the Standard, MCP and combined Worker editions of Cibridge. It does not include unrelated repositories or products, third-party components, trademarks belonging to others, or users' own projects and data.
  
-## 2. Permission
- 
-Subject to these terms, Licensor grants the recipient a worldwide, royalty-free, non-exclusive, non-transferable license, for the duration of the approved beta program, to download, install, run, configure, study and modify the Software for the recipient's own testing, evaluation, development and internal operations. Personal, educational and internal business use of the beta are permitted without a license fee. The recipient may make reasonable backup copies and deploy private instances for authorized members of the recipient's own organization. The recipient may use its own CircleCI projects, hosting and compatible clients; no other Znect product or AI subscription is required by this license.
- 
-The recipient may retain and use its own diagnostic results and share them with authorized persons or services, subject to applicable confidentiality, privacy and third-party rights. No rights in the recipient's projects or data are transferred to Licensor.
- 
+## 2. Permission — non-commercial use only
+
+Subject to these terms, Licensor grants the recipient a worldwide, royalty-free, non-exclusive, non-transferable license, for the duration of the approved beta program, to download, install, run, configure, study and privately modify the Software solely for personal, non-commercial educational, research, testing and evaluation purposes. Reasonable private backup copies and private deployments for those purposes are permitted. No other Znect product or AI subscription is required.
+
+Commercial use means use intended for or directed toward commercial advantage, business operations, monetary compensation or other direct or indirect economic benefit in a commercial or professional activity, whether or not a fee is charged for the Software itself. Internal business use, employer or client work, paid or advertising-supported services, and development, testing or operation of commercial products or services are commercial uses. Neither free-of-charge access nor nonprofit status by itself makes an activity non-commercial. Mere payment of ordinary hosting or third-party tool costs for otherwise permitted personal or educational use does not by itself make that use commercial. Any commercial use requires prior separate written permission from the relevant rights holder.
+
+The recipient retains rights in its independent projects, data and diagnostic results. Sharing its own results with authorized persons or services for permitted purposes remains subject to confidentiality, privacy and third-party rights; this does not authorize commercial use of the Software or redistribution of its code.
+
 ## 3. Restrictions
  
 Except where expressly permitted by this license, separate written permission from the appropriate rights holder, or applicable mandatory law, the recipient may not:
  
+- use the Software, any edition or modification of it for commercial purposes as defined in section 2, including internal company operations, consulting, client work, monetization, integration into commercial products or services, or commercial development and testing;
 - sell, sublicense, rent or redistribute the Software or derivative copies to third parties, including as a paid or free public hosted service;
 - remove or falsify applicable copyright and license notices, misrepresent authorship, or imply official Znect endorsement of a modified version;
 - use Licensor's names, logos or other branding to market an unrelated or modified product without permission, apart from truthful attribution or identification;
 - use the Software to access systems or confidential data without authorization, or bypass security or access controls.
  
-Private modifications under section 2 are permitted. Independent works, normal use of third-party APIs, and rights under third-party licenses are not restricted by these terms. Recipients may direct interested users to the official project distribution rather than redistribute copies themselves.
+Private modifications under section 2 are permitted. Independent works, normal use of third-party APIs, and rights under third-party licenses are not restricted by these terms. Recipients may direct interested users to the official project distribution rather than redistribute copies themselves. Nothing in these terms purports to restrict viewing or forking within GitHub to the extent independently permitted by GitHub's applicable terms of service, or other rights that cannot lawfully be restricted. Such platform permissions do not themselves grant a general commercial license to the Software.
  
 ## 4. Third-party components
  
@@ -50,4 +54,4 @@ Project contact: https://github.com/Znect-god/znect-all-plugins (project owner /
  
 ## Краткое пояснение (не заменяет условия)
  
-Предлагаемая фирменная лицензия Znect (Жнец) для бесплатной беты Cibridge: разрешает использование, самостоятельное развёртывание и изменение для себя, включая внутренние рабочие проекты. Не разрешает перепродажу, самостоятельное публичное распространение или предоставление Cibridge как стороннего публичного сервиса без отдельного разрешения. Исходники сторонних библиотек и права пользователей не переходят к Znect. Это source-available beta license, а не утверждённая open-source лицензия. Перед публикацией подтвердить праводержателя, условия и применимое право.
+Лицензия Znect (Жнец) для бесплатной беты Cibridge: разрешает только личное, учебное, исследовательское и тестовое некоммерческое использование, частное развёртывание и изменения для этих целей. Любое коммерческое использование, в том числе внутреннее использование в бизнесе, работа на работодателя или заказчика, разработка коммерческих продуктов, монетизация и платные услуги, требует предварительного письменного разрешения правообладателя. Перепродажа, самостоятельное публичное распространение, публичный хостинг и присвоение авторства не разрешены; исключения для обязательных норм закона, прав сторонних компонентов и разрешённых правилами GitHub действий сохраняются. Это лицензия с доступным исходным кодом, не open-source. Условия утверждены владельцем проекта; перед внешним распространением необходимо подтвердить правообладателя и соблюдение лицензий сторонних компонентов.
