@@ -19,11 +19,17 @@ export const MODE_HINT_SCRIPT=String.raw`
   var nav=document.getElementById("mode-navigation");
   if(!nav)return;
   var tabs=Array.from(nav.querySelectorAll(".mode-tab"));
-  var hold=null,timer=null,blocked=null;
+  var hold=null,timer=null,blocked=null,restoreTimer=null;
   function clearHold(){if(timer!==null)clearTimeout(timer);timer=null;hold=null;}
-  function hide(){tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;delete tab.dataset.hintOpen;});}
+  function hide(){if(restoreTimer!==null)clearTimeout(restoreTimer);restoreTimer=null;tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;delete tab.dataset.hintOpen;});}
   function show(tab){hide();var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip){tip.hidden=false;tab.dataset.hintOpen="true";}}
-  function endPointer(event){if(hold&&hold.id===event.pointerId){clearHold();hide();}}
+  function restoreLater(){if(restoreTimer!==null)clearTimeout(restoreTimer);restoreTimer=setTimeout(hide,5000);}
+  function endPointer(event){
+    if(!hold||hold.id!==event.pointerId)return;
+    var visible=hold.tab.dataset.hintOpen==="true";
+    clearHold();
+    if(event.type==="pointerup"&&visible)restoreLater();else hide();
+  }
   tabs.forEach(function(tab){
     tab.addEventListener("pointerdown",function(event){
       if(event.isPrimary===false||event.button!==0)return;
@@ -43,15 +49,15 @@ export const MODE_HINT_SCRIPT=String.raw`
       }
     });
     tab.addEventListener("click",function(event){
-      if(blocked===tab){event.preventDefault();blocked=null;hide();return;}
+      if(blocked===tab){event.preventDefault();blocked=null;return;}
       hide();blocked=null;
     });
     tab.addEventListener("keydown",function(event){
       if(event.key==="F1"||event.key==="?"){event.preventDefault();clearHold();show(tab);}
       if(event.key==="Enter"||event.key===" ")blocked=null;
     });
-    tab.addEventListener("keyup",function(event){if(event.key==="F1"||event.key==="?")hide();});
-    tab.addEventListener("blur",function(){clearHold();hide();});
+    tab.addEventListener("keyup",function(event){if(event.key==="F1"||event.key==="?")restoreLater();});
+    tab.addEventListener("blur",function(){clearHold();if(restoreTimer===null)hide();});
   });
   document.addEventListener("pointerup",endPointer);
   document.addEventListener("pointercancel",endPointer);
@@ -77,9 +83,6 @@ export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:s
     return '<div class="mode-slot">'+link+'</div>';
   };
   return localizeStaticMarkup('<nav id="mode-navigation" class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav><script>'+MODE_HINT_SCRIPT+'</script>');
-}
-export function hybridMcpLanding(){
-  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}<section class="panel"><h2>MCP</h2><p><span>Endpoint</span>: <code>/mcp</code> <span>(same origin).</span></p><p>The MCP endpoint uses its own access token in an authorized MCP client. The web access token is not used here.</p><p>MCP client connectivity has not been verified by opening this page.</p><p>Use an authorized MCP client for diagnostics. No tokens are entered on this public page.</p></section></main><script>${UI_PREFERENCES_SCRIPT}</script></body></html>`);
 }
 export const CONNECTION_PANEL_CSS=MODE_NAV_CSS+`
 .bridge-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
