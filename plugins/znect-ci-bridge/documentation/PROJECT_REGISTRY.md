@@ -8,49 +8,51 @@ The registry is non-secret routing metadata. Never place API tokens, webhook sig
 
 ## Example
 
+The identifiers, repository names and slugs below are fictional examples. Replace them with your own registered CircleCI projects. No vendor-specific build infrastructure is required.
+
 ```json
 {
   "version": 1,
   "projects": [
     {
-      "id": "znect-forge",
-      "name": "Znect Forge",
+      "id": "my-app",
+      "name": "My Application",
       "repositories": [
         {
-          "fullName": "Znect-god/znect-forge",
-          "componentId": "android-app"
+          "fullName": "example-org/my-app",
+          "componentId": "app-component"
         }
       ],
       "components": [
         {
-          "id": "android-app",
-          "name": "Android application",
-          "repository": "Znect-god/znect-forge",
+          "id": "app-component",
+          "name": "Application component",
+          "repository": "example-org/my-app",
           "pathPrefix": "app/"
         }
       ],
       "connections": [
         {
-          "id": "circleci-main",
+          "id": "circleci-app",
           "provider": "circleci",
-          "projectSlug": "gh/Znect-god/znect-forge"
+          "projectSlug": "gh/example-org/my-app"
         }
       ]
     },
     {
-      "id": "znect-build",
-      "name": "Znect Build",
+      "id": "my-service",
+      "name": "My Service",
       "repositories": [
         {
-          "fullName": "Znect-god/znect-build"
+          "fullName": "example-org/my-service"
         }
       ],
       "components": [],
       "connections": [
         {
-          "id": "circleci-main",
+          "id": "circleci-service",
           "provider": "circleci",
-          "projectSlug": "gh/Znect-god/znect-build"
+          "projectSlug": "gh/example-org/my-service"
         }
       ]
     }
@@ -63,7 +65,7 @@ The registry is non-secret routing metadata. Never place API tokens, webhook sig
 - Project IDs and component IDs are stable lowercase identifiers.
 - A project may own multiple repositories and components.
 - A repository may be mapped to a component; multiple components may refer to the same repository for monorepo layouts.
-- CircleCI connections require a unique provider-native `projectSlug` (`gh/owner/repository`). The v1.1 and v3 read-only tools resolve the selected project's registered slug rather than using a global Forge constant.
+- CircleCI connections require a unique provider-native `projectSlug` (`gh/owner/repository`, `github/owner/repository`, or `circleci/opaque-org/opaque-project`). Use the exact slug from CircleCI settings; do not infer opaque identifiers. The v1.1 and v3 read-only tools resolve the selected project's registered slug.
 - Unknown keys at every schema level, unknown providers, duplicate project IDs, duplicate CircleCI slugs, invalid component references, and malformed/oversized configuration are rejected. This catches misspelled fields rather than silently ignoring them. Component `pathPrefix` values must be relative slash-separated paths with non-empty ASCII `[A-Za-z0-9._-]` segments; absolute paths, empty segments, `.` / `..`, backslashes, percent-encoded separators/traversal, query and fragment characters are rejected.
 - If the variable is absent, an empty version-1 registry is loaded. No project or provider connection is injected implicitly.
 - A project may have an empty `connections[]` array; its CI configuration state is `not_configured`.
@@ -76,9 +78,9 @@ The registry drives CircleCI webhook allowlisting, project-isolated event inbox 
 
 Before returning run diagnostics, the Bridge verifies run membership by searching the selected project's documented `filter[project_id]` runs collection, bounded to 400 recent runs. Runs older than this verification window fail closed rather than being fetched by an unscoped UUID alone. Before returning job data, it verifies the detail resource's `references.project.id`; when a job is inspected as part of a run, it also verifies `references.workflow.id`. Missing or mismatched ownership metadata is rejected rather than guessed. This protects against callers supplying a valid UUID belonging to another registered project.
 
-Znect Build is registered as a normal CircleCI project. Do not infer live connectivity merely because it appears in this registry.
+A central build system, if used by your team, is registered like any other CircleCI project. Do not infer live connectivity merely because an entry appears in this registry.
 
 
-## Znect Build
+## Adding a project
 
-Register `Znect-god/znect-build` with a normal CircleCI connection and its exact CircleCI project slug. See [Znect Build CircleCI connection](ZNECT_BUILD_CONNECTION.md).
+Preserve existing entries, assign a unique project ID and connection identifier, add the actual repository and CircleCI project slug, then validate the JSON. Configure the updated registry in the correct runtime environment and check live connectivity with the read-only status endpoint. The registry does not create projects, grant GitHub permissions or start pipelines. See [the universal guide](START_HERE.md).
