@@ -27,7 +27,7 @@ Use a fresh absolute directory outside the checkout. Verify the source and distr
 
 ## Evidence and limitations
 
-Engineering baseline: [13ab530 / CI 45873764843](https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843), 375 core tests passed, both independent packages and unified source candidate passed. A combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. License and public release remain undecided.
+Engineering baseline: [13ab530 / CI 45873764843](https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843), 375 core tests passed, both independent packages and unified source candidate passed. A combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. Free Beta License: free personal and internal business use, self-hosting and testing; resale and public distribution of modified versions require separate permission. See [LICENSE.md](LICENSE.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The project-specific license does not apply to third-party components. Rights-holder confirmation, full notice review and public release remain pending.
 
 ## Reference and maintainers
 
