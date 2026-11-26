@@ -308,11 +308,12 @@ describe("CircleCI API v3 client", () => {
       }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
         data: [{ id: WORKFLOW_ID }]
-      }), { status: 200 })));
+      }), { status: 200 }))
+      .mockResolvedValueOnce(Response.json({items:[]})));
     await expect(listCircleCiRuns("token", PROJECT_ID, 10))
       .rejects.toThrow("invalid runs pagination metadata");
     await expect(listCircleCiWorkflows("token", RUN_ID))
-      .rejects.toThrow("invalid workflow pagination metadata");
+      .rejects.toThrow("legacy workflow pagination invalid");
   });
 
   it("rejects run and workflow pages that exceed the requested API page limit", async () => {
@@ -605,4 +606,41 @@ describe("CircleCI API v3 client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+});
+
+describe("legacy workflow pagination fallback",()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  const wf={id:WORKFLOW_ID,pipeline_id:RUN_ID,name:"forge-build",status:"failed"};
+  it("uses an independent complete v2 list when v3 omits pagination and preserves relationships",async()=>{
+    const mock=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:WORKFLOW_ID}],page:{}}))
+      .mockResolvedValueOnce(Response.json({items:[wf],next_page_token:"opaque+cursor/1"}))
+      .mockResolvedValueOnce(Response.json({items:[],next_page_token:null}));
+    vi.stubGlobal("fetch",mock);
+    const result=await listCircleCiWorkflows("token",RUN_ID,2);
+    expect(result).toEqual([{id:WORKFLOW_ID,attributes:{name:"forge-build",status:"failed"},references:{run:{id:RUN_ID}}}]);
+    expect(mock).toHaveBeenCalledTimes(3);
+    expect(mock.mock.calls[1][0]).toBe("https://circleci.com/api/v2/pipeline/"+RUN_ID+"/workflow");
+    expect(new URL(mock.mock.calls[2][0]).searchParams.get("page-token")).toBe("opaque+cursor/1");
+    expect(mock.mock.calls[1][1]).toMatchObject({method:"GET",redirect:"manual",headers:{"Circle-Token":"token"}});
+  });
+  it("rejects a foreign run and repeated cursor in the fallback",async()=>{
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json({data:[]}))
+      .mockResolvedValueOnce(Response.json({items:[{...wf,pipeline_id:PROJECT_ID}],next_page_token:null})));
+    await expect(listCircleCiWorkflows("token",RUN_ID)).rejects.toThrow("legacy workflow identity mismatch");
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json({data:[]}))
+      .mockResolvedValueOnce(Response.json({items:[wf],next_page_token:"same"}))
+      .mockResolvedValueOnce(Response.json({items:[],next_page_token:"same"})));
+    await expect(listCircleCiWorkflows("token",RUN_ID,2)).rejects.toThrow("legacy workflow pagination invalid");
+  });
+  it("does not try the fallback for valid pagination or a repeated v3 cursor",async()=>{
+    const mock=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:WORKFLOW_ID}],page:{next:null}}));
+    vi.stubGlobal("fetch",mock);
+    await expect(listCircleCiWorkflows("token",RUN_ID)).resolves.toHaveLength(1);
+    expect(mock).toHaveBeenCalledTimes(1);
+    const repeat=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:WORKFLOW_ID}],page:{next:"same"}}))
+      .mockResolvedValueOnce(Response.json({data:[],page:{next:"same"}}));
+    vi.stubGlobal("fetch",repeat);
+    await expect(listCircleCiWorkflows("token",RUN_ID,2)).rejects.toThrow("repeated a pagination cursor");
+    expect(repeat).toHaveBeenCalledTimes(2);
+  });
 });

@@ -398,6 +398,51 @@ async function listCircleCiCollection(
   throw new Error(`CircleCI API v3 ${resourceLabel}s collection exceeded the safety limit of ${maxPages * COLLECTION_PAGE_SIZE} items.`);
 }
 
+// The v3 collection must not be treated as complete if its pagination envelope
+// is missing. Read the same run through the documented v2 endpoint instead.
+// Both APIs use the same run/pipeline UUID; check every returned relationship.
+async function listLegacyWorkflows(token:string,runId:string,maxPages:number,budget?:NetworkBudget):Promise<V3Resource[]> {
+  const result:V3Resource[]=[];
+  const ids=new Set<string>(),cursors=new Set<string>();
+  let cursor:string|null=null;
+  for(let index=0;index<maxPages;index++){
+    const url=new URL("https://circleci.com/api/v2/pipeline/"+runId+"/workflow");
+    if(cursor!==null)url.searchParams.set("page-token",cursor);
+    const response=await fetchWithSafeErrors(url.toString(),{
+      method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},
+      redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    },"CircleCI API",budget);
+    if(!response.ok){
+      if(response.status===429){
+        const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
+        budget?.markRateLimit(error);await discardResponseBody(response);throw error;
+      }
+      await discardResponseBody(response);
+      throw Error("CircleCI legacy workflow list unavailable.");
+    }
+    const page=await readBoundedJson<{items?:unknown;next_page_token?:unknown}>(response,MAX_JSON_BYTES,budget);
+    if(!page||!Array.isArray(page.items)||!Object.prototype.hasOwnProperty.call(page,"next_page_token")||
+       (page.next_page_token!==null&&(typeof page.next_page_token!=="string"||page.next_page_token.length===0||page.next_page_token.length>4096)))
+      throw Error("CircleCI legacy workflow pagination invalid.");
+    if(result.length+page.items.length>maxPages*COLLECTION_PAGE_SIZE)
+      throw Error("CircleCI legacy workflow list limit.");
+    for(const item of page.items){
+      if(!item||typeof item!=="object"||Array.isArray(item)||typeof item.id!=="string"||
+        !isCircleCiUuid(item.id)||item.pipeline_id!==runId||ids.has(item.id))
+        throw Error("CircleCI legacy workflow identity mismatch.");
+      if(typeof item.name!=="string"||typeof item.status!=="string")
+        throw Error("CircleCI legacy workflow list malformed.");
+      ids.add(item.id);
+      result.push({id:item.id,attributes:{name:item.name,status:item.status},references:{run:{id:runId}}});
+    }
+    if(page.next_page_token===null)return result;
+    const next=page.next_page_token as string;
+    if(cursors.has(next))throw Error("CircleCI legacy workflow pagination invalid.");
+    cursors.add(next);cursor=next;
+  }
+  throw Error("CircleCI legacy workflow list limit.");
+}
+
 export async function listCircleCiWorkflows(
   token: string,
   runId: string,
@@ -405,14 +450,21 @@ export async function listCircleCiWorkflows(
   budget?: NetworkBudget
 ): Promise<V3Resource[]> {
   assertUuid(runId, "run ID");
-  return listCircleCiCollection((cursor) => {
-    const query = new URLSearchParams({
-      "filter[run_id]": runId,
-      "page[limit]": String(COLLECTION_PAGE_SIZE)
-    });
-    if (cursor) query.set("page[cursor]", cursor);
-    return `/api/v3/workflows?${query.toString()}`;
-  }, "workflow", token, maxPages, budget);
+  try {
+    return await listCircleCiCollection((cursor) => {
+      const query = new URLSearchParams({
+        "filter[run_id]": runId,
+        "page[limit]": String(COLLECTION_PAGE_SIZE)
+      });
+      if (cursor) query.set("page[cursor]", cursor);
+      return `/api/v3/workflows?${query.toString()}`;
+    }, "workflow", token, maxPages, budget);
+  } catch(error) {
+    // Restart with an independent complete list; never combine partial pages.
+    // Do not retry rate limits, invalid IDs, duplicates or conflicting ownership.
+    if(!(error instanceof Error)||error.message!=="CircleCI API v3 returned invalid workflow pagination metadata.")throw error;
+    return listLegacyWorkflows(token,runId,maxPages,budget);
+  }
 }
 
 export async function listCircleCiJobs(
