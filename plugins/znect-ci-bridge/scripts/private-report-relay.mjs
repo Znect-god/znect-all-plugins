@@ -293,6 +293,8 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   const pilot=parsePilot(config,now);
   if(!pilot)return {published:false,reason:"outside_window"};
   const preflightStates=new Set(["preflight_ended_succeeded","preflight_ended_failed","preflight_ended_not_run","preflight_ended_canceled","preflight_ended_errored","preflight_ended_unauthorized","preflight_ended_unknown"]);
+  const preflightDiagnostics=new Set(["preflight_not_run_config_error_observed","preflight_not_run_pipeline_error_observed","preflight_not_run_no_workflows","preflight_not_run_workflows_observed","preflight_not_run_diagnostic_unavailable"]);
+  for(const code of preflightDiagnostics)preflightStates.add(code);
   const preflight=pilot.build_target==="source-preflight";
   if(preflightStates.has(status)&&(!preflight||!id(runId)))return {published:false,reason:"status_not_allowed"};
   if(!preflightStates.has(status)&&runId!==undefined)return {published:false,reason:"status_not_allowed"};
@@ -311,7 +313,7 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(old.status!==404)throw Error("Status path unavailable.");
   const branch=await call("/branches/"+BRANCH);
   if(!branch.ok||(await boundedJson(branch,65536)).name!==BRANCH)throw Error("Status branch unavailable.");
-  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{build_target:"source-preflight",requested_source_sha:pilot.source_sha,source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{})}:{})};
+  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{build_target:"source-preflight",requested_source_sha:pilot.source_sha,source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{}),...(preflightDiagnostics.has(status)?{provider_outcome:"not_run"}:{})}:{})};
   const response=await call("/contents/"+path,"PUT",{branch:BRANCH,message:"ci: record private relay control status [skip ci]",content:encodeBase64(JSON.stringify(receipt)+"\n")});
   if(response.status!==201){try{await response.body?.cancel();}catch{}throw Error("Status write unconfirmed.");}
   const created=await boundedJson(response,65536);
