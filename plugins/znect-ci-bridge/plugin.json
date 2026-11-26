@@ -57,7 +57,7 @@
       "Exact SHA candidate staging and verification",
       "Live provider, public peer HTTPS and target AI client",
       "Android UI acceptance",
-      "License and release approval"
+      "Rights-holder verification, third-party license compliance, package license inclusion and release approval"
     ]
   },
   "secrets": [
@@ -66,7 +66,8 @@
     "CIRCLECI_WEBHOOK_SECRET (Standard webhook)",
     "MCP_ACCESS_TOKEN (MCP local HTTP)"
   ],
-  "license": "undecided",
+  "license": "LicenseRef-ZBL-1.0",
+  "license_status": "Maintainer-approved non-commercial beta terms; commercial use requires prior written permission; external distribution pending rights and dependency compliance and package acceptance",
   "integration_architecture": {
     "standard": "Private REST + dashboard + manual report + planned Forge integration",
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
