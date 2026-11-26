@@ -32,6 +32,14 @@ describe("unified source distribution",()=>{
       expect(JSON.parse(verify())).toMatchObject({integrity:"passed",authenticity_verified:false,live_verified:false});
       const file=join(dest,"README.md"),original=readFileSync(file);
       writeFileSync(file,"tampered");expect(verify).toThrow();writeFileSync(file,original);
+      // A regenerated checksum inventory must not permit removing the license.
+      const checksumPath=join(dest,"SHA256SUMS"),originalSums=readFileSync(checksumPath,"utf8");
+      const licensePath=join(dest,"mcp","LICENSE.md"),originalLicense=readFileSync(licensePath);
+      rmSync(licensePath);
+      writeFileSync(checksumPath,originalSums.split("\n").filter(line=>!line.endsWith("  mcp/LICENSE.md")).join("\n"));
+      expect(verify).toThrow();
+      writeFileSync(licensePath,originalLicense);writeFileSync(checksumPath,originalSums);
+      expect(JSON.parse(verify()).integrity).toBe("passed");
       const added=join(dest,"extra.txt");writeFileSync(added,"unexpected");expect(verify).toThrow();rmSync(added);
       const link=join(dest,"symlink");symlinkSync(file,link);expect(verify).toThrow();rmSync(link);
       expect(()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest,"f".repeat(40)],{stdio:"pipe"})).toThrow();
