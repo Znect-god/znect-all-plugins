@@ -103,7 +103,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       for(var block of blocks){var data=block.split(/\r?\n/).filter(function(line){return line.startsWith("data:");}).map(function(line){return line.slice(5).trimStart();}).join("\n");if(!data)continue;var candidate=JSON.parse(data);if(candidate.id===id){payload=candidate;break;}}
     }else payload=JSON.parse(text);
     if(!payload||payload.jsonrpc!=="2.0"||payload.id!==id||payload.error||!payload.result)throw Error("MCP tool failed.");
-    if(payload.result.isError){try{var failure=JSON.parse(payload.result.content[0].text);if(failure.code==="circleci_rate_limited")throw Error("Rate limited. Wait before requesting again.");}catch(error){if(error.message==="Rate limited. Wait before requesting again.")throw error;}throw Error("MCP tool failed.");}
+    if(payload.result.isError){var failure=null;try{failure=jobFailureSummary(JSON.parse(payload.result.content[0].text));}catch{}var error=Error(failure?.code==="circleci_rate_limited"?"Rate limited. Wait before requesting again.":"MCP tool failed.");error.jobFailure=failure;throw error;}
     var item=payload.result.content;
     if(!Array.isArray(item)||item.length!==1||item[0].type!=="text"||typeof item[0].text!=="string")throw Error("Invalid MCP response.");
     return JSON.parse(item[0].text);
@@ -114,7 +114,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var timeout=setTimeout(function(){controller.abort();},65000);
     var current=function(){return version===epoch;};
     try{await work(controller.signal,current);}
-    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");}}
+    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");if(statusId==="mcp-job-status"&&error?.jobFailure)get("mcp-job-output").textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{clearTimeout(timeout);if(current()){active=null;controls(false);}}
   }
   // Reveal the completed panel after layout, not while it is still empty.
