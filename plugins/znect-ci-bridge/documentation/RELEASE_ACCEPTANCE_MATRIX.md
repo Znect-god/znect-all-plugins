@@ -21,3 +21,21 @@ Stage 8: unified source candidate archive is prepared only after all existing en
 
 ## Latest engineering baseline (2026-11-26)
 Exact source a95320aac07a25573ccfe6c82947eaeda72fffd6: [GitHub Actions run 45755562200](https://github.com/Znect-god/znect-all-plugins/actions/runs/45755562200), all four jobs success: core TypeScript/tests/audit/Worker dry-run, independent MCP (previous TS2307 resolved), independent Standard, unified verified source candidate (not a release). This supersedes the older engineering baseline only. New diagnostic working branch is not covered by that CI run; 40 scheduler/relay test bodies passed via isolated mock JS harness on 9c13dd9, native exact-SHA CI remains pending. Live private metadata receipt transfer is observed; real source access, successful APK, full production parity, MCP external linking, Android acceptance and release still unverified. No production change or new external build was authorized in this continuation.
+
+## Current practical acceptance — 2026-11-26
+
+Production source 7b13877b0ebcc1b3cd0a31196dd47803578fa2a4, engineering [run 45833217438](https://github.com/Znect-god/znect-all-plugins/actions/runs/45833217438): four jobs successful (core/legacy, independent Standard, independent MCP, unified source candidate); Cloudflare production deployment version d74fecbd-fc5a-445e-b46b-b215971403b6. The older matrix above is historical; current acceptance is below.
+
+| Gate | Current evidence |
+| --- | --- |
+| Combined Worker Standard and browser MCP console | Owner's Android screenshots and JSON establish scoped run/workflow/job listing in both modes; pagination remains partial on missing_cursor. |
+| Granular CircleCI logs | Owner verified stdout for a successful relay probe, and stderr exit 128 plus stdout Repository not found for the failed Forge source-fetch job. No claim that all executions or all artifact types were accepted live. |
+| GitHub push integration and source access (Znect Build, separate product) | Successful context write probe and authenticated private source read; real owner-authorized [workflow](https://app.circleci.com/workflow/0d6f8d02-f7f7-41ff-b93f-3495a287c2d3) at recipe SHA 0cf5a00e3e835fca7686de65c4201a16d1cc15bd: validation, unique claim, fetch passed; APK job failed. Claim marker verified in private ci-reports. Pipeline ID b4b35db1-74b5-4e0c-a648-af7ff7663c66. Bridge itself remains read-only. |
+| Automatic diagnosis | Candidate adds explicit mode=observed to diagnostics route and both MCP servers, browser MCP diagnosis and reviewed Standard detailed export. Strict default and internal relay remain unchanged. Missing cursor can yield individually verified observations, unknown totals, incomplete=true, provenance unavailable; only independently verified execution indices can recover missing singleton indices. No new build. Exact-head tests and live acceptance pending. |
+| Complete workflow enumeration and strict relay | Still blocked by upstream missing_cursor; never claim full coverage from observed results. |
+| External AI MCP authentication | Browser MCP console is not an external AI client. Need actual supported account/client, selected compatible IdP, HTTPS host and authorization/revocation tests; no new purchases or deployment authorized. |
+| Separate Standard/MCP deployment and data migration | Independently packaged/engineering tested; live standalone deployments and migration unverified. |
+| Android UI / signed webhook / test and artifact reads | Some phone interactions accepted; comprehensive device/accessibility, real signed webhooks and live test/artifact cases remain pending. Earlier isolated browser fixture is not a verified physical-device end-to-end test. |
+| Release | 0.1.0 engineering candidate; license, final version/tag and publication remain pending. |
+
+Acceptance of the new observed mode requires native exact-head CI and preview, then production metadata and actual diagnosis of the existing failed Forge pipeline (no rerun). A successful partial diagnosis is not a successful APK or strict/provenance acceptance.
