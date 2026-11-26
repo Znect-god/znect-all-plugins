@@ -316,7 +316,7 @@ function createServer(env: Env) {
     async ({ project_id, connection_id, limit }) => {
       const { connection } = getCircleCiConnection(env, project_id, connection_id);
       const projectPath = circleCiV1ProjectPath(connection.projectSlug!);
-      const builds = await circleGet<unknown[]>(env.CIRCLECI_TOKEN, `${projectPath}?limit=${limit}`);
+      const builds = await circleGet<unknown[]>(env.CIRCLECI_TOKEN, `${projectPath}?limit=${limit}`,new NetworkBudget());
       const result = builds.slice(0, limit).map((item: any) => ({
         build_num: item.build_num,
         status: item.status,
@@ -342,7 +342,8 @@ function createServer(env: Env) {
     async ({ project_id, connection_id, build_num }) => {
       const { connection } = getCircleCiConnection(env, project_id, connection_id);
       const projectPath = circleCiV1ProjectPath(connection.projectSlug!);
-      const build = await circleGet<any>(env.CIRCLECI_TOKEN, `${projectPath}/${buildNumber(build_num)}`);
+      const build = await circleGet<any>(env.CIRCLECI_TOKEN, `${projectPath}/${buildNumber(build_num)}`,new NetworkBudget());
+      if(build.build_num!==build_num)throw Error("Legacy build identity mismatch.");
       const steps = (build.steps ?? []).map((step: any, index: number) => ({
         step_index: index,
         name: step.name,
@@ -387,7 +388,9 @@ function createServer(env: Env) {
     async ({ project_id, connection_id, build_num, step_index, max_actions }) => {
       const { connection } = getCircleCiConnection(env, project_id, connection_id);
       const projectPath = circleCiV1ProjectPath(connection.projectSlug!);
-      const build = await circleGet<any>(env.CIRCLECI_TOKEN, `${projectPath}/${buildNumber(build_num)}`);
+      const budget=new NetworkBudget();
+      const build = await circleGet<any>(env.CIRCLECI_TOKEN, `${projectPath}/${buildNumber(build_num)}`,budget);
+      if(build.build_num!==build_num)throw Error("Legacy build identity mismatch.");
       const selected = (build.steps ?? [])
         .map((step: any, index: number) => ({ step, index }))
         .filter(({ index }: { index: number }) => step_index === undefined || index === step_index);
@@ -405,7 +408,7 @@ function createServer(env: Env) {
           const outputUrl = allowedArtifactUrl(action.output_url);
           if (!outputUrl) continue;
 
-          const logResponse = await fetchAllowedArtifact(outputUrl);
+          const logResponse = await fetchAllowedArtifact(outputUrl,3,budget);
           if (!logResponse.ok) {
             const failureText = `[Log retrieval failed: HTTP ${logResponse.status}]`;
             const failureBudget = MAX_TOTAL_LOG_CHARS - totalOutputChars;
@@ -419,7 +422,7 @@ function createServer(env: Env) {
 
           const remainingChars = MAX_TOTAL_LOG_CHARS - totalOutputChars;
           const byteBudget = Math.min(MAX_LOG_BYTES, remainingChars * 4);
-          const bounded = await readBoundedText(logResponse, byteBudget);
+          const bounded = await readBoundedText(logResponse, byteBudget,budget);
           const raw = bounded.text;
           let output = raw;
           try {
@@ -436,7 +439,7 @@ function createServer(env: Env) {
         }
         if (actions.length >= max_actions || totalOutputChars >= MAX_TOTAL_LOG_CHARS) break;
       }
-      return { content: [{ type: "text", text: redactedBoundedJson({ build_num, actions }, env, 180_000) }] };
+      return { content: [{ type: "text", text: redactedBoundedJson({ build_num, actions, data_trust:"untrusted_ci_output",network_budget:budget.snapshot() }, env, 180_000) }] };
     }
   );
 
