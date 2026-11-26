@@ -1,6 +1,6 @@
-# Znect CyBridge
+# Znect CI Bridge
 
-**One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. CyBridge observes your existing CI; it does not trigger or modify builds.
+**One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. CIBridge observes your existing CI; it does not trigger or modify builds.
 
 Version 0.1.0 — engineering candidate, not a released 1.0.0 product.
 
@@ -33,7 +33,7 @@ Engineering baseline: [13ab530 / CI 45873764843](https://github.com/Znect-god/zn
 
 ## License — non-commercial beta
 
-[Znect Beta License 1.0 (ZBL-1.0)](LICENSE.md) is the maintainer-approved non-commercial beta license for original CyBridge materials distributed by their rights holders. Personal, educational, research and testing use is permitted only for non-commercial purposes. Any commercial use, including internal business use, client work, commercial development and monetization, requires prior written permission. Redistribution, resale and public hosting also require permission, subject to mandatory law and independently granted rights. This is a source-available license, not an open-source license. [Copyright](COPYRIGHT.md), [Authors](AUTHORS.md), [Provenance](PROVENANCE.md) and [Third-party notices](THIRD_PARTY_NOTICES.md) record the preliminary lockfile license inventory. Publication and package acceptance remain gated by rights verification, dependency compliance and inclusion of the license and notices in distributions.
+[Znect Beta License 1.0 (ZBL-1.0)](LICENSE.md) is the maintainer-approved non-commercial beta license for original CIBridge materials distributed by their rights holders. Personal, educational, research and testing use is permitted only for non-commercial purposes. Any commercial use, including internal business use, client work, commercial development and monetization, requires prior written permission. Redistribution, resale and public hosting also require permission, subject to mandatory law and independently granted rights. This is a source-available license, not an open-source license. [Copyright](COPYRIGHT.md), [Authors](AUTHORS.md), [Provenance](PROVENANCE.md) and [Third-party notices](THIRD_PARTY_NOTICES.md) record the preliminary lockfile license inventory. Publication and package acceptance remain gated by rights verification, dependency compliance and inclusion of the license and notices in distributions.
 
 ## Reference and maintainers
 

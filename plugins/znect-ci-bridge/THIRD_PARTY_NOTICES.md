@@ -1,4 +1,4 @@
-# Third-party notices — Znect CyBridge
+# Third-party notices — Znect CI Bridge
 Updated 2026-11-26. Preliminary inventory from the checked-in lockfiles at 80a21eb30cac31bfdba5420378c36fbd723151bf; not a complete license compliance report.
  
 The maintainer-approved non-commercial Znect Beta License applies only to original materials that their holders may license. Third-party packages retain their original licenses. The source candidate does not include installed node_modules. Installing dependencies retrieves packages independently under their own terms. Do not label every dependency as proprietary Znect material.

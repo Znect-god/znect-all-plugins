@@ -1,6 +1,6 @@
 {
   "id": "znect-ci-bridge",
-  "name": "Znect CyBridge",
+  "name": "Znect CI Bridge",
   "version": "0.1.0",
   "status": "in-development",
   "description": "One Znect CI Bridge product with independent REST/Worker and MCP connection modes.",
@@ -120,5 +120,5 @@
     "verifier": "scripts/verify-product.mjs",
     "release_target": "1.0.0"
   },
-  "short_name": "CyBridge"
+  "short_name": "CIBridge"
 }

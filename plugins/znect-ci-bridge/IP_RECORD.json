@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "record_id": "ZNECT-IP-0001",
-  "project": "Znect CyBridge",
-  "short_name": "CyBridge",
+  "project": "Znect CI Bridge",
+  "short_name": "CIBridge",
   "brand": "Znect / Жнец",
   "record_date": "2026-11-26",
   "repository": "Znect-god/znect-all-plugins",
@@ -30,5 +30,5 @@
   "status": "engineering candidate; no final public release claimed",
   "independent_timestamp": "not obtained",
   "registration": "internal public project record only; not official registration",
-  "naming_correction": "CyBridge (Y); approved ZBL-1.0 terms unchanged; PR #26 alternative not adopted"
+  "naming_correction": "CIBridge (I), abbreviation of CI Bridge; approved ZBL-1.0 terms unchanged; PR #26 alternative not adopted"
 }
