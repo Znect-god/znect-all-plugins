@@ -3,11 +3,11 @@
 Proposed licensing terms — 26 November 2026.
 Copyright © 2026 the respective copyright holders of the original Znect CI Bridge materials (project brand: Znect / Жнец).
  
-**Status:** this is a proposed license for authorized beta distributions of Znect CI Bridge (Cybridge). The rights holders must confirm their authority and approve these terms before distributing a copy under them. This draft, by itself, does not relicense previously distributed code or grant rights in third-party material. For an approved distribution, the terms below apply.
+**Status:** this is a proposed license for authorized beta distributions of Znect CI Bridge (Cibridge). The rights holders must confirm their authority and approve these terms before distributing a copy under them. This draft, by itself, does not relicense previously distributed code or grant rights in third-party material. For an approved distribution, the terms below apply.
  
 ## 1. Scope
  
-“Software” means the original Znect CI Bridge source code, documentation and other original project materials specifically distributed under this license by their copyright holders (“Licensor”). It includes the Standard, MCP and combined Worker editions of Cybridge. It does not include unrelated repositories or products, third-party components, trademarks belonging to others, or users' own projects and data.
+“Software” means the original Znect CI Bridge source code, documentation and other original project materials specifically distributed under this license by their copyright holders (“Licensor”). It includes the Standard, MCP and combined Worker editions of Cibridge. It does not include unrelated repositories or products, third-party components, trademarks belonging to others, or users' own projects and data.
  
 ## 2. Permission
  
@@ -50,4 +50,4 @@ Project contact: https://github.com/Znect-god/znect-all-plugins (project owner /
  
 ## Краткое пояснение (не заменяет условия)
  
-Предлагаемая фирменная лицензия Znect (Жнец) для бесплатной беты Cybridge: разрешает использование, самостоятельное развёртывание и изменение для себя, включая внутренние рабочие проекты. Не разрешает перепродажу, самостоятельное публичное распространение или предоставление Cybridge как стороннего публичного сервиса без отдельного разрешения. Исходники сторонних библиотек и права пользователей не переходят к Znect. Это source-available beta license, а не утверждённая open-source лицензия. Перед публикацией подтвердить праводержателя, условия и применимое право.
+Предлагаемая фирменная лицензия Znect (Жнец) для бесплатной беты Cibridge: разрешает использование, самостоятельное развёртывание и изменение для себя, включая внутренние рабочие проекты. Не разрешает перепродажу, самостоятельное публичное распространение или предоставление Cibridge как стороннего публичного сервиса без отдельного разрешения. Исходники сторонних библиотек и права пользователей не переходят к Znect. Это source-available beta license, а не утверждённая open-source лицензия. Перед публикацией подтвердить праводержателя, условия и применимое право.
