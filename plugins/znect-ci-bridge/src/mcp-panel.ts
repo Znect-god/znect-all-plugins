@@ -1,5 +1,5 @@
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
+import { PIPELINE_OBSERVATION_HELPER, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
 export const MCP_PANEL_HTML=`
@@ -23,6 +23,7 @@ export const MCP_PANEL_HTML=`
 <h2 style="font-size:1.05rem;margin:0 0 12px">Run details</h2>
 <div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button></div>
 <p id="mcp-details-status" class="status" role="status"></p>
+<div id="mcp-details-summary"></div>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
 <pre id="mcp-output" tabindex="0"></pre>
 </section>
@@ -36,6 +37,7 @@ export const MCP_PANEL_CSS=`
 export const MCP_PANEL_SCRIPT=String.raw`
 (function(){
   "use strict";
+  ${PIPELINE_OBSERVATION_HELPER}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="";
   var input=get("mcp-token"),project=get("mcp-project"),connection=get("mcp-connection"),runs=get("mcp-runs"),output=get("mcp-output");
@@ -45,7 +47,17 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function element(tag,text){var node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);return node;}
   function controls(busy){get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;}
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
-  function clearDetails(){selectedRun="";raw="";output.textContent="";get("mcp-details-panel").hidden=true;}
+  function clearDetails(){selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-details-panel").hidden=true;}
+  function renderSummary(data){
+    var box=get("mcp-details-summary");box.replaceChildren();
+    function line(key,kind){var node=element("p");node.className=kind;if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;box.appendChild(node);}
+    if(data.workflows_status==="unavailable")line("Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.","error");
+    var observation=pipelineObservation(data.pipeline_errors);
+    if(observation){
+      line(observation.key,observation.kind);
+      if(observation.count!==null){var countLine=element("p"),label=element("span");countLine.className="meta";if(window.bridgeSetUiText)window.bridgeSetUiText(label,"Reported pipeline errors");else label.textContent="Reported pipeline errors";countLine.appendChild(label);countLine.appendChild(element("span",": "+observation.count));box.appendChild(countLine);}
+    }
+  }
   function disconnect(){invalidate();token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
@@ -103,9 +115,9 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function openRun(id,diagnose){
     if(!token||!id||active)return;
-    selectedRun=id;output.textContent="";raw="";var panel=get("mcp-details-panel");panel.hidden=false;
+    selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
