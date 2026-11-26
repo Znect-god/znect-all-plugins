@@ -137,7 +137,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(!token||!id||active)return;
     clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;if(data.run?.id!==id)throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id)throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
