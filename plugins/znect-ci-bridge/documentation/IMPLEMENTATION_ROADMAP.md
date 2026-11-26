@@ -1,5 +1,5 @@
 # Znect CI Bridge — единая дорожная карта одного продукта
-Дата согласования: 2026-11-25. Ветка: ci-bridge. Предыдущий план сохранён [в архиве](history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md).
+Дата согласования: 2026-11-25. Ветка: ci-bridge. Предыдущий план сохранён [в архиве](https://github.com/Znect-god/znect-all-plugins/blob/1048fee6629a564a434d35a4caa1d87b437f7802/plugins/znect-ci-bridge/documentation/history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md).
  
 ## 1. Консолидация архитектуры
 - [x] Разделить внутренние runtime-компоненты Standard (без MCP) и MCP (самостоятельный Node-сервер), единое ядро CircleCI и строго read-only.
@@ -79,3 +79,8 @@
 - [ ] Runtime activation remains gated on exact revision validation, branch isolation, secure private Contents credential, configured single pilot, approved cron and deployment; metadata-only transport first, no full logs yet. No real automatic delivery or build trigger demonstrated.
 
 - [x] Znect Build source-only one-shot push request candidate (e4fe895): offline generated config, exact branch/window, trusted create-only claim predecessor; original config unchanged. Bridge accepts matching branch and deterministic report path; bounded compiler signatures without raw log text. Live activation, exact-SHA tests, credential/context and report-branch isolation remain gates.
+
+## 10. CyBridge — лицензия и комплект распространения
+- [x] Утверждена ZBL-1.0 (PR #25); альтернативная лицензия PR #26 не принимается.
+- [ ] Проверить новый комплект на точной ревизии, включая обязательные копии лицензии и notices, ссылки и целостность.
+- [ ] Подтвердить правообладателей, фактический состав поставки и применимые сторонние лицензии. Не публиковать до приёмки. См. [RELEASE_AUDIT.md](RELEASE_AUDIT.md).

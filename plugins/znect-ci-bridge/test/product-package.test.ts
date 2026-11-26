@@ -40,6 +40,14 @@ describe("unified source distribution",()=>{
       expect(verify).toThrow();
       writeFileSync(licensePath,originalLicense);writeFileSync(checksumPath,originalSums);
       expect(JSON.parse(verify()).integrity).toBe("passed");
+      // Even if an altered notice is covered by a regenerated manifest, edition copies must match.
+      const noticePath=join(dest,"standard","THIRD_PARTY_NOTICES.md"),originalNotice=readFileSync(noticePath);
+      writeFileSync(noticePath,"different notice");
+      const replacement=createHash("sha256").update(readFileSync(noticePath)).digest("hex");
+      writeFileSync(checksumPath,originalSums.split("\n").map(line=>line.endsWith("  standard/THIRD_PARTY_NOTICES.md")?replacement+"  standard/THIRD_PARTY_NOTICES.md":line).join("\n"));
+      expect(verify).toThrow();
+      writeFileSync(noticePath,originalNotice);writeFileSync(checksumPath,originalSums);
+      expect(JSON.parse(verify()).integrity).toBe("passed");
       const added=join(dest,"extra.txt");writeFileSync(added,"unexpected");expect(verify).toThrow();rmSync(added);
       const link=join(dest,"symlink");symlinkSync(file,link);expect(verify).toThrow();rmSync(link);
       expect(()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest,"f".repeat(40)],{stdio:"pipe"})).toThrow();

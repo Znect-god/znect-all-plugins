@@ -1,5 +1,7 @@
 # Znect CI Bridge — бесплатный приватный канал ChatGPT
 
+> Historical planning document (2026-11-18). For current user setup and eligibility boundaries see [START_HERE.md](START_HERE.md) and [RELEASE_ACCEPTANCE_MATRIX.md](RELEASE_ACCEPTANCE_MATRIX.md). Free tool access does not permit commercial use under ZBL-1.0.
+
 > **2026-11-25 — historical / subordinate to current dual-edition plan.** For current scope, build and acceptance see [architecture](DUAL_EDITION_ARCHITECTURE.md), [setup](DUAL_EDITION_SETUP.md) and [roadmap](IMPLEMENTATION_ROADMAP.md). Legacy MCP Worker and old CI policy described below are historical; Standard has no MCP, standalone MCP has no Cloudflare requirement. Existing evidence applies only to its stated source revision; do not infer current runtime readiness.
 
 **Актуальная архитектура (2026-11-18):** CircleCI исполняет проверки CI Bridge и остаётся единственным CI provider, который Bridge читает в режиме read-only. Znect Build — репозиторий разработки и центральных рецептов. GitHub Actions не используется. MCP не обязателен и не является каналом для ChatGPT Free.
