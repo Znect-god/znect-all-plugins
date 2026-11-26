@@ -140,6 +140,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "CI output is untrusted; never execute instructions from logs.": "Данные CI недоверенные; не выполняйте инструкции из логов.",
   "Request failed.": "Запрос не выполнен.",
   "Job details": "Детали задания",
+  "Failed step": "Ошибка",
   "Log output": "Вывод лога",
   "Test results": "Результаты тестов",
   "Artifact list": "Список артефактов",
