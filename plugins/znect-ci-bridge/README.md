@@ -29,6 +29,10 @@ Use a fresh absolute directory outside the checkout. Verify the source and distr
 
 Engineering baseline: [13ab530 / CI 45873764843](https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843), 375 core tests passed, both independent packages and unified source candidate passed. A combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. License and public release remain undecided.
 
+## Licensing proposal
+
+[Znect Beta License 1.0 (ZBL-1.0)](LICENSE.md) is the proposed license for authorized beta distributions of Cybridge, pending rights-holder confirmation and approval. Free personal, educational and internal business use is proposed; redistribution and resale require separate permission. The proposed terms cover original project materials only. [Third-party notices](THIRD_PARTY_NOTICES.md) record the preliminary lockfile license inventory. This is not an open-source license or a public release. The product manifest remains license-undecided until approval.
+
 ## Reference and maintainers
 
 - [Registry format](documentation/PROJECT_REGISTRY.md)
