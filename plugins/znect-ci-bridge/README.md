@@ -1,17 +1,41 @@
-# Znect CI Bridge
-Version 0.1.0 — in development. Canonical branch ci-bridge in Znect-god/znect-all-plugins.
- 
-One product and version, two independent connection modes share the read-only CircleCI diagnostic core:
-- **Standard:** no MCP SDK or agents; Cloudflare Worker, authenticated REST, browser dashboard, signed webhook inbox and user-reviewed JSON. Future Forge integration through REST/export.
-- **MCP:** independent Node.js server, stdio and local HTTP, no Cloudflare or Standard runtime. Twelve read-only tools (including authenticated bridge identity). Remote OAuth/HTTPS and supported ChatGPT account verification pending.
- 
-Start with [installation guide](documentation/START_HERE.md) and [recovery](documentation/RECOVERY_AND_ROLLBACK.md). See [unified product architecture](documentation/UNIFIED_PRODUCT_ARCHITECTURE.md), [architecture](documentation/DUAL_EDITION_ARCHITECTURE.md), [setup](documentation/DUAL_EDITION_SETUP.md), [roadmap](documentation/IMPLEMENTATION_ROADMAP.md), [continuation checkpoint](documentation/ASSISTANT_SESSION_HANDOFF.md).
- 
-From the plugin root with Node >=22.12, prepare the unified source distribution with `node scripts/stage-product.mjs /tmp/znect-bridge`. It contains PRODUCT.json, both optional runtime packages, documentation and checksums; no install or deploy. To prepare only one mode:
+# Znect CI Bridge (Cybridge)
+
+**One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. Cybridge observes your existing CI; it does not trigger or modify builds.
+
+Version 0.1.0 — engineering candidate, not a released 1.0.0 product.
+
+## Start here
+
+**[Универсальная инструкция / Universal setup and user guide (Russian)](documentation/START_HERE.md)** — install, configure your own CircleCI projects, deploy, connect, diagnose failures, export reports, update and recover. Includes both connection modes and the combined Worker option.
+
+- **Standard:** independent Cloudflare Worker, authenticated REST and browser dashboard, signed webhook inbox, user-reviewed JSON reports. No MCP dependency.
+- **MCP:** independent Node.js server for compatible clients; local STDIO and loopback HTTP. Remote HTTPS/OAuth is an engineering candidate requiring deployment and client acceptance. No Cloudflare dependency.
+- **Combined Worker:** both browser modes in one service with separate access tokens; maintained for compatibility.
+
+Each operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The service is intended for trusted users of one registry, not isolated public multi-tenant accounts.
+
+## Install from a verified source
+
+From the plugin root with Node >=22.12, prepare the unified source candidate with `node scripts/stage-product.mjs /tmp/znect-bridge`. The output contains PRODUCT.json, both optional runtime packages, documentation and checksums; no dependencies, credentials or automatic deployment.
+
+To prepare only one mode:
+
 - `node scripts/stage-edition.mjs standard /tmp/znect-standard`
 - `node scripts/stage-edition.mjs mcp /tmp/znect-mcp`
-Use a fresh absolute directory outside the checkout. In each staging directory: `npm ci`, `npm run check`. Standard: `npm run dry-run` (no deploy); MCP: `npm run stdio` or `npm run http` only after setting local secret environment per setup guide. Do not send secrets in chat or commit them.
- 
-Verified pre-unification baseline: [71abb5b / engineering run 45602083303](https://github.com/Znect-god/znect-all-plugins/actions/runs/45602083303), 323 legacy/core tests, 251 isolated Standard tests, 11 isolated MCP tests, successful audits, typechecks and Standard Worker dry-run. Unified mode changes await exact-SHA checks. No live deployment or provider proof. Root legacy package remains for migration.
- 
-Never trigger/retry/cancel/approve CircleCI from Bridge; never deploy or change external settings without separate approval.
+
+Use a fresh absolute directory outside the checkout. Verify the source and distribution according to START_HERE.md. In each selected staging directory: `npm ci`, `npm run check`. Standard: `npm run dry-run` before an authorized deployment. MCP: `npm run stdio` or `npm run http` only after secure environment setup; loopback HTTP must not be publicly exposed. Do not send secrets in chat or commit them.
+
+## Evidence and limitations
+
+Engineering baseline: [13ab530 / CI 45873764843](https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843), 375 core tests passed, both independent packages and unified source candidate passed. A combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. License and public release remain undecided.
+
+## Reference and maintainers
+
+- [Registry format](documentation/PROJECT_REGISTRY.md)
+- [Architecture](documentation/UNIFIED_PRODUCT_ARCHITECTURE.md)
+- [MCP remote acceptance](documentation/MCP_REMOTE_ACCEPTANCE.md)
+- [Recovery](documentation/RECOVERY_AND_ROLLBACK.md)
+- [Engineering acceptance matrix](documentation/RELEASE_ACCEPTANCE_MATRIX.md)
+- [Internal Znect operations (maintainers only; not required for users)](documentation/ZNECT_INTERNAL_OPERATIONS.md)
+
+Never trigger/retry/cancel/approve CircleCI from Bridge; deployment and provider settings changes require the operator's authorization.
