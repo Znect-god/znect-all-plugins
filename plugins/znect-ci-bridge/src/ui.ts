@@ -288,6 +288,8 @@ ${UI_PREFERENCES_HTML}
         var reason=data.workflows_error&&data.workflows_error.reason;
         if(["invalid_items","missing_cursor","empty_cursor","invalid_cursor","cursor_limit","repeated_cursor"].includes(reason))
           detailsBox.appendChild(element("p","meta","diagnostics_legacy_workflows_pagination: "+reason));
+      }else if(data.workflows_status==="partial"){
+        detailsBox.appendChild(uiElement("p","error","Workflow list is partial: only individually verified workflows are shown; totals are unknown."));
       }else if(Array.isArray(data.workflows)&&data.workflows.length===0){
         detailsBox.appendChild(uiElement("p","meta","No workflows returned by the complete provider list."));
       }

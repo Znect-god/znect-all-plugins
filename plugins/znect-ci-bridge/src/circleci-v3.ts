@@ -352,6 +352,11 @@ function readNextCursor(page: V3Collection, label: string): string | null {
 const COLLECTION_PAGE_SIZE = 20;
 const MAX_COLLECTION_PAGES = 10;
 
+// Candidates are UUIDs only. They are not evidence of ownership or completeness.
+class WorkflowCursorMissing extends Error {
+  constructor(readonly observedIds:readonly string[]) {super("CircleCI API v3 returned invalid workflow pagination metadata.");}
+}
+
 /** Fetch a bounded collection completely, following only opaque API cursors. */
 async function listCircleCiCollection(
   pathForCursor: (cursor: string | null) => string,
@@ -379,7 +384,16 @@ async function listCircleCiCollection(
     if (page.data.length > COLLECTION_PAGE_SIZE) {
       throw new Error(`CircleCI API v3 returned more ${resourceLabel}s than the requested page limit.`);
     }
-    const next = readNextCursor(page, resourceLabel);
+    let next:string|null;
+    try {next=readNextCursor(page,resourceLabel);}catch(error){
+      if(error instanceof Error&&error.message==="CircleCI API v3 returned invalid workflow pagination metadata."){
+        // Validate candidates before preserving them on this distinct failure path.
+        for (const resource of page.data) assertUuid(resource.id, `${resourceLabel} ID`);
+        assertUniqueResourceIds(page.data, resourceLabel, seenWorkflowIds);
+        throw new WorkflowCursorMissing([...seenWorkflowIds]);
+      }
+      throw error;
+    }
     if (next !== null && seenCursors.has(next)) {
       throw new Error(`CircleCI API v3 repeated a pagination cursor while listing ${resourceLabel}s.`);
     }
@@ -449,7 +463,7 @@ export async function observeLegacyPipelineErrors(
 }
 
 export class LegacyWorkflowPaginationError extends Error {
-  constructor(readonly reason: "invalid_items" | "missing_cursor" | "empty_cursor" | "invalid_cursor" | "cursor_limit" | "repeated_cursor") {
+  constructor(readonly reason: "invalid_items" | "missing_cursor" | "empty_cursor" | "invalid_cursor" | "cursor_limit" | "repeated_cursor",readonly observedIds:readonly string[]=[]) {
     super("CircleCI legacy workflow pagination invalid.");
     this.name = "LegacyWorkflowPaginationError";
   }
@@ -476,8 +490,8 @@ async function listLegacyWorkflows(token:string,runId:string,maxPages:number,bud
     }
     const page=await readBoundedJson<{items?:unknown;next_page_token?:unknown}>(response,MAX_JSON_BYTES,budget);
     if(!page||!Array.isArray(page.items))throw new LegacyWorkflowPaginationError("invalid_items");
-    if(!Object.prototype.hasOwnProperty.call(page,"next_page_token"))throw new LegacyWorkflowPaginationError("missing_cursor");
-    if(page.next_page_token!==null){
+    const missingCursor=!Object.prototype.hasOwnProperty.call(page,"next_page_token");
+    if(!missingCursor&&page.next_page_token!==null){
       if(typeof page.next_page_token!=="string")throw new LegacyWorkflowPaginationError("invalid_cursor");
       if(page.next_page_token.length===0)throw new LegacyWorkflowPaginationError("empty_cursor");
       if(page.next_page_token.length>4096)throw new LegacyWorkflowPaginationError("cursor_limit");
@@ -493,6 +507,7 @@ async function listLegacyWorkflows(token:string,runId:string,maxPages:number,bud
       ids.add(item.id);
       result.push({id:item.id,attributes:{name:item.name,status:item.status},references:{run:{id:runId}}});
     }
+    if(missingCursor)throw new LegacyWorkflowPaginationError("missing_cursor",result.map(item=>item.id));
     if(page.next_page_token===null)return result;
     const next=page.next_page_token as string;
     if(cursors.has(next))throw new LegacyWorkflowPaginationError("repeated_cursor");
@@ -520,8 +535,12 @@ export async function listCircleCiWorkflows(
   } catch(error) {
     // Restart with an independent complete list; never combine partial pages.
     // Do not retry rate limits, invalid IDs, duplicates or conflicting ownership.
-    if(!(error instanceof Error)||error.message!=="CircleCI API v3 returned invalid workflow pagination metadata.")throw error;
-    return listLegacyWorkflows(token,runId,maxPages,budget);
+    if(!(error instanceof WorkflowCursorMissing))throw error;
+    try{return await listLegacyWorkflows(token,runId,maxPages,budget);}catch(legacy){
+      // Never merge independent incomplete lists. Preserve candidates only on the exact missing-cursor case.
+      if(legacy instanceof LegacyWorkflowPaginationError&&legacy.reason==="missing_cursor")throw new LegacyWorkflowPaginationError("missing_cursor",error.observedIds.length?error.observedIds:legacy.observedIds);
+      throw legacy;
+    }
   }
 }
 

@@ -91,6 +91,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Run details loaded.": "Детали сборки загружены.",
   "Run details loaded partially.": "Детали сборки загружены частично.",
   "Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.": "Список процессов недоступен: не удалось проверить пагинацию. Статус запуска известен, количество процессов неизвестно.",
+  "Workflow list is partial: only individually verified workflows are shown; totals are unknown.": "Список процессов неполный: показаны только отдельно проверенные процессы; общее количество неизвестно.",
   "No workflows returned by the complete provider list.": "Полный список провайдера не содержит процессов.",
   "Switching CI connection…": "Смена подключения CI…",
   "Enter the Bridge access token.": "Введите токен моста.",
