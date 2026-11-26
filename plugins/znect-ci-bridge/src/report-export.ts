@@ -29,7 +29,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
       check();
       if(stopped){diagnostics.push({run_id:run.id,error:"skipped_after_rate_limit"});partial=true;continue;}
       try{
-        var data=await read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope);
+        var data=await read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope+"&mode=observed");
         check();
         if(!record(data)||data.project?.id!==projectId||data.connection?.id!==connectionId||
            data.run?.id!==run.id||data.run?.projectId!==projectId)throw new Error("Diagnostic identity mismatch.");
