@@ -342,7 +342,7 @@ ${UI_PREFERENCES_HTML}
       validateJobResponse(data,id,project,connection,operation,choice);
       if(operation==="details"){
         stepChoices=jobLogChoices(data.job);
-        fillChoices(jobSteps,stepChoices,function(item){return item.label+" · "+item.step+" / "+item.execution;});
+        fillChoices(jobSteps,stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});
         document.getElementById("job-read-log").disabled=!stepChoices.length;
       }
       if(operation==="artifacts"){
