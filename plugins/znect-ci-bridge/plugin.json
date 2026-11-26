@@ -1,6 +1,6 @@
 {
   "id": "znect-ci-bridge",
-  "name": "Znect CI Bridge",
+  "name": "Znect CyBridge",
   "version": "0.1.0",
   "status": "in-development",
   "description": "One Znect CI Bridge product with independent REST/Worker and MCP connection modes.",
@@ -58,7 +58,13 @@
       "Live provider, public peer HTTPS and target AI client",
       "Android UI acceptance",
       "Rights-holder verification, third-party license compliance, package license inclusion and release approval"
-    ]
+    ],
+    "latest_engineering_baseline": {
+      "sha": "13ab530e86d4b7449c2dcf89cdfc327df5587562",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843",
+      "core_tests": 375,
+      "conclusion": "success; historical evidence, not current-head acceptance"
+    }
   },
   "secrets": [
     "CIRCLECI_TOKEN (both, separately provisioned)",
@@ -67,7 +73,7 @@
     "MCP_ACCESS_TOKEN (MCP local HTTP)"
   ],
   "license": "LicenseRef-ZBL-1.0",
-  "license_status": "Maintainer-approved non-commercial beta terms; commercial use requires prior written permission; external distribution pending rights and dependency compliance and package acceptance",
+  "license_status": "Maintainer-approved ZBL-1.0 non-commercial beta terms; commercial use requires prior written permission; current package, rights and third-party compliance acceptance pending",
   "integration_architecture": {
     "standard": "Private REST + dashboard + manual report + planned Forge integration",
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
@@ -113,5 +119,6 @@
     "status": "source candidate; not released",
     "verifier": "scripts/verify-product.mjs",
     "release_target": "1.0.0"
-  }
+  },
+  "short_name": "CyBridge"
 }

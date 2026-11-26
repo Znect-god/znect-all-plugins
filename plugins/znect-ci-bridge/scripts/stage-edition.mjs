@@ -20,6 +20,8 @@ function copy(source, target=source) {
   cpSync(join(root,source),file);
 }
 mkdirSync(dest);
+copy("LICENSE.md");
+copy("THIRD_PARTY_NOTICES.md");
 for (const file of common) copy("src/"+file);
 copy("editions/"+edition+"/package.json","package.json");
 const lock = "editions/"+edition+"/package-lock.json";

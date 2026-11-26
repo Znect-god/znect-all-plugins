@@ -20,6 +20,11 @@ describe("unified source distribution",()=>{
       expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
+      for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md"]){
+        const expected=readFileSync(resolve(notice),"utf8");
+        for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
+      }
+      expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZBL-1.0");
       const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
       expect(sums.length).toBeGreaterThan(20);
       for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}
@@ -27,6 +32,14 @@ describe("unified source distribution",()=>{
       expect(JSON.parse(verify())).toMatchObject({integrity:"passed",authenticity_verified:false,live_verified:false});
       const file=join(dest,"README.md"),original=readFileSync(file);
       writeFileSync(file,"tampered");expect(verify).toThrow();writeFileSync(file,original);
+      // A regenerated checksum inventory must not permit removing the license.
+      const checksumPath=join(dest,"SHA256SUMS"),originalSums=readFileSync(checksumPath,"utf8");
+      const licensePath=join(dest,"mcp","LICENSE.md"),originalLicense=readFileSync(licensePath);
+      rmSync(licensePath);
+      writeFileSync(checksumPath,originalSums.split("\n").filter(line=>!line.endsWith("  mcp/LICENSE.md")).join("\n"));
+      expect(verify).toThrow();
+      writeFileSync(licensePath,originalLicense);writeFileSync(checksumPath,originalSums);
+      expect(JSON.parse(verify()).integrity).toBe("passed");
       const added=join(dest,"extra.txt");writeFileSync(added,"unexpected");expect(verify).toThrow();rmSync(added);
       const link=join(dest,"symlink");symlinkSync(file,link);expect(verify).toThrow();rmSync(link);
       expect(()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest,"f".repeat(40)],{stdio:"pipe"})).toThrow();
