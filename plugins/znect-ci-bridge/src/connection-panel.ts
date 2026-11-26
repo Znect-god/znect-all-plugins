@@ -6,6 +6,53 @@ export const MODE_NAV_CSS=`
 .mode-tab svg{width:20px;height:20px;flex:none}
 .mode-tab[aria-current="page"]{border:2px solid #4e95f1;background:rgba(78,149,241,.13)}
 .mode-tab[aria-disabled="true"]{opacity:.55}
+.mode-slot{position:relative;min-width:0}
+.mode-slot .mode-tab{touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none}
+.mode-tab:focus-visible{outline:3px solid #4e95f1;outline-offset:2px}
+.mode-tip{position:absolute;z-index:20;top:calc(100% + 6px);left:0;right:0;padding:10px 12px;border:1px solid #52647d;border-radius:10px;background:#1a202b;color:#e8eaf0;font-size:.82rem;line-height:1.45;box-shadow:0 6px 18px #0004;overflow-wrap:anywhere;pointer-events:none}
+:root[data-theme="light"] .mode-tip{background:#fff;color:#182235;border-color:#9bacbf}
+.mode-tip[hidden]{display:none!important}
+`;
+// Local-only interaction. A long press never initiates navigation or network I/O.
+export const MODE_HINT_SCRIPT=String.raw`
+(function(){
+  var nav=document.getElementById("mode-navigation");
+  if(!nav)return;
+  var tabs=Array.from(nav.querySelectorAll(".mode-tab"));
+  var hold=null,timer=null,blocked=null;
+  function clearHold(){if(timer!==null)clearTimeout(timer);timer=null;hold=null;}
+  function hide(){tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;});}
+  function show(tab){hide();var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=false;}
+  tabs.forEach(function(tab){
+    tab.addEventListener("pointerdown",function(event){
+      if(event.isPrimary===false||event.button!==0)return;
+      clearHold();hide();blocked=null;
+      hold={tab:tab,id:event.pointerId,x:event.clientX,y:event.clientY,type:event.pointerType};
+      timer=setTimeout(function(){if(hold&&hold.tab===tab){blocked=tab;show(tab);timer=null;}},550);
+    });
+    tab.addEventListener("pointermove",function(event){
+      if(hold&&hold.id===event.pointerId&&Math.hypot(event.clientX-hold.x,event.clientY-hold.y)>10){clearHold();hide();}
+    });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(type){
+      tab.addEventListener(type,function(event){if(hold&&hold.id===event.pointerId){clearHold();if(type!=="pointerup")hide();}});
+    });
+    tab.addEventListener("contextmenu",function(event){
+      if(blocked===tab||(hold&&hold.tab===tab&&hold.type==="touch")){
+        event.preventDefault();clearHold();blocked=tab;show(tab);
+      }
+    });
+    tab.addEventListener("click",function(event){
+      if(blocked===tab&&event.detail!==0){event.preventDefault();blocked=null;return;}
+      hide();blocked=null;
+    });
+    tab.addEventListener("keydown",function(event){
+      if(event.key==="F1"||event.key==="?"){event.preventDefault();clearHold();show(tab);}
+    });
+    tab.addEventListener("blur",hide);
+  });
+  document.addEventListener("pointerdown",function(event){if(!nav.contains(event.target)){clearHold();hide();blocked=null;}});
+  document.addEventListener("keydown",function(event){if(event.key==="Escape"){clearHold();hide();}});
+})();
 `;
 export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:string){
   const icon=(mode:BridgeMode)=>mode==="standard"
@@ -16,10 +63,14 @@ export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:s
     const body=icon(mode)+'<span>'+label+'</span>';
     const current=active===mode?' aria-current="page"':"";
     const safeHref=href==="/"||href==="/connect/mcp"?href:peerOrigin(href)?peerOrigin(href)+"/":undefined;
-    return safeHref?'<a class="mode-tab" href="'+safeHref+'" rel="noreferrer"'+current+'>'+body+'</a>':
-      '<span class="mode-tab" aria-disabled="true"'+current+'>'+body+'</span>';
+    const tipId="mode-tip-"+mode;
+    const description=mode==="standard"?"REST API · GitHub · Web":"MCP Server · MCP Clients";
+    const described=' aria-describedby="'+tipId+'"';
+    const link=safeHref?'<a class="mode-tab" href="'+safeHref+'" rel="noreferrer"'+current+described+'>'+body+'</a>':
+      '<span class="mode-tab" aria-disabled="true" tabindex="0"'+current+described+'>'+body+'</span>';
+    return '<div class="mode-slot">'+link+'<div id="'+tipId+'" class="mode-tip" role="tooltip" hidden>'+description+'</div></div>';
   };
-  return localizeStaticMarkup('<nav class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav>');
+  return localizeStaticMarkup('<nav id="mode-navigation" class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav><script>'+MODE_HINT_SCRIPT+'</script>');
 }
 export function hybridMcpLanding(){
   return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}<section class="panel"><h2>MCP</h2><p><span>Endpoint</span>: <code>/mcp</code> <span>(same origin).</span></p><p>The MCP endpoint uses its own access token in an authorized MCP client. The web access token is not used here.</p><p>MCP client connectivity has not been verified by opening this page.</p><p>Use an authorized MCP client for diagnostics. No tokens are entered on this public page.</p></section></main><script>${UI_PREFERENCES_SCRIPT}</script></body></html>`);
