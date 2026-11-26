@@ -1,4 +1,4 @@
-import {parsePilot,DIAGNOSTIC_PROTOCOL} from "./private-pilot-scheduler.mjs";
+import {parsePilot,DIAGNOSTIC_PROTOCOL,isPreflightDiagnosticStatus} from "./private-pilot-scheduler.mjs";
 // Opt-in, one-run, metadata-only relay. No CLI entrypoint or automatic scheduling.
 // Runtime must invoke this from a trusted process, never from project build code.
 const OWNER_REPO = "Znect-god/znect-build";
@@ -139,10 +139,14 @@ export function buildPrivateReport(request, data) {
   if(request.workflow_id&&(data.diagnostics_scope!=="targeted_workflow"||data.targeted_workflow_id!==request.workflow_id||
      data.workflows.length!==1||data.workflows[0]?.workflow?.id!==request.workflow_id))
     throw Error("Workflow identity mismatch.");
+  // The single-execution interpretation hint is job-specific, not a workflow-wide override.
+  if(data.single_execution_job_id!==request.single_execution_job_id)
+    throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   if(request.required_diagnostic_protocol!==undefined&&(!request.diagnostic_attempt||request.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL||data.diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))
     throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   const runStatus = state(data.run.status);
-  if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)) {
+  if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)||
+      data.run.providerPhase!=="ended") {
     throw new Error("Run has no confirmed terminal status.");
   }
   const workflows = [];
@@ -196,9 +200,10 @@ export function buildPrivateReport(request, data) {
     request_id:request.request_id,project_id:"znect-forge",build_target:"android-debug",
     provider_project_id:PROJECT,connection_id:CONNECTION,run_id:request.run_id,
     recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
-    status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
+    status:runStatus,provider_phase:"ended",workflows,diagnostics_partial:partial,raw_logs_included:false,
     ...(request.workflow_id?{diagnostics_scope:"targeted_workflow",targeted_workflow_id:request.workflow_id}:{}),
     ...(request.diagnostic_attempt?{diagnostic_attempt:request.diagnostic_attempt}:{}),
+    ...(request.single_execution_job_id?{single_execution_job_id:request.single_execution_job_id}:{}),
     ...(data.diagnostic_protocol===DIAGNOSTIC_PROTOCOL?{diagnostic_protocol:DIAGNOSTIC_PROTOCOL}:{}),
     provenance_verified:false,read_only_circleci:true};
 }
@@ -223,6 +228,47 @@ async function boundedJson(response, maxBytes) {
     text+=decoder.decode();
     return JSON.parse(text);
   } finally { try {await reader.cancel();} catch {} }
+}
+// A 200 at a deterministic path is not proof of the intended immutable record.
+async function readExistingRecord(response,path,maxBytes) {
+  try{
+    const file=await boundedJson(response,2*maxBytes+8192);
+    if(!record(file)||file.type!=="file"||file.path!==path||file.encoding!=="base64"||
+      typeof file.sha!=="string"||!SHA.test(file.sha)||!Number.isSafeInteger(file.size)||
+      file.size<1||file.size>maxBytes||typeof file.content!=="string")throw Error("invalid file");
+    const encoded=file.content.replace(/[\r\n]/g,"");
+    if(encoded.length!==4*Math.ceil(file.size/3)||! /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
+      throw Error("invalid encoding");
+    const binary=atob(encoded);
+    if(binary.length!==file.size)throw Error("invalid length");
+    const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0))));
+    if(!record(data))throw Error("invalid record");
+    return data;
+  }catch{throw Error("Existing immutable relay record is invalid or mismatched.");}
+}
+function sameReportIdentity(data,request){
+  return data.schema_version===1&&data.service==="znect-ci-bridge"&&data.data_trust==="untrusted_ci_output"&&
+    data.request_id===request.request_id&&data.project_id===request.project_id&&data.build_target===request.build_target&&
+    data.provider_project_id===PROJECT&&data.connection_id===CONNECTION&&data.run_id===request.run_id&&
+    data.recipe_sha===request.recipe_sha&&data.requested_source_sha===request.source_sha&&
+    data.diagnostic_attempt===request.diagnostic_attempt&&data.targeted_workflow_id===request.workflow_id&&
+    data.single_execution_job_id===request.single_execution_job_id&&
+    data.source_sha_verified===false&&data.provenance_verified===false&&data.raw_logs_included===false&&data.read_only_circleci===true&&
+    ["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(data.status)&&
+    (data.provider_phase===undefined||data.provider_phase==="ended")&&Array.isArray(data.workflows)&&
+    (request.workflow_id===undefined?data.diagnostics_scope===undefined:data.diagnostics_scope==="targeted_workflow")&&
+    (request.required_diagnostic_protocol===undefined||data.diagnostic_protocol===request.required_diagnostic_protocol);
+}
+function sameReceiptIdentity(data,pilot,status,runId,preflight,diagnosticStatus){
+  return data.schema_version===1&&data.kind==="relay_control_status"&&data.request_id===pilot.request_id&&
+    data.recipe_sha===pilot.recipe_sha&&data.status===status&&data.build_result===false&&data.provenance_verified===false&&
+    (data.build_target===undefined?!preflight:data.build_target===pilot.build_target)&&
+    (data.requested_source_sha===undefined?!preflight:data.requested_source_sha===pilot.source_sha)&&
+    (data.diagnostic_attempt===undefined||data.diagnostic_attempt===pilot.diagnostic_attempt)&&
+    (data.single_execution_job_id===undefined?!pilot.single_execution_job_id:data.single_execution_job_id===pilot.single_execution_job_id)&&
+    data.run_id===runId&&(runId===undefined?data.provider_phase===undefined:data.provider_phase==="ended")&&
+    (diagnosticStatus?data.provider_outcome==="not_run":data.provider_outcome===undefined)&&
+    (!preflight||(data.source_sha_verified===false&&data.job_success_verified===false));
 }
 export async function relayPrivateReport({enabled,request,webToken,githubToken,fetchImpl=fetch}) {
   if (enabled !== true) return {published:false,reason:"disabled"};
@@ -254,7 +300,11 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   // Deterministic path known to ChatGPT from request_id alone, even before the run ID exists.
   const path="ci-reports/forge/"+request.request_id+(request.diagnostic_attempt?".diagnostic-"+request.diagnostic_attempt:"")+".json";
   const existing=await call(gh+"/contents/"+path+"?ref="+BRANCH,githubToken);
-  if(existing.status===200){try{await existing.body?.cancel();}catch{}return {published:false,reason:"already_exists",path,branch:BRANCH};}
+  if(existing.status===200){
+    const data=await readExistingRecord(existing,path,65536);
+    if(!sameReportIdentity(data,request))throw Error("Existing immutable relay record is invalid or mismatched.");
+    return {published:false,reason:"already_exists",path,branch:BRANCH};
+  }
   if(existing.status!==404){try{await existing.body?.cancel();}catch{}throw new Error("Cannot establish report path availability.");}
   try{await existing.body?.cancel();}catch{}
   const upstream=await call(BRIDGE+"/api/v1/diagnostics/"+request.run_id+"?project_id="+PROJECT+"&connection_id="+CONNECTION,webToken);
@@ -292,10 +342,12 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   const pilot=parsePilot(config,now);
   if(!pilot)return {published:false,reason:"outside_window"};
   const preflightStates=new Set(["preflight_ended_succeeded","preflight_ended_failed","preflight_ended_not_run","preflight_ended_canceled","preflight_ended_errored","preflight_ended_unauthorized","preflight_ended_unknown"]);
+  const diagnosticStatus=isPreflightDiagnosticStatus(status);
+  if(diagnosticStatus)preflightStates.add(status);
   const preflight=pilot.build_target==="source-preflight";
   if(preflightStates.has(status)&&(!preflight||!id(runId)))return {published:false,reason:"status_not_allowed"};
   if(!preflightStates.has(status)&&runId!==undefined)return {published:false,reason:"status_not_allowed"};
-  const allowed=new Set([...preflightStates,"awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","credentials_missing_or_conflicting","run_list_unavailable","invalid_run_list","run_list_too_large","github_access_failed","github_destination_refused","github_branch_unavailable","github_path_check_failed","diagnostics_unavailable","diagnostics_identity_mismatch","github_write_unconfirmed","github_write_ambiguous","relay_failed","relay_redirect_refused","relay_network_failed","relay_body_missing","relay_body_limit","run_not_terminal","workflow_identity_mismatch","job_identity_mismatch","github_branch_mismatch","report_size_limit","relay_destination_refused","invalid_relay_request","poll_unexpected_failure","legacy_run_identity_mismatch","legacy_run_lookup_limit","legacy_run_network_failed","legacy_run_rate_limited","legacy_run_denied","legacy_run_not_found","legacy_run_unavailable","legacy_run_malformed","legacy_identity_id","legacy_identity_project","legacy_identity_vcs","legacy_identity_branch","legacy_identity_revision","legacy_identity_missing_values","legacy_identity_values_id","legacy_identity_values_repository","legacy_identity_values_branch","legacy_identity_values_revision","legacy_identity_conflicting_revision","legacy_identity_v3_revision_format","diagnostics_run_ownership","diagnostics_run_ownership_limit","diagnostics_run_detail_identity","diagnostics_workflow_ownership","diagnostics_legacy_workflows_malformed","diagnostics_legacy_workflows_identity","diagnostics_legacy_workflows_limit","diagnostics_legacy_workflows_pagination","diagnostics_legacy_workflows_unavailable","diagnostics_resource_not_found","diagnostics_provider_authentication","diagnostics_provider_authorization","diagnostics_run_pagination","diagnostics_workflows_pagination","diagnostics_processing_pagination","diagnostics_network_budget","diagnostics_run_failed","diagnostics_workflows_failed","diagnostics_processing_failed","diagnostics_rate_limited","diagnostics_response_too_large","diagnostics_http_404","diagnostics_http_4xx","diagnostics_http_5xx","diagnostics_http_other"]);
+  const allowed=new Set([...preflightStates,"awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","credentials_missing_or_conflicting","run_list_unavailable","invalid_run_list","run_list_too_large","github_access_failed","github_destination_refused","github_branch_unavailable","github_path_check_failed","github_existing_record_mismatch","diagnostics_unavailable","diagnostics_identity_mismatch","github_write_unconfirmed","github_write_ambiguous","relay_failed","relay_redirect_refused","relay_network_failed","relay_body_missing","relay_body_limit","run_not_terminal","workflow_identity_mismatch","job_identity_mismatch","github_branch_mismatch","report_size_limit","relay_destination_refused","invalid_relay_request","poll_unexpected_failure","legacy_run_identity_mismatch","legacy_run_lookup_limit","legacy_run_network_failed","legacy_run_rate_limited","legacy_run_denied","legacy_run_not_found","legacy_run_unavailable","legacy_run_malformed","legacy_identity_id","legacy_identity_project","legacy_identity_vcs","legacy_identity_branch","legacy_identity_revision","legacy_identity_missing_values","legacy_identity_values_id","legacy_identity_values_repository","legacy_identity_values_branch","legacy_identity_values_revision","legacy_identity_conflicting_revision","legacy_identity_v3_revision_format","diagnostics_run_ownership","diagnostics_run_ownership_limit","diagnostics_run_detail_identity","diagnostics_workflow_ownership","diagnostics_legacy_workflows_malformed","diagnostics_legacy_workflows_identity","diagnostics_legacy_workflows_limit","diagnostics_legacy_workflows_pagination","diagnostics_legacy_workflows_unavailable","diagnostics_resource_not_found","diagnostics_provider_authentication","diagnostics_provider_authorization","diagnostics_run_pagination","diagnostics_workflows_pagination","diagnostics_processing_pagination","diagnostics_network_budget","diagnostics_run_failed","diagnostics_workflows_failed","diagnostics_processing_failed","diagnostics_rate_limited","diagnostics_response_too_large","diagnostics_http_404","diagnostics_http_4xx","diagnostics_http_5xx","diagnostics_http_other"]);
   if(!allowed.has(status)&&!["relay_network_failed","relay_body_missing","relay_body_limit","run_not_terminal","workflow_identity_mismatch","job_identity_mismatch","github_branch_mismatch","report_size_limit","relay_destination_refused","invalid_relay_request","poll_unexpected_failure"].includes(status))return {published:false,reason:"status_not_allowed"};
   const gh=API+"/repos/"+OWNER_REPO;
   const call=(path,method="GET",body)=>fetchNoRedirect(fetchImpl,gh+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/json","User-Agent":"Znect-CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
@@ -305,12 +357,16 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Status destination refused.");
   const path="ci-reports/relay-status/"+pilot.request_id+(pilot.diagnostic_attempt?"/diagnostic-"+pilot.diagnostic_attempt:"")+"/"+status+".json";
   const old=await call("/contents/"+path+"?ref="+BRANCH);
+  if(old.status===200){
+    const data=await readExistingRecord(old,path,4096);
+    if(!sameReceiptIdentity(data,pilot,status,runId,preflight,diagnosticStatus))throw Error("Existing immutable relay record is invalid or mismatched.");
+    return {published:false,reason:"already_exists"};
+  }
   try{await old.body?.cancel();}catch{}
-  if(old.status===200)return {published:false,reason:"already_exists"};
   if(old.status!==404)throw Error("Status path unavailable.");
   const branch=await call("/branches/"+BRANCH);
   if(!branch.ok||(await boundedJson(branch,65536)).name!==BRANCH)throw Error("Status branch unavailable.");
-  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{build_target:"source-preflight",requested_source_sha:pilot.source_sha,source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{})}:{})};
+  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,build_target:pilot.build_target,requested_source_sha:pilot.source_sha,...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{}),status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{}),...(diagnosticStatus?{provider_outcome:"not_run"}:{})}:{})};
   const response=await call("/contents/"+path,"PUT",{branch:BRANCH,message:"ci: record private relay control status [skip ci]",content:encodeBase64(JSON.stringify(receipt)+"\n")});
   if(response.status!==201){try{await response.body?.cancel();}catch{}throw Error("Status write unconfirmed.");}
   const created=await boundedJson(response,65536);

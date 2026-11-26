@@ -4,7 +4,7 @@ import {buildPrivateReport,relayPrivateReport,publishRelayStatus,readRelayReques
 const run="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
 const request={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",run_id:run,recipe_sha:"a".repeat(40),source_sha:"b".repeat(40)};
 const fixture=()=>({project:{id:"znect-build"},connection:{id:"circleci-main"},data_trust:"untrusted_ci_output",
-run:{id:run,projectId:"znect-build",commitSha:request.recipe_sha,status:"failed",commitMessage:"private secret"},
+run:{id:run,projectId:"znect-build",commitSha:request.recipe_sha,status:"failed",providerPhase:"ended",commitMessage:"private secret"},
 diagnostics_summary:{incomplete:false},workflows:[{workflow:{id:wf,runId:run,status:"failed"},jobs_inspected:1,failed_jobs_observed:1,
 failed_jobs:[{job:{id:job,projectId:"znect-build",runId:run,workflowId:wf,status:"failed"},failed_steps:[{name:"Checkout",execution:0,actions:[{name:"Assemble debug APK",stepNumber:1,exitCode:1}]}],failed_step_logs:[{stdout:"private secret"}],report_artifacts:[{content:"private secret"}]}]}]});
 test("allowlisted metadata; no logs, no fabricated provenance",()=>{
@@ -36,8 +36,12 @@ test("mock create-only relay scopes credentials and never writes CircleCI",async
  assert.ok(!Buffer.from(body.content,"base64").toString().includes("private secret"));
 });
 
+function existingFile(path,data,overrides={}){
+ const raw=JSON.stringify(data);
+ return Response.json({type:"file",path,encoding:"base64",sha:"a".repeat(40),size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64"),...overrides});
+}
 test("existing report stops before CircleCI read or GitHub write",async()=>{
- const calls=[];const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),Response.json({type:"file"})];
+ const calls=[];const path="ci-reports/forge/"+request.request_id+".json";const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),existingFile(path,buildPrivateReport(request,fixture()))];
  const out=await relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
  assert.equal(out.reason,"already_exists");assert.equal(calls.length,3);assert.ok(calls.every(c=>c.opts.method==="GET"&&c.url.startsWith("https://api.github.com/")));
 });
@@ -63,7 +67,7 @@ test("control receipt is immutable, scoped and cannot impersonate a build result
  const body=JSON.parse(calls[3].opts.body),receipt=JSON.parse(Buffer.from(body.content,"base64").toString());
  assert.equal(body.sha,undefined);assert.equal(receipt.kind,"relay_control_status");assert.equal(receipt.build_result,false);assert.equal(receipt.provenance_verified,false);
  assert.ok(!JSON.stringify(receipt).includes("git-fixture"));assert.ok(calls.every(c=>c.url.startsWith("https://api.github.com/repos/Znect-god/znect-build")));
- const repeat=[meta(),Response.json({type:"file"})];assert.equal((await publishRelayStatus({...options,fetchImpl:async()=>repeat.shift()})).reason,"already_exists");
+ const repeat=[meta(),existingFile(path,receipt)];assert.equal((await publishRelayStatus({...options,fetchImpl:async()=>repeat.shift()})).reason,"already_exists");
  assert.equal((await publishRelayStatus({...options,status:"arbitrary private error",fetchImpl:()=>{throw Error("unexpected network")}})).reason,"status_not_allowed");
  assert.equal((await publishRelayStatus({...options,now:Date.parse("2026-11-25T17:00:00.000Z"),fetchImpl:()=>{throw Error("unexpected network")}})).reason,"outside_window");
 });
@@ -190,4 +194,111 @@ test("preflight terminal receipt is not an APK result or source verification",as
  const out=await publishRelayStatus({...common,runId:run,fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift()}});
  assert.equal(out.path,path);const receipt=JSON.parse(Buffer.from(JSON.parse(calls[3].opts.body).content,"base64").toString("utf8"));
  assert.equal(receipt.build_result,false);assert.equal(receipt.source_sha_verified,false);assert.equal(receipt.job_success_verified,false);assert.equal(receipt.run_id,run);assert.equal(receipt.provider_phase,"ended");
+});
+
+ test("report builder refuses unfinished provider phase and unconfirmed not_run",()=>{
+  for(const phase of ["created","setup","pending","running","queued","started","unknown",null,undefined]){
+    for(const status of ["not_run","failed","success"]){const d=fixture();Object.assign(d.run,{status,providerPhase:phase});assert.throws(()=>buildPrivateReport(request,d),/terminal status/);}
+  }
+  const d=fixture();d.run.status="not_run";delete d.run.providerPhase;assert.throws(()=>buildPrivateReport(request,d),/terminal status/);
+  d.run.providerPhase="ended";const report=buildPrivateReport(request,d);assert.equal(report.status,"not_run");assert.equal(report.provider_phase,"ended");
+ });
+
+test("preflight diagnostic is a separate fixed receipt, not a job or source result",async()=>{
+ const now=Date.parse("2026-11-26T04:30:00Z");
+ const p={request_id:"forge-source-preflight-20261126",project_id:"znect-forge",build_target:"source-preflight",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"diagnostics/forge-source-preflight-20261126",not_before:"2026-11-26T04:17:00.000Z",expires_at:"2026-11-26T05:00:00.000Z"};
+ const status="preflight_not_run_config_error_observed",path="ci-reports/relay-status/"+p.request_id+"/"+status+".json",calls=[];
+ const common={enabled:true,config:JSON.stringify(p),now,status,runId:run,githubToken:"git-fixture"};
+ const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const out=await publishRelayStatus({...common,fetchImpl:async(url,opts)=>{calls.push(opts);return responses.shift()}});
+ assert.equal(out.path,path);const data=JSON.parse(Buffer.from(JSON.parse(calls[3].body).content,"base64").toString("utf8"));
+ assert.equal(data.provider_outcome,"not_run");assert.equal(data.provider_phase,"ended");assert.equal(data.build_result,false);assert.equal(data.job_success_verified,false);assert.equal(data.source_sha_verified,false);
+ const fail=()=>{throw Error("unexpected network")};
+ assert.equal((await publishRelayStatus({...common,runId:undefined,fetchImpl:fail})).reason,"status_not_allowed");
+ assert.equal((await publishRelayStatus({...common,status:"private secret",fetchImpl:fail})).reason,"status_not_allowed");
+ const apk={...p,request_id:"forge-pilot-001",build_target:"android-debug",recipe_branch:"work/forge-0.7.0-apk-artifact"};
+ assert.equal((await publishRelayStatus({...common,config:JSON.stringify(apk),fetchImpl:fail})).reason,"status_not_allowed");
+});
+
+test("private preflight failure receipt accepts only shared fixed diagnostic vocabulary",async()=>{
+ const now=Date.parse("2026-11-26T04:30:00Z");
+ const p={request_id:"forge-source-preflight-20261126",project_id:"znect-forge",build_target:"source-preflight",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"diagnostics/forge-source-preflight-20261126",not_before:"2026-11-26T04:17:00.000Z",expires_at:"2026-11-26T05:00:00.000Z"};
+ const common={enabled:true,config:JSON.stringify(p),now,runId:run,githubToken:"git-fixture"};
+ for(const suffix of ["rate_limited","access_denied","network_failed","not_found","upstream_unavailable","malformed","pagination_unverified","identity_mismatch","unavailable"]){
+  const status="preflight_not_run_diagnostic_"+suffix,path="ci-reports/relay-status/"+p.request_id+"/"+status+".json",calls=[];
+  const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+  const out=await publishRelayStatus({...common,status,fetchImpl:async(url,opts)=>{calls.push(opts);return responses.shift()}});
+  assert.equal(out.path,path);
+  const data=JSON.parse(Buffer.from(JSON.parse(calls[3].body).content,"base64").toString("utf8"));
+  assert.equal(data.status,status);assert.equal(data.provider_outcome,"not_run");assert.equal(data.source_sha_verified,false);
+ }
+ assert.equal((await publishRelayStatus({...common,status:"preflight_not_run_diagnostic_private_secret",fetchImpl:()=>{throw Error("unexpected network")}})).reason,"status_not_allowed");
+});
+
+test("existing mismatched report is neither acknowledged nor overwritten",async()=>{
+ const path="ci-reports/forge/"+request.request_id+".json",report=buildPrivateReport(request,fixture());
+ for(const old of [
+   ()=>existingFile(path,{...report,recipe_sha:"c".repeat(40)}),
+   ()=>existingFile(path,{...report,requested_source_sha:"c".repeat(40)}),
+   ()=>existingFile(path,{...report,run_id:"123e4567-e89b-42d3-a456-426614174099"}),
+   ()=>existingFile(path,{...report,diagnostic_attempt:2}),
+   ()=>existingFile(path,{...report,provider_project_id:"other"}),
+   ()=>existingFile(path,report,{type:"symlink"}),
+   ()=>existingFile(path,report,{path:"other"}),
+   ()=>existingFile(path,report,{size:70000}),
+   ()=>existingFile(path,report,{content:"!!!!"}),
+   ()=>Response.json({type:"file"})
+ ]){
+  const calls=[],responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),old()];
+  await assert.rejects(relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push({url,method:opts.method});return responses.shift()}}),/Existing immutable relay record is invalid or mismatched/);
+  assert.equal(calls.length,3);assert.equal(calls.every(c=>c.method==="GET"&&c.url.startsWith("https://api.github.com/")),true);
+ }
+});
+test("existing preflight receipt must match the run and request before deduplication",async()=>{
+ const now=Date.parse("2026-11-26T04:30:00Z");
+ const p={request_id:"forge-source-preflight-20261126",project_id:"znect-forge",build_target:"source-preflight",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"diagnostics/forge-source-preflight-20261126",not_before:"2026-11-26T04:17:00.000Z",expires_at:"2026-11-26T05:00:00.000Z"};
+ const status="preflight_not_run_diagnostic_rate_limited",path="ci-reports/relay-status/"+p.request_id+"/"+status+".json";
+ const receipt={schema_version:1,kind:"relay_control_status",request_id:p.request_id,recipe_sha:p.recipe_sha,build_target:p.build_target,requested_source_sha:p.source_sha,status,build_result:false,provenance_verified:false,source_sha_verified:false,job_success_verified:false,run_id:run,provider_phase:"ended",provider_outcome:"not_run"};
+ for(const patch of [{},{run_id:"123e4567-e89b-42d3-a456-426614174099"},{requested_source_sha:"c".repeat(40)},{provider_outcome:"success"},{job_success_verified:true},{recipe_sha:"c".repeat(40)},{status:"other"}]){
+  const calls=[],responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),existingFile(path,{...receipt,...patch})];
+  const promise=publishRelayStatus({enabled:true,config:JSON.stringify(p),now,status,runId:run,githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push(opts.method);return responses.shift()}});
+  if(Object.keys(patch).length)await assert.rejects(promise,/Existing immutable relay record is invalid or mismatched/);
+  else assert.equal((await promise).reason,"already_exists");
+  assert.deepEqual(calls,["GET","GET"]);
+ }
+});
+
+test("single-execution interpretation hint is bound to exact job in report and duplicate",async()=>{
+ const r={...request,workflow_id:wf,diagnostic_attempt:9,required_diagnostic_protocol:"execution-shape-v7",single_execution_job_id:job};
+ const data=fixture();
+ Object.assign(data,{diagnostics_scope:"targeted_workflow",targeted_workflow_id:wf,diagnostic_protocol:"execution-shape-v7"});
+ assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
+ data.single_execution_job_id=wf;
+ assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
+ data.single_execution_job_id=job;
+ const report=buildPrivateReport(r,data);
+ assert.equal(report.single_execution_job_id,job);
+ assert.throws(()=>buildPrivateReport({...r,single_execution_job_id:undefined},data),/envelope mismatch/);
+ const path="ci-reports/forge/"+r.request_id+".diagnostic-9.json";
+ for(const patch of [{},{single_execution_job_id:wf},{single_execution_job_id:undefined},{provenance_verified:true},{source_sha_verified:true},{raw_logs_included:true},{provider_phase:"started"},{status:"running"},{workflows:undefined}]){
+  const calls=[],responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),existingFile(path,{...report,...patch})];
+  const result=relayPrivateReport({enabled:true,request:r,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push(opts.method);return responses.shift()}});
+  if(Object.keys(patch).length)await assert.rejects(result,/Existing immutable relay record is invalid or mismatched/);
+  else assert.equal((await result).reason,"already_exists");
+  assert.deepEqual(calls,["GET","GET","GET"]);
+ }
+});
+test("job-specific control receipt refuses absent or conflicting job hint",async()=>{
+ const now=Date.parse("2026-11-25T16:00:00.000Z");
+ const p={request_id:request.request_id,project_id:request.project_id,build_target:request.build_target,recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"work/forge-0.7.0-apk-artifact",not_before:"2026-11-25T15:00:00.000Z",expires_at:"2026-11-25T17:00:00.000Z",workflow_id:wf,diagnostic_attempt:9,required_diagnostic_protocol:"execution-shape-v7",single_execution_job_id:job};
+ const path="ci-reports/relay-status/"+p.request_id+"/diagnostic-9/already_exists.json";
+ const receipt={schema_version:1,kind:"relay_control_status",request_id:p.request_id,recipe_sha:p.recipe_sha,build_target:p.build_target,requested_source_sha:p.source_sha,diagnostic_attempt:9,single_execution_job_id:job,status:"already_exists",build_result:false,provenance_verified:false};
+ const opts={enabled:true,config:JSON.stringify(p),now,status:"already_exists",githubToken:"git-fixture"};
+ for(const hint of [job,wf,undefined]){
+  const calls=[],responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),existingFile(path,{...receipt,single_execution_job_id:hint})];
+  const result=publishRelayStatus({...opts,fetchImpl:async(url,init)=>{calls.push(init.method);return responses.shift()}});
+  if(hint===job)assert.equal((await result).reason,"already_exists");
+  else await assert.rejects(result,/Existing immutable relay record is invalid or mismatched/);
+  assert.deepEqual(calls,["GET","GET"]);
+ }
 });

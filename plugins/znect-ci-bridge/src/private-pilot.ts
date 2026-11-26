@@ -1,5 +1,5 @@
 // Optional operator-authorized scheduled report relay. No public write route.
-import { DIAGNOSTIC_PROTOCOL, pollPilot, enrichPilotRuns, bindDiagnosticRevision, type PilotRequest } from "../scripts/private-pilot-scheduler.mjs";
+import { DIAGNOSTIC_PROTOCOL, pollPilot, enrichPilotRuns, bindDiagnosticRevision, observePreflightNotRun, type PilotRequest } from "../scripts/private-pilot-scheduler.mjs";
 import { relayPrivateReport, publishRelayStatus, readRelayRequest } from "../scripts/private-report-relay.mjs";
 import { handleReadOnlyRequest, type ReadApiEnv } from "./read-api";
 import { readBoundedJson, discardResponseBody } from "./security";
@@ -12,7 +12,7 @@ export interface PrivatePilotEnv extends ReadApiEnv {
 const ORIGIN = "https://znect-ci-bridge.znect699.workers.dev";
 const SCOPE = "project_id=znect-build&connection_id=circleci-main";
 const DEST = "/repos/Znect-god/znect-build";
-export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), config = env.ZNECT_PRIVATE_RELAY_PILOT): Promise<{status:string;run_id?:string}> {
+export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), config = env.ZNECT_PRIVATE_RELAY_PILOT): Promise<{status:string;run_id?:string;diagnostic_status?:string}> {
   if (env.ZNECT_PRIVATE_RELAY_ENABLED !== "true") return {status:"disabled"};
   const webToken = env.WEB_ACCESS_TOKEN, gitToken = env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
   if (!env.CIRCLECI_TOKEN || !webToken || !gitToken || webToken === gitToken ||
@@ -24,10 +24,10 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
     MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN, CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,
     ZNECT_PROJECT_REGISTRY:env.ZNECT_PROJECT_REGISTRY, ZNECT_BUILD_GITHUB_TOKEN:gitToken };
   const verified = new Map<string,{revision:string;branch:string}>();
-  const readLegacy=async (id:string,values=false):Promise<unknown>=>{
+  const readLegacy=async (id:string,kind: "pipeline" | "values" | "workflows" = "pipeline"):Promise<unknown>=>{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Legacy run identity mismatch.");
     let response:Response;
-    try{response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(values?"/values":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN!,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});}
+    try{response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(kind==="values"?"/values":kind==="workflows"?"/workflow":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN!,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});}
     catch{throw Error("Legacy run lookup network failed.");}
     if(!response.ok){const status=response.status;await discardResponseBody(response);
       if(status===429)throw Error("Legacy run lookup rate limited.");
@@ -61,10 +61,15 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
     readRuns:async () => {
       const response = await internal("/api/v1/runs?limit=30&" + SCOPE);
       if (!response.ok) throw Error("Scoped run list unavailable.");
-      const text = await response.text();
-      if (new TextEncoder().encode(text).length > 400000) throw Error("Scoped run list exceeds limit.");
-      return enrichPilotRuns({config,now,data:JSON.parse(text),readLegacy,readValues:id=>readLegacy(id,true),verified});
+      let data:unknown;
+      try{data=await readBoundedJson<unknown>(response,400000);}
+      catch(error){
+        if(error instanceof Error&&error.message==="CircleCI API response exceeded the configured size limit.")throw Error("Scoped run list exceeds limit.");
+        throw Error("Invalid scoped run list.");
+      }
+      return enrichPilotRuns({config,now,data,readLegacy,readValues:id=>readLegacy(id,"values"),verified});
     },
+    readPreflightDiagnostic:run=>observePreflightNotRun({run,readPipeline:readLegacy,readValues:id=>readLegacy(id,"values"),readWorkflows:id=>readLegacy(id,"workflows")}),
     publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch(request)})
   });
 }
@@ -79,7 +84,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))return;
     try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config,now,status,runId,githubToken:token});}
-    catch {console.error("znect-private-relay: control_receipt_unavailable");}
+    catch(error) {console.error("znect-private-relay:",error instanceof Error&&error.message==="Existing immutable relay record is invalid or mismatched."?"github_existing_record_mismatch":"control_receipt_unavailable");}
   };
   try {
     if(env.ZNECT_PRIVATE_RELAY_ENABLED==="true"){
@@ -95,6 +100,8 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
     const status=allowed.has(result.status) ? result.status : "unknown_status";
     console.log("znect-private-relay:",status);
     await receipt(status,result.run_id);
+    // Separate immutable control receipt; never replaces the terminal receipt.
+    if(result.diagnostic_status)await receipt(result.diagnostic_status,result.run_id);
   } catch (error) {
     const codes = new Map([
       ["Independent private relay credentials required.","credentials_missing_or_conflicting"],
@@ -146,6 +153,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Relay destination is not the expected active private repository.","github_destination_refused"],
       ["Dedicated report branch is not available.","github_branch_unavailable"],
       ["Cannot establish report path availability.","github_path_check_failed"],
+      ["Existing immutable relay record is invalid or mismatched.","github_existing_record_mismatch"],
       ["CircleCI diagnostics unavailable.","diagnostics_unavailable"],
       ["CircleCI diagnostics: diagnostics_run_ownership.","diagnostics_run_ownership"],
       ["CircleCI diagnostics: diagnostics_run_ownership_limit.","diagnostics_run_ownership_limit"],

@@ -31,7 +31,7 @@ export function parsePilot(raw,now) {
   if(now<start||now>=end)return null;
   return r;
 }
-export async function pollPilot({enabled,config,now,readRuns,publish}) {
+export async function pollPilot({enabled,config,now,readRuns,publish,readPreflightDiagnostic}) {
   if(enabled!==true)return {status:"disabled"};
   const pilot=parsePilot(config,now);
   if(!pilot)return {status:"outside_window"};
@@ -63,9 +63,16 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
       state==="canceled"||state==="cancelled"?"preflight_ended_canceled":
       state==="errored"?"preflight_ended_errored":
       state==="unauthorized"?"preflight_ended_unauthorized":"preflight_ended_unknown";
-    return {status,run_id:matches[0].id};
+    let diagnostic_status;
+    if(state==="not_run"&&typeof readPreflightDiagnostic==="function"){
+      try{diagnostic_status=await readPreflightDiagnostic(matches[0]);}
+      catch(error){diagnostic_status=classifyPreflightFailure(error);}
+      if(!isPreflightDiagnosticStatus(diagnostic_status))diagnostic_status="preflight_not_run_diagnostic_unavailable";
+    }
+    return {status,run_id:matches[0].id,...(diagnostic_status?{diagnostic_status}:{})};
   }
-  if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
+  // An outcome alone is not lifecycle evidence, including legacy or missing phases.
+  if(!TERMINAL.has(matches[0].status)||matches[0].providerPhase!=="ended")return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
     recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{})};
   const result=await publish(request);
@@ -119,6 +126,61 @@ export function verifyLegacyRunRevision(run,pipeline,values){
   if(!revision)throw Error("Legacy run identity mismatch: revision.");
   corroborateRevision(run.commitSha,revision);
   return revision;
+}
+// Observe only a fixed classification for an already selected ended/not_run preflight.
+// A complete empty page is evidence of no workflows; missing pagination is not.
+const PREFLIGHT_FAILURES=new Map([
+  ["Legacy run lookup network failed.","network_failed"],
+  ["Legacy run lookup rate limited.","rate_limited"],
+  ["Legacy run lookup denied.","access_denied"],
+  ["Legacy run lookup not found.","not_found"],
+  ["Legacy run lookup unavailable.","upstream_unavailable"],
+  ["Legacy run lookup malformed.","malformed"],
+  ["Invalid preflight error metadata.","malformed"],
+  ["Invalid preflight workflow page.","pagination_unverified"],
+  ["Invalid preflight workflow identity.","identity_mismatch"],
+  ["Invalid preflight diagnostic scope.","identity_mismatch"],
+  ["Preflight diagnostic revision mismatch.","identity_mismatch"],
+  ...["id","project","vcs","branch","revision","missing values","values id","values repository","values branch","values revision","conflicting revision","v3 revision format"].map(k=>["Legacy run identity mismatch: "+k+".","identity_mismatch"])
+]);
+const PREFLIGHT_DIAGNOSTICS=new Set([
+  "preflight_not_run_config_error_observed","preflight_not_run_pipeline_error_observed",
+  "preflight_not_run_no_workflows","preflight_not_run_workflows_observed",
+  "preflight_not_run_diagnostic_unavailable",
+  ...Array.from(new Set(PREFLIGHT_FAILURES.values()),v=>"preflight_not_run_diagnostic_"+v)
+]);
+export function isPreflightDiagnosticStatus(value){return PREFLIGHT_DIAGNOSTICS.has(value);}
+function classifyPreflightFailure(error){
+  const category=error instanceof Error?PREFLIGHT_FAILURES.get(error.message):undefined;
+  return "preflight_not_run_diagnostic_"+(category??"unavailable");
+}
+export async function observePreflightNotRun({run,readPipeline,readValues,readWorkflows}){
+  if(!rec(run)||run.providerPhase!=="ended"||run.status!=="not_run"||
+    !SHA.test(run.commitSha??"")||typeof run.id!=="string"||!UUID.test(run.id)||
+    typeof run.branch!=="string"||!/^diagnostics\/forge-source-preflight-[0-9]{8}$/.test(run.branch))
+    throw Error("Invalid preflight diagnostic scope.");
+  const pipeline=await readPipeline(run.id);
+  const {opaque,vcs}=legacyIdentity(run,pipeline);
+  const needsValues=opaque||missing(vcs.branch)||missing(vcs.revision);
+  const values=needsValues?await readValues(run.id):undefined;
+  if(verifyLegacyRunRevision(run,pipeline,values)!==run.commitSha)throw Error("Preflight diagnostic revision mismatch.");
+  if(!Array.isArray(pipeline.errors)||pipeline.errors.length>100||
+     pipeline.errors.some(e=>!rec(e)||typeof e.type!=="string"))throw Error("Invalid preflight error metadata.");
+  if(pipeline.errors.some(e=>["config","config-deprecated-syntax","config-fetch"].includes(e.type)))return "preflight_not_run_config_error_observed";
+  if(pipeline.errors.length)return "preflight_not_run_pipeline_error_observed";
+  const page=await readWorkflows(run.id);
+  if(!rec(page)||!Array.isArray(page.items)||page.items.length>100||
+     !Object.prototype.hasOwnProperty.call(page,"next_page_token")||
+     !(page.next_page_token===null||(typeof page.next_page_token==="string"&&page.next_page_token.length>0&&page.next_page_token.length<=2048)))
+    throw Error("Invalid preflight workflow page.");
+  const seen=new Set();
+  for(const w of page.items){
+    if(!rec(w)||w.pipeline_id!==run.id||typeof w.id!=="string"||!UUID.test(w.id)||seen.has(w.id))
+      throw Error("Invalid preflight workflow identity.");
+    seen.add(w.id);
+  }
+  if(seen.size)return "preflight_not_run_workflows_observed";
+  return page.next_page_token===null?"preflight_not_run_no_workflows":"preflight_not_run_diagnostic_pagination_unverified";
 }
 export async function enrichPilotRuns({config,now,data,readLegacy,readValues,verified}) {
   const pilot=parsePilot(config,now);
