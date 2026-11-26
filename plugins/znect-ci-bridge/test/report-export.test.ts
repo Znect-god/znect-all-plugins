@@ -39,6 +39,7 @@ describe("reviewed handoff export",()=>{
     expect(read).toHaveBeenCalledTimes(3);expect(result.complete).toBe(false);
     expect(JSON.parse(result.serialized).diagnostics[1]).toMatchObject({run_id:id2,error:"diagnostic_unavailable"});
     expect(read.mock.calls.every(([path])=>path.startsWith("/api/v1/")&&path.includes("connection_id=circle"))).toBe(true);
+    expect(read.mock.calls.slice(1).every(([path])=>path.includes("mode=observed"))).toBe(true);
   });
   it("stops further reads after 429 and retains partial metadata",async()=>{
     const read=vi.fn(async(path:string)=>{if(path.includes("/report?"))return base();throw Object.assign(new Error("limited"),{status:429});});
