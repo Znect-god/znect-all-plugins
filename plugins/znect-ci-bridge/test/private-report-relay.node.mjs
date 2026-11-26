@@ -215,3 +215,18 @@ test("preflight diagnostic is a separate fixed receipt, not a job or source resu
  const apk={...p,request_id:"forge-pilot-001",build_target:"android-debug",recipe_branch:"work/forge-0.7.0-apk-artifact"};
  assert.equal((await publishRelayStatus({...common,config:JSON.stringify(apk),fetchImpl:fail})).reason,"status_not_allowed");
 });
+
+test("private preflight failure receipt accepts only shared fixed diagnostic vocabulary",async()=>{
+ const now=Date.parse("2026-11-26T04:30:00Z");
+ const p={request_id:"forge-source-preflight-20261126",project_id:"znect-forge",build_target:"source-preflight",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"diagnostics/forge-source-preflight-20261126",not_before:"2026-11-26T04:17:00.000Z",expires_at:"2026-11-26T05:00:00.000Z"};
+ const common={enabled:true,config:JSON.stringify(p),now,runId:run,githubToken:"git-fixture"};
+ for(const suffix of ["rate_limited","access_denied","network_failed","not_found","upstream_unavailable","malformed","pagination_unverified","identity_mismatch","unavailable"]){
+  const status="preflight_not_run_diagnostic_"+suffix,path="ci-reports/relay-status/"+p.request_id+"/"+status+".json",calls=[];
+  const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+  const out=await publishRelayStatus({...common,status,fetchImpl:async(url,opts)=>{calls.push(opts);return responses.shift()}});
+  assert.equal(out.path,path);
+  const data=JSON.parse(Buffer.from(JSON.parse(calls[3].body).content,"base64").toString("utf8"));
+  assert.equal(data.status,status);assert.equal(data.provider_outcome,"not_run");assert.equal(data.source_sha_verified,false);
+ }
+ assert.equal((await publishRelayStatus({...common,status:"preflight_not_run_diagnostic_private_secret",fetchImpl:()=>{throw Error("unexpected network")}})).reason,"status_not_allowed");
+});
