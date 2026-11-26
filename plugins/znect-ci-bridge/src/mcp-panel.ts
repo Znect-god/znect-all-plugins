@@ -44,7 +44,7 @@ export const MCP_PANEL_CSS=`
 #mcp-endpoint{overflow-wrap:anywhere}
 #mcp-copy-status:empty{display:none}
 /* Ensure the final panel can align with the top even on short error responses. */
-#mcp-details-panel{min-height:calc(100vh - 40px);overflow-anchor:none}
+#mcp-details-panel,#mcp-job-panel{min-height:calc(100vh - 40px);overflow-anchor:none}
 `;
 export const MCP_PANEL_SCRIPT=String.raw`
 (function(){
@@ -118,8 +118,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   // Reveal the completed panel after layout, not while it is still empty.
   // Explicit Open only; scope changes invalidate the pending navigation.
-  function scrollToDetails(panel,version,id){
-    function current(){return version===epoch&&selectedRun===id&&!panel.hidden;}
+  function scrollToDetails(panel,version,id,jobId){
+    function current(){return version===epoch&&selectedRun===id&&(!jobId||selectedJob===jobId)&&!panel.hidden;}
     function frame(fn){if(typeof window.requestAnimationFrame==="function")window.requestAnimationFrame(fn);else fn();}
     frame(function(){frame(function(){
       if(!current())return;
@@ -144,7 +144,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function renderJobs(data){
     var box=get("mcp-job-list");box.replaceChildren();var seen=new Set();
     for(var entry of Array.isArray(data.workflows)?data.workflows:[]){
-      var jobs=Array.isArray(entry.jobs)?entry.jobs:Array.isArray(entry.failed_jobs)?entry.failed_jobs.map(function(report){return report.job;}):[];
+      if(!entry||typeof entry!=="object")continue;
+      var jobs=Array.isArray(entry.jobs)?entry.jobs:Array.isArray(entry.failed_jobs)?entry.failed_jobs.map(function(report){return report?.job;}):[];
       for(var job of jobs){
         if(!validJobId(job?.id)||seen.has(job.id)||job.projectId!==project.value||job.workflowId!==(entry.workflow?.id||entry.workflow_id)|| (job.runId!==undefined&&job.runId!==selectedRun))continue;
         seen.add(job.id);
@@ -157,7 +158,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     }
   }
   function fillChoices(id,choices,label){var select=get(id);select.replaceChildren();choices.forEach(function(item,index){var option=element("option",label(item));option.value=String(index);select.appendChild(option);});}
-  function openJob(id,name){if(active||!token||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;get("mcp-job-name").textContent=name;get("mcp-job-panel").hidden=false;loadJob("details");get("mcp-job-panel").scrollIntoView({behavior:"instant",block:"start"});}
+  function openJob(id,name){if(active||!token||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;get("mcp-job-name").textContent=name;get("mcp-job-panel").hidden=false;var task=loadJob("details");var version=epoch,run=selectedRun;if(task)task.then(function(){scrollToDetails(get("mcp-job-panel"),version,run,id);});}
   function loadJob(operation,choice){
     if(active||!selectedJob||!token)return;
     var id=selectedJob,selected=scope(),names={details:"get_job_details",logs:"get_job_logs",tests:"get_job_test_results",artifacts:"list_job_artifacts",artifact:"get_job_artifact"};
@@ -167,7 +168,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(operation==="tests")args.max_chars=30000;
     if(operation==="artifact"){if(!choice||!diagnosticArtifactPath(choice.path)||(choice.execution!==undefined&&!jobInteger(choice.execution,10000)))return;Object.assign(args,{artifact_path:choice.path,execution:choice.execution,max_chars:30000});}
     status("mcp-job-status","Loading job data…");get("mcp-job-output").textContent="";
-    perform(async function(signal,current){
+    return perform(async function(signal,current){
       var data=await call(names[operation],args,signal);if(!current()||selectedJob!==id)return;
       try{validateJobResponse(data,id,selected.project_id,selected.connection_id,operation,choice);}catch{throw Error("Invalid MCP response.");}
       if(operation==="details"){stepChoices=jobLogChoices(data.job);fillChoices("mcp-job-step",stepChoices,function(item){return item.label+" · "+item.step+" / "+item.execution;});}
@@ -191,8 +192,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
     status("mcp-runs-status",data.runs.length?"MCP response received.":"No recent runs were returned.","good");
     data.runs.forEach(function(run){
       var row=element("div");row.className="run";
-      var info=element("div");info.className="run-main";var title=element("div",run.commitMessage||run.branch||run.id);title.className="run-title";info.appendChild(title);var meta=element("div",(run.branch||"")+" · "+(run.status||"unknown"));meta.className="meta";info.appendChild(meta);row.appendChild(info);
-      var button=element("button",window.bridgeTranslate?window.bridgeTranslate("Open"):"Open");button.type="button";
+      var info=element("div");info.className="run-main";var title=element("div",run.commitMessage||run.branch||run.id);title.className="run-title";info.appendChild(title);var meta=element("div");meta.className="meta";meta.appendChild(element("span",(run.branch||"")+" · "));var runStatus=element("span");if(window.bridgeSetUiText)window.bridgeSetUiText(runStatus,run.status||"unknown");else runStatus.textContent=run.status||"unknown";meta.appendChild(runStatus);info.appendChild(meta);row.appendChild(info);
+      var button=element("button");if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Open");else button.textContent="Open";button.type="button";
       button.addEventListener("click",function(){openRun(run.id,false);});row.appendChild(button);runs.appendChild(row);
     });
   }
