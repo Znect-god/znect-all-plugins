@@ -3,7 +3,7 @@ import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
-import { isCircleCiUuid, LegacyWorkflowPaginationError } from "./circleci-v3";
+import { isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
 import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
@@ -712,11 +712,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       try { workflows = await adapter.listWorkflows(scope, run.id); }
       catch (error) {
         if (!(error instanceof LegacyWorkflowPaginationError)) throw error;
+        const pipelineErrors = run.providerPhase==="ended"&&run.status==="not_run"
+          ? await observeLegacyPipelineErrors(env.CIRCLECI_TOKEN,run.id,connection.projectSlug!,budget)
+          : undefined;
         return boundedJson(redactedBoundedJson({
           project: { id: project.id, name: project.name, provider: adapter.provider },
           run, connection: { id: connection.id, provider: "circleci" },
           workflows: [], workflows_status: "unavailable",
           workflows_error: { code: "diagnostics_legacy_workflows_pagination", reason: error.reason },
+          ...(pipelineErrors?{pipeline_errors:pipelineErrors}:{}),
           network_budget: budget.snapshot(),
           diagnostics_summary: { workflows_total: null, workflows_inspected: 0,
             workflows_truncated: null, jobs_truncated: null, jobs_unavailable: true, incomplete: true },
