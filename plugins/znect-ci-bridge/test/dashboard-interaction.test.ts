@@ -27,14 +27,18 @@ describe("emitted dashboard interaction",()=>{
     const win={matchMedia:()=>media};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
-    let holdLog=false;
+    let holdLog=false,holdRuns=false;
+    let releaseRuns:((value:Response)=>void)|undefined;
     const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
     const fetcher=async(path:string,init:RequestInit)=>{
       const url=new URL(path,"https://bridge.example");
       calls.push({path,auth:new Headers(init.headers).get("authorization")});
       if(url.pathname==="/api/v1/projects")return Response.json({projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]},{id:"other",name:"Other",connections:[{id:"other-ci",provider:"circleci"}]}]});
       if(url.pathname==="/api/v1/status")return Response.json({provider_availability:"available",project:{name:url.searchParams.get("project_id")},connection:{id:url.searchParams.get("connection_id")}});
-      if(url.pathname==="/api/v1/runs")return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"}]:[]});
+      if(url.pathname==="/api/v1/runs"){
+        if(holdRuns)return new Promise<Response>(resolve=>{releaseRuns=resolve;});
+        return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"}]:[]});
+      }
       if(url.pathname==="/api/v1/event-correlations")return Response.json({correlations:[]});
       if(url.pathname==="/api/v1/runs/"+runId)return Response.json({run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
       if(url.pathname==="/api/v1/jobs/"+jobId)return Response.json({...scope,job:{id:jobId,steps:[{name:"Tests",execution:2,actions:[{stepNumber:3}]}]}});
@@ -51,7 +55,15 @@ describe("emitted dashboard interaction",()=>{
     expect(scripts.length).toBe(2);
     for(const script of scripts)runInNewContext(script,context);
     get("token").value="web-test-token";
+    holdRuns=true;
     get("connect").click();await settle();
+    expect(get("runs-panel").hidden).toBe(false);
+    expect(get("message").textContent).not.toContain("Read-only access confirmed.");
+    expect(get("export-report").disabled).toBe(true);
+    get("refresh").click();
+    expect(calls.length).toBe(2);
+    releaseRuns!(Response.json({runs:[{id:runId,status:"failed",commitMessage:"test"}]}));
+    holdRuns=false;await settle();
     expect(calls.map(call=>new URL(call.path,"https://bridge.example").pathname)).toEqual(["/api/v1/projects","/api/v1/runs"]);
     expect(get("runs-panel").hidden).toBe(false);
     expect(get("message").textContent).toContain("Read-only access confirmed.");
@@ -78,5 +90,11 @@ describe("emitted dashboard interaction",()=>{
     expect(get("job-panel").hidden).toBe(true);
     release!(Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"stale private log",truncated:false}));await settle();
     expect(get("job-output").textContent).toBe("");expect(get("job-panel").hidden).toBe(true);
+    holdRuns=true;get("refresh").click();await settle();
+    get("disconnect").click();
+    releaseRuns!(Response.json({runs:[{id:runId,status:"failed"}]}));await settle();
+    expect(get("runs-panel").hidden).toBe(true);
+    expect(get("runs").children).toHaveLength(0);
+    expect(get("export-report").disabled).toBe(true);
   });
 });
