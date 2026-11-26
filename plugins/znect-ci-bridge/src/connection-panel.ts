@@ -2,15 +2,15 @@ import { UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeSt
 import { BRIDGE_VERSION, peerOrigin, type BridgeMode, type BridgeTransport } from "./bridge-info";
 export const MODE_NAV_CSS=`
 .mode-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 16px}
-.mode-tab{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 10px;border:1px solid #52647d;border-radius:10px;color:inherit;text-decoration:none;box-sizing:border-box;font-size:.95rem;font-weight:600}
+.mode-tab{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;min-height:56px;padding:8px 10px;border:1px solid #52647d;border-radius:10px;color:inherit;text-decoration:none;box-sizing:border-box;font-size:.95rem;font-weight:600}
 .mode-tab svg{width:20px;height:20px;flex:none}
 .mode-tab[aria-current="page"]{border:2px solid #4e95f1;background:rgba(78,149,241,.13)}
 .mode-tab[aria-disabled="true"]{opacity:.55}
-.mode-slot{position:relative;min-width:0}
+.mode-slot{min-width:0}
 .mode-slot .mode-tab{touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none}
 .mode-tab:focus-visible{outline:3px solid #4e95f1;outline-offset:2px}
-.mode-tip{position:absolute;z-index:20;top:calc(100% + 6px);left:0;right:0;padding:10px 12px;border:1px solid #52647d;border-radius:10px;background:#1a202b;color:#e8eaf0;font-size:.82rem;line-height:1.45;box-shadow:0 6px 18px #0004;overflow-wrap:anywhere;pointer-events:none}
-:root[data-theme="light"] .mode-tip{background:#fff;color:#182235;border-color:#9bacbf}
+.mode-tip{position:absolute;inset:3px 6px;display:flex;align-items:center;justify-content:center;text-align:center;color:inherit;font-size:.78rem;line-height:1.2;overflow-wrap:anywhere;pointer-events:none}
+.mode-tab[data-hint-open="true"]>svg,.mode-tab[data-hint-open="true"]>.mode-label{visibility:hidden}
 .mode-tip[hidden]{display:none!important}
 `;
 // Local-only interaction. A long press never initiates navigation or network I/O.
@@ -21,8 +21,9 @@ export const MODE_HINT_SCRIPT=String.raw`
   var tabs=Array.from(nav.querySelectorAll(".mode-tab"));
   var hold=null,timer=null,blocked=null;
   function clearHold(){if(timer!==null)clearTimeout(timer);timer=null;hold=null;}
-  function hide(){tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;});}
-  function show(tab){hide();var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=false;}
+  function hide(){tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;delete tab.dataset.hintOpen;});}
+  function show(tab){hide();var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip){tip.hidden=false;tab.dataset.hintOpen="true";}}
+  function endPointer(event){if(hold&&hold.id===event.pointerId){clearHold();hide();}}
   tabs.forEach(function(tab){
     tab.addEventListener("pointerdown",function(event){
       if(event.isPrimary===false||event.button!==0)return;
@@ -34,22 +35,26 @@ export const MODE_HINT_SCRIPT=String.raw`
       if(hold&&hold.id===event.pointerId&&Math.hypot(event.clientX-hold.x,event.clientY-hold.y)>10){clearHold();hide();}
     });
     ["pointerup","pointercancel","pointerleave"].forEach(function(type){
-      tab.addEventListener(type,function(event){if(hold&&hold.id===event.pointerId){clearHold();if(type!=="pointerup")hide();}});
+      tab.addEventListener(type,endPointer);
     });
     tab.addEventListener("contextmenu",function(event){
       if(blocked===tab||(hold&&hold.tab===tab&&hold.type==="touch")){
-        event.preventDefault();clearHold();blocked=tab;show(tab);
+        event.preventDefault();
       }
     });
     tab.addEventListener("click",function(event){
-      if(blocked===tab&&event.detail!==0){event.preventDefault();blocked=null;return;}
+      if(blocked===tab){event.preventDefault();blocked=null;hide();return;}
       hide();blocked=null;
     });
     tab.addEventListener("keydown",function(event){
       if(event.key==="F1"||event.key==="?"){event.preventDefault();clearHold();show(tab);}
+      if(event.key==="Enter"||event.key===" ")blocked=null;
     });
-    tab.addEventListener("blur",hide);
+    tab.addEventListener("keyup",function(event){if(event.key==="F1"||event.key==="?")hide();});
+    tab.addEventListener("blur",function(){clearHold();hide();});
   });
+  document.addEventListener("pointerup",endPointer);
+  document.addEventListener("pointercancel",endPointer);
   document.addEventListener("pointerdown",function(event){if(!nav.contains(event.target)){clearHold();hide();blocked=null;}});
   document.addEventListener("keydown",function(event){if(event.key==="Escape"){clearHold();hide();}});
 })();
@@ -60,15 +65,16 @@ export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:s
     : '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-6 6v4m-6-10h12"/></svg>';
   const tab=(mode:BridgeMode,href?:string)=>{
     const label=mode==="mcp"?"MCP":"Without MCP";
-    const body=icon(mode)+'<span>'+label+'</span>';
+    const body=icon(mode)+'<span class="mode-label">'+label+'</span>';
     const current=active===mode?' aria-current="page"':"";
     const safeHref=href==="/"||href==="/connect/mcp"?href:peerOrigin(href)?peerOrigin(href)+"/":undefined;
     const tipId="mode-tip-"+mode;
     const description=mode==="standard"?"REST API · GitHub · Web":"MCP Server · MCP Clients";
-    const described=' aria-describedby="'+tipId+'"';
-    const link=safeHref?'<a class="mode-tab" href="'+safeHref+'" rel="noreferrer"'+current+described+'>'+body+'</a>':
-      '<span class="mode-tab" aria-disabled="true" tabindex="0"'+current+described+'>'+body+'</span>';
-    return '<div class="mode-slot">'+link+'<div id="'+tipId+'" class="mode-tip" role="tooltip" hidden>'+description+'</div></div>';
+    const described=' aria-label="'+label+'" aria-describedby="'+tipId+'"';
+    const content=body+'<span id="'+tipId+'" class="mode-tip" role="tooltip" hidden>'+description+'</span>';
+    const link=safeHref?'<a class="mode-tab" href="'+safeHref+'" rel="noreferrer"'+current+described+'>'+content+'</a>':
+      '<span class="mode-tab" aria-disabled="true" tabindex="0"'+current+described+'>'+content+'</span>';
+    return '<div class="mode-slot">'+link+'</div>';
   };
   return localizeStaticMarkup('<nav id="mode-navigation" class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav><script>'+MODE_HINT_SCRIPT+'</script>');
 }
