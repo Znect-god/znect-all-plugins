@@ -30,6 +30,8 @@ export const MCP_PANEL_HTML=`
 export const MCP_PANEL_CSS=`
 #mcp-endpoint{overflow-wrap:anywhere}
 #mcp-copy-status:empty{display:none}
+/* Ensure the final panel can align with the top even on short error responses. */
+#mcp-details-panel{min-height:calc(100vh - 40px);overflow-anchor:none}
 `;
 export const MCP_PANEL_SCRIPT=String.raw`
 (function(){
@@ -83,14 +85,29 @@ export const MCP_PANEL_SCRIPT=String.raw`
     catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");}}
     finally{clearTimeout(timeout);if(current()){active=null;controls(false);}}
   }
+  // Reveal the completed panel after layout, not while it is still empty.
+  // Explicit Open only; scope changes invalidate the pending navigation.
+  function scrollToDetails(panel,version,id){
+    function current(){return version===epoch&&selectedRun===id&&!panel.hidden;}
+    function frame(fn){if(typeof window.requestAnimationFrame==="function")window.requestAnimationFrame(fn);else fn();}
+    frame(function(){frame(function(){
+      if(!current())return;
+      panel.scrollIntoView({behavior:"instant",block:"start"});
+      frame(function(){
+        if(!current())return;
+        var top=panel.getBoundingClientRect().top;
+        if(Math.abs(top)>8&&typeof window.scrollTo==="function")
+          window.scrollTo({top:Math.max(0,window.scrollY+top),behavior:"instant"});
+      });
+    });});
+  }
   function openRun(id,diagnose){
     if(!token||!id||active)return;
     selectedRun=id;output.textContent="";raw="";var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    // Reveal the loading/result panel immediately, including on upstream failure.
-    // Do not scroll again when an asynchronous response arrives or the scope changes.
-    if(!diagnose)panel.scrollIntoView({behavior:window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
-    perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id}),signal);if(!current())return;raw=JSON.stringify(data,null,2);output.textContent=raw;status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var version=epoch;
+    if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
   async function fetchRuns(signal,current){
     runs.replaceChildren();clearDetails();status("mcp-runs-status","Loading runs…");
