@@ -7,7 +7,9 @@ class Node {
   value="";hidden=false;disabled=false;textContent="";className="";type="";
   children:Node[]=[];handlers:Record<string,()=>unknown>={};
   scrollCalls:ScrollIntoViewOptions[]=[];
-  scrollIntoView(options:ScrollIntoViewOptions){if(this.hidden)throw Error("Cannot reveal hidden panel");this.scrollCalls.push(options);}
+  top=0;ignoreScroll=false;
+  getBoundingClientRect(){return {top:this.top};}
+  scrollIntoView(options:ScrollIntoViewOptions){if(this.hidden)throw Error("Cannot reveal hidden panel");this.scrollCalls.push(options);if(!this.ignoreScroll)this.top=0;}
   constructor(readonly tag="div"){}
   addEventListener(type:string,fn:()=>unknown){this.handlers[type]=fn;}
   replaceChildren(...items:Node[]){this.children=items;if(this.tag==="select")this.value=items[0]?.value??"";}
@@ -22,7 +24,7 @@ describe("browser MCP console",()=>{
     const document={getElementById:get,createElement:(tag:string)=>new Node(tag)};
     const calls:{path:string;headers:Headers;body:any}[]=[];
     const runId="123e4567-e89b-42d3-a456-426614174001";
-    let hold=false,partial=false,release:((response:Response)=>void)|undefined;
+    let hold=false,partial=false,fail=false,release:((response:Response)=>void)|undefined;
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
       const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body});
       const name=body.params.name;
@@ -30,10 +32,13 @@ describe("browser MCP console",()=>{
       const payload={jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
       const response=name==="list_recent_runs"?new Response("data: "+JSON.stringify(payload)+"\n\n",{headers:{"content-type":"text/event-stream"}}):Response.json(payload);
       if(hold)return new Promise<Response>(resolve=>{release=resolve;});
+      if(fail&&name==="get_run_details")return new Response(null,{status:502});
       return response;
     });
-    let reducedMotion=false;
-    const window={addEventListener(){},matchMedia:()=>({matches:reducedMotion})};
+    const frames:(()=>void)[]=[];
+    const flushFrames=()=>{while(frames.length)frames.shift()!();};
+    const scrollTo=vi.fn((options:ScrollToOptions)=>{get("mcp-details-panel").top=0;});
+    const window={addEventListener(){},requestAnimationFrame:(fn:()=>void)=>frames.push(fn),scrollY:100,scrollTo};
     runInNewContext(MCP_PANEL_SCRIPT,{document,window,location:{origin:"https://bridge.example"},navigator:{},fetch:fetcher,AbortController,TextDecoder,setTimeout,clearTimeout});
     expect(calls).toHaveLength(0);
     get("mcp-token").value="mcp-test-secret";get("mcp-connect").click();await settle();
@@ -46,8 +51,11 @@ describe("browser MCP console",()=>{
     expect(panel.scrollCalls).toHaveLength(0);
     get("mcp-runs").children[0].children[1].click();
     expect(panel.hidden).toBe(false);
-    expect(panel.scrollCalls).toEqual([{behavior:"smooth",block:"start"}]);
+    expect(panel.scrollCalls).toHaveLength(0);
     await settle();
+    expect(panel.scrollCalls).toHaveLength(0);
+    flushFrames();
+    expect(panel.scrollCalls).toEqual([{behavior:"instant",block:"start"}]);
     expect(calls.at(-1)!.body.params.name).toBe("get_run_details");
     expect(get("mcp-output").textContent).toContain(runId);
     partial=true;get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");
@@ -55,13 +63,25 @@ describe("browser MCP console",()=>{
     expect(get("mcp-copy-json").disabled).toBe(false);
     expect(get("mcp-output").textContent).toContain("workflows_status");
     expect(panel.scrollCalls).toHaveLength(1);
-    reducedMotion=true;
+    // Even when the browser ignores scrollIntoView, the coordinate fallback aligns the panel.
+    panel.ignoreScroll=true;panel.top=600;
+    get("mcp-runs").children[0].children[1].click();await settle();flushFrames();
+    expect(panel.scrollCalls).toHaveLength(2);
+    expect(scrollTo).toHaveBeenCalledWith({top:700,behavior:"instant"});
+    // Errors are visible in the detail panel too.
+    fail=true;panel.ignoreScroll=false;
+    get("mcp-runs").children[0].children[1].click();await settle();flushFrames();
+    expect(get("mcp-details-status").textContent).toBe("MCP request failed.");
+    expect(panel.scrollCalls).toHaveLength(3);
+    fail=false;
+    // A pending layout callback must not scroll after refresh/disconnect.
     get("mcp-runs").children[0].children[1].click();await settle();
-    expect(panel.scrollCalls).toEqual([{behavior:"smooth",block:"start"},{behavior:"auto",block:"start"}]);
+    expect(frames.length).toBeGreaterThan(0);
     hold=true;get("mcp-refresh").click();await settle();get("mcp-disconnect").click();
     release!(Response.json({jsonrpc:"2.0",id:calls.at(-1)!.body.id,result:{content:[{type:"text",text:JSON.stringify({runs:[{id:runId}]})}]}}));await settle();
     expect(get("mcp-runs-panel").hidden).toBe(true);expect(get("mcp-runs").children).toHaveLength(0);expect(get("mcp-output").textContent).toBe("");
-    expect(panel.scrollCalls).toHaveLength(2);
+    flushFrames();
+    expect(panel.scrollCalls).toHaveLength(3);
   });
 });
 
