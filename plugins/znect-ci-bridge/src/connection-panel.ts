@@ -1,6 +1,29 @@
 import { UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { BRIDGE_VERSION, peerOrigin, type BridgeMode, type BridgeTransport } from "./bridge-info";
-export const CONNECTION_PANEL_CSS=`
+export const MODE_NAV_CSS=`
+.mode-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 16px}
+.mode-tab{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 10px;border:1px solid #52647d;border-radius:10px;color:inherit;text-decoration:none;box-sizing:border-box;font-size:.95rem;font-weight:600}
+.mode-tab svg{width:20px;height:20px;flex:none}
+.mode-tab[aria-current="page"]{border:2px solid #4e95f1;background:rgba(78,149,241,.13)}
+.mode-tab[aria-disabled="true"]{opacity:.55}
+`;
+export function modeNavigation(active:BridgeMode,standardHref?:string,mcpHref?:string){
+  const icon=(mode:BridgeMode)=>mode==="standard"
+    ? '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>'
+    : '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-6 6v4m-6-10h12"/></svg>';
+  const tab=(mode:BridgeMode,href?:string)=>{
+    const label=mode==="mcp"?"MCP":"Without MCP";
+    const body=icon(mode)+'<span>'+label+'</span>';
+    const current=active===mode?' aria-current="page"':"";
+    return href?'<a class="mode-tab" href="'+href+'" rel="noreferrer"'+current+'>'+body+'</a>':
+      '<span class="mode-tab" aria-disabled="true"'+current+'>'+body+'</span>';
+  };
+  return localizeStaticMarkup('<nav class="mode-nav" aria-label="Connection modes">'+tab("standard",standardHref)+tab("mcp",mcpHref)+'</nav>');
+}
+export function hybridMcpLanding(){
+  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>html{color-scheme:light dark;font:16px system-ui}body{margin:0}main{max-width:850px;margin:auto;padding:20px}h1{font-size:1.6rem}.panel{border:1px solid currentColor;border-radius:16px;padding:16px}.small{font-size:.85rem}code{overflow-wrap:anywhere}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}</style></head><body><main><h1>Znect CI Bridge</h1>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}<section class="panel"><h2>MCP</h2><p><span>Endpoint</span>: <code>/mcp</code> <span>(same origin).</span></p><p>The MCP endpoint uses its own access token in an authorized MCP client. The web access token is not used here.</p><p>MCP client connectivity has not been verified by opening this page.</p><p>Use an authorized MCP client for diagnostics. No tokens are entered on this public page.</p></section></main><script>${UI_PREFERENCES_SCRIPT}</script></body></html>`);
+}
+export const CONNECTION_PANEL_CSS=MODE_NAV_CSS+`
 .bridge-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
 .bridge-mode{border:1px solid currentColor;border-radius:12px;padding:14px;min-width:0;overflow-wrap:anywhere}
 .bridge-mode h3{margin:0 0 8px;font-size:1rem}.bridge-mode p{font-size:.9rem;margin:8px 0}
@@ -51,7 +74,7 @@ export function connectionPanel(mode:BridgeMode,transport:BridgeTransport,config
  const own=mode==="standard"?"Without MCP":"With MCP";
  const other=mode==="standard"?"With MCP":"Without MCP";
  return localizeStaticMarkup(`<section class="panel" id="bridge-connections" data-mode="${mode}" data-peer="${safePeer}" aria-labelledby="bridge-title">
- <h2 id="bridge-title">Connection modes</h2><p><span>One Znect CI Bridge</span> · <span>version</span> ${BRIDGE_VERSION} · <span>read-only</span></p>
+ <h2 id="bridge-title">Connection modes</h2>${modeNavigation(mode,mode==="standard"?"/":safePeer?safePeer+"/":undefined,mode==="mcp"?"/":safePeer?safePeer+"/":undefined)}<p><span>One Znect CI Bridge</span> · <span>version</span> ${BRIDGE_VERSION} · <span>read-only</span></p>
  <div class="bridge-modes"><section class="bridge-mode bridge-active"><h3>${own}</h3><p class="bridge-label"><span>Current mode</span> · ${transport}</p>
  <p id="bridge-own-status" role="status">Page loaded; health not checked</p><p>CircleCI: use an authenticated read probe.</p>
  ${mode==="mcp"?'<p>MCP client: call get_bridge_info, then get_status for your project. This page does not authenticate the AI client.</p><p><span>Endpoint</span>: <code>/mcp</code> <span>(same origin).</span></p>':'<p>Worker REST, webhook history and manual JSON export. MCP is not required.</p>'}</section>
