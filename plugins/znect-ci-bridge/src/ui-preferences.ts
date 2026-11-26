@@ -30,6 +30,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Connection modes": "Режимы подключения",
   "Without MCP": "Без MCP",
   "With MCP": "С MCP",
+  "The MCP endpoint uses its own access token in an authorized MCP client. The web access token is not used here.": "Для MCP используется отдельный токен в авторизованном MCP-клиенте. Токен веб-доступа здесь не используется.",
+  "MCP client connectivity has not been verified by opening this page.": "Открытие страницы не подтверждает подключение MCP-клиента.",
   "Optional independent mode": "Дополнительный независимый режим",
   "Page loaded; health not checked": "Страница открыта; доступность не проверена",
   "CircleCI: use an authenticated read probe.": "CircleCI: необходима авторизованная проверка чтения.",
