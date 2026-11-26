@@ -84,7 +84,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))return;
     try {await publishRelayStatus({enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true",config,now,status,runId,githubToken:token});}
-    catch {console.error("znect-private-relay: control_receipt_unavailable");}
+    catch(error) {console.error("znect-private-relay:",error instanceof Error&&error.message==="Existing immutable relay record is invalid or mismatched."?"github_existing_record_mismatch":"control_receipt_unavailable");}
   };
   try {
     if(env.ZNECT_PRIVATE_RELAY_ENABLED==="true"){
@@ -153,6 +153,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
       ["Relay destination is not the expected active private repository.","github_destination_refused"],
       ["Dedicated report branch is not available.","github_branch_unavailable"],
       ["Cannot establish report path availability.","github_path_check_failed"],
+      ["Existing immutable relay record is invalid or mismatched.","github_existing_record_mismatch"],
       ["CircleCI diagnostics unavailable.","diagnostics_unavailable"],
       ["CircleCI diagnostics: diagnostics_run_ownership.","diagnostics_run_ownership"],
       ["CircleCI diagnostics: diagnostics_run_ownership_limit.","diagnostics_run_ownership_limit"],
