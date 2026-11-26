@@ -508,21 +508,18 @@ function createServer(env: Env) {
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, run_id }) => {
-      const { project: registryProject, scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const run = await adapter.getRun(scope, run_id);
-      const workflows = await adapter.listWorkflows(scope, run_id);
-      const workflowResults = await Promise.all(workflows.slice(0, 10).map(async (workflow) => ({
-        workflow,
-        jobs: (await adapter.listJobs(scope, run_id, workflow.id)).slice(0, 40)
-      })));
-      const payload = JSON.stringify({
-        project: { id: registryProject.id, name: registryProject.name, provider: "circleci" },
-        run,
-        workflows: workflowResults,
-        truncated: workflows.length > 10
-      }, null, 2);
-      const safe = redactKnownSecrets(payload, env);
-      return { content: [{ type: "text", text: stringifyBoundedJson(JSON.parse(safe), 120_000) }] };
+      // Same bounded run-details implementation as REST, after MCP authentication.
+      // No HTTP hop, credential conversion or weakening of strict diagnostics.
+      const url = new URL("/api/v1/runs/"+encodeURIComponent(run_id), "https://internal.invalid");
+      url.searchParams.set("project_id",project_id);
+      if(connection_id)url.searchParams.set("connection_id",connection_id);
+      const response = await handleReadOnlyRequest(new Request(url),env);
+      const data = await response.json() as Record<string,unknown>;
+      if(!response.ok)return {content:[{type:"text" as const,text:stringifyBoundedJson(data,120_000)}],isError:true};
+      // Preserve the legacy truncation field without guessing an unknown count.
+      const summary = data.diagnostics_summary as {workflows_truncated?:boolean|null}|undefined;
+      return {content:[{type:"text" as const,text:stringifyBoundedJson({...data,truncated:summary?.workflows_truncated??null},120_000)}]};
+
     }
   );
 
