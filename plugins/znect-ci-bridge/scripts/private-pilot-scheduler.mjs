@@ -65,7 +65,9 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
       state==="unauthorized"?"preflight_ended_unauthorized":"preflight_ended_unknown";
     return {status,run_id:matches[0].id};
   }
-  if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
+  if(!TERMINAL.has(matches[0].status)||
+    (matches[0].providerPhase!==undefined&&matches[0].providerPhase!=="ended")||
+    (matches[0].status==="not_run"&&matches[0].providerPhase!=="ended"))return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
     recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{})};
   const result=await publish(request);
