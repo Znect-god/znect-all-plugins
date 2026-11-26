@@ -19,11 +19,17 @@ export const MODE_HINT_SCRIPT=String.raw`
   var nav=document.getElementById("mode-navigation");
   if(!nav)return;
   var tabs=Array.from(nav.querySelectorAll(".mode-tab"));
-  var hold=null,timer=null,blocked=null;
+  var hold=null,timer=null,blocked=null,restoreTimer=null;
   function clearHold(){if(timer!==null)clearTimeout(timer);timer=null;hold=null;}
-  function hide(){tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;delete tab.dataset.hintOpen;});}
+  function hide(){if(restoreTimer!==null)clearTimeout(restoreTimer);restoreTimer=null;tabs.forEach(function(tab){var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip)tip.hidden=true;delete tab.dataset.hintOpen;});}
   function show(tab){hide();var tip=document.getElementById(tab.getAttribute("aria-describedby"));if(tip){tip.hidden=false;tab.dataset.hintOpen="true";}}
-  function endPointer(event){if(hold&&hold.id===event.pointerId){clearHold();hide();}}
+  function restoreLater(){if(restoreTimer!==null)clearTimeout(restoreTimer);restoreTimer=setTimeout(hide,5000);}
+  function endPointer(event){
+    if(!hold||hold.id!==event.pointerId)return;
+    var visible=hold.tab.dataset.hintOpen==="true";
+    clearHold();
+    if(event.type==="pointerup"&&visible)restoreLater();else hide();
+  }
   tabs.forEach(function(tab){
     tab.addEventListener("pointerdown",function(event){
       if(event.isPrimary===false||event.button!==0)return;
@@ -43,15 +49,15 @@ export const MODE_HINT_SCRIPT=String.raw`
       }
     });
     tab.addEventListener("click",function(event){
-      if(blocked===tab){event.preventDefault();blocked=null;hide();return;}
+      if(blocked===tab){event.preventDefault();blocked=null;return;}
       hide();blocked=null;
     });
     tab.addEventListener("keydown",function(event){
       if(event.key==="F1"||event.key==="?"){event.preventDefault();clearHold();show(tab);}
       if(event.key==="Enter"||event.key===" ")blocked=null;
     });
-    tab.addEventListener("keyup",function(event){if(event.key==="F1"||event.key==="?")hide();});
-    tab.addEventListener("blur",function(){clearHold();hide();});
+    tab.addEventListener("keyup",function(event){if(event.key==="F1"||event.key==="?")restoreLater();});
+    tab.addEventListener("blur",function(){clearHold();if(restoreTimer===null)hide();});
   });
   document.addEventListener("pointerup",endPointer);
   document.addEventListener("pointercancel",endPointer);
