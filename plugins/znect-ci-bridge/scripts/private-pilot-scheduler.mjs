@@ -4,7 +4,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const REQUEST=/^[a-z0-9][a-z0-9-]{7,79}$/;
 const BRANCH="work/forge-0.7.0-apk-artifact";
 const MAX_WINDOW=24*60*60*1000;
-export const DIAGNOSTIC_PROTOCOL="execution-shape-v3";
+export const DIAGNOSTIC_PROTOCOL="execution-shape-v4";
 const TERMINAL=new Set(["success","succeeded","failed","failure","canceled","cancelled","not_run"]);
 const rec=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 export function parsePilot(raw,now) {

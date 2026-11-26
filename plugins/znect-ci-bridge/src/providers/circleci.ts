@@ -107,6 +107,27 @@ function mapWorkflow(resource: V3Resource, runId: string): CiWorkflow {
   };
 }
 
+const EXECUTION_SCHEMA_FIELDS = ["index","execution","num","number","node_index","execution_index","parallel_execution_index","parallel_run_index","parallel_index","run_index","parallel_run","position","id","steps","actions","parallelism"] as const;
+class ExecutionIndexShapeError extends Error {
+  readonly schema: string;
+  constructor(row:Record<string,unknown>,attrs:Record<string,unknown>){
+    super("CircleCI API v3 malformed job execution: index.");
+    const kind=(obj:Record<string,unknown>,key:string):string=>{
+      if(!Object.prototype.hasOwnProperty.call(obj,key))return "absent";
+      const value=obj[key];
+      if(value===null)return "null";
+      if(Array.isArray(value))return "array";
+      if(typeof value==="number")return Number.isSafeInteger(value)?"integer":"number";
+      if(typeof value==="object"||typeof value==="string"||typeof value==="boolean")return typeof value;
+      return "other";
+    };
+    this.schema=EXECUTION_SCHEMA_FIELDS.map(key=>key+"="+kind(row,key)).join(";")+";job_parallelism="+kind(attrs,"parallelism");
+  }
+}
+export function executionIndexSchema(error:unknown):string|undefined {
+  return error instanceof ExecutionIndexShapeError?error.schema:undefined;
+}
+
 function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
   const raw = attrs.parallel_executions;
   if (raw === undefined || raw === null) return [];
@@ -137,8 +158,11 @@ function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
         // execution records use json:"execution". Do not accept conflicting IDs.
         const hasIndex=Object.prototype.hasOwnProperty.call(row,"index");
         const hasExecution=Object.prototype.hasOwnProperty.call(row,"execution");
-        if(hasIndex&&hasExecution&&row.index!==row.execution)malformed("index");
-        add(hasIndex?row.index:row.execution,row.steps);
+        const index=hasIndex?row.index:row.execution;
+        if((hasIndex&&hasExecution&&row.index!==row.execution)||typeof index!=="number"||
+          !Number.isSafeInteger(index)||index<0||index>1023||seenExecutions.has(index))
+          throw new ExecutionIndexShapeError(row,attrs);
+        add(index,row.steps);
       }
     }else malformed("array entries");
   }else if(typeof raw==="object"){

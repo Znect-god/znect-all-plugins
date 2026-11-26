@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CircleCiReadOnlyAdapter } from "../src/providers/circleci";
+import { CircleCiReadOnlyAdapter, executionIndexSchema } from "../src/providers/circleci";
 
 const PROJECT_ID = "123e4567-e89b-42d3-a456-426614174000";
 const RUN_ID = "123e4567-e89b-42d3-a456-426614174001";
@@ -544,4 +544,24 @@ describe("parallel execution shape compatibility",()=>{
     }
     await expect(adapterFor([[step,step]]).getJob(scope,JOB_ID)).rejects.toThrow("malformed job step data");
   });
+});
+
+describe("safe execution schema probe",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ it("reports only known field types without exposing values or arbitrary keys",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(response({
+    data:{id:JOB_ID,references:{project:{id:PROJECT_ID},workflow:{id:WORKFLOW_ID}},attributes:{parallelism:1,parallel_executions:[{index:"private-value",node_index:0,steps:[],secret_key:"private-value"}]}}
+  })));
+  const adapter=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
+  let failure:unknown;
+  try{await adapter.getJob(scope,JOB_ID);}catch(error){failure=error;}
+  const shape=executionIndexSchema(failure);
+  expect(shape).toContain("index=string;execution=absent");
+  expect(shape).toContain("node_index=integer");
+  expect(shape).toContain("steps=array");
+  expect(shape).toContain("job_parallelism=integer");
+  expect(shape).not.toContain("private-value");
+  expect(shape).not.toContain("secret_key");
+  expect(executionIndexSchema(new Error("private-value"))).toBeUndefined();
+ });
 });

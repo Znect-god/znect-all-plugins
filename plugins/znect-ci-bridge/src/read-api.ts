@@ -3,7 +3,7 @@ import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
-import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
+import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
 import { isCircleCiUuid } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
 import { inspectCiBridgeProvenance } from "./provenance";
@@ -554,7 +554,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             // The list already verified this summary's project/workflow/run relationship.
             // Never return unverified detail fields or request logs after a detail failure.
             reports.push({ job: {id:job.id,projectId:project.id,workflowId:workflow.id,runId:run.id,status:job.status},
-              diagnostics_status: "unavailable", job_detail_status: classifyJobDetailFailure(error) });
+              diagnostics_status: "unavailable", job_detail_status: classifyJobDetailFailure(error),
+              ...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{}) });
             continue;
           }
           failedJobsInspected++;

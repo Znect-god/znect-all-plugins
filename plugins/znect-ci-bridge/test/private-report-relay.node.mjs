@@ -142,9 +142,21 @@ test("diagnostic supplement keeps initial report immutable and retains known sta
 });
 
 test("protocol-fenced report rejects stale diagnostic envelope",()=>{
- const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v3"};
+ const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v4"};
  data.diagnostics_scope="targeted_workflow";data.targeted_workflow_id=workflow_id;
  assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
  data.diagnostic_protocol="old";assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
- data.diagnostic_protocol="execution-shape-v3";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v3");
+ data.diagnostic_protocol="execution-shape-v4";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v4");
+});
+
+test("execution schema report accepts fixed type vocabulary only",()=>{
+ const data=fixture(),j=data.workflows[0].failed_jobs[0];
+ j.job_detail_status="job_execution_index";j.job_execution_schema="index=string;execution=absent;num=absent;number=absent;node_index=absent;execution_index=absent;parallel_execution_index=absent;parallel_run_index=absent;parallel_index=absent;run_index=absent;parallel_run=absent;position=absent;id=absent;steps=array;actions=absent;parallelism=absent;job_parallelism=absent";
+ const read=()=>buildPrivateReport(request,data).workflows[0].failed_jobs[0];
+ assert.equal(read().job_execution_schema,j.job_execution_schema);
+ for(const value of [j.job_execution_schema+";secret=x",j.job_execution_schema.replace("index=string","index=private-value"),"private-value",null]){
+   j.job_execution_schema=value;assert.equal(read().job_execution_schema,undefined);
+ }
+ j.job_execution_schema="index=string;execution=absent;num=absent;number=absent;node_index=absent;execution_index=absent;parallel_execution_index=absent;parallel_run_index=absent;parallel_index=absent;run_index=absent;parallel_run=absent;position=absent;id=absent;steps=array;actions=absent;parallelism=absent;job_parallelism=absent";j.job_detail_status="available";
+ assert.equal(read().job_execution_schema,undefined);
 });
