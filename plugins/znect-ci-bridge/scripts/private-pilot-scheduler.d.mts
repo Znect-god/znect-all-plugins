@@ -1,4 +1,4 @@
-export const DIAGNOSTIC_PROTOCOL: "execution-shape-v5";
+export const DIAGNOSTIC_PROTOCOL: "execution-shape-v6";
 export interface PilotRequest {
   request_id:string;project_id:"znect-forge";build_target:"android-debug";recipe_sha:string;source_sha:string;run_id:string;workflow_id?:string;diagnostic_attempt?:number;required_diagnostic_protocol?:string;single_execution_job_id?:string;
 }

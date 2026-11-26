@@ -142,11 +142,11 @@ test("diagnostic supplement keeps initial report immutable and retains known sta
 });
 
 test("protocol-fenced report rejects stale diagnostic envelope",()=>{
- const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v5"};
+ const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:4,required_diagnostic_protocol:"execution-shape-v6"};
  data.diagnostics_scope="targeted_workflow";data.targeted_workflow_id=workflow_id;
  assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
  data.diagnostic_protocol="old";assert.throws(()=>buildPrivateReport(r,data),/envelope mismatch/);
- data.diagnostic_protocol="execution-shape-v5";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v5");
+ data.diagnostic_protocol="execution-shape-v6";assert.equal(buildPrivateReport(r,data).diagnostic_protocol,"execution-shape-v6");
 });
 
 test("execution schema report accepts fixed type vocabulary only",()=>{
@@ -159,4 +159,14 @@ test("execution schema report accepts fixed type vocabulary only",()=>{
  }
  j.job_execution_schema="index=string;execution=absent;num=absent;number=absent;node_index=absent;execution_index=absent;parallel_execution_index=absent;parallel_run_index=absent;parallel_index=absent;run_index=absent;parallel_run=absent;position=absent;id=absent;steps=array;actions=absent;parallelism=absent;job_parallelism=absent";j.job_detail_status="available";
  assert.equal(read().job_execution_schema,undefined);
+});
+
+test("source-stage Git failures are classified without leaking log text or remote URLs",()=>{
+ const data=fixture(),j=data.workflows[0].failed_jobs[0];
+ j.failed_step_logs=[{action_name:"Fetch and verify exact Forge source commit",stdout:"fatal: remote error: upload-pack: not our ref private-secret\nfatal: unable to access 'https://private-secret.invalid': Could not resolve host: private-secret\nremote: Invalid username or token.\nfatal: RPC failed; curl 18 early EOF\nfatal: unknown private-secret",stderr:"fatal: unable to access 'https://private-secret.invalid': The requested URL returned error: 403"}];
+ const out=buildPrivateReport(request,data),signatures=out.workflows[0].failed_jobs[0].error_signatures;
+ assert.deepEqual(signatures.map(x=>x.kind),["source_git_object_unavailable","source_git_dns_failed","source_authentication_failed","source_git_transfer_failed","source_git_fatal_unclassified"]);
+ assert.ok(!JSON.stringify(out).includes("private-secret"));
+ j.failed_step_logs=[{action_name:"Assemble debug APK",stdout:"fatal: unknown private-secret"}];
+ assert.deepEqual(buildPrivateReport(request,data).workflows[0].failed_jobs[0].error_signatures,[]);
 });

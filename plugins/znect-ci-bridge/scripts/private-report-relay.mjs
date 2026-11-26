@@ -72,6 +72,20 @@ function errorSignatures(logs) {
     [/failed tests|tests failed/i,"tests_failed"],
     [/lint found errors|lint found fatal/i,"lint_failed"]
   ];
+  // Fixed, source-stage-only Git signatures. Never forward the matching line,
+  // arbitrary paths, URLs, revisions, command arguments, or credentials.
+  const gitKinds=[
+    [/invalid username or (?:password|token)|bad credentials|password authentication.*(?:removed|not supported)|terminal prompts disabled|permission denied \(publickey\)|HTTP(?:\/[\d.]+)?\s+(?:401|403)\b|requested URL returned error:\s*(?:401|403)\b|write access to repository not granted/i,"source_authentication_failed"],
+    [/not our ref|unadvertised object|couldn.t find remote ref|could not find remote ref|no such ref|remote ref does not exist|invalid reference|bad object|unknown revision|reference is not a tree|not a valid object name/i,"source_git_object_unavailable"],
+    [/requested URL returned error:\s*404\b|repository .* not found/i,"source_repository_inaccessible"],
+    [/could not resolve (?:host|proxy)|name or service not known|temporary failure in name resolution/i,"source_git_dns_failed"],
+    [/SSL certificate problem|certificate verify failed|TLS|SSL connect error|gnutls_handshake/i,"source_git_tls_failed"],
+    [/connection timed out|operation timed out|failed to connect|connection refused|connection reset|network is unreachable|could not connect|requested URL returned error:\s*5\d\d\b/i,"source_git_transport_failed"],
+    [/RPC failed|early EOF|unexpected disconnect|fetch-pack:|index-pack failed|invalid index-pack output|remote end hung up unexpectedly/i,"source_git_transfer_failed"],
+    [/dubious ownership|not a git repository|cannot (?:lock|update) ref|unable to create .*lock|no space left on device|read-only file system|permission denied/i,"source_git_local_failure"],
+    [/fatal:.*(?:unable to access|could not read from remote repository)/i,"source_git_remote_access_failed"],
+    [/\bfatal:/i,"source_git_fatal_unclassified"]
+  ];
   for(const entry of logs.slice(0,3)){
     for(const stream of ["stdout","stderr"]){
       const raw=entry?.[stream];
@@ -81,6 +95,10 @@ function errorSignatures(logs) {
       const lines=raw.slice(0,12000).split(/\r?\n/);
       for(const line of lines){
         if(line.length>1500){limited=true;continue;}
+        if(STAGES.get(entry?.action_name)==="fetch_source"){
+          const gitKind=gitKinds.find(([re])=>re.test(line))?.[1];
+          if(gitKind){add({kind:gitKind});continue;}
+        }
         const task=/Execution failed for task '(:app:[A-Za-z0-9]+)'/.exec(line)?.[1];
         if(tasks.has(task))add({kind:"gradle_task_failed",task});
         const kind=kinds.find(([re])=>re.test(line))?.[1];
