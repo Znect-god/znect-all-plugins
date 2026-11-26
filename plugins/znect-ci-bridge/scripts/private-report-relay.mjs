@@ -143,8 +143,7 @@ export function buildPrivateReport(request, data) {
     throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   const runStatus = state(data.run.status);
   if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)||
-      (data.run.providerPhase!==undefined&&data.run.providerPhase!=="ended")||
-      (runStatus==="not_run"&&data.run.providerPhase!=="ended")) {
+      data.run.providerPhase!=="ended") {
     throw new Error("Run has no confirmed terminal status.");
   }
   const workflows = [];
@@ -198,7 +197,7 @@ export function buildPrivateReport(request, data) {
     request_id:request.request_id,project_id:"znect-forge",build_target:"android-debug",
     provider_project_id:PROJECT,connection_id:CONNECTION,run_id:request.run_id,
     recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
-    status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
+    status:runStatus,provider_phase:"ended",workflows,diagnostics_partial:partial,raw_logs_included:false,
     ...(request.workflow_id?{diagnostics_scope:"targeted_workflow",targeted_workflow_id:request.workflow_id}:{}),
     ...(request.diagnostic_attempt?{diagnostic_attempt:request.diagnostic_attempt}:{}),
     ...(data.diagnostic_protocol===DIAGNOSTIC_PROTOCOL?{diagnostic_protocol:DIAGNOSTIC_PROTOCOL}:{}),
