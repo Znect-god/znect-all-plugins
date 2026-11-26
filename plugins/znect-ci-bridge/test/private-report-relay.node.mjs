@@ -4,7 +4,7 @@ import {buildPrivateReport,relayPrivateReport,publishRelayStatus,readRelayReques
 const run="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
 const request={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",run_id:run,recipe_sha:"a".repeat(40),source_sha:"b".repeat(40)};
 const fixture=()=>({project:{id:"znect-build"},connection:{id:"circleci-main"},data_trust:"untrusted_ci_output",
-run:{id:run,projectId:"znect-build",commitSha:request.recipe_sha,status:"failed",commitMessage:"private secret"},
+run:{id:run,projectId:"znect-build",commitSha:request.recipe_sha,status:"failed",providerPhase:"ended",commitMessage:"private secret"},
 diagnostics_summary:{incomplete:false},workflows:[{workflow:{id:wf,runId:run,status:"failed"},jobs_inspected:1,failed_jobs_observed:1,
 failed_jobs:[{job:{id:job,projectId:"znect-build",runId:run,workflowId:wf,status:"failed"},failed_steps:[{name:"Checkout",execution:0,actions:[{name:"Assemble debug APK",stepNumber:1,exitCode:1}]}],failed_step_logs:[{stdout:"private secret"}],report_artifacts:[{content:"private secret"}]}]}]});
 test("allowlisted metadata; no logs, no fabricated provenance",()=>{
@@ -193,9 +193,9 @@ test("preflight terminal receipt is not an APK result or source verification",as
 });
 
  test("report builder refuses unfinished provider phase and unconfirmed not_run",()=>{
-  for(const phase of ["created","setup","pending","running","unknown",null]){
+  for(const phase of ["created","setup","pending","running","queued","started","unknown",null,undefined]){
     for(const status of ["not_run","failed","success"]){const d=fixture();Object.assign(d.run,{status,providerPhase:phase});assert.throws(()=>buildPrivateReport(request,d),/terminal status/);}
   }
-  const d=fixture();d.run.status="not_run";assert.throws(()=>buildPrivateReport(request,d),/terminal status/);
-  d.run.providerPhase="ended";assert.equal(buildPrivateReport(request,d).status,"not_run");
+  const d=fixture();d.run.status="not_run";delete d.run.providerPhase;assert.throws(()=>buildPrivateReport(request,d),/terminal status/);
+  d.run.providerPhase="ended";const report=buildPrivateReport(request,d);assert.equal(report.status,"not_run");assert.equal(report.provider_phase,"ended");
  });
