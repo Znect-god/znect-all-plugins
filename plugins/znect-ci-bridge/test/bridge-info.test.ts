@@ -20,3 +20,20 @@ describe("one product / two independent modes",()=>{
    expect(connectionPanel("mcp","oauth-https")).toContain('credentials:"omit"');
  });
 });
+
+describe("compact mode navigation",()=>{
+  it("renders two real navigation links with icons to the left of the labels",async()=>{
+    const {modeNavigation,hybridMcpLanding}=await import("../src/connection-panel");
+    const html=modeNavigation("standard","/","/connect/mcp");
+    expect(html).toContain('href="/" rel="noreferrer" aria-current="page"');
+    expect(html).toContain('href="/connect/mcp"');
+    expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg><span[^>]*>Without MCP<\/span>/);
+    expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg><span[^>]*>MCP<\/span>/);
+    expect(modeNavigation("standard","/")).toContain('aria-disabled="true"');
+    const mcp=hybridMcpLanding();
+    expect(mcp).toContain('href="/connect/mcp" rel="noreferrer" aria-current="page"');
+    expect(mcp).toContain("<code>/mcp</code>");
+    expect(mcp).not.toContain('id="token"');
+    expect(mcp).not.toContain("Authorization:");
+  });
+});
