@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {parsePilot,pollPilot,verifyLegacyRunRevision,enrichPilotRuns,bindDiagnosticRevision} from "../scripts/private-pilot-scheduler.mjs";
 const now=Date.parse("2026-11-25T16:00:00.000Z");
 const pilot={request_id:"forge-pilot-001",project_id:"znect-forge",build_target:"android-debug",recipe_sha:"a".repeat(40),source_sha:"b".repeat(40),recipe_branch:"work/forge-0.7.0-apk-artifact",not_before:"2026-11-25T15:00:00.000Z",expires_at:"2026-11-25T17:00:00.000Z"};
-const run={id:"123e4567-e89b-42d3-a456-426614174001",projectId:"znect-build",commitSha:pilot.recipe_sha,branch:pilot.recipe_branch,createdAt:"2026-11-25T15:30:00.000Z",status:"failed"};
+const run={id:"123e4567-e89b-42d3-a456-426614174001",projectId:"znect-build",commitSha:pilot.recipe_sha,branch:pilot.recipe_branch,createdAt:"2026-11-25T15:30:00.000Z",status:"failed",providerPhase:"ended"};
 const envelope=runs=>({project:{id:"znect-build",provider:"circleci"},runs});
 const invoke=(runs,publish=async()=>({published:true}),extra={})=>pollPilot({enabled:true,config:JSON.stringify(pilot),now,readRuns:async()=>envelope(runs),publish,...extra});
 test("disabled or expired performs no I/O",async()=>{
@@ -132,10 +132,10 @@ test("source preflight only observes exact provider terminal run and never invok
 
  test("APK relay does not publish non-ended provider phases or ambiguous not_run",async()=>{
   const fail=()=>{throw Error("unexpected publish")};
-  for(const phase of ["created","setup","pending","running","unknown",null]){
+  for(const phase of ["created","setup","pending","running","queued","started","unknown",null,undefined]){
     for(const status of ["not_run","failed","success"])assert.equal((await invoke([{...run,status,providerPhase:phase}],fail)).status,"awaiting_terminal");
   }
-  assert.equal((await invoke([{...run,status:"not_run"}],fail)).status,"awaiting_terminal");
+  assert.equal((await invoke([{...run,status:"not_run",providerPhase:undefined}],fail)).status,"awaiting_terminal");
   assert.equal((await invoke([{...run,status:"not_run",providerPhase:"ended"}])).status,"published");
   assert.equal((await invoke([{...run,status:"failed",providerPhase:"ended"}])).status,"published");
  });
