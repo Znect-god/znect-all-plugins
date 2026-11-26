@@ -172,7 +172,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     return perform(async function(signal,current){
       var data=await call(names[operation],args,signal);if(!current()||selectedJob!==id)return;
       try{validateJobResponse(data,id,selected.project_id,selected.connection_id,operation,choice);}catch{throw Error("Invalid MCP response.");}
-      if(operation==="details"){stepChoices=jobLogChoices(data.job);fillChoices("mcp-job-step",stepChoices,function(item){return item.label+" · "+item.step+" / "+item.execution;});}
+      if(operation==="details"){stepChoices=jobLogChoices(data.job);fillChoices("mcp-job-step",stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});}
       if(operation==="artifacts"){artifactChoices=jobArtifactChoices(data.artifacts);fillChoices("mcp-job-artifact",artifactChoices,function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);});}
       var text=operation==="logs"?data.output:operation==="tests"?data.results:operation==="artifact"?data.content:undefined;
       get("mcp-job-output").textContent=typeof text==="string"?text:JSON.stringify(data,null,2);
