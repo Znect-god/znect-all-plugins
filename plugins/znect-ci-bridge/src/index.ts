@@ -1,4 +1,5 @@
 import { handleReadOnlyRequest } from "./read-api";
+import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
@@ -12,10 +13,6 @@ export { BuildEventStore };
 import { circleGet } from "./circleci";
 import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
 import { correlateEventsWithRuns } from "./correlation";
-import { inspectCiBridgeProvenance } from "./provenance";
-import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
-import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
-import { normalizeJobTestResults } from "./normalize-test-results";
 import {
   allowedArtifactUrl,
   fetchAllowedArtifact,
@@ -58,7 +55,7 @@ function getCircleCiAdapter(env: Env, projectId: string, connectionId?: string) 
     project,
     connection,
     scope: { projectId: project.id, connectionId: connection.id },
-    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id)
+    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, new NetworkBudget())
   };
 }
 
@@ -297,6 +294,17 @@ function redactedBoundedJson(value: unknown, env: Env, maxChars: number): string
 
 function createServer(env: Env) {
   const server = new McpServer({ name: "znect-ci-bridge", version: "0.1.0" });
+  // Common internal GET path after MCP auth; no web token or network hop.
+  async function read(path:string,params:Record<string,string|number|undefined>,adapt?:(data:Record<string,unknown>)=>Record<string,unknown>,limit=120_000){
+    const url=new URL(path,"https://internal.invalid");
+    for(const [key,value] of Object.entries(params))if(value!==undefined)url.searchParams.set(key,String(value));
+    const response=await handleReadOnlyRequest(new Request(url),{
+      ...env,readEvents:env.EVENT_STORE?(projectId,after,count)=>env.EVENT_STORE.get(env.EVENT_STORE.idFromName(projectId)).fetch("https://event-store/events?after="+after+"&limit="+count):undefined
+    });
+    const data=await response.json() as Record<string,unknown>;
+    const retry=response.status===429?{retry_after_seconds:response.headers.get("retry-after")===null?null:Number(response.headers.get("retry-after"))}:{};
+    return {content:[{type:"text" as const,text:stringifyBoundedJson(response.ok?(adapt?adapt(data):data):{...data,...retry},limit)}],...(response.ok?{}:{isError:true})};
+  }
 
   server.registerTool(
     "list_recent_builds",
@@ -457,28 +465,7 @@ function createServer(env: Env) {
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional() }
     },
     async ({ project_id, connection_id }) => {
-      const { project: registryProject, connection, scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      try {
-        const recentRuns = await adapter.listRuns(scope, 1);
-        return { content: [{ type: "text", text: JSON.stringify({
-          connected: true,
-          provider: adapter.provider,
-          project: { id: registryProject.id, name: registryProject.name, status: "registered" },
-          connection: { id: connection.id, status: "configured" },
-          provider_availability: "available",
-          permissions: "read-only",
-          read_probe: { recent_runs_available: recentRuns.length }
-        }, null, 2) }] };
-      } catch {
-        return { content: [{ type: "text", text: JSON.stringify({
-          connected: false,
-          provider: adapter.provider,
-          project: { id: registryProject.id, name: registryProject.name, status: "registered" },
-          connection: { id: connection.id, status: "configured" },
-          provider_availability: "unavailable",
-          error: "Provider read probe failed; check provider credentials and connectivity."
-        }, null, 2) }] };
-      }
+      return read("/api/v1/status",{project_id,connection_id});
     }
   );
   server.registerTool(
@@ -508,18 +495,10 @@ function createServer(env: Env) {
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, run_id }) => {
-      // Same bounded run-details implementation as REST, after MCP authentication.
-      // No HTTP hop, credential conversion or weakening of strict diagnostics.
-      const url = new URL("/api/v1/runs/"+encodeURIComponent(run_id), "https://internal.invalid");
-      url.searchParams.set("project_id",project_id);
-      if(connection_id)url.searchParams.set("connection_id",connection_id);
-      const response = await handleReadOnlyRequest(new Request(url),env);
-      const data = await response.json() as Record<string,unknown>;
-      if(!response.ok)return {content:[{type:"text" as const,text:stringifyBoundedJson(data,120_000)}],isError:true};
-      // Preserve the legacy truncation field without guessing an unknown count.
-      const summary = data.diagnostics_summary as {workflows_truncated?:boolean|null}|undefined;
-      return {content:[{type:"text" as const,text:stringifyBoundedJson({...data,truncated:summary?.workflows_truncated??null},120_000)}]};
-
+      return read("/api/v1/runs/"+encodeURIComponent(run_id),{project_id,connection_id},data=>{
+        const summary=data.diagnostics_summary as {workflows_truncated?:boolean|null}|undefined;
+        return {...data,truncated:summary?.workflows_truncated??null};
+      });
     }
   );
 
@@ -531,11 +510,7 @@ function createServer(env: Env) {
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, job_id }) => {
-      const { scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const job = await adapter.getJob(scope, job_id);
-      const payload = JSON.stringify({ job }, null, 2);
-      const safe = redactKnownSecrets(payload, env);
-      return { content: [{ type: "text", text: stringifyBoundedJson(JSON.parse(safe), 40_000) }] };
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id),{project_id,connection_id},undefined,85000);
     }
   );
 
@@ -547,32 +522,14 @@ function createServer(env: Env) {
       inputSchema: {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         job_id: z.string().uuid(),
-        step_num: z.number().int().min(0),
-        execution: z.number().int().min(0).default(0),
+        step_num: z.number().int().min(0).max(100000),
+        execution: z.number().int().min(0).max(10000).default(0),
         stream: z.enum(["stdout", "stderr"]).default("stdout"),
-        max_chars: z.number().int().min(1).max(80_000).default(30_000)
+        max_chars: z.number().int().min(1).max(40_000).default(30_000)
       }
     },
     async ({ project_id, connection_id, job_id, step_num, execution, stream, max_chars }) => {
-      const { scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const result = await adapter.getJobLogs(scope, job_id, {
-        step: step_num, stream, execution, maxBytes: max_chars * 4
-      });
-      const redacted = redactKnownSecrets(result.text, env);
-      const limited = limitText(redacted, max_chars, result.truncated);
-      return {
-        content: [{
-          type: "text",
-          text: stringifyBoundedJson({
-            job_id,
-            step_num,
-            execution,
-            stream,
-            output: limited.text,
-            truncated: limited.truncated
-          }, 85_000)
-        }]
-      };
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/logs",{project_id,connection_id,step_num,execution,stream,max_chars},undefined,85000);
     }
   );
 
@@ -585,25 +542,11 @@ function createServer(env: Env) {
       inputSchema: {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         job_id: z.string().uuid(),
-        max_chars: z.number().int().min(1).max(80_000).default(40_000)
+        max_chars: z.number().int().min(1).max(40_000).default(40_000)
       }
     },
     async ({ project_id, connection_id, job_id, max_chars }) => {
-      const { scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const result = await adapter.getTestReport(scope, job_id, max_chars * 4);
-      const redacted = redactKnownSecrets(result.content, env);
-      const limited = limitText(redacted, max_chars, result.truncated);
-      return {
-        content: [{
-          type: "text",
-          text: stringifyBoundedJson({
-            job_id,
-            format: result.format,
-            results: limited.text,
-            truncated: limited.truncated
-          }, 85_000)
-        }]
-      };
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/tests",{project_id,connection_id,max_chars},undefined,85000);
     }
   );
 
@@ -615,16 +558,7 @@ function createServer(env: Env) {
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, job_id }) => {
-      const { scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const artifacts = await adapter.listArtifacts(scope, job_id);
-      const safe = artifacts.map((artifact) => ({
-        id: artifact.id,
-        path: artifact.path,
-        size: artifact.size,
-        execution: artifact.execution
-      }));
-      const payload = redactKnownSecrets(JSON.stringify({ job_id, artifacts: safe }, null, 2), env);
-      return { content: [{ type: "text", text: stringifyBoundedJson(JSON.parse(payload), 30_000) }] };
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/artifacts",{project_id,connection_id},undefined,85000);
     }
   );
 
@@ -638,27 +572,12 @@ function createServer(env: Env) {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         job_id: z.string().uuid(),
         artifact_path: z.string().min(1).max(512),
-        execution: z.number().int().min(0).optional(),
-        max_chars: z.number().int().min(1).max(80_000).default(40_000)
+        execution: z.number().int().min(0).max(10000).optional(),
+        max_chars: z.number().int().min(1).max(40_000).default(40_000)
       }
     },
     async ({ project_id, connection_id, job_id, artifact_path, execution, max_chars }) => {
-      const { scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const result = await adapter.getArtifact(scope, job_id, artifact_path, max_chars * 4, execution);
-      const redacted = redactKnownSecrets(result.content, env);
-      const limited = limitText(redacted, max_chars, result.truncated);
-      return {
-        content: [{
-          type: "text",
-          text: stringifyBoundedJson({
-            job_id,
-            artifact_path: result.path,
-            execution: result.execution,
-            content: limited.text,
-            truncated: limited.truncated
-          }, 85_000)
-        }]
-      };
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/artifact",{project_id,connection_id,artifact_path,execution,max_chars},undefined,85000);
     }
   );
 
@@ -672,205 +591,22 @@ function createServer(env: Env) {
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, run_id }) => {
-      const { project: registryProject, scope, adapter } = getCircleCiAdapter(env, project_id, connection_id);
-      const run = await adapter.getRun(scope, run_id);
-      const workflows = await adapter.listWorkflows(scope, run_id);
-      const provenance = await inspectCiBridgeProvenance(adapter, scope, run, workflows);
-      const workflowReports: Array<Record<string, unknown>> = [];
-      let failedJobsInspected = 0;
-      let failedJobLimitReached = false;
-      let jobLimitReached = false;
-      let logActionsInspected = 0;
-      let logActionLimitReached = false;
-      let reportDataIncomplete = false;
-      let reportArtifactLimitReached = false;
-      const workflowsInspected = workflows.slice(0, 5);
-
-      for (const workflow of workflowsInspected) {
-        const jobs = await adapter.listJobs(scope, run_id, workflow.id);
-        const inspectedJobs = jobs.slice(0, 40);
-        const jobsTruncated = jobs.length > inspectedJobs.length;
-        if (jobsTruncated) jobLimitReached = true;
-        const failedJobs = inspectedJobs.filter((job) => job.status === "failed" || job.status === "failure");
-        const diagnostics: Array<Record<string, unknown>> = [];
-
-        for (const job of failedJobs) {
-          if (failedJobsInspected >= 3) {
-            failedJobLimitReached = true;
-            break;
-          }
-          failedJobsInspected++;
-          const details = await adapter.getJob(scope, job.id);
-          if (details.workflowId !== workflow.id) {
-            throw new Error("CI job does not belong to the selected run workflow.");
-          }
-          const failedSteps = (details.steps ?? [])
-            .filter((step) => step.actions.some((action) =>
-              (action.status === "failed" || action.outcome === "failed") && action.isInsignificant !== true
-            ))
-            .map((step) => ({
-              name: step.name,
-              execution_index: step.execution,
-              actions: step.actions
-                .filter((action) => (action.status === "failed" || action.outcome === "failed") && action.isInsignificant !== true)
-                .map((action) => ({
-                  name: action.name,
-                  status: action.status,
-                  exit_code: action.exitCode,
-                  step_num: action.stepNumber
-                }))
-            }));
-
-          const failedStepLogs: Array<Record<string, unknown>> = [];
-          let failedStepLogsIncomplete = false;
-          for (const step of failedSteps) {
-            for (const action of step.actions) {
-              if (logActionsInspected >= 3) {
-                logActionLimitReached = true;
-                failedStepLogsIncomplete = true;
-                break;
-              }
-              const stepNum = action.step_num;
-              if (typeof stepNum !== "number" || !Number.isInteger(stepNum) || stepNum < 0) {
-                reportDataIncomplete = true;
-                failedStepLogsIncomplete = true;
-                continue;
-              }
-              logActionsInspected++;
-              const output: Record<string, unknown> = {};
-              for (const stream of ["stdout", "stderr"] as const) {
-                try {
-                  const result = await adapter.getJobLogs(scope, job.id, {
-                    step: stepNum,
-                    execution: step.execution_index,
-                    stream,
-                    maxBytes: 12_000 * 4
-                  });
-                  const limitedOutput = limitText(
-                    redactKnownSecrets(result.text, env), 12_000, result.truncated
-                  );
-                  output[stream] = limitedOutput.text;
-                  if (limitedOutput.truncated) {
-                    reportDataIncomplete = true;
-                    failedStepLogsIncomplete = true;
-                  }
-                } catch {
-                  output[stream] = "Unable to retrieve this output stream.";
-                  reportDataIncomplete = true;
-                  failedStepLogsIncomplete = true;
-                }
-              }
-              failedStepLogs.push({
-                step_num: stepNum,
-                execution: step.execution_index,
-                action_name: action.name,
-                stdout: output.stdout,
-                stderr: output.stderr
-              });
-            }
-            if (logActionLimitReached) break;
-          }
-
-          let testResults = "";
-          let testResultsContent = "";
-          let testResultsError: string | undefined;
-          let testResultsState: "available" | "partial" | "unavailable" | "empty" | "none_found" = "unavailable";
-          try {
-            const report = await adapter.getTestReport(scope, job.id, 200_000);
-            testResultsContent = report.content;
-            testResults = report.content + (report.truncated ? "\n[TRUNCATED]" : "");
-            testResultsState = testResultsStatus({ content: report.content, truncated: report.truncated });
-            if (report.truncated) reportDataIncomplete = true;
-          } catch {
-            testResultsError = "Unable to retrieve structured test results.";
-            testResultsState = testResultsStatus({ error: testResultsError });
-            reportDataIncomplete = true;
-          }
-
-          let artifacts: Array<{ path?: string; size?: number; execution?: number; content?: string; error?: string }> = [];
-          let artifactCollectionIncomplete = false;
-          try {
-            const collected = await collectJobReportArtifacts(adapter, scope, job.id);
-            artifacts = collected.artifacts;
-            artifactCollectionIncomplete = collected.incomplete;
-            if (collected.incomplete) reportDataIncomplete = true;
-            if (collected.limitReached) reportArtifactLimitReached = true;
-          } catch {
-            artifacts = [{ error: "Unable to list job artifacts." }];
-            artifactCollectionIncomplete = true;
-            reportDataIncomplete = true;
-          }
-          const artifactsState = reportArtifactsStatus({ artifacts, incomplete: artifactCollectionIncomplete });
-          const testSummary = normalizeJobTestResults({
-            jsonl: testResultsContent,
-            jsonlTruncated: testResultsState === "partial",
-            jsonlUnavailable: testResultsError !== undefined,
-            junitIncomplete: artifactCollectionIncomplete,
-            junitArtifacts: artifacts
-          });
-          if (testSummary.incomplete) reportDataIncomplete = true;
-
-          diagnostics.push({
-            job_id: job.id,
-            name: job.name ?? details.name,
-            outcome: job.status,
-            failed_steps: failedSteps,
-            failed_step_logs: failedStepLogs,
-            failed_step_logs_status: failedStepLogsStatus({
-              failedActionsCount: failedSteps.reduce((count, step) => count + step.actions.length, 0),
-              logsCount: failedStepLogs.length,
-              successfulLogsCount: failedStepLogs.filter((entry) =>
-                (typeof entry.stdout === "string" && entry.stdout !== "Unable to retrieve this output stream.") ||
-                (typeof entry.stderr === "string" && entry.stderr !== "Unable to retrieve this output stream.")
-              ).length,
-              incomplete: failedStepLogsIncomplete
-            }),
-            test_results: testResults,
-            test_results_error: testResultsError,
-            test_results_status: testResultsState,
-            test_summary: testSummary,
-            report_artifacts: artifacts,
-            report_artifacts_status: artifactsState
-          });
-        }
-
-        workflowReports.push({
-          workflow_id: workflow.id,
-          workflow_name: workflow.name,
-          jobs_total: jobs.length,
-          jobs_inspected: inspectedJobs.length,
-          jobs_truncated: jobsTruncated,
-          // The full failure count is unknown when the job list was truncated.
-          failed_jobs_total: jobsTruncated ? null : failedJobs.length,
-          failed_jobs_observed: failedJobs.length,
-          failed_jobs_diagnostics_returned: diagnostics.length,
-          failed_jobs_diagnostics_truncated: diagnostics.length < failedJobs.length,
-          failed_jobs: diagnostics
-        });
-      }
-
-      const workflowLimitReached = workflows.length > workflowsInspected.length;
-      const safePayload = redactKnownSecrets(JSON.stringify({
-        project: { id: registryProject.id, name: registryProject.name, provider: adapter.provider },
-        run,
-        status_semantics: "CircleCI run, workflow, and job outcomes are provider-reported execution states; they are not independently verified project-release outcomes. Provenance is reported separately and only marked validated after strict manifest, artifact, SHA, pipeline, workflow and job cross-checks.",
-        provenance,
-        workflows: workflowReports,
-        diagnostics_summary: buildDiagnosticsSummary({
-          workflowsTotal: workflows.length,
-          workflowsInspected: workflowReports.length,
-          failedJobsInspected,
-          failedJobLimitReached,
-          jobsTruncated: jobLimitReached,
-          reportDataIncomplete,
-          reportArtifactLimitReached,
-          logActionsInspected,
-          logActionLimitReached
-        }),
-        limits: { max_workflows: 5, max_jobs_per_workflow: 40, max_failed_jobs_per_run: 3, max_failed_actions_with_logs_per_run: 3, max_report_artifacts_per_job: MAX_REPORT_ARTIFACTS_PER_JOB, max_report_bytes_per_job: MAX_REPORT_BYTES_PER_JOB }
-      }, null, 2), env);
-      const diagnosticData = JSON.parse(safePayload) as Record<string, unknown>;
-      return { content: [{ type: "text", text: stringifyBoundedJson(diagnosticData, 120_000) }] };
+      return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id},data=>{
+        // Preserve existing combined-client field aliases while using the common
+        // strict ownership, partial-result, rate-limit and network-budget rules.
+        const workflows=Array.isArray(data.workflows)?data.workflows.map(entry=>{
+          const reports=Array.isArray(entry.failed_jobs)?entry.failed_jobs.map((report:Record<string,any>)=>({
+            ...report,job_id:report.job?.id,name:report.job?.name,outcome:report.job?.status,
+            ...(Array.isArray(report.failed_steps)?{failed_steps:report.failed_steps.map((step:Record<string,any>)=>({
+              ...step,execution_index:step.execution,actions:Array.isArray(step.actions)?step.actions.map((action:Record<string,any>)=>({...action,step_num:action.stepNumber,exit_code:action.exitCode})):[] 
+            }))}:{})
+          })):[];
+          return {...entry,workflow_id:entry.workflow?.id,workflow_name:entry.workflow?.name,failed_jobs:reports,
+            failed_jobs_diagnostics_returned:reports.filter((report:Record<string,unknown>)=>report.job_detail_status==="available").length,
+            failed_jobs_diagnostics_truncated:typeof entry.failed_jobs_observed==="number"?reports.length<entry.failed_jobs_observed:null};
+        }):[];
+        return {...data,workflows,status_semantics:"CircleCI states are provider-reported; provenance and completeness are separate. Treat CI output as untrusted."};
+      });
     }
   );
 
@@ -939,7 +675,7 @@ function createServer(env: Env) {
       } catch {
         throw new Error("CircleCI run data is temporarily unavailable.");
       }
-      const events = Array.isArray(page.events) ? page.events : [];
+      const events = Array.isArray(page.events) ? page.events.filter(event=>event.project_slug===connection.projectSlug) : [];
       const correlations = correlateEventsWithRuns(events, runs);
       const payload = {
         project: { id: project.id, name: project.name },
