@@ -142,7 +142,9 @@ export function buildPrivateReport(request, data) {
   if(request.required_diagnostic_protocol!==undefined&&(!request.diagnostic_attempt||request.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL||data.diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))
     throw Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   const runStatus = state(data.run.status);
-  if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)) {
+  if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)||
+      (data.run.providerPhase!==undefined&&data.run.providerPhase!=="ended")||
+      (runStatus==="not_run"&&data.run.providerPhase!=="ended")) {
     throw new Error("Run has no confirmed terminal status.");
   }
   const workflows = [];
