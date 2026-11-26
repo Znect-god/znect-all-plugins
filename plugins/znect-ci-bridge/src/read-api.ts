@@ -715,15 +715,25 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const pipelineErrors = run.providerPhase==="ended"&&run.status==="not_run"
           ? await observeLegacyPipelineErrors(env.CIRCLECI_TOKEN,run.id,connection.projectSlug!,budget)
           : undefined;
+        // Missing pagination is not a complete list. Independently inspect up to
+        // ten observed candidates, sharing this request's original budget.
+        const observed:Awaited<ReturnType<typeof adapter.inspectObservedWorkflow>>[]=[];
+        if(error.reason==="missing_cursor"){
+          for(const id of error.observedIds.slice(0,10)){
+            if(budget.snapshot().limit_reached)break;
+            try{observed.push(await adapter.inspectObservedWorkflow(scope,run.id,id));}
+            catch{/* Invalid/missing ownership: never return this candidate. */}
+          }
+        }
         return boundedJson(redactedBoundedJson({
           project: { id: project.id, name: project.name, provider: adapter.provider },
           run, connection: { id: connection.id, provider: "circleci" },
-          workflows: [], workflows_status: "unavailable",
+          workflows: observed, workflows_status: observed.length?"partial":"unavailable",
           workflows_error: { code: "diagnostics_legacy_workflows_pagination", reason: error.reason },
           ...(pipelineErrors?{pipeline_errors:pipelineErrors}:{}),
           network_budget: budget.snapshot(),
-          diagnostics_summary: { workflows_total: null, workflows_inspected: 0,
-            workflows_truncated: null, jobs_truncated: null, jobs_unavailable: true, incomplete: true },
+          diagnostics_summary: { workflows_total: null, workflows_observed: observed.length, workflows_inspected: observed.filter(item=>item.jobs_status==="partial").length,
+            workflows_truncated: null, jobs_truncated: null, jobs_unavailable: !observed.length||observed.some(item=>item.jobs_status==="unavailable"), incomplete: true },
           limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
         }, env, 120_000), 120_000);
       }
