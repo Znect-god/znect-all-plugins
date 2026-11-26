@@ -419,3 +419,36 @@ describe("Read-only browser API run details", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("partial run details when legacy pagination is unverifiable",()=>{
+  it("preserves only verified run metadata, with unknown workflow count and strict diagnostics",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000";
+    const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"not_run"}};
+    for(const [page,reason] of [
+      [{items:[]},"missing_cursor"],[{items:[],next_page_token:""},"empty_cursor"],
+      [{items:[],next_page_token:1},"invalid_cursor"],[{next_page_token:null},"invalid_items"],
+      [{items:[],next_page_token:"x".repeat(4097)},"cursor_limit"]
+    ] as const){
+      const mock=vi.fn().mockImplementation(async(input:RequestInfo|URL,init?:RequestInit)=>{
+        expect(init?.method).toBe("GET");
+        const url=new URL(String(input));
+        if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+        if(url.pathname==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+        if(url.pathname===`/api/v3/runs/${runId}`)return Response.json({data:run});
+        if(url.pathname==="/api/v3/workflows")return Response.json({data:[]});
+        if(url.pathname===`/api/v2/pipeline/${runId}/workflow`)return Response.json(page);
+        throw Error("unexpected request");
+      });
+      vi.stubGlobal("fetch",mock);
+      const call=(route:string)=>worker.fetch(new Request(`https://bridge.example/api/v1/${route}/${runId}?project_id=znect-forge`,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+      const response=await call("runs");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({run:{id:runId,providerPhase:"ended",status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason},diagnostics_summary:{workflows_total:null,workflows_truncated:null,incomplete:true}});
+      expect(mock).toHaveBeenCalledTimes(5);
+      const strict=await call("diagnostics");
+      expect(strict.status).toBe(502);
+      expect(await strict.json()).toMatchObject({code:"diagnostics_legacy_workflows_pagination"});
+      expect(mock).toHaveBeenCalledTimes(10);
+    }
+  });
+});
