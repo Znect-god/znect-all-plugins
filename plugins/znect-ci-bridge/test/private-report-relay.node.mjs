@@ -191,3 +191,11 @@ test("preflight terminal receipt is not an APK result or source verification",as
  assert.equal(out.path,path);const receipt=JSON.parse(Buffer.from(JSON.parse(calls[3].opts.body).content,"base64").toString("utf8"));
  assert.equal(receipt.build_result,false);assert.equal(receipt.source_sha_verified,false);assert.equal(receipt.job_success_verified,false);assert.equal(receipt.run_id,run);assert.equal(receipt.provider_phase,"ended");
 });
+
+ test("report builder refuses unfinished provider phase and unconfirmed not_run",()=>{
+  for(const phase of ["created","setup","pending","running","unknown",null]){
+    for(const status of ["not_run","failed","success"]){const d=fixture();Object.assign(d.run,{status,providerPhase:phase});assert.throws(()=>buildPrivateReport(request,d),/terminal status/);}
+  }
+  const d=fixture();d.run.status="not_run";assert.throws(()=>buildPrivateReport(request,d),/terminal status/);
+  d.run.providerPhase="ended";assert.equal(buildPrivateReport(request,d).status,"not_run");
+ });
