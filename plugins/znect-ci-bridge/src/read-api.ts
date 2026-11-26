@@ -680,7 +680,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         network_budget: networkBudget,
         data_trust: "untrusted_ci_output",
         ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId,
-          ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{})} : {}),
+          ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{}),
+          ...(internalTarget.singleExecutionJobId?{single_execution_job_id:internalTarget.singleExecutionJobId}:{})} : {}),
         workflows: workflowReports,
         diagnostics_summary: buildDiagnosticsSummary({
           workflowsTotal: workflows.length,
