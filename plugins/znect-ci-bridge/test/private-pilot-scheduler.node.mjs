@@ -119,8 +119,11 @@ test("single-execution authorization requires exact job UUID, workflow, bounded 
 
 test("source preflight only observes exact provider terminal run and never invokes APK publisher",async()=>{
  const p={...pilot,request_id:"forge-source-preflight-20261126",recipe_branch:"diagnostics/forge-source-preflight-20261126",build_target:"source-preflight"};
- const r={...run,branch:p.recipe_branch};const fail=()=>{throw Error("unexpected APK publish")};
- for(const [state,status] of [["success","preflight_run_succeeded"],["failed","preflight_run_failed"],["not_run","preflight_run_not_run"],["canceled","preflight_run_canceled"]])
+ const r={...run,branch:p.recipe_branch,providerPhase:"ended"};const fail=()=>{throw Error("unexpected APK publish")};
+ for(const phase of ["queued","started",undefined,"unexpected"]){
+   assert.equal((await invoke([{...r,providerPhase:phase,status:"not_run"}],fail,{config:JSON.stringify(p)})).status,"awaiting_terminal");
+ }
+ for(const [state,status] of [["success","preflight_ended_succeeded"],["failed","preflight_ended_failed"],["not_run","preflight_ended_not_run"],["canceled","preflight_ended_canceled"],["errored","preflight_ended_errored"],["unauthorized","preflight_ended_unauthorized"],["unknown","preflight_ended_unknown"]])
   assert.deepEqual(await invoke([{...r,status:state}],fail,{config:JSON.stringify(p)}),{status,run_id:r.id});
  assert.equal((await invoke([{...r,commitSha:"c".repeat(40)}],fail,{config:JSON.stringify(p)})).status,"recipe_revision_mismatch");
  assert.equal((await invoke([],fail,{config:JSON.stringify(p)})).status,"awaiting_exact_run");

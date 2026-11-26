@@ -50,6 +50,7 @@ describe("CircleCI read-only provider adapter", () => {
       id: RUN_ID,
       projectId: "znect-forge",
       status: "failed",
+      providerPhase: "ended",
       branch: "main",
       commitSha: "abc123",
       commitMessage: "Fix tests",

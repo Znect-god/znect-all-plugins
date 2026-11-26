@@ -183,11 +183,11 @@ test("remote-access diagnostics extract only fixed subtypes and bounded HTTP cod
 
 test("preflight terminal receipt is not an APK result or source verification",async()=>{
  const config=JSON.stringify({request_id:"forge-source-preflight-20261126",project_id:"znect-forge",build_target:"source-preflight",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"diagnostics/forge-source-preflight-20261126",not_before:"2026-11-26T04:17:00.000Z",expires_at:"2026-11-26T05:00:00.000Z"});
- const now=Date.parse("2026-11-26T04:30:00Z"),path="ci-reports/relay-status/forge-source-preflight-20261126/preflight_run_succeeded.json",calls=[];
+ const now=Date.parse("2026-11-26T04:30:00Z"),path="ci-reports/relay-status/forge-source-preflight-20261126/preflight_ended_succeeded.json",calls=[];
  const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
- const common={enabled:true,config,now,githubToken:"git-fixture",status:"preflight_run_succeeded"};
+ const common={enabled:true,config,now,githubToken:"git-fixture",status:"preflight_ended_succeeded"};
  assert.deepEqual(await publishRelayStatus({...common,fetchImpl:()=>{throw Error("unexpected fetch")}}),{published:false,reason:"status_not_allowed"});
  const out=await publishRelayStatus({...common,runId:run,fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift()}});
  assert.equal(out.path,path);const receipt=JSON.parse(Buffer.from(JSON.parse(calls[3].opts.body).content,"base64").toString("utf8"));
- assert.equal(receipt.build_result,false);assert.equal(receipt.source_sha_verified,false);assert.equal(receipt.job_success_verified,false);assert.equal(receipt.run_id,run);
+ assert.equal(receipt.build_result,false);assert.equal(receipt.source_sha_verified,false);assert.equal(receipt.job_success_verified,false);assert.equal(receipt.run_id,run);assert.equal(receipt.provider_phase,"ended");
 });

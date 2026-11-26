@@ -91,7 +91,7 @@ export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<vo
     }
     phase="poll";
     const result = await runPrivatePilot(env,now,config);
-    const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","preflight_run_succeeded","preflight_run_failed","preflight_run_not_run","preflight_run_canceled"]);
+    const allowed = new Set(["disabled","outside_window","awaiting_exact_run","missing_recipe_revision","recipe_revision_mismatch","ambiguous_run","awaiting_terminal","published","already_exists","not_published","preflight_ended_succeeded","preflight_ended_failed","preflight_ended_not_run","preflight_ended_canceled","preflight_ended_errored","preflight_ended_unauthorized","preflight_ended_unknown"]);
     const status=allowed.has(result.status) ? result.status : "unknown_status";
     console.log("znect-private-relay:",status);
     await receipt(status,result.run_id);

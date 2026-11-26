@@ -89,6 +89,7 @@ function mapRun(resource: V3Resource, projectId: string): CiRun {
     id: resource.id,
     projectId,
     status: runStatusOf(resource),
+    ...(attrs.phase==="queued"||attrs.phase==="started"||attrs.phase==="ended"?{providerPhase:attrs.phase}:{}),
     ...(branch ? { branch } : {}),
     ...(commitSha ? { commitSha } : {}),
     ...(commitMessage ? { commitMessage } : {}),

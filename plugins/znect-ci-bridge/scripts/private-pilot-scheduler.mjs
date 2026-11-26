@@ -52,15 +52,20 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
       "missing_recipe_revision":candidates.length?"recipe_revision_mismatch":"awaiting_exact_run"};
   }
   if(matches.length!==1||typeof matches[0].id!=="string"||!UUID.test(matches[0].id))return {status:"ambiguous_run"};
-  if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
   if(pilot.build_target==="source-preflight"){
+    // CircleCI outcomes are current results, not lifecycle completion.
+    // Never treat a queued/started/unknown phase as a completed preflight.
+    if(matches[0].providerPhase!=="ended")return {status:"awaiting_terminal"};
     const state=matches[0].status;
-    const status=state==="success"||state==="succeeded"?"preflight_run_succeeded":
-      state==="failed"||state==="failure"?"preflight_run_failed":
-      state==="not_run"?"preflight_run_not_run":"preflight_run_canceled";
-    // Observe provider run status only, never publish an APK diagnostics report.
+    const status=state==="success"||state==="succeeded"?"preflight_ended_succeeded":
+      state==="failed"||state==="failure"?"preflight_ended_failed":
+      state==="not_run"?"preflight_ended_not_run":
+      state==="canceled"||state==="cancelled"?"preflight_ended_canceled":
+      state==="errored"?"preflight_ended_errored":
+      state==="unauthorized"?"preflight_ended_unauthorized":"preflight_ended_unknown";
     return {status,run_id:matches[0].id};
   }
+  if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
     recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{})};
   const result=await publish(request);

@@ -17,6 +17,8 @@ export interface CiRun {
   id: string;
   projectId: string;
   status: string;
+  /** Explicit, allowlisted provider lifecycle phase; absent if not reported. */
+  providerPhase?: "queued" | "started" | "ended";
   branch?: string;
   commitSha?: string;
   commitMessage?: string;
