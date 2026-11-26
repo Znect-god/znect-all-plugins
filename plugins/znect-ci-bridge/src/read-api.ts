@@ -211,6 +211,24 @@ function classifyDiagnosticFailure(stage:"run"|"workflows"|"processing",message:
   if(/^CircleCI operation network budget reached/.test(message))return "diagnostics_network_budget";
   return "diagnostics_"+stage+"_failed";
 }
+// Preserve only fixed failure classes; never publish raw exception text.
+function classifyJobDetailFailure(error:unknown):string {
+  if(error instanceof CircleCiRateLimitError)return "job_provider_rate_limit";
+  const message=error instanceof Error?error.message:"";
+  switch(message){
+    case "CircleCI API v3 returned an invalid or mismatched job resource.":return "job_detail_identity";
+    case "CircleCI job does not belong to the selected project.":return "job_project_ownership";
+    case "CircleCI job does not include a valid workflow ownership reference.":
+    case "CircleCI job contains an invalid workflow ownership reference.":
+    case "CircleCI job does not belong to the selected run workflow.":return "job_workflow_ownership";
+    case "CircleCI API v3 returned malformed job step data.":return "job_step_shape";
+    case "CircleCI API v3 returned malformed job parallel-execution data.":return "job_execution_shape";
+    case "The requested CircleCI API v3 resource was not found or is not accessible.":return "job_provider_not_found";
+  }
+  if(/^CircleCI API v3 (authentication|authorization) failed/.test(message))return "job_provider_auth";
+  if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
+  return "job_detail_unavailable";
+}
 export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string}): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
@@ -524,9 +542,12 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             // The detail API supplies a workflow reference, not a run reference.
             // Bind only after the adapter verified the job and the scoped workflow.
             details = { ...details, runId: run.id };
-          } catch {
+          } catch(error) {
             reportDataIncomplete = true;
-            reports.push({ job_id: job.id, diagnostics_status: "unavailable" });
+            // The list already verified this summary's project/workflow/run relationship.
+            // Never return unverified detail fields or request logs after a detail failure.
+            reports.push({ job: {id:job.id,projectId:project.id,workflowId:workflow.id,runId:run.id,status:job.status},
+              diagnostics_status: "unavailable", job_detail_status: classifyJobDetailFailure(error) });
             continue;
           }
           failedJobsInspected++;
@@ -611,6 +632,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           if (testSummary.incomplete) reportDataIncomplete = true;
           reports.push({
             job: details,
+            job_detail_status: "available",
             failed_steps: failedSteps,
             failed_step_logs: failedStepLogs,
             failed_step_logs_status: failedStepLogsStatus({

@@ -38,7 +38,7 @@ function validateRequest(r) {
   if (!record(r) || r.project_id !== "znect-forge" || r.build_target !== "android-debug" ||
       typeof r.request_id !== "string" || !REQUEST.test(r.request_id) || !id(r.run_id) ||
       typeof r.recipe_sha !== "string" || !SHA.test(r.recipe_sha) ||
-      typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id))) throw new Error("Invalid Forge relay request.");
+      typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id)) || (r.diagnostic_attempt!==undefined&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9))) throw new Error("Invalid Forge relay request.");
 }
 function testCounts(t) {
   if (!record(t) || t.count_scope !== "observed_records") return null;
@@ -129,7 +129,7 @@ export function buildPrivateReport(request, data) {
       if (!id(jobId) || seenJobs.has(jobId) || (j.job && (j.job.projectId !== PROJECT ||
           j.job.runId !== request.run_id || j.job.workflowId !== w.workflow.id))) throw new Error("Job identity mismatch.");
       seenJobs.add(jobId);
-      if (!j.job) partial = true;
+      if (!j.job || j.diagnostics_status==="unavailable") partial = true;
       const steps = [];
       if (Array.isArray(j.failed_steps)) {
         if (j.failed_steps.length > 40) partial = true;
@@ -146,7 +146,8 @@ export function buildPrivateReport(request, data) {
       if(steps.length>40)partial=true;
       const signatures=errorSignatures(j.failed_step_logs);
       if(signatures.limited)partial=true;
-      jobs.push({id:jobId,status:state(j.job?.status),tests:testCounts(j.test_summary),
+      const detailStatus=["available","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_provider_not_found","job_provider_auth","job_provider_rate_limit","job_provider_budget","job_detail_unavailable"].includes(j.job_detail_status)?j.job_detail_status:"unknown";
+      jobs.push({id:jobId,status:state(j.job?.status),job_detail_status:detailStatus,tests:testCounts(j.test_summary),
         failed_steps:steps.slice(0,40),error_signatures:signatures.findings,error_signatures_inspected:signatures.inspected,
         error_signatures_limited:signatures.limited,logs_status:sourceState(j.failed_step_logs_status),
         test_results_status:sourceState(j.test_results_status),artifacts_status:sourceState(j.report_artifacts_status)});
@@ -161,6 +162,7 @@ export function buildPrivateReport(request, data) {
     recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
     status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
     ...(request.workflow_id?{diagnostics_scope:"targeted_workflow",targeted_workflow_id:request.workflow_id}:{}),
+    ...(request.diagnostic_attempt?{diagnostic_attempt:request.diagnostic_attempt}:{}),
     provenance_verified:false,read_only_circleci:true};
 }
 function encodeBase64(text) {
@@ -213,7 +215,7 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   const b=await boundedJson(branch,65536);
   if(b.name!==BRANCH) throw new Error("Report branch mismatch.");
   // Deterministic path known to ChatGPT from request_id alone, even before the run ID exists.
-  const path="ci-reports/forge/"+request.request_id+".json";
+  const path="ci-reports/forge/"+request.request_id+(request.diagnostic_attempt?".diagnostic-"+request.diagnostic_attempt:"")+".json";
   const existing=await call(gh+"/contents/"+path+"?ref="+BRANCH,githubToken);
   if(existing.status===200){try{await existing.body?.cancel();}catch{}return {published:false,reason:"already_exists",path,branch:BRANCH};}
   if(existing.status!==404){try{await existing.body?.cancel();}catch{}throw new Error("Cannot establish report path availability.");}
@@ -260,7 +262,7 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(!meta.ok)throw Error("Status destination unavailable.");
   const dest=await boundedJson(meta,65536);
   if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Status destination refused.");
-  const path="ci-reports/relay-status/"+pilot.request_id+"/"+status+".json";
+  const path="ci-reports/relay-status/"+pilot.request_id+(pilot.diagnostic_attempt?"/diagnostic-"+pilot.diagnostic_attempt:"")+"/"+status+".json";
   const old=await call("/contents/"+path+"?ref="+BRANCH);
   try{await old.body?.cancel();}catch{}
   if(old.status===200)return {published:false,reason:"already_exists"};

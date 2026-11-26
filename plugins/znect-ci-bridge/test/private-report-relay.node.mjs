@@ -128,3 +128,15 @@ test("targeted workflow report requires exact identity and is always partial",()
  assert.throws(()=>buildPrivateReport(r,{...data,targeted_workflow_id:"wrong"}),/Workflow identity mismatch/);
  assert.throws(()=>buildPrivateReport(r,{...data,workflows:[]}),/Workflow identity mismatch/);
 });
+
+test("diagnostic supplement keeps initial report immutable and retains known status with safe error class",async()=>{
+ const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id,diagnostic_attempt:2};
+ data.diagnostics_scope="targeted_workflow";data.targeted_workflow_id=workflow_id;
+ const j=data.workflows[0].failed_jobs[0];j.diagnostics_status="unavailable";j.job_detail_status="job_step_shape";
+ const report=buildPrivateReport(r,data);assert.equal(report.diagnostics_partial,true);assert.equal(report.diagnostic_attempt,2);
+ assert.equal(report.workflows[0].failed_jobs[0].status,"failed");assert.equal(report.workflows[0].failed_jobs[0].job_detail_status,"job_step_shape");
+ j.job_detail_status="private secret";assert.equal(buildPrivateReport(r,data).workflows[0].failed_jobs[0].job_detail_status,"unknown");
+ const calls=[],path="ci-reports/forge/"+r.request_id+".diagnostic-2.json",responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),Response.json({name:"ci-reports"}),new Response(null,{status:404}),Response.json(data),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const out=await relayPrivateReport({enabled:true,request:r,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,o)=>{calls.push({url,o});return responses.shift()}});
+ assert.equal(out.path,path);assert.ok(calls[4].url.endsWith(path));assert.equal(JSON.parse(calls[4].o.body).sha,undefined);
+});

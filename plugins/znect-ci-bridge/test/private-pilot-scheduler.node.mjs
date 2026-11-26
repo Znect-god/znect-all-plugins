@@ -96,3 +96,10 @@ test("optional workflow target is validated and attached only to exact terminal 
  for(const v of ["bad",null,42,{}])assert.throws(()=>parsePilot(JSON.stringify({...p,workflow_id:v}),now));
  assert.throws(()=>parsePilot(JSON.stringify({...p,unrecognized:true}),now));
 });
+
+test("diagnostic retries remain bounded, targeted, and tied to the original terminal run",async()=>{
+ const workflow_id="123e4567-e89b-42d3-a456-426614174002",p={...pilot,workflow_id,diagnostic_attempt:2};
+ assert.equal((await invoke([run],async r=>{assert.equal(r.diagnostic_attempt,2);assert.equal(r.run_id,run.id);return {published:true}},{config:JSON.stringify(p)})).status,"published");
+ for(const n of [0,1,10,2.5,"2",null])assert.throws(()=>parsePilot(JSON.stringify({...p,diagnostic_attempt:n}),now));
+ assert.throws(()=>parsePilot(JSON.stringify({...pilot,diagnostic_attempt:2}),now));
+});

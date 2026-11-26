@@ -11,7 +11,8 @@ export function parsePilot(raw,now) {
   let r;try{r=JSON.parse(raw);}catch{throw Error("Invalid pilot configuration.");}
   const keys=["request_id","project_id","build_target","recipe_sha","source_sha","recipe_branch","not_before","expires_at"];
   if(!rec(r)||keys.some(k=>!Object.prototype.hasOwnProperty.call(r,k))||
-     Object.keys(r).some(k=>!keys.includes(k)&&k!=="workflow_id")||
+     Object.keys(r).some(k=>!keys.includes(k)&&k!=="workflow_id"&&k!=="diagnostic_attempt")||
+     (Object.prototype.hasOwnProperty.call(r,"diagnostic_attempt")&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9))||
      (Object.prototype.hasOwnProperty.call(r,"workflow_id")&&(typeof r.workflow_id!=="string"||!UUID.test(r.workflow_id)))||
      r.project_id!=="znect-forge"||r.build_target!=="android-debug"||
      typeof r.request_id!=="string"||!REQUEST.test(r.request_id)||
@@ -48,7 +49,7 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
   if(matches.length!==1||typeof matches[0].id!=="string"||!UUID.test(matches[0].id))return {status:"ambiguous_run"};
   if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
-    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{})};
+    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{})};
   const result=await publish(request);
   return {status:result.published===true?"published":result.reason==="already_exists"?"already_exists":"not_published"};
 }
