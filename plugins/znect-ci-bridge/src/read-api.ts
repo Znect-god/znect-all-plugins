@@ -706,8 +706,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
       // The verified run is still useful when neither provider pagination envelope
-      // establishes a complete workflow list. Do not expose any partial workflows
-      // or infer that none exist; strict /diagnostics and relay remain unchanged.
+      // establishes a complete workflow list. Only independently reverified
+      // observed workflows may be shown; strict /diagnostics and relay remain unchanged.
       let workflows: Awaited<ReturnType<typeof adapter.listWorkflows>>;
       try { workflows = await adapter.listWorkflows(scope, run.id); }
       catch (error) {
