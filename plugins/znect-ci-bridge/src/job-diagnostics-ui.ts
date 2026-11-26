@@ -24,6 +24,19 @@ function validateJobResponse(data,id,project,connection,operation,choice){
  if(operation==="artifact"&&(data.artifact_path!==choice.path||(choice.execution!==undefined&&data.execution!==choice.execution)))throw Error("Diagnostic identity mismatch.");
  return data;
 }
+// Accept only server-owned codes and fixed shape vocabulary, never raw provider messages.
+function jobFailureSummary(data){
+ var codes=["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable","circleci_rate_limited"];
+ if(!data||!codes.includes(data.code))return null;
+ var result={code:data.code};
+ var keys=["index","execution","num","number","node_index","execution_index","parallel_execution_index","parallel_run_index","parallel_index","run_index","parallel_run","position","id","steps","actions","parallelism","job_parallelism"];
+ var kinds=["absent","null","array","integer","number","object","string","boolean","other"];
+ if(typeof data.job_execution_schema==="string"&&data.job_execution_schema.length<=1024){
+   var fields=data.job_execution_schema.split(";");
+   if(fields.length===keys.length&&fields.every(function(field,i){var pair=field.split("=");return pair.length===2&&pair[0]===keys[i]&&kinds.includes(pair[1]);}))result.job_execution_schema=data.job_execution_schema;
+ }
+ return result;
+}
 function jobLogChoices(job){
  var choices=[],seen=new Set();
  for(var step of Array.isArray(job?.steps)?job.steps:[]){

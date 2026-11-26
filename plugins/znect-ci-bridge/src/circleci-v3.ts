@@ -576,6 +576,37 @@ export async function listCircleCiJobs(
   return result.data;
 }
 
+// Cross-check a previously verified v3 job against v2 job-number metadata.
+// A matching item on a partial list is useful, but never proves list completeness.
+// No caller-controlled path or credentials are accepted.
+export async function verifyLegacySingleExecution(token:string,projectSlug:string,workflowId:string,jobId:string,budget?:NetworkBudget):Promise<boolean>{
+  assertUuid(workflowId,"workflow ID");assertUuid(jobId,"job ID");
+  if(!isCircleCiProjectSlug(projectSlug))return false;
+  const canonical=(slug:string)=>{const [provider,...parts]=slug.toLowerCase().split("/");return [provider==="github"?"gh":provider,...parts].join("/");};
+  async function get(path:string){
+    const response=await fetchWithSafeErrors("https://circleci.com/api/v2/"+path,{
+      method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    },"CircleCI API",budget);
+    if(!response.ok){
+      if(response.status===429){const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));budget?.markRateLimit(error);await discardResponseBody(response);throw error;}
+      await discardResponseBody(response);throw Error("CircleCI legacy job verification unavailable.");
+    }
+    return readBoundedJson<Record<string,unknown>>(response,MAX_JSON_BYTES,budget);
+  }
+  const page=await get("workflow/"+workflowId+"/job");
+  if(!Array.isArray(page.items)||page.items.length>200)return false;
+  const matches=page.items.filter(item=>item&&typeof item==="object"&&item.id===jobId);
+  if(matches.length!==1)return false;
+  const item=matches[0];
+  if(typeof item.project_slug!=="string"||canonical(item.project_slug)!==canonical(projectSlug)||typeof item.job_number!=="number"||!Number.isSafeInteger(item.job_number)||item.job_number<1)return false;
+  const detail=await get("project/"+projectSlug.split("/").map(encodeURIComponent).join("/")+"/job/"+item.job_number);
+  const project=detail.project as Record<string,unknown>|undefined;
+  const workflow=detail.latest_workflow as Record<string,unknown>|undefined;
+  if(detail.number!==item.job_number||typeof project?.slug!=="string"||canonical(project.slug)!==canonical(projectSlug)||workflow?.id!==workflowId||detail.parallelism!==1)return false;
+  if(!Array.isArray(detail.parallel_runs)||detail.parallel_runs.length!==1||detail.parallel_runs[0]?.index!==0)return false;
+  return true;
+}
+
 export async function getCircleCiJob(
   token: string,
   jobId: string,

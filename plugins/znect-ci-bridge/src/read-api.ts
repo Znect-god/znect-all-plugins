@@ -27,7 +27,7 @@ function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?
   return { project, connection };
 }
 
-function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string) {
+function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string, recoverLegacyExecution=false) {
   const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
   const budget = new NetworkBudget();
   return {
@@ -35,7 +35,7 @@ function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: s
     connection,
     scope: { projectId: project.id, connectionId: connection.id },
     budget,
-    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget,targetedWorkflowId,singleExecutionJobId)
+    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget,targetedWorkflowId,singleExecutionJobId,recoverLegacyExecution)
   };
 }
 
@@ -239,6 +239,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
+  let jobOperation=false;
   try {
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
@@ -473,7 +474,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           /(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path))) {
         return json({error:"Only an exact listed diagnostic text artifact path is accepted."},400);
       }
-      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      jobOperation=true;
+      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true);
       const base = {job_id:jobId, project_id:scope.projectId, connection_id:scope.connectionId, data_trust:"untrusted_ci_output", read_only:true};
       let payload: Record<string,unknown>;
       if (operation === "details") {
@@ -772,6 +774,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
     if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
     const message = error instanceof Error ? error.message : "CI provider request failed.";
     return json({ error: limitText(redactKnownSecrets(message, env), 500).text,
-      ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}) }, 502);
+      ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}),
+      ...(jobOperation?{code:classifyJobDetailFailure(error),...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{})}:{}) }, 502);
   }
 }
