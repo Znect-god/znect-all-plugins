@@ -1,4 +1,6 @@
 import { describe,it,expect } from "vitest";
+import { runInNewContext } from "node:vm";
+import { MODE_HINT_SCRIPT } from "../src/connection-panel";
 import { bridgeInfo,bridgeHealth,healthCors,peerOrigin } from "../src/bridge-info";
 import { connectionPanel,connectionCsp } from "../src/connection-panel";
 describe("one product / two independent modes",()=>{
@@ -36,5 +38,43 @@ describe("compact mode navigation",()=>{
     expect(mcp).toContain("<code>/mcp</code>");
     expect(mcp).not.toContain('id="token"');
     expect(mcp).not.toContain("Authorization:");
+  });
+});
+
+describe("long press on mode navigation",()=>{
+  it("opens local descriptions after 550 ms, suppresses release-click, preserves short taps and cancels scroll",()=>{
+    type Handler=(e:any)=>void;
+    class Node {
+      hidden=true;
+      handlers:Record<string,Handler[]>={};
+      constructor(readonly id:string){}
+      addEventListener(name:string,fn:Handler){(this.handlers[name]??=[]).push(fn);}
+      getAttribute(name:string){return name==="aria-describedby"?"tip-"+this.id:null;}
+      fire(name:string,data:Record<string,unknown>={}){
+        const e={pointerId:1,button:0,isPrimary:true,pointerType:"touch",clientX:5,clientY:5,detail:1,prevented:false,...data,preventDefault(){this.prevented=true;}};
+        for(const handler of this.handlers[name]??[])handler(e);
+        return e;
+      }
+    }
+    const a=new Node("standard"),b=new Node("mcp"),ta=new Node("tip-standard"),tb=new Node("tip-mcp");
+    const document=new Node("document");
+    const nav={querySelectorAll:()=>[a,b],contains:(target:unknown)=>target===a||target===b};
+    Object.assign(document,{getElementById:(id:string)=>({"mode-navigation":nav,"tip-standard":ta,"tip-mcp":tb})[id as "mode-navigation"|"tip-standard"|"tip-mcp"]});
+    let now=0,next=0;
+    const timers=new Map<number,{at:number;fn:()=>void}>();
+    const advance=(ms:number)=>{now+=ms;for(const [id,timer] of timers){if(timer.at<=now){timers.delete(id);timer.fn();}}};
+    runInNewContext(MODE_HINT_SCRIPT,{document,setTimeout:(fn:()=>void,ms:number)=>{timers.set(++next,{at:now+ms,fn});return next;},clearTimeout:(id:number)=>timers.delete(id)});
+    a.fire("pointerdown");advance(549);expect(ta.hidden).toBe(true);
+    advance(1);expect(ta.hidden).toBe(false);
+    expect(a.fire("contextmenu").prevented).toBe(true);
+    a.fire("pointerup");expect(a.fire("click").prevented).toBe(true);expect(ta.hidden).toBe(false);
+    b.fire("pointerdown");advance(100);b.fire("pointerup");expect(b.fire("click").prevented).toBe(false);expect(ta.hidden).toBe(true);
+    b.fire("pointerdown");b.fire("pointermove",{clientY:30});advance(600);expect(tb.hidden).toBe(true);
+    b.fire("pointerdown");b.fire("pointercancel");advance(600);expect(tb.hidden).toBe(true);
+    b.fire("pointerdown");advance(550);expect(tb.hidden).toBe(false);
+    document.fire("pointerdown",{target:{}});expect(tb.hidden).toBe(true);
+    b.fire("keydown",{key:"F1"});expect(tb.hidden).toBe(false);
+    document.fire("keydown",{key:"Escape"});expect(tb.hidden).toBe(true);
+    expect(timers.size).toBe(0);
   });
 });
