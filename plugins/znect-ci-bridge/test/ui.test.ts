@@ -46,7 +46,7 @@ describe("browser dashboard security", () => {
     expect(DASHBOARD_HTML).toContain('id="export-report"');
     expect(DASHBOARD_HTML).toContain('read("/api/v1/report?run_limit=10&event_limit=20&after=0&"+scope)');
     expect(DASHBOARD_HTML).toContain('failed.slice(0,3)');
-    expect(DASHBOARD_HTML).toContain('read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope)');
+    expect(DASHBOARD_HTML).toContain('read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope+"&mode=observed")');
     expect(DASHBOARD_HTML).toContain('report.completeness.diagnostics_included');
     expect(DASHBOARD_HTML).toContain('report.completeness.diagnostics_limited=failed.length>3');
     expect(DASHBOARD_HTML).toContain('exportPreview.textContent=result.serialized');
