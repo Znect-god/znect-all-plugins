@@ -29,6 +29,8 @@ describe("compact mode navigation",()=>{
     const html=modeNavigation("standard","/","/connect/mcp");
     expect(html).toContain('href="/" rel="noreferrer" aria-current="page"');
     expect(html).toContain('href="/connect/mcp"');
+    expect(html).toMatch(/<a[^>]*aria-describedby="mode-tip-standard"[^>]*>[\s\S]*?<span id="mode-tip-standard"[^>]*>REST API · GitHub · Web<\/span><\/a>/);
+    expect(html).toMatch(/<a[^>]*aria-describedby="mode-tip-mcp"[^>]*>[\s\S]*?<span id="mode-tip-mcp"[^>]*>MCP Server · MCP Clients<\/span><\/a>/);
     expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg><span[^>]*>Without MCP<\/span>/);
     expect(html).toMatch(/<svg[^>]*>[\s\S]*?<\/svg><span[^>]*>MCP<\/span>/);
     expect(modeNavigation("standard","/")).toContain('aria-disabled="true"');
@@ -42,10 +44,11 @@ describe("compact mode navigation",()=>{
 });
 
 describe("long press on mode navigation",()=>{
-  it("opens local descriptions after 550 ms, suppresses release-click, preserves short taps and cancels scroll",()=>{
+  it("shows descriptions inside the held tab, restores immediately on release and suppresses navigation",()=>{
     type Handler=(e:any)=>void;
     class Node {
       hidden=true;
+      dataset:Record<string,string>={};
       handlers:Record<string,Handler[]>={};
       constructor(readonly id:string){}
       addEventListener(name:string,fn:Handler){(this.handlers[name]??=[]).push(fn);}
@@ -65,15 +68,23 @@ describe("long press on mode navigation",()=>{
     const advance=(ms:number)=>{now+=ms;for(const [id,timer] of timers){if(timer.at<=now){timers.delete(id);timer.fn();}}};
     runInNewContext(MODE_HINT_SCRIPT,{document,setTimeout:(fn:()=>void,ms:number)=>{timers.set(++next,{at:now+ms,fn});return next;},clearTimeout:(id:number)=>timers.delete(id)});
     a.fire("pointerdown");advance(549);expect(ta.hidden).toBe(true);
-    advance(1);expect(ta.hidden).toBe(false);
+    advance(1);expect(ta.hidden).toBe(false);expect(a.dataset.hintOpen).toBe("true");
     expect(a.fire("contextmenu").prevented).toBe(true);
-    a.fire("pointerup");expect(a.fire("click").prevented).toBe(true);expect(ta.hidden).toBe(false);
+    a.fire("pointerup");expect(ta.hidden).toBe(true);expect(a.dataset.hintOpen).toBeUndefined();
+    expect(a.fire("click",{detail:0}).prevented).toBe(true);expect(ta.hidden).toBe(true);
+    expect(a.fire("click").prevented).toBe(false);
     b.fire("pointerdown");advance(100);b.fire("pointerup");expect(b.fire("click").prevented).toBe(false);expect(ta.hidden).toBe(true);
     b.fire("pointerdown");b.fire("pointermove",{clientY:30});advance(600);expect(tb.hidden).toBe(true);
     b.fire("pointerdown");b.fire("pointercancel");advance(600);expect(tb.hidden).toBe(true);
     b.fire("pointerdown");advance(550);expect(tb.hidden).toBe(false);
     document.fire("pointerdown",{target:{}});expect(tb.hidden).toBe(true);
+    b.fire("pointerdown");advance(550);expect(tb.hidden).toBe(false);
+    document.fire("pointerup");expect(tb.hidden).toBe(true);expect(b.dataset.hintOpen).toBeUndefined();
+    expect(b.fire("click").prevented).toBe(true);
+    b.fire("pointerdown");advance(550);b.fire("pointercancel");expect(tb.hidden).toBe(true);
     b.fire("keydown",{key:"F1"});expect(tb.hidden).toBe(false);
+    b.fire("keyup",{key:"F1"});expect(tb.hidden).toBe(true);
+    b.fire("keydown",{key:"?"});expect(tb.hidden).toBe(false);
     document.fire("keydown",{key:"Escape"});expect(tb.hidden).toBe(true);
     expect(timers.size).toBe(0);
   });
