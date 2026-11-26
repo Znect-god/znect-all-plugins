@@ -452,4 +452,39 @@ describe("partial run details when legacy pagination is unverifiable",()=>{
       expect(mock).toHaveBeenCalledTimes(11);
     }
   });
+  it("independently verifies observed workflow candidates without declaring the collection complete",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000";
+    const workflowId="123e4567-e89b-42d3-a456-426614174051";
+    const foreignId="123e4567-e89b-42d3-a456-426614174052";
+    const jobId="123e4567-e89b-42d3-a456-426614174053";
+    const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"success"}};
+    const mock=vi.fn().mockImplementation(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(url.pathname==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+      if(url.pathname==="/api/v3/runs/"+runId)return Response.json({data:run});
+      if(url.pathname==="/api/v3/workflows")return Response.json({data:[{id:workflowId},{id:foreignId}],page:{}});
+      if(url.pathname==="/api/v2/pipeline/"+runId+"/workflow")return Response.json({items:[]});
+      if(url.pathname==="/api/v3/workflows/"+workflowId)return Response.json({data:{id:workflowId,references:{run:{id:runId}},attributes:{name:"Verified workflow",outcome:"success"}}});
+      if(url.pathname==="/api/v3/workflows/"+foreignId)return Response.json({data:{id:foreignId,references:{run:{id:foreignId}}}});
+      if(url.pathname==="/api/v3/jobs"&&url.searchParams.get("filter[workflow_id]")===workflowId)return Response.json({data:[{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"verified job",outcome:"success"}}]});
+      throw Error("unexpected request");
+    });
+    vi.stubGlobal("fetch",mock);
+    const call=(route:string)=>worker.fetch(new Request("https://bridge.example/api/v1/"+route+"/"+runId+"?project_id=znect-forge",{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    const response=await call("runs");
+    expect(response.status).toBe(200);
+    const body=await response.json() as any;
+    expect(body).toMatchObject({workflows_status:"partial",workflows_error:{reason:"missing_cursor"},diagnostics_summary:{workflows_total:null,workflows_observed:1,workflows_truncated:null,incomplete:true}});
+    expect(body.workflows).toHaveLength(1);
+    expect(body.workflows[0]).toMatchObject({workflow:{id:workflowId,runId},jobs:[{id:jobId,projectId:"znect-forge",runId,workflowId}],jobs_total:null,jobs_status:"partial"});
+    expect(mock.mock.calls.some(([input])=>new URL(String(input)).searchParams.get("filter[workflow_id]")===foreignId)).toBe(false);
+    mock.mockClear();
+    const strict=await call("diagnostics");
+    expect(strict.status).toBe(502);
+    expect(await strict.json()).toMatchObject({code:"diagnostics_legacy_workflows_pagination"});
+    expect(mock.mock.calls.some(([input])=>new URL(String(input)).pathname==="/api/v3/workflows/"+workflowId)).toBe(false);
+  });
+
 });
