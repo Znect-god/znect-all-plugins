@@ -1,0 +1,48 @@
+import { describe,it,expect,vi } from "vitest";
+import { runInNewContext } from "node:vm";
+import { MCP_PANEL_SCRIPT } from "../src/mcp-panel";
+class Node {
+  value="";hidden=false;disabled=false;textContent="";className="";type="";
+  children:Node[]=[];handlers:Record<string,()=>unknown>={};
+  constructor(readonly tag="div"){}
+  addEventListener(type:string,fn:()=>unknown){this.handlers[type]=fn;}
+  replaceChildren(...items:Node[]){this.children=items;if(this.tag==="select")this.value=items[0]?.value??"";}
+  appendChild(node:Node){this.children.push(node);if(this.tag==="select"&&this.children.length===1)this.value=node.value;return node;}
+  click(){if(!this.disabled)return this.handlers.click?.();}
+}
+const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
+describe("browser MCP console",()=>{
+  it("uses actual MCP protocol shape, scoped tools, no REST fallback, and clears stale responses",async()=>{
+    const nodes:Record<string,Node>={};
+    const get=(id:string)=>nodes[id]??=new Node(["mcp-project","mcp-connection"].includes(id)?"select":"div");
+    const document={getElementById:get,createElement:(tag:string)=>new Node(tag)};
+    const calls:{path:string;headers:Headers;body:any}[]=[];
+    const runId="123e4567-e89b-42d3-a456-426614174001";
+    let hold=false,release:((response:Response)=>void)|undefined;
+    const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
+      const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body});
+      const name=body.params.name;
+      const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:{run:{id:runId},workflows:[]};
+      const payload={jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
+      const response=name==="list_recent_runs"?new Response("data: "+JSON.stringify(payload)+"\n\n",{headers:{"content-type":"text/event-stream"}}):Response.json(payload);
+      if(hold)return new Promise<Response>(resolve=>{release=resolve;});
+      return response;
+    });
+    const window={addEventListener(){}};
+    runInNewContext(MCP_PANEL_SCRIPT,{document,window,location:{origin:"https://bridge.example"},navigator:{},fetch:fetcher,AbortController,TextDecoder,setTimeout,clearTimeout});
+    expect(calls).toHaveLength(0);
+    get("mcp-token").value="mcp-test-secret";get("mcp-connect").click();await settle();
+    expect(calls.map(c=>c.body.params.name)).toEqual(["list_projects","list_recent_runs"]);
+    expect(calls.every(c=>c.path==="/mcp"&&c.headers.get("Authorization")==="Bearer mcp-test-secret"&&c.headers.get("MCP-Protocol-Version")==="2026-07-28")).toBe(true);
+    expect(calls[1].body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",limit:20});
+    expect(get("mcp-token").value).toBe("");
+    expect(get("mcp-message").textContent).toContain("MCP access verified.");
+    get("mcp-runs").children[0].children[1].click();await settle();
+    expect(calls.at(-1)!.body.params.name).toBe("get_run_details");
+    expect(get("mcp-output").textContent).toContain(runId);
+    get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");
+    hold=true;get("mcp-refresh").click();await settle();get("mcp-disconnect").click();
+    release!(Response.json({jsonrpc:"2.0",id:calls.at(-1)!.body.id,result:{content:[{type:"text",text:JSON.stringify({runs:[{id:runId}]})}]}}));await settle();
+    expect(get("mcp-runs-panel").hidden).toBe(true);expect(get("mcp-runs").children).toHaveLength(0);expect(get("mcp-output").textContent).toBe("");
+  });
+});
