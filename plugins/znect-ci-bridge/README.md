@@ -1,6 +1,6 @@
-# Znect CI Bridge (Cybridge)
+# Znect CI Bridge (Cibridge)
 
-**One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. Cybridge observes your existing CI; it does not trigger or modify builds.
+**One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. Cibridge observes your existing CI; it does not trigger or modify builds.
 
 Version 0.1.0 — engineering candidate, not a released 1.0.0 product.
 
@@ -31,7 +31,7 @@ Engineering baseline: [13ab530 / CI 45873764843](https://github.com/Znect-god/zn
 
 ## Licensing proposal
 
-[Znect Beta License 1.0 (ZBL-1.0)](LICENSE.md) is the proposed license for authorized beta distributions of Cybridge, pending rights-holder confirmation and approval. Free personal, educational and internal business use is proposed; redistribution and resale require separate permission. The proposed terms cover original project materials only. [Third-party notices](THIRD_PARTY_NOTICES.md) record the preliminary lockfile license inventory. This is not an open-source license or a public release. The product manifest remains license-undecided until approval.
+[Znect Beta License 1.0 (ZBL-1.0)](LICENSE.md) is the proposed license for authorized beta distributions of Cibridge, pending rights-holder confirmation and approval. Free personal, educational and internal business use is proposed; redistribution and resale require separate permission. The proposed terms cover original project materials only. [Third-party notices](THIRD_PARTY_NOTICES.md) record the preliminary lockfile license inventory. This is not an open-source license or a public release. The product manifest remains license-undecided until approval.
 
 ## Reference and maintainers
 
