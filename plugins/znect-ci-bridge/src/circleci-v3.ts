@@ -384,16 +384,21 @@ async function listCircleCiCollection(
     if (page.data.length > COLLECTION_PAGE_SIZE) {
       throw new Error(`CircleCI API v3 returned more ${resourceLabel}s than the requested page limit.`);
     }
-    for (const resource of page.data) assertUuid(resource.id, `${resourceLabel} ID`);
-    assertUniqueResourceIds(page.data, resourceLabel, seenWorkflowIds);
     let next:string|null;
     try {next=readNextCursor(page,resourceLabel);}catch(error){
-      if(error instanceof Error&&error.message==="CircleCI API v3 returned invalid workflow pagination metadata.")throw new WorkflowCursorMissing([...seenWorkflowIds]);
+      if(error instanceof Error&&error.message==="CircleCI API v3 returned invalid workflow pagination metadata."){
+        // Validate candidates before preserving them on this distinct failure path.
+        for (const resource of page.data) assertUuid(resource.id, `${resourceLabel} ID`);
+        assertUniqueResourceIds(page.data, resourceLabel, seenWorkflowIds);
+        throw new WorkflowCursorMissing([...seenWorkflowIds]);
+      }
       throw error;
     }
     if (next !== null && seenCursors.has(next)) {
       throw new Error(`CircleCI API v3 repeated a pagination cursor while listing ${resourceLabel}s.`);
     }
+    for (const resource of page.data) assertUuid(resource.id, `${resourceLabel} ID`);
+    assertUniqueResourceIds(page.data, resourceLabel, seenWorkflowIds);
     resources.push(...page.data);
 
     if (next === null) return resources;
