@@ -582,7 +582,7 @@ export async function listCircleCiJobs(
 export async function verifyLegacySingleExecution(token:string,projectSlug:string,workflowId:string,jobId:string,budget?:NetworkBudget):Promise<boolean>{
   assertUuid(workflowId,"workflow ID");assertUuid(jobId,"job ID");
   if(!isCircleCiProjectSlug(projectSlug))return false;
-  const canonical=(slug:string)=>slug.replace(/^(gh|github)\\//i,"gh/").toLowerCase();
+  const canonical=(slug:string)=>{const [provider,...parts]=slug.toLowerCase().split("/");return [provider==="github"?"gh":provider,...parts].join("/");};
   async function get(path:string){
     const response=await fetchWithSafeErrors("https://circleci.com/api/v2/"+path,{
       method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
