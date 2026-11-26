@@ -80,3 +80,15 @@ Only the names are documented here. Never commit or share their values.
 This main-branch entry records the historical prototype. For the current engineering candidate and setup guide see the [ci-bridge branch](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge/plugins/znect-ci-bridge).
 
 [Znect Beta License 1.0](LICENSE.md) — maintainer-approved non-commercial beta terms. Commercial use requires prior written permission. See [Copyright](COPYRIGHT.md), [Authors](AUTHORS.md), [Provenance](PROVENANCE.md) and [Third-party notices](THIRD_PARTY_NOTICES.md). External distribution and release acceptance remain pending.
+
+## Support Znect / Поддержка Znect
+
+If you find this project useful, you may support its continued development, as well as the development of other Znect projects.
+
+All contributions are entirely voluntary and at the sole discretion of each individual.
+
+Если вы считаете этот проект полезным, вы можете поддержать его дальнейшее развитие, а также развитие других проектов Znect.
+
+Поддержка осуществляется исключительно на добровольной основе по личному желанию каждого.
+
+[Support via Ozon Bank / Поддержать через Ozon Банк (RUB)](https://finance.ozon.ru/apps/sbp/ozonbankpay/01a2196f-a34c-7551-bd02-a4ca200d0e0b) · [Payment information / Информация о переводах](SUPPORT.md)
