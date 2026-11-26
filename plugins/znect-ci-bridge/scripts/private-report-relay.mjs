@@ -146,7 +146,7 @@ export function buildPrivateReport(request, data) {
       if(steps.length>40)partial=true;
       const signatures=errorSignatures(j.failed_step_logs);
       if(signatures.limited)partial=true;
-      const detailStatus=["available","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_provider_not_found","job_provider_auth","job_provider_rate_limit","job_provider_budget","job_detail_unavailable"].includes(j.job_detail_status)?j.job_detail_status:"unknown";
+      const detailStatus=["available","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_rate_limit","job_provider_budget","job_detail_unavailable"].includes(j.job_detail_status)?j.job_detail_status:"unknown";
       jobs.push({id:jobId,status:state(j.job?.status),job_detail_status:detailStatus,tests:testCounts(j.test_summary),
         failed_steps:steps.slice(0,40),error_signatures:signatures.findings,error_signatures_inspected:signatures.inspected,
         error_signatures_limited:signatures.limited,logs_status:sourceState(j.failed_step_logs_status),

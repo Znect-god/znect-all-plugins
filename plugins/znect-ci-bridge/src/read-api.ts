@@ -223,6 +223,12 @@ function classifyJobDetailFailure(error:unknown):string {
     case "CircleCI job does not belong to the selected run workflow.":return "job_workflow_ownership";
     case "CircleCI API v3 returned malformed job step data.":return "job_step_shape";
     case "CircleCI API v3 returned malformed job parallel-execution data.":return "job_execution_shape";
+    case "CircleCI API v3 malformed job execution: index.":return "job_execution_index";
+    case "CircleCI API v3 malformed job execution: steps.":return "job_execution_steps";
+    case "CircleCI API v3 malformed job execution: limit.":return "job_execution_limit";
+    case "CircleCI API v3 malformed job execution: array entries.":return "job_execution_array_entries";
+    case "CircleCI API v3 malformed job execution: object keys.":return "job_execution_object_keys";
+    case "CircleCI API v3 malformed job execution: outer type.":return "job_execution_outer_type";
     case "The requested CircleCI API v3 resource was not found or is not accessible.":return "job_provider_not_found";
   }
   if(/^CircleCI API v3 (authentication|authorization) failed/.test(message))return "job_provider_auth";

@@ -108,19 +108,43 @@ function mapWorkflow(resource: V3Resource, runId: string): CiWorkflow {
 }
 
 function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
-  const executions = attrs.parallel_executions;
-  if (executions === undefined || executions === null) return [];
-  if (!Array.isArray(executions)) {
-    throw new Error("CircleCI API v3 returned malformed job parallel-execution data.");
-  }
+  const raw = attrs.parallel_executions;
+  if (raw === undefined || raw === null) return [];
+  // Canonical shape: array of step arrays. Also accept explicit execution
+  // objects or a numeric-keyed execution map only when the identity is unambiguous.
+  // Never infer an execution index for a wrapper without an explicit number.
+  const executions: Array<{index:number;steps:unknown[]}> = [];
+  const seenExecutions = new Set<number>();
+  const malformed = (kind:string):never => {
+    throw new Error("CircleCI API v3 malformed job execution: "+kind+".");
+  };
+  const add = (index:unknown,steps:unknown):void => {
+    if(typeof index!=="number"||!Number.isSafeInteger(index)||index<0||index>1023||seenExecutions.has(index))
+      malformed("index");
+    if(!Array.isArray(steps)) malformed("steps");
+    if(executions.length>=128||(steps as unknown[]).length>500) malformed("limit");
+    seenExecutions.add(index as number);
+    executions.push({index:index as number,steps:steps as unknown[]});
+  };
+  if(Array.isArray(raw)){
+    if(raw.length>128) malformed("limit");
+    if(raw.every(Array.isArray)){
+      for(let i=0;i<raw.length;i++)add(i,raw[i]);
+    }else if(raw.every(item=>item!==null&&typeof item==="object"&&!Array.isArray(item))){
+      for(const item of raw){
+        const row=item as Record<string,unknown>;
+        add(row.execution,row.steps);
+      }
+    }else malformed("array entries");
+  }else if(typeof raw==="object"){
+    const entries=Object.entries(raw);
+    if(entries.length>128)malformed("limit");
+    if(!entries.every(([key])=>/^(0|[1-9][0-9]{0,3})$/.test(key)))malformed("object keys");
+    for(const [key,steps] of entries)add(Number(key),steps);
+  }else malformed("outer type");
   const result: CiJobStep[] = [];
-  // CircleCI API v3 encodes parallel_executions as an array of step arrays
-  // ([][]JobStep). Each inner array is one execution containing its ordered actions.
-  for (let executionIndex = 0; executionIndex < executions.length; executionIndex++) {
-    const execution = executions[executionIndex];
-    if (!Array.isArray(execution)) {
-      throw new Error("CircleCI API v3 returned malformed job parallel-execution data.");
-    }
+  for (const {index:executionIndex,steps:execution} of executions) {
+    const seenSteps = new Set<number>();
     const actions: CiJobStep["actions"] = [];
     let executionName: string | undefined;
     for (const step of execution) {
@@ -133,6 +157,8 @@ function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
         typeof stepRecord.num !== "number" ||
         !Number.isInteger(stepRecord.num) ||
         stepRecord.num < 0 ||
+        !Number.isSafeInteger(stepRecord.num) ||
+        seenSteps.has(stepRecord.num) ||
         typeof stepRecord.phase !== "string" ||
         typeof stepRecord.type !== "string" ||
         (stepRecord.is_insignificant !== undefined && typeof stepRecord.is_insignificant !== "boolean") ||
@@ -142,6 +168,7 @@ function mapJobSteps(attrs: Record<string, unknown>): CiJobStep[] {
       ) {
         throw new Error("CircleCI API v3 returned malformed job step data.");
       }
+      seenSteps.add(stepRecord.num as number);
       const name = text(stepRecord.name);
       executionName ??= name;
       const outcome = text(stepRecord.outcome);
