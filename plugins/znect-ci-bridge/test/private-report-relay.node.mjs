@@ -199,3 +199,19 @@ test("preflight terminal receipt is not an APK result or source verification",as
   const d=fixture();d.run.status="not_run";delete d.run.providerPhase;assert.throws(()=>buildPrivateReport(request,d),/terminal status/);
   d.run.providerPhase="ended";const report=buildPrivateReport(request,d);assert.equal(report.status,"not_run");assert.equal(report.provider_phase,"ended");
  });
+
+test("preflight diagnostic is a separate fixed receipt, not a job or source result",async()=>{
+ const now=Date.parse("2026-11-26T04:30:00Z");
+ const p={request_id:"forge-source-preflight-20261126",project_id:"znect-forge",build_target:"source-preflight",recipe_sha:request.recipe_sha,source_sha:request.source_sha,recipe_branch:"diagnostics/forge-source-preflight-20261126",not_before:"2026-11-26T04:17:00.000Z",expires_at:"2026-11-26T05:00:00.000Z"};
+ const status="preflight_not_run_config_error_observed",path="ci-reports/relay-status/"+p.request_id+"/"+status+".json",calls=[];
+ const common={enabled:true,config:JSON.stringify(p),now,status,runId:run,githubToken:"git-fixture"};
+ const responses=[Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false}),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const out=await publishRelayStatus({...common,fetchImpl:async(url,opts)=>{calls.push(opts);return responses.shift()}});
+ assert.equal(out.path,path);const data=JSON.parse(Buffer.from(JSON.parse(calls[3].body).content,"base64").toString("utf8"));
+ assert.equal(data.provider_outcome,"not_run");assert.equal(data.provider_phase,"ended");assert.equal(data.build_result,false);assert.equal(data.job_success_verified,false);assert.equal(data.source_sha_verified,false);
+ const fail=()=>{throw Error("unexpected network")};
+ assert.equal((await publishRelayStatus({...common,runId:undefined,fetchImpl:fail})).reason,"status_not_allowed");
+ assert.equal((await publishRelayStatus({...common,status:"private secret",fetchImpl:fail})).reason,"status_not_allowed");
+ const apk={...p,request_id:"forge-pilot-001",build_target:"android-debug",recipe_branch:"work/forge-0.7.0-apk-artifact"};
+ assert.equal((await publishRelayStatus({...common,config:JSON.stringify(apk),fetchImpl:fail})).reason,"status_not_allowed");
+});
