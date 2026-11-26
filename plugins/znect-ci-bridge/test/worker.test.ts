@@ -550,7 +550,8 @@ describe("Worker HTTP boundary", () => {
     expect(response.headers.get("content-security-policy")).toContain("connect-src 'self'");
     const html=await response.text();
     expect(html).toContain('href="/connect/mcp" rel="noreferrer" aria-current="page"');
-    expect(html).toContain("<code>/mcp</code>");
+    expect(html).toContain('id="mcp-endpoint">/mcp</code>');
+    expect(html).toContain('id="mcp-token" type="password"');
     expect(html).not.toContain('id="token"');
     expect(fetchMock).not.toHaveBeenCalled();
   });
