@@ -1,6 +1,6 @@
 # Authors and contributions / Авторы и вклад
 
-Project: Znect CI Bridge (Cibridge).
+Project: Znect CI Bridge (CyBridge).
 Maintainer account: [Znect-god](https://github.com/Znect-god).
 This records project maintenance, not a verified list of legal authors or a claim that the maintainer personally wrote every line.
 

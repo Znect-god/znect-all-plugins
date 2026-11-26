@@ -6,9 +6,9 @@ Internal public project registry, established 26 November 2026. This is not a go
 
 | ID | Project | License | Status |
 | --- | --- | --- | --- |
-| ZNECT-IP-0001 | [Znect CI Bridge (Cibridge)](../../plugins/znect-ci-bridge/PROVENANCE.md) | [ZBL-1.0](../../plugins/znect-ci-bridge/LICENSE.md), non-commercial | Maintainer-approved terms; release and ownership verification pending |
+| ZNECT-IP-0001 | [Znect CyBridge](../../plugins/znect-ci-bridge/PROVENANCE.md) | [ZBL-1.0](../../plugins/znect-ci-bridge/LICENSE.md), non-commercial | Maintainer-approved terms; release and ownership verification pending |
 
-Only Cibridge is included. No other projects, rights or licenses are recorded or changed.
+Only CyBridge is included. No other projects, rights or licenses are recorded or changed.
 
 ## Evidence policy
 

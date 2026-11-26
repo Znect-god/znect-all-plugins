@@ -1,6 +1,6 @@
 # Copyright / Авторские права — Znect CI Bridge
 
-Project brand: Znect / Жнец. Short name: Cibridge.
+Project brand: Znect / Жнец. Short name: CyBridge.
 Project maintainer account: [Znect-god](https://github.com/Znect-god).
 Copyright © 2026 the respective copyright holders of the original Znect CI Bridge materials. All rights reserved except as expressly granted under [Znect Beta License 1.0](LICENSE.md) or otherwise applicable rights.
 

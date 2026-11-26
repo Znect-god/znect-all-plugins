@@ -1,4 +1,4 @@
-# ZNECT-IP-0001 — Cibridge provenance
+# ZNECT-IP-0001 — CyBridge provenance
 
 Recorded 26 November 2026 in the [Znect IP registry](../../documentation/intellectual-property/README.md).
 
@@ -18,3 +18,6 @@ Verification from a clone: fetch the ci-bridge branch, run `git show --format=fu
 ## Remaining checks
 
 Confirm legal rights-holder identity, human contribution provenance, applicable third-party obligations, and package inclusion of the license and notices; preserve original archives and independent backups. Obtain an independent trusted timestamp if required. The source is an engineering candidate, not an accepted final public release. No official copyright or trademark registration is claimed.
+
+## Naming correction
+The immutable source and license blob IDs above refer to the approved historical snapshot. The spelling in the working license has been corrected from Cibridge to CyBridge only; no new grant or change to approved non-commercial terms. The alternative Free Beta License from PR #26 is not approved and must not be used. This record is not a legal registration.

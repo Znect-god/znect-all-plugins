@@ -1,54 +1,32 @@
 {
   "id": "znect-ci-bridge",
-  "name": "Znect CI Bridge",
+  "name": "Znect CyBridge",
+  "short_name": "CyBridge",
   "version": "0.1.0",
-  "status": "prototype",
-  "description": "Experimental read-only MCP bridge between a compatible client, Cloudflare Workers, and CircleCI build information.",
-  "platforms": {
-    "intended": ["Cloudflare Workers", "MCP-compatible clients"],
-    "tested": ["Android Termux: TypeScript typecheck only"]
-  },
-  "permissions": [
-    "Network access to the configured Cloudflare Worker and approved CircleCI API endpoints",
-    "Read-only CircleCI project/build data using a secret token",
-    "Bearer authentication for the MCP endpoint"
-  ],
-  "dependencies": [
-    "Node.js toolchain for development",
-    "Cloudflare Workers runtime",
-    "MCP server libraries",
-    "CircleCI API (initial prototype uses deprecated v1.1)"
-  ],
-  "limitations": [
-    "Prototype only; not production-ready",
-    "Cloudflare deployment and end-to-end MCP behavior not verified",
-    "CircleCI connectivity and log retrieval not verified",
-    "CircleCI API v1.1 adapter requires replacement",
-    "Full security audit and Worker-side rate limiting not completed",
-    "Wrangler/workerd unsupported in the current Android ARM64 Termux environment"
-  ],
+  "status": "in-development",
+  "description": "One Znect CI Bridge product with independent REST/Worker and MCP connection modes.",
+  "entry_type": "catalog_only",
+  "current_source_branch": "ci-bridge",
+  "source_path": "plugins/znect-ci-bridge/",
+  "source_url": "https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge/plugins/znect-ci-bridge",
+  "user_guide": "https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge/plugins/znect-ci-bridge/documentation/START_HERE.md",
   "testing": {
-    "performed": [
-      "Local archive extraction in Termux",
-      "npm install completed after local dependency version adjustments",
-      "npm run typecheck completed successfully"
-    ],
-    "not_yet_verified": [
-      "Linux production build",
-      "Cloudflare Worker deployment",
-      "Health endpoint",
-      "Authenticated MCP endpoint",
-      "CircleCI API integration",
-      "Build details and log retrieval",
-      "Security audit and rate-limit behavior"
+    "latest_historical_engineering_evidence": {
+      "sha": "13ab530e86d4b7449c2dcf89cdfc327df5587562",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843",
+      "core_tests": 375,
+      "conclusion": "success; historical evidence, not current-head acceptance"
+    },
+    "pending": [
+      "current source and package validation",
+      "independent live deployments",
+      "external AI linking",
+      "device acceptance",
+      "rights and third-party compliance",
+      "public release"
     ]
   },
-  "secrets": [
-    "CIRCLECI_TOKEN",
-    "MCP_ACCESS_TOKEN"
-  ],
   "license": "LicenseRef-ZBL-1.0",
-  "license_status": "Maintainer-approved non-commercial beta terms; external distribution acceptance pending",
-  "current_source_branch": "ci-bridge",
+  "license_status": "Maintainer-approved ZBL-1.0 non-commercial beta terms; commercial use requires prior written permission; current package, rights and third-party compliance acceptance pending",
   "ip_record": "ZNECT-IP-0001"
 }
