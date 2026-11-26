@@ -5,6 +5,7 @@ import {
   getCircleCiJob,
   getCircleCiRun,
   getCircleCiRunForProject,
+  getCircleCiWorkflowForRun,
   assertCircleCiJobOwnership,
   assertCircleCiRunOwnership,
   getCircleCiJobStepOutput,
@@ -643,4 +644,17 @@ describe("legacy workflow pagination fallback",()=>{
     await expect(listCircleCiWorkflows("token",RUN_ID,2)).rejects.toThrow("repeated a pagination cursor");
     expect(repeat).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("targeted workflow detail",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ it("verifies workflow ID and explicit parent run without enumeration",async()=>{
+   const mock=vi.fn().mockResolvedValueOnce(Response.json({data:{id:WORKFLOW_ID,references:{run:{id:RUN_ID}}}}));
+   vi.stubGlobal("fetch",mock);
+   await expect(getCircleCiWorkflowForRun("token",WORKFLOW_ID,RUN_ID)).resolves.toMatchObject({id:WORKFLOW_ID});
+   expect(mock).toHaveBeenCalledTimes(1);
+   expect(mock.mock.calls[0][0]).toBe("https://circleci.com/api/v3/workflows/"+WORKFLOW_ID);
+   vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(Response.json({data:{id:WORKFLOW_ID,references:{run:{id:PROJECT_ID}}}})));
+   await expect(getCircleCiWorkflowForRun("token",WORKFLOW_ID,RUN_ID)).rejects.toThrow("does not belong");
+ });
 });

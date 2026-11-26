@@ -88,3 +88,11 @@ test("abbreviated V3 SHA only corroborates a full V2 SHA and never authorizes a 
  const different=await enrichPilotRuns({...opts,verified:new Map(),readLegacy:async()=>other});
  assert.equal((await invoke(different.runs,()=>{throw Error("unexpected publish")})).status,"recipe_revision_mismatch");
 });
+
+test("optional workflow target is validated and attached only to exact terminal run",async()=>{
+ const workflow_id="123e4567-e89b-42d3-a456-426614174002",p={...pilot,workflow_id};
+ const result=await invoke([run],async request=>{assert.equal(request.workflow_id,workflow_id);assert.equal(request.run_id,run.id);return {published:true};},{config:JSON.stringify(p)});
+ assert.equal(result.status,"published");
+ for(const v of ["bad",null,42,{}])assert.throws(()=>parsePilot(JSON.stringify({...p,workflow_id:v}),now));
+ assert.throws(()=>parsePilot(JSON.stringify({...p,unrecognized:true}),now));
+});

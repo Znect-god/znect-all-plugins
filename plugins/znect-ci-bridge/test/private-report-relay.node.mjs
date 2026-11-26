@@ -119,3 +119,12 @@ test("diagnostics HTTP failures retain only fixed safe classification and never 
    assert.deepEqual(calls,["GET","GET","GET","GET"]);
  }
 });
+
+test("targeted workflow report requires exact identity and is always partial",()=>{
+ const data=fixture(),workflow_id=data.workflows[0].workflow.id,r={...request,workflow_id};
+ data.diagnostics_scope="targeted_workflow";data.targeted_workflow_id=workflow_id;
+ const out=buildPrivateReport(r,data);
+ assert.equal(out.diagnostics_partial,true);assert.equal(out.targeted_workflow_id,workflow_id);
+ assert.throws(()=>buildPrivateReport(r,{...data,targeted_workflow_id:"wrong"}),/Workflow identity mismatch/);
+ assert.throws(()=>buildPrivateReport(r,{...data,workflows:[]}),/Workflow identity mismatch/);
+});

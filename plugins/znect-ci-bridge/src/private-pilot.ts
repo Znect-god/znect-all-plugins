@@ -1,5 +1,5 @@
 // Optional operator-authorized scheduled report relay. No public write route.
-import { pollPilot, enrichPilotRuns, bindDiagnosticRevision } from "../scripts/private-pilot-scheduler.mjs";
+import { pollPilot, enrichPilotRuns, bindDiagnosticRevision, type PilotRequest } from "../scripts/private-pilot-scheduler.mjs";
 import { relayPrivateReport, publishRelayStatus, readRelayRequest } from "../scripts/private-report-relay.mjs";
 import { handleReadOnlyRequest, type ReadApiEnv } from "./read-api";
 import { readBoundedJson, discardResponseBody } from "./security";
@@ -38,13 +38,15 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
     try{return await readBoundedJson<unknown>(response,65536);}catch{throw Error("Legacy run lookup malformed.");}
   };
   const internal = (path:string) => handleReadOnlyRequest(new Request(ORIGIN + path, {method:"GET"}), readEnv);
-  const scopedFetch: typeof fetch = async (input, init) => {
+  const scopedFetch = (request:PilotRequest):typeof fetch => async (input, init) => {
     if (typeof input !== "string") throw Error("Unexpected private relay destination.");
     const url = new URL(input);
     if (url.origin === ORIGIN && init?.method === "GET" &&
         /^\/api\/v1\/diagnostics\/[0-9a-f-]{36}$/i.test(url.pathname) && url.search === "?" + SCOPE) {
-      const response=await internal(url.pathname + url.search);
       const runId=url.pathname.split("/").at(-1)!;
+      if(runId!==request.run_id)throw Error("Unexpected private relay destination.");
+      const response=await handleReadOnlyRequest(new Request(ORIGIN+url.pathname+url.search,{method:"GET"}),readEnv,
+        request.workflow_id?{runId,workflowId:request.workflow_id}:undefined);
       if(!response.ok||!verified.has(runId))return response;
       const data=await readBoundedJson<unknown>(response,524288);
       const bound=bindDiagnosticRevision(data,runId,verified);
@@ -63,7 +65,7 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
       if (new TextEncoder().encode(text).length > 400000) throw Error("Scoped run list exceeds limit.");
       return enrichPilotRuns({config,now,data:JSON.parse(text),readLegacy,readValues:id=>readLegacy(id,true),verified});
     },
-    publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch})
+    publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch(request)})
   });
 }
 

@@ -7,6 +7,7 @@ import {
   getCircleCiJobStepOutput,
   getCircleCiJobTests,
   getCircleCiRunForProject,
+  getCircleCiWorkflowForRun,
   listCircleCiJobArtifacts,
   listCircleCiJobs,
   listCircleCiRuns,
@@ -231,7 +232,8 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     private readonly projectSlug: string,
     private readonly projectId: string,
     private readonly connectionId: string,
-    private readonly budget = new NetworkBudget()
+    private readonly budget = new NetworkBudget(),
+    private readonly targetedWorkflowId?: string
   ) {}
 
   private assertScope(scope: CiProjectScope): void {
@@ -268,7 +270,9 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   async listWorkflows(scope: CiProjectScope, runId: string): Promise<CiWorkflow[]> {
     await this.getRun(scope, runId);
     return cachedPromise(this.workflowCache, runId, async () => {
-      const workflows = await listCircleCiWorkflows(this.token, runId, 2, this.budget);
+      const workflows = this.targetedWorkflowId
+        ? [await getCircleCiWorkflowForRun(this.token,this.targetedWorkflowId,runId,this.budget)]
+        : await listCircleCiWorkflows(this.token, runId, 2, this.budget);
       for (const workflow of workflows) assertCircleCiWorkflowOwnership(workflow, runId);
       return workflows.map((workflow) => mapWorkflow(workflow, runId));
     });
@@ -349,7 +353,8 @@ export function createCircleCiReadOnlyAdapter(
   projectSlug: string,
   projectId: string,
   connectionId: string,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  targetedWorkflowId?: string
 ): ReadOnlyCiProviderAdapter {
-  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget);
+  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget,targetedWorkflowId);
 }

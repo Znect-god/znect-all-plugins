@@ -10,7 +10,9 @@ export function parsePilot(raw,now) {
   if(typeof raw!=="string"||raw.length>2048||!Number.isFinite(now))throw Error("Invalid pilot configuration.");
   let r;try{r=JSON.parse(raw);}catch{throw Error("Invalid pilot configuration.");}
   const keys=["request_id","project_id","build_target","recipe_sha","source_sha","recipe_branch","not_before","expires_at"];
-  if(!rec(r)||Object.keys(r).length!==keys.length||Object.keys(r).some(k=>!keys.includes(k))||
+  if(!rec(r)||keys.some(k=>!Object.prototype.hasOwnProperty.call(r,k))||
+     Object.keys(r).some(k=>!keys.includes(k)&&k!=="workflow_id")||
+     (Object.prototype.hasOwnProperty.call(r,"workflow_id")&&(typeof r.workflow_id!=="string"||!UUID.test(r.workflow_id)))||
      r.project_id!=="znect-forge"||r.build_target!=="android-debug"||
      typeof r.request_id!=="string"||!REQUEST.test(r.request_id)||
      (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id)&&
@@ -46,7 +48,7 @@ export async function pollPilot({enabled,config,now,readRuns,publish}) {
   if(matches.length!==1||typeof matches[0].id!=="string"||!UUID.test(matches[0].id))return {status:"ambiguous_run"};
   if(!TERMINAL.has(matches[0].status))return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
-    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id};
+    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{})};
   const result=await publish(request);
   return {status:result.published===true?"published":result.reason==="already_exists"?"already_exists":"not_published"};
 }

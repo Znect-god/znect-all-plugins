@@ -38,7 +38,7 @@ function validateRequest(r) {
   if (!record(r) || r.project_id !== "znect-forge" || r.build_target !== "android-debug" ||
       typeof r.request_id !== "string" || !REQUEST.test(r.request_id) || !id(r.run_id) ||
       typeof r.recipe_sha !== "string" || !SHA.test(r.recipe_sha) ||
-      typeof r.source_sha !== "string" || !SHA.test(r.source_sha)) throw new Error("Invalid Forge relay request.");
+      typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id))) throw new Error("Invalid Forge relay request.");
 }
 function testCounts(t) {
   if (!record(t) || t.count_scope !== "observed_records") return null;
@@ -106,13 +106,16 @@ export function buildPrivateReport(request, data) {
       data.response_truncated === true || !Array.isArray(data.workflows) || data.workflows.length > 5) {
     throw new Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   }
+  if(request.workflow_id&&(data.diagnostics_scope!=="targeted_workflow"||data.targeted_workflow_id!==request.workflow_id||
+     data.workflows.length!==1||data.workflows[0]?.workflow?.id!==request.workflow_id))
+    throw Error("Workflow identity mismatch.");
   const runStatus = state(data.run.status);
   if (!["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(runStatus)) {
     throw new Error("Run has no confirmed terminal status.");
   }
   const workflows = [];
   const seenWorkflows = new Set(), seenJobs = new Set();
-  let partial = data.diagnostics_summary?.incomplete !== false;
+  let partial = !!request.workflow_id || data.diagnostics_summary?.incomplete !== false;
   for (const w of data.workflows) {
     if (!record(w) || !id(w.workflow?.id) || w.workflow.runId !== request.run_id ||
         seenWorkflows.has(w.workflow.id) || !Array.isArray(w.failed_jobs) || w.failed_jobs.length > 3) {
@@ -157,6 +160,7 @@ export function buildPrivateReport(request, data) {
     provider_project_id:PROJECT,connection_id:CONNECTION,run_id:request.run_id,
     recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
     status:runStatus,workflows,diagnostics_partial:partial,raw_logs_included:false,
+    ...(request.workflow_id?{diagnostics_scope:"targeted_workflow",targeted_workflow_id:request.workflow_id}:{}),
     provenance_verified:false,read_only_circleci:true};
 }
 function encodeBase64(text) {

@@ -467,6 +467,16 @@ export async function listCircleCiWorkflows(
   }
 }
 
+/** Read one workflow by UUID and verify its explicit parent run before use. */
+export async function getCircleCiWorkflowForRun(token:string,workflowId:string,runId:string,budget?:NetworkBudget):Promise<V3Resource>{
+  assertUuid(workflowId,"workflow ID");
+  assertUuid(runId,"run ID");
+  const response=await circleV3Get<V3SingleResource>(token,"/api/v3/workflows/"+workflowId,budget);
+  if(!response?.data||response.data.id!==workflowId)throw Error("CircleCI workflow detail identity mismatch.");
+  assertCircleCiWorkflowOwnership(response.data,runId);
+  return response.data;
+}
+
 export async function listCircleCiJobs(
   token: string,
   workflowId: string,

@@ -27,7 +27,7 @@ function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?
   return { project, connection };
 }
 
-function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string) {
+function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string) {
   const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
   const budget = new NetworkBudget();
   return {
@@ -35,7 +35,7 @@ function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: s
     connection,
     scope: { projectId: project.id, connectionId: connection.id },
     budget,
-    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget)
+    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget,targetedWorkflowId)
   };
 }
 
@@ -211,7 +211,7 @@ function classifyDiagnosticFailure(stage:"run"|"workflows"|"processing",message:
   if(/^CircleCI operation network budget reached/.test(message))return "diagnostics_network_budget";
   return "diagnostics_"+stage+"_failed";
 }
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string}): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
@@ -479,7 +479,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      if(internalTarget && (internalTarget.runId!==runId||projectId!=="znect-build"||
+        url.searchParams.get("connection_id")!=="circleci-main"||!isCircleCiUuid(internalTarget.workflowId)))
+        return json({error:"Invalid internal diagnostic target."},400);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
       const workflows = await adapter.listWorkflows(scope, run.id);
@@ -492,7 +495,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       let logActionsInspected = 0;
       let logActionLimitReached = false;
       let jobLimitReached = false;
-      let reportDataIncomplete = false;
+      let reportDataIncomplete = internalTarget !== undefined;
       let reportArtifactLimitReached = false;
 
       for (const workflow of workflows.slice(0, 5)) {
@@ -646,6 +649,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
         connection: { id: connection.id, provider: "circleci" },
         network_budget: networkBudget,
         data_trust: "untrusted_ci_output",
+        ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId} : {}),
         workflows: workflowReports,
         diagnostics_summary: buildDiagnosticsSummary({
           workflowsTotal: workflows.length,
