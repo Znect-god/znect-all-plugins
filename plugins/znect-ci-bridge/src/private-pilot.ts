@@ -61,9 +61,8 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
     readRuns:async () => {
       const response = await internal("/api/v1/runs?limit=30&" + SCOPE);
       if (!response.ok) throw Error("Scoped run list unavailable.");
-      const text = await response.text();
-      if (new TextEncoder().encode(text).length > 400000) throw Error("Scoped run list exceeds limit.");
-      return enrichPilotRuns({config,now,data:JSON.parse(text),readLegacy,readValues:id=>readLegacy(id,"values"),verified});
+      const data=await readBoundedJson<unknown>(response,400000);
+      return enrichPilotRuns({config,now,data,readLegacy,readValues:id=>readLegacy(id,"values"),verified});
     },
     readPreflightDiagnostic:run=>observePreflightNotRun({run,readPipeline:readLegacy,readValues:id=>readLegacy(id,"values"),readWorkflows:id=>readLegacy(id,"workflows")}),
     publish:request => relayPrivateReport({enabled:true,request,webToken,githubToken:gitToken,fetchImpl:scopedFetch(request)})
