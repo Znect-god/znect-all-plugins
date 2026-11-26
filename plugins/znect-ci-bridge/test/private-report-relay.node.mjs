@@ -110,3 +110,12 @@ test("all relay paths use Workers-compatible manual redirect and reject 3xx with
  assert.equal(calls.length,3);
  assert.ok(calls.every(url=>url==="https://api.github.com/repos/Znect-god/znect-build"));
 });
+
+test("diagnostics HTTP failures retain only fixed safe classification and never write reports",async()=>{
+ const meta=()=>Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false});
+ for(const [status,body,code] of [[502,{error:"fixture-secret",code:"diagnostics_workflow_ownership"},"diagnostics_workflow_ownership"],[502,{code:"fixture-secret"},"diagnostics_http_5xx"],[429,{},"diagnostics_rate_limited"],[413,{},"diagnostics_response_too_large"],[404,{},"diagnostics_http_404"]]){
+   const calls=[],responses=[meta(),Response.json({name:"ci-reports"}),new Response(null,{status:404}),Response.json(body,{status})];
+   await assert.rejects(relayPrivateReport({enabled:true,request,webToken:"web-fixture",githubToken:"git-fixture",fetchImpl:async(url,opts)=>{calls.push(opts.method);return responses.shift();}}),new RegExp("^Error: CircleCI diagnostics: "+code+"\\.$"));
+   assert.deepEqual(calls,["GET","GET","GET","GET"]);
+ }
+});

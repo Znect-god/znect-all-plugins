@@ -201,9 +201,20 @@ function rateLimitResponse(error: CircleCiRateLimitError): Response {
   if (error.retryAfterSeconds !== null) headers.set("retry-after", String(error.retryAfterSeconds));
   return new Response(JSON.stringify({ error: error.message, code: "circleci_rate_limited", retry_after_seconds: error.retryAfterSeconds }), { status: 429, headers });
 }
+// Fixed codes only; upstream errors and credentials never enter the relay receipt.
+function classifyDiagnosticFailure(stage:"run"|"workflows"|"processing",message:string):string {
+  const exact:Record<string,string> = {"CircleCI run does not belong to the selected project.":"diagnostics_run_ownership","CircleCI run ownership could not be verified within the 400-run safety window.":"diagnostics_run_ownership_limit","CircleCI API v3 returned an invalid or mismatched run resource.":"diagnostics_run_detail_identity","CircleCI workflow does not belong to the selected run.":"diagnostics_workflow_ownership","The requested CircleCI API v3 resource was not found or is not accessible.":"diagnostics_resource_not_found"};
+  if(Object.prototype.hasOwnProperty.call(exact,message))return exact[message];
+  if(/^CircleCI API v3 authentication failed \(HTTP 401\)/.test(message))return "diagnostics_provider_authentication";
+  if(/^CircleCI API v3 authorization failed \(HTTP 403\)/.test(message))return "diagnostics_provider_authorization";
+  if(/^CircleCI API v3 .*(pagination|cursor|page limit|safety window)/.test(message))return "diagnostics_"+stage+"_pagination";
+  if(/^CircleCI operation network budget reached/.test(message))return "diagnostics_network_budget";
+  return "diagnostics_"+stage+"_failed";
+}
 export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
+  let diagnosticStage: "run" | "workflows" | "processing" | undefined;
   try {
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
@@ -463,13 +474,16 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
       return boundedJson(redactedBoundedJson({...payload,network_budget:budget.snapshot()},env,85000),85000);
     }
     if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "diagnostics") {
+      diagnosticStage = "run";
       const runId = segments[4];
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
       const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
       const run = await adapter.getRun(scope, runId);
+      diagnosticStage = "workflows";
       const workflows = await adapter.listWorkflows(scope, run.id);
+      diagnosticStage = "processing";
       const workflowReports: Array<Record<string, unknown>> = [];
       let failedJobsInspected = 0;
       let failedJobAttempts = 0;
@@ -502,7 +516,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
           let details;
           try {
             details = await adapter.getJob(scope, job.id);
-            if (details.workflowId !== workflow.id) throw new Error("CI job does not belong to the selected run workflow.");
+            if (details.workflowId !== workflow.id || details.projectId !== project.id || details.id !== job.id ||
+                (details.runId !== undefined && details.runId !== run.id)) throw new Error("CI job does not belong to the selected run workflow.");
+            // The detail API supplies a workflow reference, not a run reference.
+            // Bind only after the adapter verified the job and the scoped workflow.
+            details = { ...details, runId: run.id };
           } catch {
             reportDataIncomplete = true;
             reports.push({ job_id: job.id, diagnostics_status: "unavailable" });
@@ -686,6 +704,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv): 
   } catch (error) {
     if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
     const message = error instanceof Error ? error.message : "CI provider request failed.";
-    return json({ error: limitText(redactKnownSecrets(message, env), 500).text }, 502);
+    return json({ error: limitText(redactKnownSecrets(message, env), 500).text,
+      ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}) }, 502);
   }
 }
