@@ -1,4 +1,4 @@
-import { NetworkBudget } from "../network-budget";
+import { CircleCiRateLimitError, NetworkBudget } from "../network-budget";
 import {
   assertCircleCiJobOwnership,
   assertCircleCiWorkflowOwnership,
@@ -8,6 +8,7 @@ import {
   getCircleCiJobTests,
   getCircleCiRunForProject,
   getCircleCiWorkflowForRun,
+  verifyLegacySingleExecution,
   listCircleCiJobArtifacts,
   listCircleCiJobs,
   listCircleCiRuns,
@@ -296,7 +297,8 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     private readonly connectionId: string,
     private readonly budget = new NetworkBudget(),
     private readonly targetedWorkflowId?: string,
-    private readonly singleExecutionJobId?: string
+    private readonly singleExecutionJobId?: string,
+    private readonly recoverLegacyExecution = false
   ) {}
 
   private assertScope(scope: CiProjectScope): void {
@@ -382,7 +384,22 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
         throw new Error("CircleCI job contains an invalid workflow ownership reference.");
       }
       const verifiedSingleExecution=jobId===this.singleExecutionJobId&&!!this.targetedWorkflowId&&workflowId===this.targetedWorkflowId;
-      return mapJob(job, scope.projectId, workflowId,undefined,verifiedSingleExecution);
+      try{return mapJob(job,scope.projectId,workflowId,undefined,verifiedSingleExecution);}
+      catch(error){
+        // Only granular interactive reads may recover an omitted singleton index.
+        // Never reinterpret explicit contradictory indices or alter strict relay diagnostics.
+        const attrs=attributes(job),rows=attrs.parallel_executions;
+        if(!this.recoverLegacyExecution||!(error instanceof ExecutionIndexShapeError)||!workflowId||attrs.parallelism!==undefined||!Array.isArray(rows)||rows.length!==1)throw error;
+        const row=rows[0];
+        if(!row||typeof row!=="object"||Array.isArray(row)||!Array.isArray(row.steps)||
+          EXECUTION_SCHEMA_FIELDS.filter(key=>!["steps","actions","parallelism"].includes(key)).some(key=>Object.prototype.hasOwnProperty.call(row,key))||
+          (Object.prototype.hasOwnProperty.call(row,"parallelism")&&row.parallelism!==1))throw error;
+        let verified=false;
+        try{verified=await verifyLegacySingleExecution(this.token,this.projectSlug,workflowId,jobId,this.budget);}
+        catch(failure){if(failure instanceof CircleCiRateLimitError)throw failure;throw error;}
+        if(!verified)throw error;
+        return mapJob(job,scope.projectId,workflowId,undefined,true);
+      }
     });
   }
 
@@ -436,7 +453,8 @@ export function createCircleCiReadOnlyAdapter(
   connectionId: string,
   budget?: NetworkBudget,
   targetedWorkflowId?: string,
-  singleExecutionJobId?: string
+  singleExecutionJobId?: string,
+  recoverLegacyExecution = false
 ): CircleCiReadOnlyAdapter {
-  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget,targetedWorkflowId,singleExecutionJobId);
+  return new CircleCiReadOnlyAdapter(token, projectSlug, projectId, connectionId, budget,targetedWorkflowId,singleExecutionJobId,recoverLegacyExecution);
 }
