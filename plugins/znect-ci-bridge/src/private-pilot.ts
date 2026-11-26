@@ -61,7 +61,12 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
     readRuns:async () => {
       const response = await internal("/api/v1/runs?limit=30&" + SCOPE);
       if (!response.ok) throw Error("Scoped run list unavailable.");
-      const data=await readBoundedJson<unknown>(response,400000);
+      let data:unknown;
+      try{data=await readBoundedJson<unknown>(response,400000);}
+      catch(error){
+        if(error instanceof Error&&error.message==="CircleCI API response exceeded the configured size limit.")throw Error("Scoped run list exceeds limit.");
+        throw Error("Invalid scoped run list.");
+      }
       return enrichPilotRuns({config,now,data,readLegacy,readValues:id=>readLegacy(id,"values"),verified});
     },
     readPreflightDiagnostic:run=>observePreflightNotRun({run,readPipeline:readLegacy,readValues:id=>readLegacy(id,"values"),readWorkflows:id=>readLegacy(id,"workflows")}),
