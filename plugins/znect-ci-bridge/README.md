@@ -2,7 +2,7 @@
 
 **One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. CIBridge observes your existing CI; it does not trigger or modify builds.
 
-Version 0.1.0 — engineering candidate, not a released 1.0.0 product.
+Version **1.0.0 — release candidate, not yet published or deployed as a public service.**
 
 The approved beta terms permit personal non-commercial use only; business and client work require prior written permission. Public distribution is pending rights and dependency compliance. Technical identifiers `znect-ci-bridge`, branch `ci-bridge`, and existing deployment URLs remain unchanged.
 
@@ -17,7 +17,9 @@ New to CI? The [beginner quick-start and AI connection guide](documentation/STAR
 - **MCP:** independent Node.js server for compatible clients; local STDIO and loopback HTTP. Remote HTTPS/OAuth is an engineering candidate requiring deployment and client acceptance. No Cloudflare dependency.
 - **Combined Worker:** both browser modes in one service with separate access tokens; maintained for compatibility.
 
-Each operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The service is intended for trusted users of one registry, not isolated public multi-tenant accounts.
+**Public hosting candidate:** a separate Worker with no registration, per-user encrypted expiring sessions, project discovery, separate web/MCP keys and a copyable bilingual AI setup tutor. See [public sessions](documentation/PUBLIC_SESSIONS.md) and [1.0.0 release gates](documentation/RELEASE_1_0_0.md). The public hostname is not enabled. Existing self-hosted modes remain independent.
+
+Each self-hosted operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The existing self-hosted service is intended for trusted users of one registry; use the separate public-session architecture for isolated users only after acceptance.
 
 **[Offline Setup Wizard (candidate)](documentation/SETUP_WIZARD.md)** — prepare or safely edit a project registry locally, without entering tokens; complex entries are preserved. Deployment and live connection acceptance remain separate.
 

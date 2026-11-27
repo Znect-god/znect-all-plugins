@@ -1,4 +1,5 @@
 import { handleReadOnlyRequest } from "./read-api";
+import { BRIDGE_VERSION } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -172,7 +173,7 @@ function redactedBoundedJson(value: unknown, env: Env, maxChars: number): string
 
 
 function createServer(env: Env, oauth=false) {
-  const server = new McpServer({ name: "znect-ci-bridge", version: "0.1.0" });
+  const server = new McpServer({ name: "znect-ci-bridge", version: BRIDGE_VERSION });
   // Common internal GET path after MCP auth; no web token or network hop.
   async function read(path:string,params:Record<string,string|number|undefined>,adapt?:(data:Record<string,unknown>)=>Record<string,unknown>,limit=120_000){
     const url=new URL(path,"https://internal.invalid");

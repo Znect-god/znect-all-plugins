@@ -1,13 +1,14 @@
 {
   "id": "znect-ci-bridge",
   "name": "Znect CI Bridge",
-  "version": "0.1.0",
-  "status": "in-development",
-  "description": "One Znect CI Bridge product with independent REST/Worker and MCP connection modes.",
+  "version": "1.0.0",
+  "status": "release-candidate-not-published",
+  "description": "One Znect CI Bridge product with independent REST and MCP connection modes, plus an isolated-session public hosting candidate.",
   "platforms": {
     "intended": [
       "Standard: Cloudflare Worker, dashboard and REST clients",
-      "MCP: independent Node.js stdio, loopback HTTP, HTTPS with external OAuth issuer (candidate)"
+      "MCP: independent Node.js stdio, loopback HTTP, HTTPS with external OAuth issuer (candidate)",
+      "Public hosting: separate Cloudflare Worker with expiring user sessions (candidate; no registration)"
     ],
     "tested": [
       "2026-11-25 engineering checks for c75cd048d14888c5049aaf84c78471d938b4920c; no live deployment proof",
@@ -32,14 +33,16 @@
     "Standard: signed bounded webhook ingestion, Durable Object deduplication, API_RATE_LIMITER",
     "MCP local HTTP: loopback, Host/Origin guard, separate bearer, body/concurrency limit; remote OAuth pending",
     "Best-effort secret redaction, explicit partial data, untrusted logs",
-    "Remote MCP candidate: TLS, RFC 9728 metadata, RFC 7662 introspection, issuer/resource/scope/expiry/subject validation; no static fallback"
+    "Remote MCP candidate: TLS, RFC 9728 metadata, RFC 7662 introspection, issuer/resource/scope/expiry/subject validation; no static fallback",
+    "Public sessions: independent encrypted Durable Objects, separate HMAC-authenticated web/MCP capabilities, expiration, revocation and global admission quotas"
   ],
   "limitations": [
-    "In development; neither new edition is deployed or runtime-verified against CircleCI",
+    "1.0.0 release candidate; public hosting and independent live runtime acceptance pending",
     "Standalone MCP does not currently store webhook events",
     "No confirmed custom MCP access on target ChatGPT account; no automatic chat delivery without supported client mechanism",
     "Legacy Worker retained until separately authorized migration",
-    "Shared operation budget implemented; live provider and remote OAuth acceptance pending"
+    "Shared operation budget implemented; live provider and remote OAuth acceptance pending",
+    "Public hosting: no OAuth, shared webhook history, relay or automatic AI chat delivery; direct static-bearer MCP depends on client support"
   ],
   "testing": {
     "historical_evidence": "documentation/history/plugin-legacy.json",
@@ -58,7 +61,8 @@
       "Independent current source archive checksum review and final documentation-only revision packaging verification",
       "Exact candidate hosted provider reads, private relay/Cron, rollback, public peer HTTPS and target AI client",
       "Android UI acceptance",
-      "Rights-holder verification, third-party license compliance, package license inclusion and release approval"
+      "Rights-holder verification, third-party license compliance, package license inclusion and release approval",
+      "Public 1.0.0 exact-revision validation, real isolated sessions and privacy/retention review, public hosting approval"
     ],
     "latest_engineering_baseline": {
       "sha": "3704b332551687ec5b0f4834ce8929602876e5d7",
@@ -71,6 +75,11 @@
       "dependency_audits": "0 reported vulnerabilities",
       "source_candidate_artifact": 15179665845,
       "conclusion": "engineering checks passed; exact candidate live acceptance pending"
+    },
+    "public_candidate_baseline": {
+      "sha": "d8840bb35bb15b68b9371625287cfdcac87c3ea7",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46056005959",
+      "conclusion": "TypeScript, Vitest, audit, independent Standard/MCP and public Worker dry-run passed; combined browser fixture failed at Chrome debugger startup. Full CI and live acceptance not passed."
     }
   },
   "secrets": [
@@ -85,13 +94,14 @@
     "standard": "Private REST + dashboard + manual report + planned Forge integration",
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
     "shared_core": "src/read-api.ts and provider/diagnostics modules",
-    "assistant_permissions": "Read-only CircleCI, no mutation"
+    "assistant_permissions": "Read-only CircleCI, no mutation",
+    "public": "Separate Worker, expiring isolated user sessions, optional manual reports and static Bearer MCP; not deployed"
   },
   "ci_execution_policy": {
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "Engineering candidate checks passed; no new CircleCI runs or Production deployment performed in this continuation"
+    "current_state": "1.0.0 candidate only; last public branch CI had browser startup timeout; no new CircleCI runs or deployment"
   },
   "editions": {
     "standard": {
@@ -127,5 +137,12 @@
     "verifier": "scripts/verify-product.mjs",
     "release_target": "1.0.0"
   },
-  "short_name": "CIBridge"
+  "short_name": "CIBridge",
+  "public_hosting": {
+    "entrypoint": "src/public-worker.ts",
+    "config": "wrangler.public.toml",
+    "setup_secret": "PUBLIC_SESSION_KEY",
+    "status": "candidate_not_deployed",
+    "public_routes_enabled": false
+  }
 }

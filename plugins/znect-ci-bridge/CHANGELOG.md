@@ -1,5 +1,13 @@
 ## Unreleased
 
+## [1.0.0] — release candidate, 2026-11-27 (not released)
+
+- Unified version 1.0.0 for runtime and package manifests; dependency versions unchanged.
+- Optional isolated public hosting mode with token-based project discovery, temporary sessions, web/MCP keys, expiry, revocation and daily quotas.
+- Browser report workflow and bilingual copyable AI setup tutor; no automatic AI delivery or public OAuth.
+- Existing self-hosted installations and private pilot remain separate. Engineering and live release gates remain open; see documentation/RELEASE_1_0_0.md.
+
+
 - Added and documented automatic CircleCI validation for commits to the dedicated Znect Build recipe branch. The job resolves the current `ci-bridge` source HEAD when no explicit SHA is supplied; the explicit exact-SHA workflow remains available. CircleCI GitHub/VCS event delivery and actual test execution are still unverified.
 
 - Documented the verified ChatGPT Free/no-MCP platform boundary: the authenticated dashboard JSON attachment remains the supported free handoff; automatic private Browser API calls are not established for a personal Free account. No authentication weakening or public endpoint was introduced.

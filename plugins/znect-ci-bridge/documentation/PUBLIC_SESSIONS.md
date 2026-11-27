@@ -31,3 +31,7 @@ The shared navigation helper accepts only the private root and MCP relative path
 ## Browser transport and quota correction
 
 Browser MCP now uses the explicit /browser/mcp POST path with same-origin HTTPS, X-Znect-Browser and the session's MCP bearer capability. Only that verified browser dispatch is internally mapped to /mcp and has its validated Origin removed. No cookies or private browser session routes are enabled. External /mcp preserves its original request and transport checks. Deleted and expired capabilities no longer consume global read quota; per-IP admission limits still apply before storage access. Added fixture tests for foreign origin, missing marker, wrong key type, forwarded body and revoked-key quota accounting. Full native acceptance remains pending.
+
+## 1.0.0 release designation
+
+Maintainer selected 1.0.0 for this product milestone on 2026-11-27. The version is not a claim of publication or deployment. Previous source d8840bb passed TypeScript, Vitest, audit and the public Worker dry-run in [CI 535](https://github.com/Znect-god/znect-all-plugins/actions/runs/46056005959); independent Standard and MCP passed. Combined browser acceptance timed out waiting for Chrome debugger startup. Repeat exact-revision native CI; do not skip browser acceptance. See RELEASE_1_0_0.md.
