@@ -110,7 +110,13 @@ jobs:
   source-candidate:
     name: Unified verified source candidate (not release)
     needs: [validate, edition-isolation]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge'
+    # Retain an engineering artifact from a same-repository candidate PR as well.
+    # No release, deploy, credentials or fork execution are added here.
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.base.ref == 'ci-bridge')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
