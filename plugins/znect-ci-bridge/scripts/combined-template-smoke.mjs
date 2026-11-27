@@ -67,7 +67,8 @@ try{
  assert.equal((await browserRpc("/browser/mcp",{origin:"https://evil.test"})).status,403);
  assert.equal((await browserRpc("/browser/mcp",{"sec-fetch-site":"cross-site"})).status,403);
  assert.equal((await browserRpc("/mcp")).status,401);
- assert.equal((await browserRpc("/browser/mcp",{cookie:"",authorization:"Bearer "+mcp})).status,400);
+ // A real session cookie plus explicit bearer must be rejected; an empty Cookie header is normalized away by the runtime.
+ assert.equal((await browserRpc("/browser/mcp",{cookie:mcpCookie,authorization:"Bearer "+mcp})).status,400);
  const directBrowser=await mf.dispatchFetch(origin+"/browser/mcp",{method:"POST",headers:{...browserHeaders,authorization:"Bearer "+mcp,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"},body:JSON.stringify({jsonrpc:"2.0",id:3,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
  assert.equal(directBrowser.status,200,await directBrowser.clone().text());
  const mcpRead=await browserRpc("/browser/mcp");
