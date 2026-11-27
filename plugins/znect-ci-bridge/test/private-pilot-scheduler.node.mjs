@@ -191,3 +191,24 @@ test("preflight failure classification shares a fixed vocabulary and never forwa
  }
  assert.equal(isPreflightDiagnosticStatus("preflight_not_run_diagnostic_private_secret"),false);
 });
+
+
+test("Clockwork and Pro routes are explicit and fail closed across project/target/branch",()=>{
+ const pro={...pilot,request_id:"pro-source-readonly-20261125",project_id:"znect-pro",build_target:"source-readonly",recipe_branch:"diagnostics/pro-source-readonly-20261125"};
+ const worker={...pro,request_id:"pro-worker-001",build_target:"worker-dry-run",recipe_branch:"requests/pro/pro-worker-001"};
+ const clockwork={...pro,request_id:"clockwork-debug-001",project_id:"znect-clockwork",build_target:"android-debug",recipe_branch:"requests/clockwork/clockwork-debug-001"};
+ for(const valid of [pro,worker,clockwork])assert.equal(parsePilot(JSON.stringify(valid),now).project_id,valid.project_id);
+ for(const patch of [{project_id:"znect-other"},{project_id:"znect-clockwork"},{recipe_branch:"main"},{recipe_branch:"diagnostics/pro-source-readonly-20261126"},{build_target:"release"},{request_id:"../secret"}])assert.throws(()=>parsePilot(JSON.stringify({...pro,...patch}),now));
+ assert.throws(()=>parsePilot(JSON.stringify({...worker,build_target:"android-debug"}),now));
+ assert.throws(()=>parsePilot(JSON.stringify({...clockwork,build_target:"worker-dry-run"}),now));
+});
+test("Pro failed source-readonly produces diagnostic report request, not legacy preflight receipt",async()=>{
+ const p={...pilot,request_id:"pro-source-readonly-20261125",project_id:"znect-pro",build_target:"source-readonly",recipe_branch:"diagnostics/pro-source-readonly-20261125"};
+ const candidate={...run,branch:p.recipe_branch};
+ let published=0;
+ const options={config:JSON.stringify(p),readPreflightDiagnostic:()=>{throw Error("unexpected legacy preflight")}};
+ assert.equal((await invoke([candidate],async q=>{published++;assert.equal(q.project_id,"znect-pro");assert.equal(q.build_target,"source-readonly");assert.equal(q.recipe_branch,p.recipe_branch);assert.equal(q.run_id,run.id);return {published:true};},options)).status,"published");
+ assert.equal((await invoke([{...candidate,providerPhase:"started"}],()=>{throw Error("unexpected publish")},options)).status,"awaiting_terminal");
+ assert.equal((await invoke([{...candidate,branch:pilot.recipe_branch}],()=>{throw Error("unexpected publish")},options)).status,"awaiting_exact_run");
+ assert.equal(published,1);
+});
