@@ -130,6 +130,20 @@ function logCodes(logs){
  if(Array.isArray(logs)&&logs.length>3)limited=true;
  return {codes:[...codes],inspected,limited};
 }
+// Only the trusted runtime may signal transport unavailability. Never downgrade an
+// identity/malformed-envelope failure into an apparently valid diagnostic report.
+const DIAGNOSTIC_ERRORS=new Set(["rate_limited","access_denied","resource_unavailable","response_limit","provider_unavailable","network_failed","diagnostics_run_ownership","diagnostics_run_ownership_limit","diagnostics_run_detail_identity","diagnostics_workflow_ownership","diagnostics_legacy_workflows_malformed","diagnostics_legacy_workflows_identity","diagnostics_legacy_workflows_limit","diagnostics_legacy_workflows_pagination","diagnostics_legacy_workflows_unavailable","diagnostics_resource_not_found","diagnostics_provider_authentication","diagnostics_provider_authorization","diagnostics_run_pagination","diagnostics_workflows_pagination","diagnostics_processing_pagination","diagnostics_network_budget","diagnostics_run_failed","diagnostics_workflows_failed","diagnostics_processing_failed"]);
+export class ConfiguredDiagnosticUnavailable extends Error {
+ constructor(code){super("Configured diagnostic unavailable.");this.code=DIAGNOSTIC_ERRORS.has(code)?code:"provider_unavailable";}
+}
+function reportIdentity(ctx,run){
+ const {request:q,route:r}=ctx;
+ if(!matches(UUID,run?.id)||run.projectId!==r.project_id||run.commitSha!==q.recipe_sha||run.branch!==q.recipe_branch||run.providerPhase!=="ended"||!TERMINAL.has(run.status)||q.run_id&&q.run_id!==run.id)
+   throw Error("Configured relay diagnostic identity mismatch.");
+ return {schema_version:2,kind:"configured_ci_diagnostic",request_id:q.request_id,route_id:r.id,target:q.target,project_id:r.project_id,connection_id:r.connection_id,
+  recipe_repository:r.recipe_repository,recipe_sha:q.recipe_sha,recipe_branch:q.recipe_branch,requested_source_sha:q.source_sha??null,
+  run_id:run.id,status:status(run.status),provider_phase:"ended",data_trust:"untrusted_ci_output",source_sha_verified:false,provenance_verified:false,raw_logs_included:false,read_only_circleci:true};
+}
 export function buildConfiguredReport(ctx,run,data){
  const {request:q,route:r}=ctx;
  if(!scopeOK(data,r)||data.connection?.id!==r.connection_id||data.data_trust!=="untrusted_ci_output"||
@@ -162,10 +176,7 @@ export function buildConfiguredReport(ctx,run,data){
   workflows.push({id:w.workflow.id,status:status(w.workflow.status),jobs_observed:num(w.jobs_inspected),failed_jobs:jobs});
  }
  if(["failed","failure"].includes(run.status)&&jids.size===0)partial=true;
- return {schema_version:2,kind:"configured_ci_diagnostic",request_id:q.request_id,route_id:r.id,target:q.target,project_id:r.project_id,connection_id:r.connection_id,
-  recipe_repository:r.recipe_repository,recipe_sha:q.recipe_sha,recipe_branch:q.recipe_branch,requested_source_sha:q.source_sha??null,
-  run_id:run.id,status:status(run.status),provider_phase:"ended",diagnostics_partial:partial,workflows,
-  data_trust:"untrusted_ci_output",source_sha_verified:false,provenance_verified:false,raw_logs_included:false,read_only_circleci:true};
+ return {...reportIdentity(ctx,run),diagnostics_status:partial?"partial":"available",diagnostics_partial:partial,workflows};
 }
 async function bounded(response,max){
  if(!response.body)throw Error("Configured relay missing response body.");
@@ -190,7 +201,8 @@ function existingMatches(d,ctx){
  return d?.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&
  d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&
  d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
- d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows);
+ d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
+ (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
 export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic}){
  if(enabled!==true)return {status:"disabled"};
@@ -227,7 +239,13 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  await discard(prior);
  const selection=await selectConfiguredRun(ctx,now,await readRuns(ctx.route),resolveRevision);
  if(selection.status!=="ready")return selection;
- const report=buildConfiguredReport(ctx,selection.run,await readDiagnostic(ctx.route,selection.run));
+ let diagnostic,report;
+ try{diagnostic=await readDiagnostic(ctx.route,selection.run);}
+ catch(error){
+  if(!(error instanceof ConfiguredDiagnosticUnavailable))throw error;
+  report={...reportIdentity(ctx,selection.run),diagnostics_status:"unavailable",diagnostics_error:DIAGNOSTIC_ERRORS.has(error.code)?error.code:"provider_unavailable",diagnostics_partial:true,workflows:[]};
+ }
+ if(!report)report=buildConfiguredReport(ctx,selection.run,diagnostic);
  const raw=JSON.stringify(report)+"\n";if(bytes(raw).length>65536)throw Error("Configured relay report limit.");
  const created=await call("/contents/"+path,"PUT",{branch:ref,message:"ci: store private diagnostic [skip ci]",content:encode(raw)});
  if(created.status!==201){await discard(created);throw Error("Configured relay report creation unconfirmed.");}
