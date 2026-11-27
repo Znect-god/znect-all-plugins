@@ -233,7 +233,6 @@ describe("large host configuration",()=>{
  const projects=Array.from({length:200},(_,i)=>({id:"demo-"+i,name:"Independent project "+i,
    repositories:[{fullName:"ExampleOrg/project-"+i}],components:[],
    connections:[{id:"circleci-main",provider:"circleci",projectSlug:"gh/ExampleOrg/project-"+i}]}));
- const raw=JSON.stringify({version:1,projects});
  function parts(name:string,raw:string){
    const chunks=raw.match(/[\s\S]{1,4000}/g)!;
    return {[name]:"@parts:"+chunks.length,...Object.fromEntries(chunks.map((value,i)=>[name+"_PART_"+String(i+1).padStart(2,"0"),value]))};
@@ -266,7 +265,7 @@ describe("large host configuration",()=>{
    expect(readConfigText(parts("ZNECT_RELAY_POLICY",policy),"ZNECT_RELAY_POLICY")).toBe(policy);
  });
  it("retains cross-fragment duplicate and total project validation",()=>{
-   for(const entries of [[...projects,projects[0]],Array.from({length:201},(_,i)=>({id:"d-"+i,name:"Project "+i}))]){
+   for(const entries of [[...projects.slice(0,100),projects[0]],Array.from({length:201},(_,i)=>({id:"d-"+i,name:"Project "+i}))]){
      const env=parts("ZNECT_PROJECT_REGISTRY",JSON.stringify({version:1,projects:entries}));
      expect(()=>loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"))).toThrow();
    }
