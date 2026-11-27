@@ -1,7 +1,7 @@
 import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
-import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findProject, loadProjectRegistry, readConfigText, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
 import { isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
@@ -17,7 +17,7 @@ export interface ReadApiEnv extends SecretEnv {
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
 }
 function getProjectRegistry(env: ReadApiEnv) {
-  return loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+  return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
 }
 
 function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?: string) {
