@@ -12,11 +12,13 @@ async function until(fn,label,ms=12000){
  throw Error("Browser acceptance timeout: "+label);
 }
 export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject}){
+ const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
  // bundled Worker; the fixture outbound allowlist remains active.
  const server=createServer(async(req,res)=>{
   try{
+   if(req.method==="GET"&&req.url==="/__wizard-test"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(wizard);return;}
    if(req.method!=="GET"&&req.method!=="POST"){res.writeHead(405);res.end();return;}
    const response=await mf.dispatchFetch("http://localhost"+req.url,{method:req.method,headers:req.headers});
    const headers=Object.fromEntries(response.headers);
@@ -33,8 +35,8 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   const port=await until(async()=>{
    if(launchError||chrome.exitCode!==null)throw Error("Chromium failed to start.");
    try{const p=(await readFile(join(dir,"DevToolsActivePort"),"utf8")).split("\n")[0];return /^\d+$/.test(p)?p:null;}catch{return null;}
-  },"Chrome debugger");
-  const targets=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
+  },"Chrome debugger",45000);
+  const targets=await until(async()=>{try{const r=await fetch("http://127.0.0.1:"+port+"/json/list",{signal:AbortSignal.timeout(2000)});if(!r.ok)return null;const t=await r.json();return t.some(x=>x.type==="page"&&x.webSocketDebuggerUrl)?t:null;}catch{return null;}},"Chrome page target",15000);
   const target=targets.find(t=>t.type==="page");
   assert.ok(target?.webSocketDebuggerUrl);
   const ws=new URL(target.webSocketDebuggerUrl);
@@ -102,7 +104,37 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('token').value"),"");
   assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===0 && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:3,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  // Exercise the standalone offline setup UI in the same real Chromium session.
+  await call("Page.navigate",{url:origin+"/__wizard-test"});
+  await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('[data-field=id]')"),"setup wizard");
+  const sample=i=>({name:"Project "+i,id:"project-"+i,repository:"example/app-"+i,projectSlug:"gh/example/app-"+i,connectionId:"circleci"});
+  const fill=async(i,values)=>evaluate("(()=>{const g=document.getElementById('projects').children["+i+"];for(const [k,v] of Object.entries("+JSON.stringify(values)+")){const n=g.querySelector('[data-field='+k+']');if(!n.readOnly){n.value=v;n.dispatchEvent(new Event('input',{bubbles:true}));}}return true;})()");
+  await fill(0,sample(1));assert.equal(await click("#add"),true);await fill(1,sample(2));
+  assert.equal(await click("#generate"),true);
+  const registry=await evaluate("document.getElementById('registry').value");
+  assert.equal(JSON.parse(registry).projects.length,2);
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Wizard overflows mobile viewport");
+  const acceptDialog=async(event)=>{try{const m=JSON.parse(String(event.data));if(m.method==="Page.javascriptDialogOpening")await call("Page.handleJavaScriptDialog",{accept:true});}catch{errors.push("dialog_failure");}};
+  socket.addEventListener("message",acceptDialog);
+  await evaluate("document.getElementById('import-json').value="+JSON.stringify(registry));
+  assert.equal(await click("#import"),true);
+  assert.equal(await evaluate("document.querySelector('[data-field=id]').readOnly"),true);
+  assert.equal(await evaluate("document.getElementById('backup').disabled"),false);
+  await fill(0,{name:"Renamed"});
+  assert.equal(await click("#add"),true);await fill(2,sample(3));
+  assert.equal(await click("#generate"),true);
+  const changed=JSON.parse(await evaluate("document.getElementById('registry').value"));
+  assert.equal(changed.projects.length,3);assert.equal(changed.projects[0].name,"Renamed");
+  assert.equal(changed.projects[1].id,"project-2");
+  assert.equal(await click("#projects fieldset:nth-child(2) button"),true);
+  assert.equal(await click("#generate"),true);
+  const deleted=JSON.parse(await evaluate("document.getElementById('registry').value"));
+  assert.deepEqual(deleted.projects.map(p=>p.id),["project-1","project-3"]);
+  assert.ok(await evaluate("document.getElementById('changes').value.includes('project-2')"));
+  socket.removeEventListener("message",acceptDialog);
+  assert.ok(await evaluate("localStorage.length===0 && sessionStorage.length===0"));
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:3,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});

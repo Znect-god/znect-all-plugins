@@ -33,6 +33,8 @@ if (edition === "standard") {
   copy("scripts/standard-runtime-probe.mjs");
   copy("scripts/workerd-relay-smoke.mjs");
   copy("scripts/browser-acceptance.mjs");
+  copy("documentation/SETUP_WIZARD.html");
+  copy("test/setup-wizard.test.ts");
   copy("src/private-pilot.ts");
   copy("src/configured-relay.ts");
   for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts"])copy("scripts/"+file);
