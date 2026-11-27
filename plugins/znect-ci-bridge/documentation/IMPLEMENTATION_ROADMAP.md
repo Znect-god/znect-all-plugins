@@ -79,3 +79,11 @@
 - [ ] Runtime activation remains gated on exact revision validation, branch isolation, secure private Contents credential, configured single pilot, approved cron and deployment; metadata-only transport first, no full logs yet. No real automatic delivery or build trigger demonstrated.
 
 - [x] Znect Build source-only one-shot push request candidate (e4fe895): offline generated config, exact branch/window, trusted create-only claim predecessor; original config unchanged. Bridge accepts matching branch and deterministic report path; bounded compiler signatures without raw log text. Live activation, exact-SHA tests, credential/context and report-branch isolation remain gates.
+
+## 10. Универсальный экспорт и завершение публичного beta-кандидата — 27.11.2026
+- [x] Исправление архитектуры: произвольные зарегистрированные проекты, маршруты из доверенной конфигурации, произвольный приватный GitHub report repository, независимый inbox v2, отсутствие обязательной связи с Znect Build, фиксированные безопасные диагностические категории. Legacy Forge — только совместимость.
+- [x] 11/11 новых сценариев в изолированном V8 с синтетическими адаптерами; это не native node --test. Сборочная упаковка Standard содержит новые файлы, MCP остаётся независимым. Интегрированы выбранные исправления лицензии/упаковки из PR #29; полную проверку этих изменений выполнить на итоговом SHA.
+- [ ] Native CI: typecheck, весь test suite, npm audit, оба standalone режима, Worker dry-run, единая упаковка и license/notice inventory.
+- [ ] Preview: новый сторонний проект через настройки, реальный приватный отчёт, отрицательные тесты и откат. Затем согласованная production-миграция, без изменения действующих credentials или webhook.
+- [ ] Оставшиеся публичные gates: оригинальные third-party notices/права, фактическое внешнее MCP linking, Android и реальные CircleCI данные. Публикацию пользователем beta считать распространением тестового кандидата, не подтверждением 1.0.
+- [ ] После успешного запуска настроить универсальный экспорт для Znect Build и получить диагноз существующей ошибки Pro без повторной сборки. Другие проекты не развивать до приёмки CIBridge.
