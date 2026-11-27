@@ -1,4 +1,4 @@
-import {parsePilot,DIAGNOSTIC_PROTOCOL,isPreflightDiagnosticStatus} from "./private-pilot-scheduler.mjs";
+import {parsePilot,relayRoute,DIAGNOSTIC_PROTOCOL,isPreflightDiagnosticStatus} from "./private-pilot-scheduler.mjs";
 // Opt-in, one-run, metadata-only relay. No CLI entrypoint or automatic scheduling.
 // Runtime must invoke this from a trusted process, never from project build code.
 const OWNER_REPO = "Znect-god/znect-build";
@@ -17,7 +17,13 @@ const STAGES = new Map([
   ["Materialize verified Forge source","materialize_source"],
   ["Verify JDK and install pinned Android SDK","prepare_android_sdk"],
   ["Run Forge debug unit tests and Android lint","test_and_lint"],
-  ["Assemble debug APK","assemble_apk"]
+  ["Assemble debug APK","assemble_apk"],
+  ["Verify pinned trusted preflight code and isolated fixtures","verify_source_fixture"],
+  ["Verify exact private Pro source without executing it","fetch_source"],
+  ["Resolve candidate lockfile and install from it","resolve_node_dependencies"],
+  ["TypeScript validation","typecheck"],
+  ["Full regression and build","test_and_build"],
+  ["Wrangler dry-run only","worker_dry_run"]
 ]);
 // Workers supports manual redirects, not the Fetch standard's "error" mode.
 // Never follow Location or forward an authorization header to another origin.
@@ -35,7 +41,7 @@ const state = x => STATES.has(x) ? x : "unknown";
 const sourceState = x => SOURCE_STATES.has(x) ? x : "unavailable";
 const id = x => typeof x === "string" && UUID.test(x);
 function validateRequest(r) {
-  if (!record(r) || r.project_id !== "znect-forge" || r.build_target !== "android-debug" ||
+  if (!record(r) || !relayRoute(r) ||
       typeof r.request_id !== "string" || !REQUEST.test(r.request_id) || !id(r.run_id) ||
       typeof r.recipe_sha !== "string" || !SHA.test(r.recipe_sha) ||
       typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id)) || (r.diagnostic_attempt!==undefined&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9)) || (r.single_execution_job_id!==undefined&&(!id(r.single_execution_job_id)||!r.workflow_id||!r.diagnostic_attempt||r.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))) throw new Error("Invalid Forge relay request.");
@@ -74,6 +80,25 @@ function errorSignatures(logs) {
   ];
   // Fixed, source-stage-only Git signatures. Never forward the matching line,
   // arbitrary paths, URLs, revisions, command arguments, or credentials.
+  const fixedSourceCodes=new Map([
+    ["CENTRAL_EXECUTION_GATE_CLOSED","source_execution_gate_closed"],
+    ["SOURCE_TOKEN_MISSING","source_read_credential_missing"],
+    ["SOURCE_TOKEN_FORMAT_INVALID","source_read_credential_invalid"],
+    ["REPOSITORY_HTTP_404","source_repository_inaccessible"],
+    ["REPOSITORY_HTTP_401","source_authentication_failed"],
+    ["REPOSITORY_HTTP_403","source_authentication_failed"],
+    ["SOURCE_REF_IDENTITY_MISMATCH","source_revision_mismatch"],
+    ["COMMIT_IDENTITY_MISMATCH","source_revision_mismatch"],
+    ["GIT_SHA_MISMATCH","source_revision_mismatch"],
+    ["GIT_REPOSITORY_NOT_FOUND","source_repository_inaccessible"],
+    ["GIT_AUTH_REJECTED","source_authentication_failed"],
+    ["GIT_OBJECT_UNAVAILABLE","source_git_object_unavailable"],
+    ["GIT_TRANSPORT_OR_TOOL_ERROR","source_git_transport_failed"],
+    ["WRONG_BRANCH","source_recipe_branch_mismatch"],
+    ["REQUEST_IDENTITY_MISMATCH","source_request_identity_mismatch"],
+    ["REPOSITORY_IDENTITY_MISMATCH","source_repository_identity_mismatch"],
+    ["GIT_INIT_FAILED","source_git_local_failure"]
+  ]);
   const gitKinds=[
     [/invalid username or (?:password|token)|bad credentials|password authentication.*(?:removed|not supported)|terminal prompts disabled|permission denied \(publickey\)|HTTP(?:\/[\d.]+)?\s+(?:401|403)\b|requested URL returned error:\s*(?:401|403)\b|write access to repository not granted/i,"source_authentication_failed"],
     [/not our ref|unadvertised object|couldn.t find remote ref|could not find remote ref|no such ref|remote ref does not exist|invalid reference|bad object|unknown revision|reference is not a tree|not a valid object name/i,"source_git_object_unavailable"],
@@ -102,6 +127,8 @@ function errorSignatures(logs) {
       for(const line of lines){
         if(line.length>1500){limited=true;continue;}
         if(STAGES.get(entry?.action_name)==="fetch_source"){
+          const fixed=fixedSourceCodes.get(line.trim());
+          if(fixed){add({kind:fixed});continue;}
           // Parse only a numeric HTTP error code from an exact provider phrase.
           // Do not capture URLs, arbitrary suffixes, credentials, or raw log text.
           const codeMatch=/(?:requested URL returned error:\s*|HTTP code\s+)([45]\d\d)\b/i.exec(line);
@@ -133,6 +160,7 @@ export function buildPrivateReport(request, data) {
   if (!record(data) || data.project?.id !== PROJECT || data.connection?.id !== CONNECTION ||
       data.data_trust !== "untrusted_ci_output" || data.run?.id !== request.run_id ||
       data.run?.projectId !== PROJECT || data.run?.commitSha !== request.recipe_sha ||
+      (request.project_id!=="znect-forge"&&data.run?.branch!==request.recipe_branch) ||
       data.response_truncated === true || !Array.isArray(data.workflows) || data.workflows.length > 5) {
     throw new Error("CI report identity, recipe SHA or completeness envelope mismatch.");
   }
@@ -181,7 +209,7 @@ export function buildPrivateReport(request, data) {
       }
       if(steps.length>40)partial=true;
       const signatures=errorSignatures(j.failed_step_logs);
-      if(signatures.limited)partial=true;
+      if(signatures.limited||(request.project_id!=="znect-forge"&&!signatures.inspected))partial=true;
       const detailStatus=["available","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_rate_limit","job_provider_budget","job_detail_unavailable"].includes(j.job_detail_status)?j.job_detail_status:"unknown";
       // Only a fixed sequence of field/type labels may leave the Worker.
       const executionSchema=detailStatus==="job_execution_index"&&typeof j.job_execution_schema==="string"&&
@@ -195,9 +223,11 @@ export function buildPrivateReport(request, data) {
     workflows.push({id:w.workflow.id,status:state(w.workflow.status),jobs_observed:count(w.jobs_inspected),
       failed_jobs_observed:count(w.failed_jobs_observed),failed_jobs:jobs});
   }
+  if(request.project_id!=="znect-forge"&&["failed","failure"].includes(runStatus)&&seenJobs.size===0)partial=true;
   // Project source SHA is REQUESTED, never claim it was observed in the run.
   return {schema_version:1,service:"znect-ci-bridge",data_trust:"untrusted_ci_output",
-    request_id:request.request_id,project_id:"znect-forge",build_target:"android-debug",
+    request_id:request.request_id,project_id:request.project_id,build_target:request.build_target,
+    ...(request.project_id!=="znect-forge"?{recipe_branch:request.recipe_branch}:{}),
     provider_project_id:PROJECT,connection_id:CONNECTION,run_id:request.run_id,
     recipe_sha:request.recipe_sha,requested_source_sha:request.source_sha,source_sha_verified:false,
     status:runStatus,provider_phase:"ended",workflows,diagnostics_partial:partial,raw_logs_included:false,
@@ -251,17 +281,19 @@ function sameReportIdentity(data,request){
     data.request_id===request.request_id&&data.project_id===request.project_id&&data.build_target===request.build_target&&
     data.provider_project_id===PROJECT&&data.connection_id===CONNECTION&&data.run_id===request.run_id&&
     data.recipe_sha===request.recipe_sha&&data.requested_source_sha===request.source_sha&&
+    (request.project_id==="znect-forge"||data.recipe_branch===request.recipe_branch)&&
     data.diagnostic_attempt===request.diagnostic_attempt&&data.targeted_workflow_id===request.workflow_id&&
     data.single_execution_job_id===request.single_execution_job_id&&
     data.source_sha_verified===false&&data.provenance_verified===false&&data.raw_logs_included===false&&data.read_only_circleci===true&&
     ["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(data.status)&&
-    (data.provider_phase===undefined||data.provider_phase==="ended")&&Array.isArray(data.workflows)&&
+    (data.provider_phase==="ended"||(request.project_id==="znect-forge"&&data.provider_phase===undefined))&&Array.isArray(data.workflows)&&
     (request.workflow_id===undefined?data.diagnostics_scope===undefined:data.diagnostics_scope==="targeted_workflow")&&
     (request.required_diagnostic_protocol===undefined||data.diagnostic_protocol===request.required_diagnostic_protocol);
 }
 function sameReceiptIdentity(data,pilot,status,runId,preflight,diagnosticStatus){
   return data.schema_version===1&&data.kind==="relay_control_status"&&data.request_id===pilot.request_id&&
     data.recipe_sha===pilot.recipe_sha&&data.status===status&&data.build_result===false&&data.provenance_verified===false&&
+    (pilot.project_id==="znect-forge"||(data.project_id===pilot.project_id&&data.recipe_branch===pilot.recipe_branch&&data.build_target===pilot.build_target&&data.requested_source_sha===pilot.source_sha&&data.diagnostic_attempt===pilot.diagnostic_attempt))&&
     (data.build_target===undefined?!preflight:data.build_target===pilot.build_target)&&
     (data.requested_source_sha===undefined?!preflight:data.requested_source_sha===pilot.source_sha)&&
     (data.diagnostic_attempt===undefined||data.diagnostic_attempt===pilot.diagnostic_attempt)&&
@@ -298,7 +330,7 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   const b=await boundedJson(branch,65536);
   if(b.name!==BRANCH) throw new Error("Report branch mismatch.");
   // Deterministic path known to ChatGPT from request_id alone, even before the run ID exists.
-  const path="ci-reports/forge/"+request.request_id+(request.diagnostic_attempt?".diagnostic-"+request.diagnostic_attempt:"")+".json";
+  const path="ci-reports/"+relayRoute(request)+"/"+request.request_id+(request.diagnostic_attempt?".diagnostic-"+request.diagnostic_attempt:"")+".json";
   const existing=await call(gh+"/contents/"+path+"?ref="+BRANCH,githubToken);
   if(existing.status===200){
     const data=await readExistingRecord(existing,path,65536);
@@ -326,7 +358,7 @@ export async function relayPrivateReport({enabled,request,webToken,githubToken,f
   if(new TextEncoder().encode(serialized).length>65536) throw new Error("Private report exceeds limit.");
   // Create-only; no sha supplied, so an existing report cannot be overwritten.
   const result=await call(gh+"/contents/"+path,githubToken,"PUT",{
-    branch:BRANCH,message:"ci: store bounded Forge result [skip ci]",
+    branch:BRANCH,message:"ci: store bounded private CI result [skip ci]",
     content:encodeBase64(serialized)
   });
   if(result.status!==201){try{await result.body?.cancel();}catch{}throw new Error("Report creation not confirmed; inspect existing path before retrying.");}
@@ -355,7 +387,7 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(!meta.ok)throw Error("Status destination unavailable.");
   const dest=await boundedJson(meta,65536);
   if(dest.full_name!==OWNER_REPO||dest.private!==true||dest.visibility!=="private"||dest.archived!==false)throw Error("Status destination refused.");
-  const path="ci-reports/relay-status/"+pilot.request_id+(pilot.diagnostic_attempt?"/diagnostic-"+pilot.diagnostic_attempt:"")+"/"+status+".json";
+  const path="ci-reports/relay-status/"+(pilot.project_id==="znect-forge"?"":relayRoute(pilot)+"/")+pilot.request_id+(pilot.diagnostic_attempt?"/diagnostic-"+pilot.diagnostic_attempt:"")+"/"+status+".json";
   const old=await call("/contents/"+path+"?ref="+BRANCH);
   if(old.status===200){
     const data=await readExistingRecord(old,path,4096);
@@ -366,7 +398,7 @@ export async function publishRelayStatus({enabled,config,now,status,githubToken,
   if(old.status!==404)throw Error("Status path unavailable.");
   const branch=await call("/branches/"+BRANCH);
   if(!branch.ok||(await boundedJson(branch,65536)).name!==BRANCH)throw Error("Status branch unavailable.");
-  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,recipe_sha:pilot.recipe_sha,build_target:pilot.build_target,requested_source_sha:pilot.source_sha,...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{}),status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{}),...(diagnosticStatus?{provider_outcome:"not_run"}:{})}:{})};
+  const receipt={schema_version:1,kind:"relay_control_status",request_id:pilot.request_id,...(pilot.project_id==="znect-forge"?{}:{project_id:pilot.project_id,recipe_branch:pilot.recipe_branch}),recipe_sha:pilot.recipe_sha,build_target:pilot.build_target,requested_source_sha:pilot.source_sha,...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{}),status,observed_at:new Date(now).toISOString(),build_result:false,provenance_verified:false,...(preflight?{source_sha_verified:false,job_success_verified:false,...(preflightStates.has(status)?{run_id:runId,provider_phase:"ended"}:{}),...(diagnosticStatus?{provider_outcome:"not_run"}:{})}:{})};
   const response=await call("/contents/"+path,"PUT",{branch:BRANCH,message:"ci: record private relay control status [skip ci]",content:encodeBase64(JSON.stringify(receipt)+"\n")});
   if(response.status!==201){try{await response.body?.cancel();}catch{}throw Error("Status write unconfirmed.");}
   const created=await boundedJson(response,65536);
