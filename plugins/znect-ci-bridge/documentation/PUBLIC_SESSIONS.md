@@ -27,3 +27,7 @@ All three public pages include a short explanation and Copy instructions for AI.
 ## Public interface audit
 
 The shared navigation helper accepts only the private root and MCP relative paths; the public renderer now maps the trusted root link to /connect/web after generating navigation. Both links remain enabled. Token changes clear discovery choices, organization changes clear project results, and setup fields are locked during provider requests. The static AI tutor remains available during those requests. 401/422/429 responses get separate localized messages. Native tests remain unconfirmed until a matching workflow result is obtained.
+
+## Browser transport and quota correction
+
+Browser MCP now uses the explicit /browser/mcp POST path with same-origin HTTPS, X-Znect-Browser and the session's MCP bearer capability. Only that verified browser dispatch is internally mapped to /mcp and has its validated Origin removed. No cookies or private browser session routes are enabled. External /mcp preserves its original request and transport checks. Deleted and expired capabilities no longer consume global read quota; per-IP admission limits still apply before storage access. Added fixture tests for foreign origin, missing marker, wrong key type, forwarded body and revoked-key quota accounting. Full native acceptance remains pending.

@@ -84,7 +84,7 @@ describe("public Worker boundary",()=>{
   const pattern=pages[0].slice(start+4,end+suffix.length);
   expect(runInNewContext(pattern,{data:{webToken:"a".repeat(64)+"."+"b".repeat(64)}})).toBe(true);
   for(const page of pages.slice(1))expect(page).not.toContain("sessionControl=mountBrowserSession(");
-  expect(pages[2]).toContain("var browserRoute=false;");
+  expect(pages[2]).toContain('var browserRoute=location.protocol==="https:";');
  });
 });
 
@@ -129,4 +129,25 @@ it("distinguishes safe public error statuses and clears stale discovery choices"
  expect(page).toContain('get("public-circle").addEventListener("input",()=>{orgs.replaceChildren();results.replaceChildren();})');
  expect(page).toContain('orgs.addEventListener("change",()=>results.replaceChildren())');
  expect(page).not.toContain('querySelectorAll("main button")');
+});
+
+describe("public browser MCP origin boundary",()=>{
+ it("validates browser origin and forwards only the authenticated session to MCP",async()=>{
+  const f=fixture(),a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const send=(origin:string,token:string,marker=true)=>publicSessionFetch(new Request(host+"/browser/mcp",{method:"POST",headers:{Origin:origin,Authorization:"Bearer "+token,...(marker?{"X-Znect-Browser":"1"}:{}),"Content-Type":"application/json"},body:'{"jsonrpc":"2.0"}'}),f.env,f.dispatch);
+  expect((await send("https://foreign.example",a.mcpToken)).status).toBe(403);
+  expect((await send(host,a.mcpToken,false)).status).toBe(403);
+  expect((await send(host,a.webToken)).status).toBe(401);
+  expect(f.dispatch).not.toHaveBeenCalled();
+  expect(await (await send(host,a.mcpToken)).json()).toEqual(["alpha"]);
+  const forwarded=f.dispatch.mock.calls[0][0];
+  expect(new URL(forwarded.url).pathname).toBe("/mcp");expect(forwarded.headers.has("origin")).toBe(false);expect(forwarded.headers.has("x-znect-browser")).toBe(false);expect(await forwarded.text()).toBe('{"jsonrpc":"2.0"}');
+ });
+ it("does not charge reads to global quota for deleted capabilities",async()=>{
+  const f=fixture(),a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  const old=JSON.stringify(f.counters.get("quota"));
+  expect((await f.call("/api/v1/projects","GET",a.webToken)).status).toBe(401);
+  expect(JSON.stringify(f.counters.get("quota"))).toBe(old);
+ });
 });

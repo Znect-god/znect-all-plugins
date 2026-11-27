@@ -10,7 +10,6 @@ export function publicDashboard(mode:"web"|"mcp"):string{
  let html=mode==="web"?DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp").replace('href="/"','href="/connect/web"')):hybridMcpLanding(false).replace('href="/"','href="/connect/web"');
  html=html.replace("</header>","</header>"+notice)
   .replace(/^[^\n]*sessionControl=mountBrowserSession\([^\n]*$/m,"")
-  .replace('var browserRoute=location.protocol==="https:";', 'var browserRoute=false;')
   .replace("runsPanel.hidden=false;eventsPanel.hidden=false;","runsPanel.hidden=false;eventsPanel.hidden=true;");
  return localizeStaticMarkup(html.replace("</main>",AI_TUTOR_PANEL+"</main>").replace("</body>","<script>"+AI_TUTOR_SCRIPT+"</script></body>"));
 }

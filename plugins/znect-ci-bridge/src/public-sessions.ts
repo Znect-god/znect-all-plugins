@@ -124,7 +124,9 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    return json({webToken:web,mcpToken:mcp,expiresAt:new Date(expires).toISOString()},201);
   }catch{return json({error:"session_unavailable"},503);}
  }
- const webRoute=path.startsWith("/api/v1/")&&request.method==="GET",mcpRoute=path==="/mcp"&&["GET","POST","DELETE"].includes(request.method);
+ const browserMcp=path==="/browser/mcp"&&request.method==="POST";
+ if(browserMcp&&(!secureOrigin(request,url)||request.headers.get("x-znect-browser")!=="1"||url.search))return json({error:"invalid_request"},403);
+ const webRoute=path.startsWith("/api/v1/")&&request.method==="GET",mcpRoute=browserMcp||path==="/mcp"&&["GET","POST","DELETE"].includes(request.method);
  const revoke=path==="/public/session"&&request.method==="DELETE";
  if(!webRoute&&!mcpRoute&&!revoke)return json({error:"not_found"},404);
  if(revoke&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
@@ -135,8 +137,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   if(!match)return denied();
   const id=match[1];
   if(!await safeEqual(supplied,await capability(env,id,mcpRoute?"mcp":"web")))return denied();
-  // Revocation remains possible even when the daily read quota is exhausted.
-  if(!revoke){const blocked=await quota(env,"read");if(blocked)return blocked;}
+  // Expired or revoked capabilities must not drain the global read quota.
   const object=stub(env,id),saved=await object.fetch("https://public-session/session");
   if(saved.status===401||saved.status===404)return denied();
   if(!saved.ok)return json({error:"session_store_unavailable"},503);
@@ -145,6 +146,15 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   let config:Config;try{config=await unseal(stored.envelope,key(env,id));}catch{return denied();}
   if(!await safeEqual(supplied,(mcpRoute?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN)||""))return denied();
   if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
+  const blocked=await quota(env,"read");if(blocked)return blocked;
+  if(browserMcp){
+   // Exact same-origin HTTPS and explicit bearer capability already checked.
+   // Preserve the external MCP route's own origin validation; only this
+   // internal browser dispatch strips the validated browser Origin.
+   const target=new URL(request.url);target.pathname="/mcp";
+   const headers=new Headers(request.headers);headers.delete("origin");headers.delete("x-znect-browser");
+   return await dispatch(new Request(new Request(target,request),{headers}),config);
+  }
   return await dispatch(request,config);
  }catch{return json({error:"session_unavailable"},503);}
 }
