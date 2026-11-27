@@ -1,12 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { handleReadOnlyRequest, type ReadApiEnv } from "../../../src/read-api";
-import { loadProjectRegistry } from "../../../src/registry";
+import { loadProjectRegistry, readConfigText } from "../../../src/registry";
 import { BRIDGE_VERSION, bridgeInfo, type BridgeTransport } from "../../../src/bridge-info";
 
 export function configuration(): ReadApiEnv {
   const token = process.env.CIRCLECI_TOKEN;
-  const registry = process.env.ZNECT_PROJECT_REGISTRY;
+  const registry = readConfigText(process.env,"ZNECT_PROJECT_REGISTRY");
   if (!token || !registry || loadProjectRegistry(registry).projects.length === 0) {
     throw new Error("Configure CIRCLECI_TOKEN and a non-empty ZNECT_PROJECT_REGISTRY in the local secret environment.");
   }
