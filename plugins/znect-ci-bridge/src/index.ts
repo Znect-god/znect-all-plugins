@@ -8,7 +8,7 @@ import { DASHBOARD_HTML } from "./ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
 import { hybridMcpLanding } from "./mcp-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
-import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, readConfigText, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
 export { BuildEventStore };
 import { circleGet } from "./circleci";
 import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
@@ -330,7 +330,7 @@ function createServer(env: Env) {
     },
     async (_args: Record<string, never>) => {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
-      return { content: [{ type: "text" as const, text: stringifyBoundedJson({ projects }, 20_000) }] };
+      return { content: [{ type: "text" as const, text: stringifyBoundedJson({ projects }, MAX_PROJECT_CATALOG_CHARS) }] };
     }
   );
 
