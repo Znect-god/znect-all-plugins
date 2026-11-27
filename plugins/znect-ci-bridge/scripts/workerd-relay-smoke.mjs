@@ -21,9 +21,20 @@ const fixtures=routes.map((r,i)=>{
    request:{version:1,request_id:r.id+"-acceptance-001",route_id:r.id,target:"verify",recipe_sha:sha,recipe_branch:"main",run_id:run,
      not_before:new Date(Date.now()-120000).toISOString(),expires_at:new Date(Date.now()+3600000).toISOString()}};
 });
-const registry={version:1,projects:fixtures.map(({r,slug})=>({id:r.project_id,name:r.id,repositories:[{fullName:r.recipe_repository}],components:[],connections:[{id:r.connection_id,provider:"circleci",projectSlug:slug}]}))};
+// 48 additional independent registrations establish catalog scalability without
+// triggering additional provider requests or changing the two exercised scopes.
+const extra=Array.from({length:48},(_,i)=>({id:"extra-project-"+i,project_id:"extra-project-"+i,connection_id:"fixture-ci",
+ recipe_repository:"SampleOrg/Extra-"+i,targets:["verify"],branches:["main"],branch_prefixes:[],mode:"strict"}));
+const allRoutes=[...routes,...extra];
+const registry={version:1,projects:allRoutes.map(r=>({id:r.project_id,name:r.id,repositories:[{fullName:r.recipe_repository}],components:[],connections:[{id:r.connection_id,provider:"circleci",projectSlug:"gh/"+r.recipe_repository}]}))};
+function fragmented(name,raw){
+ assert.ok(Buffer.byteLength(raw)>5120);
+ const parts=raw.match(/[\s\S]{1,3000}/g);
+ assert.ok(parts.length<=8&&parts.every(x=>Buffer.byteLength(x)<=4096));
+ return {[name]:"@parts:"+parts.length,...Object.fromEntries(parts.map((value,i)=>[name+"_PART_"+String(i+1).padStart(2,"0"),value]))};
+}
 const dest="SampleOrg/PrivateReports",ref="reports",root="/repos/"+dest,inbox="ci-reports/relay-request-v2.json";
-const policy={version:1,destination:{repository:dest,branch:ref},routes};
+const policy={version:1,destination:{repository:dest,branch:ref},routes:allRoutes};
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
 function fixturePool(origin){
@@ -86,7 +97,7 @@ for(const f of fixtures){
  getCi("/api/v3/jobs/"+f.job+"/artifacts",{data:[]});
 }
 const bindings={WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",CIRCLECI_TOKEN:circle,ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:publisher,
- ZNECT_RELAY_POLICY:JSON.stringify(policy),ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
+ ...fragmented("ZNECT_RELAY_POLICY",JSON.stringify(policy)),...fragmented("ZNECT_PROJECT_REGISTRY",JSON.stringify(registry)),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
 const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,outboundService,cf:false,
  ratelimits:{[edition==="standard"?"API_RATE_LIMITER":"MCP_RATE_LIMITER"]:{namespace_id:"1234567",simple:{limit:60,period:60}}}};
 // The locked v5 runtime requires migrated workers-array/module configuration.
@@ -97,7 +108,7 @@ try{
  const health=await request("/health");assert.equal(health.status,200);assert.equal((await health.json()).service,"znect-ci-bridge");
  for(const token of [undefined,"wrong-fixture-token"]){const denied=await request("/api/v1/projects",token);assert.equal(denied.status,401);await denied.text();}
  const projects=await request("/api/v1/projects",web);assert.equal(projects.status,200);
- assert.deepEqual((await projects.json()).projects.map(x=>x.id).sort(),routes.map(x=>x.project_id).sort());
+ assert.deepEqual((await projects.json()).projects.map(x=>x.id).sort(),allRoutes.map(x=>x.project_id).sort());
  const deniedWrite=await request("/api/v1/projects",web,"POST");assert.equal(deniedWrite.status,405);await deniedWrite.text();
  assert.equal(providerCalls,0);assert.equal(puts,0);
  const worker=await mf.getWorker();
@@ -111,6 +122,6 @@ try{
  }
  assert.equal(written.size,2);
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
- console.log(JSON.stringify({edition,workerd:true,projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
+ console.log(JSON.stringify({edition,workerd:true,registered_projects:50,exercised_projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}
