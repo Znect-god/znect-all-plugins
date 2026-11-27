@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parseRelayPolicy,parseRelayRequest,verifyConfiguredRevision,selectConfiguredRun,buildConfiguredReport,runConfiguredRelay} from "../scripts/configured-relay.mjs";
+import {parseRelayPolicy,parseRelayRequest,verifyConfiguredRevision,selectConfiguredRun,buildConfiguredReport,runConfiguredRelay,ConfiguredDiagnosticUnavailable} from "../scripts/configured-relay.mjs";
 const now=Date.parse("2026-01-02T12:00:00.000Z"),sha="a".repeat(40),source="b".repeat(40),runId="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
 // Intentionally unrelated third-party repository and project IDs.
 const route={id:"ocean-app",project_id:"independent-team",connection_id:"build-cloud",recipe_repository:"ExampleOrg/Ocean",targets:["linux-test"],branch_prefixes:[],branches:["main"],mode:"observed"};
@@ -98,4 +98,24 @@ test("unregistered route never reads CI; redirect never forwards credentials",as
  const q=[meta(),branch(),file(inbox,request)];
  await assert.rejects(runConfiguredRelay({...common,fetchImpl:async()=>q.shift(),validateRoute:()=>{throw Error("unregistered")},readRuns:()=>{throw Error("unexpected read")}}),/unregistered/);
  let count=0;await assert.rejects(runConfiguredRelay({...common,fetchImpl:async()=>{count++;return new Response(null,{status:302,headers:{Location:"https://elsewhere.invalid"}})}}),/redirect refused/);assert.equal(count,1);
+});
+
+test("verified terminal run can report diagnostic transport failure without pretending logs were read",async()=>{
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,readDiagnostic:async()=>{throw new ConfiguredDiagnosticUnavailable("rate_limited")},fetchImpl:async(url,o)=>{calls.push(o);return queue.shift();}});
+ assert.equal(result.status,"published");
+ const report=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+ assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"rate_limited");
+ assert.equal(report.diagnostics_partial,true);assert.equal(report.raw_logs_included,false);assert.equal(report.source_sha_verified,false);
+ assert.deepEqual(report.workflows,[]);assert.equal(report.run_id,runId);assert.equal(report.status,"failed");
+ const prior=[meta(),branch(),file(inbox,request),file(path,report)];
+ assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
+ assert.equal(new ConfiguredDiagnosticUnavailable("private-token").code,"provider_unavailable");
+});
+test("malformed or mismatched diagnostics fail closed and never publish a transport-error substitute",async()=>{
+ for(const readDiagnostic of [async()=>{throw Error("malformed")},async()=>({...diag(),connection:{id:"other"}})]){
+  const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404})],calls=[];
+  await assert.rejects(runConfiguredRelay({...common,readDiagnostic,fetchImpl:async(url,o)=>{calls.push(o.method);return q.shift();}}));
+  assert.deepEqual(calls,["GET","GET","GET","GET"]);
+ }
 });
