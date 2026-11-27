@@ -160,6 +160,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Use a password of at least 12 characters.": "Используйте пароль не менее 12 символов.",
   "Connect with a valid token first.": "Сначала подключитесь с действующим токеном.",
   "Select a JSON file smaller than 16 KB.": "Выберите JSON-файл размером до 16 КБ.",
+  "Connection busy. Try again.": "Подключение занято. Повторите попытку.",
   "File operation failed.": "Ошибка операции с файлом.",
   "Connection file saved without secrets.": "Файл конфигурации сохранён без секретов.",
   "Connection preferences imported. Authenticate to read CI.": "Настройки подключения импортированы. Войдите для чтения CI.",

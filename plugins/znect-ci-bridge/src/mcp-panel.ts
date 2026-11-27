@@ -103,7 +103,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   async function call(name,args,signal){
     if(!["list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact"].includes(name))throw Error("Unsupported MCP tool.");
     var id=++sequence,protocol="2026-07-28";
-    var response=await fetch(sessionActive?"/browser/mcp":"/mcp",{method:"POST",headers:{...(sessionActive?{"X-Znect-Browser":"1"}:{Authorization:"Bearer "+token}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:sessionActive?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
+    var response=await fetch(sessionActive?"/browser/mcp":"/mcp",{method:"POST",headers:{...(sessionActive?{"X-Znect-Browser":"1"}:{Authorization:"Bearer "+token}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:sessionActive?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:sessionActive?"same-origin":"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
     if(response.status===401)throw Error("MCP access denied.");
     if(response.status===429)throw Error("Rate limited. Wait before requesting again.");
     if(!response.ok)throw Error("MCP request failed.");
@@ -223,7 +223,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     },"mcp-message");
   }
   get("mcp-connect").addEventListener("click",connect);
-  function logout(){var remembered=sessionActive;disconnect();if(sessionControl){sessionControl.changed();if(remembered)void sessionControl.revoke();}}
+  function logout(revokeRemembered){var remembered=sessionActive||sessionControl?.hasRemembered();disconnect();if(sessionControl){sessionControl.changed();if(remembered&&revokeRemembered!==false)void sessionControl.revoke();}}
   get("mcp-disconnect").addEventListener("click",logout);
   function refresh(){if((token||sessionActive)&&project.value&&connection.value)perform(fetchRuns,"mcp-runs-status");}
   project.addEventListener("change",function(){chooseConnections();refresh();});
@@ -234,7 +234,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-copy-json").addEventListener("click",async function(){if(!raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
   window.addEventListener("pagehide",disconnect);
   mountConnectionFiles(accessToken,applyScope);
-  sessionControl=mountBrowserSession("mcp",accessToken,function(){connect(true);},function(){sessionActive=true;token="";input.value="";},logout,function(){return epoch===0&&!input.value;});
+  sessionControl=mountBrowserSession("mcp",accessToken,function(){connect(true);},function(){sessionActive=true;token="";input.value="";},function(){logout(false);},function(){return epoch===0&&!input.value;});
 })();
 `;
 

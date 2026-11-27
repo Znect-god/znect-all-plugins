@@ -401,15 +401,15 @@ ${connectionFilePanel("web")}
     currentConnection=connectionSelect.value;
     refreshSelectedScope();
   });
-  function disconnect(){
-    var remembered=sessionActive;sessionActive=false;if(sessionControl)sessionControl.changed();
+  function disconnect(revokeRemembered){
+    var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
     resetReadControls();
     verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
     setMessage("Token cleared from this tab.","");
-    if(remembered&&sessionControl)void sessionControl.revoke();
+    if(remembered&&sessionControl&&revokeRemembered!==false)void sessionControl.revoke();
   }
   document.getElementById("disconnect").addEventListener("click",disconnect);
   document.getElementById("copy").addEventListener("click",function(){
@@ -425,7 +425,7 @@ ${connectionFilePanel("web")}
     });
   });
   mountConnectionFiles(accessToken,applyScope);
-  if(typeof location!=="undefined")sessionControl=mountBrowserSession("web",accessToken,function(){connect(true);},function(){sessionActive=true;token="";tokenInput.value="";},disconnect,function(){return sessionVersion===0&&!tokenInput.value;});
+  if(typeof location!=="undefined")sessionControl=mountBrowserSession("web",accessToken,function(){connect(true);},function(){sessionActive=true;token="";tokenInput.value="";},function(){disconnect(false);},function(){return sessionVersion===0&&!tokenInput.value;});
 })();
 </script>
 <script>${UI_PREFERENCES_SCRIPT}</script>

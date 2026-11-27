@@ -65,7 +65,8 @@ describe("browser dashboard security", () => {
   it("sends the token only in an authenticated same-origin GET without ambient credentials", () => {
     expect(DASHBOARD_HTML).toContain('method:"GET"');
     expect(DASHBOARD_HTML).toContain('Authorization:"Bearer "+token');
-    expect(DASHBOARD_HTML).toContain('credentials:"omit"');
+    expect(DASHBOARD_HTML).toContain('credentials:sessionActive?"same-origin":"omit"');
+    expect(DASHBOARD_HTML).toContain('fetch(sessionActive?"/browser"+path:path');
     expect(DASHBOARD_HTML).toContain('redirect:"error"');
     expect(DASHBOARD_HTML).toContain('referrerPolicy:"no-referrer"');
     expect(DASHBOARD_HTML).toContain('cache:"no-store"');
