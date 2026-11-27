@@ -1,0 +1,102 @@
+// Public session candidate. Separate binding, no shared configuration, no legacy fallback.
+import {seal,unseal,validateSetup,verifyProjects} from "./managed-setup";
+import {parseProjectRegistry} from "./registry";
+import {safeEqual} from "./security";
+type Config=ReturnType<typeof validateSetup>;
+type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
+export interface PublicSessionEnv {
+ PUBLIC_SESSION_STORE:DurableObjectNamespace;
+ PUBLIC_SESSION_KEY:string;
+ PUBLIC_ADMISSION_LIMITER:Limiter;
+}
+const hex=/^[a-f0-9]{64}$/,tokenPattern=/^([a-f0-9]{64})\.([a-f0-9]{64})$/;
+const SHORT=60*60*1000,LONG=7*24*60*60*1000;
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
+const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
+const denied=()=>json({error:"session_invalid_or_expired"},401);
+const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+type Stored={expires:number;envelope:Awaited<ReturnType<typeof seal>>};
+async function body(request:Request,max=32768):Promise<unknown>{
+ const reader=request.body?.getReader();if(!reader)throw Error("missing body");
+ const parts:Uint8Array[]=[];let n=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error("body limit");}parts.push(value);}}
+ finally{reader.releaseLock();}
+ const joined=new Uint8Array(n);let i=0;for(const part of parts){joined.set(part,i);i+=part.length;}return JSON.parse(new TextDecoder().decode(joined));
+}
+// Only the private namespace binding can call these methods. One object per
+// server-generated session ID; no global catalog or public listing.
+export class PublicSessionStore {
+ constructor(private state:DurableObjectState){}
+ async alarm(){await this.state.storage.deleteAlarm();await this.state.storage.deleteAll();}
+ async fetch(request:Request):Promise<Response>{
+  const path=new URL(request.url).pathname;
+  if(path!=="/session")return json({error:"not_found"},404);
+  if(request.method==="POST"){
+   let value:unknown;try{value=await body(request,100000);}catch{return json({error:"invalid"},400);}
+   if(!record(value)||!Number.isSafeInteger(value.expires)||Number(value.expires)<=Date.now()||Number(value.expires)>Date.now()+LONG||!record(value.envelope)||typeof value.envelope.iv!=="string"||typeof value.envelope.data!=="string")return json({error:"invalid"},400);
+   return this.state.blockConcurrencyWhile(async()=>{
+    if(await this.state.storage.get("session"))return json({error:"exists"},409);
+    await this.state.storage.setAlarm(Number(value.expires));
+    await this.state.storage.put("session",value);
+    return json({created:true},201);
+   });
+  }
+  if(request.method==="GET"||request.method==="DELETE"){
+   return this.state.blockConcurrencyWhile(async()=>{
+    const saved=await this.state.storage.get<Stored>("session");
+    if(!saved||saved.expires<=Date.now()){if(saved)await this.alarm();return denied();}
+    if(request.method==="DELETE"){await this.alarm();return new Response(null,{status:204});}
+    return json(saved);
+   });
+  }
+  return json({error:"not_found"},404);
+ }
+}
+function stub(env:PublicSessionEnv,id:string){return env.PUBLIC_SESSION_STORE.get(env.PUBLIC_SESSION_STORE.idFromName(id));}
+function key(env:PublicSessionEnv,id:string){return env.PUBLIC_SESSION_KEY+":"+id;}
+function secureOrigin(request:Request,url:URL){return url.protocol==="https:"&&request.headers.get("origin")===url.origin&&(!request.headers.has("sec-fetch-site")||request.headers.get("sec-fetch-site")==="same-origin");}
+type Dispatch=(request:Request,config:Config)=>Promise<Response>;
+// No cookies, URL credentials, setup-admin routes, OAuth or event-store fallback.
+// Only the exact authenticated session config reaches an existing read-only handler.
+export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch):Promise<Response>{
+ const url=new URL(request.url),path=url.pathname;
+ if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
+ if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
+ if(path==="/public/session"&&request.method==="POST"){
+  if(!secureOrigin(request,url)||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")||request.headers.has("authorization")||url.search)return json({error:"invalid_request"},403);
+  try{
+   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("create:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
+   let data:unknown;try{data=await body(request);}catch{return json({error:"invalid_configuration"},400);}
+   if(!record(data)||Object.keys(data).some(k=>!["circleToken","projects","remember"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
+   const id=random(),web=id+"."+random(),mcp=id+"."+random();
+   let config:Config;
+   try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));}catch{return json({error:"invalid_configuration"},400);}
+   try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+   const expires=Date.now()+(data.remember===true?LONG:SHORT);
+   const envelope=await seal(config,key(env,id));
+   const saved=await stub(env,id).fetch("https://public-session/session",{method:"POST",body:JSON.stringify({expires,envelope})});
+   if(saved.status!==201)return json({error:"session_store_unavailable"},503);
+   return json({webToken:web,mcpToken:mcp,expiresAt:new Date(expires).toISOString()},201);
+  }catch{return json({error:"session_unavailable"},503);}
+ }
+ const webRoute=path.startsWith("/api/v1/")&&request.method==="GET",mcpRoute=path==="/mcp"&&["GET","POST","DELETE"].includes(request.method);
+ const revoke=path==="/public/session"&&request.method==="DELETE";
+ if(!webRoute&&!mcpRoute&&!revoke)return json({error:"not_found"},404);
+ if(revoke&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
+ const supplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"",match=tokenPattern.exec(supplied);
+ try{
+  // Rate-limit before object lookup to prevent unauthenticated namespace churn.
+  if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("access:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
+  if(!match)return denied();
+  const id=match[1],object=stub(env,id),saved=await object.fetch("https://public-session/session");
+  if(saved.status===401||saved.status===404)return denied();
+  if(!saved.ok)return json({error:"session_store_unavailable"},503);
+  const stored=await saved.json<Stored>();
+  if(!Number.isSafeInteger(stored.expires)||stored.expires<=Date.now())return denied();
+  let config:Config;try{config=await unseal(stored.envelope,key(env,id));}catch{return denied();}
+  if(!await safeEqual(supplied,(mcpRoute?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN)||""))return denied();
+  if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
+  return dispatch(request,config);
+ }catch{return json({error:"session_unavailable"},503);}
+}

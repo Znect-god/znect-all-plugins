@@ -108,7 +108,7 @@ class VerificationError extends Error {
   this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===404?"circleci_not_found":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus!==null?"circleci_upstream_error":/pagination|cursor/i.test(msg)?"circleci_pagination_invalid":/identity|ownership|does not belong|mismatch/i.test(msg)?"circleci_identity_invalid":"circleci_verification_failed";
  }
 }
-async function verifyProjects(config:Configuration,projects:ReturnType<typeof parseProjectRegistry>["projects"]){
+export async function verifyProjects(config:Configuration,projects:ReturnType<typeof parseProjectRegistry>["projects"]){
  const budget=new NetworkBudget({requests:45,bytes:4*1024*1024,ms:45000});
  const all=parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects;
  for(const p of projects){
