@@ -755,7 +755,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           for(const id of error.observedIds.slice(0,10)){
             if(budget.snapshot().limit_reached)break;
             try{observed.push(await adapter.inspectObservedWorkflow(scope,run.id,id));}
-            catch{/* Invalid/missing ownership: never return this candidate. */}
+            catch(failure){
+              if(failure instanceof CircleCiRateLimitError)throw failure;
+              // Invalid/missing ownership: never return this candidate.
+            }
           }
         }
         return boundedJson(redactedBoundedJson({
