@@ -39,10 +39,11 @@ async function collect(token:string,route:"orgs"|"projects",query:Record<string,
    if(!record(item)||!uuid(item.id)||seen.has(item.id)||!record(item.attributes))throw Error("invalid_catalog");
    seen.add(item.id);rows.push(item);
   }
+  if(!Object.prototype.hasOwnProperty.call(page.page,"next"))return {rows:rows.slice(0,200),complete:false};
   const next=page.page.next;
-  if(next!==null&&next!==undefined&&(typeof next!=="string"||!next||next.length>4096||cursors.has(next)))throw Error("invalid_catalog");
-  if(rows.length>=200)return {rows:rows.slice(0,200),complete:rows.length===200&&(next===null||next===undefined)};
-  if(next===null||next===undefined)return {rows,complete:true};
+  if(next!==null&&(typeof next!=="string"||!next||next.length>4096||cursors.has(next)))throw Error("invalid_catalog");
+  if(rows.length>=200)return {rows:rows.slice(0,200),complete:rows.length===200&&next===null};
+  if(next===null)return {rows,complete:true};
   cursors.add(next);cursor=next;
  }
  return {rows,complete:false};

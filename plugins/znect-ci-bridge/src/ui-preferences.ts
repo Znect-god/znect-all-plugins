@@ -352,6 +352,9 @@ fieldset{min-width:0}
 pre,code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-ligatures:none}
 pre{line-height:1.55}
 .setup-group{margin:22px 0 0;padding-top:16px;border-top:1px solid #465367}
+.discovery-panel{margin:12px 0;padding:0 12px 12px;border:1px solid #465367;border-radius:12px}
+.discovery-panel label:has(input[type="checkbox"]){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.discovery-panel label input[type="checkbox"]{display:inline-block;width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:#4e95f1}
 .setup-group h3{margin:0 0 12px;font-size:1rem;font-weight:650}
 .setup-group label{margin:12px 0 6px}
 .setup-group label input{display:block;margin-top:6px}
@@ -384,7 +387,8 @@ pre{line-height:1.55}
 :root[data-theme="light"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose){background:#e9c66c;background-image:linear-gradient(180deg,#f3d993,#e9c66c);color:#30240e;border-color:#795000;font-weight:650}
 :root[data-theme="light"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose):hover{background:#deb65a}
 :root[data-theme="light"] button:disabled{background-image:none}
-:root[data-theme="light"] .setup-group{border-color:#d6c5a1}
+:root[data-theme="light"] .setup-group,:root[data-theme="light"] .discovery-panel{border-color:#d6c5a1}
+:root[data-theme="light"] .discovery-panel label input[type="checkbox"]{accent-color:#8c5c00}
 :root[data-theme="light"] .setup-group h3{color:#795000}
 :root[data-theme="light"] fieldset{background:#fffaf0}
 :root[data-theme="light"] input::placeholder{color:#66502c;opacity:1}
