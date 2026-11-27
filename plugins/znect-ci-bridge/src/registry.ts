@@ -32,7 +32,9 @@ export interface ProjectRegistry {
   projects: ProjectRegistryEntry[];
 }
 
-const MAX_REGISTRY_BYTES = 32_768;
+const MAX_REGISTRY_BYTES = 65_536;
+export const MAX_REGISTERED_PROJECTS = 200;
+export const MAX_PROJECT_CATALOG_CHARS = 256_000;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 // CircleCI GitHub OAuth slugs are human-readable; GitHub App slugs are opaque.
@@ -67,7 +69,7 @@ function requiredString(value: unknown, field: string, max = 160): string {
  */
 export function parseProjectRegistry(raw: string): ProjectRegistry {
   if (new TextEncoder().encode(raw).byteLength > MAX_REGISTRY_BYTES) {
-    throw new Error("Project registry exceeds the 32 KiB limit.");
+    throw new Error("Project registry exceeds the 64 KiB limit.");
   }
 
   let parsed: unknown;
@@ -80,7 +82,7 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
     throw new Error("Project registry must use schema version 1 and contain a projects array.");
   }
   assertAllowedKeys(parsed, ["version", "projects"], "root");
-  if (parsed.projects.length > 100) throw new Error("Project registry supports at most 100 projects.");
+  if (parsed.projects.length > MAX_REGISTERED_PROJECTS) throw new Error("Project registry supports at most "+MAX_REGISTERED_PROJECTS+" projects; use a larger registry backend when available. Existing projects are not removed.");
 
   const projectIds = new Set<string>();
   const connectionIds = new Set<string>();
@@ -183,7 +185,7 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
 // A trusted manifest plus numbered fragments keeps the existing JSON schema,
 // aggregate byte limit and cross-project uniqueness validation unchanged.
 type ConfigName = "ZNECT_PROJECT_REGISTRY" | "ZNECT_RELAY_POLICY";
-const CONFIG_PARTS = 8;
+const CONFIG_PARTS = 16;
 const CONFIG_PART_BYTES = 4096;
 function configField(env: object, key: string): unknown {
   return (env as Record<string, unknown>)[key];
@@ -201,7 +203,7 @@ export function readConfigText(env: object, name: ConfigName): string | undefine
   const invalid=()=>new Error("Invalid or incomplete configuration fragments.");
   if(raw===undefined){if(fragments)throw invalid();return undefined;}
   if(typeof raw!=="string")throw invalid();
-  const marker=/^@parts:([1-8])$/.exec(raw);
+  const marker=/^@parts:([1-9]|1[0-6])$/.exec(raw);
   if(!marker){if(fragments||raw.startsWith("@parts:"))throw invalid();return raw;}
   const count=Number(marker[1]),parts:string[]=[];
   const encoder=new TextEncoder();
