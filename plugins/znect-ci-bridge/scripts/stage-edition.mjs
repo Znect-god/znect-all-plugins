@@ -36,6 +36,7 @@ if (edition === "standard") {
   for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts"])copy("scripts/"+file);
   for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
+  copy("test/configured-relay-runtime.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.
   for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {
