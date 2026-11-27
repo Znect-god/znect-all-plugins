@@ -3,7 +3,7 @@ import { parseProjectRegistry,isCircleCiProjectSlug } from "./registry";
 import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
 import { NetworkBudget } from "./network-budget";
 import { safeEqual } from "./security";
-import { setupHtml } from "./setup-ui";
+import { setupHtml,manageHtml } from "./setup-ui";
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface SetupEnv {
  ZNECT_SETUP_ADMIN_TOKEN?:string; SETUP_STORE?:DurableObjectNamespace;
@@ -13,6 +13,7 @@ export interface SetupEnv {
 }
 type Configuration={CIRCLECI_TOKEN:string;WEB_ACCESS_TOKEN:string;MCP_ACCESS_TOKEN?:string;ZNECT_PROJECT_REGISTRY:string};
 type Encrypted={iv:string;data:string};
+type Stored={config:Configuration;revision:string};
 const enc=new TextEncoder();
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"}});
 const secret=(v:unknown,min:number):v is string=>typeof v==="string"&&v.length>=min&&v.length<=512&&/^[!-~]+$/.test(v);
@@ -63,6 +64,46 @@ export function validateSetup(value:unknown,combined:boolean,admin:string):Confi
  parseProjectRegistry(registry);
  return {CIRCLECI_TOKEN:value.circleToken,WEB_ACCESS_TOKEN:value.webToken,...(combined?{MCP_ACCESS_TOKEN:value.mcpToken as string}:{}),ZNECT_PROJECT_REGISTRY:registry};
 }
+export function validateUpdate(value:unknown,combined:boolean,admin:string,current:Configuration){
+ if(!object(value)||Object.keys(value).some(k=>!["revision","projects","removeIds","circleToken","webToken","mcpToken"].includes(k))||!Array.isArray(value.projects)||value.projects.length<1||value.projects.length>200||!Array.isArray(value.removeIds)||value.removeIds.some(v=>typeof v!=="string"))throw Error("invalid_update");
+ const old=parseProjectRegistry(current.ZNECT_PROJECT_REGISTRY).projects,oldById=new Map(old.map(p=>[p.id,p]));
+ if(old.some(p=>p.repositories.length!==1||p.components.length!==0||p.connections.length!==1||p.connections[0].id!=="circleci"||p.connections[0].provider!=="circleci"))throw Error("complex_registry_not_supported");
+ const circleToken=value.circleToken===undefined?current.CIRCLECI_TOKEN:value.circleToken;
+ const webToken=value.webToken===undefined?current.WEB_ACCESS_TOKEN:value.webToken;
+ const mcpToken=value.mcpToken===undefined?current.MCP_ACCESS_TOKEN:value.mcpToken;
+ if(!secret(circleToken,8)||!secret(webToken,32)||(combined?!secret(mcpToken,32):mcpToken!==undefined)||new Set([admin,circleToken,webToken,...(combined?[mcpToken]:[])]).size!==(combined?4:3))throw Error("invalid_tokens");
+ const seen=new Set<string>();
+ const projects=value.projects.map(p=>{
+  if(!object(p)||Object.keys(p).some(k=>!["id","name","repository","circleProject"].includes(k))||typeof p.name!=="string")throw Error("invalid_project");
+  const id=p.id===undefined?"project-"+crypto.randomUUID():p.id;
+  if(typeof id!=="string"||(p.id!==undefined&&!oldById.has(id))||seen.has(id))throw Error("invalid_id");
+  seen.add(id);
+  const repository=normalizeRepository(p.repository),slug=normalizeCircleProject(p.circleProject);
+  if(/^(?:gh|github)\//.test(slug)&&slug.split("/").slice(1).join("/").toLowerCase()!==repository.toLowerCase())throw Error("repository_slug_mismatch");
+  return {id,name:p.name.trim(),repositories:[{fullName:repository}],components:[],connections:[{id:"circleci",provider:"circleci",projectSlug:slug}]};
+ });
+ const missing=old.filter(p=>!seen.has(p.id)).map(p=>p.id),removed=new Set(value.removeIds);
+ if(removed.size!==value.removeIds.length||missing.length!==removed.size||missing.some(id=>!removed.has(id)))throw Error("explicit_removal_required");
+ if(new Set(projects.map(p=>p.repositories[0].fullName.toLowerCase())).size!==projects.length)throw Error("duplicate_repository");
+ const registry=JSON.stringify({version:1,projects});
+ const parsed=parseProjectRegistry(registry);
+ const verify=parsed.projects.filter(p=>{
+  const before=oldById.get(p.id);
+  return circleToken!==current.CIRCLECI_TOKEN||!before||before.repositories[0].fullName!==p.repositories[0].fullName||before.connections[0].projectSlug!==p.connections[0].projectSlug;
+ });
+ if(verify.length>10)throw Error("verification_batch_limit");
+ return {config:{CIRCLECI_TOKEN:circleToken,WEB_ACCESS_TOKEN:webToken,...(combined?{MCP_ACCESS_TOKEN:mcpToken as string}:{}),ZNECT_PROJECT_REGISTRY:registry},verify};
+}
+async function digest(text:string){
+ return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(text))),v=>v.toString(16).padStart(2,"0")).join("");
+}
+async function verifyProjects(config:Configuration,projects:ReturnType<typeof parseProjectRegistry>["projects"]){
+ const budget=new NetworkBudget({requests:30,bytes:4*1024*1024,ms:45000});
+ for(const p of projects){
+  const c=p.connections[0],adapter=createCircleCiReadOnlyAdapter(config.CIRCLECI_TOKEN,c.projectSlug!,p.id,c.id,budget);
+  await adapter.listRuns({projectId:p.id,connectionId:c.id},1);
+ }
+}
 async function key(admin:string){
  return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode("znect-setup-v1\0"+admin)),{name:"AES-GCM"},false,["encrypt","decrypt"]);
 }
@@ -93,69 +134,88 @@ export class SetupConfigurationStore {
    const row=this.sql.exec("SELECT ciphertext FROM setup_config WHERE id=1").toArray()[0];
    return row?new Response(String(row.ciphertext),{headers:{"content-type":"application/json"}}):new Response(null,{status:404});
   }
-  if(request.method!=="POST")return new Response(null,{status:405});
+  if(request.method!=="POST"&&request.method!=="PUT")return new Response(null,{status:405});
   const body=await request.text();
   if(body.length>100000)return new Response(null,{status:413});
   let v:unknown;try{v=JSON.parse(body);}catch{return new Response(null,{status:400});}
-  if(!object(v)||Object.keys(v).length!==2||typeof v.iv!=="string"||v.iv.length!==16||typeof v.data!=="string"||!/^[A-Za-z0-9+/]+=*$/.test(v.data))return new Response(null,{status:400});
-  const inserted=this.sql.exec("INSERT OR IGNORE INTO setup_config (id,ciphertext) VALUES (1,?) RETURNING id",body).toArray();
-  return new Response(null,{status:inserted.length===1?201:409});
+  const validEnvelope=(e:unknown)=>object(e)&&Object.keys(e).length===2&&typeof e.iv==="string"&&/^[A-Za-z0-9+/]{16}$/.test(e.iv)&&typeof e.data==="string"&&/^[A-Za-z0-9+/]+=*$/.test(e.data);
+  if(request.method==="POST"){
+   if(!validEnvelope(v))return new Response(null,{status:400});
+   const inserted=this.sql.exec("INSERT OR IGNORE INTO setup_config (id,ciphertext) VALUES (1,?) RETURNING id",body).toArray();
+   return new Response(null,{status:inserted.length===1?201:409});
+  }
+  if(!object(v)||Object.keys(v).length!==2||typeof v.expected!=="string"||!/^[a-f0-9]{64}$/.test(v.expected)||!validEnvelope(v.envelope))return new Response(null,{status:400});
+  const old=this.sql.exec("SELECT ciphertext FROM setup_config WHERE id=1").toArray()[0];
+  if(!old||await digest(String(old.ciphertext))!==v.expected)return new Response(null,{status:409});
+  const changed=this.sql.exec("UPDATE setup_config SET ciphertext=? WHERE id=1 AND ciphertext=? RETURNING id",JSON.stringify(v.envelope),String(old.ciphertext)).toArray();
+  return new Response(null,{status:changed.length===1?204:409});
  }
 }
 function stub(env:SetupEnv){
  if(!secret(env.ZNECT_SETUP_ADMIN_TOKEN,32)||!env.SETUP_STORE)throw Error("setup_not_provisioned");
  return env.SETUP_STORE.get(env.SETUP_STORE.idFromName("configuration-v1"));
 }
-export async function managedConfiguration(env:SetupEnv):Promise<Configuration|null>{
+export async function managedConfiguration(env:SetupEnv):Promise<Stored|null>{
  const r=await stub(env).fetch("https://setup-store/configuration");
  if(r.status===404)return null;
  if(!r.ok)throw Error("setup_store_unavailable");
- return unseal(await r.json() as Encrypted,env.ZNECT_SETUP_ADMIN_TOKEN!);
+ const raw=await r.text();
+ return {config:await unseal(JSON.parse(raw) as Encrypted,env.ZNECT_SETUP_ADMIN_TOKEN!),revision:await digest(raw)};
 }
 async function boundedBody(request:Request){
  if(!request.body)throw Error("invalid_setup");
  const reader=request.body.getReader(),chunks:Uint8Array[]=[];let total=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>32768){await reader.cancel();throw Error("body_limit");}chunks.push(value);}}finally{reader.releaseLock();}
+ try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>98304){await reader.cancel();throw Error("body_limit");}chunks.push(value);}}finally{reader.releaseLock();}
  const joined=new Uint8Array(total);let offset=0;for(const c of chunks){joined.set(c,offset);offset+=c.length;}
  return JSON.parse(new TextDecoder().decode(joined));
 }
-export async function setupRequest(request:Request,env:SetupEnv,combined:boolean,configured:boolean):Promise<Response>{
- const url=new URL(request.url);
- if(request.method==="GET"&&url.pathname==="/setup"){
-  if(configured)return Response.redirect(url.origin+"/",303);
-  return new Response(setupHtml(combined),{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
- }
- if(url.pathname!=="/setup/complete"||request.method!=="POST")return json({error:"not_found"},404);
- if(configured)return json({error:"already_configured"},409);
+export async function setupRequest(request:Request,env:SetupEnv,combined:boolean,current:Stored|null):Promise<Response>{
+ const url=new URL(request.url),path=url.pathname;
+ const html=(body:string)=>new Response(body,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
+ if(request.method==="GET"&&path==="/setup")return current?Response.redirect(url.origin+"/",303):html(setupHtml(combined));
+ if(request.method==="GET"&&path==="/setup/manage")return current?html(manageHtml(combined)):Response.redirect(url.origin+"/setup",303);
+ if(!["/setup/complete","/setup/manage/read","/setup/manage/save"].includes(path)||request.method!=="POST")return json({error:"not_found"},404);
+ if(path==="/setup/complete"&&current)return json({error:"already_configured"},409);
+ if(path!=="/setup/complete"&&!current)return json({error:"setup_required"},409);
  if(url.protocol!=="https:"||request.headers.get("origin")!==url.origin||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||""))return json({error:"invalid_request"},403);
  const limiter=env.API_RATE_LIMITER||env.MCP_RATE_LIMITER;
  if(!limiter)return json({error:"setup_not_provisioned"},503);
- try{if(!(await limiter.limit({key:"setup-first-run"})).success)return json({error:"rate_limited"},429);}catch{return json({error:"setup_not_provisioned"},503);}
  const supplied=/^Bearer (.+)$/.exec(request.headers.get("authorization")||"")?.[1]||"";
- if(!secret(supplied,32)||!await safeEqual(supplied,env.ZNECT_SETUP_ADMIN_TOKEN!))return json({error:"unauthorized"},401);
- let config:Configuration;
- try{config=validateSetup(await boundedBody(request),combined,env.ZNECT_SETUP_ADMIN_TOKEN!);}catch{return json({error:"invalid_configuration"},400);}
+ const authorized=secret(supplied,32)&&await safeEqual(supplied,env.ZNECT_SETUP_ADMIN_TOKEN!);
+ try{if(!(await limiter.limit({key:authorized?"setup-admin":"setup-ip-"+await digest(request.headers.get("cf-connecting-ip")||"unknown")})).success)return json({error:"rate_limited"},429);}catch{return json({error:"setup_not_provisioned"},503);}
+ if(!authorized)return json({error:"unauthorized"},401);
+ if(path==="/setup/manage/read"&&current){
+  const projects=parseProjectRegistry(current.config.ZNECT_PROJECT_REGISTRY).projects.map(p=>({id:p.id,name:p.name,repository:"https://github.com/"+p.repositories[0].fullName,circleProject:p.connections[0].projectSlug}));
+  return json({revision:current.revision,projects,combined});
+ }
+ let config:Configuration,verify:ReturnType<typeof parseProjectRegistry>["projects"];
  try{
-  const budget=new NetworkBudget({requests:30,bytes:4*1024*1024,ms:45000});
-  for(const p of parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects){
-   const c=p.connections[0],adapter=createCircleCiReadOnlyAdapter(config.CIRCLECI_TOKEN,c.projectSlug!,p.id,c.id,budget);
-   await adapter.listRuns({projectId:p.id,connectionId:c.id},1);
+  const body=await boundedBody(request);
+  if(current){
+   if(!object(body)||body.revision!==current.revision)return json({error:"stale_configuration"},409);
+   const update=validateUpdate(body,combined,env.ZNECT_SETUP_ADMIN_TOKEN!,current.config);
+   config=update.config;verify=update.verify;
+  }else{
+   config=validateSetup(body,combined,env.ZNECT_SETUP_ADMIN_TOKEN!);
+   verify=parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects;
   }
- }catch{return json({error:"circleci_verification_failed"},422);}
+ }catch(e){return json({error:e instanceof Error&&e.message==="verification_batch_limit"?"verification_batch_limit":"invalid_configuration"},400);}
+ try{await verifyProjects(config,verify);}catch{return json({error:"circleci_verification_failed"},422);}
  try{
-  const r=await stub(env).fetch("https://setup-store/configuration",{method:"POST",body:JSON.stringify(await seal(config,env.ZNECT_SETUP_ADMIN_TOKEN!))});
-  if(r.status===409)return json({error:"already_configured"},409);
-  if(r.status!==201)return json({error:"setup_store_unavailable"},503);
-  return json({configured:true,next:"/"},201);
+  const envelope=await seal(config,env.ZNECT_SETUP_ADMIN_TOKEN!);
+  const r=await stub(env).fetch("https://setup-store/configuration",{method:current?"PUT":"POST",body:JSON.stringify(current?{expected:current.revision,envelope}:envelope)});
+  if(r.status===409)return json({error:current?"stale_configuration":"already_configured"},409);
+  if(r.status!==(current?204:201))return json({error:"setup_store_unavailable"},503);
+  return json({configured:true,next:"/"},current?200:201);
  }catch{return json({error:"setup_store_unavailable"},503);}
 }
-export async function resolveSetup<T extends SetupEnv>(request:Request,env:T,combined:boolean):Promise<{env:T;response?:Response}>{
+export async function resolveSetup<T extends SetupEnv>(request:Request,env:T,combined:boolean):Promise<{env:T;response?:Response;managed?:boolean}>{
  const url=new URL(request.url);
- const setupPath=url.pathname==="/setup"||url.pathname==="/setup/complete";
+ const setupPath=url.pathname==="/setup"||url.pathname.startsWith("/setup/");
  if(!setupEnabled(env))return setupPath?{env,response:json({error:"not_found"},404)}:{env};
  try{
   const config=await managedConfiguration(env);
-  if(setupPath)return {env,response:await setupRequest(request,env,combined,config!==null)};
+  if(setupPath)return {env,response:await setupRequest(request,env,combined,config)};
   if(!config){
    if(request.method==="GET"&&(url.pathname==="/"||combined&&url.pathname==="/connect/mcp"))return {env,response:Response.redirect(url.origin+"/setup",303)};
    if(url.pathname==="/health")return {env};
@@ -163,6 +223,6 @@ export async function resolveSetup<T extends SetupEnv>(request:Request,env:T,com
   }
   // Existing event store uses deployment-time registry: no webhook/relay in managed mode.
   if(url.pathname==="/webhooks/circleci")return {env,response:json({error:"webhook_not_configured"},503)};
-  return {env:{...env,...config}};
+  return {env:{...env,...config.config},managed:true};
  }catch{return {env,response:json({error:"setup_unavailable"},503)};}
 }

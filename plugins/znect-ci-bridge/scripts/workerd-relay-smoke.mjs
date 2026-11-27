@@ -162,6 +162,16 @@ try{
  const encrypted=await stored.text();assert.equal(stored.status,200);assert.ok(!encrypted.includes(circle)&&!encrypted.includes(setupWeb)&&!encrypted.includes(setupMcp));
  if(edition==="combined"){const mcpPage=await managed.dispatchFetch(origin+"/connect/mcp");assert.equal(mcpPage.status,200);assert.ok((await mcpPage.text()).includes("mcp-connect"));}
  else assert.equal((await managed.dispatchFetch(origin+"/mcp")).status,404);
+ const manageRequest=(path,payload,token=setupAdmin)=>managed.dispatchFetch(origin+"/setup/manage/"+path,{method:"POST",headers:{origin,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(payload)});
+ assert.equal((await manageRequest("read",{},setupWeb)).status,401);
+ const metadata=await manageRequest("read",{});assert.equal(metadata.status,200);const meta=await metadata.json();
+ assert.equal(meta.projects.length,2);assert.ok(!JSON.stringify(meta).includes(circle)&&!JSON.stringify(meta).includes(setupWeb));
+ const changedWeb="d".repeat(64),update={revision:meta.revision,projects:meta.projects.map((p,i)=>({...p,name:i===0?"Renamed fixture":p.name})),removeIds:[],webToken:changedWeb};
+ const updated=await manageRequest("save",update);assert.equal(updated.status,200,await updated.clone().text());
+ assert.equal((await manageRequest("save",update)).status,409);
+ assert.equal((await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+setupWeb}})).status,401);
+ const newList=await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+changedWeb}});assert.equal(newList.status,200);
+ assert.equal((await newList.json()).projects[0].name,"Renamed fixture");
  assert.deepEqual(unexpected,[]);
- console.log(JSON.stringify({edition,managed_setup_workerd:true,encrypted_sqlite:true,first_write_wins:true,projects:2,anonymous_setup_denied:true,dashboard_available:true,external_network:false,live_verified:false}));
+ console.log(JSON.stringify({edition,managed_setup_workerd:true,encrypted_sqlite:true,first_write_wins:true,configuration_update:true,stale_update_denied:true,old_access_token_revoked:true,projects:2,anonymous_setup_denied:true,dashboard_available:true,external_network:false,live_verified:false}));
 }finally{await managed.dispose();}

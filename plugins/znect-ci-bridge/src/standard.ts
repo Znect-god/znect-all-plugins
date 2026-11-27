@@ -231,7 +231,8 @@ export default {
       return response;
     }
     if (url.pathname === "/" && request.method === "GET") {
-      const html=DASHBOARD_HTML.replace("</style>",CONNECTION_PANEL_CSS+"</style>").replace("</header>","</header>"+connectionPanel("standard","worker-rest",env.MCP_PEER_ORIGIN));
+      let html=DASHBOARD_HTML.replace("</style>",CONNECTION_PANEL_CSS+"</style>").replace("</header>","</header>"+connectionPanel("standard","worker-rest",env.MCP_PEER_ORIGIN));
+      if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage">Settings / Настройки</a></p>');
       return new Response(html, {
         status: 200,
         headers: {

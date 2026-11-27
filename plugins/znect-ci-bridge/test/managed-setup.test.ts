@@ -1,5 +1,5 @@
 import { afterEach,describe,expect,it,vi } from "vitest";
-import { normalizeRepository,normalizeCircleProject,validateSetup,seal,unseal,resolveSetup,setupEnabled,SetupConfigurationStore } from "../src/managed-setup";
+import { normalizeRepository,normalizeCircleProject,validateSetup,validateUpdate,seal,unseal,resolveSetup,setupEnabled,SetupConfigurationStore } from "../src/managed-setup";
 import worker from "../src/standard";
 const admin="a".repeat(48),web="b".repeat(48),mcp="c".repeat(48),circle="fixture-circle-token";
 const row={name:"My App",repository:"https://github.com/example/app",circleProject:"https://app.circleci.com/pipelines/github/example/app"};
@@ -72,5 +72,29 @@ describe("protected first-run setup",()=>{
   const f=envFixture();vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:401})));
   expect((await worker.fetch(post(),f.env,{} as any)).status).toBe(422);
   expect(f.stored()).toBeNull();
+ });
+});
+
+describe("managed configuration edits",()=>{
+ it("preserves IDs and credentials, verifies only changed projects, requires explicit removal",()=>{
+  const config=validateSetup({...input,projects:[row,{name:"Other",repository:"https://github.com/example/other",circleProject:"gh/example/other"}]},false,admin);
+  const p={...row,id:"project-1",name:"New name"};
+  expect(()=>validateUpdate({projects:[p],removeIds:[]},false,admin,config)).toThrow("explicit_removal_required");
+  const updated=validateUpdate({projects:[p],removeIds:["project-2"],webToken:"q".repeat(48)},false,admin,config);
+  expect(updated.config.CIRCLECI_TOKEN).toBe(circle);expect(updated.config.WEB_ACCESS_TOKEN).toBe("q".repeat(48));
+  expect(JSON.parse(updated.config.ZNECT_PROJECT_REGISTRY).projects[0].id).toBe("project-1");expect(updated.verify).toHaveLength(0);
+  const added=validateUpdate({projects:[p,{name:"New",repository:"https://github.com/example/new",circleProject:"gh/example/new"}],removeIds:["project-2"]},false,admin,config);
+  expect(added.verify).toHaveLength(1);expect(added.verify[0].id).not.toBe("project-2");
+ });
+ it("refuses arbitrary project IDs and mismatched or reused tokens",()=>{
+  const config=validateSetup(input,false,admin);
+  for(const body of [{projects:[{...row,id:"invented"}],removeIds:[]},{projects:[{...row,id:"project-1"}],removeIds:[],webToken:admin}])expect(()=>validateUpdate(body,false,admin,config)).toThrow();
+ });
+ it("does not expose existing tokens through configuration read",async()=>{
+  const f=envFixture();provider();await worker.fetch(post(),f.env,{} as any);
+  const request=(token:string)=>new Request(host+"/setup/manage/read",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});
+  expect((await worker.fetch(request(web),f.env,{} as any)).status).toBe(401);
+  const r=await worker.fetch(request(admin),f.env,{} as any);expect(r.status).toBe(200);const body=await r.text();
+  expect(body).not.toContain(circle);expect(body).not.toContain(web);expect(body).not.toContain(admin);expect(JSON.parse(body).projects[0].id).toBe("project-1");
  });
 });
