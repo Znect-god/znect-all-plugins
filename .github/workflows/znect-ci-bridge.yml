@@ -202,7 +202,7 @@ jobs:
             else{
               let scopes;try{scopes=JSON.parse(process.env.PREVIEW_SCOPES||"[]");}catch{fixed("invalid_scope_configuration");}
               const id=/^[a-z0-9][a-z0-9-]{1,62}$/;
-              if(!Array.isArray(scopes)||scopes.length<1||scopes.length>100||scopes.some(x=>!x||typeof x.project_id!=="string"||typeof x.connection_id!=="string"||!id.test(x.project_id)||!id.test(x.connection_id))||new Set(scopes.map(x=>x.project_id+":"+x.connection_id)).size!==scopes.length){evidence.authenticated_checks={status:"blocked_missing_or_invalid_explicit_scopes"};}
+              if(!Array.isArray(scopes)||scopes.length<1||scopes.length>200||scopes.some(x=>!x||typeof x.project_id!=="string"||typeof x.connection_id!=="string"||!id.test(x.project_id)||!id.test(x.connection_id))||new Set(scopes.map(x=>x.project_id+":"+x.connection_id)).size!==scopes.length){evidence.authenticated_checks={status:"blocked_missing_or_invalid_explicit_scopes"};}
               else{
                 const projects=await get(preview,"/api/v1/projects",true);
                 if(projects.status!==200||!Array.isArray(projects.data?.projects))fixed("authenticated_registry_failed");
