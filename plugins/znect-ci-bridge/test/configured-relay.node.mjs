@@ -1,0 +1,101 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {parseRelayPolicy,parseRelayRequest,verifyConfiguredRevision,selectConfiguredRun,buildConfiguredReport,runConfiguredRelay} from "../scripts/configured-relay.mjs";
+const now=Date.parse("2026-01-02T12:00:00.000Z"),sha="a".repeat(40),source="b".repeat(40),runId="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
+// Intentionally unrelated third-party repository and project IDs.
+const route={id:"ocean-app",project_id:"independent-team",connection_id:"build-cloud",recipe_repository:"ExampleOrg/Ocean",targets:["linux-test"],branch_prefixes:[],branches:["main"],mode:"observed"};
+const policy={version:1,destination:{repository:"ExampleOrg/PrivateReports",branch:"reports"},routes:[route]};
+const request={version:1,request_id:"ocean-check-001",route_id:route.id,target:"linux-test",recipe_sha:sha,source_sha:source,recipe_branch:"main",not_before:"2026-01-02T11:00:00.000Z",expires_at:"2026-01-02T13:00:00.000Z"};
+const context=()=>parseRelayRequest(JSON.stringify(request),parseRelayPolicy(JSON.stringify(policy)),now);
+const run={id:runId,projectId:route.project_id,branch:"main",commitSha:sha,createdAt:"2026-01-02T11:30:00.000Z",status:"failed",providerPhase:"ended"};
+const runs=items=>({project:{id:route.project_id,provider:"circleci"},runs:items});
+const diag=()=>({project:{id:route.project_id,provider:"circleci"},connection:{id:route.connection_id},run:{...run},data_trust:"untrusted_ci_output",diagnostics_mode:"observed",diagnostics_summary:{incomplete:true},workflows:[{workflow:{id:wf,runId,status:"failed"},jobs_inspected:1,jobs_truncated:false,failed_jobs_observed:1,failed_jobs:[{job:{id:job,runId,workflowId:wf,projectId:route.project_id,status:"failed"},failed_steps:[{execution:0,actions:[{stepNumber:2,exitCode:1,name:"token=DO-NOT-EXPORT"}]}],failed_step_logs_status:"available",failed_step_logs:[{stdout:"REPOSITORY_HTTP_404\nsecret=DO-NOT-EXPORT\nerror TS2322: private-name"}]}]}]});
+test("new unrelated project works by configuration alone",()=>{
+ assert.equal(context().route.id,"ocean-app");
+ const next={...route,id:"new-project",project_id:"new-team",connection_id:"next-ci",recipe_repository:"Someone/NewRepo",targets:["python-check"],branch_prefixes:["checks/"],branches:[]};
+ const cfg=parseRelayPolicy(JSON.stringify({...policy,routes:[route,next]}));
+ const q={...request,route_id:next.id,target:"python-check",recipe_branch:"checks/one"};
+ assert.equal(parseRelayRequest(JSON.stringify(q),cfg,now).route.recipe_repository,"Someone/NewRepo");
+});
+test("policy rejects destination traversal, default branches, duplicate IDs and invalid prefixes",()=>{
+ for(const patch of [{destination:{repository:"../public",branch:"reports"}},{destination:{repository:"ExampleOrg/PrivateReports",branch:"main"}},{routes:[route,route]},{routes:[{...route,branch_prefixes:["../"]}]},{routes:[{...route,unknown:true}]},{routes:[{...route,branches:[],branch_prefixes:[]}]}])
+  assert.throws(()=>parseRelayPolicy(JSON.stringify({...policy,...patch})));
+});
+test("untrusted request cannot change scope, target, destination, credentials or authorization",()=>{
+ const p=parseRelayPolicy(JSON.stringify(policy));
+ for(const patch of [{route_id:"unknown-project"},{target:"deploy"},{recipe_branch:"release"},{recipe_sha:"a".repeat(7)},{destination:policy.destination},{project_id:"other"},{githubToken:"secret"},{expires_at:"2026-01-04T13:00:00.000Z"},{request_id:"../secret"}])
+  assert.throws(()=>parseRelayRequest(JSON.stringify({...request,...patch}),p,now));
+ assert.equal(parseRelayRequest(JSON.stringify(request),p,Date.parse(request.expires_at)),null);
+});
+test("exact observed revision, branch, project, time and terminal phase",async()=>{
+ const ctx=context(),select=items=>selectConfiguredRun(ctx,now,runs(items));
+ assert.equal((await select([run])).status,"ready");
+ assert.equal((await select([{...run,branch:"other"}])).status,"awaiting_run");
+ assert.equal((await select([{...run,projectId:"other"}])).status,"awaiting_run");
+ assert.equal((await select([{...run,commitSha:"b".repeat(40)}])).status,"revision_mismatch");
+ assert.equal((await select([{...run,commitSha:sha.slice(0,7)}])).status,"missing_revision");
+ assert.equal((await select([{...run,providerPhase:"started"}])).status,"awaiting_terminal");
+ assert.equal((await select([run,{...run,id:wf}])).status,"ambiguous_run");
+ assert.equal((await select([{...run,createdAt:"2026-01-02T10:00:00.000Z"}])).status,"awaiting_run");
+});
+test("legacy lookup validates named and opaque repository identity without guessing SHA",async()=>{
+ const pipeline={id:runId,project_slug:"gh/ExampleOrg/Ocean",vcs:{branch:"main",revision:sha}};
+ const short={...run,commitSha:sha.slice(0,7)};
+ assert.equal(verifyConfiguredRevision({run:short,pipeline,route,projectSlug:pipeline.project_slug}),sha);
+ const vals={"pipeline.id":runId,"pipeline.git.repo_owner":"ExampleOrg","pipeline.git.repo_name":"Ocean","pipeline.git.branch":"main","pipeline.git.revision":sha};
+ const opaque={...pipeline,project_slug:"circleci/org-id/project-id"};
+ assert.equal(verifyConfiguredRevision({run:short,pipeline:opaque,values:vals,route,projectSlug:opaque.project_slug}),sha);
+ for(const values of [undefined,{...vals,"pipeline.git.repo_name":"Other"},{...vals,"pipeline.git.revision":source}])
+  assert.throws(()=>verifyConfiguredRevision({run:short,pipeline:opaque,values,route,projectSlug:opaque.project_slug}));
+ assert.throws(()=>verifyConfiguredRevision({run:short,pipeline:{...pipeline,project_slug:"gh/other/repo"},route,projectSlug:pipeline.project_slug}));
+ assert.equal((await selectConfiguredRun(context(),now,runs([short]),async()=>sha)).status,"ready");
+ await assert.rejects(selectConfiguredRun(context(),now,runs([run]),async()=>source));
+});
+test("reports only fixed diagnostic codes, bounded numeric metadata and partial observations",()=>{
+ const report=buildConfiguredReport(context(),run,diag());
+ assert.equal(report.project_id,route.project_id);
+ assert.equal(report.diagnostics_partial,true);
+ assert.equal(report.raw_logs_included,false);
+ assert.equal(report.source_sha_verified,false);
+ assert.deepEqual(report.workflows[0].failed_jobs[0].error_codes,["repository_inaccessible","typescript_compile_error"]);
+ assert.ok(!JSON.stringify(report).includes("DO-NOT-EXPORT"));
+ assert.ok(!JSON.stringify(report).includes("private-name"));
+});
+test("reject diagnostic ownership and identity mismatch",()=>{
+ for(const change of [d=>d.project.id="other",d=>d.connection.id="other",d=>d.run.branch="other",d=>d.run.commitSha=source,d=>d.run.providerPhase="started",d=>d.workflows[0].workflow.runId=wf,d=>d.workflows[0].failed_jobs[0].job.projectId="other"]){
+  const d=diag();change(d);assert.throws(()=>buildConfiguredReport(context(),run,d));
+ }
+});
+const file=(path,data)=>{const s=JSON.stringify(data);return Response.json({type:"file",path,encoding:"base64",sha,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});};
+const inbox="ci-reports/relay-request-v2.json",path="ci-reports/v2/ocean-app/ocean-check-001.json";
+const meta=()=>Response.json({full_name:policy.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
+const branch=()=>Response.json({name:"reports"});
+const common={enabled:true,policyRaw:JSON.stringify(policy),now,githubToken:"test-publisher",validateRoute:()=>{},readRuns:async()=>runs([run]),readDiagnostic:async()=>diag()};
+test("disabled has no I/O; public destination and default branch denied",async()=>{
+ const fail=()=>{throw Error("unexpected I/O")};
+ assert.deepEqual(await runConfiguredRelay({...common,enabled:false,fetchImpl:fail}),{status:"disabled"});
+ for(const data of [{full_name:policy.destination.repository,private:false,visibility:"public",archived:false,default_branch:"main"},{full_name:policy.destination.repository,private:true,visibility:"private",archived:false,default_branch:"reports"}]){
+  let count=0;await assert.rejects(runConfiguredRelay({...common,fetchImpl:async()=>{count++;return Response.json(data)},readRuns:fail}),/destination refused/);assert.equal(count,1);
+ }
+});
+test("create-only private publication for unrelated project, no raw logs and no CI mutation",async()=>{
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,fetchImpl:async(url,o)=>{calls.push({url,o});return queue.shift();}});
+ assert.equal(result.status,"published");assert.equal(result.path,path);
+ assert.deepEqual(calls.map(c=>c.o.method),["GET","GET","GET","GET","PUT"]);
+ assert.ok(calls.every(c=>c.url.startsWith("https://api.github.com/repos/ExampleOrg/PrivateReports")));
+ const body=JSON.parse(calls[4].o.body);assert.equal(body.branch,"reports");assert.equal(body.sha,undefined);
+ assert.ok(!Buffer.from(body.content,"base64").toString().includes("DO-NOT-EXPORT"));
+});
+test("duplicate is verified before provider reading; mismatch blocks overwrite",async()=>{
+ const report=buildConfiguredReport(context(),run,diag()),fail=()=>{throw Error("unexpected read")};
+ const ok=[meta(),branch(),file(inbox,request),file(path,report)];
+ assert.equal((await runConfiguredRelay({...common,readRuns:fail,fetchImpl:async()=>ok.shift()})).status,"already_exists");
+ const bad=[meta(),branch(),file(inbox,request),file(path,{...report,connection_id:"other"})];
+ await assert.rejects(runConfiguredRelay({...common,readRuns:fail,fetchImpl:async()=>bad.shift()}),/existing report mismatch/);
+});
+test("unregistered route never reads CI; redirect never forwards credentials",async()=>{
+ const q=[meta(),branch(),file(inbox,request)];
+ await assert.rejects(runConfiguredRelay({...common,fetchImpl:async()=>q.shift(),validateRoute:()=>{throw Error("unregistered")},readRuns:()=>{throw Error("unexpected read")}}),/unregistered/);
+ let count=0;await assert.rejects(runConfiguredRelay({...common,fetchImpl:async()=>{count++;return new Response(null,{status:302,headers:{Location:"https://elsewhere.invalid"}})}}),/redirect refused/);assert.equal(count,1);
+});
