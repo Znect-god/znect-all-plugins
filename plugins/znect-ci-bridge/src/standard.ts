@@ -3,7 +3,7 @@ import { DASHBOARD_HTML } from "./ui";
 import { bridgeHealth, bridgeInfo, healthCors } from "./bridge-info";
 import { connectionPanel, connectionCsp, CONNECTION_PANEL_CSS } from "./connection-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
-import { findCircleCiProject, loadProjectRegistry } from "./registry";
+import { findCircleCiProject, loadProjectRegistry, readConfigText } from "./registry";
 import { safeEqual, limitText } from "./security";
 import { handleReadOnlyRequest } from "./read-api";
 import { runPrivatePilotScheduled } from "./private-pilot";
@@ -24,7 +24,7 @@ interface Env {
   API_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 function getProjectRegistry(env: Env) {
-  return loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+  return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
 }
 
 const MAX_WEBHOOK_BODY_BYTES = 65_536;
