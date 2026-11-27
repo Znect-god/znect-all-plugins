@@ -11,13 +11,14 @@ async function until(fn,label,ms=12000){
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject}){
+export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
  // bundled Worker; the fixture outbound allowlist remains active.
  const server=createServer(async(req,res)=>{
   try{
+   if(req.method==="GET"&&managedPages&&Object.hasOwn(managedPages,req.url)){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(managedPages[req.url]);return;}
    if(req.method==="GET"&&req.url==="/__wizard-test"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(wizard);return;}
    if(req.method!=="GET"&&req.method!=="POST"){res.writeHead(405);res.end();return;}
    const response=await mf.dispatchFetch("http://localhost"+req.url,{method:req.method,headers:req.headers});
@@ -60,6 +61,41 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   }
   await call("Runtime.enable");await call("Page.enable");await call("Network.enable");
   await call("Network.setBlockedURLs",{urls:["https://*","http://localhost:*/*"]});
+
+  if(managedPages){
+   const choose=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
+   await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
+   await call("Page.navigate",{url:origin+"/__setup-test"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('[data-field=name]')"),"hosted setup");
+   await choose("ui-language","ru");await choose("ui-theme","light");
+   assert.equal(await evaluate("document.querySelector('.panel h2').textContent"),"Первоначальная настройка");
+   assert.equal(await evaluate("document.querySelector('#setup-projects label span').textContent"),"Название проекта");
+   await evaluate("document.querySelector('[data-field=name]').value='Keep this name';document.getElementById('setup-add').click()");
+   assert.equal(await evaluate("document.querySelectorAll('#setup-projects fieldset').length"),2);
+   await choose("ui-language","en");
+   assert.equal(await evaluate("document.querySelector('[data-field=name]').value"),"Keep this name");
+   assert.equal(await evaluate("document.querySelector('#setup-projects label span').textContent"),"Project name");
+   await choose("ui-language","ru");
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"));
+   await evaluate("window.fetch=async()=>new Response(null,{status:401});document.getElementById('setup-complete').click()");
+   await until(()=>evaluate("document.getElementById('setup-status').textContent==='Неверный ключ установки'"),"localized setup error");
+   await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('setup-status').textContent"),"Invalid setup key");
+   await choose("ui-language","ru");
+   await call("Page.navigate",{url:origin+"/__manage-test"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('manage-load')"),"hosted management");
+   assert.equal(await evaluate("document.documentElement.lang"),"ru");
+   assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
+   await evaluate("window.fetch=async()=>Response.json({revision:'fixture',projects:[{id:'one',name:'Test',repository:'https://github.com/example/app',circleProject:'gh/example/app'}]});document.getElementById('manage-load').click()");
+   await until(()=>evaluate("!document.getElementById('manage-edit').hidden"),"localized management load");
+   assert.equal(await evaluate("document.getElementById('manage-status').textContent"),"Настройки загружены");
+   assert.equal(await evaluate("document.querySelector('#manage-projects label span').textContent"),"Название проекта");
+   await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('manage-status').textContent"),"Loaded");
+   assert.equal(await evaluate("document.querySelector('#manage-projects input').value"),"Test");
+   assert.ok(await evaluate("localStorage.length===2 && sessionStorage.length===0"));
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({edition,hosted_setup_localization:true,hosted_manage_localization:true,dynamic_input_preserved:true,language_persistence:true,theme_persistence:true,fixture_only:true}));
+   return;
+  }
   await call("Page.navigate",{url:origin+"/"});
   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('connect')"),"dashboard");
   const select=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
@@ -109,7 +145,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
   assert.equal(await click("#disconnect"),true);
   assert.equal(await evaluate("document.getElementById('token').value"),"");
-  assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===1 && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
+  assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
   // Same-origin theme must survive Standard/MCP navigation and reload.
   if(edition==="combined"){
@@ -150,7 +186,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.deepEqual(deleted.projects.map(p=>p.id),["project-1","project-3"]);
   assert.ok(await evaluate("document.getElementById('changes').value.includes('project-2')"));
   socket.removeEventListener("message",acceptDialog);
-  assert.ok(await evaluate("localStorage.length===1 && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
+  assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:3,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{

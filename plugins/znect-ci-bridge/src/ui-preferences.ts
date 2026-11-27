@@ -1,4 +1,4 @@
-// Only allowlisted theme preference persists across pages/tabs. No credentials or diagnostics.
+// Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Read-only CircleCI dashboard · registered Znect projects": "Панель CircleCI · только чтение · зарегистрированные проекты",
   "FREE WEB ACCESS": "ВЕБ-ДОСТУП",
@@ -73,6 +73,64 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Check Bridge availability": "Проверить доступность моста",
   "Bridge availability, CircleCI access and AI-client authorization are separate checks. No credentials are sent to the other mode.": "Доступность моста, CircleCI и авторизация ИИ проверяются отдельно. Токены не передаются между режимами.",
   "Use an authorized MCP client for diagnostics. No tokens are entered on this public page.": "Для диагностики используйте авторизованный MCP-клиент. На публичной странице токены не вводятся.",
+  "Initial setup": "Первоначальная настройка",
+  "Configure only your own Worker. Set the setup key in Cloudflare Secrets before opening this page.": "Настраивайте только собственный Worker. Ключ установки необходимо добавить в секреты Cloudflare перед открытием этой страницы.",
+  "1. Access": "1. Доступ",
+  "2. Projects": "2. Проекты",
+  "3. Credentials": "3. Токены",
+  "Setup key": "Ключ установки",
+  "Project name": "Название проекта",
+  "GitHub repository URL": "Ссылка на репозиторий GitHub",
+  "GitHub URL": "Ссылка на GitHub",
+  "CircleCI Pipelines URL or project slug": "Ссылка на сборки CircleCI или идентификатор проекта",
+  "CircleCI URL or project slug": "Ссылка на CircleCI или идентификатор проекта",
+  "+ Project": "+ Проект",
+  "Remove": "Удалить",
+  "CircleCI API token": "Токен API CircleCI",
+  "Web access token (32+ characters)": "Токен веб-доступа (от 32 символов)",
+  "MCP access token (32+ characters, separate)": "Отдельный токен MCP (от 32 символов)",
+  "Generate": "Создать",
+  "Show or hide access tokens": "Показать или скрыть токены",
+  "Store access tokens securely: you need them to sign in again. No secrets are stored in browser preferences.": "Сохраните токены в безопасном месте: они понадобятся для повторного входа. Секреты не сохраняются в настройках браузера.",
+  "Check and connect": "Проверить и подключить",
+  "Both modes available after verification.": "Оба режима доступны после проверки.",
+  "Standard only; independent MCP requires separate setup.": "Режим без MCP. Независимый MCP настраивается отдельно.",
+  "Checking CircleCI…": "Проверка CircleCI…",
+  "Invalid configuration": "Проверьте введённые данные",
+  "Invalid setup key": "Неверный ключ установки",
+  "Already configured": "Мост уже настроен",
+  "CircleCI access not verified": "Доступ к CircleCI не подтверждён",
+  "Rate limited": "Лимит запросов. Повторите позже.",
+  "Setup unavailable": "Настройка недоступна",
+  "Setup failed": "Ошибка настройки",
+  "Manage projects": "Управление проектами",
+  "Dashboard": "Панель",
+  "Load configuration": "Загрузить настройки",
+  "Projects": "Проекты",
+  "Credentials": "Токены",
+  "Leave token fields empty to keep existing values.": "Оставьте поля пустыми, чтобы сохранить прежние токены.",
+  "New CircleCI token": "Новый токен CircleCI",
+  "New web token": "Новый токен веб-доступа",
+  "New MCP token": "Новый токен MCP",
+  "Save new access tokens securely before applying.": "Сохраните новые токены в безопасном месте перед применением.",
+  "Check and save": "Проверить и сохранить",
+  "Remove project?": "Удалить проект?",
+  "Invalid settings or more than 10 changed projects": "Проверьте данные. За один раз можно изменить не более 10 проектов.",
+  "Configuration changed. Reload before saving": "Конфигурация изменилась. Загрузите настройки заново.",
+  "Request failed": "Ошибка запроса",
+  "Discard unsaved edits?": "Отменить несохранённые изменения?",
+  "Loaded": "Настройки загружены",
+  "Save changes and revoke replaced access tokens?": "Сохранить изменения и отозвать заменённые токены?",
+  "Invalid response": "Некорректный ответ сервера",
+  "Load failed": "Не удалось загрузить настройки",
+  "Save failed": "Не удалось сохранить настройки",
+  "AI connections": "Подключение ИИ",
+  "For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client.": "Скопируйте адрес и укажите отдельный токен MCP в совместимом клиенте с поддержкой Bearer-аутентификации.",
+  "External OAuth not configured.": "Внешний OAuth не настроен.",
+  "Without MCP: use the Standard tab to export a reviewed JSON report and attach it to your AI chat.": "Без MCP: экспортируйте проверенный отчёт JSON через вкладку «Без MCP» и прикрепите его к чату с ИИ.",
+  "Settings": "Настройки",
+  "OAuth MCP endpoint:": "Адрес OAuth MCP:",
+  "Configure your AI client for OAuth. External client authorization is not verified.": "Настройте OAuth в клиенте ИИ. Авторизация внешнего клиента пока не проверена.",
   "Language": "Язык",
   "Theme": "Тема",
   "System": "Системная",
@@ -228,7 +286,7 @@ fieldset{min-width:0}
 .panel>p:last-child{margin-bottom:0}
 pre,code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-ligatures:none}
 pre{line-height:1.55}
-.setup-group{margin:22px 0 0;padding-top:16px;border-top:1px solid currentColor}
+.setup-group{margin:22px 0 0;padding-top:16px;border-top:1px solid #465367}
 .setup-group h3{margin:0 0 12px;font-size:1rem;font-weight:650}
 .setup-group label{margin:12px 0 6px}
 .setup-group label input{display:block;margin-top:6px}
@@ -306,12 +364,15 @@ const browser=String.raw`
  }
  function applyTheme(){root.dataset.theme=theme.value==="auto"?(media.matches?"dark":"light"):theme.value;}
  language.value=(navigator.language||"en").toLowerCase().startsWith("ru")?"ru":"en";
- language.addEventListener("change",applyLanguage);
+ var languageKey="znect-ci-bridge.language";
+ function readLanguage(){try{var value=window.localStorage.getItem(languageKey);if(["en","ru"].includes(value))language.value=value;}catch{}}
+ readLanguage();
+ language.addEventListener("change",function(){if(["en","ru"].includes(language.value)){try{window.localStorage.setItem(languageKey,language.value);}catch{}applyLanguage();}});
  var themeKey="znect-ci-bridge.theme";
  function readTheme(){try{var value=window.localStorage.getItem(themeKey);if(["auto","light","dark"].includes(value))theme.value=value;}catch{}}
  readTheme();
  theme.addEventListener("change",function(){if(["auto","light","dark"].includes(theme.value)){try{window.localStorage.setItem(themeKey,theme.value);}catch{}applyTheme();}});
- if(window.addEventListener)window.addEventListener("storage",function(event){if(event.key===themeKey){readTheme();applyTheme();}});
+ if(window.addEventListener)window.addEventListener("storage",function(event){if(event.key===themeKey){readTheme();applyTheme();}if(event.key===languageKey){readLanguage();applyLanguage();}});
  if(media.addEventListener)media.addEventListener("change",applyTheme);
  applyLanguage();applyTheme();
 })();

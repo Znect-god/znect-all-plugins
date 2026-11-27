@@ -232,7 +232,7 @@ export default {
     }
     if (url.pathname === "/" && request.method === "GET") {
       let html=DASHBOARD_HTML.replace("</style>",CONNECTION_PANEL_CSS+"</style>").replace("</header>","</header>"+connectionPanel("standard","worker-rest",env.MCP_PEER_ORIGIN));
-      if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage">Settings / Настройки</a></p>');
+      if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage" data-ui-text="Settings">Settings</a></p>');
       return new Response(html, {
         status: 200,
         headers: {

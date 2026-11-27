@@ -657,7 +657,7 @@ export default {
     if ((url.pathname === "/" || url.pathname === "/connect/mcp") && request.method === "GET") {
       let html = url.pathname === "/connect/mcp" ? hybridMcpLanding((()=>{try{return !!workerOAuthConfiguration(env,url.origin)&&!!env.CIRCLECI_TOKEN;}catch{return false;}})()) :
         DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp"));
-      if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage">Settings / Настройки</a></p>');
+      if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage" data-ui-text="Settings">Settings</a></p>');
       return new Response(html, {
         status: 200,
         headers: {

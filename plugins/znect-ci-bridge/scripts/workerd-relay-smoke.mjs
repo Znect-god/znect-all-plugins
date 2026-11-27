@@ -147,7 +147,7 @@ const managed=new Miniflare(convertV4MiniflareOptions({...options,
 try{
  const origin="https://bridge.test",post=(payload,token=setupAdmin)=>managed.dispatchFetch(origin+"/setup/complete",{method:"POST",headers:{origin,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(payload)});
  const first=await managed.dispatchFetch(origin+"/",{redirect:"manual"});assert.equal(first.status,303);assert.equal(first.headers.get("location"),origin+"/setup");
- const page=await managed.dispatchFetch(origin+"/setup");assert.equal(page.status,200);assert.ok((await page.text()).includes("setup-complete"));
+ const page=await managed.dispatchFetch(origin+"/setup");assert.equal(page.status,200);const firstRunHtml=await page.text();assert.ok(firstRunHtml.includes("setup-complete"));
  const payload={circleToken:circle,webToken:setupWeb,...(edition==="combined"?{mcpToken:setupMcp}:{}),projects:fixtures.map(f=>({name:f.r.id,repository:"https://github.com/"+f.r.recipe_repository,circleProject:f.slug}))};
  // The setup probes use page[limit]=1, not the existing scheduled fixture's 20.
  for(const f of fixtures)ci.intercept({method:"GET",path:query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"1"}),headers:{authorization:"Bearer "+circle}}).reply(()=>result(200,{data:[f.runResource],page:{next:null}})).persist();
@@ -172,6 +172,10 @@ try{
  assert.equal((await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+setupWeb}})).status,401);
  const newList=await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+changedWeb}});assert.equal(newList.status,200);
  assert.equal((await newList.json()).projects[0].name,"Renamed fixture");
+ if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
+  const managePage=await managed.dispatchFetch(origin+"/setup/manage");assert.equal(managePage.status,200);
+  await browserAcceptance(managed,{edition,managedPages:{"/__setup-test":firstRunHtml,"/__manage-test":await managePage.text()}});
+ }
  assert.deepEqual(unexpected,[]);
  console.log(JSON.stringify({edition,managed_setup_workerd:true,encrypted_sqlite:true,first_write_wins:true,configuration_update:true,stale_update_denied:true,old_access_token_revoked:true,projects:2,anonymous_setup_denied:true,dashboard_available:true,external_network:false,live_verified:false}));
 }finally{await managed.dispose();}
