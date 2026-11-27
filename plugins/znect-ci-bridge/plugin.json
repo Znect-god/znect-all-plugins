@@ -10,7 +10,8 @@
       "MCP: independent Node.js stdio, loopback HTTP, HTTPS with external OAuth issuer (candidate)"
     ],
     "tested": [
-      "2026-11-25 engineering checks for c75cd048d14888c5049aaf84c78471d938b4920c; no live deployment proof"
+      "2026-11-25 engineering checks for c75cd048d14888c5049aaf84c78471d938b4920c; no live deployment proof",
+      "2026-11-27 current engineering baseline 3704b33, run 45957244163; hosted acceptance of this revision pending"
     ]
   },
   "permissions": [
@@ -54,16 +55,22 @@
       "sbom": "both modes generated"
     },
     "pending": [
-      "Exact SHA candidate staging and verification",
-      "Live provider, public peer HTTPS and target AI client",
+      "Independent current source archive checksum review and final documentation-only revision packaging verification",
+      "Exact candidate hosted provider reads, private relay/Cron, rollback, public peer HTTPS and target AI client",
       "Android UI acceptance",
       "Rights-holder verification, third-party license compliance, package license inclusion and release approval"
     ],
     "latest_engineering_baseline": {
-      "sha": "13ab530e86d4b7449c2dcf89cdfc327df5587562",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45873764843",
-      "core_tests": 375,
-      "conclusion": "success; historical evidence, not current-head acceptance"
+      "sha": "3704b332551687ec5b0f4834ce8929602876e5d7",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45957244163",
+      "core_tests": 393,
+      "standard_tests": 315,
+      "mcp_tests": 11,
+      "relay_tests_per_worker_suite": 62,
+      "jobs_passed": 5,
+      "dependency_audits": "0 reported vulnerabilities",
+      "source_candidate_artifact": 15179665845,
+      "conclusion": "engineering checks passed; exact candidate live acceptance pending"
     }
   },
   "secrets": [
@@ -84,7 +91,7 @@
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "Source checks only; no new CircleCI runs or deployments authorized or performed"
+    "current_state": "Engineering candidate checks passed; no new CircleCI runs or Production deployment performed in this continuation"
   },
   "editions": {
     "standard": {
