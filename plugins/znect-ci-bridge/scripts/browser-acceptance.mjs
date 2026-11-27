@@ -174,6 +174,12 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   await fill(0,sample(1));assert.equal(await click("#add"),true);await fill(1,sample(2));
   assert.equal(await click("#generate"),true);
   const registry=await evaluate("document.getElementById('registry').value");
+  await select("wizard-language","ru");
+  assert.equal(await evaluate("document.querySelector('#projects fieldset label span').textContent"),"Название проекта");
+  assert.equal(await evaluate("document.getElementById('status').textContent"),"Формат корректен; доступ не проверен.");
+  assert.equal(await evaluate("document.getElementById('registry').value"),registry);
+  await select("wizard-language","en");
+  assert.equal(await evaluate("document.getElementById('status').textContent"),"Syntax OK; live access not tested.");
   assert.equal(JSON.parse(registry).projects.length,2);
   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Wizard overflows mobile viewport");
   const acceptDialog=async(event)=>{try{const m=JSON.parse(String(event.data));if(m.method==="Page.javascriptDialogOpening")await call("Page.handleJavaScriptDialog",{accept:true});}catch{errors.push("dialog_failure");}};
