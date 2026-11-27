@@ -2,7 +2,7 @@
 import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError} from "./circleci-v3";
 import {isCircleCiProjectSlug} from "./registry";
 import {NetworkBudget,CircleCiRateLimitError} from "./network-budget";
-import {redactKnownSecrets} from "./security";
+import {redactKnownSecrets,fetchWithSafeErrors,readBoundedJson,discardResponseBody,retryAfterSeconds} from "./security";
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const orgSlug=/^(?:gh|github|circleci|bb|bitbucket)\/[A-Za-z0-9_.-]{1,120}$/;
 const uuid=(v:unknown):v is string=>typeof v==="string"&&isCircleCiUuid(v);
@@ -51,6 +51,27 @@ async function collect(token:string,route:"orgs"|"projects",query:Record<string,
  }
  return {rows,complete:false};
 }
+// The v2 collaborations catalog includes repository collaborators not necessarily
+// returned by the v3 membership list. It is an authenticated GET to a fixed URL.
+async function collaborations(token:string,budget:NetworkBudget){
+ const r=await fetchWithSafeErrors("https://circleci.com/api/v2/me/collaborations",{method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(15000)},"CircleCI API",budget);
+ if(!r.ok){
+  const status=r.status,retry=retryAfterSeconds(r.headers.get("retry-after"));
+  await discardResponseBody(r);
+  if(status===429){const error=new CircleCiRateLimitError(retry);budget.markRateLimit(error);throw error;}
+  throw new CircleCiV3HttpError(status,"CircleCI collaboration catalog request failed");
+ }
+ const data=await readBoundedJson<unknown>(r,1000000,budget);
+ if(!Array.isArray(data))throw Error("invalid_catalog");
+ const rows:Record<string,unknown>[]=[],seen=new Set<string>();
+ for(const item of data){
+  if(!record(item)||!uuid(item.id)||typeof item.slug!=="string"||!orgSlug.test(item.slug))throw Error("invalid_catalog");
+  if(seen.has(item.id))continue;
+  seen.add(item.id);rows.push({id:item.id,attributes:{slug:item.slug,name:item.name}});
+  if(rows.length>200)break;
+ }
+ return {rows:rows.slice(0,200),complete:rows.length<=200};
+}
 export class DiscoveryError extends Error {
  readonly code:string;
  readonly httpStatus:number|null;
@@ -67,11 +88,22 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  try{orgs=await collect(token,"orgs",input.hint?{"filter[slug]":input.hint}:{},budget);}
  catch(e){throw new DiscoveryError("organizations",e);}
  // An exact lookup may resolve a legacy organization that is absent from membership enumeration.
- const organizations=orgs.rows.map(item=>{
+ const normalizeOrganizations=(rows:Record<string,unknown>[])=>rows.map(item=>{
   const a=item.attributes as Record<string,unknown>,slug=safe(a.slug,256);
   return {id:item.id as string,name:safe(a.name,160)||slug||item.id as string,slug:orgSlug.test(slug)?slug:""};
  }).filter(org=>!input.hint||org.slug&&canonical(org.slug)===canonical(input.hint));
- if(!input.orgId)return {organizations,projects:[],complete:orgs.complete};
+ let organizations=normalizeOrganizations(orgs.rows);
+ let complete=orgs.complete;
+ if(!organizations.length||input.orgId&&!organizations.some(o=>o.id===input.orgId)){
+  try{
+   const fallback=await collaborations(token,budget),extra=normalizeOrganizations(fallback.rows);
+   const seen=new Set(organizations.map(o=>o.id));
+   for(const o of extra)if(!seen.has(o.id)){seen.add(o.id);organizations.push(o);}
+   complete=organizations.length<=200&&fallback.complete&&(!orgs.rows.length||orgs.complete);
+   organizations=organizations.slice(0,200);
+  }catch(e){throw new DiscoveryError("organizations",e);}
+ }
+ if(!input.orgId)return {organizations,projects:[],complete};
  const org=organizations.find(o=>o.id===input.orgId);
  if(!org)throw new DiscoveryError("organizations",Error("organization_not_visible"));
  let page:Awaited<ReturnType<typeof collect>>;
@@ -82,5 +114,5 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
   const repo=supported&&/^(?:gh|github)\//.test(slug)?slug.split("/").slice(1).join("/"):"";
   return {id:item.id as string,name:safe(a.name,160)||repo||slug||item.id as string,circleProject:supported?slug:"",repository:repo?"https://github.com/"+repo:""};
  });
- return {organizations,projects,complete:orgs.complete&&page.complete};
+ return {organizations,projects,complete:complete&&page.complete};
 }

@@ -104,7 +104,7 @@ describe("admin-only project discovery",()=>{
  const discovery=(value:unknown,token=admin,origin=host)=>new Request(host+"/setup/discover",{method:"POST",headers:{Origin:origin,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(value)});
  it("lists visible orgs and follows project cursors without registering or leaking credentials",async()=>{
   const f=envFixture(),net=vi.fn(async(raw:string|URL|Request,init?:RequestInit)=>{
-   const u=new URL(String(raw));expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+circle);
+   const u=new URL(String(raw));expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");if(u.pathname==="/api/v2/me/collaborations"){expect(new Headers(init?.headers).get("circle-token")).toBe(circle);return Response.json([]);}expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+circle);
    if(u.pathname==="/api/v3/orgs"){if(u.searchParams.has("filter[slug]"))expect(u.searchParams.get("filter[slug]")).toBe("gh/example");return Response.json({data:[{id:orgId,attributes:{slug:"github/example",name:"Example",secret:circle}}],page:{next:null}});}
    expect(u.pathname).toBe("/api/v3/projects");expect(u.searchParams.get("filter[org_id]")).toBe(orgId);
    if(!u.searchParams.get("page[cursor]"))return Response.json({data:[{id:projectA,attributes:{slug:"gh/example/app",name:"App"}}],page:{next:"next+opaque"}});
@@ -148,5 +148,26 @@ describe("discovery real-world compatibility",()=>{
   vi.stubGlobal("fetch",vi.fn(async()=>new Response(circle,{status:401})));
   const r=await worker.fetch(new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify({circleToken:circle})}),f.env,{} as any);
   expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_token_invalid",stage:"organizations",upstream_status:401});
+ });
+});
+
+describe("collaboration discovery fallback",()=>{
+ it("finds a legacy organization even when v3 returns an empty organization list",async()=>{
+  const f=envFixture(),org="123e4567-e89b-42d3-a456-426614174030",project="123e4567-e89b-42d3-a456-426614174031";
+  const request=(body:unknown)=>new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const net=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[],page:{next:null}});
+   if(u.pathname==="/api/v2/me/collaborations"){
+    expect(new Headers(init?.headers).get("circle-token")).toBe(circle);
+    return Response.json([{id:org,slug:"github/Example",name:"Example",avatar_url:"https://example.test/"+circle}]);
+   }
+   expect(u.pathname).toBe("/api/v3/projects");expect(u.searchParams.get("filter[org_id]")).toBe(org);
+   return Response.json({data:[{id:project,attributes:{slug:"gh/Example/build",name:"Build"}}]});
+  });vi.stubGlobal("fetch",net);
+  const input={circleToken:circle,organization:"https://app.circleci.com/pipelines/github/Example?useNewPipelines=true"};
+  const first=await worker.fetch(request(input),f.env,{} as any);expect(first.status).toBe(200);expect(await first.json()).toMatchObject({organizations:[{id:org,name:"Example",slug:"github/Example"}]});
+  const result=await worker.fetch(request({...input,orgId:org}),f.env,{} as any);expect(result.status).toBe(200);
+  const raw=await result.text();expect(raw).not.toContain(circle);expect(JSON.parse(raw)).toMatchObject({projects:[{id:project,circleProject:"gh/Example/build"}]});expect(f.stored()).toBeNull();expect(net).toHaveBeenCalledTimes(5);
  });
 });
