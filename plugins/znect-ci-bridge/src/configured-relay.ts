@@ -1,7 +1,7 @@
 // Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
 import {runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
-import {findProject,loadProjectRegistry,selectProjectConnection} from "./registry";
+import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
 
 export interface ConfiguredRelayEnv extends ReadApiEnv {
@@ -15,7 +15,8 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||!env.CIRCLECI_TOKEN||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))
       throw Error("Configured relay credential invalid.");
-    const registry=loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+    const registryRaw=readConfigText(env,"ZNECT_PROJECT_REGISTRY");
+    const registry=loadProjectRegistry(registryRaw);
     const getConnection=(route:ConfiguredRoute)=>{
       const project=findProject(registry,route.project_id);
       if(!project||!project.repositories.some(x=>x.fullName.toLowerCase()===route.recipe_repository.toLowerCase()))throw Error("Configured relay route not registered.");
@@ -26,7 +27,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       return c;
     };
     const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
-      CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:env.ZNECT_PROJECT_REGISTRY,ZNECT_BUILD_GITHUB_TOKEN:token};
+      CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:registryRaw,ZNECT_BUILD_GITHUB_TOKEN:token};
     // The origin is a local Request parsing placeholder; no external loopback call.
     const internal=async(path:string,route:ConfiguredRoute,max:number)=>{
       getConnection(route);
@@ -62,7 +63,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       const values=needsValues?await legacy(run.id,true):undefined;
       return verifyConfiguredRevision({run,pipeline,values,route,projectSlug});
     };
-    const result=await runConfiguredRelay({enabled:true,policyRaw:env.ZNECT_RELAY_POLICY,now,githubToken:token,
+    const result=await runConfiguredRelay({enabled:true,policyRaw:readConfigText(env,"ZNECT_RELAY_POLICY"),now,githubToken:token,
       validateRoute:route=>{getConnection(route);},
       readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
       resolveRevision,
