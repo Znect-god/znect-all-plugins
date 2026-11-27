@@ -98,3 +98,34 @@ describe("managed configuration edits",()=>{
   expect(body).not.toContain(circle);expect(body).not.toContain(web);expect(body).not.toContain(admin);expect(JSON.parse(body).projects[0].id).toBe("project-1");
  });
 });
+
+describe("admin-only project discovery",()=>{
+ const orgId="123e4567-e89b-42d3-a456-426614174010",projectA="123e4567-e89b-42d3-a456-426614174011",projectB="123e4567-e89b-42d3-a456-426614174012";
+ const discovery=(value:unknown,token=admin,origin=host)=>new Request(host+"/setup/discover",{method:"POST",headers:{Origin:origin,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(value)});
+ it("lists visible orgs and follows project cursors without registering or leaking credentials",async()=>{
+  const f=envFixture(),net=vi.fn(async(raw:string|URL|Request,init?:RequestInit)=>{
+   const u=new URL(String(raw));expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+circle);
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:orgId,attributes:{slug:"github/example",name:"Example",secret:circle}}],page:{next:null}});
+   expect(u.pathname).toBe("/api/v3/projects");expect(u.searchParams.get("filter[org_id]")).toBe(orgId);
+   if(!u.searchParams.get("page[cursor]"))return Response.json({data:[{id:projectA,attributes:{slug:"gh/example/app",name:"App"}}],page:{next:"next+opaque"}});
+   expect(u.searchParams.get("page[cursor]")).toBe("next+opaque");
+   return Response.json({data:[{id:projectB,attributes:{slug:"circleci/org/project",name:"Other"}}],page:{next:null}});
+  });vi.stubGlobal("fetch",net);
+  expect((await worker.fetch(discovery({circleToken:circle},web),f.env,{} as any)).status).toBe(401);
+  expect((await worker.fetch(discovery({circleToken:circle},admin,"https://evil.test"),f.env,{} as any)).status).toBe(403);
+  expect((await worker.fetch(discovery({circleToken:circle,organization:"https://evil.test"}),f.env,{} as any)).status).toBe(400);
+  expect(net).not.toHaveBeenCalled();
+  const found=await worker.fetch(discovery({circleToken:circle,organization:"https://app.circleci.com/pipelines/github/example"}),f.env,{} as any);
+  expect(found.status).toBe(200);expect(await found.json()).toEqual({organizations:[{id:orgId,name:"Example",slug:"github/example"}],projects:[],complete:true});
+  const result=await worker.fetch(discovery({circleToken:circle,orgId}),f.env,{} as any);expect(result.status).toBe(200);
+  const raw=await result.text();expect(raw).not.toContain(circle);expect(JSON.parse(raw).projects).toEqual([{id:projectA,name:"App",circleProject:"gh/example/app",repository:"https://github.com/example/app"},{id:projectB,name:"Other",circleProject:"circleci/org/project",repository:""}]);
+  expect(net).toHaveBeenCalledTimes(4);expect(f.stored()).toBeNull();
+  const denied=await worker.fetch(discovery({circleToken:circle,orgId:projectA}),f.env,{} as any);expect(denied.status).toBe(422);
+ });
+ it("rejects repeating cursors rather than looping",async()=>{
+  const f=envFixture();let i=0;
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:[{id:i++?projectB:orgId,attributes:{name:"Org"}}],page:{next:"repeat"}})));
+  expect((await worker.fetch(discovery({circleToken:circle}),f.env,{} as any)).status).toBe(422);
+  expect(i).toBe(2);expect(f.stored()).toBeNull();
+ });
+});

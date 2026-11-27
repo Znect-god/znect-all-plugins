@@ -5,6 +5,8 @@ import { NetworkBudget } from "./network-budget";
 import { safeEqual } from "./security";
 import { setupHtml,manageHtml } from "./setup-ui";
 import {initBrowserSessionStorage,browserSessionStorage} from "./browser-session";
+import {discoveryInput,discoverCatalog} from "./project-discovery";
+import {CircleCiRateLimitError} from "./network-budget";
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface SetupEnv {
  ZNECT_SETUP_ADMIN_TOKEN?:string; SETUP_STORE?:DurableObjectNamespace;
@@ -177,9 +179,9 @@ export async function setupRequest(request:Request,env:SetupEnv,combined:boolean
  const html=(body:string)=>new Response(body,{headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
  if(request.method==="GET"&&path==="/setup")return current?Response.redirect(url.origin+"/",303):html(setupHtml(combined));
  if(request.method==="GET"&&path==="/setup/manage")return current?html(manageHtml(combined)):Response.redirect(url.origin+"/setup",303);
- if(!["/setup/complete","/setup/manage/read","/setup/manage/save"].includes(path)||request.method!=="POST")return json({error:"not_found"},404);
+ if(!["/setup/complete","/setup/manage/read","/setup/manage/save","/setup/discover"].includes(path)||request.method!=="POST")return json({error:"not_found"},404);
  if(path==="/setup/complete"&&current)return json({error:"already_configured"},409);
- if(path!=="/setup/complete"&&!current)return json({error:"setup_required"},409);
+ if(path!=="/setup/complete"&&path!=="/setup/discover"&&!current)return json({error:"setup_required"},409);
  if(url.protocol!=="https:"||request.headers.get("origin")!==url.origin||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||""))return json({error:"invalid_request"},403);
  const limiter=env.API_RATE_LIMITER||env.MCP_RATE_LIMITER;
  if(!limiter)return json({error:"setup_not_provisioned"},503);
@@ -187,6 +189,14 @@ export async function setupRequest(request:Request,env:SetupEnv,combined:boolean
  const authorized=secret(supplied,32)&&await safeEqual(supplied,env.ZNECT_SETUP_ADMIN_TOKEN!);
  try{if(!(await limiter.limit({key:authorized?"setup-admin":"setup-ip-"+await digest(request.headers.get("cf-connecting-ip")||"unknown")})).success)return json({error:"rate_limited"},429);}catch{return json({error:"setup_not_provisioned"},503);}
  if(!authorized)return json({error:"unauthorized"},401);
+ if(path==="/setup/discover"){
+  let input:ReturnType<typeof discoveryInput>;
+  try{input=discoveryInput(await boundedBody(request));}catch{return json({error:"invalid_discovery"},400);}
+  const token=input.circleToken??current?.config.CIRCLECI_TOKEN;
+  if(!secret(token,8)||token===supplied||token===current?.config.WEB_ACCESS_TOKEN||token===current?.config.MCP_ACCESS_TOKEN)return json({error:"invalid_discovery"},400);
+  try{return json(await discoverCatalog(token,input,{...current?.config,ZNECT_SETUP_ADMIN_TOKEN:supplied}));}
+  catch(e){return json({error:e instanceof CircleCiRateLimitError?"rate_limited":"circleci_discovery_failed"},e instanceof CircleCiRateLimitError?429:422);}
+ }
  if(path==="/setup/manage/read"&&current){
   const projects=parseProjectRegistry(current.config.ZNECT_PROJECT_REGISTRY).projects.map(p=>({id:p.id,name:p.name,repository:"https://github.com/"+p.repositories[0].fullName,circleProject:p.connections[0].projectSlug}));
   return json({revision:current.revision,projects,combined});
