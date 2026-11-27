@@ -89,7 +89,12 @@ export async function resolveBrowserSession(request:Request,env:SetupEnv,combine
   if(session)return result(response(200,{remembered:true}));
   // Internal translation only. No cookie authentication on external /api or /mcp routes.
   const target=new URL(request.url);target.pathname=path.slice("/browser".length);
-  const headers=new Headers(request.headers);headers.delete("cookie");headers.delete("x-znect-browser");headers.set("authorization","Bearer "+token);
+  const headers=new Headers(request.headers);headers.delete("cookie");headers.delete("x-znect-browser");
+  // The original browser Origin was already checked against the exact HTTPS URL.
+  // This is an internal bearer dispatch, not an external MCP client request.
+  // Do not forward browser Origin into the SDK, which revalidates it against the internal transport host.
+  if(mode==="mcp")headers.delete("origin");
+  headers.set("authorization","Bearer "+token);
   return {request:new Request(new Request(target,request),{headers})};
  }catch{return result(response(503));}
 }

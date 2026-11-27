@@ -63,7 +63,11 @@ try{
  const persistentCookie=persistent.headers.get("set-cookie").split(";")[0];
  const mcpSession=await session("POST",{authorization:"Bearer "+mcp},"mcp");assert.equal(mcpSession.status,201);
  const mcpCookie=mcpSession.headers.get("set-cookie").split(";")[0];
- const mcpRead=await mf.dispatchFetch(origin+"/browser/mcp",{method:"POST",headers:{...browserHeaders,cookie:mcpCookie,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"},body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
+ const browserRpc=(path,headers={})=>mf.dispatchFetch(origin+path,{method:"POST",headers:{...browserHeaders,cookie:mcpCookie,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list",...headers},body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
+ assert.equal((await browserRpc("/browser/mcp",{origin:"https://evil.test"})).status,403);
+ assert.equal((await browserRpc("/browser/mcp",{"sec-fetch-site":"cross-site"})).status,403);
+ assert.equal((await browserRpc("/mcp")).status,401);
+ const mcpRead=await browserRpc("/browser/mcp");
  assert.equal(mcpRead.status,200,await mcpRead.clone().text());
  assert.equal((await session("DELETE",{cookie:mcpCookie},"mcp")).status,204);
  const metadata=await get("/.well-known/oauth-protected-resource/mcp/oauth");assert.equal(metadata.status,200);assert.equal((await metadata.json()).resource,resource);
