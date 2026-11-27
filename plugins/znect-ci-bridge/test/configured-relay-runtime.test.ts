@@ -47,3 +47,48 @@ describe("configured relay scheduled integration",()=>{
   expect(JSON.stringify(report)).not.toContain("DO-NOT-EXPORT");
  });
 });
+
+describe("repository topology independence",()=>{
+ it("supports central and independent CI repositories in one registry without scanning unrelated routes",async()=>{
+  const centralRepo="ExampleOrg/BuildHub",centralProject="shared-builder",centralConnection="hub-ci";
+  const alpha={...route,id:"alpha-app",project_id:centralProject,connection_id:centralConnection,recipe_repository:centralRepo,branches:[],branch_prefixes:["requests/alpha/"]};
+  const beta={...alpha,id:"beta-app",branch_prefixes:["requests/beta/"]};
+  const direct={...route,id:"direct-app",project_id:"direct-builder",connection_id:"direct-ci",recipe_repository:"ExampleOrg/Direct",branches:["main"]};
+  const routes=[alpha,beta,direct];
+  const entry=(id:string,name:string,repo:string,connection:string)=>({id,name,repositories:[{fullName:repo}],components:[],connections:[{id:connection,provider:"circleci",projectSlug:"gh/"+repo}]});
+  const central=entry(centralProject,"Central BuildHub",centralRepo,centralConnection);
+  central.repositories.push({fullName:"ExampleOrg/Alpha"},{fullName:"ExampleOrg/Beta"});
+  const cfg={...env,ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[central,entry(direct.project_id,"Direct",direct.recipe_repository,direct.connection_id)]}),ZNECT_RELAY_POLICY:JSON.stringify({...policy,routes})};
+  const runIds=[runId,"123e4567-e89b-42d3-a456-426614174002","123e4567-e89b-42d3-a456-426614174003"];
+  const branches=["requests/alpha/one","requests/beta/one","main"];
+  for(let i=0;i<routes.length;i++){
+   const selected=routes[i],branch=branches[i],id=runIds[i],requestId=selected.id+"-request-001";
+   const req={...q,request_id:requestId,route_id:selected.id,recipe_branch:branch,run_id:id};
+   const raw=JSON.stringify(req),targetPath="ci-reports/v2/"+selected.id+"/"+requestId+".json";
+   const queue=[meta(),Response.json({name:"reports"}),Response.json({type:"file",path:inbox,encoding:"base64",sha,size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")}),new Response(null,{status:404}),Response.json({id,project_slug:"gh/"+selected.recipe_repository,vcs:{branch,revision:sha}}),Response.json({content:{path:targetPath},commit:{sha}},{status:201})];
+   const network=vi.fn(async(_url:unknown,_init?:RequestInit)=>queue.shift()!);vi.stubGlobal("fetch",network);
+   mocked.mockClear();
+   const selectedRun={...run,id,projectId:selected.project_id,branch};
+   const unrelated={...selectedRun,id:runIds[(i+1)%3],branch:branches[(i+1)%3]};
+   mocked.mockResolvedValueOnce(Response.json({project:{id:selected.project_id,provider:"circleci"},runs:[unrelated,selectedRun]}));
+   mocked.mockResolvedValueOnce(Response.json({code:"diagnostics_legacy_workflows_pagination"},{status:502}));
+   await runConfiguredRelayScheduled(cfg,now);
+   expect(mocked).toHaveBeenCalledTimes(2);
+   for(const [request] of mocked.mock.calls){
+    const u=new URL(request.url);expect(u.searchParams.get("project_id")).toBe(selected.project_id);expect(u.searchParams.get("connection_id")).toBe(selected.connection_id);
+   }
+   expect(network).toHaveBeenCalledTimes(6);
+   expect(String(network.mock.calls[4][0])).toBe("https://circleci.com/api/v2/pipeline/"+id);
+   const report=JSON.parse(Buffer.from(JSON.parse(String(network.mock.calls[5][1]?.body)).content,"base64").toString("utf8"));
+   expect(report).toMatchObject({route_id:selected.id,project_id:selected.project_id,recipe_repository:selected.recipe_repository,recipe_branch:branch,run_id:id});
+   expect(String(network.mock.calls[5][0])).toContain("/contents/"+targetPath);
+   expect(queue).toHaveLength(0);
+  }
+  // An operator request cannot redirect the beta route to alpha's branch.
+  const forged={...q,route_id:beta.id,recipe_branch:branches[0]},raw=JSON.stringify(forged);
+  const queue=[meta(),Response.json({name:"reports"}),Response.json({type:"file",path:inbox,encoding:"base64",sha,size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")})];
+  const network=vi.fn(async()=>queue.shift()!);vi.stubGlobal("fetch",network);mocked.mockClear();
+  await expect(runConfiguredRelayScheduled(cfg,now)).rejects.toThrow("Configured private relay failed.");
+  expect(mocked).not.toHaveBeenCalled();expect(network).toHaveBeenCalledTimes(3);
+ });
+});
