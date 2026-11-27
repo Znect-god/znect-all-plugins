@@ -22,7 +22,7 @@ test("introspection uses only pinned issuer URL, bounded response and no redirec
   const mock:typeof fetch=async(input,init)=>{
     calls++;assert.equal(input,config.introspectionEndpoint);assert.equal(init?.method,"POST");assert.equal(init?.redirect,"error");
     assert.match(new Headers(init?.headers).get("authorization")??"",/^Basic /);
-    assert.equal((init?.body as URLSearchParams).get("token"),"access-123");
+    assert.equal(new URLSearchParams(String(init?.body)).get("token"),"access-123");
     return Response.json(claims);
   };
   assert.equal((await authorize("Bearer access-123",config,mock)).ok,true);
@@ -47,7 +47,7 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
   // Port fixed in metadata only after binding. Local test sends correct Host with trusted ephemeral certificate.
   const remoteEnv={CIRCLECI_TOKEN:"fake-circle-token",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci",projectSlug:"gh/Znect-god/znect-forge"}]}]})};
   const verifier:typeof fetch=async(_input,init)=>{
-    const token=(init?.body as URLSearchParams).get("token");
+    const token=new URLSearchParams(String(init?.body)).get("token");
     return Response.json({...claims,sub:token==="foreign"?"foreign":"operator",scope:token==="wrong-scope"?"ci:write":"ci:read",active:token!=="revoked"});
   };
   const server=createRemoteServer({cert:ca,key:readFileSync(key)},config,remoteEnv,verifier,"https://standard.example");

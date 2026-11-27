@@ -58,9 +58,11 @@ export async function authorize(header:string|undefined,config:OAuthConfig,fetch
   if(!match||match[1].length>8192)return invalid();
   const token=match[1];
   // Send only to the fixed trusted issuer endpoint; never follow redirects.
+  // POST is not cached by this application. Use explicit wire encoding and HTTP cache directives
+  // rather than a runtime-specific Request.cache option on the introspection transport.
   try{
     const basic=btoa(formComponent(config.clientId)+":"+formComponent(config.clientSecret));
-    const response=await fetcher(config.introspectionEndpoint,{method:"POST",headers:{Authorization:"Basic "+basic,"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body:new URLSearchParams({token,token_type_hint:"access_token"}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(5000)});
+    const response=await fetcher(config.introspectionEndpoint,{method:"POST",headers:{Authorization:"Basic "+basic,"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json","Cache-Control":"no-store, no-cache"},body:new URLSearchParams({token,token_type_hint:"access_token"}).toString(),redirect:"error",signal:AbortSignal.timeout(5000)});
     if(!response.ok){try{await response.body?.cancel();}catch{}return {ok:false,status:503,reason:"unavailable"};}
     return validateIntrospection(await readBoundedJson<unknown>(response,16384),config);
   }catch{return {ok:false,status:503,reason:"unavailable"};}

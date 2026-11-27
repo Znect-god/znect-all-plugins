@@ -24,7 +24,7 @@ describe("separate Worker OAuth MCP resource",()=>{
   expect(f).not.toHaveBeenCalled();expect(handler).not.toHaveBeenCalled();
  });
  it("verifies live introspection every time and denies invalid, revoked or mis-scoped claims",async()=>{
-  const f=vi.fn(async(url:string,init:RequestInit)=>{expect(url).toBe(issuer+"/introspect");expect(init.redirect).toBe("error");expect(String(init.body)).toContain("token=oauth-token");return Response.json(claims);});vi.stubGlobal("fetch",f);
+  const f=vi.fn(async(url:string,init:RequestInit)=>{expect(url).toBe(issuer+"/introspect");expect(init.redirect).toBe("error");expect(String(init.body)).toContain("token=oauth-token");expect(typeof init.body).toBe("string");expect(new Headers(init.headers).get("cache-control")).toBe("no-store, no-cache");return Response.json(claims);});vi.stubGlobal("fetch",f);
   const handler=vi.fn(async(_req:Request,token:string)=>{expect(token).toBe("oauth-token");return new Response("ok");});
   expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),env,handler)).status).toBe(200);
   for(const [claim,status] of [[{active:false},401],[{aud:origin+"/mcp"},401],[{sub:"other"},403],[{scope:"other"},403],[{exp:1},401]] as const){
