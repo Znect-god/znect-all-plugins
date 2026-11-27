@@ -13,21 +13,43 @@ const prefix=x=>typeof x==="string"&&x.endsWith("/")&&branch(x.slice(0,-1));
 const fail=()=>{throw Error("Invalid configured relay policy or request.");};
 const bytes=s=>new TextEncoder().encode(s);
 function parse(raw,limit){if(typeof raw!=="string"||bytes(raw).length>limit)fail();try{return JSON.parse(raw);}catch{fail();}}
+const validDestination=d=>exact(d,["repository","branch"])&&repo(d.repository)&&branch(d.branch)&&!["main","master"].includes(d.branch);
+const destinationKey=d=>d.repository.toLowerCase()+":"+d.branch;
+function branchOverlap(a,b){
+ return (a.branches??[]).some(x=>(b.branches??[]).includes(x)||b.branch_prefixes.some(p=>x.startsWith(p)))||
+   (b.branches??[]).some(x=>a.branch_prefixes.some(p=>x.startsWith(p)))||
+   a.branch_prefixes.some(x=>b.branch_prefixes.some(y=>x.startsWith(y)||y.startsWith(x)));
+}
 export function parseRelayPolicy(raw){
  const p=parse(raw,65536);
- if(!exact(p,["version","destination","routes"])||p.version!==1||!exact(p.destination,["repository","branch"])||
-    !repo(p.destination.repository)||!branch(p.destination.branch)||["main","master"].includes(p.destination.branch)||
+ if(!exact(p,["version","destination","routes"],["report_destinations"])||p.version!==1||!validDestination(p.destination)||
     !Array.isArray(p.routes)||p.routes.length<1||p.routes.length>200)fail();
+ const destinations=new Map(),destinationKeys=new Set([destinationKey(p.destination)]);
+ if(p.report_destinations!==undefined){
+  if(!Array.isArray(p.report_destinations)||p.report_destinations.length>200)fail();
+  for(const entry of p.report_destinations){
+   if(!exact(entry,["id","repository","branch"])||!matches(ID,entry.id)||destinations.has(entry.id)||
+      !validDestination({repository:entry.repository,branch:entry.branch})||destinationKeys.has(destinationKey(entry)))fail();
+   destinations.set(entry.id,entry);destinationKeys.add(destinationKey(entry));
+  }
+ }
  const seen=new Set();
  for(const x of p.routes){
-  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches"])||
+  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id"])||
      !matches(ID,x.id)||!matches(ID,x.project_id)||!matches(ID,x.connection_id)||!repo(x.recipe_repository)||seen.has(x.id)||
      !Array.isArray(x.targets)||x.targets.length<1||x.targets.length>20||x.targets.some(t=>!matches(ID,t))||new Set(x.targets).size!==x.targets.length||
      !Array.isArray(x.branch_prefixes)||x.branch_prefixes.length>20||x.branch_prefixes.some(t=>!prefix(t))||
      (x.branches!==undefined&&(!Array.isArray(x.branches)||x.branches.length>20||x.branches.some(t=>!branch(t))))||
      (x.branch_prefixes.length===0&&!(x.branches?.length))||
-     (x.mode!==undefined&&!["strict","observed"].includes(x.mode)))fail();
+     (x.mode!==undefined&&!["strict","observed"].includes(x.mode))||
+     (x.destination_id!==undefined&&(!matches(ID,x.destination_id)||!destinations.has(x.destination_id))))fail();
   seen.add(x.id);
+ }
+ // Targets are operator labels, not observed provider identities. Two routes on
+ // the same CI connection may not export overlapping branches to different sinks.
+ for(let i=0;i<p.routes.length;i++)for(let j=i+1;j<p.routes.length;j++){
+  const a=p.routes[i],b=p.routes[j];
+  if(a.project_id===b.project_id&&a.connection_id===b.connection_id&&a.destination_id!==b.destination_id&&branchOverlap(a,b))fail();
  }
  return p;
 }
@@ -41,7 +63,7 @@ export function parseRelayRequest(raw,policy,now){
  const start=Date.parse(q.not_before),end=Date.parse(q.expires_at);
  if(typeof q.not_before!=="string"||typeof q.expires_at!=="string"||!Number.isFinite(start)||!Number.isFinite(end)||
    new Date(start).toISOString()!==q.not_before||new Date(end).toISOString()!==q.expires_at||end<=start||end-start>86400000)fail();
- return now<start||now>=end?null:{request:q,route,start,end};
+ return now<start||now>=end?null:{request:q,route,start,end,destination:route.destination_id===undefined?policy.destination:policy.report_destinations.find(d=>d.id===route.destination_id)};
 }
 function scopeOK(d,r){return rec(d)&&d.project?.id===r.project_id&&d.project?.provider==="circleci"&&d.response_truncated!==true;}
 function inWindow(run,ctx,now){const t=Date.parse(run?.createdAt);return Number.isFinite(t)&&t>=ctx.start&&t<ctx.end&&t<=now;}
@@ -141,6 +163,7 @@ function reportIdentity(ctx,run){
  if(!matches(UUID,run?.id)||run.projectId!==r.project_id||run.commitSha!==q.recipe_sha||run.branch!==q.recipe_branch||run.providerPhase!=="ended"||!TERMINAL.has(run.status)||q.run_id&&q.run_id!==run.id)
    throw Error("Configured relay diagnostic identity mismatch.");
  return {schema_version:2,kind:"configured_ci_diagnostic",request_id:q.request_id,route_id:r.id,target:q.target,project_id:r.project_id,connection_id:r.connection_id,
+  ...(r.destination_id===undefined?{}:{report_destination_id:r.destination_id}),
   recipe_repository:r.recipe_repository,recipe_sha:q.recipe_sha,recipe_branch:q.recipe_branch,requested_source_sha:q.source_sha??null,
   run_id:run.id,status:status(run.status),provider_phase:"ended",data_trust:"untrusted_ci_output",source_sha_verified:false,provenance_verified:false,raw_logs_included:false,read_only_circleci:true};
 }
@@ -199,7 +222,7 @@ async function readFile(response,path,max){
 function existingMatches(d,ctx){
  const {request:q,route:r}=ctx;
  return d?.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&
- d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&
+ d.report_destination_id===r.destination_id&&d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&
  d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
@@ -208,12 +231,14 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(enabled!==true)return {status:"disabled"};
  const policy=parseRelayPolicy(policyRaw);
  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Configured relay credential invalid.");
- const {repository,branch:ref}=policy.destination;
- const base="https://api.github.com/repos/"+repository;
- const call=async(path,method="GET",body)=>{
+ const makeCall=destination=>{
+ const base="https://api.github.com/repos/"+destination.repository;
+ return async(path,method="GET",body)=>{
   const response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/vnd.github+json","User-Agent":"CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(15000)});
   if(response.status>=300&&response.status<400){await discard(response);throw Error("Configured relay redirect refused.");}return response;
- };
+ };};
+ const checkedDestination=async(destination)=>{
+ const {repository,branch:ref}=destination,call=makeCall(destination);
  const meta=await call("");
  if(!meta.ok){await discard(meta);throw Error("Configured relay destination unavailable.");}
  const d=await bounded(meta,65536);
@@ -221,19 +246,25 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const b=await call("/branches/"+encodeURIComponent(ref));
  if(!b.ok){await discard(b);throw Error("Configured relay branch unavailable.");}
  if((await bounded(b,65536)).name!==ref)throw Error("Configured relay branch mismatch.");
- const inbox="ci-reports/relay-request-v2.json",suffix="?ref="+encodeURIComponent(ref);
- const q=await call("/contents/"+inbox+suffix);
+ return call;
+ };
+ const inboxCall=await checkedDestination(policy.destination);
+ const inbox="ci-reports/relay-request-v2.json",inboxSuffix="?ref="+encodeURIComponent(policy.destination.branch);
+ const q=await inboxCall("/contents/"+inbox+inboxSuffix);
  if(q.status===404){await discard(q);return {status:"no_request"};}
  if(!q.ok){await discard(q);throw Error("Configured relay inbox unavailable.");}
  const ctx=parseRelayRequest(await readFile(q,inbox,4096),policy,now);
  if(!ctx)return {status:"outside_window"};
  // This callback must verify the route against the host's provider registry, not the inbox.
  await validateRoute(ctx.route);
+ // Only the selected, host-authorized report destination is contacted.
+ const call=ctx.route.destination_id===undefined?inboxCall:await checkedDestination(ctx.destination);
+ const ref=ctx.destination.branch,suffix="?ref="+encodeURIComponent(ref);
  const path="ci-reports/v2/"+ctx.route.id+"/"+ctx.request.request_id+".json";
  const prior=await call("/contents/"+path+suffix);
  if(prior.status===200){
   if(!existingMatches(JSON.parse(await readFile(prior,path,65536)),ctx))throw Error("Configured relay existing report mismatch.");
-  return {status:"already_exists",path};
+  return {status:"already_exists",path,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
  }
  if(prior.status!==404){await discard(prior);throw Error("Configured relay report path unavailable.");}
  await discard(prior);
@@ -251,5 +282,5 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(created.status!==201){await discard(created);throw Error("Configured relay report creation unconfirmed.");}
  const receipt=await bounded(created,65536);
  if(receipt.content?.path!==path||!matches(SHA,receipt.commit?.sha))throw Error("Configured relay report creation ambiguous.");
- return {status:"published",path,commit_sha:receipt.commit.sha};
+ return {status:"published",path,commit_sha:receipt.commit.sha,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
 }
