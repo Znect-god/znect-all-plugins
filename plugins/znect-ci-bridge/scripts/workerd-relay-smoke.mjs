@@ -2,7 +2,9 @@
 // No actual CircleCI/GitHub credentials, account access, deployment or CI mutations.
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
-import {Miniflare,createFetchMock} from "miniflare";
+import miniflare from "miniflare";
+const {Miniflare}=miniflare;
+const FixtureResponse=miniflare.Response??globalThis.Response;
 const [bundle,edition]=process.argv.slice(2);
 assert.ok(bundle&&["combined","standard"].includes(edition),"Specify bundle path and edition");
 const web="fixture-web-access-only",circle="fixture-circle-read-only",publisher="fixture-private-publisher-only";
@@ -22,8 +24,20 @@ const fixtures=routes.map((r,i)=>{
 const registry={version:1,projects:fixtures.map(({r,slug})=>({id:r.project_id,name:r.id,repositories:[{fullName:r.recipe_repository}],components:[],connections:[{id:r.connection_id,provider:"circleci",projectSlug:slug}]}))};
 const dest="SampleOrg/PrivateReports",ref="reports",root="/repos/"+dest,inbox="ci-reports/relay-request-v2.json";
 const policy={version:1,destination:{repository:dest,branch:ref},routes};
-const mock=createFetchMock();mock.disableNetConnect();
-const gh=mock.get("https://api.github.com"),ci=mock.get("https://circleci.com");
+// Miniflare v5 uses outboundService, not the removed fetchMock API.
+const handlers=[],unexpected=[];
+function fixturePool(origin){
+ return {intercept(criteria){return {reply(fn){handlers.push({origin,criteria,fn});return {persist(){}};}};}};
+}
+const gh=fixturePool("https://api.github.com"),ci=fixturePool("https://circleci.com");
+async function outboundService(request){
+ const url=new URL(request.url),path=url.pathname+url.search;
+ const h=handlers.find(({origin,criteria:c})=>origin===url.origin&&c.method===request.method&&
+   (typeof c.path==="function"?c.path(path):c.path===path)&&Object.entries(c.headers??{}).every(([k,v])=>request.headers.get(k)===v));
+ if(!h){unexpected.push(request.method+" "+url.origin+path);return new FixtureResponse("Unexpected fixture request",{status:500});}
+ const result=h.fn({body:request.method==="PUT"?await request.text():undefined});
+ return new FixtureResponse(result.data,{status:result.statusCode,headers:result.responseOptions.headers});
+}
 const headers={"content-type":"application/json"};
 const result=(statusCode,data)=>({statusCode,data:typeof data==="string"?data:JSON.stringify(data),responseOptions:{headers}});
 const file=(path,data)=>{const s=JSON.stringify(data);return {type:"file",path,encoding:"base64",sha:"c".repeat(40),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")};};
@@ -73,7 +87,7 @@ for(const f of fixtures){
 }
 const bindings={WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",CIRCLECI_TOKEN:circle,ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:publisher,
  ZNECT_RELAY_POLICY:JSON.stringify(policy),ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
-const options={modules:true,scriptPath:resolve(bundle),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,fetchMock:mock,cf:false,
+const options={modules:true,scriptPath:resolve(bundle),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,outboundService,cf:false,
  ratelimits:{[edition==="standard"?"API_RATE_LIMITER":"MCP_RATE_LIMITER"]:{namespace_id:"1234567",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(options);
 try{
@@ -94,6 +108,7 @@ try{
    assert.equal(providerCalls,count,"Duplicate request must not read provider again");assert.equal(puts,before+1);
  }
  assert.equal(written.size,2);
+ assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
  console.log(JSON.stringify({edition,workerd:true,projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
-}finally{await mf.dispose();await mock.close();}
+}finally{await mf.dispose();}
