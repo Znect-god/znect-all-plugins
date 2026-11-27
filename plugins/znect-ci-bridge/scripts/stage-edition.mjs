@@ -31,6 +31,8 @@ if (edition === "standard") {
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
+  copy("scripts/two-project-live-probe.mjs");
+  copy("test/two-project-live-probe.test.ts");
   copy("scripts/workerd-relay-smoke.mjs");
   copy("scripts/browser-acceptance.mjs");
   copy("documentation/SETUP_WIZARD.html");
