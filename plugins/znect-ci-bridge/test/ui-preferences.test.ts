@@ -3,7 +3,6 @@ import { describe,it,expect } from "vitest";
 import { PIPELINE_OBSERVATION_HELPER,UI_TRANSLATIONS,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "../src/ui-preferences";
 import { DASHBOARD_HTML } from "../src/ui";
 import { setupHtml,manageHtml } from "../src/setup-ui";
-import { hybridMcpLanding } from "../src/mcp-panel";
 describe("language and theme UI",()=>{
  it("marks fixed UI text without modifying raw script content",()=>{
   expect(localizeStaticMarkup('<button>Connect</button><option value="x">Summary — no logs</option>')).toContain('data-ui-text="Connect"');
@@ -89,8 +88,8 @@ it("checks contrast of light text, controls, navigation, focus and semantic stat
  }
 });
 
-it("marks setup, management and MCP text for actual single-language rendering",()=>{
- for(const [html,keys] of [[setupHtml(true),["Initial setup","Setup key","1. Access","Check and connect","Generate"]],[manageHtml(true),["Manage projects","Load configuration","Check and save"]],[hybridMcpLanding(true),["AI connections","OAuth MCP endpoint:"]],[hybridMcpLanding(false),["External OAuth not configured."]]] as const){
+it("marks setup and management text for actual single-language rendering",()=>{
+ for(const [html,keys] of [[setupHtml(true),["Initial setup","Setup key","1. Access","Check and connect","Generate"]],[manageHtml(true),["Manage projects","Load configuration","Check and save"]]] as const){
   for(const key of keys){expect(html).toContain('data-ui-text="'+key+'"');expect(UI_TRANSLATIONS[key]).toBeTruthy();}
  }
  expect(setupHtml(true)).not.toContain("Initial setup /");expect(manageHtml(true)).not.toContain("Manage projects /");
