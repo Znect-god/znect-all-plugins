@@ -36,6 +36,9 @@ describe("configured relay scheduled integration",()=>{
   mocked.mockResolvedValueOnce(Response.json({code:"diagnostics_legacy_workflows_pagination",detail:"DO-NOT-EXPORT"},{status:502}));
   await runConfiguredRelayScheduled(env,now);
   expect(mocked).toHaveBeenCalledTimes(2);
+  const shared=mocked.mock.calls[0][3];expect(shared).toBeDefined();
+  expect(mocked.mock.calls[1][3]).toBe(shared);
+  expect(shared!.snapshot().requests_used).toBe(1);
   for(const [req] of mocked.mock.calls){const url=new URL(req.url);expect(req.method).toBe("GET");expect(url.searchParams.get("project_id")).toBe(route.project_id);expect(url.searchParams.get("connection_id")).toBe(route.connection_id);}
   expect(new URL(mocked.mock.calls[1][0].url).searchParams.get("mode")).toBe("observed");
   expect(network).toHaveBeenCalledTimes(6);
