@@ -208,6 +208,20 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Project search": "Поиск проектов",
   "Back": "Назад",
   "Next": "Далее",
+  "Read before creating access tokens": "Прочитайте перед созданием токенов доступа",
+  "The CircleCI API token in step 2 authorizes the bridge to read your selected CircleCI projects. Create it in your CircleCI account, not here.": "API-токен CircleCI из шага 2 даёт мосту доступ на чтение выбранных проектов. Создайте его в аккаунте CircleCI, а не здесь.",
+  "The web access token is created here. After Check and connect succeeds, open the dashboard of this Worker (/) and enter that token in the web access field. Select a registered project to see its builds.": "Токен веб-доступа создаётся здесь. После успешного подключения откройте главную страницу этого Worker (/) и введите токен в поле веб-доступа. Выберите зарегистрированный проект для просмотра сборок.",
+  "The separate MCP access token is created here. After setup succeeds, open the MCP tab (/connect/mcp) and enter that token in the MCP access field. Choose the project in that panel.": "Отдельный токен MCP создаётся здесь. После успешного подключения откройте вкладку MCP (/connect/mcp) и введите токен в поле доступа MCP. Выберите проект на этой панели.",
+  "For external MCP clients that support a static Bearer token, use this Worker's HTTPS /mcp endpoint with the MCP access token in the Authorization header. Clients that require OAuth, including ChatGPT remote apps, need separate compatible OAuth setup; the static token alone is not enough.": "Для внешних MCP-клиентов с поддержкой статического Bearer-токена используйте HTTPS-адрес /mcp этого Worker и токен MCP в заголовке Authorization. Клиентам, требующим OAuth, включая удалённые приложения ChatGPT, нужна отдельная совместимая настройка OAuth; одного статического токена недостаточно.",
+  "This edition has no MCP endpoint. Install and configure the independent MCP edition separately if needed.": "В этой редакции нет MCP-адреса. При необходимости установите и отдельно настройте независимую редакцию MCP.",
+  "Access tokens become active only after successful verification and saving. No separate activation in Cloudflare or CircleCI is required. They authorize the bridge's registered catalog, not one individual project.": "Токены доступа активируются только после успешной проверки и сохранения. Отдельная активация в Cloudflare или CircleCI не требуется. Они дают доступ к зарегистрированному каталогу моста, а не к одному отдельному проекту.",
+  "Keep tokens and the setup key in a password manager. Never put them into a URL, repository or chat. After signing in, use Remember this device or an encrypted access file if needed.": "Храните токены и ключ установки в менеджере паролей. Не вставляйте их в URL, репозиторий или чат. После входа при необходимости используйте «Запомнить устройство» или зашифрованный файл доступа.",
+  "I have read the instructions and know where to use the access tokens.": "Я прочитал инструкцию и знаю, куда вводить токены доступа.",
+  "Project verification": "Проверка проекта",
+  "Build access verification": "Проверка доступа к сборкам",
+  "Project number": "Проект №",
+  "CircleCI run pagination could not be verified": "Не удалось проверить пагинацию сборок CircleCI",
+  "CircleCI project or run identity could not be verified": "Не удалось подтвердить принадлежность проекта или сборки",
   "Language": "Язык",
   "Theme": "Тема",
   "System": "Системная",
@@ -382,6 +396,10 @@ details[data-step-owner]>summary::after,.discovery-panel>summary::after{content:
 details[data-step-owner][open]>summary::after,.discovery-panel[open]>summary::after{transform:rotate(180deg)}
 details[data-step-owner][open]>summary{background:var(--step-fill);border-radius:11px 11px 0 0;border-bottom:1px solid var(--step-outline);color:var(--step-ink)}
 .step-content{padding:0 12px 12px;min-width:0}
+.token-guide{margin:12px 0;line-height:1.55;overflow-wrap:anywhere}
+.setup-group .token-ack{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.setup-group .token-ack input{flex:0 0 22px;width:22px;min-width:22px;height:22px;min-height:22px;margin:3px 0 0;accent-color:var(--step-accent)}
+.setup-group .token-ack span{min-width:0}
 .step-nav{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
 .step-nav button{min-height:44px;background:var(--step-fill);border-color:var(--step-outline);color:var(--step-ink);margin:0}
 .step-nav .step-next{margin-left:auto}

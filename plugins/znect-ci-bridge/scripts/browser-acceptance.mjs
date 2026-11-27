@@ -122,10 +122,16 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.equal(await evaluate("document.getElementById('setup-discover-append').disabled"),false);
    await evaluate("document.getElementById('setup-discover-append').click()");
    assert.equal(await evaluate("[...document.querySelectorAll('#setup-projects [data-field=circleProject]')].some(x=>x.value==='gh/Example/build')"),true);
+   assert.equal(await evaluate("document.getElementById('setup-complete').disabled"),true);
+   await evaluate("document.getElementById('setup-step-credentials').open=true;document.getElementById('setup-ack').click()");
+   assert.equal(await evaluate("document.getElementById('setup-complete').disabled"),false);
    await evaluate("window.fetch=async()=>new Response(null,{status:401});document.getElementById('setup-complete').click()");
    await until(()=>evaluate("document.getElementById('setup-status').textContent==='Неверный ключ установки'"),"localized setup error");
    await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('setup-status').textContent"),"Invalid setup key");
+   await evaluate("window.fetch=async()=>Response.json({error:'circleci_pagination_invalid',project_number:2,stage:'runs',upstream_status:null},{status:422});document.getElementById('setup-complete').click()");
+   await until(()=>evaluate("document.getElementById('setup-status').textContent.includes('Project number 2')"),"specific setup verification issue");
    await choose("ui-language","ru");
+   assert.equal(await evaluate("document.getElementById('setup-status').textContent"),"Проект № 2 · Проверка доступа к сборкам: Не удалось проверить пагинацию сборок CircleCI");
    await call("Page.navigate",{url:origin+"/__manage-test"});
    await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('manage-load')"),"hosted management");
    assert.equal(await evaluate("document.documentElement.lang"),"ru");
