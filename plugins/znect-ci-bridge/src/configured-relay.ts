@@ -3,6 +3,7 @@ import {runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavaila
 import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
+import {NetworkBudget} from "./network-budget";
 
 export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?:string;
@@ -26,6 +27,9 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
         throw Error("Configured relay route not registered.");
       return c;
     };
+    // One provider budget per scheduled request: 40 external CI reads total,
+    // reserving up to seven GitHub reads/writes for inbox and selected sink.
+    const providerBudget=new NetworkBudget();
     const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
       CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:registryRaw,ZNECT_BUILD_GITHUB_TOKEN:token};
     // The origin is a local Request parsing placeholder; no external loopback call.
@@ -34,7 +38,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       const query=new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id});
       const diagnostic=path.startsWith("/api/v1/diagnostics/");
       let response:Response;
-      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv);}
+      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv,undefined,providerBudget);}
       catch(error){if(diagnostic)throw new ConfiguredDiagnosticUnavailable("network_failed");throw error;}
       if(!response.ok){
         if(!diagnostic){await discardResponseBody(response);throw Error("Configured relay run list unavailable.");}
@@ -50,9 +54,9 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     };
     const legacy=async(id:string,values=false):Promise<unknown>=>{
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Configured relay provider identity mismatch.");
-      const response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(values?"/values":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});
+      const response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(values?"/values":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN,Accept:"application/json"},redirect:"manual",signal:providerBudget.begin(AbortSignal.timeout(10000))});
       if(!response.ok){await discardResponseBody(response);throw Error("Configured relay revision lookup unavailable.");}
-      return readBoundedJson<unknown>(response,65536);
+      return readBoundedJson<unknown>(response,65536,providerBudget);
     };
     const resolveRevision=async(run:ConfiguredRun,route:ConfiguredRoute)=>{
       const projectSlug=getConnection(route).projectSlug!;
