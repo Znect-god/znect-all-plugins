@@ -46,6 +46,26 @@ try{
  const panel=await get("/connect/mcp");assert.equal(panel.status,200);assert.ok((await panel.text()).includes("/mcp/oauth"));
  assert.equal((await get("/api/v1/projects")).status,401);
  const projects=await get("/api/v1/projects",web);assert.equal(projects.status,200);assert.deepEqual((await projects.json()).projects.map(p=>p.id),["project-1","project-2"]);
+
+ const browserHeaders={origin,"x-znect-browser":"1","sec-fetch-site":"same-origin"};
+ const session=(method,headers={},mode="web")=>mf.dispatchFetch(origin+"/browser/session?mode="+mode,{method,headers:{...browserHeaders,...headers}});
+ const created=await session("POST",{authorization:"Bearer "+web});assert.equal(created.status,201,await created.clone().text());
+ const cookieHeader=created.headers.get("set-cookie");assert.ok(cookieHeader.includes("HttpOnly")&&cookieHeader.includes("Secure")&&cookieHeader.includes("SameSite=Strict")&&!cookieHeader.includes(web));
+ const browserCookie=cookieHeader.split(";")[0];
+ assert.equal((await session("GET",{cookie:browserCookie})).status,200);
+ assert.equal((await mf.dispatchFetch(origin+"/browser/api/v1/projects",{headers:{...browserHeaders,cookie:browserCookie}})).status,200);
+ assert.equal((await mf.dispatchFetch(origin+"/api/v1/projects",{headers:{cookie:browserCookie}})).status,401);
+ assert.equal((await session("GET",{cookie:browserCookie,origin:"https://evil.test"})).status,403);
+ assert.equal((await session("GET",{cookie:browserCookie},"mcp")).status,401);
+ assert.equal((await session("DELETE",{cookie:browserCookie})).status,204);
+ assert.equal((await session("GET",{cookie:browserCookie})).status,401);
+ const persistent=await session("POST",{authorization:"Bearer "+web});assert.equal(persistent.status,201);
+ const persistentCookie=persistent.headers.get("set-cookie").split(";")[0];
+ const mcpSession=await session("POST",{authorization:"Bearer "+mcp},"mcp");assert.equal(mcpSession.status,201);
+ const mcpCookie=mcpSession.headers.get("set-cookie").split(";")[0];
+ const mcpRead=await mf.dispatchFetch(origin+"/browser/mcp",{method:"POST",headers:{...browserHeaders,cookie:mcpCookie,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"},body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
+ assert.equal(mcpRead.status,200,await mcpRead.clone().text());
+ assert.equal((await session("DELETE",{cookie:mcpCookie},"mcp")).status,204);
  const metadata=await get("/.well-known/oauth-protected-resource/mcp/oauth");assert.equal(metadata.status,200);assert.equal((await metadata.json()).resource,resource);
  assert.equal((await get("/mcp/oauth",mcp)).status,401);assert.equal(issuerCalls,0);
  const rpc=(path,token)=>mf.dispatchFetch(origin+path,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
@@ -57,8 +77,9 @@ try{
  const current=await post("/setup/manage/read",{});assert.equal(current.status,200);const config=await current.json();
  const rotated="d".repeat(64);const change=await post("/setup/manage/save",{revision:config.revision,projects:config.projects,removeIds:[],webToken:rotated});assert.equal(change.status,200);
  assert.equal((await get("/api/v1/projects",web)).status,401);assert.equal((await get("/api/v1/projects",rotated)).status,200);
+ assert.equal((await session("GET",{cookie:persistentCookie})).status,401);
  assert.equal((await post("/setup/manage/save",{revision:config.revision,projects:config.projects,removeIds:[]})).status,409);
  assert.equal((await post("/webhooks/circleci",{})).status,503);
  assert.deepEqual(unexpected,[]);
- console.log(JSON.stringify({generated_combined_bundle:true,projects:2,first_run:true,rest:true,static_mcp:true,oauth_mcp:true,revocation:true,token_rotation:true,stale_update_denial:true,provider_fixture_calls:providerCalls,issuer_fixture_calls:issuerCalls,external_network:false,live_verified:false}));
+ console.log(JSON.stringify({generated_combined_bundle:true,browser_session:true,browser_session_revocation:true,projects:2,first_run:true,rest:true,static_mcp:true,oauth_mcp:true,revocation:true,token_rotation:true,stale_update_denial:true,provider_fixture_calls:providerCalls,issuer_fixture_calls:issuerCalls,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}

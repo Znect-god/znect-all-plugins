@@ -39,22 +39,23 @@ function connectionFileCore(){
 }
 `;
 export const CONNECTION_FILE_SCRIPT=CONNECTION_FILE_CORE+String.raw`
-(function(){
+function mountConnectionFiles(access,applyScope){
+ if(typeof location==="undefined")return;
  var core=connectionFileCore(),get=id=>document.getElementById(id);
  var mode=get("connection-file-panel").dataset.mode,prefix=mode==="mcp"?"mcp-":"",origin=location.origin;
  var password=get("connection-file-password"),file=get("connection-file-input"),busy=false;
  function message(key){window.bridgeSetUiText(get("connection-file-status"),key);}
  function current(){return {version:1,kind:"znect-connection",origin:origin,mode:mode,language:get("ui-language").value,theme:get("ui-theme").value,project_id:get(prefix+"project").value||"",connection_id:get(prefix+"connection").value||""};}
  function setPreferences(value){for(var pair of [["ui-language",value.language],["ui-theme",value.theme]]){var node=get(pair[0]);node.value=pair[1];node.dispatchEvent(new Event("change"));}}
- function apply(value){setPreferences(value);if(window.bridgeApplyConnectionScope)window.bridgeApplyConnectionScope(value.project_id,value.connection_id);}
+ function apply(value){setPreferences(value);applyScope(value.project_id,value.connection_id);}
  function download(value,name){var url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  var known=["Invalid connection file.","Invalid access file.","Wrong password or damaged access file.","Use a password of at least 12 characters.","Connect with a valid token first.","Select a JSON file smaller than 16 KB.","File operation failed."];
  function protect(action){return async function(){if(busy)return;busy=true;var pass=password.value;password.value="";try{await action(pass);}catch(e){message(known.includes(e?.message)?e.message:"File operation failed.");}finally{busy=false;}};}
  async function read(){var f=file.files?.[0];file.value="";if(!f||f.size>16384)throw Error("Select a JSON file smaller than 16 KB.");return JSON.parse(await f.text());}
  get("connection-file-export").addEventListener("click",protect(async()=>{download(core.config(current(),origin,mode),"znect-"+mode+"-connection.json");message("Connection file saved without secrets.");}));
  get("connection-file-import").addEventListener("click",protect(async()=>{var value=core.config(await read(),origin,mode);apply(value);message("Connection preferences imported. Authenticate to read CI.");}));
- get("connection-access-export").addEventListener("click",protect(async pass=>{var token=window.bridgeConnectionAccess?.();if(!token)throw Error("Connect with a valid token first.");var value=await core.seal(current(),token,pass,origin,mode);download(value,"znect-"+mode+"-access.encrypted.json");message("Encrypted access file saved.");}));
+ get("connection-access-export").addEventListener("click",protect(async pass=>{var token=access();if(!token)throw Error("Connect with a valid token first.");var value=await core.seal(current(),token,pass,origin,mode);download(value,"znect-"+mode+"-access.encrypted.json");message("Encrypted access file saved.");}));
  get("connection-access-import").addEventListener("click",protect(async pass=>{var value=await core.open(await read(),pass,origin,mode);apply(value.config);get(prefix+"token").value=value.token;get(prefix+"connect").click();message("Access file unlocked. Checking connection.");}));
-})();
+}
 `;
 export function connectionFilePanel(mode:"web"|"mcp"){return `<section class="panel" id="connection-file-panel" data-mode="${mode}"><details><summary>Saved connections</summary><p class="small">Connection files contain only this address, selected project and preferences. Encrypted access files contain the browser access token for this mode, not the CircleCI or setup key. Keep them private.</p><div class="actions"><button type="button" id="connection-file-export">Export configuration</button></div><label for="connection-file-input">Connection or encrypted access file</label><input id="connection-file-input" type="file" accept=".json,application/json"><div class="actions"><button type="button" id="connection-file-import">Import configuration</button></div><label for="connection-file-password">Access file password</label><input type="password" id="connection-file-password" autocomplete="new-password" placeholder="At least 12 characters"><div class="actions"><button type="button" id="connection-access-export">Save encrypted access file</button><button type="button" id="connection-access-import">Open encrypted access file</button></div><p class="small">To revoke a copied access file, replace the corresponding access token in your Worker settings. A password is required every time the file is opened.</p><p class="status" id="connection-file-status" role="status" aria-live="polite"></p></details></section>`;}

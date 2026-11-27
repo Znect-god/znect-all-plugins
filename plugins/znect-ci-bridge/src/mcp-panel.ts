@@ -1,5 +1,6 @@
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
+import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
 import { PIPELINE_OBSERVATION_HELPER, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
@@ -13,6 +14,7 @@ export const MCP_PANEL_HTML=`
 <label for="mcp-token">MCP access token</label>
 <input id="mcp-token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your MCP access token">
 <div class="actions"><button id="mcp-connect" type="button">Connect</button><button id="mcp-disconnect" type="button">Clear token</button></div>
+${BROWSER_SESSION_PANEL}
 <p id="mcp-message" class="status" role="status" aria-live="polite">MCP access has not been verified.</p>
 <p class="small">This browser is an MCP client. Connecting here does not authorize another AI client.</p>
 <details><summary>AI connections</summary><p>For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client.</p><p id="oauth-setup-info">External OAuth not configured.</p><p>Without MCP: use the Standard tab to export a reviewed JSON report and attach it to your AI chat.</p></details>
@@ -52,13 +54,15 @@ export const MCP_PANEL_CSS=`
 export const MCP_PANEL_SCRIPT=String.raw`
 (function(){
   "use strict";
+  ${CONNECTION_FILE_SCRIPT}
+  ${BROWSER_SESSION_SCRIPT}
   ${PIPELINE_OBSERVATION_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
-  var verifiedAccess=false,preferredScope=null;
-  window.bridgeConnectionAccess=function(){return verifiedAccess?token:"";};
-  window.bridgeApplyConnectionScope=function(projectId,connectionId){preferredScope={project:projectId,connection:connectionId};};
+  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null;
+  function accessToken(){return verifiedAccess?token:"";}
+  function applyScope(projectId,connectionId){preferredScope={project:projectId,connection:connectionId};}
   var input=get("mcp-token"),project=get("mcp-project"),connection=get("mcp-connection"),runs=get("mcp-runs"),output=get("mcp-output");
   var endpoint=location.origin+"/mcp";
   get("mcp-endpoint").textContent=endpoint;
@@ -83,7 +87,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       if(observation.count!==null){var countLine=element("p"),label=element("span");countLine.className="meta";if(window.bridgeSetUiText)window.bridgeSetUiText(label,"Reported pipeline errors");else label.textContent="Reported pipeline errors";countLine.appendChild(label);countLine.appendChild(element("span",": "+observation.count));box.appendChild(countLine);}
     }
   }
-  function disconnect(){invalidate();verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
+  function disconnect(){invalidate();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
     connection.replaceChildren();
@@ -99,7 +103,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   async function call(name,args,signal){
     if(!["list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact"].includes(name))throw Error("Unsupported MCP tool.");
     var id=++sequence,protocol="2026-07-28";
-    var response=await fetch("/mcp",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
+    var response=await fetch(sessionActive?"/browser/mcp":"/mcp",{method:"POST",headers:{...(sessionActive?{"X-Znect-Browser":"1"}:{Authorization:"Bearer "+token}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:sessionActive?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
     if(response.status===401)throw Error("MCP access denied.");
     if(response.status===429)throw Error("Rate limited. Wait before requesting again.");
     if(!response.ok)throw Error("MCP request failed.");
@@ -140,7 +144,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     });});
   }
   function openRun(id,diagnose){
-    if(!token||!id||active)return;
+    if((!token&&!sessionActive)||!id||active)return;
     clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
     var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id)throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
@@ -165,9 +169,9 @@ export const MCP_PANEL_SCRIPT=String.raw`
     }
   }
   function fillChoices(id,choices,label){var select=get(id);select.replaceChildren();choices.forEach(function(item,index){var option=element("option");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(option,function(){return label(item);});else option.textContent=label(item);option.value=String(index);select.appendChild(option);});}
-  function openJob(id,name){if(active||!token||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;get("mcp-job-name").textContent=name;get("mcp-job-panel").hidden=false;var task=loadJob("details");var version=epoch,run=selectedRun;if(task)task.then(function(){scrollToDetails(get("mcp-job-panel"),version,run,id);});}
+  function openJob(id,name){if(active||(!token&&!sessionActive)||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;get("mcp-job-name").textContent=name;get("mcp-job-panel").hidden=false;var task=loadJob("details");var version=epoch,run=selectedRun;if(task)task.then(function(){scrollToDetails(get("mcp-job-panel"),version,run,id);});}
   function loadJob(operation,choice){
-    if(active||!selectedJob||!token)return;
+    if(active||!selectedJob||(!token&&!sessionActive))return;
     var id=selectedJob,selected=scope(),names={details:"get_job_details",logs:"get_job_logs",tests:"get_job_test_results",artifacts:"list_job_artifacts",artifact:"get_job_artifact"};
     if(!Object.prototype.hasOwnProperty.call(names,operation))return;
     var args=Object.assign({},selected,{job_id:id});
@@ -204,9 +208,9 @@ export const MCP_PANEL_SCRIPT=String.raw`
       button.addEventListener("click",function(){openRun(run.id,false);});row.appendChild(button);runs.appendChild(row);
     });
   }
-  get("mcp-connect").addEventListener("click",function(){
-    var supplied=input.value.trim();disconnect();
-    if(!supplied){status("mcp-message","Enter your MCP access token");return;}
+  function connect(resume){
+    var supplied=resume===true?"":input.value.trim();if(sessionControl&&resume!==true)sessionControl.changed();disconnect();sessionActive=resume===true;
+    if(!supplied&&!sessionActive){status("mcp-message","Enter your MCP access token");return;}
     token=supplied;status("mcp-message","Loading registered projects…");
     perform(async function(signal,current){
       var data=await call("list_projects",{},signal);if(!current())return;
@@ -217,9 +221,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
       get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
       try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}
     },"mcp-message");
-  });
-  get("mcp-disconnect").addEventListener("click",disconnect);
-  function refresh(){if(token&&project.value&&connection.value)perform(fetchRuns,"mcp-runs-status");}
+  }
+  get("mcp-connect").addEventListener("click",connect);
+  function logout(){var remembered=sessionActive;disconnect();if(sessionControl){sessionControl.changed();if(remembered)void sessionControl.revoke();}}
+  get("mcp-disconnect").addEventListener("click",logout);
+  function refresh(){if((token||sessionActive)&&project.value&&connection.value)perform(fetchRuns,"mcp-runs-status");}
   project.addEventListener("change",function(){chooseConnections();refresh();});
   connection.addEventListener("change",refresh);
   get("mcp-refresh").addEventListener("click",function(){if(!active)refresh();});
@@ -227,9 +233,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-copy-endpoint").addEventListener("click",async function(){try{await navigator.clipboard.writeText(endpoint);status("mcp-copy-status","Endpoint copied.");}catch{status("mcp-copy-status","Clipboard access is unavailable in this browser.");}});
   get("mcp-copy-json").addEventListener("click",async function(){if(!raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
   window.addEventListener("pagehide",disconnect);
+  mountConnectionFiles(accessToken,applyScope);
+  sessionControl=mountBrowserSession("mcp",accessToken,function(){connect(true);},function(){sessionActive=true;token="";input.value="";},logout,function(){return epoch===0&&!input.value;});
 })();
 `;
 
 export function hybridMcpLanding(oauthConfigured=false){
-  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${oauthConfigured?MCP_PANEL_HTML.replace('<p id="oauth-setup-info">External OAuth not configured.</p>','<p><span>OAuth MCP endpoint:</span> <code>/mcp/oauth</code> <span>(same origin).</span></p><p>Configure your AI client for OAuth. External client authorization is not verified.</p>'):MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script><script>${CONNECTION_FILE_SCRIPT}</script></body></html>`);
+  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${oauthConfigured?MCP_PANEL_HTML.replace('<p id="oauth-setup-info">External OAuth not configured.</p>','<p><span>OAuth MCP endpoint:</span> <code>/mcp/oauth</code> <span>(same origin).</span></p><p>Configure your AI client for OAuth. External client authorization is not verified.</p>'):MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
 }

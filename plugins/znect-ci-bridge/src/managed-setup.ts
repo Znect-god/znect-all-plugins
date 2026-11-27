@@ -4,6 +4,7 @@ import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
 import { NetworkBudget } from "./network-budget";
 import { safeEqual } from "./security";
 import { setupHtml,manageHtml } from "./setup-ui";
+import {initBrowserSessionStorage,browserSessionStorage} from "./browser-session";
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface SetupEnv {
  ZNECT_SETUP_ADMIN_TOKEN?:string; SETUP_STORE?:DurableObjectNamespace;
@@ -127,8 +128,10 @@ export class SetupConfigurationStore {
  constructor(state:DurableObjectState){
   this.sql=state.storage.sql;
   this.sql.exec("CREATE TABLE IF NOT EXISTS setup_config (id INTEGER PRIMARY KEY CHECK(id=1), ciphertext TEXT NOT NULL)");
+  initBrowserSessionStorage(this.sql);
  }
  async fetch(request:Request){
+  if(new URL(request.url).pathname.startsWith("/browser-session/"))return browserSessionStorage(request,this.sql);
   if(new URL(request.url).pathname!=="/configuration")return new Response(null,{status:404});
   if(request.method==="GET"){
    const row=this.sql.exec("SELECT ciphertext FROM setup_config WHERE id=1").toArray()[0];

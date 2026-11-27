@@ -27,7 +27,7 @@ copy("THIRD_PARTY_NOTICES.md");
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for (const file of ["standard.ts","events.ts","ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts"]) copy("src/"+file);
+  for (const file of ["standard.ts","events.ts","ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");

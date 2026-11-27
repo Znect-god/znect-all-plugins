@@ -1,5 +1,6 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
+import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { PIPELINE_OBSERVATION_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
@@ -23,6 +24,7 @@ ${UI_PREFERENCES_HTML}
 <label for="token">Web access token</label>
 <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your Web access token">
 <div class="actions"><button id="connect">Connect</button><button id="disconnect" type="button">Clear token</button></div>
+${BROWSER_SESSION_PANEL}
 <p id="message" class="status" role="status" aria-live="polite">Your web token stays in this tab's memory and is not saved to browser storage.</p>
 </section>
 ${connectionFilePanel("web")}
@@ -58,6 +60,8 @@ ${connectionFilePanel("web")}
 <script>
 (function(){
   "use strict";
+  ${CONNECTION_FILE_SCRIPT}
+  ${BROWSER_SESSION_SCRIPT}
   ${REPORT_EXPORT_HELPERS}
   ${JOB_DIAGNOSTICS_HELPERS}
   ${PIPELINE_OBSERVATION_HELPER}
@@ -68,9 +72,9 @@ ${connectionFilePanel("web")}
   function formatted(tag,className,render){return uiFormat(element(tag,className),render);}
   function errorKey(error){var key=error?.message;return ["Access denied. Check the Bridge token.","No registered project has a CircleCI connection.","Invalid run history response.","Export cancelled because the connection changed.","Unknown export profile.","Unexpected report version or project identity.","Invalid or duplicate run identity.","Diagnostic identity mismatch.","The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.","Rate limited. Wait before requesting again."].includes(key)?key:"Request failed.";}
   var token="";
-  var verifiedAccess=false,preferredScope=null;
-  window.bridgeConnectionAccess=function(){return verifiedAccess?token:"";};
-  window.bridgeApplyConnectionScope=function(project,connection){preferredScope={project:project,connection:connection};};
+  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null;
+  function accessToken(){return verifiedAccess?token:"";}
+  function applyScope(project,connection){preferredScope={project:project,connection:connection};}
   var currentProject="";
   var currentConnection="";
   var lastDetails=null;
@@ -107,7 +111,7 @@ ${connectionFilePanel("web")}
   function setMessage(text,kind){uiSet(message,text);message.className="status "+(kind||"");}
   function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
   function request(path){
-    return fetch(path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
+    return fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
       return response.json().then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
     });
@@ -133,15 +137,17 @@ ${connectionFilePanel("web")}
     document.getElementById("refresh-events").disabled=false;
     document.getElementById("export-report").disabled=true;
   }
-  function connect(){
+  function connect(resume){
+    if(sessionControl&&resume!==true)sessionControl.changed();
+    sessionActive=resume===true;
     var version=++sessionVersion;
     runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
     resetReadControls();
-    verifiedAccess=false;token=tokenInput.value.trim();
+    verifiedAccess=false;token=sessionActive?"":tokenInput.value.trim();
     runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
-    if(!token){setMessage("Enter the Bridge access token.","error");return;}
+    if(!token&&!sessionActive){setMessage("Enter the Bridge access token.","error");return;}
     setMessage("Loading registered projects…");
     request("/api/v1/projects").then(function(data){
       if(version!==sessionVersion)return;
@@ -166,11 +172,11 @@ ${connectionFilePanel("web")}
       loadRuns();
     }).catch(function(error){
       if(version!==sessionVersion)return;
-      verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");
+      sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");
     });
   }
   function exportAssistantReport(){
-    if(!token||!currentProject||!currentConnection){setMessage("Connect to a registered CircleCI project first.","error");return;}
+    if(!token&&!sessionActive||!currentProject||!currentConnection){setMessage("Connect to a registered CircleCI project first.","error");return;}
     discardExport();
     var version=sessionVersion;
     var requestId=++exportRequestId;
@@ -205,7 +211,7 @@ ${connectionFilePanel("web")}
     setMessage("Reviewed JSON saved. Attach it manually to your chosen AI if desired.","good");
   }
   function loadRuns(){
-    if(!token||!currentProject||!currentConnection||runsPending)return;
+    if(!token&&!sessionActive||!currentProject||!currentConnection||runsPending)return;
     runsPending=true;document.getElementById("refresh").disabled=true;
     var version=sessionVersion;
     var requestId=++runsRequestId;
@@ -243,7 +249,7 @@ ${connectionFilePanel("web")}
     });
   }
   function loadEventCorrelations(){
-    if(!token||!currentProject||!currentConnection||eventsPending)return;
+    if(!token&&!sessionActive||!currentProject||!currentConnection||eventsPending)return;
     eventsPending=true;document.getElementById("refresh-events").disabled=true;
     var version=sessionVersion;
     var requestId=++eventsRequestId;
@@ -333,14 +339,14 @@ ${connectionFilePanel("web")}
     choices.forEach(function(item,index){var option=formatted("option","",function(){return label(item);});option.value=String(index);select.appendChild(option);});
   }
   function openJob(id,name){
-    if(!validJobId(id)||!token)return;
+    if(!validJobId(id)||(!token&&!sessionActive))return;
     clearJob();activeJob=id;jobPanel.hidden=false;
     document.getElementById("job-name").textContent=name;
     loadJob("details");
     jobPanel.scrollIntoView({block:"start"});
   }
   async function loadJob(operation,choice){
-    if(!activeJob||!token||jobBusy)return;
+    if(!activeJob||(!token&&!sessionActive)||jobBusy)return;
     var id=activeJob,version=sessionVersion,epoch=++jobEpoch,project=currentProject,connection=currentConnection;
     var current=function(){return version===sessionVersion&&epoch===jobEpoch&&id===activeJob&&project===currentProject&&connection===currentConnection;};
     jobControls(true);uiSet(jobStatus,"Loading job data…");jobOutput.textContent="";
@@ -395,14 +401,17 @@ ${connectionFilePanel("web")}
     currentConnection=connectionSelect.value;
     refreshSelectedScope();
   });
-  document.getElementById("disconnect").addEventListener("click",function(){
+  function disconnect(){
+    var remembered=sessionActive;sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
     resetReadControls();
     verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
     setMessage("Token cleared from this tab.","");
-  });
+    if(remembered&&sessionControl)void sessionControl.revoke();
+  }
+  document.getElementById("disconnect").addEventListener("click",disconnect);
   document.getElementById("copy").addEventListener("click",function(){
     if(!lastDetails)return;
     var copiedDetails=lastDetails;
@@ -415,10 +424,11 @@ ${connectionFilePanel("web")}
       setMessage("Clipboard access is unavailable in this browser.","error");
     });
   });
+  mountConnectionFiles(accessToken,applyScope);
+  if(typeof location!=="undefined")sessionControl=mountBrowserSession("web",accessToken,function(){connect(true);},function(){sessionActive=true;token="";tokenInput.value="";},disconnect,function(){return sessionVersion===0&&!tokenInput.value;});
 })();
 </script>
 <script>${UI_PREFERENCES_SCRIPT}</script>
-<script>${CONNECTION_FILE_SCRIPT}</script>
 </body>
 </html>`;
 export const DASHBOARD_HTML=localizeStaticMarkup(DASHBOARD_TEMPLATE);

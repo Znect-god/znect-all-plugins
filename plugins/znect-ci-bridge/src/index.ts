@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
 import { DASHBOARD_HTML } from "./ui";
+import {resolveBrowserSession} from "./browser-session";
 import { handleWorkerOAuth,workerOAuthConfiguration,OAUTH_PATH,METADATA_PATH,type WorkerOAuthEnv } from "./worker-oauth";
 import { resolveSetup,setupEnabled,SetupConfigurationStore,type SetupEnv } from "./managed-setup";
 export { SetupConfigurationStore };
@@ -646,6 +647,9 @@ export default {
     const setup=await resolveSetup(request,env,true);
     if(setup.response)return setup.response;
     env=setup.env;
+    const browser=await resolveBrowserSession(request,env,true);
+    if(browser.response)return browser.response;
+    request=browser.request;
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;

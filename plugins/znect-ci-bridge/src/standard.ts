@@ -1,5 +1,6 @@
 // Standard edition: no MCP server, SDK, transport or MCP credential.
 import { DASHBOARD_HTML } from "./ui";
+import {resolveBrowserSession} from "./browser-session";
 import { resolveSetup,setupEnabled,SetupConfigurationStore,type SetupEnv } from "./managed-setup";
 export { SetupConfigurationStore };
 import { bridgeHealth, bridgeInfo, healthCors } from "./bridge-info";
@@ -222,6 +223,9 @@ export default {
     const setup=await resolveSetup(request,env,false);
     if(setup.response)return setup.response;
     env=setup.env;
+    const browser=await resolveBrowserSession(request,env,false);
+    if(browser.response)return browser.response;
+    request=browser.request;
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;

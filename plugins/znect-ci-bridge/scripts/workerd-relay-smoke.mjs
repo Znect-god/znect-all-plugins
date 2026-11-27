@@ -157,6 +157,13 @@ try{
  const dashboard=await managed.dispatchFetch(origin+"/");assert.equal(dashboard.status,200);
  const listed=await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+setupWeb}});
  assert.equal(listed.status,200);const list=await listed.text();assert.deepEqual(JSON.parse(list).projects.map(x=>x.id),["project-1","project-2"]);assert.ok(!list.includes(circle)&&!list.includes(setupWeb));
+
+ const sessionHeaders={origin,"x-znect-browser":"1","sec-fetch-site":"same-origin"};
+ const browserLogin=await managed.dispatchFetch(origin+"/browser/session?mode=web",{method:"POST",headers:{...sessionHeaders,authorization:"Bearer "+setupWeb}});
+ assert.equal(browserLogin.status,201,await browserLogin.clone().text());
+ const browserCookie=browserLogin.headers.get("set-cookie").split(";")[0];
+ assert.equal((await managed.dispatchFetch(origin+"/browser/api/v1/projects",{headers:{...sessionHeaders,cookie:browserCookie}})).status,200);
+ assert.equal((await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{cookie:browserCookie}})).status,401);
  const store=await managed.getDurableObjectNamespace("SETUP_STORE");
  const stored=await store.get(store.idFromName("configuration-v1")).fetch("https://setup-store/configuration");
  const encrypted=await stored.text();assert.equal(stored.status,200);assert.ok(!encrypted.includes(circle)&&!encrypted.includes(setupWeb)&&!encrypted.includes(setupMcp));
@@ -170,6 +177,7 @@ try{
  const updated=await manageRequest("save",update);assert.equal(updated.status,200,await updated.clone().text());
  assert.equal((await manageRequest("save",update)).status,409);
  assert.equal((await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+setupWeb}})).status,401);
+ assert.equal((await managed.dispatchFetch(origin+"/browser/session?mode=web",{headers:{...sessionHeaders,cookie:browserCookie}})).status,401);
  const newList=await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+changedWeb}});assert.equal(newList.status,200);
  assert.equal((await newList.json()).projects[0].name,"Renamed fixture");
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
