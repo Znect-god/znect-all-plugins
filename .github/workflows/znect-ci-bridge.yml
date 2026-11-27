@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ci-bridge
+      - work/cibridge-setup-wizard
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
@@ -174,7 +175,7 @@ jobs:
     # Retain an engineering artifact from a same-repository candidate PR as well.
     # No release, deploy, credentials or fork execution are added here.
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge') ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/ci-bridge' || github.ref == 'refs/heads/work/cibridge-setup-wizard')) ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.base.ref == 'ci-bridge')
@@ -247,6 +248,45 @@ jobs:
           path: ${{ runner.temp }}/znect-candidate/
           retention-days: 14
           if-no-files-found: error
+
+  promote-pilot:
+    name: Promote verified pilot revision (no Cloudflare credentials)
+    needs: [validate, edition-isolation, source-candidate]
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'Znect-god/znect-all-plugins' &&
+      github.ref == 'refs/heads/work/cibridge-setup-wizard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: cibridge-pilot-promotion
+      cancel-in-progress: false
+    steps:
+      - name: Advance only the dedicated pilot branch, never force-push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "Znect-god/znect-all-plugins"
+          test "$GITHUB_REF" = "refs/heads/work/cibridge-setup-wizard"
+          [[ "$VERIFIED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/work/cibridge-setup-wizard" --jq .object.sha)"
+          if [ "$latest" != "$VERIFIED_SHA" ]; then
+            echo "Newer development revision exists; skip stale promotion."
+            exit 0
+          fi
+          target="deploy/cibridge-pilot-verified"
+          # The branch is bootstrapped by the operator/maintainer. No forced updates.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target" --jq .object.sha)"
+          if [ "$current" = "$VERIFIED_SHA" ]; then
+            echo "Already promoted."
+            exit 0
+          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$target" -f sha="$VERIFIED_SHA" -F force=false --jq .object.sha
+          echo "Promoted verified engineering candidate; hosted deployment is separate."
 
   hosted-preview-probe:
     name: Hosted Preview read-only acceptance (no deploy)
