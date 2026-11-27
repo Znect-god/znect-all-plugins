@@ -1,4 +1,5 @@
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
+import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
 import { PIPELINE_OBSERVATION_HELPER, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
@@ -16,6 +17,7 @@ export const MCP_PANEL_HTML=`
 <p class="small">This browser is an MCP client. Connecting here does not authorize another AI client.</p>
 <details><summary>AI connections</summary><p>For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client.</p><p id="oauth-setup-info">External OAuth not configured.</p><p>Without MCP: use the Standard tab to export a reviewed JSON report and attach it to your AI chat.</p></details>
 </section>
+${connectionFilePanel("mcp")}
 <section class="panel" id="mcp-runs-panel" hidden>
 <h2 style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>
 <div class="actions"><label for="mcp-project" style="margin:0">Project</label><select id="mcp-project" aria-label="Select Znect project"></select><label for="mcp-connection" style="margin:0">CI connection</label><select id="mcp-connection" aria-label="Select CircleCI connection"></select><button id="mcp-refresh" type="button">Refresh</button></div>
@@ -54,6 +56,9 @@ export const MCP_PANEL_SCRIPT=String.raw`
   ${JOB_DIAGNOSTICS_HELPERS}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
+  var verifiedAccess=false,preferredScope=null;
+  window.bridgeConnectionAccess=function(){return verifiedAccess?token:"";};
+  window.bridgeApplyConnectionScope=function(projectId,connectionId){preferredScope={project:projectId,connection:connectionId};};
   var input=get("mcp-token"),project=get("mcp-project"),connection=get("mcp-connection"),runs=get("mcp-runs"),output=get("mcp-output");
   var endpoint=location.origin+"/mcp";
   get("mcp-endpoint").textContent=endpoint;
@@ -78,7 +83,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       if(observation.count!==null){var countLine=element("p"),label=element("span");countLine.className="meta";if(window.bridgeSetUiText)window.bridgeSetUiText(label,"Reported pipeline errors");else label.textContent="Reported pipeline errors";countLine.appendChild(label);countLine.appendChild(element("span",": "+observation.count));box.appendChild(countLine);}
     }
   }
-  function disconnect(){invalidate();token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
+  function disconnect(){invalidate();verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
     connection.replaceChildren();
@@ -208,7 +213,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       if(!Array.isArray(data.projects))throw Error("Invalid MCP response.");
       projects=data.projects.filter(function(p){return typeof p.id==="string"&&Array.isArray(p.connections)&&p.connections.some(function(c){return c.provider==="circleci";});});
       if(!projects.length)throw Error("No registered project has a CircleCI connection.");
-      projects.forEach(function(p){var option=element("option",p.name||p.id);option.value=p.id;project.appendChild(option);});chooseConnections();
+      projects.forEach(function(p){var option=element("option",p.name||p.id);option.value=p.id;project.appendChild(option);});if(preferredScope&&projects.some(p=>p.id===preferredScope.project))project.value=preferredScope.project;chooseConnections();if(preferredScope&&Array.from(connection.options||[]).some(o=>o.value===preferredScope.connection))connection.value=preferredScope.connection;preferredScope=null;verifiedAccess=true;
       get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
       try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}
     },"mcp-message");
@@ -226,5 +231,5 @@ export const MCP_PANEL_SCRIPT=String.raw`
 `;
 
 export function hybridMcpLanding(oauthConfigured=false){
-  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${oauthConfigured?MCP_PANEL_HTML.replace('<p id="oauth-setup-info">External OAuth not configured.</p>','<p><span>OAuth MCP endpoint:</span> <code>/mcp/oauth</code> <span>(same origin).</span></p><p>Configure your AI client for OAuth. External client authorization is not verified.</p>'):MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
+  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${oauthConfigured?MCP_PANEL_HTML.replace('<p id="oauth-setup-info">External OAuth not configured.</p>','<p><span>OAuth MCP endpoint:</span> <code>/mcp/oauth</code> <span>(same origin).</span></p><p>Configure your AI client for OAuth. External client authorization is not verified.</p>'):MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script><script>${CONNECTION_FILE_SCRIPT}</script></body></html>`);
 }

@@ -27,7 +27,7 @@ copy("THIRD_PARTY_NOTICES.md");
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for (const file of ["standard.ts","events.ts","ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts"]) copy("src/"+file);
+  for (const file of ["standard.ts","events.ts","ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
@@ -38,6 +38,7 @@ if (edition === "standard") {
   copy("documentation/SETUP_WIZARD.html");
   copy("test/setup-wizard.test.ts");
   copy("test/managed-setup.test.ts");
+  copy("test/connection-files.test.ts");
   copy("src/private-pilot.ts");
   copy("src/configured-relay.ts");
   for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts"])copy("scripts/"+file);

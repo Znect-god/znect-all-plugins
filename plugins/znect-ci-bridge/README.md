@@ -51,3 +51,5 @@ Engineering baseline: [3704b33 / CI 45957244163](https://github.com/Znect-god/zn
 - [Internal Znect operations (maintainers only; not required for users)](documentation/ZNECT_INTERNAL_OPERATIONS.md)
 
 Never trigger/retry/cancel/approve CircleCI from Bridge; deployment and provider settings changes require the operator's authorization.
+
+Browser access portability: see [Saved connections](documentation/SAVED_CONNECTIONS.md). No provider or setup secret is exported.
