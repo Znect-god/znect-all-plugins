@@ -21,16 +21,16 @@ const fixtures=routes.map((r,i)=>{
    request:{version:1,request_id:r.id+"-acceptance-001",route_id:r.id,target:"verify",recipe_sha:sha,recipe_branch:"main",run_id:run,
      not_before:new Date(Date.now()-120000).toISOString(),expires_at:new Date(Date.now()+3600000).toISOString()}};
 });
-// 48 additional independent registrations establish catalog scalability without
+// 198 additional independent registrations establish catalog scalability without
 // triggering additional provider requests or changing the two exercised scopes.
-const extra=Array.from({length:48},(_,i)=>({id:"extra-project-"+i,project_id:"extra-project-"+i,connection_id:"fixture-ci",
+const extra=Array.from({length:198},(_,i)=>({id:"extra-project-"+i,project_id:"extra-project-"+i,connection_id:"fixture-ci",
  recipe_repository:"SampleOrg/Extra-"+i,targets:["verify"],branches:["main"],branch_prefixes:[],mode:"strict"}));
 const allRoutes=[...routes,...extra];
 const registry={version:1,projects:allRoutes.map(r=>({id:r.project_id,name:r.id,repositories:[{fullName:r.recipe_repository}],components:[],connections:[{id:r.connection_id,provider:"circleci",projectSlug:"gh/"+r.recipe_repository}]}))};
 function fragmented(name,raw){
  assert.ok(Buffer.byteLength(raw)>5120);
- const parts=raw.match(/[\s\S]{1,3000}/g);
- assert.ok(parts.length<=8&&parts.every(x=>Buffer.byteLength(x)<=4096));
+ const parts=raw.match(/[\s\S]{1,4000}/g);
+ assert.ok(parts.length<=16&&parts.every(x=>Buffer.byteLength(x)<=4096));
  return {[name]:"@parts:"+parts.length,...Object.fromEntries(parts.map((value,i)=>[name+"_PART_"+String(i+1).padStart(2,"0"),value]))};
 }
 const dest="SampleOrg/PrivateReports",ref="reports",root="/repos/"+dest,inbox="ci-reports/relay-request-v2.json";
@@ -122,6 +122,6 @@ try{
  }
  assert.equal(written.size,2);
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
- console.log(JSON.stringify({edition,workerd:true,registered_projects:50,exercised_projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
+ console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}
