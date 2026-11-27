@@ -302,3 +302,52 @@ test("job-specific control receipt refuses absent or conflicting job hint",async
   assert.deepEqual(calls,["GET","GET"]);
  }
 });
+
+
+const proRequest={...request,project_id:"znect-pro",build_target:"source-readonly",request_id:"pro-source-readonly-20261125",recipe_branch:"diagnostics/pro-source-readonly-20261125"};
+function proFixture(){
+ const d=fixture();d.run.branch=proRequest.recipe_branch;
+ const j=d.workflows[0].failed_jobs[0];
+ j.failed_steps[0].actions[0].name="Verify exact private Pro source without executing it";
+ j.failed_step_logs=[{action_name:"Verify exact private Pro source without executing it",stdout:"TOKEN_PRESENT\nREPOSITORY_HTTP_404\nprivate-secret-token"}];return d;
+}
+test("Pro report contains only exact scoped codes, no raw log or verified source claim",()=>{
+ const report=buildPrivateReport(proRequest,proFixture()),j=report.workflows[0].failed_jobs[0];
+ assert.equal(report.project_id,"znect-pro");assert.equal(report.build_target,"source-readonly");assert.equal(report.recipe_branch,proRequest.recipe_branch);
+ assert.equal(j.failed_steps[0].stage,"fetch_source");assert.deepEqual(j.error_signatures,[{kind:"source_repository_inaccessible"}]);
+ assert.equal(report.source_sha_verified,false);assert.equal(report.raw_logs_included,false);
+ assert.ok(!JSON.stringify(report).includes("private-secret-token"));
+ for(const branch of [undefined,"main","diagnostics/pro-source-readonly-20261126"]){const d=proFixture();d.run.branch=branch;assert.throws(()=>buildPrivateReport(proRequest,d));}
+ const empty=proFixture();empty.workflows=[];assert.equal(buildPrivateReport(proRequest,empty).diagnostics_partial,true);
+ const noLogs=proFixture();noLogs.workflows[0].failed_jobs[0].failed_step_logs=[];assert.equal(buildPrivateReport(proRequest,noLogs).diagnostics_partial,true);
+});
+test("Pro relay is create-only, private and independently namespaced",async()=>{
+ const path="ci-reports/pro/"+proRequest.request_id+".json",calls=[];
+ const meta=()=>Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false});
+ const responses=[meta(),Response.json({name:"ci-reports"}),new Response(null,{status:404}),Response.json(proFixture()),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const options={enabled:true,request:proRequest,webToken:"web-fixture",githubToken:"git-fixture"};
+ const result=await relayPrivateReport({...options,fetchImpl:async(url,opts)=>{calls.push({url,opts});return responses.shift();}});
+ assert.equal(result.path,path);assert.deepEqual(calls.map(x=>x.opts.method),["GET","GET","GET","GET","PUT"]);
+ const body=JSON.parse(calls[4].opts.body);assert.equal(body.sha,undefined);assert.equal(body.branch,"ci-reports");assert.ok(!Buffer.from(body.content,"base64").toString().includes("private-secret-token"));
+ const duplicate=[meta(),Response.json({name:"ci-reports"}),existingFile(path,{...buildPrivateReport(proRequest,proFixture()),recipe_branch:"main"})];
+ await assert.rejects(relayPrivateReport({...options,fetchImpl:async()=>duplicate.shift()}),/mismatched/);
+});
+test("Clockwork diagnostic serialization keeps independent project identity",()=>{
+ const q={...request,request_id:"clockwork-debug-001",project_id:"znect-clockwork",recipe_branch:"requests/clockwork/clockwork-debug-001"};
+ const d=fixture();d.run.branch=q.recipe_branch;assert.equal(buildPrivateReport(q,d).project_id,"znect-clockwork");
+ assert.throws(()=>buildPrivateReport({...q,build_target:"worker-dry-run"},d));
+});
+test("Pro control receipts cannot collide with Forge or impersonate a build result",async()=>{
+ const now=Date.parse("2026-11-25T16:00:00.000Z"),status="published";
+ const {run_id,...scope}=proRequest;
+ const config=JSON.stringify({...scope,not_before:"2026-11-25T15:00:00.000Z",expires_at:"2026-11-25T17:00:00.000Z"});
+ const path="ci-reports/relay-status/pro/"+proRequest.request_id+"/"+status+".json";
+ const meta=()=>Response.json({full_name:"Znect-god/znect-build",private:true,visibility:"private",archived:false});
+ const calls=[],responses=[meta(),new Response(null,{status:404}),Response.json({name:"ci-reports"}),Response.json({content:{path},commit:{sha:"c".repeat(40)}},{status:201})];
+ const options={enabled:true,config,now,status,githubToken:"git-fixture"};
+ assert.equal((await publishRelayStatus({...options,fetchImpl:async(url,o)=>{calls.push(o);return responses.shift();}})).path,path);
+ const receipt=JSON.parse(Buffer.from(JSON.parse(calls[3].body).content,"base64").toString());
+ assert.equal(receipt.project_id,"znect-pro");assert.equal(receipt.recipe_branch,proRequest.recipe_branch);assert.equal(receipt.build_result,false);
+ const duplicate=[meta(),existingFile(path,{...receipt,project_id:"znect-forge"})];
+ await assert.rejects(publishRelayStatus({...options,fetchImpl:async()=>duplicate.shift()}),/mismatched/);
+});
