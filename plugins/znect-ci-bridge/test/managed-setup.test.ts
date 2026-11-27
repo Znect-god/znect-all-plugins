@@ -9,6 +9,13 @@ function envFixture(){
  let stored:string|null=null;
  const stub={fetch:vi.fn(async(_url:string,init?:RequestInit)=>{
   if(init?.method==="POST"){if(stored!==null)return new Response(null,{status:409});stored=String(init.body);return new Response(null,{status:201});}
+  if(init?.method==="PUT"){
+   if(stored===null)return new Response(null,{status:409});
+   const body=JSON.parse(String(init.body)),old=stored;
+   const revision=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(old))),v=>v.toString(16).padStart(2,"0")).join("");
+   if(body.expected!==revision||stored!==old)return new Response(null,{status:409});
+   stored=JSON.stringify(body.envelope);return new Response(null,{status:204});
+  }
   return stored===null?new Response(null,{status:404}):new Response(stored,{headers:{"content-type":"application/json"}});
  })};
  const env={ZNECT_SETUP_ADMIN_TOKEN:admin,SETUP_STORE:{idFromName:()=>1,get:()=>stub} as any,API_RATE_LIMITER:{limit:async()=>({success:true})},EVENT_STORE:undefined as any,CIRCLECI_TOKEN:"",WEB_ACCESS_TOKEN:"",CIRCLECI_WEBHOOK_SECRET:""};
@@ -252,5 +259,37 @@ describe("organization catalog access fallback",()=>{
   const f=envFixture(),net=vi.fn(async(raw:string)=>new URL(raw).pathname==="/api/v3/orgs"?new Response(circle,{status:403}):Response.json([]));vi.stubGlobal("fetch",net);
   const r=await worker.fetch(request({circleToken:circle,organization:"gh/Example"}),f.env,{} as any);
   expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_access_denied",stage:"organizations",upstream_status:403});expect(net).toHaveBeenCalledTimes(2);expect(f.stored()).toBeNull();
+ });
+});
+
+describe("managed save and reconnect acceptance",()=>{
+ const call=(path:string,body:unknown,token=admin)=>new Request(host+path,{method:"POST",headers:{Origin:host,Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const readProjects=(token:string)=>new Request(host+"/api/v1/projects",{headers:{Authorization:"Bearer "+token}});
+ it("saves an added project, preserves existing access, rejects a stale edit and revokes replaced web access",async()=>{
+  const f=envFixture(),net=provider();
+  expect((await worker.fetch(post(),f.env,{} as any)).status).toBe(201);
+  const old=await (await worker.fetch(call("/setup/manage/read",{}),f.env,{} as any)).json() as any;
+  const changes={revision:old.revision,projects:[...old.projects,{name:"Other",repository:"https://github.com/example/other",circleProject:"gh/example/other"}],removeIds:[]};
+  const result=await worker.fetch(call("/setup/manage/save",changes),f.env,{} as any);
+  expect(result.status).toBe(200);expect(await result.json()).toEqual({configured:true,next:"/"});
+  expect(net).toHaveBeenCalledTimes(4);
+  const latest=await (await worker.fetch(call("/setup/manage/read",{}),f.env,{} as any)).json() as any;
+  expect(latest.revision).not.toBe(old.revision);expect(latest.projects).toHaveLength(2);expect(latest.projects[0].id).toBe(old.projects[0].id);
+  expect((await worker.fetch(readProjects(web),f.env,{} as any)).status).toBe(200);
+  expect((await worker.fetch(call("/setup/manage/save",changes),f.env,{} as any)).status).toBe(409);
+  expect((await worker.fetch(call("/setup/manage/save",{revision:latest.revision,projects:latest.projects,removeIds:[],webToken:"q".repeat(48)},web),f.env,{} as any)).status).toBe(401);
+  expect((await worker.fetch(call("/setup/manage/save",{revision:latest.revision,projects:latest.projects,removeIds:[],webToken:"q".repeat(48)}),f.env,{} as any)).status).toBe(200);
+  expect((await worker.fetch(readProjects(web),f.env,{} as any)).status).toBe(401);
+  expect((await worker.fetch(readProjects("q".repeat(48)),f.env,{} as any)).status).toBe(200);
+  expect(net).toHaveBeenCalledTimes(4);
+  for(const secret of [circle,web,admin,"q".repeat(48)])expect(f.stored()).not.toContain(secret);
+ });
+ it("keeps the previous saved configuration if a newly added project fails verification",async()=>{
+  const f=envFixture();provider();expect((await worker.fetch(post(),f.env,{} as any)).status).toBe(201);
+  const previous=f.stored(),old=await (await worker.fetch(call("/setup/manage/read",{}),f.env,{} as any)).json() as any;
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:403})));
+  const response=await worker.fetch(call("/setup/manage/save",{revision:old.revision,projects:[...old.projects,{name:"Denied",repository:"https://github.com/example/denied",circleProject:"gh/example/denied"}],removeIds:[]}),f.env,{} as any);
+  expect(response.status).toBe(422);expect(f.stored()).toBe(previous);
+  expect((await worker.fetch(readProjects(web),f.env,{} as any)).status).toBe(200);
  });
 });

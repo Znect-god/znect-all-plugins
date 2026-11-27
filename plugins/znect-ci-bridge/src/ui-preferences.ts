@@ -264,6 +264,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Loading run details…": "Загрузка деталей сборки…",
   "Run details loaded.": "Детали сборки загружены.",
   "Run details loaded partially.": "Детали сборки загружены частично.",
+  "CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed.": "CircleCI вернул список без сведений, по которым можно проверить, есть ли ещё процессы. Мост не может подтвердить их количество. Откройте эту сборку в CircleCI для сравнения; при необходимости повторите проверку позже.",
   "Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.": "Список процессов недоступен: не удалось проверить пагинацию. Статус запуска известен, количество процессов неизвестно.",
   "Workflow list is partial: only individually verified workflows are shown; totals are unknown.": "Список процессов неполный: показаны только отдельно проверенные процессы; общее количество неизвестно.",
   "No workflows returned by the complete provider list.": "Полный список провайдера не содержит процессов.",

@@ -62,3 +62,12 @@ Runtime head `3704b332551687ec5b0f4834ce8929602876e5d7`, tested PR merge `2cb80b
 | Remote external MCP, Android device, rights / notices | OPEN — prior fixture/browser/installed and bundled evidence is not final device, client or legal acceptance. |
 
 Release sequence: confirm exact approved candidate deployment and scoped existing-run diagnostics; verify private relay separately before enabling it; record rollback evidence and rights/package approval; only then authorize migration/release. Preserve existing registry, access credentials, event storage, rate-limit namespace and legacy relay state. No production modification, new CI build, merge or tag in this checkpoint. Documentation-only commits after the cited runtime head require fresh package verification before publication.
+
+
+## 27.11 — pilot wizard and beginner instructions
+
+- Exact engineering revision [05435f0](https://github.com/Znect-god/znect-all-plugins/commit/05435f024fcd10ef1beb58b4c0d1f1bd79aa0c9d), [CI 525](https://github.com/Znect-god/znect-all-plugins/actions/runs/46052383945): success; verified deploy branch points to that revision at observation. Cloudflare deployment identity is not yet independently verified.
+- Operator Android observation: selected znect-build and received scoped run metadata (not_run, ended) with missing_cursor and unknown workflow total, no reported pipeline errors. This establishes access in the tested case, not complete workflow enumeration. Do not equate no reported errors with a successful build.
+- Beginner RU/EN instructions include CircleCI token creation, separate web/MCP credentials, configuration saving and manual JSON versus direct AI access. Direct external ChatGPT OAuth still requires a compatible IdP, account and real authorization/revocation acceptance.
+- This follow-up adds localized missing-cursor explanation and tests for managed save/reconnect, stale revision, token replacement and failed verification preserving existing state, using simulated storage/provider. Exact-revision CI and physical-device save/reconnect remain pending. No new CircleCI build or production mutation.
+- Public Beta is a proposed label, not a released product. Before distributing, verify rights and package notices; users need their own trusted instance. Do not share the private pilot as a multi-tenant service or claim direct external AI support that has not passed live acceptance.

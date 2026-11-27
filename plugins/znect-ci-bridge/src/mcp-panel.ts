@@ -79,7 +79,10 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
     function line(key,kind){var node=element("p");node.className=kind;if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;box.appendChild(node);}
-    if(data.workflows_status==="unavailable")line("Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.","error");
+    if(data.workflows_status==="unavailable"){
+      line("Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.","error");
+      if(data.workflows_error?.reason==="missing_cursor")line("CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed.","meta");
+    }
     if(data.workflows_status==="partial")line("Workflow list is partial: only individually verified workflows are shown; totals are unknown.","error");
     var observation=pipelineObservation(data.pipeline_errors);
     if(observation){

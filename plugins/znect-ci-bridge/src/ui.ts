@@ -301,6 +301,7 @@ ${connectionFilePanel("web")}
       if(data.workflows_status==="unavailable"){
         detailsBox.appendChild(uiElement("p","error","Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown."));
         var reason=data.workflows_error&&data.workflows_error.reason;
+        if(reason==="missing_cursor")detailsBox.appendChild(uiElement("p","meta","CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed."));
         if(["invalid_items","missing_cursor","empty_cursor","invalid_cursor","cursor_limit","repeated_cursor"].includes(reason))
           detailsBox.appendChild(element("p","meta","diagnostics_legacy_workflows_pagination: "+reason));
       }else if(data.workflows_status==="partial"){

@@ -14,3 +14,8 @@ it("shows localized direct AI setup and unverified OAuth guidance",()=>{
  }
  expect(html).toContain("https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt");
 });
+
+it("explains a missing provider cursor in the MCP console",()=>{
+ expect(hybridMcpLanding(false)).toContain('data.workflows_error?.reason==="missing_cursor"');
+ expect(UI_TRANSLATIONS["CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed."]).toBeTruthy();
+});

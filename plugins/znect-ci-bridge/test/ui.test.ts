@@ -72,3 +72,9 @@ describe("browser dashboard security", () => {
     expect(DASHBOARD_HTML).toContain('cache:"no-store"');
   });
 });
+
+it("explains missing provider cursor without claiming a zero workflow count",()=>{
+ expect(DASHBOARD_HTML).toContain('if(reason==="missing_cursor")');
+ expect(DASHBOARD_HTML).toContain("CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed.");
+ expect(DASHBOARD_HTML).toContain("diagnostics_legacy_workflows_pagination: ");
+});
