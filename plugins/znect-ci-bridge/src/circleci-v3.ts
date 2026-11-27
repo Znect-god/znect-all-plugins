@@ -153,6 +153,29 @@ export async function circleV3GetText(
   return readBoundedText(response, maxBytes, budget);
 }
 
+/** A v2 project record has the canonical slug and VCS metadata absent from
+ * some v3 catalog responses. The lookup is fixed-origin, GET-only, bounded,
+ * and never accepts a different repository identity. */
+export async function getCircleCiV2Project(token:string,projectSlug:string,budget?:NetworkBudget):Promise<V3Resource<Record<string,unknown>>>{
+ if(!isCircleCiProjectSlug(projectSlug))throw Error("Invalid CircleCI GitHub project slug.");
+ const response=await fetchWithSafeErrors("https://circleci.com/api/v2/project/"+projectSlug.split("/").map(encodeURIComponent).join("/"),{
+  method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
+ },"CircleCI API",budget);
+ if(!response.ok){
+  const status=response.status,retry=retryAfterSeconds(response.headers.get("retry-after"));
+  await discardResponseBody(response);
+  if(status===429){const error=new CircleCiRateLimitError(retry);budget?.markRateLimit(error);throw error;}
+  throw new CircleCiV3HttpError(status,"CircleCI API v2 project lookup failed.");
+ }
+ const row=await readBoundedJson<Record<string,unknown>>(response,MAX_JSON_BYTES,budget);
+ if(!row||typeof row!=="object"||Array.isArray(row)||typeof row.id!=="string"||!isCircleCiUuid(row.id)||typeof row.slug!=="string"||!isCircleCiProjectSlug(row.slug))throw Error("Invalid CircleCI API v2 project identity.");
+ // GitHub is case-insensitive and gh/github are documented aliases. Never
+ // normalize opaque CircleCI identifiers, which are case-sensitive.
+ const same=(a:string,b:string)=>/^(?:gh|github)\//.test(a)&&/^(?:gh|github)\//.test(b)?a.replace(/^github\//,"gh/").toLowerCase()===b.replace(/^github\//,"gh/").toLowerCase():a===b;
+ if(!same(projectSlug,row.slug))throw Error("CircleCI project identity did not match the configured slug.");
+ return {id:row.id,attributes:{slug:row.slug,name:row.name,organization_id:row.organization_id,vcs_info:row.vcs_info}};
+}
+
 export async function resolveCircleCiProject(
   token: string,
   projectSlug: string,
@@ -166,6 +189,11 @@ export async function resolveCircleCiProject(
     token,
     `/api/v3/projects?${query.toString()}`, budget
   );
+  if (Array.isArray(result.data) && result.data.length === 0) {
+    // Older GitHub integrations can be absent from the v3 slug index even
+    // though their project UUID is visible through v3 org-scoped listing.
+    return getCircleCiV2Project(token,projectSlug,budget);
+  }
   if (!Array.isArray(result.data) || result.data.length !== 1) {
     throw new Error("CircleCI project slug did not resolve to exactly one project.");
   }

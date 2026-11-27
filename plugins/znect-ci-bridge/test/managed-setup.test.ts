@@ -179,6 +179,7 @@ describe("missing project slugs in live catalog",()=>{
   const net=vi.fn(async(raw:string,init?:RequestInit)=>{
    const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
    if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"github/Example",name:"Example"}}]});
+   if(u.pathname.startsWith("/api/v2/project/"))return new Response(null,{status:404});
    if(u.pathname.startsWith("/api/v3/projects/"))return Response.json({data:{id:u.pathname.split("/").pop(),attributes:{name:"No slug"}}});
    const slug=u.searchParams.get("filter[slug]");
    if(slug)return Response.json({data:[{id:a,attributes:{}}]}); // The second name intentionally resolves to a different UUID.
@@ -188,5 +189,22 @@ describe("missing project slugs in live catalog",()=>{
   const response=await worker.fetch(request,f.env,{} as any);expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({complete:true,projects:[{id:a,name:"build",circleProject:"gh/Example/build",repository:"https://github.com/Example/build"},{id:b,name:"other",circleProject:"",repository:""}]});
   expect(f.stored()).toBeNull();
+ });
+});
+
+describe("real catalog without organization or project slugs",()=>{
+ it("selects only the UUID-matched canonical v2 project even when the org list omits its slug",async()=>{
+  const f=envFixture(),org="123e4567-e89b-42d3-a456-426614174050",id="123e4567-e89b-42d3-a456-426614174051";
+  const request=new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify({circleToken:circle,orgId:org})});
+  vi.stubGlobal("fetch",vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{name:"Example"}}]});
+   if(u.pathname==="/api/v3/projects/"+id)return Response.json({data:{id,attributes:{name:"build"}}});
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id,attributes:{name:"build"}}]});
+   expect(u.pathname).toBe("/api/v2/project/gh/Example/build");expect(new Headers(init?.headers).get("circle-token")).toBe(circle);
+   return Response.json({id,slug:"github/Example/build",organization_id:org,vcs_info:{vcs_url:"https://github.com/Example/build"}});
+  }));
+  const r=await worker.fetch(request,f.env,{} as any);expect(r.status).toBe(200);
+  expect(await r.json()).toMatchObject({complete:true,projects:[{id,name:"build",circleProject:"github/Example/build",repository:"https://github.com/Example/build"}]});expect(f.stored()).toBeNull();
  });
 });

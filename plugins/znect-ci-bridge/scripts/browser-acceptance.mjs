@@ -112,6 +112,16 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.equal(await evaluate("document.querySelector('#setup-projects label span').textContent"),"Project name");
    await choose("ui-language","ru");
    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"));
+   await evaluate("document.querySelector('#setup-step-projects .discovery-panel').open=true;window.fetch=async(_url,init)=>Response.json({organizations:[{id:'org',name:'Example',slug:''}],projects:JSON.parse(init.body).orgId?[{id:'verified',name:'Verified build',circleProject:'gh/Example/build',repository:'https://github.com/Example/build'},{id:'unresolved',name:'Unresolved',circleProject:'',repository:''}]:[],complete:true});document.getElementById('setup-discover-find').click()");
+   await until(()=>evaluate("document.querySelectorAll('#setup-discover-results input').length===2 && !document.getElementById('setup-discover-find').disabled"),"discovery results");
+   assert.equal(await evaluate("document.querySelector('#setup-discover-results input[data-project=verified]').disabled"),false);
+   assert.equal(await evaluate("document.querySelector('#setup-discover-results input[data-project=unresolved]').disabled"),true);
+   assert.equal(await evaluate("document.getElementById('setup-discover-append').disabled"),true);
+   await evaluate("document.querySelector('#setup-discover-results label span').click()");
+   assert.equal(await evaluate("document.querySelector('#setup-discover-results input[data-project=verified]').checked"),true);
+   assert.equal(await evaluate("document.getElementById('setup-discover-append').disabled"),false);
+   await evaluate("document.getElementById('setup-discover-append').click()");
+   assert.equal(await evaluate("[...document.querySelectorAll('#setup-projects [data-field=circleProject]')].some(x=>x.value==='gh/Example/build')"),true);
    await evaluate("window.fetch=async()=>new Response(null,{status:401});document.getElementById('setup-complete').click()");
    await until(()=>evaluate("document.getElementById('setup-status').textContent==='Неверный ключ установки'"),"localized setup error");
    await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('setup-status').textContent"),"Invalid setup key");

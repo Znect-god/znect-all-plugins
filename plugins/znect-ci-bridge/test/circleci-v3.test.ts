@@ -169,7 +169,8 @@ describe("CircleCI API v3 client", () => {
 
   it("rejects zero, multiple, or explicitly mismatched project resolutions", async () => {
     vi.stubGlobal("fetch", vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+       .mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null,{status:404}))
       .mockResolvedValueOnce(new Response(JSON.stringify({
         data: [{ id: PROJECT_ID }, { id: RUN_ID }]
       }), { status: 200 }))
@@ -181,7 +182,7 @@ describe("CircleCI API v3 client", () => {
       }), { status: 200 })));
 
     await expect(resolveCircleCiProject("token", "gh/Znect-god/znect-forge"))
-      .rejects.toThrow("did not resolve to exactly one project");
+      .rejects.toThrow("API v2 project lookup failed");
     await expect(resolveCircleCiProject("token", "gh/Znect-god/znect-forge"))
       .rejects.toThrow("did not resolve to exactly one project");
     await expect(resolveCircleCiProject("token", "gh/Znect-god/znect-forge"))
@@ -692,4 +693,16 @@ describe("bounded legacy pipeline error observation",()=>{
       expect(mock).toHaveBeenCalledTimes(1);
     }
   });
+});
+
+it("uses the v2 canonical project record if the v3 slug index is empty",async()=>{
+ const slug="gh/Example/build",net=vi.fn(async(raw:string,init?:RequestInit)=>{
+  const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+  if(u.pathname==="/api/v3/projects")return Response.json({data:[]});
+  expect(u.pathname).toBe("/api/v2/project/"+slug);expect(new Headers(init?.headers).get("circle-token")).toBe("test-token");
+  return Response.json({id:PROJECT_ID,slug:"github/Example/build",organization_id:RUN_ID});
+ });
+ vi.stubGlobal("fetch",net);
+ try{await expect(resolveCircleCiProject("test-token",slug)).resolves.toMatchObject({id:PROJECT_ID});expect(net).toHaveBeenCalledTimes(2);}
+ finally{vi.unstubAllGlobals();}
 });

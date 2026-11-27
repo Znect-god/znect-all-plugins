@@ -1,5 +1,5 @@
 // Read-only, admin-authorized CircleCI catalog discovery. No registry writes.
-import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError,resolveCircleCiProject} from "./circleci-v3";
+import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError,resolveCircleCiProject,getCircleCiV2Project} from "./circleci-v3";
 import {isCircleCiProjectSlug} from "./registry";
 import {NetworkBudget,CircleCiRateLimitError} from "./network-budget";
 import {redactKnownSecrets,fetchWithSafeErrors,readBoundedJson,discardResponseBody,retryAfterSeconds} from "./security";
@@ -113,14 +113,19 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  // candidate slug for classic GitHub projects, then verify the exact UUID.
  // Never infer an opaque CircleCI slug from a project display name.
  const projects:{id:string;name:string;circleProject:string;repository:string}[]=[];
- let remaining=10,unresolvedByBudget=false;
+ let remaining=16,unresolvedByBudget=false;
  for(const item of page.rows){
   const a=item.attributes as Record<string,unknown>,id=item.id as string,name=safe(a.name,160);
-  let slug=safe(a.slug,256);
+  let slug=safe(a.slug,256),verifiedRepository="";
   if(!isCircleCiProjectSlug(slug)){
    slug="";
    const classic=/^(?:gh|github)\/([A-Za-z0-9_.-]+)$/.exec(org.slug);
-   const candidates=classic&&/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="."&&name!==".."?["gh/"+classic[1]+"/"+name,"github/"+classic[1]+"/"+name]:[];
+   // A v3 org resource can omit slug. Its name is only a candidate, never
+   // evidence of identity: the authenticated v2/v3 project ID must match.
+   const owner=classic?.[1]||(/^[A-Za-z0-9_.-]+$/.test(org.name)?org.name:"");
+   const candidates=owner&&/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="."&&name!==".."?["gh/"+owner+"/"+name,"github/"+owner+"/"+name]:[];
+   // Documented opaque project slug for GitHub App integrations.
+   candidates.push("circleci/"+org.id+"/"+id);
    // An exact detail response may provide a slug absent from list results.
    if(remaining>0){
     remaining--;
@@ -137,13 +142,27 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
     if(remaining<=0){unresolvedByBudget=true;break;}
     remaining--;
     try{
-     const verified=await resolveCircleCiProject(token,candidate,budget);
-     if(verified.id===id){slug=candidate;break;}
+     // v2 has a documented canonical project record even if the v3 index
+     // omits the slug. Prefer it, then use v3 for integrations without v2 metadata.
+     let verified;
+     try{verified=await getCircleCiV2Project(token,candidate,budget);}
+     catch(e){
+      if(e instanceof CircleCiRateLimitError||e instanceof CircleCiV3HttpError&&e.status===401)throw e;
+      verified=await resolveCircleCiProject(token,candidate,budget);
+     }
+     if(verified.id!==id)continue;
+     const a=verified.attributes||{},ownerId=a.organization_id;
+     if(typeof ownerId==="string"&&ownerId!==org.id)continue;
+     const canonicalSlug=safe(a.slug,256);
+     slug=isCircleCiProjectSlug(canonicalSlug)?canonicalSlug:candidate;
+     const vcs=record(a.vcs_info)?safe(a.vcs_info.vcs_url,1024):"";
+     if(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/.test(vcs))verifiedRepository=vcs.replace(/\/$/,"");
+     break;
     }catch(e){if(e instanceof CircleCiRateLimitError||e instanceof CircleCiV3HttpError&&e.status===401)throw new DiscoveryError("projects",e);}
    }
   }
   const repo=/^(?:gh|github)\//.test(slug)?slug.split("/").slice(1).join("/"):"";
-  projects.push({id,name:name||repo||slug||id,circleProject:slug,repository:repo?"https://github.com/"+repo:""});
+  projects.push({id,name:name||repo||slug||id,circleProject:slug,repository:repo?"https://github.com/"+repo:verifiedRepository});
  }
  // A selected organization is already authenticated; incomplete enumeration
  // of other organizations must not mark its project list as incomplete.
