@@ -29,3 +29,10 @@ namespace_id = "2026112702"
   period = 60
 # PUBLIC_SESSION_KEY must be a 64-char random lowercase hex secret.
 # No production routes, shared settings, OAuth, scheduled handlers or event storage.
+
+[[durable_objects.bindings]]
+name = "PUBLIC_QUOTA_STORE"
+class_name = "PublicQuotaStore"
+[[migrations]]
+tag = "public-v2"
+new_sqlite_classes = ["PublicQuotaStore"]

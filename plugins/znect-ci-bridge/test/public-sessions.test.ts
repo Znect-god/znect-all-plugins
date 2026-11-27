@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {publicSessionFetch,PublicSessionStore,type PublicSessionEnv} from "../src/public-sessions";
+import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,type PublicSessionEnv} from "../src/public-sessions";
 import publicWorker from "../src/public-worker";
 import {publicLanding,publicDashboard} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
@@ -7,7 +7,8 @@ const host="https://public.example",circleA="fixture-circle-a",circleB="fixture-
 const input=(name:string,token:string,remember=false)=>({circleToken:token,remember,projects:[{name,repository:"https://github.com/example/"+name,circleProject:"gh/example/"+name}]});
 function fixture(){
  const stores=new Map<string,PublicSessionStore>(),values=new Map<string,Map<string,unknown>>();
- const env={PUBLIC_SESSION_KEY:"a".repeat(64),PUBLIC_ADMISSION_LIMITER:{limit:async()=>({success:true})},PUBLIC_SESSION_STORE:{idFromName:(id:string)=>id,get:(id:string)=>{
+ const counters=new Map<string,unknown>(),quotaStore=new PublicQuotaStore({storage:{get:async(k:string)=>counters.get(k),put:async(k:string,v:unknown)=>{counters.set(k,v);}},blockConcurrencyWhile:async(fn:()=>Promise<unknown>)=>fn()} as any);
+ const env={PUBLIC_QUOTA_STORE:{idFromName:(id:string)=>id,get:()=>({fetch:(url:string,init?:RequestInit)=>quotaStore.fetch(new Request(url,init))})},PUBLIC_SESSION_KEY:"a".repeat(64),PUBLIC_ADMISSION_LIMITER:{limit:async()=>({success:true})},PUBLIC_SESSION_STORE:{idFromName:(id:string)=>id,get:(id:string)=>{
   if(!stores.has(id)){
    const map=new Map<string,unknown>();values.set(id,map);
    const storage={get:async(k:string)=>map.get(k),put:async(k:string,v:unknown)=>{map.set(k,v);},deleteAll:async()=>map.clear(),setAlarm:async()=>{},deleteAlarm:async()=>{}};
@@ -23,7 +24,7 @@ function fixture(){
  }));
  const dispatch=vi.fn(async(_request:Request,config:any)=>Response.json(JSON.parse(config.ZNECT_PROJECT_REGISTRY).projects.map((p:any)=>p.name)));
  const call=(path:string,method="GET",token?:string,data?:unknown,origin=host)=>publicSessionFetch(new Request(host+path,{method,headers:{Origin:origin,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,dispatch);
- return {call,dispatch,values,stores,env};
+ return {call,dispatch,values,stores,env,counters};
 }
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe("public capability session candidate",()=>{
@@ -84,5 +85,32 @@ describe("public Worker boundary",()=>{
   expect(runInNewContext(pattern,{data:{webToken:"a".repeat(64)+"."+"b".repeat(64)}})).toBe(true);
   for(const page of pages.slice(1))expect(page).not.toContain("sessionControl=mountBrowserSession(");
   expect(pages[2]).toContain("var browserRoute=false;");
+ });
+});
+
+describe("global public admission and capability authentication",()=>{
+ it("rejects invented locators before session object lookup and separates token purposes",async()=>{
+  const f=fixture(),unknown="1".repeat(64)+"."+"2".repeat(64);
+  expect((await f.call("/api/v1/projects","GET",unknown)).status).toBe(401);
+  expect(f.values.size).toBe(0);
+  expect(f.counters.size).toBe(0);
+  const a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const before=f.values.size;
+  expect((await f.call("/mcp","POST",a.webToken)).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET","f".repeat(64)+"."+a.webToken.split(".")[1])).status).toBe(401);
+  expect(f.values.size).toBe(before);
+ });
+ it("fails closed at global quota, retains revocation and resets the counter next UTC day",async()=>{
+  const f=fixture(),a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const day=Math.floor(Date.now()/86400000);
+  f.counters.set("quota",{day,setup:PUBLIC_DAILY_QUOTA.setup,read:PUBLIC_DAILY_QUOTA.read});
+  const read=await f.call("/api/v1/projects","GET",a.webToken);
+  expect(read.status).toBe(429);expect(Number(read.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect((await f.call("/public/session","POST",undefined,input("beta",circleB))).status).toBe(429);
+  expect((await f.call("/public/discover","POST",undefined,{circleToken:circleB})).status).toBe(429);
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  vi.spyOn(Date,"now").mockReturnValue((day+1)*86400000+1);
+  expect((await f.call("/public/session","POST",undefined,input("beta",circleB))).status).toBe(201);
+  expect(f.counters.get("quota")).toEqual({day:day+1,setup:1,read:0});
  });
 });

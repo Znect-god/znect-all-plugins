@@ -7,6 +7,7 @@ type Config=ReturnType<typeof validateSetup>;
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface PublicSessionEnv {
  PUBLIC_SESSION_STORE:DurableObjectNamespace;
+ PUBLIC_QUOTA_STORE:DurableObjectNamespace;
  PUBLIC_SESSION_KEY:string;
  PUBLIC_ADMISSION_LIMITER:Limiter;
 }
@@ -15,6 +16,13 @@ const SHORT=60*60*1000,LONG=7*24*60*60*1000;
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
 const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
+// Authenticate the capability before creating a Durable Object lookup. An attacker
+// cannot manufacture arbitrary valid object locators without the deployment key.
+async function capability(env:PublicSessionEnv,id:string,mode:"web"|"mcp"){
+ const enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(env.PUBLIC_SESSION_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const mac=await crypto.subtle.sign("HMAC",key,enc.encode("znect-public-cap-v1:"+mode+":"+id));
+ return id+"."+Array.from(new Uint8Array(mac),x=>x.toString(16).padStart(2,"0")).join("");
+}
 const denied=()=>json({error:"session_invalid_or_expired"},401);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 type Stored={expires:number;envelope:Awaited<ReturnType<typeof seal>>};
@@ -24,6 +32,33 @@ async function body(request:Request,max=32768):Promise<unknown>{
  try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error("body limit");}parts.push(value);}}
  finally{reader.releaseLock();}
  const joined=new Uint8Array(n);let i=0;for(const part of parts){joined.set(part,i);i+=part.length;}return JSON.parse(new TextDecoder().decode(joined));
+}
+// A single private global quota object bounds admitted upstream work across
+// Cloudflare locations. Fixed UTC-day windows; no credentials or user IDs stored.
+export const PUBLIC_DAILY_QUOTA={setup:100,read:3000} as const;
+type QuotaKind=keyof typeof PUBLIC_DAILY_QUOTA;
+type QuotaState={day:number;setup:number;read:number};
+export class PublicQuotaStore {
+ constructor(private state:DurableObjectState){}
+ async fetch(request:Request):Promise<Response>{
+  const kind=new URL(request.url).pathname.slice(1);
+  if(request.method!=="POST"||(kind!=="setup"&&kind!=="read"))return json({error:"not_found"},404);
+  return this.state.blockConcurrencyWhile(async()=>{
+   const day=Math.floor(Date.now()/86400000),previous=await this.state.storage.get<QuotaState>("quota");
+   const counter=previous?.day===day?previous:{day,setup:0,read:0};
+   if(counter[kind]>=PUBLIC_DAILY_QUOTA[kind])return new Response(null,{status:429,headers:{"retry-after":String(Math.max(1,Math.ceil(((day+1)*86400000-Date.now())/1000)))}});
+   counter[kind]++;
+   await this.state.storage.put("quota",counter);
+   return new Response(null,{status:204});
+  });
+ }
+}
+async function quota(env:PublicSessionEnv,kind:QuotaKind):Promise<Response|null>{
+ const ns=env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("global-daily-v1"));
+ const r=await stub.fetch("https://public-quota/"+kind,{method:"POST"});
+ if(r.status===204)return null;
+ if(r.status===429)return new Response(JSON.stringify({error:"public_daily_quota_exhausted"}),{status:429,headers:{"content-type":"application/json","cache-control":"no-store","retry-after":r.headers.get("retry-after")||"60"}});
+ return json({error:"public_quota_unavailable"},503);
 }
 // Only the private namespace binding can call these methods. One object per
 // server-generated session ID; no global catalog or public listing.
@@ -62,7 +97,7 @@ type Dispatch=(request:Request,config:Config)=>Promise<Response>;
 // Only the exact authenticated session config reaches an existing read-only handler.
 export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch):Promise<Response>{
  const url=new URL(request.url),path=url.pathname;
- if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
+ if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
  if((path==="/public/session"||path==="/public/discover")&&request.method==="POST"){
   if(!secureOrigin(request,url)||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")||request.headers.has("authorization")||url.search)return json({error:"invalid_request"},403);
@@ -72,13 +107,15 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    if(path==="/public/discover"){
     let input:ReturnType<typeof discoveryInput>;try{input=discoveryInput(data);}catch{return json({error:"invalid_discovery"},400);}
     if(!input.circleToken||input.circleToken===env.PUBLIC_SESSION_KEY)return json({error:"invalid_discovery"},400);
+    const blocked=await quota(env,"setup");if(blocked)return blocked;
     try{return json(await discoverCatalog(input.circleToken,input,{CIRCLECI_TOKEN:input.circleToken}));}
     catch(e){return e instanceof DiscoveryError?json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422):json({error:"circleci_discovery_failed"},422);}
    }
    if(!record(data)||data.circleToken===env.PUBLIC_SESSION_KEY||Object.keys(data).some(k=>!["circleToken","projects","remember"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
-   const id=random(),web=id+"."+random(),mcp=id+"."+random();
+   const id=random(),web=await capability(env,id,"web"),mcp=await capability(env,id,"mcp");
    let config:Config;
    try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));}catch{return json({error:"invalid_configuration"},400);}
+   const blocked=await quota(env,"setup");if(blocked)return blocked;
    try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
    const expires=Date.now()+(data.remember===true?LONG:SHORT);
    const envelope=await seal(config,key(env,id));
@@ -96,7 +133,11 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   // Rate-limit before object lookup to prevent unauthenticated namespace churn.
   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("access:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
   if(!match)return denied();
-  const id=match[1],object=stub(env,id),saved=await object.fetch("https://public-session/session");
+  const id=match[1];
+  if(!await safeEqual(supplied,await capability(env,id,mcpRoute?"mcp":"web")))return denied();
+  // Revocation remains possible even when the daily read quota is exhausted.
+  if(!revoke){const blocked=await quota(env,"read");if(blocked)return blocked;}
+  const object=stub(env,id),saved=await object.fetch("https://public-session/session");
   if(saved.status===401||saved.status===404)return denied();
   if(!saved.ok)return json({error:"session_store_unavailable"},503);
   const stored=await saved.json<Stored>();
