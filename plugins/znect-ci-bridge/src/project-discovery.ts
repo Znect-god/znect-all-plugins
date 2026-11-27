@@ -85,8 +85,15 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  const budget=new NetworkBudget({requests:24,bytes:4*1024*1024,ms:45000});
  const safe=(v:unknown,max:number)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)&&redactKnownSecrets(v,{...secrets,CIRCLECI_TOKEN:token})===v?v.trim():"";
  let orgs:Awaited<ReturnType<typeof collect>>;
+ let orgV3Error:CircleCiV3HttpError|undefined;
  try{orgs=await collect(token,"orgs",input.hint?{"filter[slug]":input.hint}:{},budget);}
- catch(e){throw new DiscoveryError("organizations",e);}
+ catch(e){
+  // A legacy collaboration can be accessible through v2 even when the v3
+  // organization catalog is unavailable. Use the same token, never bypass
+  // provider authentication, and do not retry 401, 429 or malformed data.
+  if(!(e instanceof CircleCiV3HttpError)||![403,404].includes(e.status))throw new DiscoveryError("organizations",e);
+  orgV3Error=e;orgs={rows:[],complete:false};
+ }
  // An exact lookup may resolve a legacy organization that is absent from membership enumeration.
  const normalizeOrganizations=(rows:Record<string,unknown>[])=>rows.map(item=>{
   const a=item.attributes as Record<string,unknown>,slug=safe(a.slug,256);
@@ -99,7 +106,8 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
    const fallback=await collaborations(token,budget),extra=normalizeOrganizations(fallback.rows);
    const seen=new Set(organizations.map(o=>o.id));
    for(const o of extra)if(!seen.has(o.id)){seen.add(o.id);organizations.push(o);}
-   complete=organizations.length<=200&&fallback.complete&&(!orgs.rows.length||orgs.complete);
+   if(orgV3Error&&!organizations.length)throw orgV3Error;
+   complete=!orgV3Error&&organizations.length<=200&&fallback.complete&&(!orgs.rows.length||orgs.complete);
    organizations=organizations.slice(0,200);
   }catch(e){throw new DiscoveryError("organizations",e);}
  }

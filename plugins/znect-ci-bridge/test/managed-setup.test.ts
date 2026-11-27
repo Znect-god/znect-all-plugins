@@ -220,3 +220,37 @@ it("identifies which project and read stage failed without exposing provider res
  const r=await worker.fetch(post({...input,projects:[row,{name:"Other",repository:"https://github.com/example/other",circleProject:"gh/example/other"}]}),f.env,{} as any);
  expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_access_denied",project_number:2,stage:"runs",upstream_status:403});expect(f.stored()).toBeNull();
 });
+
+describe("organization catalog access fallback",()=>{
+ const org="123e4567-e89b-42d3-a456-426614174060",project="123e4567-e89b-42d3-a456-426614174061";
+ const request=(body:unknown)=>new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ it.each([403,404])("recovers an authorized legacy organization when v3 returns %s",async(status)=>{
+  const f=envFixture();
+  const net=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+   if(u.pathname==="/api/v3/orgs")return new Response(circle,{status});
+   if(u.pathname==="/api/v2/me/collaborations"){
+    expect(new Headers(init?.headers).get("circle-token")).toBe(circle);
+    return Response.json([{id:org,slug:"github/Example",name:"Example"}]);
+   }
+   expect(u.pathname).toBe("/api/v3/projects");expect(u.searchParams.get("filter[org_id]")).toBe(org);
+   return Response.json({data:[{id:project,attributes:{slug:"gh/Example/build",name:"Build"}}]});
+  });vi.stubGlobal("fetch",net);
+  const first=await worker.fetch(request({circleToken:circle}),f.env,{} as any);
+  expect(first.status).toBe(200);expect(await first.json()).toMatchObject({organizations:[{id:org}],complete:false});
+  const result=await worker.fetch(request({circleToken:circle,orgId:org}),f.env,{} as any);
+  expect(result.status).toBe(200);const raw=await result.text();expect(raw).not.toContain(circle);
+  expect(JSON.parse(raw)).toMatchObject({projects:[{id:project,circleProject:"gh/Example/build"}]});
+  expect(f.stored()).toBeNull();expect(net).toHaveBeenCalledTimes(5);
+ });
+ it.each([401,429])("does not fall back after authentication or rate-limit status %s",async(status)=>{
+  const f=envFixture(),net=vi.fn(async()=>new Response(circle,{status}));vi.stubGlobal("fetch",net);
+  const r=await worker.fetch(request({circleToken:circle}),f.env,{} as any);
+  expect(r.status).toBe(status===429?429:422);expect(net).toHaveBeenCalledTimes(1);expect(await r.text()).not.toContain(circle);expect(f.stored()).toBeNull();
+ });
+ it("preserves the original authorization failure when v2 reveals no matching organization",async()=>{
+  const f=envFixture(),net=vi.fn(async(raw:string)=>new URL(raw).pathname==="/api/v3/orgs"?new Response(circle,{status:403}):Response.json([]));vi.stubGlobal("fetch",net);
+  const r=await worker.fetch(request({circleToken:circle,organization:"gh/Example"}),f.env,{} as any);
+  expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_access_denied",stage:"organizations",upstream_status:403});expect(net).toHaveBeenCalledTimes(2);expect(f.stored()).toBeNull();
+ });
+});
