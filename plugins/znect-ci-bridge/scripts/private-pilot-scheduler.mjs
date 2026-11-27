@@ -7,6 +7,20 @@ const MAX_WINDOW=24*60*60*1000;
 export const DIAGNOSTIC_PROTOCOL="execution-shape-v7";
 const TERMINAL=new Set(["success","succeeded","failed","failure","canceled","cancelled","not_run"]);
 const rec=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+// Explicit routes: a registered build project is not automatically authorized.
+// Additional central targets require a reviewed route; never accept arbitrary project IDs.
+export function relayRoute(r) {
+  if(!rec(r)||typeof r.request_id!=="string"||!REQUEST.test(r.request_id))return null;
+  if(r.project_id==="znect-forge"&&r.build_target==="android-debug")return "forge";
+  const slug=r.project_id==="znect-clockwork"?"clockwork":r.project_id==="znect-pro"?"pro":null;
+  if(!slug||!r.request_id.startsWith(slug+"-"))return null;
+  if(r.build_target==="source-readonly") {
+    return new RegExp("^"+slug+"-source-readonly-[0-9]{8}$").test(r.request_id)&&
+      r.recipe_branch==="diagnostics/"+r.request_id?slug:null;
+  }
+  const target=slug==="clockwork"?"android-debug":"worker-dry-run";
+  return r.build_target===target&&r.recipe_branch==="requests/"+slug+"/"+r.request_id?slug:null;
+}
 export function parsePilot(raw,now) {
   if(typeof raw!=="string"||raw.length>2048||!Number.isFinite(now))throw Error("Invalid pilot configuration.");
   let r;try{r=JSON.parse(raw);}catch{throw Error("Invalid pilot configuration.");}
@@ -17,12 +31,14 @@ export function parsePilot(raw,now) {
      (Object.prototype.hasOwnProperty.call(r,"required_diagnostic_protocol")&&(!r.diagnostic_attempt||r.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))||
      (Object.prototype.hasOwnProperty.call(r,"diagnostic_attempt")&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9))||
      (Object.prototype.hasOwnProperty.call(r,"workflow_id")&&(typeof r.workflow_id!=="string"||!UUID.test(r.workflow_id)))||
-     r.project_id!=="znect-forge"||!["android-debug","source-preflight"].includes(r.build_target)||
      typeof r.request_id!=="string"||!REQUEST.test(r.request_id)||
-     (r.build_target==="source-preflight"?
-       (!/^forge-source-preflight-[0-9]{8}$/.test(r.request_id)||r.recipe_branch!=="diagnostics/"+r.request_id||Object.keys(r).length!==keys.length):
-       (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id)&&
-      !(/^forge-acceptance-[0-9]{8}$/.test(r.request_id)&&r.recipe_branch==="work/forge-0.7.0-once-"+r.request_id.slice(-8))))||
+     (r.project_id==="znect-forge"?
+       (!["android-debug","source-preflight"].includes(r.build_target)||
+        (r.build_target==="source-preflight"?
+         (!/^forge-source-preflight-[0-9]{8}$/.test(r.request_id)||r.recipe_branch!=="diagnostics/"+r.request_id||Object.keys(r).length!==keys.length):
+         (r.recipe_branch!==BRANCH&&(!/^forge-[a-z0-9][a-z0-9-]{2,73}$/.test(r.request_id)||r.recipe_branch!=="requests/forge/"+r.request_id)&&
+          !(/^forge-acceptance-[0-9]{8}$/.test(r.request_id)&&r.recipe_branch==="work/forge-0.7.0-once-"+r.request_id.slice(-8))))):
+       !relayRoute(r))||
      typeof r.recipe_sha!=="string"||!SHA.test(r.recipe_sha)||typeof r.source_sha!=="string"||!SHA.test(r.source_sha))throw Error("Invalid pilot configuration.");
   if(typeof r.not_before!=="string"||typeof r.expires_at!=="string")throw Error("Invalid pilot window.");
   const start=Date.parse(r.not_before),end=Date.parse(r.expires_at);
@@ -74,7 +90,7 @@ export async function pollPilot({enabled,config,now,readRuns,publish,readPreflig
   // An outcome alone is not lifecycle evidence, including legacy or missing phases.
   if(!TERMINAL.has(matches[0].status)||matches[0].providerPhase!=="ended")return {status:"awaiting_terminal"};
   const request={request_id:pilot.request_id,project_id:pilot.project_id,build_target:pilot.build_target,
-    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{})};
+    recipe_sha:pilot.recipe_sha,source_sha:pilot.source_sha,run_id:matches[0].id,...(pilot.project_id!=="znect-forge"?{recipe_branch:pilot.recipe_branch}:{}),...(pilot.workflow_id?{workflow_id:pilot.workflow_id}:{}),...(pilot.diagnostic_attempt?{diagnostic_attempt:pilot.diagnostic_attempt}:{}),...(pilot.required_diagnostic_protocol?{required_diagnostic_protocol:pilot.required_diagnostic_protocol}:{}),...(pilot.single_execution_job_id?{single_execution_job_id:pilot.single_execution_job_id}:{})};
   const result=await publish(request);
   return {status:result.published===true?"published":result.reason==="already_exists"?"already_exists":"not_published"};
 }
@@ -212,5 +228,5 @@ export function bindDiagnosticRevision(data,runId,verified){
     (data.run.branch!==undefined&&data.run.branch!==evidence.branch))
     throw Error("Legacy run identity mismatch.");
   corroborateRevision(data.run.commitSha,evidence.revision);
-  return {...data,run:{...data.run,commitSha:evidence.revision}};
+  return {...data,run:{...data.run,commitSha:evidence.revision,branch:evidence.branch}};
 }
