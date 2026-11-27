@@ -20,10 +20,12 @@ export function parseRelayPolicy(raw){
     !Array.isArray(p.routes)||p.routes.length<1||p.routes.length>100)fail();
  const seen=new Set();
  for(const x of p.routes){
-  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode"])||
+  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches"])||
      !matches(ID,x.id)||!matches(ID,x.project_id)||!matches(ID,x.connection_id)||!repo(x.recipe_repository)||seen.has(x.id)||
      !Array.isArray(x.targets)||x.targets.length<1||x.targets.length>20||x.targets.some(t=>!matches(ID,t))||new Set(x.targets).size!==x.targets.length||
-     !Array.isArray(x.branch_prefixes)||x.branch_prefixes.length<1||x.branch_prefixes.length>20||x.branch_prefixes.some(t=>!prefix(t))||
+     !Array.isArray(x.branch_prefixes)||x.branch_prefixes.length>20||x.branch_prefixes.some(t=>!prefix(t))||
+     (x.branches!==undefined&&(!Array.isArray(x.branches)||x.branches.length>20||x.branches.some(t=>!branch(t))))||
+     (x.branch_prefixes.length===0&&!(x.branches?.length))||
      (x.mode!==undefined&&!["strict","observed"].includes(x.mode)))fail();
   seen.add(x.id);
  }
@@ -35,7 +37,7 @@ export function parseRelayRequest(raw,policy,now){
    q.version!==1||!matches(REQ,q.request_id)||!matches(ID,q.route_id)||!matches(ID,q.target)||!matches(SHA,q.recipe_sha)||!branch(q.recipe_branch)||
    (q.run_id!==undefined&&!matches(UUID,q.run_id))||(q.source_sha!==undefined&&!matches(SHA,q.source_sha)))fail();
  const route=policy.routes.find(x=>x.id===q.route_id);
- if(!route||!route.targets.includes(q.target)||!route.branch_prefixes.some(x=>q.recipe_branch.startsWith(x)))fail();
+ if(!route||!route.targets.includes(q.target)||!(route.branch_prefixes.some(x=>q.recipe_branch.startsWith(x))||route.branches?.includes(q.recipe_branch)))fail();
  const start=Date.parse(q.not_before),end=Date.parse(q.expires_at);
  if(typeof q.not_before!=="string"||typeof q.expires_at!=="string"||!Number.isFinite(start)||!Number.isFinite(end)||
    new Date(start).toISOString()!==q.not_before||new Date(end).toISOString()!==q.expires_at||end<=start||end-start>86400000)fail();
@@ -74,11 +76,11 @@ export async function selectConfiguredRun(ctx,now,data,resolveRevision){
  const exactRuns=[];
  for(const run of candidates){
   let revision=typeof run.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(run.commitSha)?run.commitSha.toLowerCase():null;
-  if(!revision){
-   if(typeof resolveRevision!=="function")return {status:"missing_revision"};
-   revision=await resolveRevision(run,r);
-   if(!matches(SHA,revision)||!corroborates(run.commitSha,revision))throw Error("Configured relay provider identity mismatch.");
-  }
+  if(typeof resolveRevision==="function"){
+   const resolved=await resolveRevision(run,r);
+   if(!matches(SHA,resolved)||!corroborates(run.commitSha,resolved)||(revision&&revision!==resolved))throw Error("Configured relay provider identity mismatch.");
+   revision=resolved;
+  }else if(!revision)return {status:"missing_revision"};
   if(revision===q.recipe_sha)exactRuns.push({...run,commitSha:revision});
  }
  if(exactRuns.length!==1)return {status:exactRuns.length?"ambiguous_run":candidates.length?"revision_mismatch":"awaiting_run"};
