@@ -11,6 +11,7 @@ export { BuildEventStore };
 
 interface Env {
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
+  ZNECT_RELAY_POLICY?: string;
   ZNECT_PRIVATE_RELAY_PILOT?: string;
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   CIRCLECI_TOKEN: string;
