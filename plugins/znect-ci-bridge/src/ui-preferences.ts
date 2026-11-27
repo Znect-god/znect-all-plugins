@@ -1,4 +1,4 @@
-// UI preferences are tab-local and never contain credentials or diagnostic data.
+// Language is page-local; only the allowlisted theme preference persists. No credentials or diagnostic data.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Read-only CircleCI dashboard · registered Znect projects": "Панель CircleCI · только чтение · зарегистрированные проекты",
   "FREE WEB ACCESS": "ВЕБ-ДОСТУП",
@@ -255,11 +255,25 @@ const browser=String.raw`
      document.querySelectorAll("[data-ui-"+attr+"]").forEach(function(node){node.setAttribute(attr,translate(node.getAttribute("data-ui-"+attr)));});
    });
  }
+ // This shared, same-origin preference contains only one of three public theme values.
+ var themeKey="znect-ci-bridge.ui.theme.v1";
+ function validTheme(value){return value==="light"||value==="dark"||value==="auto";}
+ function readTheme(){try{var value=window.localStorage.getItem(themeKey);return validTheme(value)?value:"auto";}catch(_error){return "auto";}}
  function applyTheme(){root.dataset.theme=theme.value==="auto"?(media.matches?"dark":"light"):theme.value;}
  language.value=(navigator.language||"en").toLowerCase().startsWith("ru")?"ru":"en";
+ theme.value=readTheme();
  language.addEventListener("change",applyLanguage);
- theme.addEventListener("change",applyTheme);
- if(media.addEventListener)media.addEventListener("change",applyTheme);
+ theme.addEventListener("change",function(){
+   if(!validTheme(theme.value))theme.value="auto";
+   applyTheme();
+   try{window.localStorage.setItem(themeKey,theme.value);}catch(_error){}
+ });
+ if(media.addEventListener)media.addEventListener("change",function(){if(theme.value==="auto")applyTheme();});
+ if(window.addEventListener)window.addEventListener("storage",function(event){
+   if(event.key!==themeKey&&event.key!==null)return;
+   try{if(event.storageArea!==window.localStorage)return;}catch(_error){return;}
+   theme.value=readTheme();applyTheme();
+ });
  applyLanguage();applyTheme();
 })();
 `;

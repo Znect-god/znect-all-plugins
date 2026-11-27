@@ -45,3 +45,34 @@ it("renders only known observation codes and bounded numeric counts",()=>{
   expect(UI_TRANSLATIONS["Refresh events"]).toBe("Обновить события");
   expect(DASHBOARD_HTML).toContain('data-ui-text="Refresh events"');
 });
+
+it("preserves explicit theme across pages, system changes and same-origin tabs",()=>{
+ const stored=new Map<string,string>();
+ const writes:Array<[string,string]>=[];
+ const storage={getItem:(key:string)=>stored.get(key)??null,setItem:(key:string,value:string)=>{writes.push([key,value]);stored.set(key,value);}};
+ function page(systemDark:boolean,blocked=false){
+   const handlers:Record<string,(event?:any)=>void>={};
+   const language={value:"en",addEventListener:(_event:string,fn:()=>void)=>{handlers.language=fn;}};
+   const theme={value:"auto",addEventListener:(_event:string,fn:()=>void)=>{handlers.theme=fn;}};
+   const root={lang:"en",dataset:{theme:""}};
+   const media={matches:systemDark,addEventListener:(_event:string,fn:()=>void)=>{handlers.media=fn;}};
+   const window={matchMedia:()=>media,addEventListener:(event:string,fn:(event:any)=>void)=>{handlers[event]=fn;},
+     get localStorage(){if(blocked)throw Error("storage denied");return storage;}};
+   runInNewContext(UI_PREFERENCES_SCRIPT,{window,navigator:{language:"en"},document:{documentElement:root,
+      getElementById:(id:string)=>id==="ui-language"?language:theme,querySelectorAll:()=>[]}});
+   return {handlers,theme,root,media};
+ }
+ const first=page(false);expect(first.root.dataset.theme).toBe("light");
+ first.theme.value="dark";first.handlers.theme();
+ const second=page(false);expect(second.theme.value).toBe("dark");expect(second.root.dataset.theme).toBe("dark");
+ second.handlers.media();expect(second.root.dataset.theme).toBe("dark");
+ first.theme.value="light";first.handlers.theme();
+ second.handlers.storage({key:"unrelated",storageArea:storage});expect(second.root.dataset.theme).toBe("dark");
+ second.handlers.storage({key:"znect-ci-bridge.ui.theme.v1",storageArea:storage});expect(second.root.dataset.theme).toBe("light");
+ first.theme.value="auto";first.handlers.theme();
+ const third=page(true);expect(third.root.dataset.theme).toBe("dark");
+ third.media.matches=false;third.handlers.media();expect(third.root.dataset.theme).toBe("light");
+ expect(writes).toEqual([["znect-ci-bridge.ui.theme.v1","dark"],["znect-ci-bridge.ui.theme.v1","light"],["znect-ci-bridge.ui.theme.v1","auto"]]);
+ stored.set("znect-ci-bridge.ui.theme.v1","unexpected");expect(page(false).theme.value).toBe("auto");
+ const unavailable=page(false,true);unavailable.theme.value="dark";unavailable.handlers.theme();expect(unavailable.root.dataset.theme).toBe("dark");
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DASHBOARD_HTML } from "../src/ui";
+import { UI_PREFERENCES_SCRIPT } from "../src/ui-preferences";
 
 describe("browser dashboard security", () => {
   it("never calls a truncated diagnostic export complete",()=>{
@@ -17,8 +18,11 @@ describe("browser dashboard security", () => {
   it("does not persist the web token in browser storage or URL state", () => {
     expect(DASHBOARD_HTML).toContain('var token=""');
     for (const storageOrUrl of ["localStorage", "sessionStorage", "location.search", "location.hash"]) {
-      expect(DASHBOARD_HTML).not.toContain(storageOrUrl);
+      expect(DASHBOARD_HTML.replace(UI_PREFERENCES_SCRIPT,"")).not.toContain(storageOrUrl);
     }
+    expect(UI_PREFERENCES_SCRIPT).not.toMatch(/tokenInput|Authorization|Bearer|sessionStorage|location\.search|location\.hash/i);
+    expect(UI_PREFERENCES_SCRIPT.match(/\.setItem\(/g)).toHaveLength(1);
+    expect(UI_PREFERENCES_SCRIPT).toContain("window.localStorage.setItem(themeKey,theme.value)");
     expect(DASHBOARD_HTML).toContain("tokenInput.value");
     expect(DASHBOARD_HTML).toContain("tokenInput.value=\"\"");
   });
