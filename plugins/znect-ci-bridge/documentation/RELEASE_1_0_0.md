@@ -23,3 +23,5 @@ Disable the public route, keep existing private Worker untouched, review session
 ## Engineering checkpoint
 
 [CI 537](https://github.com/Znect-god/znect-all-plugins/actions/runs/46056614797) for bc975a9462e4c2238f43087fc4428b81c1044d79 completed success: TypeScript/Vitest, both independent packages, Combined browser acceptance and public dry-run. Previous Chrome startup timeout did not recur. Source-candidate publication and pilot promotion were skipped. New staging package and local SQLite public fixture added after this checkpoint; they require fresh exact-revision CI. Read PUBLIC_STAGING.md. No live deployment or public URL.
+
+[CI 541](https://github.com/Znect-god/znect-all-plugins/actions/runs/46057011280) on f8ce24499526ae12aab213a4025686f471b713cb: independent Standard and MCP plus public Worker dry-run passed. Local public workerd acceptance did not start because its assumed output filename index.js did not exist. Corrected the invocation to select exactly one actual top-level JavaScript bundle, failing closed if ambiguous. This is a test harness correction, not evidence that session isolation or packaging passed. No deployment.
