@@ -24,7 +24,7 @@ describe("separate Worker OAuth MCP resource",()=>{
   expect(f).not.toHaveBeenCalled();expect(handler).not.toHaveBeenCalled();
  });
  it("verifies live introspection every time and denies invalid, revoked or mis-scoped claims",async()=>{
-  const f=vi.fn(async(url:string,init:RequestInit)=>{expect(url).toBe(issuer+"/introspect");expect(init.redirect).toBe("error");expect(String(init.body)).toContain("token=oauth-token");expect(typeof init.body).toBe("string");expect(new Headers(init.headers).get("cache-control")).toBe("no-store, no-cache");return Response.json(claims);});vi.stubGlobal("fetch",f);
+  const f=vi.fn(async(url:string,init:RequestInit)=>{expect(url).toBe(issuer+"/introspect");expect(init.redirect).toBe("manual");expect(String(init.body)).toContain("token=oauth-token");expect(typeof init.body).toBe("string");expect(new Headers(init.headers).get("cache-control")).toBe("no-store, no-cache");return Response.json(claims);});vi.stubGlobal("fetch",f);
   const handler=vi.fn(async(_req:Request,token:string)=>{expect(token).toBe("oauth-token");return new Response("ok");});
   expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),env,handler)).status).toBe(200);
   for(const [claim,status] of [[{active:false},401],[{aud:origin+"/mcp"},401],[{sub:"other"},403],[{scope:"other"},403],[{exp:1},401]] as const){
@@ -34,6 +34,15 @@ describe("separate Worker OAuth MCP resource",()=>{
   expect(handler).toHaveBeenCalledTimes(1);expect(f).toHaveBeenCalledTimes(6);
   f.mockRejectedValueOnce(Error("private upstream error"));
   expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),env,handler)).status).toBe(503);
+ });
+ it("rejects every redirect and never forwards introspection credentials",async()=>{
+  for(const status of [301,302,303,307,308]){
+   const f=vi.fn(async(_input:string,init:RequestInit)=>{expect(init.redirect).toBe("manual");return new Response(null,{status,headers:{location:"https://evil.example/collect"}});});
+   vi.stubGlobal("fetch",f);
+   const handler=vi.fn(async()=>new Response("ok"));
+   expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),env,handler)).status).toBe(503);
+   expect(f).toHaveBeenCalledTimes(1);expect(handler).not.toHaveBeenCalled();
+  }
  });
  it("preserves the host receiver of fetch in the default introspection transport",async()=>{
   let calls=0;

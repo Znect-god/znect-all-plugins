@@ -20,7 +20,7 @@ test("OAuth accepts only active resource-bound, unexpired authorized subjects wi
 test("introspection uses only pinned issuer URL, bounded response and no redirects or fallback",async()=>{
   let calls=0;
   const mock:typeof fetch=async(input,init)=>{
-    calls++;assert.equal(input,config.introspectionEndpoint);assert.equal(init?.method,"POST");assert.equal(init?.redirect,"error");
+    calls++;assert.equal(input,config.introspectionEndpoint);assert.equal(init?.method,"POST");assert.equal(init?.redirect,"manual");
     assert.match(new Headers(init?.headers).get("authorization")??"",/^Basic /);
     assert.equal(new URLSearchParams(String(init?.body)).get("token"),"access-123");
     return Response.json(claims);

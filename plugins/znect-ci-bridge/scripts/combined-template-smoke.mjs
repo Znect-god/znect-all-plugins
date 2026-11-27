@@ -8,7 +8,7 @@ const bundle=process.argv[2];assert.ok(bundle);
 const origin="https://bridge.test",issuer="https://identity.test",resource=origin+"/mcp/oauth";
 const admin="a".repeat(64),web="b".repeat(64),mcp="c".repeat(64),circle="fixture-circleci-only",oauth="fixture-oauth-only",introspection="fixture-introspection-only";
 const rows=["North","River"].map((name,i)=>({name,repository:"https://github.com/SampleOrg/"+name,circleProject:"gh/SampleOrg/"+name,uuid:"123e4567-e89b-42d3-a456-"+String(100+i).padStart(12,"0")}));
-let active=true,providerCalls=0,issuerCalls=0,issuerAttempts=0;
+let active=true,issuerRedirect=false,providerCalls=0,issuerCalls=0,issuerAttempts=0;
 const issuerChecks=[];
 const unexpected=[];
 const reply=(value,status=200)=>new ResponseFixture(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});
@@ -26,7 +26,7 @@ async function outboundService(request){
   const method=request.method==="POST",auth=request.headers.get("authorization")==="Basic "+Buffer.from("fixture-client:"+introspection).toString("base64"),contentType=(request.headers.get("content-type")||"").startsWith("application/x-www-form-urlencoded");
   let bodyOk=false;try{const body=new URLSearchParams(await request.text());bodyOk=body.get("token")===oauth&&body.get("token_type_hint")==="access_token";}catch{}
   issuerChecks.push({method,auth,contentType,bodyOk});
-  if(method&&auth&&contentType&&bodyOk){issuerCalls++;return reply({active,iss:issuer,sub:"owner",aud:resource,scope:"ci:read",exp:Math.floor(Date.now()/1000)+3600});}
+  if(method&&auth&&contentType&&bodyOk){issuerCalls++;if(issuerRedirect)return new ResponseFixture(null,{status:307,headers:{location:"https://denied.test/collect"}});return reply({active,iss:issuer,sub:"owner",aud:resource,scope:"ci:read",exp:Math.floor(Date.now()/1000)+3600});}
  }
  unexpected.push(request.method+" "+url.origin+url.pathname);
  return reply({error:"unexpected_fixture_request"},500);
@@ -53,6 +53,7 @@ try{
  assert.ok((await tools("/mcp",mcp)).length>0);
  const external=await tools("/mcp/oauth",oauth);assert.ok(external.length>0&&external.every(t=>t.annotations?.readOnlyHint&&t._meta?.securitySchemes?.[0]?.type==="oauth2"));
  active=false;assert.equal((await rpc("/mcp/oauth",oauth)).status,401);assert.equal(issuerCalls,2);assert.equal(issuerAttempts,2);
+ issuerRedirect=true;assert.equal((await rpc("/mcp/oauth",oauth)).status,503);assert.equal(issuerAttempts,3);assert.equal(issuerCalls,3);assert.deepEqual(unexpected,[]);
  const current=await post("/setup/manage/read",{});assert.equal(current.status,200);const config=await current.json();
  const rotated="d".repeat(64);const change=await post("/setup/manage/save",{revision:config.revision,projects:config.projects,removeIds:[],webToken:rotated});assert.equal(change.status,200);
  assert.equal((await get("/api/v1/projects",web)).status,401);assert.equal((await get("/api/v1/projects",rotated)).status,200);
