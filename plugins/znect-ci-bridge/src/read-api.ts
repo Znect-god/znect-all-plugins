@@ -27,9 +27,9 @@ function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?
   return { project, connection };
 }
 
-function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string, recoverLegacyExecution=false) {
+function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string, recoverLegacyExecution=false, sharedBudget?: NetworkBudget) {
   const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
-  const budget = new NetworkBudget();
+  const budget = sharedBudget ?? new NetworkBudget();
   return {
     project,
     connection,
@@ -235,7 +235,7 @@ function classifyJobDetailFailure(error:unknown):string {
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
   return "job_detail_unavailable";
 }
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
@@ -446,7 +446,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if (!Number.isInteger(limit) || limit < 1 || limit > 30) return json({ error: "limit must be an integer between 1 and 30." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,false,sharedBudget);
       const runs = await adapter.listRuns(scope, limit);
       return boundedJson(redactedBoundedJson({ project: { id: project.id, name: project.name, provider: adapter.provider }, runs }, env, 100_000), 100_000);
     }
@@ -515,7 +515,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(modes.length>1||(modes.length===1&&(modes[0]!=="observed"||internalTarget!==undefined)))
         return json({error:"Invalid diagnostic mode."},400);
       const interactive=modes[0]==="observed";
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
       let workflows:Awaited<ReturnType<typeof adapter.listWorkflows>>;
