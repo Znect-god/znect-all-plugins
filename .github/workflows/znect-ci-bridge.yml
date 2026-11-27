@@ -226,10 +226,10 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           // No checkout, dependencies, credential arguments or raw response output.
-          const preview="https://be19a1a9-znect-ci-bridge.znect699.workers.dev";
+          const preview="https://f19f5a8e-znect-ci-bridge.znect699.workers.dev";
           const production="https://znect-ci-bridge.znect699.workers.dev";
           const token=process.env.PREVIEW_WEB_TOKEN||"";
-          const evidence={source_revision:"0f2efd1e959035fc0d2c9bfdd634a8357c2966a1",preview_deployment:"be19a1a9-7def-4144-a5bf-2f5b9a81af85",public_checks:{},authenticated_checks:{status:"not_run"},hosted_cron_verified:false,private_report_verified:false};
+          const evidence={source_revision:"e37af8e8c871931e6c19d82d1b3618bf2aed55fd",preview_deployment:"f19f5a8e-21fa-488e-bed9-08da7c392540",public_checks:{},authenticated_checks:{status:"not_run"},hosted_cron_verified:false,private_report_verified:false};
           const fixed=(code)=>{throw Error(code);};
           async function get(origin,path,authenticated=false){
             if(authenticated&&origin!==preview)fixed("credential_scope_rejected");
