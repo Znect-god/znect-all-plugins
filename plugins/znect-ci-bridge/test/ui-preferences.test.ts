@@ -128,13 +128,17 @@ it("uses gold step navigation with softer readable light theme typography",()=>{
 });
 
 it("explains activation and correct token destinations before the mandatory setup acknowledgment",()=>{
- const both=setupHtml(true),standard=setupHtml(false);
+ // Test rendered markup, not the shared bilingual script dictionary.
+ const markup=(html:string)=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"");
+ const both=markup(setupHtml(true)),standard=markup(setupHtml(false));
  expect(both).toContain('id="setup-ack" type="checkbox"');
  expect(both).toContain('id="setup-complete" type="button" disabled');
  expect(both).toContain("MCP tab (/connect/mcp)");
  expect(both).toContain("Clients that require OAuth");
  expect(standard).not.toContain("MCP tab (/connect/mcp)");
  expect(standard).toContain("This edition has no MCP endpoint");
+ expect(standard).not.toContain('id="setup-mcp"');
+ expect(both).toContain('id="setup-mcp"');
  expect(manageHtml(true)).toContain("Access tokens become active only after successful verification and saving.");
  expect(UI_TRANSLATIONS["I have read the instructions and know where to use the access tokens."]).toBeTruthy();
 });
