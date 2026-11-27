@@ -1,9 +1,9 @@
 // Real bundled Worker + local workerd; all external requests are intercepted.
 // No actual CircleCI/GitHub credentials, account access, deployment or CI mutations.
 import assert from "node:assert/strict";
-import {resolve} from "node:path";
+import {resolve,dirname} from "node:path";
 import miniflare from "miniflare";
-const {Miniflare}=miniflare;
+const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const FixtureResponse=miniflare.Response??globalThis.Response;
 const [bundle,edition]=process.argv.slice(2);
 assert.ok(bundle&&["combined","standard"].includes(edition),"Specify bundle path and edition");
@@ -87,9 +87,11 @@ for(const f of fixtures){
 }
 const bindings={WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",CIRCLECI_TOKEN:circle,ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:publisher,
  ZNECT_RELAY_POLICY:JSON.stringify(policy),ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
-const options={modules:true,scriptPath:resolve(bundle),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,outboundService,cf:false,
  ratelimits:{[edition==="standard"?"API_RATE_LIMITER":"MCP_RATE_LIMITER"]:{namespace_id:"1234567",simple:{limit:60,period:60}}}};
-const mf=new Miniflare(options);
+// The locked v5 runtime requires migrated workers-array/module configuration.
+assert.equal(typeof convertV4MiniflareOptions,"function");
+const mf=new Miniflare(convertV4MiniflareOptions(options));
 try{
  const local="http://localhost",request=(path,token,method="GET")=>mf.dispatchFetch(local+path,{method,headers:token?{authorization:"Bearer "+token}:{}});
  const health=await request("/health");assert.equal(health.status,200);assert.equal((await health.json()).service,"znect-ci-bridge");
