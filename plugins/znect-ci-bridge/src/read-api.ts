@@ -1,7 +1,7 @@
 import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
-import { describeProjectStatus, findProject, loadProjectRegistry, readConfigText, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
 import { isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
@@ -243,7 +243,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   try {
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
-      return boundedJson(JSON.stringify({ projects }), 20_000);
+      return boundedJson(JSON.stringify({ projects }), MAX_PROJECT_CATALOG_CHARS);
     }
 
     if (url.pathname === "/api/v1/events") {
