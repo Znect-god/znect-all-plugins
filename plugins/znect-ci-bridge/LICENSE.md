@@ -6,6 +6,10 @@ Copyright © 2026 the respective copyright holders of the original Znect CI Brid
  
 **Status:** these non-commercial beta terms have been approved by the project maintainer on 26 November 2026. They apply to authorized beta distributions of Znect CI Bridge (CIBridge) by the relevant copyright holders. This approval does not establish ownership of third-party material, retroactively change earlier licenses, or authorize publication before rights and dependency compliance have been verified.
  
+## Version applicability — 0.1.0 beta candidate
+
+The existing ZBL-1.0 terms continue unchanged for an authorized Znect CI Bridge 0.1.0 beta distribution, including configuration-driven multi-project diagnostics and optional Relay V2. Users may configure their own authorized projects, repositories and Workers within the non-commercial grant below; there is no requirement to use Znect Build. This clarification does not extend the commercial or redistribution grant. Publication remains subject to verification of rights-holder identity, authority, third-party compliance and package acceptance; no final release or legal certification is asserted.
+
 ## 1. Scope
  
 “Software” means the original Znect CI Bridge source code, documentation and other original project materials specifically distributed under this license by their copyright holders (“Licensor”). It includes the Standard, MCP and combined Worker editions of CIBridge. It does not include unrelated repositories or products, third-party components, trademarks belonging to others, or users' own projects and data.

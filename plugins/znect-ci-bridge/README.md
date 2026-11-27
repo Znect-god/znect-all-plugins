@@ -8,6 +8,8 @@ The approved beta terms permit personal non-commercial use only; business and cl
 
 ## Start here
 
+**[Установка и использование от А до Я](documentation/GUIDE_A_TO_Z_RU.md)** — пошаговая настройка с телефона, GitHub, CircleCI, Cloudflare, токены, два независимых проекта, автоматические отчёты и безопасная приёмка. No maintainer-specific configuration is required.
+
 **[Универсальная инструкция / Universal setup and user guide (Russian)](documentation/START_HERE.md)** — install, configure your own CircleCI projects, deploy, connect, diagnose failures, export reports, update and recover. Includes both connection modes and the combined Worker option.
 
 - **Standard:** independent Cloudflare Worker, authenticated REST and browser dashboard, signed webhook inbox, user-reviewed JSON reports. No MCP dependency.

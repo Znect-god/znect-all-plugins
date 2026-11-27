@@ -25,6 +25,7 @@ describe("unified source distribution",()=>{
       expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
+      for(const doc of ["GUIDE_A_TO_Z_RU.md","PUBLIC_BETA_ACCEPTANCE.md"])expect(existsSync(join(dest,"documentation",doc))).toBe(true);
       for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md"]){
         const expected=readFileSync(resolve(notice),"utf8");
         for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
