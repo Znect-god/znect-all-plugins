@@ -131,3 +131,56 @@ test("accepts 100 and 200 distinct configured routes without per-project code ch
  assert.throws(()=>parseRelayPolicy(JSON.stringify({...policy,routes:[...routes,{...route,id:"route-extra"}]})));
  assert.throws(()=>parseRelayPolicy(JSON.stringify({...policy,routes:[...routes.slice(0,100),routes[0]]})));
 });
+
+const extraDestination={id:"secondary-reports",repository:"ExampleOrg/OtherPrivate",branch:"diagnostics"};
+const otherDestination={id:"unused-reports",repository:"ExampleOrg/UnusedPrivate",branch:"reports"};
+const multiRoute={...route,destination_id:extraDestination.id};
+const multiPolicy={...policy,report_destinations:[extraDestination,otherDestination],routes:[multiRoute]};
+const multiContext=()=>parseRelayRequest(JSON.stringify(request),parseRelayPolicy(JSON.stringify(multiPolicy)),now);
+const extraMeta=()=>Response.json({full_name:extraDestination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
+const extraBranch=()=>Response.json({name:extraDestination.branch});
+test("shared private repository or multiple report repositories are selected only by trusted route policy",async()=>{
+ const q=[meta(),branch(),file(inbox,request),extraMeta(),extraBranch(),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),fetchImpl:async(url,o)=>{calls.push({url,o});return q.shift();}});
+ assert.equal(result.destination_id,extraDestination.id);assert.equal(result.status,"published");
+ assert.deepEqual(calls.map(c=>c.o.method),["GET","GET","GET","GET","GET","GET","PUT"]);
+ assert.ok(calls.slice(0,3).every(c=>c.url.startsWith("https://api.github.com/repos/"+policy.destination.repository)));
+ assert.ok(calls.slice(3).every(c=>c.url.startsWith("https://api.github.com/repos/"+extraDestination.repository)));
+ assert.ok(!calls.some(c=>c.url.includes(otherDestination.repository)));
+ const payload=JSON.parse(calls.at(-1).o.body),report=JSON.parse(Buffer.from(payload.content,"base64").toString("utf8"));
+ assert.equal(payload.branch,extraDestination.branch);assert.equal(payload.sha,undefined);assert.equal(report.report_destination_id,extraDestination.id);
+ assert.equal(report.raw_logs_included,false);
+ const prior=[meta(),branch(),file(inbox,request),extraMeta(),extraBranch(),file(path,report)];
+ assert.equal((await runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
+});
+test("only a selected private destination is verified; public or redirected sinks fail before provider access",async()=>{
+ for(const bad of [Response.json({full_name:extraDestination.repository,private:false,visibility:"public",archived:false,default_branch:"main"}),new Response(null,{status:302,headers:{Location:"https://example.invalid"}})]){
+  const q=[meta(),branch(),file(inbox,request),bad],calls=[];
+  await assert.rejects(runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async(url,o)=>{calls.push(o.method);return q.shift();}}));
+  assert.deepEqual(calls,["GET","GET","GET","GET"]);
+ }
+});
+test("inbox cannot supply a destination; host configuration rejects duplicate or unknown destinations",()=>{
+ const p=parseRelayPolicy(JSON.stringify(multiPolicy));
+ for(const patch of [{destination_id:otherDestination.id},{report_destination_id:otherDestination.id},{destination:{repository:"Other/Public",branch:"main"}}])
+  assert.throws(()=>parseRelayRequest(JSON.stringify({...request,...patch}),p,now));
+ for(const bad of [{...multiPolicy,routes:[{...multiRoute,destination_id:"unregistered"}]},
+  {...multiPolicy,report_destinations:[extraDestination,extraDestination]},
+  {...multiPolicy,report_destinations:[{...extraDestination,repository:policy.destination.repository,branch:policy.destination.branch}]},
+  {...multiPolicy,report_destinations:[{...extraDestination,branch:"main"}]}])
+  assert.throws(()=>parseRelayPolicy(JSON.stringify(bad)));
+});
+test("central CI repository can route distinct branches, not overlapping branches to different sinks",async()=>{
+ const central={...route,id:"first-product",branch_prefixes:["requests/first/"],branches:[]};
+ const other={...central,id:"second-product",destination_id:extraDestination.id,branch_prefixes:["requests/second/"]};
+ const config=parseRelayPolicy(JSON.stringify({...multiPolicy,routes:[central,other]}));
+ const q={...request,route_id:other.id,recipe_branch:"requests/second/example"};
+ const ctx=parseRelayRequest(JSON.stringify(q),config,now);
+ assert.equal(ctx.route.project_id,central.project_id);assert.equal(ctx.destination.repository,extraDestination.repository);
+ assert.throws(()=>parseRelayRequest(JSON.stringify({...q,recipe_branch:"requests/first/example"}),config,now));
+ const centralRun={...run,branch:q.recipe_branch};
+ assert.equal((await selectConfiguredRun(ctx,now,runs([{...centralRun,branch:"requests/first/example"},centralRun]),async()=>sha)).status,"ready");
+ for(const ambiguous of [{...other,branch_prefixes:["requests/"]},{...other,branch_prefixes:[],branches:["requests/first/example"]}]){
+  assert.throws(()=>parseRelayPolicy(JSON.stringify({...multiPolicy,routes:[central,ambiguous]})));
+ }
+});
