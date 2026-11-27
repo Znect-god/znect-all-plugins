@@ -220,6 +220,25 @@ jobs:
           path: ${{ runner.temp }}/znect-template-candidate/
           retention-days: 14
           if-no-files-found: error
+      - name: Stage isolated Combined interactive template (no deployment)
+        run: |
+          node scripts/stage-combined-template.mjs "$RUNNER_TEMP/znect-combined-template" "$GITHUB_SHA" ci-bridge-combined-test 9876543220 9876543221
+          mkdir "$RUNNER_TEMP/znect-combined-template-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-combined-template | gzip -n > "$RUNNER_TEMP/znect-combined-template-candidate/znect-combined-template.tar.gz"
+          (cd "$RUNNER_TEMP/znect-combined-template-candidate" && sha256sum znect-combined-template.tar.gz > SHA256SUMS)
+      - name: Compile generated Combined template from its own root
+        working-directory: ${{ runner.temp }}/znect-combined-template
+        run: |
+          npm ci
+          npm run build
+          npm run dry-run
+      - name: Retain tested Combined candidate (not public or deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-template-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-combined-template-candidate/
+          retention-days: 14
+          if-no-files-found: error
       - name: Retain engineering candidate (no deployment or public release)
         uses: actions/upload-artifact@v4
         with:

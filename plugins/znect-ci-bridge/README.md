@@ -20,6 +20,8 @@ Each operator configures their own project registry, hosting and credentials. If
 
 **[Cloudflare Standard template (candidate)](documentation/CLOUDFLARE_TEMPLATE.md)** — stage an independent deployment root offline; actual Cloudflare installation and public button remain gated.
 
+**[Combined interactive template (candidate)](documentation/CLOUDFLARE_TEMPLATE.md)** — both modes in a single self-hosted Worker, no scheduled relay or implicit project; live acceptance pending.
+
 ## Install from a verified source
 
 From the plugin root with Node >=22.12, prepare the unified source candidate with `node scripts/stage-product.mjs /tmp/znect-bridge`. The output contains PRODUCT.json, both optional runtime packages, documentation, LICENSE.md and THIRD_PARTY_NOTICES.md, and checksums; no dependencies, credentials or automatic deployment.
