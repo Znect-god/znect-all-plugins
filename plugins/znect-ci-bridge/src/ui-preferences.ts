@@ -191,6 +191,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "No projects found.": "Проекты не найдены.",
   "Choose an organization.": "Выберите организацию.",
   "No organizations found.": "Организации не найдены.",
+  " — project identity could not be verified": " — не удалось подтвердить идентификатор проекта",
   " — manual connection required": " — требуется ручное подключение",
   " — enter GitHub URL after selection": " — укажите ссылку GitHub после выбора",
   "Add at most 10 projects per verification.": "Добавляйте не более 10 проектов за одну проверку.",

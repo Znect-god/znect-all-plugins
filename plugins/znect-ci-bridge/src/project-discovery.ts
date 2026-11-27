@@ -1,5 +1,5 @@
 // Read-only, admin-authorized CircleCI catalog discovery. No registry writes.
-import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError} from "./circleci-v3";
+import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError,resolveCircleCiProject} from "./circleci-v3";
 import {isCircleCiProjectSlug} from "./registry";
 import {NetworkBudget,CircleCiRateLimitError} from "./network-budget";
 import {redactKnownSecrets,fetchWithSafeErrors,readBoundedJson,discardResponseBody,retryAfterSeconds} from "./security";
@@ -109,10 +109,43 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  let page:Awaited<ReturnType<typeof collect>>;
  try{page=await collect(token,"projects",{"filter[org_id]":org.id,...(input.name?{"filter[name]":input.name}:{})},budget);}
  catch(e){throw new DiscoveryError("projects",e);}
- const projects=page.rows.map(item=>{
-  const a=item.attributes as Record<string,unknown>,slug=safe(a.slug,256),supported=isCircleCiProjectSlug(slug);
-  const repo=supported&&/^(?:gh|github)\//.test(slug)?slug.split("/").slice(1).join("/"):"";
-  return {id:item.id as string,name:safe(a.name,160)||repo||slug||item.id as string,circleProject:supported?slug:"",repository:repo?"https://github.com/"+repo:""};
- });
- return {organizations,projects,complete:complete&&page.complete};
+ // Some real v3 catalog rows contain only a name and UUID. Recover a
+ // candidate slug for classic GitHub projects, then verify the exact UUID.
+ // Never infer an opaque CircleCI slug from a project display name.
+ const projects:{id:string;name:string;circleProject:string;repository:string}[]=[];
+ let remaining=10,unresolvedByBudget=false;
+ for(const item of page.rows){
+  const a=item.attributes as Record<string,unknown>,id=item.id as string,name=safe(a.name,160);
+  let slug=safe(a.slug,256);
+  if(!isCircleCiProjectSlug(slug)){
+   slug="";
+   const classic=/^(?:gh|github)\/([A-Za-z0-9_.-]+)$/.exec(org.slug);
+   const candidates=classic&&/^[A-Za-z0-9_.-]+$/.test(name)&&name!=="."&&name!==".."?["gh/"+classic[1]+"/"+name,"github/"+classic[1]+"/"+name]:[];
+   // An exact detail response may provide a slug absent from list results.
+   if(remaining>0){
+    remaining--;
+    try{
+     const detail=await circleV3Get<unknown>(token,"/api/v3/projects/"+id,budget);
+     if(record(detail)&&record(detail.data)&&detail.data.id===id&&record(detail.data.attributes)){
+      const exact=safe(detail.data.attributes.slug,256);
+      if(isCircleCiProjectSlug(exact))candidates.unshift(exact);
+     }
+    }catch(e){if(e instanceof CircleCiRateLimitError||e instanceof CircleCiV3HttpError&&e.status===401)throw new DiscoveryError("projects",e);}
+   }else unresolvedByBudget=true;
+   for(const candidate of new Set(candidates)){
+    if(!isCircleCiProjectSlug(candidate))continue;
+    if(remaining<=0){unresolvedByBudget=true;break;}
+    remaining--;
+    try{
+     const verified=await resolveCircleCiProject(token,candidate,budget);
+     if(verified.id===id){slug=candidate;break;}
+    }catch(e){if(e instanceof CircleCiRateLimitError||e instanceof CircleCiV3HttpError&&e.status===401)throw new DiscoveryError("projects",e);}
+   }
+  }
+  const repo=/^(?:gh|github)\//.test(slug)?slug.split("/").slice(1).join("/"):"";
+  projects.push({id,name:name||repo||slug||id,circleProject:slug,repository:repo?"https://github.com/"+repo:""});
+ }
+ // A selected organization is already authenticated; incomplete enumeration
+ // of other organizations must not mark its project list as incomplete.
+ return {organizations,projects,complete:page.complete&&!unresolvedByBudget};
 }

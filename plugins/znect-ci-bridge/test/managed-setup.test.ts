@@ -171,3 +171,22 @@ describe("collaboration discovery fallback",()=>{
   const raw=await result.text();expect(raw).not.toContain(circle);expect(JSON.parse(raw)).toMatchObject({projects:[{id:project,circleProject:"gh/Example/build"}]});expect(f.stored()).toBeNull();expect(net).toHaveBeenCalledTimes(5);
  });
 });
+
+describe("missing project slugs in live catalog",()=>{
+ it("recovers classic GitHub slugs only when an exact lookup matches the listed project UUID",async()=>{
+  const f=envFixture(),org="123e4567-e89b-42d3-a456-426614174040",a="123e4567-e89b-42d3-a456-426614174041",b="123e4567-e89b-42d3-a456-426614174042";
+  const request=new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify({circleToken:circle,orgId:org})});
+  const net=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"github/Example",name:"Example"}}]});
+   if(u.pathname.startsWith("/api/v3/projects/"))return Response.json({data:{id:u.pathname.split("/").pop(),attributes:{name:"No slug"}}});
+   const slug=u.searchParams.get("filter[slug]");
+   if(slug)return Response.json({data:[{id:a,attributes:{}}]}); // The second name intentionally resolves to a different UUID.
+   expect(u.searchParams.get("filter[org_id]")).toBe(org);
+   return Response.json({data:[{id:a,attributes:{name:"build"}},{id:b,attributes:{name:"other"}}]});
+  });vi.stubGlobal("fetch",net);
+  const response=await worker.fetch(request,f.env,{} as any);expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({complete:true,projects:[{id:a,name:"build",circleProject:"gh/Example/build",repository:"https://github.com/Example/build"},{id:b,name:"other",circleProject:"",repository:""}]});
+  expect(f.stored()).toBeNull();
+ });
+});
