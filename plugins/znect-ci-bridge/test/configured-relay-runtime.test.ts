@@ -95,3 +95,20 @@ describe("repository topology independence",()=>{
   expect(mocked).not.toHaveBeenCalled();expect(network).toHaveBeenCalledTimes(3);
  });
 });
+
+
+describe("public installation has no implicit Znect Build routing",()=>{
+ it("disabled or missing policy does not access any network even with publisher credential and old pilot settings",async()=>{
+  const network=vi.fn();vi.stubGlobal("fetch",network);
+  const {ZNECT_RELAY_POLICY:_,...withoutPolicy}=env;
+  await runPrivatePilotScheduled({...withoutPolicy,ZNECT_PRIVATE_RELAY_ENABLED:"false"});
+  await expect(runPrivatePilotScheduled(withoutPolicy)).rejects.toThrow("Configured relay policy required.");
+  await expect(runPrivatePilotScheduled({...withoutPolicy,ZNECT_PRIVATE_RELAY_PILOT:"legacy"})).rejects.toThrow("Configured relay policy required.");
+  expect(network).not.toHaveBeenCalled();expect(mocked).not.toHaveBeenCalled();
+ });
+ it("malformed configured policy remains exclusive even if historical mode is explicitly allowed",async()=>{
+  const network=vi.fn();vi.stubGlobal("fetch",network);
+  await expect(runPrivatePilotScheduled({...env,ZNECT_RELAY_POLICY:"invalid",ZNECT_LEGACY_RELAY_ENABLED:"true"})).rejects.toThrow("Configured private relay failed.");
+  expect(network).not.toHaveBeenCalled();expect(mocked).not.toHaveBeenCalled();
+ });
+});
