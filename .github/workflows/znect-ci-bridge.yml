@@ -57,12 +57,26 @@ jobs:
         run: node --check scripts/preview-smoke-test.mjs
 
       - name: Validate Cloudflare Worker bundle without deploying
-        run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker"
+        run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker" --metafile "$RUNNER_TEMP/combined-worker-meta.json"
 
       - name: Run combined Worker scheduled acceptance with isolated fixture services
         env:
           CIBRIDGE_BROWSER_ACCEPTANCE: "1"
         run: node scripts/workerd-relay-smoke.mjs "$RUNNER_TEMP/combined-worker/index.js" combined
+
+      - name: Record actual combined Worker bundle evidence (not legal approval)
+        run: |
+          mkdir "$RUNNER_TEMP/combined-bundle-evidence"
+          cp "$RUNNER_TEMP/combined-worker-meta.json" "$RUNNER_TEMP/combined-bundle-evidence/bundle-meta.json"
+          node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!m.inputs||!m.outputs||!Object.keys(m.outputs).length)process.exit(1)' "$RUNNER_TEMP/combined-bundle-evidence/bundle-meta.json"
+          (cd "$RUNNER_TEMP/combined-worker" && sha256sum index.js) > "$RUNNER_TEMP/combined-bundle-evidence/SHA256SUMS"
+      - name: Retain combined Worker build metadata (no source or secrets)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-bundle-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/combined-bundle-evidence/
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Inventory installed combined dependency license evidence
         run: node scripts/collect-license-evidence.mjs "$PWD" "$RUNNER_TEMP/combined-license-evidence"
@@ -108,13 +122,29 @@ jobs:
       - name: Standard Worker dry run (no deployment)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
-        run: npm run dry-run
+        run: npm run dry-run -- --metafile "$RUNNER_TEMP/standard-worker-meta.json"
       - name: Run independent Standard Worker scheduled acceptance with isolated fixture services
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
         env:
           CIBRIDGE_BROWSER_ACCEPTANCE: "1"
         run: node scripts/workerd-relay-smoke.mjs dist/standard.js standard
+      - name: Record actual Standard Worker bundle evidence (not legal approval)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          mkdir "$RUNNER_TEMP/standard-bundle-evidence"
+          cp "$RUNNER_TEMP/standard-worker-meta.json" "$RUNNER_TEMP/standard-bundle-evidence/bundle-meta.json"
+          node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!m.inputs||!m.outputs||!Object.keys(m.outputs).length)process.exit(1)' "$RUNNER_TEMP/standard-bundle-evidence/bundle-meta.json"
+          (cd dist && sha256sum standard.js) > "$RUNNER_TEMP/standard-bundle-evidence/SHA256SUMS"
+      - name: Retain Standard Worker build metadata (no source or secrets)
+        if: matrix.edition == 'standard'
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-standard-bundle-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/standard-bundle-evidence/
+          retention-days: 14
+          if-no-files-found: error
       - name: Inventory installed edition license evidence
         working-directory: ${{ runner.temp }}/znect-edition
         run: node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/scripts/collect-license-evidence.mjs" "$PWD" "$RUNNER_TEMP/edition-license-evidence"
