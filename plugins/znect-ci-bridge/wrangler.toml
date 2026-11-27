@@ -56,3 +56,16 @@ new_sqlite_classes = ["BuildEventStore"]
 [[previews.durable_objects.bindings]]
 name = "EVENT_STORE"
 class_name = "BuildEventStore"
+
+# Opt-in first-run config, separate from event storage; disabled without setup secret.
+[[durable_objects.bindings]]
+name = "SETUP_STORE"
+class_name = "SetupConfigurationStore"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SetupConfigurationStore"]
+
+[[previews.durable_objects.bindings]]
+name = "SETUP_STORE"
+class_name = "SetupConfigurationStore"

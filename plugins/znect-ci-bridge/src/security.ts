@@ -41,6 +41,7 @@ export function retryAfterSeconds(value: string | null, now = Date.now()): numbe
 
 export interface SecretEnv {
   CIRCLECI_TOKEN?: string;
+  ZNECT_SETUP_ADMIN_TOKEN?: string;
   MCP_ACCESS_TOKEN?: string;
   WEB_ACCESS_TOKEN?: string;
   CIRCLECI_WEBHOOK_SECRET?: string;
@@ -63,7 +64,7 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
 
 export function redactKnownSecrets(value: string, env: SecretEnv): string {
   let redacted = value;
-  for (const secret of [env.CIRCLECI_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET]) {
+  for (const secret of [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET]) {
     if (secret) {
       const escaped = JSON.stringify(secret).slice(1,-1);
       if (escaped !== secret) redacted = redacted.split(escaped).join("[REDACTED]");

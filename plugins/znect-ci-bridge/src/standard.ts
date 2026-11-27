@@ -1,5 +1,7 @@
 // Standard edition: no MCP server, SDK, transport or MCP credential.
 import { DASHBOARD_HTML } from "./ui";
+import { resolveSetup,setupEnabled,SetupConfigurationStore,type SetupEnv } from "./managed-setup";
+export { SetupConfigurationStore };
 import { bridgeHealth, bridgeInfo, healthCors } from "./bridge-info";
 import { connectionPanel, connectionCsp, CONNECTION_PANEL_CSS } from "./connection-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
@@ -9,7 +11,7 @@ import { handleReadOnlyRequest } from "./read-api";
 import { runPrivatePilotScheduled } from "./private-pilot";
 export { BuildEventStore };
 
-interface Env {
+interface Env extends SetupEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
   ZNECT_RELAY_POLICY?: string;
   ZNECT_PRIVATE_RELAY_PILOT?: string;
@@ -214,9 +216,12 @@ async function handleCircleCiWebhook(request: Request, env: Env): Promise<Respon
 export default {
   async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     // Source only: no Cron Trigger installed here. Explicit operator activation required.
-    await runPrivatePilotScheduled(env);
+    if(!setupEnabled(env))await runPrivatePilotScheduled(env);
   },
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+    const setup=await resolveSetup(request,env,false);
+    if(setup.response)return setup.response;
+    env=setup.env;
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;

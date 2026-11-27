@@ -16,7 +16,9 @@ describe("browser dashboard security", () => {
 
   it("does not persist the web token in browser storage or URL state", () => {
     expect(DASHBOARD_HTML).toContain('var token=""');
-    for (const storageOrUrl of ["localStorage", "sessionStorage", "location.search", "location.hash"]) {
+    expect(DASHBOARD_HTML).toContain('window.localStorage.setItem(themeKey,theme.value)');
+    expect(DASHBOARD_HTML).not.toContain("localStorage.setItem(themeKey,token");
+    for (const storageOrUrl of ["sessionStorage", "location.search", "location.hash"]) {
       expect(DASHBOARD_HTML).not.toContain(storageOrUrl);
     }
     expect(DASHBOARD_HTML).toContain("tokenInput.value");

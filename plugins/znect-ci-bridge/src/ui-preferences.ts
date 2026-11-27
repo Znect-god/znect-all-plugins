@@ -1,4 +1,4 @@
-// UI preferences are tab-local and never contain credentials or diagnostic data.
+// Only allowlisted theme preference persists across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Read-only CircleCI dashboard · registered Znect projects": "Панель CircleCI · только чтение · зарегистрированные проекты",
   "FREE WEB ACCESS": "ВЕБ-ДОСТУП",
@@ -258,7 +258,11 @@ const browser=String.raw`
  function applyTheme(){root.dataset.theme=theme.value==="auto"?(media.matches?"dark":"light"):theme.value;}
  language.value=(navigator.language||"en").toLowerCase().startsWith("ru")?"ru":"en";
  language.addEventListener("change",applyLanguage);
- theme.addEventListener("change",applyTheme);
+ var themeKey="znect-ci-bridge.theme";
+ function readTheme(){try{var value=window.localStorage.getItem(themeKey);if(["auto","light","dark"].includes(value))theme.value=value;}catch{}}
+ readTheme();
+ theme.addEventListener("change",function(){if(["auto","light","dark"].includes(theme.value)){try{window.localStorage.setItem(themeKey,theme.value);}catch{}applyTheme();}});
+ if(window.addEventListener)window.addEventListener("storage",function(event){if(event.key===themeKey){readTheme();applyTheme();}});
  if(media.addEventListener)media.addEventListener("change",applyTheme);
  applyLanguage();applyTheme();
 })();

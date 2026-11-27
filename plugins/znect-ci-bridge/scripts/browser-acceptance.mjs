@@ -102,7 +102,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
   assert.equal(await click("#disconnect"),true);
   assert.equal(await evaluate("document.getElementById('token').value"),"");
-  assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===0 && sessionStorage.length===0"));
+  assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===1 && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
   // Exercise the standalone offline setup UI in the same real Chromium session.
   await call("Page.navigate",{url:origin+"/__wizard-test"});
@@ -132,7 +132,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.deepEqual(deleted.projects.map(p=>p.id),["project-1","project-3"]);
   assert.ok(await evaluate("document.getElementById('changes').value.includes('project-2')"));
   socket.removeEventListener("message",acceptDialog);
-  assert.ok(await evaluate("localStorage.length===0 && sessionStorage.length===0"));
+  assert.ok(await evaluate("localStorage.length===1 && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:3,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
