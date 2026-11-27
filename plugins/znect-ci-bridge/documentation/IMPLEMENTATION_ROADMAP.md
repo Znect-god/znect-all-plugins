@@ -87,3 +87,8 @@
 - [ ] Preview: новый сторонний проект через настройки, реальный приватный отчёт, отрицательные тесты и откат. Затем согласованная production-миграция, без изменения действующих credentials или webhook.
 - [ ] Оставшиеся публичные gates: оригинальные third-party notices/права, фактическое внешнее MCP linking, Android и реальные CircleCI данные. Публикацию пользователем beta считать распространением тестового кандидата, не подтверждением 1.0.
 - [ ] После успешного запуска настроить универсальный экспорт для Znect Build и получить диагноз существующей ошибки Pro без повторной сборки. Другие проекты не развивать до приёмки CIBridge.
+
+### 27.11 — native engineering checkpoint
+- [x] PR #32 initial candidate: run 45943758361, tested merge 86bd9d18, no file difference from head 4bb2ead; core 375 Vitest + 55 relay, Standard 297 + 55, MCP 11. Zero reported vulnerabilities; dry-runs and package unit verification passed. Standalone SBOMs retained. Unified archive skipped by design (push-only gate).
+- [x] Added bounded unavailable report after verified terminal run, preserving failure classification without logs; malformed/mismatched responses fail closed. Runtime integration tests cover registry scope, credential separation and no legacy fallback. Native validation of this increment pending.
+- [ ] Obtain verified unified source archive from same-repo PR before merge. Preview and actual provider/private report acceptance remain mandatory. No deployment or release yet.
