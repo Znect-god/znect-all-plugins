@@ -168,6 +168,7 @@ jobs:
         env:
           PREVIEW_WEB_TOKEN: ${{ secrets.CIBRIDGE_PREVIEW_WEB_TOKEN }}
           PREVIEW_SCOPES: ${{ vars.CIBRIDGE_PREVIEW_SCOPES }}
+          PREVIEW_SCOPE_OFFSET: ${{ vars.CIBRIDGE_PREVIEW_SCOPE_OFFSET }}
         run: |
           node --input-type=module <<'JS'
           // No checkout, dependencies, credential arguments or raw response output.
@@ -201,12 +202,16 @@ jobs:
             else{
               let scopes;try{scopes=JSON.parse(process.env.PREVIEW_SCOPES||"[]");}catch{fixed("invalid_scope_configuration");}
               const id=/^[a-z0-9][a-z0-9-]{1,62}$/;
-              if(!Array.isArray(scopes)||scopes.length!==2||scopes.some(x=>!x||!id.test(x.project_id||"")||!id.test(x.connection_id||""))||new Set(scopes.map(x=>x.project_id)).size!==2){evidence.authenticated_checks={status:"blocked_missing_two_explicit_scopes"};}
+              if(!Array.isArray(scopes)||scopes.length<1||scopes.length>100||scopes.some(x=>!x||typeof x.project_id!=="string"||typeof x.connection_id!=="string"||!id.test(x.project_id)||!id.test(x.connection_id))||new Set(scopes.map(x=>x.project_id+":"+x.connection_id)).size!==scopes.length){evidence.authenticated_checks={status:"blocked_missing_or_invalid_explicit_scopes"};}
               else{
                 const projects=await get(preview,"/api/v1/projects",true);
                 if(projects.status!==200||!Array.isArray(projects.data?.projects))fixed("authenticated_registry_failed");
+                // Test in bounded batches to protect provider rate limits; this is not a registry limit.
+                const offsetRaw=process.env.PREVIEW_SCOPE_OFFSET||"0";
+                if(!/^(?:0|[1-9][0-9]{0,2})$/.test(offsetRaw)||Number(offsetRaw)>=scopes.length)fixed("invalid_scope_offset");
+                const offset=Number(offsetRaw),batch=scopes.slice(offset,offset+5);
                 let passed=0,diagnosticReads=0,partial=0;
-                for(const scope of scopes){
+                for(const scope of batch){
                   const registered=projects.data.projects.find(p=>p.id===scope.project_id);
                   if(!registered?.connections?.some(c=>c.id===scope.connection_id&&c.provider==="circleci"))fixed("approved_scope_not_registered");
                   const q=new URLSearchParams({project_id:scope.project_id,connection_id:scope.connection_id}),status=await get(preview,"/api/v1/status?"+q,true);
@@ -220,12 +225,12 @@ jobs:
                     if(d.status!==200||d.data?.project?.id!==scope.project_id||d.data?.connection?.id!==scope.connection_id||d.data?.run?.id!==run.id||d.data?.run?.projectId!==scope.project_id)fixed("live_diagnostic_failed");
                     diagnosticReads++;if(d.data?.diagnostics_summary?.incomplete!==false)partial++;
                   }
-                  evidence.authenticated_checks={status:"passed_scoped_reads",projects_passed:passed,diagnostic_reads:diagnosticReads,partial_diagnostics:partial};
+                  evidence.authenticated_checks={status:"passed_scoped_batch",configured_scopes:scopes.length,batch_offset:offset,scopes_passed:passed,diagnostic_reads:diagnosticReads,partial_diagnostics:partial,next_offset:offset+batch.length<scopes.length?offset+batch.length:null,all_scopes_checked:offset===0&&batch.length===scopes.length};
                 }
               }
             }
           }catch(error){
-            const allowed=new Set(["preview_health_failed","preview_auth_boundary_unexpected","invalid_scope_configuration","authenticated_registry_failed","approved_scope_not_registered","live_provider_status_failed","live_run_scope_failed","live_diagnostic_failed","network_or_tls_failed","credential_scope_rejected","response_missing","response_limit","response_not_json"]);
+            const allowed=new Set(["preview_health_failed","preview_auth_boundary_unexpected","invalid_scope_configuration","invalid_scope_offset","authenticated_registry_failed","approved_scope_not_registered","live_provider_status_failed","live_run_scope_failed","live_diagnostic_failed","network_or_tls_failed","credential_scope_rejected","response_missing","response_limit","response_not_json"]);
             evidence.failure=allowed.has(error.message)?error.message:"unexpected_probe_failure";process.exitCode=1;
           }
           console.log(JSON.stringify(evidence));
