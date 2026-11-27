@@ -104,6 +104,17 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('token').value"),"");
   assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===1 && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
+  // Same-origin theme must survive Standard/MCP navigation and reload.
+  if(edition==="combined"){
+   await call("Page.navigate",{url:origin+"/connect/mcp"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('mcp-connect')"),"MCP tab");
+   assert.equal(await evaluate("document.getElementById('ui-theme').value"),"dark");
+   await select("ui-theme","light");
+   await call("Page.navigate",{url:origin+"/"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('connect')"),"Standard tab");
+   assert.equal(await evaluate("document.getElementById('ui-theme').value"),"light");
+   await select("ui-theme","dark");
+  }
   // Exercise the standalone offline setup UI in the same real Chromium session.
   await call("Page.navigate",{url:origin+"/__wizard-test"});
   await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('[data-field=id]')"),"setup wizard");

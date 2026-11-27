@@ -135,3 +135,33 @@ try{
    assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
  }
 }finally{await mf.dispose();}
+
+
+// Second, fresh runtime: encrypted SQLite configuration and first-run routing.
+// Outbound traffic stays in the already defined CircleCI-only fixture allowlist.
+const setupAdmin="a".repeat(64),setupWeb="b".repeat(64),setupMcp="c".repeat(64);
+const managed=new Miniflare(convertV4MiniflareOptions({...options,
+ bindings:{ZNECT_SETUP_ADMIN_TOKEN:setupAdmin},
+ durableObjects:{SETUP_STORE:{className:"SetupConfigurationStore",useSQLite:true}}
+}));
+try{
+ const origin="https://bridge.test",post=(payload,token=setupAdmin)=>managed.dispatchFetch(origin+"/setup/complete",{method:"POST",headers:{origin,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(payload)});
+ const first=await managed.dispatchFetch(origin+"/",{redirect:"manual"});assert.equal(first.status,303);assert.equal(first.headers.get("location"),origin+"/setup");
+ const page=await managed.dispatchFetch(origin+"/setup");assert.equal(page.status,200);assert.ok((await page.text()).includes("setup-complete"));
+ const payload={circleToken:circle,webToken:setupWeb,...(edition==="combined"?{mcpToken:setupMcp}:{}),projects:fixtures.map(f=>({name:f.r.id,repository:"https://github.com/"+f.r.recipe_repository,circleProject:f.slug}))};
+ // The setup probes use page[limit]=1, not the existing scheduled fixture's 20.
+ for(const f of fixtures)ci.intercept({method:"GET",path:query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"1"}),headers:{authorization:"Bearer "+circle}}).reply(()=>result(200,{data:[f.runResource],page:{next:null}})).persist();
+ assert.equal((await post(payload,"wrong")).status,401);
+ const saved=await post(payload);assert.equal(saved.status,201,await saved.clone().text());assert.deepEqual(await saved.json(),{configured:true,next:"/"});
+ assert.equal((await post(payload)).status,409);
+ const dashboard=await managed.dispatchFetch(origin+"/");assert.equal(dashboard.status,200);
+ const listed=await managed.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+setupWeb}});
+ assert.equal(listed.status,200);const list=await listed.text();assert.deepEqual(JSON.parse(list).projects.map(x=>x.id),["project-1","project-2"]);assert.ok(!list.includes(circle)&&!list.includes(setupWeb));
+ const store=await managed.getDurableObjectNamespace("SETUP_STORE");
+ const stored=await store.get(store.idFromName("configuration-v1")).fetch("https://setup-store/configuration");
+ const encrypted=await stored.text();assert.equal(stored.status,200);assert.ok(!encrypted.includes(circle)&&!encrypted.includes(setupWeb)&&!encrypted.includes(setupMcp));
+ if(edition==="combined"){const mcpPage=await managed.dispatchFetch(origin+"/connect/mcp");assert.equal(mcpPage.status,200);assert.ok((await mcpPage.text()).includes("mcp-connect"));}
+ else assert.equal((await managed.dispatchFetch(origin+"/mcp")).status,404);
+ assert.deepEqual(unexpected,[]);
+ console.log(JSON.stringify({edition,managed_setup_workerd:true,encrypted_sqlite:true,first_write_wins:true,projects:2,anonymous_setup_denied:true,dashboard_available:true,external_network:false,live_verified:false}));
+}finally{await managed.dispose();}

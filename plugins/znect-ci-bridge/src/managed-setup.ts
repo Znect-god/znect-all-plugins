@@ -44,7 +44,7 @@ export function normalizeCircleProject(raw:unknown){
  const u=parseLink(raw,"app.circleci.com");
  const match=/^\/(?:pipelines|settings\/project)\/(github|gh|circleci)\/([^/]+)\/([^/]+)\/?$/.exec(u.pathname);
  if(!match)throw Error("use_exact_circleci_slug");
- const slug=match[1]+"/"+match[2]+"/"+match[3];
+ const slug=(match[1]==="github"?"gh":match[1])+"/"+match[2]+"/"+match[3];
  if(!isCircleCiProjectSlug(slug))throw Error("invalid_circleci_project");
  return slug;
 }

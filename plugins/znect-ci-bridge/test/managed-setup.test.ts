@@ -29,7 +29,7 @@ afterEach(()=>vi.unstubAllGlobals());
 describe("protected first-run setup",()=>{
  it("normalizes exact links and refuses arbitrary URLs and mismatched repositories",()=>{
   expect(normalizeRepository(row.repository)).toBe("example/app");
-  expect(normalizeCircleProject(row.circleProject)).toBe("github/example/app");
+  expect(normalizeCircleProject(row.circleProject)).toBe("gh/example/app");
   expect(normalizeCircleProject("circleci/opaque-org/opaque-project")).toBe("circleci/opaque-org/opaque-project");
   for(const s of ["https://evil.example/pipelines/github/example/app","https://app.circleci.com/pipelines","https://app.circleci.com/pipelines/github/example/app/123"])expect(()=>normalizeCircleProject(s)).toThrow();
   expect(()=>validateSetup({...input,projects:[{...row,circleProject:"gh/example/other"}]},false,admin)).toThrow();
