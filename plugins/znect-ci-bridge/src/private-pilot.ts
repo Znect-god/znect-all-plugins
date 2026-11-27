@@ -1,4 +1,5 @@
 // Optional operator-authorized scheduled report relay. No public write route.
+import {runConfiguredRelayScheduled} from "./configured-relay";
 import { DIAGNOSTIC_PROTOCOL, pollPilot, enrichPilotRuns, bindDiagnosticRevision, observePreflightNotRun, type PilotRequest } from "../scripts/private-pilot-scheduler.mjs";
 import { relayPrivateReport, publishRelayStatus, readRelayRequest } from "../scripts/private-report-relay.mjs";
 import { handleReadOnlyRequest, type ReadApiEnv } from "./read-api";
@@ -6,6 +7,7 @@ import { readBoundedJson, discardResponseBody } from "./security";
 
 export interface PrivatePilotEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
+  ZNECT_RELAY_POLICY?: string;
   ZNECT_PRIVATE_RELAY_PILOT?: string;
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
 }
@@ -76,6 +78,8 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
 
 // Log only fixed control-plane codes; never emit upstream messages, config or secrets.
 export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<void> {
+  // Configured mode is exclusive: malformed policy never falls back to the legacy pilot.
+  if(env.ZNECT_RELAY_POLICY!==undefined)return runConfiguredRelayScheduled(env);
   const now=Date.now();
   let config=env.ZNECT_PRIVATE_RELAY_PILOT;
   let phase: "inbox" | "poll" = "inbox";
