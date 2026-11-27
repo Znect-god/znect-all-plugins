@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
 import { DASHBOARD_HTML } from "./ui";
+import { handleWorkerOAuth,workerOAuthConfiguration,OAUTH_PATH,METADATA_PATH,type WorkerOAuthEnv } from "./worker-oauth";
 import { resolveSetup,setupEnabled,SetupConfigurationStore,type SetupEnv } from "./managed-setup";
 export { SetupConfigurationStore };
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
@@ -24,7 +25,8 @@ import {
   stringifyBoundedJson
 } from "./security";
 
-interface Env extends SetupEnv {
+interface Env extends SetupEnv, WorkerOAuthEnv {
+  MCP_REQUEST_ACCESS_TOKEN?: string;
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
   ZNECT_RELAY_POLICY?: string;
   ZNECT_PRIVATE_RELAY_PILOT?: string;
@@ -168,7 +170,7 @@ function redactedBoundedJson(value: unknown, env: Env, maxChars: number): string
 }
 
 
-function createServer(env: Env) {
+function createServer(env: Env, oauth=false) {
   const server = new McpServer({ name: "znect-ci-bridge", version: "0.1.0" });
   // Common internal GET path after MCP auth; no web token or network hop.
   async function read(path:string,params:Record<string,string|number|undefined>,adapt?:(data:Record<string,unknown>)=>Record<string,unknown>,limit=120_000){
@@ -187,6 +189,7 @@ function createServer(env: Env) {
     {
       description: "Read the latest CircleCI v1.1 job runs for one registered Znect project. Read-only; returns branch, status, build number, commit and build URL. Limit 1–30.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), limit: z.number().int().min(1).max(30).default(10) }
     },
     async ({ project_id, connection_id, limit }) => {
@@ -213,6 +216,7 @@ function createServer(env: Env) {
     {
       description: "Read detailed metadata and step/action statuses for one build in a selected registered Znect project. Does not retrieve console output.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), build_num: z.number().int().min(1) }
     },
     async ({ project_id, connection_id, build_num }) => {
@@ -254,6 +258,7 @@ function createServer(env: Env) {
     {
       description: "Read console output for a CircleCI build step/action. Fetches the presigned output URL returned by CircleCI; never accepts arbitrary URLs. Output is bounded to 80,000 characters per action and 160,000 characters total per response; at most 10 actions are fetched to remain within Worker subrequest limits.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         build_num: z.number().int().min(1),
@@ -328,6 +333,7 @@ function createServer(env: Env) {
     {
       description: "List registered Znect projects and their configured CI connections. Registration, CI configuration, and live provider availability are reported separately. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: z.object({})
     },
     async (_args: Record<string, never>) => {
@@ -341,6 +347,7 @@ function createServer(env: Env) {
     {
       description: "Verify MCP-to-CircleCI authentication and read access to one registered Znect project. Returns connection status and project identity only. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional() }
     },
     async ({ project_id, connection_id }) => {
@@ -352,6 +359,7 @@ function createServer(env: Env) {
     {
       description: "Read the latest CircleCI API v3 runs for one registered Znect project. Returns UUID run IDs and current outcomes. Read-only; limit 1–30.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), limit: z.number().int().min(1).max(30).default(10) }
     },
     async ({ project_id, connection_id, limit }) => {
@@ -371,6 +379,7 @@ function createServer(env: Env) {
     {
       description: "Read one CircleCI API v3 run by UUID for a selected registered project, including its workflows and jobs. Read-only; use a run UUID returned by list_recent_runs for the same project.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, run_id }) => {
@@ -386,6 +395,7 @@ function createServer(env: Env) {
     {
       description: "Read a CircleCI API v3 job resource by UUID after verifying its project ownership. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, job_id }) => {
@@ -398,6 +408,7 @@ function createServer(env: Env) {
     {
       description: "Read bounded stdout or stderr for a CircleCI API v3 job step. Requires a job UUID and step number. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         job_id: z.string().uuid(),
@@ -418,6 +429,7 @@ function createServer(env: Env) {
     {
       description: "Read structured CircleCI test results for a job as bounded JSON Lines. Read-only; requires a job UUID from get_run_details.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         job_id: z.string().uuid(),
@@ -434,6 +446,7 @@ function createServer(env: Env) {
     {
       description: "List metadata for artifacts uploaded by a CircleCI job. Presigned download URLs are deliberately not exposed. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid() }
     },
     async ({ project_id, connection_id, job_id }) => {
@@ -447,6 +460,7 @@ function createServer(env: Env) {
     {
       description: "Download one CircleCI job artifact by its exact path from list_job_artifacts. The URL is resolved internally, host-validated, and the text response is bounded. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
         project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(),
         job_id: z.string().uuid(),
@@ -467,6 +481,7 @@ function createServer(env: Env) {
     {
       description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Read-only; does not rerun or modify pipelines.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional() }
     },
     async ({ project_id, connection_id, run_id, mode }) => {
@@ -494,6 +509,7 @@ function createServer(env: Env) {
     {
       description: "Read signed CircleCI workflow/job completion events for one registered Znect project. Select project_id; the initial after=0 read returns the newest events first, and next_cursor can be passed as after to receive later events. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
         project_id: z.string().min(2).max(63),
         after: z.number().int().min(0).default(0),
@@ -510,6 +526,7 @@ function createServer(env: Env) {
     {
       description: "Correlate signed CircleCI webhook events with recent CircleCI API v3 runs using exact commit revision, compatible branch and distance to the run execution interval. This is a heuristic: repeated candidates are marked ambiguous, and webhook pipeline IDs are never treated as API run IDs. Read-only.",
       annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
         project_id: z.string().min(2).max(63),
         connection_id: z.string().min(2).max(63).optional(),
@@ -638,7 +655,7 @@ export default {
       return response;
     }
     if ((url.pathname === "/" || url.pathname === "/connect/mcp") && request.method === "GET") {
-      let html = url.pathname === "/connect/mcp" ? hybridMcpLanding() :
+      let html = url.pathname === "/connect/mcp" ? hybridMcpLanding((()=>{try{return !!workerOAuthConfiguration(env,url.origin)&&!!env.CIRCLECI_TOKEN;}catch{return false;}})()) :
         DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp"));
       if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage">Settings / Настройки</a></p>');
       return new Response(html, {
@@ -654,6 +671,9 @@ export default {
     }
     if (url.pathname === "/webhooks/circleci") return handleCircleCiWebhook(request, env);
     if (url.pathname.startsWith("/api/")) return handleReadOnlyApi(request, env);
+    if ([OAUTH_PATH,METADATA_PATH,"/.well-known/oauth-protected-resource"].includes(url.pathname)) {
+      return handleWorkerOAuth(request,env,(verified,token)=>createMcpHandler(()=>createServer({...env,MCP_REQUEST_ACCESS_TOKEN:token},true),{route:OAUTH_PATH,corsOptions:false})(verified,env,ctx));
+    }
     if (url.pathname !== "/mcp") return json({ error: "Not found" }, 404);
     if (!env.CIRCLECI_TOKEN || !env.MCP_ACCESS_TOKEN) return json({ error: "Worker secrets are not configured." }, 503);
 

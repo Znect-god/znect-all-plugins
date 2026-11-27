@@ -47,6 +47,7 @@ export interface SecretEnv {
   CIRCLECI_WEBHOOK_SECRET?: string;
   ZNECT_BUILD_GITHUB_TOKEN?: string;
   MCP_INTROSPECTION_CLIENT_SECRET?: string;
+  MCP_REQUEST_ACCESS_TOKEN?: string;
 }
 
 export async function safeEqual(a: string, b: string): Promise<boolean> {
@@ -64,7 +65,7 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
 
 export function redactKnownSecrets(value: string, env: SecretEnv): string {
   let redacted = value;
-  for (const secret of [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET]) {
+  for (const secret of [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN]) {
     if (secret) {
       const escaped = JSON.stringify(secret).slice(1,-1);
       if (escaped !== secret) redacted = redacted.split(escaped).join("[REDACTED]");

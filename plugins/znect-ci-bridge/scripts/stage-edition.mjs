@@ -12,7 +12,7 @@ if (existsSync(dest)) throw new Error("Destination must not exist.");
 const parent = realpathSync(dirname(dest));
 const relativeToSource = relative(root, join(parent, dest.split(/[\\/]/).pop()));
 if (!relativeToSource.startsWith("..") || isAbsolute(relativeToSource)) throw new Error("Destination must be outside the source package.");
-const common = ["bridge-info.ts","connection-panel.ts","ui-preferences.ts","network-budget.ts","circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts"];
+const common = ["bridge-info.ts","oauth-resource.ts","connection-panel.ts","ui-preferences.ts","network-budget.ts","circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts"];
 const commonTests = ["bridge-info.test.ts","network-budget.test.ts","circleci-v3.test.ts","correlation.test.ts","diagnostic-artifacts.test.ts","diagnostic-completeness.test.ts","normalize-test-results.test.ts","provenance.test.ts","providers-circleci.test.ts","registry.test.ts","security.test.ts"];
 function copy(source, target=source) {
   const file = join(dest,target);
