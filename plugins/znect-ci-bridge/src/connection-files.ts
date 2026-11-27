@@ -40,7 +40,8 @@ function connectionFileCore(){
 `;
 export const CONNECTION_FILE_SCRIPT=CONNECTION_FILE_CORE+String.raw`
 function mountConnectionFiles(access,applyScope){
- if(typeof location==="undefined"||location.protocol!=="https:")return;
+ if(typeof location==="undefined")return;
+ if(location.protocol!=="https:"){document.getElementById("connection-file-panel").hidden=true;return;}
  var core=connectionFileCore(),get=id=>document.getElementById(id);
  var mode=get("connection-file-panel").dataset.mode,prefix=mode==="mcp"?"mcp-":"",origin=location.origin;
  var password=get("connection-file-password"),file=get("connection-file-input"),busy=false;

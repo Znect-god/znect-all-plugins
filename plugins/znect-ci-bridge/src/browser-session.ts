@@ -63,6 +63,14 @@ export async function resolveBrowserSession(request:Request,env:SetupEnv,combine
  if(!safeBrowser(request,url))return result(response(403));
  if(session?!["GET","POST","DELETE"].includes(request.method):mode==="web"?request.method!=="GET":request.method!=="POST")return result(response(405));
  const token=getToken(env,mode);
+ // The browser may connect with a direct bearer before choosing to remember it.
+ // Exact same-origin and method were checked above. Existing MCP authentication and rate limits still apply.
+ if(!session&&mode==="mcp"&&request.headers.has("authorization")){
+  if(request.headers.has("cookie"))return result(response(400));
+  const target=new URL(request.url);target.pathname="/mcp";
+  const headers=new Headers(request.headers);headers.delete("origin");headers.delete("x-znect-browser");
+  return {request:new Request(new Request(target,request),{headers})};
+ }
  if(!env.SETUP_STORE||typeof token!=="string"||token.length<32||token.length>512||!/^[!-~]+$/.test(token))return result(response(503));
  try{
   const limiter=env.API_RATE_LIMITER??env.MCP_RATE_LIMITER;

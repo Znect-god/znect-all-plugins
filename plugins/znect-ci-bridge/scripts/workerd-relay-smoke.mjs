@@ -182,7 +182,7 @@ try{
  assert.equal((await newList.json()).projects[0].name,"Renamed fixture");
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
   const managePage=await managed.dispatchFetch(origin+"/setup/manage");assert.equal(managePage.status,200);
-  await browserAcceptance(managed,{edition,managedPages:{"/__setup-test":firstRunHtml,"/__manage-test":await managePage.text()}});
+  await browserAcceptance(managed,{edition,managedWeb:changedWeb,managedMcp:edition==="combined"?setupMcp:undefined,managedPages:{"/__setup-test":firstRunHtml,"/__manage-test":await managePage.text()}});
  }
  assert.deepEqual(unexpected,[]);
  console.log(JSON.stringify({edition,managed_setup_workerd:true,encrypted_sqlite:true,first_write_wins:true,configuration_update:true,stale_update_denied:true,old_access_token_revoked:true,projects:2,anonymous_setup_denied:true,dashboard_available:true,external_network:false,live_verified:false}));

@@ -124,7 +124,7 @@ it("renders the combined Worker MCP console without a web token field",()=>{
     expect(mcp).toContain('id="mcp-endpoint">/mcp</code>');
     expect(mcp).toContain('id="mcp-token" type="password"');
     expect(mcp).not.toContain('id="token"');
-    expect(mcp).toContain('fetch(sessionActive?"/browser/mcp":"/mcp"');
+    expect(mcp).toContain('fetch(browserRoute?"/browser/mcp":"/mcp"');
     expect(mcp).toContain('credentials:sessionActive?"same-origin":"omit"');
     expect(mcp).toContain(DASHBOARD_CSS);
     expect(DASHBOARD_HTML).toContain(DASHBOARD_CSS);

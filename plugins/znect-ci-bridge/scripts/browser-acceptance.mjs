@@ -1,6 +1,8 @@
 // Real Chromium rendering, local workerd fixture only. No external credentials.
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
+import {spawn,execFileSync} from "node:child_process";
+import {createServer as createHttpsServer} from "node:https";
+import {X509Certificate,createHash} from "node:crypto";
 import {createServer} from "node:http";
 import {mkdtemp,readFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -11,27 +13,40 @@ async function until(fn,label,ms=12000){
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages}){
+export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
  // bundled Worker; the fixture outbound allowlist remains active.
- const server=createServer(async(req,res)=>{
+ const secure=Boolean(managedPages&&managedWeb);
+ let tls,spki;
+ if(secure){
+  const key=join(dir,"test-key.pem"),cert=join(dir,"test-cert.pem");
+  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1","-keyout",key,"-out",cert],{stdio:"ignore"});
+  tls={key:await readFile(key),cert:await readFile(cert)};
+  spki=createHash("sha256").update(new X509Certificate(tls.cert).publicKey.export({type:"spki",format:"der"})).digest("base64");
+ }
+ const handler=async(req,res)=>{
   try{
    if(req.method==="GET"&&managedPages&&Object.hasOwn(managedPages,req.url)){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(managedPages[req.url]);return;}
    if(req.method==="GET"&&req.url==="/__wizard-test"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(wizard);return;}
-   if(req.method!=="GET"&&req.method!=="POST"){res.writeHead(405);res.end();return;}
-   const response=await mf.dispatchFetch("http://localhost"+req.url,{method:req.method,headers:req.headers});
+   if(!["GET","POST","DELETE"].includes(req.method)){res.writeHead(405);res.end();return;}
+   if(!req.url?.startsWith("/")||req.url.startsWith("//")){res.writeHead(400);res.end();return;}
+   const chunks=[];for await(const chunk of req)chunks.push(chunk);
+   const body=chunks.length?Buffer.concat(chunks):undefined;
+   const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
+   const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:req.headers,...(body?{body}:{})});
    const headers=Object.fromEntries(response.headers);
    delete headers["content-encoding"];delete headers["content-length"];
    res.writeHead(response.status,headers);res.end(Buffer.from(await response.arrayBuffer()));
   }catch{res.writeHead(500);res.end();}
- });
+ };
+ const server=secure?createHttpsServer(tls,handler):createServer(handler);
  let chrome,socket;
  try{
   await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
-  const origin="http://127.0.0.1:"+server.address().port;
-  chrome=spawn("google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-extensions","--no-first-run","--no-default-browser-check","--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+dir,"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1","about:blank"],{stdio:"ignore",env:{PATH:process.env.PATH,HOME:dir,LANG:"C.UTF-8"}});
+  const origin=(secure?"https":"http")+"://127.0.0.1:"+server.address().port;
+  chrome=spawn("google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-extensions","--no-first-run","--no-default-browser-check","--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+dir,"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",...(secure?["--ignore-certificate-errors-spki-list="+spki]:[]),"about:blank"],{stdio:"ignore",env:{PATH:process.env.PATH,HOME:dir,LANG:"C.UTF-8"}});
   let launchError=false;chrome.once("error",()=>{launchError=true;});
   const port=await until(async()=>{
    if(launchError||chrome.exitCode!==null)throw Error("Chromium failed to start.");
@@ -60,7 +75,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    return r.result.value;
   }
   await call("Runtime.enable");await call("Page.enable");await call("Network.enable");
-  await call("Network.setBlockedURLs",{urls:["https://*","http://localhost:*/*"]});
+  await call("Network.setBlockedURLs",{urls:secure?["http://*"]:["https://*","http://localhost:*/*"]});
 
   if(managedPages){
    const choose=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
@@ -94,6 +109,67 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.ok(await evaluate("localStorage.length===2 && sessionStorage.length===0"));
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({edition,hosted_setup_localization:true,hosted_manage_localization:true,dynamic_input_preserved:true,language_persistence:true,theme_persistence:true,fixture_only:true}));
+
+   if(secure){
+    await call("Page.navigate",{url:origin+"/"});
+    await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('remember-device') && !document.getElementById('remember-device-panel').hidden"),"secure browser settings");
+    await choose("ui-language","en");await choose("ui-theme","dark");
+    const btn=async id=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");if(n.disabled)return false;n.click();return true;})()");
+    const set=async(id,value)=>evaluate("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
+    await set("token",managedWeb);assert.equal(await btn("connect"),true);
+    await until(()=>evaluate("!document.getElementById('runs-panel').hidden"),"direct browser login");
+    await until(()=>evaluate("!document.getElementById('refresh').disabled"),"initial reads");
+    await choose("project","project-2");
+    await until(()=>evaluate("!document.getElementById('refresh').disabled"),"select second project");
+    await evaluate("document.querySelector('#connection-file-panel details').open=true;window.fixtureDownloads=[];URL.createObjectURL=b=>{window.fixtureDownloads.push(b.text());return 'blob:fixture';};URL.revokeObjectURL=()=>{};HTMLAnchorElement.prototype.click=function(){}");
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Opened saved connection panel overflows");
+    assert.equal(await btn("connection-file-export"),true);
+    await until(()=>evaluate("window.fixtureDownloads.length===1"),"configuration export");
+    const exported=JSON.parse(await evaluate("window.fixtureDownloads[0]"));
+    assert.deepEqual(Object.keys(exported).sort(),["version","kind","origin","mode","language","theme","project_id","connection_id"].sort());
+    assert.equal(exported.origin,origin);assert.equal(exported.project_id,"project-2");
+    const pass="fixture strong access password";
+    await set("connection-file-password",pass);assert.equal(await btn("connection-access-export"),true);
+    await until(()=>evaluate("window.fixtureDownloads.length===2"),"encrypted access export");
+    const accessRaw=await evaluate("window.fixtureDownloads[1]");assert.ok(!accessRaw.includes(managedWeb)&&!accessRaw.includes(pass));
+    assert.equal(await btn("disconnect"),true);
+    const loadFile=async raw=>evaluate("(()=>{const d=new DataTransfer();d.items.add(new File(["+JSON.stringify(raw)+"],'fixture.json',{type:'application/json'}));document.getElementById('connection-file-input').files=d.files;return true;})()");
+    await loadFile(accessRaw);await set("connection-file-password","incorrect password");
+    assert.equal(await btn("connection-access-import"),true);
+    await until(()=>evaluate("document.getElementById('connection-file-status').textContent==='Wrong password or damaged access file.'"),"wrong file password");
+    assert.ok(await evaluate("document.getElementById('runs-panel').hidden"));
+    await loadFile(accessRaw);await set("connection-file-password",pass);
+    assert.equal(await btn("connection-access-import"),true);
+    await until(()=>evaluate("!document.getElementById('runs-panel').hidden && document.getElementById('project').value==='project-2'"),"restore encrypted file and scope");
+    await until(()=>evaluate("!document.getElementById('refresh').disabled"),"restored reads");
+    assert.equal(await btn("remember-device"),true);
+    await until(()=>evaluate("document.getElementById('remember-status').textContent==='Device remembered for 7 days.'"),"remember device");
+    const cookies=await call("Network.getCookies",{urls:[origin]});
+    assert.ok(cookies.cookies.some(c=>c.name==="__Host-znect-web-session"&&c.httpOnly&&c.secure&&c.sameSite==="Strict"));
+    assert.ok(await evaluate("!document.cookie.includes('znect-web-session') && localStorage.length===2 && sessionStorage.length===0"));
+    await call("Page.reload");
+    await until(()=>evaluate("document.readyState==='complete' && !document.getElementById('runs-panel')?.hidden && document.getElementById('remember-status')?.textContent==='Remembered device access restored.'"),"restore browser cookie after reload");
+    assert.equal(await evaluate("document.getElementById('token').value"),"");
+    assert.equal(await btn("forget-device"),true);
+    await until(()=>evaluate("document.getElementById('remember-status').textContent==='Remembered access revoked.'"),"revoke browser cookie");
+    assert.ok(await evaluate("document.getElementById('runs-panel').hidden"));
+    assert.ok(!(await call("Network.getCookies",{urls:[origin]})).cookies.some(c=>c.name==="__Host-znect-web-session"));
+    if(edition==="combined"&&managedMcp){
+     await call("Page.navigate",{url:origin+"/connect/mcp"});
+     await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('mcp-connect')"),"secure MCP console");
+     await set("mcp-token",managedMcp);assert.equal(await btn("mcp-connect"),true);
+     await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden"),"direct browser MCP access");
+     await until(()=>evaluate("!document.getElementById('mcp-connect').disabled"),"MCP initial reads");
+     assert.equal(await btn("remember-device"),true);
+     await until(()=>evaluate("document.getElementById('remember-status').textContent==='Device remembered for 7 days.'"),"remember MCP");
+     await call("Page.reload");
+     await until(()=>evaluate("document.readyState==='complete' && !document.getElementById('mcp-runs-panel')?.hidden && document.getElementById('remember-status')?.textContent==='Remembered device access restored.'"),"restore MCP after reload");
+     assert.equal(await btn("forget-device"),true);
+     await until(()=>evaluate("document.getElementById('remember-status').textContent==='Remembered access revoked.'"),"revoke MCP");
+    }
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({edition,https_chromium:true,config_export:true,encrypted_file_round_trip:true,wrong_password_denied:true,remember_reload_revoke:true,mcp_remember_reload:edition==="combined",android_device_verified:false,external_network:false}));
+   }
    return;
   }
   await call("Page.navigate",{url:origin+"/"});
