@@ -56,9 +56,9 @@ export async function handleWorkerOAuth(request:Request,env:WorkerOAuthEnv,run:(
  const auth=request.headers.get("authorization")||"";
  const token=/^Bearer ([A-Za-z0-9._~+\/-]+=*)$/i.exec(auth)?.[1];
  if(!token||token.length>8192)return deny(401,{"www-authenticate":challenge(cfg,{ok:false,status:401,reason:"invalid_token"})});
- if(!env.MCP_RATE_LIMITER)return deny(503);
+ if(!env.MCP_RATE_LIMITER)return deny(503,{"retry-after":"60"});
  // Admission is bounded before any external introspection; no token-derived cardinality.
- try{if(!(await env.MCP_RATE_LIMITER.limit({key:"oauth-admission"})).success)return deny(429,{"retry-after":"60"});}catch{return deny(503);}
+ try{if(!(await env.MCP_RATE_LIMITER.limit({key:"oauth-admission"})).success)return deny(429,{"retry-after":"60"});}catch{return deny(503,{"retry-after":"60"});}
  for(const known of [env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.MCP_INTROSPECTION_CLIENT_SECRET]){
   if(known&&await safeEqual(token,known))return deny(401,{"www-authenticate":challenge(cfg,{ok:false,status:401,reason:"invalid_token"})});
  }

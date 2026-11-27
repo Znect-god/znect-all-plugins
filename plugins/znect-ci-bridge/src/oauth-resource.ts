@@ -52,12 +52,13 @@ export function validateIntrospection(value:unknown,config:OAuthConfig,now=Math.
   return {ok:true,subject:c.sub};
 }
 function formComponent(s:string):string{return new URLSearchParams({v:s}).toString().slice(2);}
-export async function authorize(header:string|undefined,config:OAuthConfig,fetcher:typeof fetch=fetch):Promise<AuthResult>{
+export async function authorize(header:string|undefined,config:OAuthConfig,fetcher:typeof fetch=(input,init)=>globalThis.fetch(input,init)):Promise<AuthResult>{
   if(!header||header.length>8200)return invalid();
   const match=/^Bearer ([A-Za-z0-9._~+\/-]+=*)$/i.exec(header??"");
   if(!match||match[1].length>8192)return invalid();
   const token=match[1];
   // Send only to the fixed trusted issuer endpoint; never follow redirects.
+  // Preserve the host receiver on Workers: a detached fetch function can throw before I/O.
   // POST is not cached by this application. Use explicit wire encoding and HTTP cache directives
   // rather than a runtime-specific Request.cache option on the introspection transport.
   try{

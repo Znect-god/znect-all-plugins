@@ -35,6 +35,16 @@ describe("separate Worker OAuth MCP resource",()=>{
   f.mockRejectedValueOnce(Error("private upstream error"));
   expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),env,handler)).status).toBe(503);
  });
+ it("preserves the host receiver of fetch in the default introspection transport",async()=>{
+  let calls=0;
+  vi.stubGlobal("fetch",function(this:unknown,_input:RequestInfo|URL,_init?:RequestInit){
+   if(this!==globalThis)throw new TypeError("Invalid host receiver");
+   calls++;return Promise.resolve(Response.json(claims));
+  });
+  const handler=vi.fn(async()=>new Response("ok"));
+  expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),env,handler)).status).toBe(200);
+  expect(calls).toBe(1);expect(handler).toHaveBeenCalledTimes(1);
+ });
  it("rejects wrong resource origins and oversized bodies and fails closed on missing limiter",async()=>{
   const handler=vi.fn(async()=>new Response("ok"));vi.stubGlobal("fetch",vi.fn(async()=>Response.json(claims)));
   expect((await handleWorkerOAuth(request(OAUTH_PATH,"oauth-token"),{...env,MCP_RESOURCE_URL:"https://other.example"+OAUTH_PATH},handler)).status).toBe(503);

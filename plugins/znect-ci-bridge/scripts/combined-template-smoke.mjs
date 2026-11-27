@@ -49,7 +49,7 @@ try{
  const metadata=await get("/.well-known/oauth-protected-resource/mcp/oauth");assert.equal(metadata.status,200);assert.equal((await metadata.json()).resource,resource);
  assert.equal((await get("/mcp/oauth",mcp)).status,401);assert.equal(issuerCalls,0);
  const rpc=(path,token)=>mf.dispatchFetch(origin+path,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
- async function tools(path,token){const res=await rpc(path,token);assert.equal(res.status,200,JSON.stringify({path,status:res.status,issuerAttempts,issuerCalls,issuerChecks,unexpected}));const raw=await res.text(),line=raw.split(/\r?\n/).find(l=>l.startsWith("data:"));return JSON.parse(line?line.slice(5).trim():raw).result.tools;}
+ async function tools(path,token){const res=await rpc(path,token);assert.equal(res.status,200,JSON.stringify({path,status:res.status,retryAfter:res.headers.get("retry-after"),issuerAttempts,issuerCalls,issuerChecks,unexpected}));const raw=await res.text(),line=raw.split(/\r?\n/).find(l=>l.startsWith("data:"));return JSON.parse(line?line.slice(5).trim():raw).result.tools;}
  assert.ok((await tools("/mcp",mcp)).length>0);
  const external=await tools("/mcp/oauth",oauth);assert.ok(external.length>0&&external.every(t=>t.annotations?.readOnlyHint&&t._meta?.securitySchemes?.[0]?.type==="oauth2"));
  active=false;assert.equal((await rpc("/mcp/oauth",oauth)).status,401);assert.equal(issuerCalls,2);assert.equal(issuerAttempts,2);
