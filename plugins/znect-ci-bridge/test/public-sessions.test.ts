@@ -1,5 +1,8 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {publicSessionFetch,PublicSessionStore,type PublicSessionEnv} from "../src/public-sessions";
+import publicWorker from "../src/public-worker";
+import {publicLanding,publicDashboard} from "../src/public-ui";
+import {Script,runInNewContext} from "node:vm";
 const host="https://public.example",circleA="fixture-circle-a",circleB="fixture-circle-b";
 const input=(name:string,token:string,remember=false)=>({circleToken:token,remember,projects:[{name,repository:"https://github.com/example/"+name,circleProject:"gh/example/"+name}]});
 function fixture(){
@@ -20,7 +23,7 @@ function fixture(){
  }));
  const dispatch=vi.fn(async(_request:Request,config:any)=>Response.json(JSON.parse(config.ZNECT_PROJECT_REGISTRY).projects.map((p:any)=>p.name)));
  const call=(path:string,method="GET",token?:string,data?:unknown,origin=host)=>publicSessionFetch(new Request(host+path,{method,headers:{Origin:origin,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,dispatch);
- return {call,dispatch,values,stores};
+ return {call,dispatch,values,stores,env};
 }
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe("public capability session candidate",()=>{
@@ -53,5 +56,31 @@ describe("public capability session candidate",()=>{
   vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:403})));
   expect((await f.call("/public/session","POST",undefined,input("beta",circleB))).status).toBe(422);
   expect(f.values.size).toBe(1);
+ });
+});
+
+describe("public Worker boundary",()=>{
+ it("serves separate UI pages and does not expose private routes",async()=>{
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
+  const request=(path:string,method="GET",token?:string,data?:unknown)=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const a=await (await request("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const b=await (await request("/public/session","POST",undefined,input("beta",circleB))).json() as any;
+  for(const [keys,own,other] of [[a,"alpha","beta"],[b,"beta","alpha"]] as const){
+   const response=await request("/api/v1/projects","GET",keys.webToken);expect(response.status).toBe(200);
+   const payload=await response.text();expect(payload).toContain(own);expect(payload).not.toContain(other);expect(payload).not.toContain(circleA);expect(payload).not.toContain(circleB);
+  }
+  expect((await request("/api/v1/projects")).status).toBe(401);
+  for(const path of ["/setup","/setup/manage","/browser/session","/mcp/oauth","/.well-known/oauth-protected-resource","/webhooks/circleci"])expect((await request(path,"GET",a.webToken)).status).toBe(404);
+  expect((await request("/public/session","DELETE",a.webToken)).status).toBe(204);
+  expect((await request("/api/v1/projects","GET",a.webToken)).status).toBe(401);
+  expect((await request("/api/v1/projects","GET",b.webToken)).status).toBe(200);
+ });
+ it("keeps script syntax valid, recognizes generated token shape and disables legacy cookie initialization",()=>{
+  const pages=[publicLanding(),publicDashboard("web"),publicDashboard("mcp")];
+  for(const page of pages)for(const match of page.matchAll(/<script>([\s\S]*?)<\/script>/g))expect(()=>new Script(match[1])).not.toThrow();
+  const pattern=pages[0].match(/if\(!([^\n]+?\.test\(data\.webToken\))/)?.[1];
+  expect(pattern).toBeTruthy();expect(runInNewContext(pattern!,{data:{webToken:"a".repeat(64)+"."+"b".repeat(64)}})).toBe(true);
+  for(const page of pages.slice(1))expect(page).not.toContain("sessionControl=mountBrowserSession(");
+  expect(pages[2]).toContain("var browserRoute=false;");
  });
 });
