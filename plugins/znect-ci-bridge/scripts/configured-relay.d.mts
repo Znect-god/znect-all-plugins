@@ -2,3 +2,5 @@ export interface ConfiguredRoute {id:string;project_id:string;connection_id:stri
 export interface ConfiguredRun {id:string;projectId:string;branch:string;commitSha?:string;createdAt:string;status:string;providerPhase?:string}
 export function verifyConfiguredRevision(options:{run:ConfiguredRun;pipeline:unknown;values?:unknown;route:ConfiguredRoute;projectSlug:string}):string;
 export function runConfiguredRelay(options:{enabled:boolean;policyRaw?:string;now:number;githubToken:string;fetchImpl?:typeof fetch;validateRoute:(route:ConfiguredRoute)=>void|Promise<void>;readRuns:(route:ConfiguredRoute)=>Promise<unknown>;resolveRevision?:(run:ConfiguredRun,route:ConfiguredRoute)=>Promise<string>;readDiagnostic:(route:ConfiguredRoute,run:ConfiguredRun)=>Promise<unknown>}):Promise<{status:string;path?:string;commit_sha?:string}>;
+
+export class ConfiguredDiagnosticUnavailable extends Error {readonly code:string;constructor(code:string)}
