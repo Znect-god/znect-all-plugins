@@ -209,16 +209,21 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media(max-width:560px){header{flex-wrap:wrap}.actions>select{min-width:0;flex:1 1 160px}.run,.job{flex-wrap:wrap}.run-main{flex:1 1 100%}.pill{white-space:normal;overflow-wrap:anywhere}.panel{min-width:0}pre{max-width:100%}.ui-preferences{gap:8px}}
-:root[data-theme="light"]{color-scheme:light;color:#182235;background:#f1f4f8}
-:root[data-theme="light"] body{background:#f1f4f8;color:#182235}
-:root[data-theme="light"] .panel{background:#fff;border-color:#c6d0dc;box-shadow:none}
-:root[data-theme="light"] .sub,:root[data-theme="light"] .small,:root[data-theme="light"] .meta,:root[data-theme="light"] label,:root[data-theme="light"] .status,:root[data-theme="light"] .job{color:#40516a}
+/* Warm ivory and gold; light only. Dark palette is unchanged. */
+:root[data-theme="light"]{color-scheme:light;color:#30240e;background:#f8efd9}
+:root[data-theme="light"] body{background:radial-gradient(ellipse at top,#f3dfaa,#f8efd9 58%);color:#30240e}
+:root[data-theme="light"] .panel{background:#fffcf4;border-color:#c5a15b;box-shadow:0 10px 24px #79571b12}
+:root[data-theme="light"] .sub,:root[data-theme="light"] .small,:root[data-theme="light"] .meta,:root[data-theme="light"] label,:root[data-theme="light"] .status,:root[data-theme="light"] .job{color:#66502c}
 :root[data-theme="light"] .error{color:#a21d2b}:root[data-theme="light"] .good{color:#166534}
-:root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] pre{background:#f5f7fa;color:#182235;border-color:#a8b6c8}
-:root[data-theme="light"] button{background:#e5edf7;color:#172c45;border-color:#9bacbf}
-:root[data-theme="light"] button:hover{background:#d6e4f6}
-:root[data-theme="light"] a{color:#174e9a}
-:root[data-theme="light"] .run,:root[data-theme="light"] .workflow,:root[data-theme="light"] .pill{border-color:#a8b6c8}
+:root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] textarea,:root[data-theme="light"] pre{background:#fffaf0;color:#30240e;border-color:#9b7839}
+:root[data-theme="light"] button{background:#e9c66c;color:#30240e;border-color:#795000}
+:root[data-theme="light"] button:hover{background:#deb65a}
+:root[data-theme="light"] a{color:#795000}
+:root[data-theme="light"] .run,:root[data-theme="light"] .workflow,:root[data-theme="light"] .pill,:root[data-theme="light"] fieldset,:root[data-theme="light"] .bridge-mode{border-color:#b99a61}
+:root[data-theme="light"] .mode-tab{color:#66502c;border-color:#9b7839}
+:root[data-theme="light"] .mode-tab[aria-current="page"]{color:#30240e;border-color:#8c5c00;background:#f2d88c}
+:root[data-theme="light"] .bridge-active{border-color:#8c5c00;background:#fff3ce}
+:root[data-theme="light"] button:focus-visible,:root[data-theme="light"] select:focus-visible,:root[data-theme="light"] input:focus-visible,:root[data-theme="light"] textarea:focus-visible,:root[data-theme="light"] a:focus-visible,:root[data-theme="light"] summary:focus-visible,:root[data-theme="light"] pre:focus-visible{outline-color:#8c5c00}
 :root[data-theme="dark"]{color-scheme:dark;color:#e8eaf0;background:#11141b}
 :root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
 `;

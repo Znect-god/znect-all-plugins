@@ -57,3 +57,13 @@ it("restores and synchronizes only allowlisted theme preference across same-orig
  values.set("znect-ci-bridge.theme","auto");events.storage({key:"znect-ci-bridge.theme"});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
  expect([...values.keys()]).toEqual(["znect-ci-bridge.theme"]);
 });
+
+it("uses gold accents only in light mode with unchanged blue dark controls",()=>{
+ const light=UI_PREFERENCES_CSS.slice(UI_PREFERENCES_CSS.indexOf(':root[data-theme="light"]'),UI_PREFERENCES_CSS.indexOf(':root[data-theme="dark"]'));
+ const dark=UI_PREFERENCES_CSS.slice(UI_PREFERENCES_CSS.indexOf(':root[data-theme="dark"]'));
+ expect(light).toContain("background:#e9c66c");
+ expect(light).toContain('.mode-tab[aria-current="page"]{color:#30240e;border-color:#8c5c00;background:#f2d88c}');
+ expect(light).toContain("outline-color:#8c5c00");
+ expect(dark).toContain("background:#11141b");
+ expect(dark).not.toContain("#e9c66c");
+});
