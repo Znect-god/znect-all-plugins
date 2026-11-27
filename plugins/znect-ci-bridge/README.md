@@ -18,6 +18,8 @@ Each operator configures their own project registry, hosting and credentials. If
 
 **[Offline Setup Wizard (candidate)](documentation/SETUP_WIZARD.md)** — prepare a new project registry locally, without entering tokens. Deployment and live connection acceptance remain separate.
 
+**[Cloudflare Standard template (candidate)](documentation/CLOUDFLARE_TEMPLATE.md)** — stage an independent deployment root offline; actual Cloudflare installation and public button remain gated.
+
 ## Install from a verified source
 
 From the plugin root with Node >=22.12, prepare the unified source candidate with `node scripts/stage-product.mjs /tmp/znect-bridge`. The output contains PRODUCT.json, both optional runtime packages, documentation, LICENSE.md and THIRD_PARTY_NOTICES.md, and checksums; no dependencies, credentials or automatic deployment.
