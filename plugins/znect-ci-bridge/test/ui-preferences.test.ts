@@ -2,6 +2,7 @@ import { runInNewContext } from "node:vm";
 import { describe,it,expect } from "vitest";
 import { PIPELINE_OBSERVATION_HELPER,UI_TRANSLATIONS,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "../src/ui-preferences";
 import { DASHBOARD_HTML } from "../src/ui";
+import { setupHtml,manageHtml } from "../src/setup-ui";
 describe("language and theme UI",()=>{
  it("marks fixed UI text without modifying raw script content",()=>{
   expect(localizeStaticMarkup('<button>Connect</button><option value="x">Summary — no logs</option>')).toContain('data-ui-text="Connect"');
@@ -66,4 +67,23 @@ it("uses gold accents only in light mode with unchanged blue dark controls",()=>
  expect(light).toContain("outline-color:#8c5c00");
  expect(dark).toContain("background:#11141b");
  expect(dark).not.toContain("#e9c66c");
+});
+
+it("shares the refined palette and three logical setup sections without changing field IDs",()=>{
+ for(const page of [DASHBOARD_HTML,setupHtml(true),manageHtml(true)]){
+  expect(page).toContain("Gold is reserved for primary actions");
+  expect(page).toContain('id="ui-theme"');
+  expect(page).toContain("#f3d993");
+ }
+ const first=setupHtml(true);
+ expect(first.match(/class="setup-group"/g)).toHaveLength(3);
+ for(const id of ["setup-admin","setup-projects","setup-circle","setup-web","setup-mcp","setup-complete"])expect(first).toContain('id="'+id+'"');
+ expect(manageHtml(true).match(/class="setup-group"/g)).toHaveLength(2);
+});
+it("checks contrast of light text, controls, navigation, focus and semantic statuses",()=>{
+ const luminance=(hex:string)=>hex.match(/../g)!.map(x=>parseInt(x,16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+ for(const [fg,bg,min] of [["30240e","f8efd9",4.5],["30240e","f3dfaa",4.5],["30240e","e9c66c",4.5],["30240e","f3d993",4.5],["30240e","deb65a",4.5],["66502c","fffcf4",4.5],["66502c","f3dfaa",4.5],["795000","f3dfaa",4.5],["a21d2b","fffcf4",4.5],["166534","fffcf4",4.5],["8c5c00","f2d88c",3],["9b7839","fffaf0",3],["795000","e9c66c",3],["30240e","f6edd8",4.5]] as const){
+  const values=[luminance(fg),luminance(bg)];
+  expect((Math.max(...values)+.05)/(Math.min(...values)+.05)).toBeGreaterThanOrEqual(min);
+ }
 });

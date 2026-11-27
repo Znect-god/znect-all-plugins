@@ -77,8 +77,9 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      assert.ok(theme==="auto"?["light","dark"].includes(state.theme):state.theme===theme);
      assert.equal(state.token,"password");assert.ok(state.button>=32);
      if(theme!=="auto"){
-      const palette=await evaluate("({button:getComputedStyle(document.getElementById('connect')).backgroundColor,body:getComputedStyle(document.body).color,tab:getComputedStyle(document.querySelector('.mode-tab[aria-current=page]')).borderTopColor})");
+      const palette=await evaluate("({button:getComputedStyle(document.getElementById('connect')).backgroundColor,secondary:getComputedStyle(document.getElementById('disconnect')).backgroundColor,body:getComputedStyle(document.body).color,tab:getComputedStyle(document.querySelector('.mode-tab[aria-current=page]')).borderTopColor})");
       assert.equal(palette.button,theme==="light"?"rgb(233, 198, 108)":"rgb(41, 56, 76)");
+      assert.equal(palette.secondary,theme==="light"?"rgb(255, 250, 240)":"rgb(41, 56, 76)");
       assert.equal(palette.body,theme==="light"?"rgb(48, 36, 14)":"rgb(232, 234, 240)");
       assert.equal(palette.tab,theme==="light"?"rgb(140, 92, 0)":"rgb(78, 149, 241)");
      }

@@ -209,6 +209,34 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media(max-width:560px){header{flex-wrap:wrap}.actions>select{min-width:0;flex:1 1 160px}.run,.job{flex-wrap:wrap}.run-main{flex:1 1 100%}.pill{white-space:normal;overflow-wrap:anywhere}.panel{min-width:0}pre{max-width:100%}.ui-preferences{gap:8px}}
+/* Shared visual hierarchy; existing dark colors and mode accents are retained. */
+h1{line-height:1.15;font-weight:700}
+h2{font-size:1.15rem;line-height:1.35;letter-spacing:-.02em;margin:0 0 14px}
+h3{line-height:1.4}p{line-height:1.55;overflow-wrap:anywhere}
+.panel{padding:clamp(16px,3vw,24px)}
+.ui-preferences{justify-content:flex-end;gap:12px}
+.ui-preferences label{font-weight:550}
+button{font-weight:550;line-height:1.35;overflow-wrap:anywhere}
+input,select,textarea{font-size:1rem}
+input,select,textarea,pre{min-width:0}
+input::placeholder{opacity:.9}
+label{line-height:1.4}
+.mode-label{line-height:1.25}
+summary{cursor:pointer;line-height:1.5;font-weight:600;min-height:44px;display:list-item;padding:10px 0}
+details>p{margin-top:4px}
+fieldset{min-width:0}
+.panel>p:last-child{margin-bottom:0}
+pre,code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-ligatures:none}
+pre{line-height:1.55}
+.setup-group{margin:22px 0 0;padding-top:16px;border-top:1px solid currentColor}
+.setup-group h3{margin:0 0 12px;font-size:1rem;font-weight:650}
+.setup-group label{margin:12px 0 6px}
+.setup-group label input{display:block;margin-top:6px}
+.setup-group button{margin:8px 6px 0 0}
+#setup-complete,#manage-save{width:100%;margin-top:16px;min-height:48px}
+#setup-status:empty,#manage-status:empty{display:none}
+@media(max-width:560px){header{margin-bottom:16px;gap:10px}.ui-preferences{justify-content:flex-start}.ui-preferences label{flex:1 1 130px;justify-content:space-between}.panel{padding:16px}.actions{gap:8px}.actions>button{flex:0 1 auto;min-width:0}.setup-group button{max-width:100%}}
+@media(max-width:360px){.ui-preferences label{flex:1 1 100%}}
 /* Warm ivory and gold; light only. Dark palette is unchanged. */
 :root[data-theme="light"]{color-scheme:light;color:#30240e;background:#f8efd9}
 :root[data-theme="light"] body{background:radial-gradient(ellipse at top,#f3dfaa,#f8efd9 58%);color:#30240e}
@@ -224,6 +252,22 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 :root[data-theme="light"] .mode-tab[aria-current="page"]{color:#30240e;border-color:#8c5c00;background:#f2d88c}
 :root[data-theme="light"] .bridge-active{border-color:#8c5c00;background:#fff3ce}
 :root[data-theme="light"] button:focus-visible,:root[data-theme="light"] select:focus-visible,:root[data-theme="light"] input:focus-visible,:root[data-theme="light"] textarea:focus-visible,:root[data-theme="light"] a:focus-visible,:root[data-theme="light"] summary:focus-visible,:root[data-theme="light"] pre:focus-visible{outline-color:#8c5c00}
+/* Gold is reserved for primary actions and selected navigation, not every control. */
+:root[data-theme="light"] .panel{border-color:#d6c5a1;box-shadow:0 6px 20px #79571b0d}
+:root[data-theme="light"] .ui-preferences{background:#fffcf4;border:1px solid #d6c5a1;padding:10px 12px;border-radius:12px}
+:root[data-theme="light"] header .pill{color:#795000;background:#fff3ce;border-color:#b99a61}
+:root[data-theme="light"] button{background:#fffaf0;color:#30240e;border-color:#9b7839}
+:root[data-theme="light"] button:hover{background:#f4e7c8}
+:root[data-theme="light"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose){background:#e9c66c;background-image:linear-gradient(180deg,#f3d993,#e9c66c);color:#30240e;border-color:#795000;font-weight:650}
+:root[data-theme="light"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose):hover{background:#deb65a}
+:root[data-theme="light"] button:disabled{background-image:none}
+:root[data-theme="light"] .setup-group{border-color:#d6c5a1}
+:root[data-theme="light"] .setup-group h3{color:#795000}
+:root[data-theme="light"] fieldset{background:#fffaf0}
+:root[data-theme="light"] input::placeholder{color:#66502c;opacity:1}
+:root[data-theme="light"] .mode-tab:focus-visible{outline-color:#8c5c00}
+:root[data-theme="light"] pre{background:#f6edd8;border-color:#b99a61;color:#30240e}
+:root[data-theme="light"] .pill{white-space:normal}
 :root[data-theme="dark"]{color-scheme:dark;color:#e8eaf0;background:#11141b}
 :root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
 `;
