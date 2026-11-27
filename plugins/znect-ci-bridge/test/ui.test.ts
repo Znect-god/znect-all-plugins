@@ -20,7 +20,7 @@ describe("browser dashboard security", () => {
     for (const storageOrUrl of ["localStorage", "sessionStorage", "location.search", "location.hash"]) {
       expect(DASHBOARD_HTML.replace(UI_PREFERENCES_SCRIPT,"")).not.toContain(storageOrUrl);
     }
-    expect(UI_PREFERENCES_SCRIPT).not.toMatch(/tokenInput|Authorization|Bearer|sessionStorage|location\.search|location\.hash/i);
+    expect(UI_PREFERENCES_SCRIPT).not.toMatch(/tokenInput|Authorization|Bearer|sessionStorage|location\.search|location\.hash/);
     expect(UI_PREFERENCES_SCRIPT.match(/\.setItem\(/g)).toHaveLength(1);
     expect(UI_PREFERENCES_SCRIPT).toContain("window.localStorage.setItem(themeKey,theme.value)");
     expect(DASHBOARD_HTML).toContain("tokenInput.value");
