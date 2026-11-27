@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Znect CI Bridge — Setup Wizard</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui}body{max-width:760px;margin:auto;padding:20px;line-height:1.55}h1{line-height:1.15}fieldset{border:1px solid #808080;border-radius:12px;margin:12px 0;padding:16px}label{display:block;margin:10px 0}input,select,textarea,button{box-sizing:border-box;font:inherit;padding:12px;border:1px solid #808080;border-radius:8px}input,select,textarea{width:100%}button{cursor:pointer;margin:4px 4px 4px 0}textarea{min-height:180px;overflow-wrap:anywhere}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #2689a1}#status{white-space:pre-wrap}small{display:block}button[disabled]{opacity:.5}
+</style></head><body>
+<h1>Znect CI Bridge<br>Setup Wizard</h1>
+<p>Offline configuration / Автономная настройка. No tokens, network requests or automatic deployment / Без токенов, сетевых запросов и автоматического развёртывания.</p>
+<p><strong>New instance only / Только новый экземпляр.</strong> For an existing registry, preserve all entries and follow PROJECT_REGISTRY.md; never overwrite it with this output. / Для действующего реестра используйте инструкцию; не заменяйте его этим результатом.</p>
+<label>Runtime / Режим<select id="mode"><option value="standard">Standard — browser / браузер</option><option value="combined">Combined — REST + MCP</option><option value="mcp">MCP — Node.js</option></select></label>
+<div id="projects"></div>
+<button type="button" id="add">+ Project / Проект</button>
+<button type="button" id="generate">Validate &amp; generate / Проверить и создать</button>
+<p id="status" role="status" aria-live="polite"></p>
+<label>Registry JSON / Реестр<textarea id="registry" readonly></textarea></label>
+<button type="button" id="download" disabled>Save JSON / Сохранить JSON</button>
+<label>Environment variables (JSON map: copy each value separately) / Переменные (копируйте каждое значение отдельно)<textarea id="variables" readonly></textarea></label>
+<p id="instructions"></p>
+<p>Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge. / Проверьте подключение в собственном развёрнутом мосте.</p>
+<script id="setup-core">
+"use strict";
+const Setup = (() => {
+  const size = value => new TextEncoder().encode(value).length;
+  const id = /^[a-z0-9][a-z0-9-]{1,62}$/;
+  const repo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+  const slug = /^(?:(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+|circleci\/[A-Za-z0-9_-]{1,120}\/[A-Za-z0-9_-]{1,120})$/;
+  const safe = value => value.split("/").every(part => part !== "." && part !== "..");
+  const valid = (value, max, pattern) => typeof value === "string" && value.length > 0 && value.length <= max && value.trim() === value && (!pattern || pattern.test(value));
+  function generate(rows) {
+    if (!Array.isArray(rows) || rows.length < 1 || rows.length > 200) throw Error("Enter 1–200 projects / Укажите 1–200 проектов.");
+    const ids = new Set(), slugs = new Set();
+    const projects = rows.map((r, i) => {
+      if (!r || !valid(r.id,63,id) || !valid(r.name,160) || !valid(r.repository,200,repo) || !safe(r.repository) || !valid(r.projectSlug,256,slug) || !safe(r.projectSlug) || !valid(r.connectionId,63,id)) throw Error("Invalid fields / Ошибка в полях проекта " + (i+1));
+      if(ids.has(r.id) || slugs.has(r.projectSlug)) throw Error("Duplicate project ID or slug / Повтор ID или slug: " + (i+1));
+      ids.add(r.id); slugs.add(r.projectSlug);
+      return {id:r.id,name:r.name,repositories:[{fullName:r.repository}],components:[],connections:[{id:r.connectionId,provider:"circleci",projectSlug:r.projectSlug}]};
+    });
+    const json = JSON.stringify({version:1,projects});
+    if(size(json)>65536) throw Error("Registry exceeds 64 KiB / Реестр больше 64 КиБ.");
+    const key="ZNECT_PROJECT_REGISTRY";
+    if(size(json)<=4096) return {json,variables:{[key]:json}};
+    const chunks=[]; let current="", bytes=0;
+    for(const char of json){
+      const n=size(char);
+      if(bytes+n>4096){chunks.push(current);current="";bytes=0;}
+      current+=char;bytes+=n;
+    }
+    if(current) chunks.push(current);
+    if(chunks.length>16) throw Error("Registry cannot fit 16 fragments / Слишком большой реестр.");
+    const variables={[key]:"@parts:"+chunks.length};
+    chunks.forEach((value,i)=>variables[key+"_PART_"+String(i+1).padStart(2,"0")]=value);
+    return {json,variables};
+  }
+  return {generate};
+})();
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const fields=[["name","Display name / Название","My App"],["id","Project ID / ID проекта","my-app"],["repository","GitHub owner/repository","example-org/my-app"],["projectSlug","Exact CircleCI project slug / Точный slug CircleCI","gh/example-org/my-app"],["connectionId","Connection ID / ID подключения","circleci-app"]];
+let result=null;
+function invalidate(){result=null;$("registry").value="";$("variables").value="";$("download").disabled=true;$("status").textContent="";}
+function add(){
+  if($("projects").children.length>=200)return;
+  invalidate();
+  const group=document.createElement("fieldset");
+  const legend=document.createElement("legend");legend.textContent="Project / Проект";group.append(legend);
+  for(const [key,title,placeholder] of fields){
+    const label=document.createElement("label");label.textContent=title;
+    const input=document.createElement("input");input.dataset.field=key;input.placeholder=placeholder;input.autocomplete="off";input.spellcheck=false;input.addEventListener("input",invalidate);
+    label.append(input);group.append(label);
+  }
+  const remove=document.createElement("button");remove.type="button";remove.textContent="Remove / Удалить";
+  remove.addEventListener("click",()=>{group.remove();invalidate();});group.append(remove);$("projects").append(group);
+}
+function mode(){
+  const m=$("mode").value;
+  $("instructions").textContent=m==="mcp"?"Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8. / Секреты только в доверенной среде; раздел 8.":"Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets"+(m==="combined"?", plus separate MCP_ACCESS_TOKEN":"")+". Set generated registry as Text. Use START_HERE.md section "+(m==="combined"?"6":"7")+". / Секреты только в вашем Cloudflare; реестр — Text.";
+}
+$("mode").addEventListener("change",mode);$("add").addEventListener("click",add);
+$("generate").addEventListener("click",()=>{
+  invalidate();
+  try{
+    const rows=[...$("projects").children].map(g=>Object.fromEntries([...g.querySelectorAll("input")].map(x=>[x.dataset.field,x.value.trim()])));
+    result=Setup.generate(rows);
+    $("registry").value=result.json;$("variables").value=JSON.stringify(result.variables,null,2);$("download").disabled=false;
+    $("status").textContent="Syntax OK; live access not tested / Формат корректен; доступ не проверен.";
+  }catch(e){$("status").textContent=e.message;}
+});
+$("download").addEventListener("click",()=>{
+  if(!result)return;
+  const url=URL.createObjectURL(new Blob([result.json+"\n"],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;link.download="project-registry.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+add();mode();
+</script></body></html>
