@@ -1,0 +1,65 @@
+// Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
+import {runConfiguredRelay,verifyConfiguredRevision,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
+import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
+import {findProject,loadProjectRegistry,selectProjectConnection} from "./registry";
+import {readBoundedJson,discardResponseBody} from "./security";
+
+export interface ConfiguredRelayEnv extends ReadApiEnv {
+  ZNECT_PRIVATE_RELAY_ENABLED?:string;
+  ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?:string;
+  ZNECT_RELAY_POLICY?:string;
+}
+export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
+  if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
+  try{
+    const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
+    if(!token||!env.CIRCLECI_TOKEN||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))
+      throw Error("Configured relay credential invalid.");
+    const registry=loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+    const getConnection=(route:ConfiguredRoute)=>{
+      const project=findProject(registry,route.project_id);
+      if(!project||!project.repositories.some(x=>x.fullName.toLowerCase()===route.recipe_repository.toLowerCase()))throw Error("Configured relay route not registered.");
+      const c=selectProjectConnection(project,"circleci",route.connection_id);
+      if(!c.projectSlug)throw Error("Configured relay route not registered.");
+      if(/^(?:gh|github)\//i.test(c.projectSlug)&&c.projectSlug.toLowerCase().replace(/^github\//,"gh/")!=="gh/"+route.recipe_repository.toLowerCase())
+        throw Error("Configured relay route not registered.");
+      return c;
+    };
+    const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
+      CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:env.ZNECT_PROJECT_REGISTRY,ZNECT_BUILD_GITHUB_TOKEN:token};
+    // The origin is a local Request parsing placeholder; no external loopback call.
+    const internal=async(path:string,route:ConfiguredRoute,max:number)=>{
+      getConnection(route);
+      const query=new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id});
+      const response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv);
+      if(!response.ok){await discardResponseBody(response);throw Error("Configured relay diagnostic read unavailable.");}
+      return readBoundedJson<unknown>(response,max);
+    };
+    const legacy=async(id:string,values=false):Promise<unknown>=>{
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Configured relay provider identity mismatch.");
+      const response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(values?"/values":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(10000)});
+      if(!response.ok){await discardResponseBody(response);throw Error("Configured relay revision lookup unavailable.");}
+      return readBoundedJson<unknown>(response,65536);
+    };
+    const resolveRevision=async(run:ConfiguredRun,route:ConfiguredRoute)=>{
+      const projectSlug=getConnection(route).projectSlug!;
+      const pipeline=await legacy(run.id);
+      // Opaque slugs and absent VCS fields need full independent repository/branch identity.
+      const vcs=(pipeline as {vcs?:{branch?:string;revision?:string}}|null)?.vcs;
+      const needsValues=!/^(?:gh|github)\//i.test(projectSlug)||!vcs?.branch||!vcs?.revision;
+      const values=needsValues?await legacy(run.id,true):undefined;
+      return verifyConfiguredRevision({run,pipeline,values,route,projectSlug});
+    };
+    const result=await runConfiguredRelay({enabled:true,policyRaw:env.ZNECT_RELAY_POLICY,now,githubToken:token,
+      validateRoute:route=>{getConnection(route);},
+      readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
+      resolveRevision,
+      readDiagnostic:(route,run)=>internal("/api/v1/diagnostics/"+run.id+(route.mode==="observed"?"?mode=observed":""),route,524288)});
+    const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal"]);
+    console.log("configured-private-relay:",allowed.has(result.status)?result.status:"unknown_status");
+  }catch{
+    // Do not leak credentials, raw provider errors, private request content or paths.
+    console.error("configured-private-relay: failed");
+    throw Error("Configured private relay failed.");
+  }
+}
