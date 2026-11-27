@@ -14,6 +14,7 @@ export const MCP_PANEL_HTML=`
 <div class="actions"><button id="mcp-connect" type="button">Connect</button><button id="mcp-disconnect" type="button">Clear token</button></div>
 <p id="mcp-message" class="status" role="status" aria-live="polite">MCP access has not been verified.</p>
 <p class="small">This browser is an MCP client. Connecting here does not authorize another AI client.</p>
+<details><summary>AI connections / Подключение ИИ</summary><p>For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client. / Скопируйте адрес и укажите отдельный токен MCP в совместимом клиенте.</p><p>ChatGPT and other OAuth-only clients require a separately configured compatible OAuth MCP server. This combined Worker does not implement external OAuth. / Для OAuth-клиентов нужен отдельный настроенный MCP-сервер. Подключение не подтверждено.</p><p>Without MCP: use the Standard tab to export a reviewed JSON report and attach it to your AI chat. / Без MCP: экспортируйте проверенный JSON через Standard.</p></details>
 </section>
 <section class="panel" id="mcp-runs-panel" hidden>
 <h2 style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>

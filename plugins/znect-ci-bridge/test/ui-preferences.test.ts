@@ -45,3 +45,15 @@ it("renders only known observation codes and bounded numeric counts",()=>{
   expect(UI_TRANSLATIONS["Refresh events"]).toBe("Обновить события");
   expect(DASHBOARD_HTML).toContain('data-ui-text="Refresh events"');
 });
+
+it("restores and synchronizes only allowlisted theme preference across same-origin pages",()=>{
+ const values=new Map<string,string>([["znect-ci-bridge.theme","dark"]]),events:Record<string,(e:any)=>void>={};
+ const theme={value:"auto",addEventListener:(_event:string,fn:()=>void)=>{events.change=fn;}},language={value:"en",addEventListener:()=>{}};
+ const root={lang:"en",dataset:{theme:""}};
+ const window={matchMedia:()=>({matches:false,addEventListener:()=>{}}),localStorage:{getItem:(k:string)=>values.get(k),setItem:(k:string,v:string)=>values.set(k,v)},addEventListener:(name:string,fn:(e:any)=>void)=>{events[name]=fn;}};
+ runInNewContext(UI_PREFERENCES_SCRIPT,{window,navigator:{language:"en"},document:{documentElement:root,getElementById:(id:string)=>id==="ui-language"?language:theme,querySelectorAll:()=>[]}});
+ expect(root.dataset.theme).toBe("dark");
+ theme.value="light";events.change({});expect(values.get("znect-ci-bridge.theme")).toBe("light");
+ values.set("znect-ci-bridge.theme","auto");events.storage({key:"znect-ci-bridge.theme"});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
+ expect([...values.keys()]).toEqual(["znect-ci-bridge.theme"]);
+});

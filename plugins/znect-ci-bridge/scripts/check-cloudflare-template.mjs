@@ -25,8 +25,8 @@ assert.deepEqual(manifest,{format_version:1,source_sha:sha,edition:"standard",st
 const pkg=json("package.json"),lock=json("package-lock.json");
 assert.equal(pkg.name,"znect-ci-bridge-standard");assert.equal(pkg.version,lock.version);
 assert.equal(pkg.scripts.build,"npm run check");assert.equal(pkg.scripts.deploy,"wrangler deploy");
-assert.deepEqual(Object.keys(pkg.cloudflare.bindings),["CIRCLECI_TOKEN","WEB_ACCESS_TOKEN"]);
-assert.equal(read(".dev.vars.example"),"CIRCLECI_TOKEN=\nWEB_ACCESS_TOKEN=\n");
+assert.deepEqual(Object.keys(pkg.cloudflare.bindings),["ZNECT_SETUP_ADMIN_TOKEN"]);
+assert.equal(read(".dev.vars.example"),"ZNECT_SETUP_ADMIN_TOKEN=\n");
 assert.match(read(".gitignore"),/\.dev\.vars\*/);
 const config=read("wrangler.toml");
 assert.match(config,/^main = "src\/standard\.ts"$/m);

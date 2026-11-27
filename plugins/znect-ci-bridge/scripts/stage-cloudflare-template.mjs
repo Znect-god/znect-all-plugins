@@ -22,8 +22,7 @@ export function configureTemplate(pkg, config, worker, rate, previewRate) {
     .replace(/^namespace_id = "[0-9]+"$/gm,()=> 'namespace_id = "'+[rate,previewRate][i++]+'"');
   const packageJson={...pkg,scripts:{...pkg.scripts,build:"npm run check",deploy:"wrangler deploy"},
     cloudflare:{bindings:{
-      CIRCLECI_TOKEN:{description:"Use your own CircleCI API token with the minimum required permissions. Store only as a Worker secret."},
-      WEB_ACCESS_TOKEN:{description:"Generate an independent random access token, at least 32 characters. Store only as a Worker secret."}
+      ZNECT_SETUP_ADMIN_TOKEN:{description:"Generate a unique cryptographically random setup key (32+ ASCII characters); keep it securely. Enter provider/access tokens in your own Worker after deployment."}
     }}};
   return {packageJson,wrangler};
 }
@@ -46,10 +45,10 @@ export function stageCloudflareTemplate(input,output,expectedSha,worker,rate,pre
     for(const name of ["SETUP_WIZARD.html","SETUP_WIZARD.md","START_HERE.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","CLOUDFLARE_TEMPLATE.md"])cpSync(join(source,"documentation",name),join(dest,"documentation",name));
     writeFileSync(join(dest,"package.json"),JSON.stringify(packageJson,null,2)+"\n");
     writeFileSync(join(dest,"wrangler.toml"),wrangler);
-    writeFileSync(join(dest,".dev.vars.example"),"CIRCLECI_TOKEN=\nWEB_ACCESS_TOKEN=\n");
+    writeFileSync(join(dest,".dev.vars.example"),"ZNECT_SETUP_ADMIN_TOKEN=\n");
     writeFileSync(join(dest,".gitignore"),"node_modules/\ndist/\n.wrangler/\n.dev.vars*\n!.dev.vars.example\n.env*\n!.env.example\nproject-registry.json\n");
     writeFileSync(join(dest,"TEMPLATE.json"),JSON.stringify({format_version:1,source_sha:expectedSha,edition:"standard",status:"engineering_candidate",live_verified:false,contains_credentials:false},null,2)+"\n");
-    writeFileSync(join(dest,"README.md"),"# Znect CI Bridge — Standard template\n\nEngineering candidate, not an approved public release. Read LICENSE.md and THIRD_PARTY_NOTICES.md. Follow documentation/CLOUDFLARE_TEMPLATE.md and open documentation/SETUP_WIZARD.html locally. This template has no secrets, registered projects, Cron triggers, or MCP runtime. Set credentials and registry in your own Cloudflare account. No real deployment is implied by generation.\n");
+    writeFileSync(join(dest,"README.md"),"# Znect CI Bridge — Standard template\n\nEngineering candidate, not an approved public release. Read LICENSE.md and THIRD_PARTY_NOTICES.md. Follow documentation/CLOUDFLARE_TEMPLATE.md and open documentation/SETUP_WIZARD.html locally. This template has no secrets, registered projects, Cron triggers, or MCP runtime. Set only the setup key in Cloudflare, then open the Worker first-run page to enter your own credentials and projects. No real deployment is implied by generation.\n");
     return {destination:dest,source_sha:expectedSha,live_verified:false};
   }catch(error){rmSync(dest,{recursive:true,force:true});throw error;}
 }

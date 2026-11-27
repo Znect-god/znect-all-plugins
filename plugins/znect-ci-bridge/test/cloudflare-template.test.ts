@@ -18,7 +18,7 @@ describe("Cloudflare Standard template",()=>{
     expect(result.wrangler).not.toContain("[triggers]");
     expect(result.packageJson.scripts.build).toBe("npm run check");
     expect(result.packageJson.scripts.deploy).toBe("wrangler deploy");
-    expect(Object.keys(result.packageJson.cloudflare.bindings)).toEqual(["CIRCLECI_TOKEN","WEB_ACCESS_TOKEN"]);
+    expect(Object.keys(result.packageJson.cloudflare.bindings)).toEqual(["ZNECT_SETUP_ADMIN_TOKEN"]);
   });
   it("fails closed on reused product names, invalid names and namespace IDs",()=>{
     for(const [name,a,b] of [["znect-ci-bridge","1","2"],["znect-ci-bridge-standard","1","2"],["-bad","1","2"],["good-name","1","1"],["good-name","0","2"],["good-name","9007199254740992","2"]])expect(()=>configureTemplate(pkg,config,name,a,b)).toThrow();

@@ -8,7 +8,7 @@ Use Node >=22.12 and a trusted clean checkout. Generate the unified source candi
 node scripts/stage-cloudflare-template.mjs /tmp/znect-bridge /tmp/znect-cloudflare EXPECTED_FULL_SOURCE_SHA my-own-bridge 9876543210 9876543211
 ```
 
-All names/IDs above are examples. Choose a new Worker name, and two namespace IDs unique in the operator account (production and preview). The tool verifies package integrity and source identity, generates an independent Standard directory, adds Cloudflare build/deploy commands and empty secret prompts, and does not upload anything. The output is a transformed candidate, not the original checksummed package; its provenance manifest is not a signature. Review its diff and contents, run npm ci, npm run check, npm run dry-run from the new root. Verify no private logs, credentials or undisclosed dependency notices before any distribution.
+All names/IDs above are examples. Choose a new Worker name, and two namespace IDs unique in the operator account (production and preview). The tool verifies package integrity and source identity, generates an independent Standard directory, adds Cloudflare build/deploy commands and an empty setup-key prompt, and does not upload anything. The output is a transformed candidate, not the original checksummed package; its provenance manifest is not a signature. Review its diff and contents, run npm ci, npm run check, npm run dry-run from the new root. Verify no private logs, credentials or undisclosed dependency notices before any distribution.
 
 ## Operator: configure your own account
 
