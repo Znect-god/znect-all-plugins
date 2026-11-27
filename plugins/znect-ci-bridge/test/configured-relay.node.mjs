@@ -184,3 +184,17 @@ test("central CI repository can route distinct branches, not overlapping branche
   assert.throws(()=>parseRelayPolicy(JSON.stringify({...multiPolicy,routes:[central,ambiguous]})));
  }
 });
+
+
+test("central build markers are exact, fixed, project-independent and never export secret values",()=>{
+ const pairs=[["PRO_BUILD_ENVIRONMENT_REJECTED","environment_rejected"],["PRO_CLAIM_REJECTED","claim_rejected"],["PRO_RECIPE_NOT_APPROVED","recipe_not_approved"],["PRO_PIN_MISMATCH","source_pin_mismatch"],["ZNECT_DIAG_CREDENTIAL_PRESENT","credential_present"],["ZNECT_DIAG_SSH_CONFIGURATION","ssh_configuration_rejected"],["ZNECT_DIAG_SSH_FILE","ssh_file_rejected"],["ZNECT_DIAG_SSH_AGENT","ssh_agent_rejected"],["ZNECT_DIAG_ENVIRONMENT_CHECK_FAILED","environment_check_failed"],["ZNECT_DIAG_RECIPE_MARKER_MISSING","recipe_marker_missing"],["ZNECT_DIAG_RECIPE_REVISION_MISMATCH","recipe_revision_mismatch"],["ZNECT_DIAG_PIPELINE_REVISION_MISMATCH","pipeline_revision_mismatch"],["ZNECT_DIAG_PYTHON_MISSING","python_missing"],["ZNECT_DIAG_NODE_MISSING","node_missing"],["ZNECT_DIAG_NODE_VERSION_MISMATCH","node_version_mismatch"],["ZNECT_DIAG_NPM_MISSING","npm_missing"],["ZNECT_DIAG_NPM_VERSION_MISMATCH","npm_version_mismatch"],["ZNECT_DIAG_GIT_MISSING","git_missing"],["ZNECT_DIAG_BASH_MISSING","bash_missing"],["ZNECT_DIAG_CHECKSUM_TOOL_MISSING","checksum_tool_missing"],["ZNECT_DIAG_LOCKFILE_RESOLUTION_FAILED","lockfile_resolution_failed"],["ZNECT_DIAG_DEPENDENCY_INSTALL_FAILED","dependency_install_failed"],["ZNECT_DIAG_LOCKFILE_CHANGED","lockfile_changed"],["ZNECT_DIAG_PROJECT_CHECK_FAILED","project_check_failed"],["ZNECT_DIAG_PROJECT_TEST_FAILED","project_test_failed"],["ZNECT_DIAG_WRANGLER_VERSION_MISMATCH","wrangler_version_mismatch"],["ZNECT_DIAG_WORKER_DRY_RUN_FAILED","worker_dry_run_failed"],["ZNECT_DIAG_BUNDLE_MISSING","bundle_missing"]];
+ for(const [marker,code] of pairs){
+  const d=diag(),j=d.workflows[0].failed_jobs[0];
+  j.failed_step_logs=[{stdout:marker+"\n"+marker,stderr:"DO-NOT-EXPORT"}];
+  assert.deepEqual(buildConfiguredReport(context(),run,d).workflows[0].failed_jobs[0].error_codes,[code]);
+ }
+ const d=diag();d.workflows[0].failed_jobs[0].failed_step_logs=[{stdout:"ZNECT_DIAG_CREDENTIAL_PRESENT=DO-NOT-EXPORT\nZNECT_DIAG_UNKNOWN\nprefix ZNECT_DIAG_NPM_VERSION_MISMATCH"}];
+ const result=buildConfiguredReport(context(),run,d);
+ assert.deepEqual(result.workflows[0].failed_jobs[0].error_codes,[]);
+ assert.ok(!JSON.stringify(result).includes("DO-NOT-EXPORT"));
+});
