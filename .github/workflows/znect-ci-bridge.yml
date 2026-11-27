@@ -69,6 +69,32 @@ jobs:
         if: github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
         run: npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/public-worker"
 
+      - name: Exercise public Worker with local SQLite session isolation
+        if: github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        run: node scripts/workerd-public-smoke.mjs "$RUNNER_TEMP/public-worker/index.js"
+
+      - name: Stage and verify separate public candidate package (no deployment)
+        if: github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        run: |
+          node scripts/stage-public-template.mjs "$RUNNER_TEMP/public-template" "$GITHUB_SHA" znect-ci-bridge-public-test 9876543230 9876543231
+          cd "$RUNNER_TEMP/public-template"
+          sha256sum -c SHA256SUMS
+          npm ci
+          npm run build
+          npm run dry-run
+
+      - name: Retain isolated public source candidate (not a release)
+        if: github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-public-candidate-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/public-template/**
+            !${{ runner.temp }}/public-template/node_modules/**
+            !${{ runner.temp }}/public-template/.wrangler/**
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Run combined Worker scheduled acceptance with isolated fixture services
         env:
           CIBRIDGE_BROWSER_ACCEPTANCE: "1"

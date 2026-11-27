@@ -19,3 +19,7 @@ Prior candidate d8840bb35bb15b68b9371625287cfdcac87c3ea7, GitHub Actions run 535
 
 ## Rollback
 Disable the public route, keep existing private Worker untouched, review sessions and revoke affected access; rotate the separate public deployment key if necessary (invalidates all existing sessions). Never silently migrate or copy personal tokens. A closed staging deployment is distinct from a public release.
+
+## Engineering checkpoint
+
+[CI 537](https://github.com/Znect-god/znect-all-plugins/actions/runs/46056614797) for bc975a9462e4c2238f43087fc4428b81c1044d79 completed success: TypeScript/Vitest, both independent packages, Combined browser acceptance and public dry-run. Previous Chrome startup timeout did not recur. Source-candidate publication and pilot promotion were skipped. New staging package and local SQLite public fixture added after this checkpoint; they require fresh exact-revision CI. Read PUBLIC_STAGING.md. No live deployment or public URL.
