@@ -6,3 +6,11 @@ it("localizes MCP connection guidance independently of Standard",()=>{
   for(const key of keys){expect(html).toContain('data-ui-text="'+key+'"');expect(UI_TRANSLATIONS[key]).toBeTruthy();}
  }
 });
+
+it("shows localized direct AI setup and unverified OAuth guidance",()=>{
+ const html=hybridMcpLanding(false).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"");
+ for(const key of ["Option B — let a compatible AI read CI data","ChatGPT custom MCP setup","ChatGPT may require a separate OAuth connection and an eligible account. A static token does not complete that setup. Direct ChatGPT access has not been verified yet. Until then, use the JSON report."]){
+  expect(html).toContain('data-ui-text="'+key+'"');expect(UI_TRANSLATIONS[key]).toBeTruthy();
+ }
+ expect(html).toContain("https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt");
+});

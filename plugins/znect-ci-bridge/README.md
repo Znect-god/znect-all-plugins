@@ -8,6 +8,9 @@ The approved beta terms permit personal non-commercial use only; business and cl
 
 ## Start here
 
+New to CI? The [beginner quick-start and AI connection guide](documentation/START_HERE.md#быстрый-старт--для-тех-кто-впервые-пользуется-мостом) explains account websites, token creation, saving configuration, manual AI reports and direct MCP connections. Do not enter credentials on a shared test instance.
+
+
 **[Универсальная инструкция / Universal setup and user guide (Russian)](documentation/START_HERE.md)** — install, configure your own CircleCI projects, deploy, connect, diagnose failures, export reports, update and recover. Includes both connection modes and the combined Worker option.
 
 - **Standard:** independent Cloudflare Worker, authenticated REST and browser dashboard, signed webhook inbox, user-reviewed JSON reports. No MCP dependency.
