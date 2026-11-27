@@ -119,3 +119,15 @@ test("malformed or mismatched diagnostics fail closed and never publish a transp
   assert.deepEqual(calls,["GET","GET","GET","GET"]);
  }
 });
+
+test("accepts 100 and 200 distinct configured routes without per-project code changes",()=>{
+ const routes=Array.from({length:200},(_,i)=>({...route,id:"route-"+i,project_id:"project-"+i,recipe_repository:"ExampleOrg/project-"+i}));
+ for(const count of [100,200]){
+  const cfg=parseRelayPolicy(JSON.stringify({...policy,routes:routes.slice(0,count)}));
+  assert.equal(cfg.routes.length,count);
+  const last=cfg.routes.at(-1),q={...request,route_id:last.id};
+  assert.equal(parseRelayRequest(JSON.stringify(q),cfg,now).route.project_id,last.project_id);
+ }
+ assert.throws(()=>parseRelayPolicy(JSON.stringify({...policy,routes:[...routes,{...route,id:"route-extra"}]})));
+ assert.throws(()=>parseRelayPolicy(JSON.stringify({...policy,routes:[...routes.slice(0,100),routes[0]]})));
+});
