@@ -206,6 +206,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "CircleCI API unavailable": "API CircleCI недоступен",
   "Organization search": "Поиск организаций",
   "Project search": "Поиск проектов",
+  "Back": "Назад",
+  "Next": "Далее",
   "Language": "Язык",
   "Theme": "Тема",
   "System": "Системная",
@@ -369,6 +371,30 @@ pre{line-height:1.55}
 .setup-group label{margin:12px 0 6px}
 .setup-group label input{display:block;margin-top:6px}
 .setup-group button{margin:8px 6px 0 0}
+
+/* Native collapsible steps: no credential storage or DOM reconstruction. */
+details[data-step-owner]{--step-accent:#c4a7ff;--step-outline:#665184;--step-fill:#28223a;--step-ink:#e7d9ff;margin:14px 0 0;padding:0;border:1px solid #465367;border-radius:12px;overflow:visible}
+details[data-step-owner][open]{border-color:var(--step-outline)}
+details[data-step-owner]>summary,.discovery-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;box-sizing:border-box;min-height:54px;padding:12px;scroll-margin-top:12px}
+details[data-step-owner]>summary{color:inherit;font-weight:650}
+details[data-step-owner]>summary::-webkit-details-marker,.discovery-panel>summary::-webkit-details-marker{display:none}
+details[data-step-owner]>summary::after,.discovery-panel>summary::after{content:"";flex:0 0 auto;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:11px solid var(--step-accent,#c4a7ff);transition:transform .16s ease}
+details[data-step-owner][open]>summary::after,.discovery-panel[open]>summary::after{transform:rotate(180deg)}
+details[data-step-owner][open]>summary{background:var(--step-fill);border-radius:11px 11px 0 0;border-bottom:1px solid var(--step-outline);color:var(--step-ink)}
+.step-content{padding:0 12px 12px;min-width:0}
+.step-nav{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
+.step-nav button{min-height:44px;background:var(--step-fill);border-color:var(--step-outline);color:var(--step-ink);margin:0}
+.step-nav .step-next{margin-left:auto}
+.step-nav .step-prev::before,.step-nav .step-next::after{content:"";display:inline-block;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;vertical-align:middle}
+.step-nav .step-prev::before{border-right:8px solid var(--step-accent);margin-right:8px}
+.step-nav .step-next::after{border-left:8px solid var(--step-accent);margin-left:8px}
+details[data-step-owner]>summary:focus-visible,.step-nav button:focus-visible,.discovery-panel>summary:focus-visible{outline:2px solid var(--step-accent,#c4a7ff);outline-offset:3px}
+:root[data-theme="light"] details[data-step-owner]{--step-accent:#a74d08;--step-outline:#b87838;--step-fill:#f8e6ce;--step-ink:#673307}
+:root[data-theme="light"] .discovery-panel{--step-accent:#a74d08}
+:root[data-theme="light"] details[data-step-owner][open]{border-color:var(--step-outline)}
+:root[data-theme="light"] .step-nav button{background:var(--step-fill);border-color:var(--step-outline);color:var(--step-ink)}
+:root[data-theme="light"] details[data-step-owner]>summary:focus-visible,:root[data-theme="light"] .step-nav button:focus-visible,:root[data-theme="light"] .discovery-panel>summary:focus-visible{outline-color:var(--step-accent,#a74d08)}
+
 #setup-complete,#manage-save{width:100%;margin-top:16px;min-height:48px}
 #setup-status:empty,#manage-status:empty{display:none}
 @media(max-width:560px){header{margin-bottom:16px;gap:10px}.ui-preferences{justify-content:flex-start}.ui-preferences label{flex:1 1 130px;justify-content:space-between}.panel{padding:16px}.actions{gap:8px}.actions>button{flex:0 1 auto;min-width:0}.setup-group button{max-width:100%}}

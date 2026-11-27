@@ -104,3 +104,18 @@ it("retranslates formatted labels without modifying user-controlled names",()=>{
  expect(node.textContent).toBe("Run Example project · failed");language.value="ru";change();expect(node.textContent).toBe("Сборка Example project · ошибка");
  window.bridgeSetUiText(node,"Connect");language.value="en";change();expect(node.textContent).toBe("Connect");
 });
+
+it("renders native collapsible setup steps and accessible in-form navigation",()=>{
+ for(const combined of [true,false]){
+  const html=setupHtml(combined);
+  expect(html).toContain('<details class="setup-group" id="setup-step-access" data-step-owner="setup" open>');
+  expect(html).toContain('<details class="setup-group" id="setup-step-projects" data-step-owner="setup">');
+  expect(html).toContain('<details class="setup-group" id="setup-step-credentials" data-step-owner="setup">');
+  for(const id of ["setup-step-access","setup-step-projects","setup-step-credentials"])expect(html).toContain('data-step-target="'+id+'"');
+  expect(html).toContain('data-ui-text="Next"');expect(html).toContain('data-ui-text="Back"');
+ }
+ expect(manageHtml(true)).toContain('id="manage-step-projects" data-step-owner="manage" open');
+ expect(UI_PREFERENCES_CSS).toContain("--step-accent:#c4a7ff");
+ expect(UI_PREFERENCES_CSS).toContain("--step-accent:#a74d08");
+ expect(UI_TRANSLATIONS.Next).toBe("Далее");expect(UI_TRANSLATIONS.Back).toBe("Назад");
+});
