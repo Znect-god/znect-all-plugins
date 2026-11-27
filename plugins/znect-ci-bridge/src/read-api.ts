@@ -1,7 +1,7 @@
 import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
-import { describeProjectStatus, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
 import { isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
@@ -17,7 +17,7 @@ export interface ReadApiEnv extends SecretEnv {
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
 }
 function getProjectRegistry(env: ReadApiEnv) {
-  return loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+  return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
 }
 
 function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?: string) {
@@ -27,9 +27,9 @@ function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?
   return { project, connection };
 }
 
-function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string, recoverLegacyExecution=false) {
+function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string, recoverLegacyExecution=false, sharedBudget?: NetworkBudget) {
   const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
-  const budget = new NetworkBudget();
+  const budget = sharedBudget ?? new NetworkBudget();
   return {
     project,
     connection,
@@ -235,7 +235,7 @@ function classifyJobDetailFailure(error:unknown):string {
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
   return "job_detail_unavailable";
 }
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
@@ -243,7 +243,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   try {
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
-      return boundedJson(JSON.stringify({ projects }), 20_000);
+      return boundedJson(JSON.stringify({ projects }), MAX_PROJECT_CATALOG_CHARS);
     }
 
     if (url.pathname === "/api/v1/events") {
@@ -446,7 +446,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if (!Number.isInteger(limit) || limit < 1 || limit > 30) return json({ error: "limit must be an integer between 1 and 30." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,false,sharedBudget);
       const runs = await adapter.listRuns(scope, limit);
       return boundedJson(redactedBoundedJson({ project: { id: project.id, name: project.name, provider: adapter.provider }, runs }, env, 100_000), 100_000);
     }
@@ -515,7 +515,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(modes.length>1||(modes.length===1&&(modes[0]!=="observed"||internalTarget!==undefined)))
         return json({error:"Invalid diagnostic mode."},400);
       const interactive=modes[0]==="observed";
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
       let workflows:Awaited<ReturnType<typeof adapter.listWorkflows>>;
@@ -702,6 +702,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         ? {status:"unavailable",reason:"workflow_collection_incomplete"}
         : await inspectCiBridgeProvenance(adapter, scope, run, workflows);
       const networkBudget = budget.snapshot();
+      // Optional diagnostic reads can degrade to partial results, but a provider throttle
+      // must remain visible to the caller even when a nested collector handled the error.
+      if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
       const payload = {
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
@@ -755,16 +758,21 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           for(const id of error.observedIds.slice(0,10)){
             if(budget.snapshot().limit_reached)break;
             try{observed.push(await adapter.inspectObservedWorkflow(scope,run.id,id));}
-            catch{/* Invalid/missing ownership: never return this candidate. */}
+            catch(failure){
+              if(failure instanceof CircleCiRateLimitError)throw failure;
+              // Invalid/missing ownership: never return this candidate.
+            }
           }
         }
+        const networkBudget=budget.snapshot();
+        if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
         return boundedJson(redactedBoundedJson({
           project: { id: project.id, name: project.name, provider: adapter.provider },
           run, connection: { id: connection.id, provider: "circleci" },
           workflows: observed, workflows_status: observed.length?"partial":"unavailable",
           workflows_error: { code: "diagnostics_legacy_workflows_pagination", reason: error.reason },
           ...(pipelineErrors?{pipeline_errors:pipelineErrors}:{}),
-          network_budget: budget.snapshot(),
+          network_budget: networkBudget,
           diagnostics_summary: { workflows_total: null, workflows_observed: observed.length, workflows_inspected: observed.filter(item=>item.jobs_status==="partial").length,
             workflows_truncated: null, jobs_truncated: null, jobs_unavailable: !observed.length||observed.some(item=>item.jobs_status==="unavailable"), incomplete: true },
           limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
@@ -783,6 +791,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const jobsTruncated = workflowReports.some((report) => report.jobs_truncated === true);
       const jobsUnavailable = workflowReports.some((report) => report.jobs_status === "unavailable");
       const networkBudget = budget.snapshot();
+      if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
       return boundedJson(redactedBoundedJson({
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,

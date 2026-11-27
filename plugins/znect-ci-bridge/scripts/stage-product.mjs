@@ -23,6 +23,7 @@ try {
   const head=git(["rev-parse","HEAD"]);
   if(/^[a-f0-9]{40}$/.test(head)&&!git(["status","--porcelain","--untracked-files=all","--","."]))sourceSha=head;
 }catch{/* Non-Git or dirty source is not exact-SHA evidence. */}
+if(plugin.license!=="LicenseRef-ZBL-1.0")throw Error("Unexpected beta license.");
 if(plugin.id!=="znect-ci-bridge"||typeof version!=="string"||!/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(version))throw Error("Invalid product version.");
 const versionSource=readFileSync(join(root,"src/bridge-info.ts"),"utf8");
 if(!versionSource.includes('export const BRIDGE_VERSION = "'+version+'";'))throw Error("Runtime version does not match product version.");
@@ -37,9 +38,9 @@ try{
     execFileSync(process.execPath,[join(root,"scripts/stage-edition.mjs"),mode,join(canonical,mode)],{stdio:"inherit"});
   }
   mkdirSync(join(canonical,"documentation"));
-  const docs=["UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md"];
+  const docs=["PROJECT_REGISTRY.md","RELEASE_AUDIT.md","UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md","CONFIGURED_RELAY.md","REPOSITORY_TOPOLOGY.md"];
   for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
-  cpSync(join(root,"plugin.json"),join(canonical,"plugin.json"));
+  for(const name of ["LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","plugin.json"])cpSync(join(root,name),join(canonical,name));
   mkdirSync(join(canonical,"scripts"));
   for(const script of ["verify-product.mjs","check-edition-lock.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
   const manifest={format_version:1,product_id:plugin.id,product_version:version,source_sha:sourceSha,status:"source_candidate_not_released",release_target:"1.0.0",
@@ -47,7 +48,7 @@ try{
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
     simultaneous_supported:true,live_verified:false,contains_credentials:false};
   writeFileSync(join(canonical,"PRODUCT.json"),JSON.stringify(manifest,null,2)+"\n");
-  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
+  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. Non-commercial beta terms only; public distribution pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
   const files=[];
   function walk(dir){
     for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){

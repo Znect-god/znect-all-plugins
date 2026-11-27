@@ -1,0 +1,137 @@
+// Real bundled Worker + local workerd; all external requests are intercepted.
+// No actual CircleCI/GitHub credentials, account access, deployment or CI mutations.
+import assert from "node:assert/strict";
+import {browserAcceptance} from "./browser-acceptance.mjs";
+import {resolve,dirname} from "node:path";
+import miniflare from "miniflare";
+const {Miniflare,convertV4MiniflareOptions}=miniflare;
+const FixtureResponse=miniflare.Response??globalThis.Response;
+const [bundle,edition]=process.argv.slice(2);
+assert.ok(bundle&&["combined","standard"].includes(edition),"Specify bundle path and edition");
+const web="fixture-web-access-only",circle="fixture-circle-read-only",publisher="fixture-private-publisher-only";
+const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
+const routes=["north-demo","river-demo"].map((id,i)=>({
+ id,project_id:id,connection_id:"fixture-ci",recipe_repository:i?"SampleOrg/River":"SampleOrg/North",
+ targets:["verify"],branches:["main"],branch_prefixes:[],mode:"strict",...(i?{destination_id:"river-reports"}:{})
+}));
+const fixtures=routes.map((r,i)=>{
+ const project=uuid(100+i*10),run=uuid(101+i*10),workflow=uuid(102+i*10),job=uuid(103+i*10),sha=(i?"b":"a").repeat(40);
+ return {r,project,run,workflow,job,sha,slug:"gh/"+r.recipe_repository,
+   runResource:{id:run,references:{project:{id:project},event:{attributes:{vcs:{branch:"main",revision:sha}}}},
+     attributes:{phase:"ended",current_outcome:"failed",created_at:new Date(Date.now()-60000).toISOString()}},
+   request:{version:1,request_id:r.id+"-acceptance-001",route_id:r.id,target:"verify",recipe_sha:sha,recipe_branch:"main",run_id:run,
+     not_before:new Date(Date.now()-120000).toISOString(),expires_at:new Date(Date.now()+3600000).toISOString()}};
+});
+// 198 additional independent registrations establish catalog scalability without
+// triggering additional provider requests or changing the two exercised scopes.
+const extra=Array.from({length:198},(_,i)=>({id:"extra-project-"+i,project_id:"extra-project-"+i,connection_id:"fixture-ci",
+ recipe_repository:"SampleOrg/Extra-"+i,targets:["verify"],branches:["main"],branch_prefixes:[],mode:"strict"}));
+const allRoutes=[...routes,...extra];
+const registry={version:1,projects:allRoutes.map(r=>({id:r.project_id,name:r.id,repositories:[{fullName:r.recipe_repository}],components:[],connections:[{id:r.connection_id,provider:"circleci",projectSlug:"gh/"+r.recipe_repository}]}))};
+function fragmented(name,raw){
+ assert.ok(Buffer.byteLength(raw)>5120);
+ const parts=raw.match(/[\s\S]{1,4000}/g);
+ assert.ok(parts.length<=16&&parts.every(x=>Buffer.byteLength(x)<=4096));
+ return {[name]:"@parts:"+parts.length,...Object.fromEntries(parts.map((value,i)=>[name+"_PART_"+String(i+1).padStart(2,"0"),value]))};
+}
+const dest="SampleOrg/PrivateReports",ref="reports",root="/repos/"+dest,inbox="ci-reports/relay-request-v2.json";
+const secondary={id:"river-reports",repository:"SampleOrg/RiverPrivateReports",branch:"reports-river"};
+const policy={version:1,destination:{repository:dest,branch:ref},report_destinations:[secondary,{id:"unused-reports",repository:"SampleOrg/UnusedPrivateReports",branch:"reports"}],routes:allRoutes};
+// Miniflare v5 uses outboundService, not the removed fetchMock API.
+const handlers=[],unexpected=[];
+function fixturePool(origin){
+ return {intercept(criteria){return {reply(fn){handlers.push({origin,criteria,fn});return {persist(){}};}};}};
+}
+const gh=fixturePool("https://api.github.com"),ci=fixturePool("https://circleci.com");
+async function outboundService(request){
+ const url=new URL(request.url),path=url.pathname+url.search;
+ const h=handlers.find(({origin,criteria:c})=>origin===url.origin&&c.method===request.method&&
+   (typeof c.path==="function"?c.path(path):c.path===path)&&Object.entries(c.headers??{}).every(([k,v])=>request.headers.get(k)===v));
+ if(!h){unexpected.push(request.method+" "+url.origin+path);return new FixtureResponse("Unexpected fixture request",{status:500});}
+ const result=h.fn({body:request.method==="PUT"?await request.text():undefined});
+ return new FixtureResponse(result.data,{status:result.statusCode,headers:result.responseOptions.headers});
+}
+const headers={"content-type":"application/json"};
+const result=(statusCode,data)=>({statusCode,data:typeof data==="string"?data:JSON.stringify(data),responseOptions:{headers}});
+const file=(path,data)=>{const s=JSON.stringify(data);return {type:"file",path,encoding:"base64",sha:"c".repeat(40),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")};};
+const query=(path,params)=>path+"?"+new URLSearchParams(params);
+let selected=0,providerCalls=0,puts=0,secondaryChecks=0;
+const written=new Map();
+const getGh=(path,fn)=>gh.intercept({method:"GET",path,headers:{authorization:"Bearer "+publisher}}).reply(()=>fn()).persist();
+getGh(root,()=>result(200,{full_name:dest,private:true,visibility:"private",archived:false,default_branch:"main"}));
+getGh(root+"/branches/"+ref,()=>result(200,{name:ref}));
+getGh(root+"/contents/"+inbox+"?ref="+ref,()=>result(200,file(inbox,fixtures[selected].request)));
+const secondaryRoot="/repos/"+secondary.repository;
+getGh(secondaryRoot,()=>{assert.equal(selected,1);secondaryChecks++;return result(200,{full_name:secondary.repository,private:true,visibility:"private",archived:false,default_branch:"main"});});
+getGh(secondaryRoot+"/branches/"+secondary.branch,()=>result(200,{name:secondary.branch}));
+for(const f of fixtures){
+ const path="ci-reports/v2/"+f.r.id+"/"+f.request.request_id+".json";
+ const outputRoot=f.r.destination_id?secondaryRoot:root,outputRef=f.r.destination_id?secondary.branch:ref;
+ getGh(outputRoot+"/contents/"+path+"?ref="+outputRef,()=>written.has(path)?result(200,file(path,written.get(path))):result(404,""));
+ gh.intercept({method:"PUT",path:outputRoot+"/contents/"+path,headers:{authorization:"Bearer "+publisher}}).reply(options=>{
+   const body=JSON.parse(String(options.body)),report=JSON.parse(Buffer.from(body.content,"base64").toString("utf8"));
+   assert.equal(body.branch,outputRef);assert.equal(report.report_destination_id,f.r.destination_id);assert.equal(body.sha,undefined);assert.equal(written.has(path),false);
+   assert.equal(report.route_id,f.r.id);assert.equal(report.project_id,f.r.project_id);assert.equal(report.run_id,f.run);assert.equal(report.recipe_sha,f.sha);
+   assert.equal(report.status,"failed");assert.equal(report.raw_logs_included,false);assert.equal(report.source_sha_verified,false);
+   assert.ok(!JSON.stringify(report).includes("fixture-sensitive-value"));
+   if(f===fixtures[0]){
+     assert.ok(report.workflows[0]?.failed_jobs[0]?.error_codes.includes("repository_inaccessible"),"Expected verified failed-job log classification");
+   }else{
+     assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"rate_limited");assert.equal(report.diagnostics_partial,true);assert.deepEqual(report.workflows,[]);
+   }
+   written.set(path,report);puts++;
+   return result(201,{content:{path},commit:{sha:"d".repeat(40)}});
+ }).persist();
+ const getCi=(path,value,code=200,extra={})=>ci.intercept({method:"GET",path,headers:{authorization:"Bearer "+circle}}).reply(()=>{
+   providerCalls++;const out=result(code,value);return {...out,responseOptions:{headers:{...headers,...extra}}};
+ }).persist();
+ getCi(query("/api/v3/projects",{"filter[slug]":f.slug}),{data:[{id:f.project,attributes:{slug:f.slug}}]});
+ getCi(query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"20"}),{data:[f.runResource],page:{next:null}});
+ getCi("/api/v3/runs/"+f.run,{data:f.runResource});
+ ci.intercept({method:"GET",path:"/api/v2/pipeline/"+f.run,headers:{"circle-token":circle}}).reply(()=>{
+   providerCalls++;return result(200,{id:f.run,project_slug:f.slug,vcs:{branch:"main",revision:f.sha}});
+ }).persist();
+ const workflowPath=p=>p.startsWith("/api/v3/workflows?")&&new URLSearchParams(p.split("?")[1]).get("filter[run_id]")===f.run;
+ if(f===fixtures[1]){getCi(workflowPath,{error:"fixture quota"},429,{"retry-after":"60"});continue;}
+ getCi(workflowPath,{data:[{id:f.workflow,references:{run:{id:f.run}},attributes:{name:"verify",phase:"ended",current_outcome:"failed"}}],page:{next:null}});
+ const job={id:f.job,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify",phase:"completed",outcome:"failed"}};
+ getCi(query("/api/v3/jobs",{"filter[workflow_id]":f.workflow}),{data:[job]});
+ getCi("/api/v3/jobs/"+f.job,{data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
+ getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
+ getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
+ getCi("/api/v3/jobs/"+f.job+"/tests","");
+ getCi("/api/v3/jobs/"+f.job+"/artifacts",{data:[]});
+}
+const bindings={WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",CIRCLECI_TOKEN:circle,ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:publisher,
+ ...fragmented("ZNECT_RELAY_POLICY",JSON.stringify(policy)),...fragmented("ZNECT_PROJECT_REGISTRY",JSON.stringify(registry)),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,outboundService,cf:false,
+ ratelimits:{[edition==="standard"?"API_RATE_LIMITER":"MCP_RATE_LIMITER"]:{namespace_id:"1234567",simple:{limit:60,period:60}}}};
+// The locked v5 runtime requires migrated workers-array/module configuration.
+assert.equal(typeof convertV4MiniflareOptions,"function");
+const mf=new Miniflare(convertV4MiniflareOptions(options));
+try{
+ const local="http://localhost",request=(path,token,method="GET")=>mf.dispatchFetch(local+path,{method,headers:token?{authorization:"Bearer "+token}:{}});
+ const health=await request("/health");assert.equal(health.status,200);assert.equal((await health.json()).service,"znect-ci-bridge");
+ for(const token of [undefined,"wrong-fixture-token"]){const denied=await request("/api/v1/projects",token);assert.equal(denied.status,401);await denied.text();}
+ const projects=await request("/api/v1/projects",web);assert.equal(projects.status,200);
+ assert.deepEqual((await projects.json()).projects.map(x=>x.id).sort(),allRoutes.map(x=>x.project_id).sort());
+ const deniedWrite=await request("/api/v1/projects",web,"POST");assert.equal(deniedWrite.status,405);await deniedWrite.text();
+ assert.equal(providerCalls,0);assert.equal(puts,0);
+ const worker=await mf.getWorker();
+ for(selected=0;selected<fixtures.length;selected++){
+   const before=puts;
+   assert.equal((await worker.scheduled({cron:"* * * * *"})).outcome,"ok");
+   assert.equal(puts,before+1);
+   const count=providerCalls;
+   assert.equal((await worker.scheduled({cron:"* * * * *"})).outcome,"ok");
+   assert.equal(providerCalls,count,"Duplicate request must not read provider again");assert.equal(puts,before+1);
+ }
+ assert.equal(written.size,2);assert.equal(secondaryChecks,2);
+ assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
+ console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,report_repositories_exercised:2,unused_repository_calls:0,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
+   classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
+ if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
+   await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id});
+   assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
+ }
+}finally{await mf.dispose();}

@@ -41,14 +41,16 @@ export function verifyProduct(directory,expectedSourceSha){
     const full=join(root,path);
     if(lstatSync(full).size>10000000||hash(full)!==expected.get(path))fail("Candidate checksum mismatch: "+path);
   }
-  const required=["PRODUCT.json","plugin.json","README.md","scripts/verify-product.mjs","scripts/check-edition-lock.mjs","documentation/START_HERE.md","documentation/RECOVERY_AND_ROLLBACK.md","standard/package.json","standard/package-lock.json","standard/wrangler.toml","standard/src/standard.ts","mcp/package.json","mcp/package-lock.json","mcp/editions/mcp/src/remote.ts"];
+  const required=["PRODUCT.json","plugin.json","README.md","LICENSE.md","THIRD_PARTY_NOTICES.md","standard/LICENSE.md","standard/THIRD_PARTY_NOTICES.md","mcp/LICENSE.md","mcp/THIRD_PARTY_NOTICES.md","scripts/verify-product.mjs","scripts/check-edition-lock.mjs","documentation/START_HERE.md","documentation/RECOVERY_AND_ROLLBACK.md","documentation/PROJECT_REGISTRY.md","documentation/RELEASE_AUDIT.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","standard/package.json","standard/package-lock.json","standard/wrangler.toml","standard/src/standard.ts","standard/src/configured-relay.ts","standard/scripts/configured-relay.mjs","standard/scripts/configured-relay.d.mts","standard/test/configured-relay.node.mjs","standard/test/configured-relay-runtime.test.ts","standard/scripts/workerd-relay-smoke.mjs","standard/scripts/browser-acceptance.mjs","documentation/CONFIGURED_RELAY.md","documentation/REPOSITORY_TOPOLOGY.md","mcp/package.json","mcp/package-lock.json","mcp/editions/mcp/src/remote.ts"];
   for(const path of required)if(!files.has(path))fail("Missing required candidate file: "+path);
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
+  if(plugin.license!=="LicenseRef-ZBL-1.0")fail("Unexpected beta license.");
   if(product.format_version!==1||product.product_id!=="znect-ci-bridge"||plugin.id!==product.product_id||plugin.version!==product.product_version||product.status!=="source_candidate_not_released"||product.live_verified!==false||product.contains_credentials!==false)fail("Invalid product manifest.");
   if(product.source_sha!==null&&(typeof product.source_sha!=="string"||!sha.test(product.source_sha)))fail("Invalid candidate source identity.");
   if(expectedSourceSha!==undefined&&product.source_sha!==expectedSourceSha)fail("Candidate source SHA mismatch.");
   for(const mode of ["standard","mcp"]){
+    for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md"])if(hash(join(root,mode,notice))!==hash(join(root,notice)))fail("Runtime license notice mismatch.");
     const pkg=json(mode+"/package.json"),lock=json(mode+"/package-lock.json");
     if(pkg.version!==product.product_version||lock.version!==pkg.version||lock.packages?.[""]?.version!==pkg.version||pkg.name!==lock.name||product.modes?.[mode]?.path!==mode)fail("Runtime version or layout mismatch.");
     const forbidden=mode==="standard"?/(?:^|\/)node_modules\/(?:@modelcontextprotocol\/[^/]+|agents)(?:\/|$)/:/(?:^|\/)node_modules\/(?:@cloudflare\/[^/]+|wrangler|workerd|miniflare|agents)(?:\/|$)/;

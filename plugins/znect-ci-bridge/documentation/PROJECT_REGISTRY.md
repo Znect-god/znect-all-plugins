@@ -2,7 +2,7 @@
 
 **Schema version:** 1  
 **Configuration variable:** `ZNECT_PROJECT_REGISTRY`  
-**Maximum configuration size:** 32 KiB
+**Maximum configuration size:** 64 KiB
 
 The registry is non-secret routing metadata. Never place API tokens, webhook signing secrets, credentials, or private keys in it. Provider credentials remain in the runtime's secret store and are selected by the provider adapter.
 
@@ -84,3 +84,10 @@ A central build system, if used by your team, is registered like any other Circl
 ## Adding a project
 
 Preserve existing entries, assign a unique project ID and connection identifier, add the actual repository and CircleCI project slug, then validate the JSON. Configure the updated registry in the correct runtime environment and check live connectivity with the read-only status endpoint. The registry does not create projects, grant GitHub permissions or start pipelines. See [the universal guide](START_HERE.md).
+
+## Large registries on Cloudflare
+The JSON parser supports up to 200 projects within 64 KiB of UTF-8 data. Cloudflare Workers' per-variable size limit is 5 KB (https://developers.cloudflare.com/workers/platform/limits/#environment-variables). A single variable is therefore not enough for every valid registry. For larger configs use the same JSON, partitioned into 1–16 ordered fragments of at most 4096 UTF-8 bytes each, with no gaps or extra fragments. Set ZNECT_PROJECT_REGISTRY to @parts:N and ZNECT_PROJECT_REGISTRY_PART_01 through ZNECT_PROJECT_REGISTRY_PART_NN to consecutive pieces of the original JSON text. Concatenation must reproduce the original JSON byte-for-byte; preserve Unicode characters and whitespace. Do not mix the inline JSON and fragments. The full joined document still goes through the original schema, duplicate ID/slug checks and 64 KiB limit. Existing small inline configuration remains valid. Works in Standard, combined Worker and standalone MCP process environment. Prepare and validate the entire config before publishing a new environment version; disable scheduled export while editing it. No secrets in these fields. A new project changes configuration only, not product code. Actual capacity depends on entry sizes; do not claim 200 large arbitrary entries fit within the byte cap.
+
+For larger registries, plan a trusted storage-backed registry (e.g. versioned KV/D1) with pagination and migration, rather than deleting existing registrations. This is a future extension, not currently implemented. A rejected oversized update leaves the existing deployment intact if the operator validates before applying it. Two full fragmented documents use up to 34 text variables including manifests; Cloudflare Free allows 64 total variables (including secrets), so account for all other settings.
+
+Центральная, распределённая и смешанная организация с несколькими исходными репозиториями и CI connections: [REPOSITORY_TOPOLOGY.md](REPOSITORY_TOPOLOGY.md). Один реальный CircleCI slug регистрируется один раз; логические маршруты отчётов могут разделять одно подключение. Не путать маршрутизацию с изоляцией прав доступа.

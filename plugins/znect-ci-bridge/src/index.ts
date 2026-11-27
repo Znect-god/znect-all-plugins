@@ -8,7 +8,7 @@ import { DASHBOARD_HTML } from "./ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
 import { hybridMcpLanding } from "./mcp-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
-import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
 export { BuildEventStore };
 import { circleGet } from "./circleci";
 import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
@@ -24,6 +24,7 @@ import {
 
 interface Env {
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
+  ZNECT_RELAY_POLICY?: string;
   ZNECT_PRIVATE_RELAY_PILOT?: string;
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   CIRCLECI_TOKEN: string;
@@ -38,7 +39,7 @@ interface Env {
 }
 
 function getProjectRegistry(env: Env) {
-  return loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+  return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
 }
 
 function getCircleCiConnection(env: Env, projectId: string, connectionId?: string) {
@@ -329,7 +330,7 @@ function createServer(env: Env) {
     },
     async (_args: Record<string, never>) => {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
-      return { content: [{ type: "text" as const, text: stringifyBoundedJson({ projects }, 20_000) }] };
+      return { content: [{ type: "text" as const, text: stringifyBoundedJson({ projects }, MAX_PROJECT_CATALOG_CHARS) }] };
     }
   );
 

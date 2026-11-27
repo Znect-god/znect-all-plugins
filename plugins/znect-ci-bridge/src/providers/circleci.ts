@@ -355,7 +355,9 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
       const jobs=await listCircleCiJobs(this.token,workflowId,this.budget);
       for(const job of jobs)assertCircleCiJobOwnership(job,project.id,workflowId);
       return {workflow,jobs:jobs.slice(0,40).map(job=>mapJob(job,scope.projectId,workflowId,runId)),jobs_observed:jobs.length,jobs_total:null,jobs_truncated:null,jobs_status:"partial" as const};
-    }catch{
+    }catch(error){
+      // A provider throttle is not missing job data. Preserve Retry-After at the API boundary.
+      if(error instanceof CircleCiRateLimitError)throw error;
       return {workflow,jobs:[],jobs_observed:0,jobs_total:null,jobs_truncated:null,jobs_status:"unavailable" as const};
     }
   }

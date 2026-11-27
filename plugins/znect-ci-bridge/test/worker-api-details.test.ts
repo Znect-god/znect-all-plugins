@@ -489,8 +489,45 @@ describe("partial run details when legacy pagination is unverifiable",()=>{
 
 });
 
+describe("rate limiting during partial workflow recovery",()=>{
+  it.each([
+    ["runs","workflow"],["runs","jobs"],
+    ["diagnostics","workflow"],["diagnostics","jobs"]
+  ])("returns safe 429 for %s when recovering %s instead of masking the throttle",async(route,stage)=>{
+    const providerProject="123e4567-e89b-42d3-a456-426614174000";
+    const run={id:runId,references:{project:{id:providerProject}},attributes:{phase:"ended",current_outcome:"failed"}};
+    const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const p=new URL(String(input)).pathname;
+      if(p==="/api/v3/projects")return Response.json({data:[{id:providerProject,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(p==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+      if(p==="/api/v3/runs/"+runId)return Response.json({data:run});
+      if(p==="/api/v3/workflows")return Response.json({data:[{id:workflowId}],page:{}});
+      if(p==="/api/v2/pipeline/"+runId+"/workflow")return Response.json({items:[]});
+      if(p==="/api/v3/workflows/"+workflowId){
+        if(stage==="workflow")return new Response("private upstream body",{status:429,headers:{"Retry-After":"12"}});
+        return Response.json({data:{id:workflowId,references:{run:{id:runId}},attributes:{name:"verified workflow",outcome:"failed"}}});
+      }
+      if(p==="/api/v3/jobs"&&stage==="jobs")return new Response("private upstream body",{status:429,headers:{"Retry-After":"12"}});
+      throw Error("unexpected request");
+    });
+    vi.stubGlobal("fetch",mock);
+    const query=route==="diagnostics"?"&mode=observed":"";
+    const response=await worker.fetch(new Request("https://bridge.example/api/v1/"+route+"/"+runId+"?project_id=znect-forge"+query,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("12");
+    const body=await response.json();
+    expect(body).toMatchObject({code:"circleci_rate_limited",retry_after_seconds:12});
+    expect(JSON.stringify(body)).not.toContain("private upstream body");
+    expect(mock).toHaveBeenCalledTimes(stage==="workflow"?6:7);
+  });
+});
+
 describe("explicit observed failure diagnostics",()=>{
-  it.each([true,false])("returns verified observed failure evidence without claiming completeness (serial verification=%s)",async(serial)=>{
+  it.each([
+    {serial:true,throttle:null},{serial:false,throttle:null},
+    ...["detail","stdout","stderr","tests","artifacts"].map(throttle=>({serial:true,throttle}))
+  ])("returns verified observed evidence or safe throttle (serial=$serial throttle=$throttle)",async({serial,throttle})=>{
     const providerProject="123e4567-e89b-42d3-a456-426614174000";
     const foreignWorkflow="123e4567-e89b-42d3-a456-426614174099";
     const run={id:runId,references:{project:{id:providerProject}},attributes:{phase:"ended",current_outcome:"failed"}};
@@ -498,6 +535,9 @@ describe("explicit observed failure diagnostics",()=>{
     const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
       expect(init?.method).toBe("GET");
       const url=new URL(String(input)),p=url.pathname;
+      if(throttle && p==="/api/v3/jobs/"+jobId+(throttle==="detail"?"":"/"+throttle)){
+        return new Response("private upstream body",{status:429,headers:{"Retry-After":"17"}});
+      }
       if(p==="/api/v3/projects")return Response.json({data:[{id:providerProject,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
       if(p==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
       if(p==="/api/v3/runs/"+runId)return Response.json({data:run});
@@ -521,6 +561,16 @@ describe("explicit observed failure diagnostics",()=>{
     vi.stubGlobal("fetch",mock);
     const call=(query:string)=>worker.fetch(new Request("https://bridge.example/api/v1/diagnostics/"+runId+"?project_id=znect-forge"+query,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
     const response=await call("&mode=observed");
+    if(throttle){
+      expect(response.status).toBe(429);
+      expect(response.headers.get("Retry-After")).toBe("17");
+      const body=await response.json();
+      expect(body).toMatchObject({code:"circleci_rate_limited",retry_after_seconds:17});
+      expect(JSON.stringify(body)).not.toContain("private upstream body");
+      const last=mock.mock.calls.at(-1);
+      expect(new URL(String(last?.[0])).pathname).toBe("/api/v3/jobs/"+jobId+(throttle==="detail"?"":"/"+throttle));
+      return;
+    }
     expect(response.status).toBe(200);
     const body=await response.json() as any;
     expect(body).toMatchObject({diagnostics_mode:"observed",read_only:true,data_trust:"untrusted_ci_output",workflows_status:"partial",provenance:{status:"unavailable",reason:"workflow_collection_incomplete"},diagnostics_summary:{workflows_total:null,workflows_observed:1,workflows_truncated:null,jobs_truncated:null,incomplete:true}});

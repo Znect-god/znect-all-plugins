@@ -147,7 +147,7 @@ ${UI_PREFERENCES_HTML}
         projectSelect.appendChild(option);
       });
       if(!registeredProjects.length)throw new Error("No registered project has a CircleCI connection.");
-      var firstProject=registeredProjects.some(function(project){return project.id==="znect-forge";})?"znect-forge":registeredProjects[0].id;
+      var firstProject=registeredProjects[0].id;
       selectProject(firstProject);
       projectSelect.value=currentProject;
       runsPanel.hidden=false;eventsPanel.hidden=false;

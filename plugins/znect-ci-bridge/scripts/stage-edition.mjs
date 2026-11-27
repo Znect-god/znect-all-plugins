@@ -22,6 +22,8 @@ function copy(source, target=source) {
 mkdirSync(dest);
 for (const file of common) copy("src/"+file);
 copy("editions/"+edition+"/package.json","package.json");
+copy("LICENSE.md");
+copy("THIRD_PARTY_NOTICES.md");
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
@@ -29,10 +31,14 @@ if (edition === "standard") {
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
+  copy("scripts/workerd-relay-smoke.mjs");
+  copy("scripts/browser-acceptance.mjs");
   copy("src/private-pilot.ts");
-  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts"])copy("scripts/"+file);
-  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs"])copy("test/"+file);
+  copy("src/configured-relay.ts");
+  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts"])copy("scripts/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
+  copy("test/configured-relay-runtime.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.
   for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {

@@ -4,6 +4,7 @@ import {
   findProject,
   parseProjectRegistry,
   loadProjectRegistry,
+  readConfigText,
   selectProjectConnection,
   describeProjectStatus
 } from "../src/registry";
@@ -132,7 +133,7 @@ describe("project registry", () => {
   it("rejects malformed or oversized configuration", () => {
     expect(() => parseProjectRegistry("{")).toThrow(/valid JSON/i);
     expect(() => parseProjectRegistry(JSON.stringify({ version: 2, projects: [] }))).toThrow(/schema version/i);
-    expect(() => parseProjectRegistry("x".repeat(32_769))).toThrow(/32 KiB/i);
+    expect(() => parseProjectRegistry("x".repeat(65_537))).toThrow(/64 KiB/i);
   });
   it("allows projects without CI connections and does not inject a Forge-only default", () => {
     const registry = loadProjectRegistry();
@@ -226,4 +227,47 @@ describe("project registry", () => {
       .toThrow(/no circleci connection named missing/i);
   });
 
+});
+
+describe("large host configuration",()=>{
+ const projects=Array.from({length:200},(_,i)=>({id:"demo-"+i,name:"Independent project "+i,
+   repositories:[{fullName:"ExampleOrg/project-"+i}],components:[],
+   connections:[{id:"circleci-main",provider:"circleci",projectSlug:"gh/ExampleOrg/project-"+i}]}));
+ function parts(name:string,raw:string){
+   const chunks=raw.match(/[\s\S]{1,4000}/g)!;
+   return {[name]:"@parts:"+chunks.length,...Object.fromEntries(chunks.map((value,i)=>[name+"_PART_"+String(i+1).padStart(2,"0"),value]))};
+ }
+ it.each([100,200])("registers %i arbitrary projects in small fragments without code changes",(count)=>{
+   const raw=JSON.stringify({version:1,projects:projects.slice(0,count)});
+   expect(new TextEncoder().encode(raw).byteLength).toBeGreaterThan(5120);
+   const env=parts("ZNECT_PROJECT_REGISTRY",raw);
+   expect(Object.values(env).every(v=>new TextEncoder().encode(v).byteLength<=4096)).toBe(true);
+   const registry=loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
+   expect(registry.projects).toHaveLength(count);
+   expect(findCircleCiProject(registry,"gh/ExampleOrg/project-"+(count-1))?.project.id).toBe("demo-"+(count-1));
+   expect(readConfigText({ZNECT_PROJECT_REGISTRY:raw},"ZNECT_PROJECT_REGISTRY")).toBe(raw);
+ });
+ it("refuses incomplete, oversized, orphan or mixed fragments",()=>{
+   const base={ZNECT_PROJECT_REGISTRY:"@parts:2",ZNECT_PROJECT_REGISTRY_PART_01:"{}",ZNECT_PROJECT_REGISTRY_PART_02:" "};
+   expect(readConfigText(base,"ZNECT_PROJECT_REGISTRY")).toBe("{} ");
+   for(const env of [
+     {...base,ZNECT_PROJECT_REGISTRY_PART_02:undefined},
+     {...base,ZNECT_PROJECT_REGISTRY_PART_02:"é".repeat(3000)},
+     {...base,ZNECT_PROJECT_REGISTRY_PART_03:"extra"},
+     {...base,ZNECT_PROJECT_REGISTRY:undefined},
+     {...base,ZNECT_PROJECT_REGISTRY:"{}"},
+     {...base,ZNECT_PROJECT_REGISTRY:"@parts:17"}
+   ])expect(()=>readConfigText(env,"ZNECT_PROJECT_REGISTRY")).toThrow(/configuration fragments/);
+ });
+ it("applies the same fragment mechanism to relay policy",()=>{
+   const policy=JSON.stringify({version:1,destination:{repository:"ExampleOrg/Reports",branch:"reports"},
+     routes:projects.map(x=>({id:x.id,project_id:x.id,connection_id:"circleci-main",recipe_repository:x.repositories[0].fullName,targets:["verify"],branches:["main"],branch_prefixes:[]}))});
+   expect(readConfigText(parts("ZNECT_RELAY_POLICY",policy),"ZNECT_RELAY_POLICY")).toBe(policy);
+ });
+ it("retains cross-fragment duplicate and total project validation",()=>{
+   for(const entries of [[...projects.slice(0,100),projects[0]],Array.from({length:201},(_,i)=>({id:"d-"+i,name:"Project "+i}))]){
+     const env=parts("ZNECT_PROJECT_REGISTRY",JSON.stringify({version:1,projects:entries}));
+     expect(()=>loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"))).toThrow();
+   }
+ });
 });

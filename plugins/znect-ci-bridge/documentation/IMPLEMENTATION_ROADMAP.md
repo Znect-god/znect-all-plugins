@@ -79,3 +79,22 @@
 - [ ] Runtime activation remains gated on exact revision validation, branch isolation, secure private Contents credential, configured single pilot, approved cron and deployment; metadata-only transport first, no full logs yet. No real automatic delivery or build trigger demonstrated.
 
 - [x] Znect Build source-only one-shot push request candidate (e4fe895): offline generated config, exact branch/window, trusted create-only claim predecessor; original config unchanged. Bridge accepts matching branch and deterministic report path; bounded compiler signatures without raw log text. Live activation, exact-SHA tests, credential/context and report-branch isolation remain gates.
+
+## 10. Универсальный экспорт и завершение публичного beta-кандидата — 27.11.2026
+- [x] Исправление архитектуры: произвольные зарегистрированные проекты, маршруты из доверенной конфигурации, произвольный приватный GitHub report repository, независимый inbox v2, отсутствие обязательной связи с Znect Build, фиксированные безопасные диагностические категории. Legacy Forge — только совместимость.
+- [x] 11/11 новых сценариев в изолированном V8 с синтетическими адаптерами; это не native node --test. Сборочная упаковка Standard содержит новые файлы, MCP остаётся независимым. Интегрированы выбранные исправления лицензии/упаковки из PR #29; полную проверку этих изменений выполнить на итоговом SHA.
+- [ ] Native CI: typecheck, весь test suite, npm audit, оба standalone режима, Worker dry-run, единая упаковка и license/notice inventory.
+- [ ] Preview: новый сторонний проект через настройки, реальный приватный отчёт, отрицательные тесты и откат. Затем согласованная production-миграция, без изменения действующих credentials или webhook.
+- [ ] Оставшиеся публичные gates: оригинальные third-party notices/права, фактическое внешнее MCP linking, Android и реальные CircleCI данные. Публикацию пользователем beta считать распространением тестового кандидата, не подтверждением 1.0.
+- [ ] После успешного запуска настроить универсальный экспорт для Znect Build и получить диагноз существующей ошибки Pro без повторной сборки. Другие проекты не развивать до приёмки CIBridge.
+
+### 27.11 — native engineering checkpoint
+- [x] PR #32 initial candidate: run 45943758361, tested merge 86bd9d18, no file difference from head 4bb2ead; core 375 Vitest + 55 relay, Standard 297 + 55, MCP 11. Zero reported vulnerabilities; dry-runs and package unit verification passed. Standalone SBOMs retained. Unified archive skipped by design (push-only gate).
+- [x] Added bounded unavailable report after verified terminal run, preserving failure classification without logs; malformed/mismatched responses fail closed. Runtime integration tests cover registry scope, credential separation and no legacy fallback. Native validation of this increment pending.
+- [ ] Obtain verified unified source archive from same-repo PR before merge. Preview and actual provider/private report acceptance remain mandatory. No deployment or release yet.
+
+### 27.11 — repository topology and quota efficiency
+- [x] Prior native run 45947437560: 5/5 jobs, core 383+58, Standard 305+58, MCP 11, 200 registry entries and two report paths; real Chromium 30 layout cases in each Worker mode, scoped logs and token storage checks. Archive 15175043894 (116 files). Original installed license files retained: Combined 145, Standard 67, MCP 13; legal and shipped-bundle review remain open.
+- [x] Implemented optional host-configured report_destinations and per-route destination_id, preserving existing default. One inbox and selected sink only; no fan-out. Reject unknown/public/default/redirected destinations and overlapping same-connection branches routed to different sinks; create-only and duplicate checks preserved. Native/real workerd checks pending on new revision.
+- [x] Share one provider budget across scheduled run selection, legacy revision checks and diagnostics; target maximum 40 provider requests and 7 GitHub requests for selected secondary sink. Native validation pending.
+- [ ] Verify new exact head in GitHub Actions; then hosted credentials, actual live report, rights and release acceptance. Do not retry external builds or deploy production solely for testing.
