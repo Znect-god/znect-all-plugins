@@ -702,6 +702,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         ? {status:"unavailable",reason:"workflow_collection_incomplete"}
         : await inspectCiBridgeProvenance(adapter, scope, run, workflows);
       const networkBudget = budget.snapshot();
+      // Optional diagnostic reads can degrade to partial results, but a provider throttle
+      // must remain visible to the caller even when a nested collector handled the error.
+      if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
       const payload = {
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
@@ -761,13 +764,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             }
           }
         }
+        const networkBudget=budget.snapshot();
+        if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
         return boundedJson(redactedBoundedJson({
           project: { id: project.id, name: project.name, provider: adapter.provider },
           run, connection: { id: connection.id, provider: "circleci" },
           workflows: observed, workflows_status: observed.length?"partial":"unavailable",
           workflows_error: { code: "diagnostics_legacy_workflows_pagination", reason: error.reason },
           ...(pipelineErrors?{pipeline_errors:pipelineErrors}:{}),
-          network_budget: budget.snapshot(),
+          network_budget: networkBudget,
           diagnostics_summary: { workflows_total: null, workflows_observed: observed.length, workflows_inspected: observed.filter(item=>item.jobs_status==="partial").length,
             workflows_truncated: null, jobs_truncated: null, jobs_unavailable: !observed.length||observed.some(item=>item.jobs_status==="unavailable"), incomplete: true },
           limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
@@ -786,6 +791,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const jobsTruncated = workflowReports.some((report) => report.jobs_truncated === true);
       const jobsUnavailable = workflowReports.some((report) => report.jobs_status === "unavailable");
       const networkBudget = budget.snapshot();
+      if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
       return boundedJson(redactedBoundedJson({
         project: { id: project.id, name: project.name, provider: adapter.provider },
         run,
