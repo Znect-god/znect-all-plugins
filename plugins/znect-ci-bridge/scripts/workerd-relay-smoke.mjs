@@ -1,6 +1,7 @@
 // Real bundled Worker + local workerd; all external requests are intercepted.
 // No actual CircleCI/GitHub credentials, account access, deployment or CI mutations.
 import assert from "node:assert/strict";
+import {browserAcceptance} from "./browser-acceptance.mjs";
 import {resolve,dirname} from "node:path";
 import miniflare from "miniflare";
 const {Miniflare,convertV4MiniflareOptions}=miniflare;
@@ -91,7 +92,7 @@ for(const f of fixtures){
  const job={id:f.job,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify",phase:"completed",outcome:"failed"}};
  getCi(query("/api/v3/jobs",{"filter[workflow_id]":f.workflow}),{data:[job]});
  getCi("/api/v3/jobs/"+f.job,{data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
- getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nfixture-sensitive-value\n");
+ getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
  getCi("/api/v3/jobs/"+f.job+"/artifacts",{data:[]});
@@ -124,4 +125,8 @@ try{
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
  console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
+ if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
+   await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id});
+   assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
+ }
 }finally{await mf.dispose();}
