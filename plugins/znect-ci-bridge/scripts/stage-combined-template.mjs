@@ -51,10 +51,11 @@ export function stageCombined(output,sha,worker,rate,previewRate){
    write(path,data);
   }
   for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json"])write(path,read(path));
+  write("scripts/combined-template-smoke.mjs",read("scripts/combined-template-smoke.mjs"));
   for(const path of ["SETUP_WIZARD.html","SETUP_WIZARD.md","PROJECT_REGISTRY.md","MCP_REMOTE_ACCEPTANCE.md","RECOVERY_AND_ROLLBACK.md"])write("documentation/"+path,read("documentation/"+path));
   const pkg=JSON.parse(read("package.json")),lock=JSON.parse(read("package-lock.json"));
   if(pkg.name!=="znect-ci-bridge"||pkg.name!==lock.name||pkg.version!==lock.version)throw Error("Package/lock mismatch.");
-  pkg.scripts={build:"tsc --noEmit",deploy:"wrangler deploy","dry-run":"wrangler deploy --dry-run"};
+  pkg.scripts={build:"tsc --noEmit",deploy:"wrangler deploy","dry-run":"wrangler deploy --dry-run","test:local":"node scripts/combined-template-smoke.mjs dist/index.js"};
   pkg.cloudflare={bindings:{ZNECT_SETUP_ADMIN_TOKEN:{description:"Generate a unique 32+ character random setup key. Enter other credentials in your own Worker after deployment."}}};
   write("package.json",JSON.stringify(pkg,null,2)+"\n");
   write("wrangler.toml",wrangler);

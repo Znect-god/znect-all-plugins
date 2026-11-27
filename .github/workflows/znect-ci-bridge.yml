@@ -231,7 +231,8 @@ jobs:
         run: |
           npm ci
           npm run build
-          npm run dry-run
+          npm run dry-run -- --outdir dist
+          npm run test:local
       - name: Retain tested Combined candidate (not public or deployed)
         uses: actions/upload-artifact@v4
         with:
