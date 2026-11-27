@@ -14,10 +14,10 @@ const fail=()=>{throw Error("Invalid configured relay policy or request.");};
 const bytes=s=>new TextEncoder().encode(s);
 function parse(raw,limit){if(typeof raw!=="string"||bytes(raw).length>limit)fail();try{return JSON.parse(raw);}catch{fail();}}
 export function parseRelayPolicy(raw){
- const p=parse(raw,32768);
+ const p=parse(raw,65536);
  if(!exact(p,["version","destination","routes"])||p.version!==1||!exact(p.destination,["repository","branch"])||
     !repo(p.destination.repository)||!branch(p.destination.branch)||["main","master"].includes(p.destination.branch)||
-    !Array.isArray(p.routes)||p.routes.length<1||p.routes.length>100)fail();
+    !Array.isArray(p.routes)||p.routes.length<1||p.routes.length>200)fail();
  const seen=new Set();
  for(const x of p.routes){
   if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches"])||
