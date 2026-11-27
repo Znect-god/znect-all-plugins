@@ -1,5 +1,5 @@
 // Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
-import {runConfiguredRelay,verifyConfiguredRevision,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
+import {runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
@@ -31,8 +31,20 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     const internal=async(path:string,route:ConfiguredRoute,max:number)=>{
       getConnection(route);
       const query=new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id});
-      const response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv);
-      if(!response.ok){await discardResponseBody(response);throw Error("Configured relay diagnostic read unavailable.");}
+      const diagnostic=path.startsWith("/api/v1/diagnostics/");
+      let response:Response;
+      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv);}
+      catch(error){if(diagnostic)throw new ConfiguredDiagnosticUnavailable("network_failed");throw error;}
+      if(!response.ok){
+        if(!diagnostic){await discardResponseBody(response);throw Error("Configured relay run list unavailable.");}
+        let code=response.status===429?"rate_limited":response.status===401||response.status===403?"access_denied":response.status===404?"resource_unavailable":response.status===413?"response_limit":"provider_unavailable";
+        if(response.status===502){
+          try{const data=await readBoundedJson<{code?:unknown}>(response,4096);if(typeof data?.code==="string")code=data.code;}
+          catch{/* retain fixed classification */}
+        }else await discardResponseBody(response);
+        throw new ConfiguredDiagnosticUnavailable(code);
+      }
+      // A malformed success response remains a hard failure, never an unavailable report.
       return readBoundedJson<unknown>(response,max);
     };
     const legacy=async(id:string,values=false):Promise<unknown>=>{
