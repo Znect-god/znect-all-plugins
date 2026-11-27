@@ -114,3 +114,19 @@ describe("global public admission and capability authentication",()=>{
   expect(f.counters.get("quota")).toEqual({day:day+1,setup:1,read:0});
  });
 });
+
+it("keeps both public mode links enabled and uses the public web route",()=>{
+ for(const page of [publicDashboard("web"),publicDashboard("mcp")]){
+  const nav=page.match(/<nav id="mode-navigation"[\s\S]*?<\/nav>/)?.[0];
+  expect(nav).toBeTruthy();expect(nav).toContain('href="/connect/web"');expect(nav).toContain('href="/connect/mcp"');
+  expect(nav).not.toContain('aria-disabled="true"');
+ }
+});
+it("distinguishes safe public error statuses and clears stale discovery choices",()=>{
+ const page=publicLanding();
+ expect(page).toContain('error.status===429?"Public request limit reached. Retry later."');
+ expect(page).toContain('error.status===401?"The web key is invalid or expired."');
+ expect(page).toContain('get("public-circle").addEventListener("input",()=>{orgs.replaceChildren();results.replaceChildren();})');
+ expect(page).toContain('orgs.addEventListener("change",()=>results.replaceChildren())');
+ expect(page).not.toContain('querySelectorAll("main button")');
+});

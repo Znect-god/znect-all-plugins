@@ -23,3 +23,7 @@ The global quota object stores only a UTC-day counter, not identities or credent
 ## AI setup tutor footer
 
 All three public pages include a short explanation and Copy instructions for AI. The copy operation contains only a fixed bilingual prompt, selected by UI language, never keys, selected projects, CI output, current URL or browser state. Clipboard-denied devices can reveal and manually select the full text. It asks an AI to act as a step-by-step tutor, check actual client support and distinguish manual report transfer from compatible static Bearer MCP; OAuth is not available in the public mode. The user manually pastes the text in their chosen chat. This does not connect an AI automatically. Existing private/pilot deployment remains unchanged.
+
+## Public interface audit
+
+The shared navigation helper accepts only the private root and MCP relative paths; the public renderer now maps the trusted root link to /connect/web after generating navigation. Both links remain enabled. Token changes clear discovery choices, organization changes clear project results, and setup fields are locked during provider requests. The static AI tutor remains available during those requests. 401/422/429 responses get separate localized messages. Native tests remain unconfirmed until a matching workflow result is obtained.
