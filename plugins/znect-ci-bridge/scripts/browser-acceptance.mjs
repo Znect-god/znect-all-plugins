@@ -95,8 +95,15 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.equal(await evaluate("document.getElementById('setup-circle').value"),"fixture-circle-token");
    assert.equal(await evaluate("document.getElementById('setup-step-access').open && document.getElementById('setup-step-projects').open"),true);
    assert.equal(await evaluate("getComputedStyle(document.getElementById('setup-step-access')).getPropertyValue('--step-accent').trim()"),"#a74d08");
+   for(const cls of ['.step-next','.step-prev']){
+    assert.equal(await evaluate("getComputedStyle(document.querySelector("+JSON.stringify(cls)+")).backgroundColor"),"rgb(233, 198, 108)");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector("+JSON.stringify(cls)+")).color"),"rgb(91, 65, 27)");
+   }
+   assert.equal(await evaluate("getComputedStyle(document.body).color"),"rgb(89, 70, 43)");
    await choose("ui-theme","dark");
    assert.equal(await evaluate("getComputedStyle(document.getElementById('setup-step-access')).getPropertyValue('--step-accent').trim()"),"#c4a7ff");
+   assert.equal(await evaluate("getComputedStyle(document.querySelector('.step-next')).backgroundColor"),"rgb(40, 34, 58)");
+   assert.equal(await evaluate("getComputedStyle(document.body).color"),"rgb(232, 234, 240)");
    await choose("ui-theme","light");
    await evaluate("document.querySelector('[data-field=name]').value='Keep this name';document.getElementById('setup-add').click()");
    assert.equal(await evaluate("document.querySelectorAll('#setup-projects fieldset').length"),2);

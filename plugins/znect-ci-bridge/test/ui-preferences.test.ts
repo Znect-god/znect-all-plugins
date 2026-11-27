@@ -82,7 +82,7 @@ it("shares the refined palette and three logical setup sections without changing
 });
 it("checks contrast of light text, controls, navigation, focus and semantic statuses",()=>{
  const luminance=(hex:string)=>hex.match(/../g)!.map(x=>parseInt(x,16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
- for(const [fg,bg,min] of [["30240e","f8efd9",4.5],["30240e","f3dfaa",4.5],["30240e","e9c66c",4.5],["30240e","f3d993",4.5],["30240e","deb65a",4.5],["66502c","fffcf4",4.5],["66502c","f3dfaa",4.5],["795000","f3dfaa",4.5],["a21d2b","fffcf4",4.5],["166534","fffcf4",4.5],["8c5c00","f2d88c",3],["9b7839","fffaf0",3],["795000","e9c66c",3],["30240e","f6edd8",4.5]] as const){
+ for(const [fg,bg,min] of [["30240e","f8efd9",4.5],["30240e","f3dfaa",4.5],["30240e","e9c66c",4.5],["30240e","f3d993",4.5],["30240e","deb65a",4.5],["66502c","fffcf4",4.5],["66502c","f3dfaa",4.5],["795000","f3dfaa",4.5],["a21d2b","fffcf4",4.5],["166534","fffcf4",4.5],["8c5c00","f2d88c",3],["9b7839","fffaf0",3],["795000","e9c66c",3],["30240e","f6edd8",4.5],["59462b","f3dfaa",4.5],["59462b","fffcf4",4.5],["59462b","fffaf0",4.5],["59462b","f6edd8",4.5],["735c3c","f3dfaa",4.5],["735c3c","fffcf4",4.5],["6e542e","f8e6ce",4.5],["5b411b","f3d993",4.5],["5b411b","e9c66c",4.5],["5b411b","deb65a",4.5],["a74d08","e9c66c",3],["795000","e9c66c",3]] as const){
   const values=[luminance(fg),luminance(bg)];
   expect((Math.max(...values)+.05)/(Math.min(...values)+.05)).toBeGreaterThanOrEqual(min);
  }
@@ -118,4 +118,11 @@ it("renders native collapsible setup steps and accessible in-form navigation",()
  expect(UI_PREFERENCES_CSS).toContain("--step-accent:#c4a7ff");
  expect(UI_PREFERENCES_CSS).toContain("--step-accent:#a74d08");
  expect(UI_TRANSLATIONS.Next).toBe("Далее");expect(UI_TRANSLATIONS.Back).toBe("Назад");
+});
+
+it("uses gold step navigation with softer readable light theme typography",()=>{
+ expect(UI_PREFERENCES_CSS).toContain(':root[data-theme="light"] .step-nav button{background:#e9c66c;background-image:linear-gradient(180deg,#f3d993,#e9c66c);border-color:#795000;color:#5b411b');
+ expect(UI_PREFERENCES_CSS).toContain('color-scheme:light;color:#59462b');
+ expect(UI_PREFERENCES_CSS).toContain('.job{color:#735c3c}');
+ expect(UI_PREFERENCES_CSS).toContain('color-scheme:dark;color:#e8eaf0');
 });
