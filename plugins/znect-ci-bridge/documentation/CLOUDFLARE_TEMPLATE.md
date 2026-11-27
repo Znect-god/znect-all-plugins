@@ -18,6 +18,10 @@ All names/IDs above are examples. Choose a new Worker name, and two namespace ID
 - Confirm the exact code revision, correct Worker name, Durable Object binding and unique rate limit namespace. Relay and Cron remain off. Configure optional webhook secret separately only if needed.
 - For fresh installation, before real deployment run npm ci, npm run check, npm run dry-run in the generated root. Authorized operator then deploys in their account. Verify health, authenticated project list/status, unauthorized denial, real logs from two projects, cross-project rejection, UI on Android and rollback. Never infer provider success from health.
 
+## Automated package acceptance
+
+The same-repository engineering CI stages the standalone Standard template from the verified unified product, checks its file inventory, runtime isolation, secret placeholders and source identity, runs npm ci, npm run build and npm run dry-run from the generated root. It retains a separate checksummed source artifact only if these checks pass. The artifact has example Worker/namespace values for CI; choose your own account-unique values before any deployment. This is not a public release or a live test.
+
 ## One-click publishing gate
 
 Cloudflare's official Deploy to Cloudflare buttons support a public, self-contained repository root/subdirectory, Wrangler bindings, and secret prompts from .dev.vars.example: https://developers.cloudflare.com/workers/platform/deploy-buttons/.

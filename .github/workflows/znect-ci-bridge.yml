@@ -179,7 +179,7 @@ jobs:
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.base.ref == 'ci-bridge')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: plugins/znect-ci-bridge
@@ -199,6 +199,27 @@ jobs:
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-ci-bridge | gzip -n > "$RUNNER_TEMP/znect-candidate/znect-ci-bridge-source.tar.gz"
           cd "$RUNNER_TEMP/znect-candidate"
           sha256sum znect-ci-bridge-source.tar.gz > SHA256SUMS
+      - name: Stage and verify independent Cloudflare template (no deployment)
+        run: |
+          node scripts/stage-cloudflare-template.mjs "$RUNNER_TEMP/znect-ci-bridge" "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA" ci-bridge-test-template 9876543210 9876543211
+          node scripts/check-cloudflare-template.mjs "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA"
+          node scripts/check-edition-lock.mjs standard "$RUNNER_TEMP/znect-cloudflare-template/package-lock.json"
+          mkdir "$RUNNER_TEMP/znect-template-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-cloudflare-template | gzip -n > "$RUNNER_TEMP/znect-template-candidate/znect-cloudflare-template.tar.gz"
+          (cd "$RUNNER_TEMP/znect-template-candidate" && sha256sum znect-cloudflare-template.tar.gz > SHA256SUMS)
+      - name: Test generated template from its own root
+        working-directory: ${{ runner.temp }}/znect-cloudflare-template
+        run: |
+          npm ci
+          npm run build
+          npm run dry-run
+      - name: Retain tested template candidate (no publication or deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-cloudflare-template-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-template-candidate/
+          retention-days: 14
+          if-no-files-found: error
       - name: Retain engineering candidate (no deployment or public release)
         uses: actions/upload-artifact@v4
         with:
