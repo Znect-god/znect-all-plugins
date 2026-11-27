@@ -135,6 +135,14 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   await until(()=>evaluate("!!document.querySelector('#details .job button')"),"run/job details");
   assert.equal(await click("#details .job button"),true);
   await until(()=>evaluate("!document.getElementById('job-panel').hidden && !document.getElementById('job-read-log').disabled"),"job log controls");
+  await select("ui-language","ru");
+  assert.ok(await evaluate("document.getElementById('message').textContent.includes('Детали сборки')"));
+  assert.ok(await evaluate("document.querySelector('#runs .meta').textContent.startsWith('Сборка ')"));
+  assert.ok(await evaluate("document.querySelector('#details .meta').textContent.startsWith('Сборка ')"));
+  assert.ok(await evaluate("document.getElementById('job-step').options[0].textContent.includes('Ошибка')"));
+  await select("ui-language","en");
+  assert.ok(await evaluate("document.querySelector('#runs .meta').textContent.startsWith('Run ')"));
+  assert.ok(await evaluate("document.getElementById('job-step').options[0].textContent.includes('Failed step')"));
   assert.equal(await click("#job-read-log"),true);
   await until(()=>evaluate("document.getElementById('job-output').textContent.includes('REPOSITORY_HTTP_404')"),"log rendering");
   assert.equal(await evaluate("document.getElementById('job-output').querySelectorAll('script,img').length"),0);

@@ -131,6 +131,19 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Settings": "Настройки",
   "OAuth MCP endpoint:": "Адрес OAuth MCP:",
   "Configure your AI client for OAuth. External client authorization is not verified.": "Настройте OAuth в клиенте ИИ. Авторизация внешнего клиента пока не проверена.",
+  "Export cancelled because the connection changed.": "Экспорт отменён: подключение изменилось.",
+  "Unknown export profile.": "Неизвестный тип отчёта.",
+  "Unexpected report version or project identity.": "Неожиданная версия отчёта или идентификатор проекта.",
+  "Invalid or duplicate run identity.": "Некорректный или повторяющийся идентификатор сборки.",
+  "The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.": "Общий отчёт превышает 600 КБ. Выберите краткий отчёт.",
+  "queued": "в очереди",
+  "on_hold": "приостановлено",
+  "blocked": "заблокировано",
+  "error": "ошибка",
+  "timedout": "время ожидания истекло",
+  "skipped": "пропущено",
+  "not_running": "не выполняется",
+  "Seconds": "с",
   "Language": "Язык",
   "Theme": "Тема",
   "System": "Системная",
@@ -354,10 +367,13 @@ const browser=String.raw`
  var words=DICTIONARY;
  function translate(key){return root.lang==="ru"&&Object.prototype.hasOwnProperty.call(words,key)?words[key]:key;}
  window.bridgeTranslate=translate;
- window.bridgeSetUiText=function(node,key){node.dataset.uiText=key;node.textContent=translate(key);};
+ var formats=new WeakMap();
+ window.bridgeSetUiText=function(node,key){formats.delete(node);delete node.dataset.uiFormat;node.dataset.uiText=key;node.textContent=translate(key);};
+ window.bridgeSetUiFormat=function(node,render){delete node.dataset.uiText;node.dataset.uiFormat="1";formats.set(node,render);node.textContent=render(translate);};
  function applyLanguage(){
    root.lang=language.value==="ru"?"ru":"en";
    document.querySelectorAll("[data-ui-text]").forEach(function(node){node.textContent=translate(node.dataset.uiText);});
+   document.querySelectorAll("[data-ui-format]").forEach(function(node){var render=formats.get(node);if(render)node.textContent=render(translate);});
    ["placeholder","aria-label"].forEach(function(attr){
      document.querySelectorAll("[data-ui-"+attr+"]").forEach(function(node){node.setAttribute(attr,translate(node.getAttribute("data-ui-"+attr)));});
    });

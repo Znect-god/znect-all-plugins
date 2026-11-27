@@ -94,3 +94,13 @@ it("marks setup and management text for actual single-language rendering",()=>{
  }
  expect(setupHtml(true)).not.toContain("Initial setup /");expect(manageHtml(true)).not.toContain("Manage projects /");
 });
+
+it("retranslates formatted labels without modifying user-controlled names",()=>{
+ const nodes:any[]=[];let change=()=>{};const language={value:"en",addEventListener:(_e:string,fn:()=>void)=>{change=fn;}};
+ const theme={value:"auto",addEventListener:()=>{}};
+ const node={dataset:{},textContent:""},window:any={matchMedia:()=>({matches:false,addEventListener:()=>{}})};
+ nodes.push(node);runInNewContext(UI_PREFERENCES_SCRIPT,{window,navigator:{language:"en"},document:{documentElement:{lang:"en",dataset:{}},getElementById:(id:string)=>id==="ui-language"?language:theme,querySelectorAll:(q:string)=>nodes.filter(n=>q==="[data-ui-format]"?n.dataset.uiFormat:q==="[data-ui-text]"?n.dataset.uiText:false)}});
+ window.bridgeSetUiFormat(node,(t:(k:string)=>string)=>t("Run")+" Example project · "+t("failed"));
+ expect(node.textContent).toBe("Run Example project · failed");language.value="ru";change();expect(node.textContent).toBe("Сборка Example project · ошибка");
+ window.bridgeSetUiText(node,"Connect");language.value="en";change();expect(node.textContent).toBe("Connect");
+});

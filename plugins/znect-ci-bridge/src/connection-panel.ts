@@ -102,6 +102,7 @@ const script=String.raw`
  var active=panel.dataset.mode;
  function status(id,text){var node=document.getElementById(id);if(window.bridgeSetUiText)window.bridgeSetUiText(node,text);else node.textContent=text;}
  function t(key){return window.bridgeTranslate?window.bridgeTranslate(key):key;}
+ function formatStatus(id,render){var node=document.getElementById(id);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(node,render);else node.textContent=render(t);}
  async function probe(origin,expected){
    var response=await fetch(origin+"/health",{method:"GET",credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
    if(!response.ok)throw new Error("health");
@@ -116,12 +117,12 @@ const script=String.raw`
    if(peer)status("bridge-peer-status","Checking…");
    try{
      var own=await probe(location.origin,active);
-     if(current===epoch)status("bridge-own-status",t("Bridge reachable")+" · "+own.product_version);
+     if(current===epoch)formatStatus("bridge-own-status",function(tr){return tr("Bridge reachable")+" · "+own.product_version;});
    }catch{if(current===epoch)status("bridge-own-status","Bridge not verified");}
    if(peer){
      try{
        var other=await probe(peer,active==="standard"?"mcp":"standard");
-       if(current===epoch)status("bridge-peer-status",t("Bridge reachable")+" · "+other.product_version+" · "+t("client not verified"));
+       if(current===epoch)formatStatus("bridge-peer-status",function(tr){return tr("Bridge reachable")+" · "+other.product_version+" · "+tr("client not verified");});
      }catch{if(current===epoch)status("bridge-peer-status","Not verified — offline, wrong identity or cross-origin access unavailable");}
    }
    if(current===epoch)button.disabled=false;

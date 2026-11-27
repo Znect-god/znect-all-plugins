@@ -62,6 +62,9 @@ ${UI_PREFERENCES_HTML}
   function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
   function uiSet(node,key){if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
+  function uiFormat(node,render){if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(node,render);else node.textContent=render(uiT);return node;}
+  function formatted(tag,className,render){return uiFormat(element(tag,className),render);}
+  function errorKey(error){var key=error?.message;return ["Access denied. Check the Bridge token.","No registered project has a CircleCI connection.","Invalid run history response.","Export cancelled because the connection changed.","Unknown export profile.","Unexpected report version or project identity.","Invalid or duplicate run identity.","Diagnostic identity mismatch.","The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.","Rate limited. Wait before requesting again."].includes(key)?key:"Request failed.";}
   var token="";
   var currentProject="";
   var currentConnection="";
@@ -101,7 +104,7 @@ ${UI_PREFERENCES_HTML}
   function request(path){
     return fetch(path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
-      return response.json().then(function(data){if(!response.ok){var error=new Error(data.error||("Request failed: "+response.status));error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
+      return response.json().then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
     });
   }
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
@@ -156,7 +159,7 @@ ${UI_PREFERENCES_HTML}
       loadRuns();
     }).catch(function(error){
       if(version!==sessionVersion)return;
-      token="";tokenInput.value="";setMessage(error.message,"error");
+      token="";tokenInput.value="";setMessage(errorKey(error),"error");
     });
   }
   function exportAssistantReport(){
@@ -176,7 +179,7 @@ ${UI_PREFERENCES_HTML}
       exportPanel.hidden=false;
       exportPanel.scrollIntoView({behavior:"smooth",block:"start"});
       setMessage("Review the report, then save it manually. Nothing has been shared.");
-    }).catch(function(error){if(current())setMessage(error.message,"error");}).then(function(){if(current())button.disabled=false;});
+    }).catch(function(error){if(current())setMessage(errorKey(error),"error");}).then(function(){if(current())button.disabled=false;});
   }
   function saveReviewedReport(){
     if(!pendingExport)return;
@@ -205,7 +208,8 @@ ${UI_PREFERENCES_HTML}
       runsBox.replaceChildren();
       if(!Array.isArray(data.runs))throw Error("Invalid run history response.");
       var selected=registeredProjects.find(function(item){return item.id===currentProject;});
-      setMessage(uiT("Connected to")+" "+(selected?selected.name:currentProject)+" "+uiT("via")+" "+currentConnection+". "+uiT("Read-only access confirmed."),"good");
+      var connectedName=selected?selected.name:currentProject,connectedConnection=currentConnection;
+      message.className="status good";uiFormat(message,function(t){return t("Connected to")+" "+connectedName+" "+t("via")+" "+connectedConnection+". "+t("Read-only access confirmed.");});
       document.getElementById("export-report").disabled=false;
       var items=data.runs;
       if(!items.length){runsBox.appendChild(uiElement("p","status","No recent runs were returned."));return;}
@@ -214,7 +218,7 @@ ${UI_PREFERENCES_HTML}
         var main=element("div","run-main");
         var title=run.commitMessage||run.branch||run.commitSha||run.id;
         main.appendChild(element("div","run-title",title));
-        main.appendChild(element("div","meta","Run "+run.id+" · "+(run.createdAt||"date unavailable")));
+        main.appendChild(formatted("div","meta",function(t){return t("Run")+" "+run.id+" · "+(run.createdAt||t("date unavailable"));}));
         var button=uiElement("button","","Open");
         button.type="button";
         button.addEventListener("click",function(){loadDetails(run.id);});
@@ -223,8 +227,8 @@ ${UI_PREFERENCES_HTML}
       });
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==runsRequestId)return;
-      runsBox.replaceChildren(element("p","status error",error.message));
-      setMessage(error.message,"error");
+      runsBox.replaceChildren(uiElement("p","status error",errorKey(error)));
+      setMessage(errorKey(error),"error");
     }).finally(function(){
       if(version===sessionVersion&&requestId===runsRequestId){
         runsPending=false;document.getElementById("refresh").disabled=false;
@@ -246,27 +250,24 @@ ${UI_PREFERENCES_HTML}
         var event=entry.event||{};
         var row=element("div","run");
         var main=element("div","run-main");
-        main.appendChild(element("div","run-title",event.type||"CI event"));
-        var metadata=[event.branch||"branch unavailable",event.revision?String(event.revision).slice(0,12):"revision unavailable",event.happened_at||"time unavailable"].join(" · ");
-        main.appendChild(element("div","meta",metadata));
+        main.appendChild(event.type?element("div","run-title",event.type):uiElement("div","run-title","CI event"));
+        main.appendChild(formatted("div","meta",function(t){return [event.branch||t("branch unavailable"),event.revision?String(event.revision).slice(0,12):t("revision unavailable"),event.happened_at||t("time unavailable")].join(" · ");}));
         if(entry.reason){
-          main.appendChild(element("div","meta",entry.reason==="missing_revision"?"Webhook event has no commit revision.":"No recent run met the correlation criteria."));
+          main.appendChild(uiElement("div","meta",entry.reason==="missing_revision"?"Webhook event has no commit revision.":"No recent run met the correlation criteria."));
         }
         if(Array.isArray(entry.candidates)&&entry.candidates.length){
-          var candidateText=entry.candidates.map(function(candidate){
+          main.appendChild(formatted("div","meta",function(t){return entry.candidates.map(function(candidate){
             var run=candidate.run||{};
-            return "Run "+(run.id||"unknown")+" · "+(run.status||"unknown")+" · "+Math.round((candidate.time_delta_ms||0)/1000)+"s";
-          }).join("; ");
-          main.appendChild(element("div","meta",candidateText));
+            return t("Run")+" "+(run.id||t("unknown"))+" · "+t(run.status||"unknown")+" · "+Math.round((candidate.time_delta_ms||0)/1000)+" "+(t("Seconds")==="Seconds"?"s":t("Seconds"));
+          }).join("; ");}));
         }
-        var status=entry.status==="candidate"?"Candidate":entry.status==="ambiguous"?"Ambiguous ("+(entry.candidate_count||((entry.candidates||[]).length))+")":"Unmatched";
         row.appendChild(main);
-        row.appendChild(element("span","pill",status));
+        row.appendChild(formatted("span","pill",function(t){return entry.status==="candidate"?t("Candidate"):entry.status==="ambiguous"?t("Ambiguous")+" ("+(entry.candidate_count||((entry.candidates||[]).length))+")":t("Unmatched");}));
         eventsBox.appendChild(row);
       });
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==eventsRequestId)return;
-      eventsBox.replaceChildren(element("p","status error",error.message));
+      eventsBox.replaceChildren(uiElement("p","status error",errorKey(error)));
     }).finally(function(){
       if(version===sessionVersion&&requestId===eventsRequestId){
         eventsPending=false;document.getElementById("refresh-events").disabled=false;
@@ -282,7 +283,7 @@ ${UI_PREFERENCES_HTML}
     request("/api/v1/runs/"+encodeURIComponent(id)+"?"+scopeQuery()).then(function(data){
       if(version!==sessionVersion||requestId!==detailsRequestId)return;
       lastDetails=data;detailsPanel.hidden=false;detailsBox.replaceChildren();
-      var run=data.run||{};      detailsBox.appendChild(element("p","meta","Run "+run.id+" · "+(run.status||"status unavailable")));
+      var run=data.run||{};      detailsBox.appendChild(formatted("p","meta",function(t){return t("Run")+" "+run.id+" · "+t(run.status||"status unavailable");}));
       if(data.workflows_status==="unavailable"){
         detailsBox.appendChild(uiElement("p","error","Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown."));
         var reason=data.workflows_error&&data.workflows_error.reason;
@@ -301,7 +302,7 @@ ${UI_PREFERENCES_HTML}
       (data.workflows||[]).forEach(function(entry){
         var workflow=entry.workflow||{};
         var section=element("section","workflow");
-        section.appendChild(element("h3","",workflow.name||workflow.id||"Workflow"));
+        section.appendChild(workflow.name||workflow.id?element("h3","",workflow.name||workflow.id):uiElement("h3","","Workflow"));
         (entry.jobs||[]).forEach(function(job){
                     var line=element("div","job");
           line.appendChild(element("span","",job.name||job.id));
@@ -317,12 +318,12 @@ ${UI_PREFERENCES_HTML}
       else setMessage("Run details loaded.","good");
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==detailsRequestId)return;
-      setMessage(error.message,"error");
+      setMessage(errorKey(error),"error");
     });
   }
   function fillChoices(select,choices,label){
     select.replaceChildren();
-    choices.forEach(function(item,index){var option=element("option","",label(item));option.value=String(index);select.appendChild(option);});
+    choices.forEach(function(item,index){var option=formatted("option","",function(){return label(item);});option.value=String(index);select.appendChild(option);});
   }
   function openJob(id,name){
     if(!validJobId(id)||!token)return;

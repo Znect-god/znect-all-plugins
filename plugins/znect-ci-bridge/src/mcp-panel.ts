@@ -159,7 +159,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       }
     }
   }
-  function fillChoices(id,choices,label){var select=get(id);select.replaceChildren();choices.forEach(function(item,index){var option=element("option",label(item));option.value=String(index);select.appendChild(option);});}
+  function fillChoices(id,choices,label){var select=get(id);select.replaceChildren();choices.forEach(function(item,index){var option=element("option");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(option,function(){return label(item);});else option.textContent=label(item);option.value=String(index);select.appendChild(option);});}
   function openJob(id,name){if(active||!token||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;get("mcp-job-name").textContent=name;get("mcp-job-panel").hidden=false;var task=loadJob("details");var version=epoch,run=selectedRun;if(task)task.then(function(){scrollToDetails(get("mcp-job-panel"),version,run,id);});}
   function loadJob(operation,choice){
     if(active||!selectedJob||!token)return;
