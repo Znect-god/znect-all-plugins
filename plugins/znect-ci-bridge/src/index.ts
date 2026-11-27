@@ -8,7 +8,7 @@ import { DASHBOARD_HTML } from "./ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
 import { hybridMcpLanding } from "./mcp-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
-import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findCircleCiProject, findProject, loadProjectRegistry, readConfigText, selectProjectConnection } from "./registry";
 export { BuildEventStore };
 import { circleGet } from "./circleci";
 import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
@@ -39,7 +39,7 @@ interface Env {
 }
 
 function getProjectRegistry(env: Env) {
-  return loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY);
+  return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
 }
 
 function getCircleCiConnection(env: Env, projectId: string, connectionId?: string) {
