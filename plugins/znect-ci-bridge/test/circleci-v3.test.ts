@@ -706,3 +706,27 @@ it("uses the v2 canonical project record if the v3 slug index is empty",async()=
  try{await expect(resolveCircleCiProject("test-token",slug)).resolves.toMatchObject({id:PROJECT_ID});expect(net).toHaveBeenCalledTimes(2);}
  finally{vi.unstubAllGlobals();}
 });
+
+describe("bounded recent run window without v3 pagination metadata",()=>{
+ it("accepts a full verified one-run window without pretending to know total history",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:[{id:RUN_ID,references:{project:{id:PROJECT_ID}}}]})));
+  try{await expect(listCircleCiRuns("token",PROJECT_ID,1)).resolves.toHaveLength(1);}finally{vi.unstubAllGlobals();}
+ });
+ it("uses v2 for an underfilled v3 window and validates every returned run's project",async()=>{
+  const slug="gh/Example/build";
+  const net=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+   if(u.pathname==="/api/v3/runs")return Response.json({data:[]});
+   if(u.pathname==="/api/v2/project/"+slug+"/pipeline")return Response.json({items:[{id:RUN_ID,project_slug:"github/Example/build"}],next_page_token:null});
+   expect(u.pathname).toBe("/api/v3/runs/"+RUN_ID);
+   return Response.json({data:{id:RUN_ID,references:{project:{id:PROJECT_ID}}}});
+  });
+  vi.stubGlobal("fetch",net);
+  try{await expect(listCircleCiRuns("token",PROJECT_ID,10,undefined,slug)).resolves.toMatchObject([{id:RUN_ID}]);expect(net).toHaveBeenCalledTimes(3);}finally{vi.unstubAllGlobals();}
+ });
+ it("rejects foreign v2 pipelines even if the request itself was scoped",async()=>{
+  const net=vi.fn().mockImplementationOnce(()=>Response.json({data:[]})).mockImplementationOnce(()=>Response.json({items:[{id:RUN_ID,project_slug:"gh/other/repo"}],next_page_token:null}));
+  vi.stubGlobal("fetch",net);
+  try{await expect(listCircleCiRuns("token",PROJECT_ID,1,undefined,"gh/Example/build")).rejects.toThrow("legacy run identity");expect(net).toHaveBeenCalledTimes(2);}finally{vi.unstubAllGlobals();}
+ });
+});

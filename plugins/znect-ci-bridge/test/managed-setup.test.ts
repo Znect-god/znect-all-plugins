@@ -208,3 +208,15 @@ describe("real catalog without organization or project slugs",()=>{
   expect(await r.json()).toMatchObject({complete:true,projects:[{id,name:"build",circleProject:"github/Example/build",repository:"https://github.com/Example/build"}]});expect(f.stored()).toBeNull();
  });
 });
+
+it("identifies which project and read stage failed without exposing provider response or tokens",async()=>{
+ const f=envFixture();let n=0;
+ vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{
+  const u=new URL(raw);
+  if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:"123e4567-e89b-42d3-a456-426614174001",attributes:{slug:u.searchParams.get("filter[slug]")}}]});
+  if(++n===1)return Response.json({data:[],page:{next:null}});
+  return new Response(circle,{status:403});
+ }));
+ const r=await worker.fetch(post({...input,projects:[row,{name:"Other",repository:"https://github.com/example/other",circleProject:"gh/example/other"}]}),f.env,{} as any);
+ expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_access_denied",project_number:2,stage:"runs",upstream_status:403});expect(f.stored()).toBeNull();
+});

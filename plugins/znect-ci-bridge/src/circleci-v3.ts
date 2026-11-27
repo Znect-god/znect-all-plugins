@@ -156,6 +156,9 @@ export async function circleV3GetText(
 /** A v2 project record has the canonical slug and VCS metadata absent from
  * some v3 catalog responses. The lookup is fixed-origin, GET-only, bounded,
  * and never accepts a different repository identity. */
+function sameProjectSlug(a:string,b:string):boolean{
+ return /^(?:gh|github)\//.test(a)&&/^(?:gh|github)\//.test(b)?a.replace(/^github\//,"gh/").toLowerCase()===b.replace(/^github\//,"gh/").toLowerCase():a===b;
+}
 export async function getCircleCiV2Project(token:string,projectSlug:string,budget?:NetworkBudget):Promise<V3Resource<Record<string,unknown>>>{
  if(!isCircleCiProjectSlug(projectSlug))throw Error("Invalid CircleCI GitHub project slug.");
  const response=await fetchWithSafeErrors("https://circleci.com/api/v2/project/"+projectSlug.split("/").map(encodeURIComponent).join("/"),{
@@ -171,8 +174,7 @@ export async function getCircleCiV2Project(token:string,projectSlug:string,budge
  if(!row||typeof row!=="object"||Array.isArray(row)||typeof row.id!=="string"||!isCircleCiUuid(row.id)||typeof row.slug!=="string"||!isCircleCiProjectSlug(row.slug))throw Error("Invalid CircleCI API v2 project identity.");
  // GitHub is case-insensitive and gh/github are documented aliases. Never
  // normalize opaque CircleCI identifiers, which are case-sensitive.
- const same=(a:string,b:string)=>/^(?:gh|github)\//.test(a)&&/^(?:gh|github)\//.test(b)?a.replace(/^github\//,"gh/").toLowerCase()===b.replace(/^github\//,"gh/").toLowerCase():a===b;
- if(!same(projectSlug,row.slug))throw Error("CircleCI project identity did not match the configured slug.");
+ if(!sameProjectSlug(projectSlug,row.slug))throw Error("CircleCI project identity did not match the configured slug.");
  return {id:row.id,attributes:{slug:row.slug,name:row.name,organization_id:row.organization_id,vcs_info:row.vcs_info}};
 }
 
@@ -203,7 +205,7 @@ export async function resolveCircleCiProject(
   // The API resolves the project by the exact filter[slug] query. Some
   // valid project responses omit attributes.slug, so only compare it when
   // CircleCI actually supplies the field.
-  if (typeof slug === "string" && slug !== projectSlug) {
+  if (typeof slug === "string" && !sameProjectSlug(slug, projectSlug)) {
     throw new Error(`CircleCI project identity did not match the configured slug (received: ${slug}).`);
   }
   return project;
@@ -316,11 +318,46 @@ export async function getCircleCiRun(
   return result.data;
 }
 
+/** A bounded recent-run fallback, only after an authenticated slug has
+ * resolved to the selected UUID. V2 pipeline candidates are independently
+ * checked against v3 run ownership before returning any run. */
+async function listLegacyRunWindow(token:string,projectId:string,projectSlug:string,limit:number,observed:V3Resource[],budget?:NetworkBudget):Promise<V3Resource[]>{
+ if(!isCircleCiProjectSlug(projectSlug))throw Error("Invalid CircleCI GitHub project slug.");
+ const known=new Map(observed.map(r=>[r.id,r])),seen=new Set<string>(),cursors=new Set<string>(),runs:V3Resource[]=[];
+ let cursor:string|undefined;
+ for(let page=0;page<3;page++){
+  const url=new URL("https://circleci.com/api/v2/project/"+projectSlug.split("/").map(encodeURIComponent).join("/")+"/pipeline");
+  if(cursor)url.searchParams.set("page-token",cursor);
+  const response=await fetchWithSafeErrors(url.toString(),{method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)},"CircleCI API",budget);
+  if(!response.ok){
+   const status=response.status,retry=retryAfterSeconds(response.headers.get("retry-after"));await discardResponseBody(response);
+   if(status===429){const error=new CircleCiRateLimitError(retry);budget?.markRateLimit(error);throw error;}
+   throw new CircleCiV3HttpError(status,"CircleCI API v2 pipeline list failed.");
+  }
+  const data=await readBoundedJson<{items?:unknown;next_page_token?:unknown}>(response,MAX_JSON_BYTES,budget);
+  if(!data||!Array.isArray(data.items)||data.items.length>100)throw Error("Invalid CircleCI legacy run collection.");
+  for(const item of data.items){
+   if(!item||typeof item!=="object"||typeof item.id!=="string"||!isCircleCiUuid(item.id)||typeof item.project_slug!=="string"||!sameProjectSlug(projectSlug,item.project_slug)||seen.has(item.id))throw Error("Invalid CircleCI legacy run identity.");
+   seen.add(item.id);
+  }
+  for(const item of data.items){
+   if(runs.length>=limit)break;
+   const run=known.get(item.id)??await getCircleCiRun(token,item.id,budget);
+   assertCircleCiRunOwnership(run,projectId);runs.push(run);
+  }
+  if(runs.length>=limit)return runs;
+  if(data.next_page_token===null)return runs;
+  if(typeof data.next_page_token!=="string"||!data.next_page_token||data.next_page_token.length>4096||cursors.has(data.next_page_token))throw Error("CircleCI legacy runs pagination could not be verified.");
+  cursor=data.next_page_token;cursors.add(cursor);
+ }
+ throw Error("CircleCI legacy runs exceeded the bounded verification window.");
+}
 export async function listCircleCiRuns(
   token: string,
   projectId: string,
   limit: number,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  projectSlug?:string
 ): Promise<V3Resource[]> {
   assertUuid(projectId, "project ID");
   if (!Number.isInteger(limit) || limit < 1 || limit > 30) {
@@ -345,7 +382,9 @@ export async function listCircleCiRuns(
       `/api/v3/runs?${query.toString()}`, budget
     );
     if (!Array.isArray(page.data)) throw new Error("CircleCI API v3 returned an invalid runs collection.");
-    const next = readNextCursor(page, "runs");
+    const missingCursor=!page.page||typeof page.page!=="object"||!Object.prototype.hasOwnProperty.call(page.page,"next");
+    // Invalid explicit cursors and repeated cursors remain hard failures.
+    const next=missingCursor?null:readNextCursor(page,"runs");
     if (next !== null && seenCursors.has(next)) {
       throw new Error("CircleCI API v3 repeated a pagination cursor.");
     }
@@ -359,6 +398,13 @@ export async function listCircleCiRuns(
     }
     assertUniqueResourceIds(page.data, "run", seenRunIds);
     runs.push(...page.data);
+    if(missingCursor){
+      // A full bounded window needs no further cursor. Do not equate an
+      // underfilled or empty page with a complete collection.
+      if(runs.length>=limit)return runs.slice(0,limit);
+      if(projectSlug)return listLegacyRunWindow(token,projectId,projectSlug,limit,runs,budget);
+      throw new Error("CircleCI API v3 returned invalid runs pagination metadata.");
+    }
     if (next === null) break;
     seenCursors.add(next);
     cursor = next;

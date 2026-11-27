@@ -319,7 +319,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
 
   async listRuns(scope: CiProjectScope, limit: number): Promise<CiRun[]> {
     const project = await this.project(scope);
-    const runs = await listCircleCiRuns(this.token, project.id, limit, this.budget);
+    const runs = await listCircleCiRuns(this.token, project.id, limit, this.budget, this.projectSlug);
     return runs.map((run) => mapRun(run, scope.projectId));
   }
 

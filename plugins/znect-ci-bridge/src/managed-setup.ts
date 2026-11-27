@@ -1,7 +1,7 @@
 // Opt-in first-run setup for a NEW self-hosted Worker. No Cloudflare management API.
 import { parseProjectRegistry,isCircleCiProjectSlug } from "./registry";
-import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
-import { NetworkBudget } from "./network-budget";
+import { resolveCircleCiProject,listCircleCiRuns,CircleCiV3HttpError } from "./circleci-v3";
+import { NetworkBudget,CircleCiRateLimitError } from "./network-budget";
 import { safeEqual } from "./security";
 import { setupHtml,manageHtml } from "./setup-ui";
 import {initBrowserSessionStorage,browserSessionStorage} from "./browser-session";
@@ -99,11 +99,25 @@ export function validateUpdate(value:unknown,combined:boolean,admin:string,curre
 async function digest(text:string){
  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(text))),v=>v.toString(16).padStart(2,"0")).join("");
 }
+class VerificationError extends Error {
+ readonly code:string;readonly httpStatus:number|null;
+ constructor(readonly projectNumber:number,readonly stage:"project"|"runs",e:unknown){
+  super("CircleCI project verification failed");
+  this.httpStatus=e instanceof CircleCiV3HttpError?e.status:e instanceof CircleCiRateLimitError?429:null;
+  const msg=e instanceof Error?e.message:"";
+  this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===404?"circleci_not_found":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus!==null?"circleci_upstream_error":/pagination|cursor/i.test(msg)?"circleci_pagination_invalid":/identity|ownership|does not belong|mismatch/i.test(msg)?"circleci_identity_invalid":"circleci_verification_failed";
+ }
+}
 async function verifyProjects(config:Configuration,projects:ReturnType<typeof parseProjectRegistry>["projects"]){
- const budget=new NetworkBudget({requests:30,bytes:4*1024*1024,ms:45000});
+ const budget=new NetworkBudget({requests:45,bytes:4*1024*1024,ms:45000});
+ const all=parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects;
  for(const p of projects){
-  const c=p.connections[0],adapter=createCircleCiReadOnlyAdapter(config.CIRCLECI_TOKEN,c.projectSlug!,p.id,c.id,budget);
-  await adapter.listRuns({projectId:p.id,connectionId:c.id},1);
+  const slug=p.connections[0].projectSlug!,number=all.findIndex(row=>row.id===p.id)+1;
+  let id:string;
+  try{id=(await resolveCircleCiProject(config.CIRCLECI_TOKEN,slug,budget)).id;}
+  catch(e){throw new VerificationError(number,"project",e);}
+  try{await listCircleCiRuns(config.CIRCLECI_TOKEN,id,1,budget,slug);}
+  catch(e){throw new VerificationError(number,"runs",e);}
  }
 }
 async function key(admin:string){
@@ -212,7 +226,7 @@ export async function setupRequest(request:Request,env:SetupEnv,combined:boolean
    verify=parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects;
   }
  }catch(e){return json({error:e instanceof Error&&e.message==="verification_batch_limit"?"verification_batch_limit":"invalid_configuration"},400);}
- try{await verifyProjects(config,verify);}catch{return json({error:"circleci_verification_failed"},422);}
+ try{await verifyProjects(config,verify);}catch(e){if(e instanceof VerificationError)return json({error:e.code,project_number:e.projectNumber,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422);return json({error:"circleci_verification_failed"},422);}
  try{
   const envelope=await seal(config,env.ZNECT_SETUP_ADMIN_TOKEN!);
   const r=await stub(env).fetch("https://setup-store/configuration",{method:current?"PUT":"POST",body:JSON.stringify(current?{expected:current.revision,envelope}:envelope)});
