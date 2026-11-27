@@ -39,3 +39,6 @@ Production source 7b13877b0ebcc1b3cd0a31196dd47803578fa2a4, engineering [run 458
 | Release | 0.1.0 engineering candidate; non-commercial beta terms approved; rights and packaging acceptance, final version/tag and publication remain pending. |
 
 Acceptance of the new observed mode requires native exact-head CI and preview, then production metadata and actual diagnosis of the existing failed Forge pipeline (no rerun). A successful partial diagnosis is not a successful APK or strict/provenance acceptance.
+
+## 27.11 — configured relay candidate
+New host-configured mode replaces project-specific route extensions. Generic third-party fixtures passed 11/11 in isolated V8; native runtime, preview and live private report remain pending. See CONFIGURED_RELAY.md. The previous PR #31 must not be merged as the universal implementation. License and packaging fixes selected from PR #29 were carried into this candidate, still require exact-SHA engineering and rights acceptance. No 1.0 release or production deployment claimed.
