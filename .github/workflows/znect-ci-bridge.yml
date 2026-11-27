@@ -5,6 +5,7 @@ on:
     branches:
       - ci-bridge
       - work/cibridge-setup-wizard
+      - work/cibridge-public-sessions
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
@@ -62,6 +63,10 @@ jobs:
 
       - name: Validate Cloudflare Worker bundle without deploying
         run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker" --metafile "$RUNNER_TEMP/combined-worker-meta.json"
+
+      - name: Validate isolated public Worker bundle (no deployment)
+        if: github.ref == 'refs/heads/work/cibridge-public-sessions'
+        run: npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/public-worker"
 
       - name: Run combined Worker scheduled acceptance with isolated fixture services
         env:

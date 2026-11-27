@@ -1,0 +1,26 @@
+// Explicit separate entrypoint. No private bindings, no cron, no OAuth or webhook routes.
+import combined from "./index";
+import {PublicSessionStore,publicSessionFetch,type PublicSessionEnv} from "./public-sessions";
+import {publicLanding,publicDashboard} from "./public-ui";
+export {PublicSessionStore};
+type Env=PublicSessionEnv&{PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
+const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+export default {
+ async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
+  const url=new URL(request.url);
+  if(url.protocol!=="https:"||!env.PUBLIC_READ_LIMITER||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_ADMISSION_LIMITER||!/^[a-f0-9]{64}$/.test(env.PUBLIC_SESSION_KEY||""))return Response.json({error:"public_sessions_unavailable"},{status:503,headers});
+  if(request.method==="GET"&&["/","/connect/web","/connect/mcp"].includes(url.pathname)){
+   return new Response(url.pathname==="/"?publicLanding():publicDashboard(url.pathname==="/connect/web"?"web":"mcp"),{headers:{...headers,"content-type":"text/html; charset=utf-8"}});
+  }
+  if(request.method==="GET"&&url.pathname==="/health")return Response.json({service:"znect-ci-bridge-public",status:"ok",mode:"isolated-sessions"},{headers});
+  // Explicit allowlist is enforced by publicSessionFetch. Construct a fresh
+  // environment with ONLY this session's config and the per-key limiter.
+  // Never spread the actual deployment environment into the private handler.
+  return publicSessionFetch(request,env,(verified,config)=>combined.fetch(verified,{
+   CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN,
+   MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,
+   CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
+   MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER
+  },ctx));
+ }
+};

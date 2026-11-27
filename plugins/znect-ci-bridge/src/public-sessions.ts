@@ -2,6 +2,7 @@
 import {seal,unseal,validateSetup,verifyProjects} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual} from "./security";
+import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
 type Config=ReturnType<typeof validateSetup>;
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface PublicSessionEnv {
@@ -63,12 +64,18 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
- if(path==="/public/session"&&request.method==="POST"){
+ if((path==="/public/session"||path==="/public/discover")&&request.method==="POST"){
   if(!secureOrigin(request,url)||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")||request.headers.has("authorization")||url.search)return json({error:"invalid_request"},403);
   try{
    if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("create:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
    let data:unknown;try{data=await body(request);}catch{return json({error:"invalid_configuration"},400);}
-   if(!record(data)||Object.keys(data).some(k=>!["circleToken","projects","remember"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
+   if(path==="/public/discover"){
+    let input:ReturnType<typeof discoveryInput>;try{input=discoveryInput(data);}catch{return json({error:"invalid_discovery"},400);}
+    if(!input.circleToken||input.circleToken===env.PUBLIC_SESSION_KEY)return json({error:"invalid_discovery"},400);
+    try{return json(await discoverCatalog(input.circleToken,input,{CIRCLECI_TOKEN:input.circleToken}));}
+    catch(e){return e instanceof DiscoveryError?json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422):json({error:"circleci_discovery_failed"},422);}
+   }
+   if(!record(data)||data.circleToken===env.PUBLIC_SESSION_KEY||Object.keys(data).some(k=>!["circleToken","projects","remember"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
    const id=random(),web=id+"."+random(),mcp=id+"."+random();
    let config:Config;
    try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));}catch{return json({error:"invalid_configuration"},400);}
@@ -97,6 +104,6 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   let config:Config;try{config=await unseal(stored.envelope,key(env,id));}catch{return denied();}
   if(!await safeEqual(supplied,(mcpRoute?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN)||""))return denied();
   if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
-  return dispatch(request,config);
+  return await dispatch(request,config);
  }catch{return json({error:"session_unavailable"},503);}
 }
