@@ -16,7 +16,7 @@ The approved beta terms permit personal non-commercial use only; business and cl
 
 Each operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The service is intended for trusted users of one registry, not isolated public multi-tenant accounts.
 
-**[Offline Setup Wizard (candidate)](documentation/SETUP_WIZARD.md)** — prepare a new project registry locally, without entering tokens. Deployment and live connection acceptance remain separate.
+**[Offline Setup Wizard (candidate)](documentation/SETUP_WIZARD.md)** — prepare or safely edit a project registry locally, without entering tokens; complex entries are preserved. Deployment and live connection acceptance remain separate.
 
 **[Cloudflare Standard template (candidate)](documentation/CLOUDFLARE_TEMPLATE.md)** — stage an independent deployment root offline; actual Cloudflare installation and public button remain gated.
 

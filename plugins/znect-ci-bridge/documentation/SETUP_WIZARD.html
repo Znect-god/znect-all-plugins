@@ -7,12 +7,18 @@
 </style></head><body>
 <h1>Znect CI Bridge<br>Setup Wizard</h1>
 <p>Offline configuration / Автономная настройка. No tokens, network requests or automatic deployment / Без токенов, сетевых запросов и автоматического развёртывания.</p>
-<p><strong>New instance only / Только новый экземпляр.</strong> For an existing registry, preserve all entries and follow PROJECT_REGISTRY.md; never overwrite it with this output. / Для действующего реестра используйте инструкцию; не заменяйте его этим результатом.</p>
+<p><strong>Local draft only / Только локальный черновик.</strong> No automatic changes to your Worker. For an existing instance, first import the complete original registry (not secrets or environment map). / Для действующего экземпляра сначала импортируйте полный исходный реестр, не секреты и не карту переменных.</p>
+<details><summary>Import existing registry / Импорт реестра</summary>
+<label>Complete registry JSON / Полный JSON<textarea id="import-json" spellcheck="false" autocomplete="off"></textarea></label>
+<button type="button" id="import">Validate &amp; import / Проверить и импортировать</button>
+<button type="button" id="backup" disabled>Save original / Сохранить оригинал</button>
+<p>Complex entries are preserved and locked; existing IDs cannot be changed here. / Сложные записи сохраняются без изменений; существующие ID заблокированы.</p></details>
 <label>Runtime / Режим<select id="mode"><option value="standard">Standard — browser / браузер</option><option value="combined">Combined — REST + MCP</option><option value="mcp">MCP — Node.js</option></select></label>
 <div id="projects"></div>
 <button type="button" id="add">+ Project / Проект</button>
 <button type="button" id="generate">Validate &amp; generate / Проверить и создать</button>
 <p id="status" role="status" aria-live="polite"></p>
+<label>Change summary / Изменения<textarea id="changes" readonly></textarea></label>
 <label>Registry JSON / Реестр<textarea id="registry" readonly></textarea></label>
 <button type="button" id="download" disabled>Save JSON / Сохранить JSON</button>
 <label>Environment variables (JSON map: copy each value separately) / Переменные (копируйте каждое значение отдельно)<textarea id="variables" readonly></textarea></label>
@@ -27,16 +33,85 @@ const Setup = (() => {
   const slug = /^(?:(?:gh|github)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+|circleci\/[A-Za-z0-9_-]{1,120}\/[A-Za-z0-9_-]{1,120})$/;
   const safe = value => value.split("/").every(part => part !== "." && part !== "..");
   const valid = (value, max, pattern) => typeof value === "string" && value.length > 0 && value.length <= max && value.trim() === value && (!pattern || pattern.test(value));
-  function generate(rows) {
-    if (!Array.isArray(rows) || rows.length < 1 || rows.length > 200) throw Error("Enter 1–200 projects / Укажите 1–200 проектов.");
-    const ids = new Set(), slugs = new Set();
-    const projects = rows.map((r, i) => {
-      if (!r || !valid(r.id,63,id) || !valid(r.name,160) || !valid(r.repository,200,repo) || !safe(r.repository) || !valid(r.projectSlug,256,slug) || !safe(r.projectSlug) || !valid(r.connectionId,63,id)) throw Error("Invalid fields / Ошибка в полях проекта " + (i+1));
-      if(ids.has(r.id) || slugs.has(r.projectSlug)) throw Error("Duplicate project ID or slug / Повтор ID или slug: " + (i+1));
-      ids.add(r.id); slugs.add(r.projectSlug);
-      return {id:r.id,name:r.name,repositories:[{fullName:r.repository}],components:[],connections:[{id:r.connectionId,provider:"circleci",projectSlug:r.projectSlug}]};
-    });
-    const json = JSON.stringify({version:1,projects});
+  const record=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+  const keys=(v,allowed)=>record(v)&&Object.keys(v).every(k=>allowed.includes(k));
+  const fail=()=>{throw Error("Invalid or unsupported registry / Некорректный или неподдерживаемый реестр.");};
+  function validateRegistry(value){
+    if(!keys(value,["version","projects"])||value.version!==1||!Array.isArray(value.projects)||value.projects.length>200)fail();
+    const ids=new Set(), slugs=new Set();
+    for(const p of value.projects){
+      if(!keys(p,["id","name","repositories","components","connections"])||!valid(p.id,63,id)||!valid(p.name,160)||ids.has(p.id))fail();
+      ids.add(p.id);
+      // Require explicit arrays for safe lossless editing; runtime may also accept omitted arrays.
+      const {repositories:r,components:c,connections:n}=p;
+      if(!Array.isArray(r)||!Array.isArray(c)||!Array.isArray(n))fail();
+      const componentIds=new Set(),connectionIds=new Set();
+      for(const x of c){
+        if(!keys(x,["id","name","repository","pathPrefix"])||!valid(x.id,63,id)||!valid(x.name,160)||componentIds.has(x.id))fail();
+        componentIds.add(x.id);
+        if(x.repository!==undefined&&(!valid(x.repository,200,repo)||!safe(x.repository)))fail();
+        if(x.pathPrefix!==undefined){
+          if(!valid(x.pathPrefix,512))fail();
+          const parts=x.pathPrefix.replace(/\/$/,"").split("/");
+          if(parts.some(v=>!v||v==="."||v===".."||!/^[A-Za-z0-9._-]+$/.test(v)))fail();
+        }
+      }
+      for(const x of r){
+        if(!keys(x,["fullName","componentId"])||!valid(x.fullName,200,repo)||!safe(x.fullName)||(x.componentId!==undefined&&!componentIds.has(x.componentId)))fail();
+      }
+      for(const x of c)if(x.repository!==undefined&&!r.some(y=>y.fullName===x.repository))fail();
+      for(const x of n){
+        if(!keys(x,["id","provider","projectSlug"])||!valid(x.id,63,id)||connectionIds.has(x.id)||x.provider!=="circleci"||!valid(x.projectSlug,256,slug)||!safe(x.projectSlug)||slugs.has(x.projectSlug))fail();
+        connectionIds.add(x.id);slugs.add(x.projectSlug);
+      }
+    }
+    if(size(JSON.stringify(value))>65536)fail();
+    return value;
+  }
+  function importRegistry(raw){
+    if(typeof raw!=="string"||size(raw)>65536)fail();
+    let value;
+    try{value=JSON.parse(raw);}catch{fail();}
+    return validateRegistry(value);
+  }
+  function isDirect(p){
+    return p.repositories.length===1&&p.repositories[0].componentId===undefined&&p.components.length===0&&p.connections.length===1;
+  }
+  function directProject(r,i){
+    if(!r||!valid(r.id,63,id)||!valid(r.name,160)||!valid(r.repository,200,repo)||!safe(r.repository)||!valid(r.projectSlug,256,slug)||!safe(r.projectSlug)||!valid(r.connectionId,63,id))throw Error("Invalid fields / Ошибка в полях проекта "+(i+1));
+    return {id:r.id,name:r.name,repositories:[{fullName:r.repository}],components:[],connections:[{id:r.connectionId,provider:"circleci",projectSlug:r.projectSlug}]};
+  }
+  function generate(rows){
+    if(!Array.isArray(rows)||rows.length<1||rows.length>200)throw Error("Enter 1–200 projects / Укажите 1–200 проектов.");
+    return encodeRegistry({version:1,projects:rows.map(directProject)});
+  }
+  function editRegistry(original, edits, additions, removals){
+    validateRegistry(original);
+    if(!Array.isArray(edits)||!Array.isArray(additions)||!Array.isArray(removals))fail();
+    const byId=new Map(original.projects.map(p=>[p.id,p]));
+    const edited=new Map(), removed=new Set();
+    for(const r of edits){
+      const p=byId.get(r.id);
+      if(!p||!isDirect(p)||edited.has(r.id)||r.connectionId!==p.connections[0].id)fail();
+      edited.set(r.id,directProject(r,edited.size));
+    }
+    for(const id of removals){
+      const p=byId.get(id);
+      if(!p||!isDirect(p)||removed.has(id)||edited.has(id))fail();
+      removed.add(id);
+    }
+    const projects=original.projects.filter(p=>!removed.has(p.id)).map(p=>edited.get(p.id)||p);
+    for(const r of additions){
+      if(byId.has(r.id))fail(); // never re-use removed identities in the same edit
+      projects.push(directProject(r,projects.length));
+    }
+    const result=encodeRegistry({version:1,projects});
+    const changes={added:additions.map(r=>r.id),removed:[...removed],edited:[...edited].filter(([id,p])=>{const old=byId.get(id);return old.name!==p.name||old.repositories[0].fullName!==p.repositories[0].fullName||old.connections[0].projectSlug!==p.connections[0].projectSlug;}).map(([id])=>id),unchanged:original.projects.filter(p=>!removed.has(p.id)&&!edited.has(p.id)).map(p=>p.id)};
+    return {...result,changes};
+  }
+  function encodeRegistry(registry){
+    validateRegistry(registry);
+    const json=JSON.stringify(registry);
     if(size(json)>65536) throw Error("Registry exceeds 64 KiB / Реестр больше 64 КиБ.");
     const key="ZNECT_PROJECT_REGISTRY";
     if(size(json)<=4096) return {json,variables:{[key]:json}};
@@ -52,46 +127,72 @@ const Setup = (() => {
     chunks.forEach((value,i)=>variables[key+"_PART_"+String(i+1).padStart(2,"0")]=value);
     return {json,variables};
   }
-  return {generate};
+  return {generate,importRegistry,isDirect,editRegistry};
 })();
 </script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 const fields=[["name","Display name / Название","My App"],["id","Project ID / ID проекта","my-app"],["repository","GitHub owner/repository","example-org/my-app"],["projectSlug","Exact CircleCI project slug / Точный slug CircleCI","gh/example-org/my-app"],["connectionId","Connection ID / ID подключения","circleci-app"]];
-let result=null;
-function invalidate(){result=null;$("registry").value="";$("variables").value="";$("download").disabled=true;$("status").textContent="";}
-function add(){
+let result=null, original=null, originalRaw=null;
+const removed=new Set();
+function invalidate(){result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";}
+function add(project=null){
   if($("projects").children.length>=200)return;
   invalidate();
   const group=document.createElement("fieldset");
-  const legend=document.createElement("legend");legend.textContent="Project / Проект";group.append(legend);
+  const legend=document.createElement("legend");legend.textContent=project?project.name+" ("+project.id+")":"Project / Проект";group.append(legend);
+  if(project)group.dataset.original=project.id;
+  if(project&&!Setup.isDirect(project)){const p=document.createElement("p");p.textContent="Preserved complex entry / Сложная запись сохранена без изменений.";group.append(p);$("projects").append(group);return;}
   for(const [key,title,placeholder] of fields){
     const label=document.createElement("label");label.textContent=title;
-    const input=document.createElement("input");input.dataset.field=key;input.placeholder=placeholder;input.autocomplete="off";input.spellcheck=false;input.addEventListener("input",invalidate);
+    const input=document.createElement("input");input.dataset.field=key;input.placeholder=placeholder;input.autocomplete="off";input.spellcheck=false;
+    if(project){const values={name:project.name,id:project.id,repository:project.repositories[0].fullName,projectSlug:project.connections[0].projectSlug,connectionId:project.connections[0].id};input.value=values[key];input.readOnly=key==="id"||key==="connectionId";}
+    input.addEventListener("input",invalidate);
     label.append(input);group.append(label);
   }
   const remove=document.createElement("button");remove.type="button";remove.textContent="Remove / Удалить";
-  remove.addEventListener("click",()=>{group.remove();invalidate();});group.append(remove);$("projects").append(group);
+  remove.addEventListener("click",()=>{if(project&&!window.confirm("Remove "+project.id+" from local draft? / Удалить из черновика?"))return;if(project)removed.add(project.id);group.remove();invalidate();});group.append(remove);$("projects").append(group);
 }
 function mode(){
   const m=$("mode").value;
   $("instructions").textContent=m==="mcp"?"Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8. / Секреты только в доверенной среде; раздел 8.":"Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets"+(m==="combined"?", plus separate MCP_ACCESS_TOKEN":"")+". Set generated registry as Text. Use START_HERE.md section "+(m==="combined"?"6":"7")+". / Секреты только в вашем Cloudflare; реестр — Text.";
 }
-$("mode").addEventListener("change",mode);$("add").addEventListener("click",add);
+$("mode").addEventListener("change",mode);$("add").addEventListener("click",()=>add());
+function downloadJson(text,name){
+  const url=URL.createObjectURL(new Blob([text+"\n"],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$("import").addEventListener("click",()=>{
+  try{
+    const raw=$("import-json").value;
+    const candidate=Setup.importRegistry(raw);
+    if(!window.confirm("Replace current LOCAL draft with imported registry? / Заменить текущий локальный черновик?"))return;
+    invalidate();original=candidate;originalRaw=raw;removed.clear();$("projects").replaceChildren();
+    for(const p of candidate.projects)add(p);
+    $("import-json").value="";$("backup").disabled=false;
+    $("status").textContent="Imported "+candidate.projects.length+" projects / Импортировано проектов: "+candidate.projects.length;
+  }catch(e){$("status").textContent=e.message;}
+});
+$("backup").addEventListener("click",()=>{if(originalRaw!==null)downloadJson(originalRaw,"original-registry.json");});
 $("generate").addEventListener("click",()=>{
   invalidate();
   try{
-    const rows=[...$("projects").children].map(g=>Object.fromEntries([...g.querySelectorAll("input")].map(x=>[x.dataset.field,x.value.trim()])));
-    result=Setup.generate(rows);
+    const groups=[...$("projects").children].filter(g=>g.querySelector("input"));
+    const row=g=>Object.fromEntries([...g.querySelectorAll("input")].map(x=>[x.dataset.field,x.value.trim()]));
+    result=original?Setup.editRegistry(original,groups.filter(g=>g.dataset.original).map(row),groups.filter(g=>!g.dataset.original).map(row),[...removed]):Setup.generate(groups.map(row));
+    if(original){
+      const c=result.changes;
+      $("changes").value=JSON.stringify({added:c.added,edited:c.edited,removed:c.removed,project_count:JSON.parse(result.json).projects.length},null,2)+"\nReview all IDs and stale registry fragments before applying. / Проверьте ID и устаревшие фрагменты перед применением.";
+    }
     $("registry").value=result.json;$("variables").value=JSON.stringify(result.variables,null,2);$("download").disabled=false;
     $("status").textContent="Syntax OK; live access not tested / Формат корректен; доступ не проверен.";
   }catch(e){$("status").textContent=e.message;}
 });
 $("download").addEventListener("click",()=>{
   if(!result)return;
-  const url=URL.createObjectURL(new Blob([result.json+"\n"],{type:"application/json"}));
-  const link=document.createElement("a");link.href=url;link.download="project-registry.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  if(original&&!window.confirm("Export modified registry only? No Worker changes. / Сохранить изменённый реестр без изменения Worker?"))return;
+  downloadJson(result.json,"project-registry.json");
 });
 add();mode();
 </script></body></html>
