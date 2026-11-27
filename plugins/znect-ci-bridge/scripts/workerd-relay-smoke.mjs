@@ -12,7 +12,7 @@ const web="fixture-web-access-only",circle="fixture-circle-read-only",publisher=
 const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const routes=["north-demo","river-demo"].map((id,i)=>({
  id,project_id:id,connection_id:"fixture-ci",recipe_repository:i?"SampleOrg/River":"SampleOrg/North",
- targets:["verify"],branches:["main"],branch_prefixes:[],mode:"strict"
+ targets:["verify"],branches:["main"],branch_prefixes:[],mode:"strict",...(i?{destination_id:"river-reports"}:{})
 }));
 const fixtures=routes.map((r,i)=>{
  const project=uuid(100+i*10),run=uuid(101+i*10),workflow=uuid(102+i*10),job=uuid(103+i*10),sha=(i?"b":"a").repeat(40);
@@ -35,7 +35,8 @@ function fragmented(name,raw){
  return {[name]:"@parts:"+parts.length,...Object.fromEntries(parts.map((value,i)=>[name+"_PART_"+String(i+1).padStart(2,"0"),value]))};
 }
 const dest="SampleOrg/PrivateReports",ref="reports",root="/repos/"+dest,inbox="ci-reports/relay-request-v2.json";
-const policy={version:1,destination:{repository:dest,branch:ref},routes:allRoutes};
+const secondary={id:"river-reports",repository:"SampleOrg/RiverPrivateReports",branch:"reports-river"};
+const policy={version:1,destination:{repository:dest,branch:ref},report_destinations:[secondary,{id:"unused-reports",repository:"SampleOrg/UnusedPrivateReports",branch:"reports"}],routes:allRoutes};
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
 function fixturePool(origin){
@@ -54,18 +55,22 @@ const headers={"content-type":"application/json"};
 const result=(statusCode,data)=>({statusCode,data:typeof data==="string"?data:JSON.stringify(data),responseOptions:{headers}});
 const file=(path,data)=>{const s=JSON.stringify(data);return {type:"file",path,encoding:"base64",sha:"c".repeat(40),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")};};
 const query=(path,params)=>path+"?"+new URLSearchParams(params);
-let selected=0,providerCalls=0,puts=0;
+let selected=0,providerCalls=0,puts=0,secondaryChecks=0;
 const written=new Map();
 const getGh=(path,fn)=>gh.intercept({method:"GET",path,headers:{authorization:"Bearer "+publisher}}).reply(()=>fn()).persist();
 getGh(root,()=>result(200,{full_name:dest,private:true,visibility:"private",archived:false,default_branch:"main"}));
 getGh(root+"/branches/"+ref,()=>result(200,{name:ref}));
 getGh(root+"/contents/"+inbox+"?ref="+ref,()=>result(200,file(inbox,fixtures[selected].request)));
+const secondaryRoot="/repos/"+secondary.repository;
+getGh(secondaryRoot,()=>{assert.equal(selected,1);secondaryChecks++;return result(200,{full_name:secondary.repository,private:true,visibility:"private",archived:false,default_branch:"main"});});
+getGh(secondaryRoot+"/branches/"+secondary.branch,()=>result(200,{name:secondary.branch}));
 for(const f of fixtures){
  const path="ci-reports/v2/"+f.r.id+"/"+f.request.request_id+".json";
- getGh(root+"/contents/"+path+"?ref="+ref,()=>written.has(path)?result(200,file(path,written.get(path))):result(404,""));
- gh.intercept({method:"PUT",path:root+"/contents/"+path,headers:{authorization:"Bearer "+publisher}}).reply(options=>{
+ const outputRoot=f.r.destination_id?secondaryRoot:root,outputRef=f.r.destination_id?secondary.branch:ref;
+ getGh(outputRoot+"/contents/"+path+"?ref="+outputRef,()=>written.has(path)?result(200,file(path,written.get(path))):result(404,""));
+ gh.intercept({method:"PUT",path:outputRoot+"/contents/"+path,headers:{authorization:"Bearer "+publisher}}).reply(options=>{
    const body=JSON.parse(String(options.body)),report=JSON.parse(Buffer.from(body.content,"base64").toString("utf8"));
-   assert.equal(body.branch,ref);assert.equal(body.sha,undefined);assert.equal(written.has(path),false);
+   assert.equal(body.branch,outputRef);assert.equal(report.report_destination_id,f.r.destination_id);assert.equal(body.sha,undefined);assert.equal(written.has(path),false);
    assert.equal(report.route_id,f.r.id);assert.equal(report.project_id,f.r.project_id);assert.equal(report.run_id,f.run);assert.equal(report.recipe_sha,f.sha);
    assert.equal(report.status,"failed");assert.equal(report.raw_logs_included,false);assert.equal(report.source_sha_verified,false);
    assert.ok(!JSON.stringify(report).includes("fixture-sensitive-value"));
@@ -121,9 +126,9 @@ try{
    assert.equal((await worker.scheduled({cron:"* * * * *"})).outcome,"ok");
    assert.equal(providerCalls,count,"Duplicate request must not read provider again");assert.equal(puts,before+1);
  }
- assert.equal(written.size,2);
+ assert.equal(written.size,2);assert.equal(secondaryChecks,2);
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
- console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
+ console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,report_repositories_exercised:2,unused_repository_calls:0,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
    await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id});
