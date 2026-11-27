@@ -17,7 +17,13 @@ export default {
   // Explicit allowlist is enforced by publicSessionFetch. Construct a fresh
   // environment with ONLY this session's config and the per-key limiter.
   // Never spread the actual deployment environment into the private handler.
-  return publicSessionFetch(request,env,(verified,config)=>combined.fetch(verified,{
+  // Outer access gateways may use cookies and identity headers. They are never
+  // Bridge credentials. Strip them before the session router and read handlers.
+  // This is not Access verification: a closed staging host must enforce its
+  // Access policy at the edge on every route.
+  const cleanHeaders=new Headers(request.headers);
+  for(const name of ["cookie","cf-access-jwt-assertion","cf-access-authenticated-user-email","cf-access-client-id","cf-access-client-secret"])cleanHeaders.delete(name);
+  return publicSessionFetch(new Request(request,{headers:cleanHeaders}),env,(verified,config)=>combined.fetch(verified,{
    CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN,
    MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,

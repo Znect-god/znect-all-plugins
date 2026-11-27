@@ -151,3 +151,28 @@ describe("public browser MCP origin boundary",()=>{
   expect(JSON.stringify(f.counters.get("quota"))).toBe(old);
  });
 });
+
+describe("outer access gateway compatibility",()=>{
+ it("requires Bridge bearer independently of edge cookies and never forwards gateway identity to the provider",async()=>{
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
+  const gateway={Cookie:"CF_Authorization=fixture-edge-cookie","CF-Access-Jwt-Assertion":"fixture-edge-jwt","CF-Access-Authenticated-User-Email":"fixture@example.invalid"};
+  const request=(path:string,method="GET",token?:string,data?:unknown)=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...gateway,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  expect((await request("/api/v1/projects")).status).toBe(401);
+  const created=await request("/public/session","POST",undefined,input("alpha",circleA));
+  expect(created.status).toBe(201);
+  const keys=await created.json() as any;
+  expect((await request("/api/v1/projects","GET",keys.mcpToken)).status).toBe(401);
+  const list=await request("/api/v1/projects","GET",keys.webToken);expect(list.status).toBe(200);
+  const text=await list.text();expect(text).toContain("alpha");expect(text).not.toContain("fixture-edge");expect(text).not.toContain("fixture@example.invalid");
+  expect((await request("/setup/manage","GET",keys.webToken)).status).toBe(404);
+  expect((await request("/public/session","DELETE",keys.webToken)).status).toBe(204);
+  expect((await request("/api/v1/projects","GET",keys.webToken)).status).toBe(401);
+  for(const [,init] of vi.mocked(fetch).mock.calls){const headers=new Headers(init?.headers);expect(headers.has("cookie")).toBe(false);expect(headers.has("cf-access-jwt-assertion")).toBe(false);}
+ });
+ it("allows same-origin gateway credentials on all public browser pages without private cookie login",()=>{
+  for(const page of [publicLanding(),publicDashboard("web"),publicDashboard("mcp")]){
+   expect(page).toContain('credentials:"same-origin"');
+   expect(page).not.toContain('sessionControl=mountBrowserSession(');
+  }
+ });
+});

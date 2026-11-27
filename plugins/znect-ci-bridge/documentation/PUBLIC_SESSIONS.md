@@ -35,3 +35,7 @@ Browser MCP now uses the explicit /browser/mcp POST path with same-origin HTTPS,
 ## 1.0.0 release designation
 
 Maintainer selected 1.0.0 for this product milestone on 2026-11-27. The version is not a claim of publication or deployment. Previous source d8840bb passed TypeScript, Vitest, audit and the public Worker dry-run in [CI 535](https://github.com/Znect-god/znect-all-plugins/actions/runs/46056005959); independent Standard and MCP passed. Combined browser acceptance timed out waiting for Chrome debugger startup. Repeat exact-revision native CI; do not skip browser acceptance. See RELEASE_1_0_0.md.
+
+## Outer access gateway compatibility
+
+Public browser requests use same-origin credentials solely to allow a separately configured outer access gateway. The public entrypoint strips Cookie and the fixed Cloudflare Access identity/service-token headers before the session router. The session core still uses explicit bearer authorization only and does not trust edge identity. No Bridge cookie login is enabled; never interpret this change as configuring or verifying Cloudflare Access itself.
