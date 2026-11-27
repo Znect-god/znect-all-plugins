@@ -32,7 +32,7 @@ describe("browser dashboard security", () => {
     expect(DASHBOARD_HTML).not.toContain('request("/api/v1/status?"+scopeQuery())');
     expect(DASHBOARD_HTML).toContain('request("/api/v1/runs?limit=20&"+scopeQuery())');
     expect(DASHBOARD_HTML).toContain("run.commitMessage||run.branch||run.commitSha||run.id");
-    expect(DASHBOARD_HTML).toContain("workflow.name||workflow.id||\"Workflow\"");
+    expect(DASHBOARD_HTML).toContain('workflow.name||workflow.id?element("h3","",workflow.name||workflow.id):uiElement("h3","","Workflow")');
     expect(DASHBOARD_HTML).toContain('encodeURIComponent(run.id)+"?"+scope');
   });
 
@@ -40,9 +40,9 @@ describe("browser dashboard security", () => {
     expect(DASHBOARD_HTML).toContain('id="events-panel"');
     expect(DASHBOARD_HTML).toContain('id="refresh-events"');
     expect(DASHBOARD_HTML).toContain('request("/api/v1/event-correlations?event_limit=20&run_limit=20&"+scopeQuery())');
-    expect(DASHBOARD_HTML).toContain('entry.status==="candidate"?"Candidate"');
+    expect(DASHBOARD_HTML).toContain('entry.status==="candidate"?t("Candidate")');
     expect(DASHBOARD_HTML).toContain('entry.reason==="missing_revision"?"Webhook event has no commit revision.":"No recent run met the correlation criteria."');
-    expect(DASHBOARD_HTML).toContain('eventsBox.replaceChildren(element("p","status error",error.message))');
+    expect(DASHBOARD_HTML).toContain('eventsBox.replaceChildren(uiElement("p","status error",errorKey(error)))');
   });
   it("exports a bounded ChatGPT-ready report and only follows validated run UUIDs", () => {
     expect(DASHBOARD_HTML).toContain('id="export-report"');
