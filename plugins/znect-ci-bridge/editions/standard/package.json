@@ -10,7 +10,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:relay": "node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs",
+    "test:relay": "node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs",
     "check": "npm run typecheck && npm run test && npm run test:relay",
     "dry-run": "wrangler deploy --dry-run --outdir dist"
   },
