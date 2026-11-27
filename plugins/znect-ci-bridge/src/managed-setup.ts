@@ -5,8 +5,7 @@ import { NetworkBudget } from "./network-budget";
 import { safeEqual } from "./security";
 import { setupHtml,manageHtml } from "./setup-ui";
 import {initBrowserSessionStorage,browserSessionStorage} from "./browser-session";
-import {discoveryInput,discoverCatalog} from "./project-discovery";
-import {CircleCiRateLimitError} from "./network-budget";
+import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface SetupEnv {
  ZNECT_SETUP_ADMIN_TOKEN?:string; SETUP_STORE?:DurableObjectNamespace;
@@ -195,7 +194,7 @@ export async function setupRequest(request:Request,env:SetupEnv,combined:boolean
   const token=input.circleToken??current?.config.CIRCLECI_TOKEN;
   if(!secret(token,8)||token===supplied||token===current?.config.WEB_ACCESS_TOKEN||token===current?.config.MCP_ACCESS_TOKEN)return json({error:"invalid_discovery"},400);
   try{return json(await discoverCatalog(token,input,{...current?.config,ZNECT_SETUP_ADMIN_TOKEN:supplied}));}
-  catch(e){return json({error:e instanceof CircleCiRateLimitError?"rate_limited":"circleci_discovery_failed"},e instanceof CircleCiRateLimitError?429:422);}
+  catch(e){if(e instanceof DiscoveryError)return json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422);return json({error:"circleci_discovery_failed"},422);}
  }
  if(path==="/setup/manage/read"&&current){
   const projects=parseProjectRegistry(current.config.ZNECT_PROJECT_REGISTRY).projects.map(p=>({id:p.id,name:p.name,repository:"https://github.com/"+p.repositories[0].fullName,circleProject:p.connections[0].projectSlug}));

@@ -70,6 +70,10 @@ function validateApiPath(path: string): URL {
   return url;
 }
 
+export class CircleCiV3HttpError extends Error {
+ constructor(readonly status:number,message:string){super(message);this.name="CircleCiV3HttpError";}
+}
+
 /** Fixed-origin, GET-only CircleCI API v3 request with bounded JSON parsing. */
 export async function circleV3Get<T>(token: string, path: string, budget?: NetworkBudget): Promise<T> {
   const url = validateApiPath(path);
@@ -99,7 +103,7 @@ export async function circleV3Get<T>(token: string, path: string, budget?: Netwo
         : response.status === 404
         ? "The requested CircleCI API v3 resource was not found or is not accessible."
         : `CircleCI API v3 returned HTTP ${response.status}.`;
-    throw new Error(safeMessage);
+    throw new CircleCiV3HttpError(response.status,safeMessage);
   }
 
   return readBoundedJson<T>(response, MAX_JSON_BYTES, budget);

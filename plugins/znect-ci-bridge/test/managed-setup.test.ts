@@ -105,7 +105,7 @@ describe("admin-only project discovery",()=>{
  it("lists visible orgs and follows project cursors without registering or leaking credentials",async()=>{
   const f=envFixture(),net=vi.fn(async(raw:string|URL|Request,init?:RequestInit)=>{
    const u=new URL(String(raw));expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+circle);
-   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:orgId,attributes:{slug:"github/example",name:"Example",secret:circle}}],page:{next:null}});
+   if(u.pathname==="/api/v3/orgs"){if(u.searchParams.has("filter[slug]"))expect(u.searchParams.get("filter[slug]")).toBe("gh/example");return Response.json({data:[{id:orgId,attributes:{slug:"github/example",name:"Example",secret:circle}}],page:{next:null}});}
    expect(u.pathname).toBe("/api/v3/projects");expect(u.searchParams.get("filter[org_id]")).toBe(orgId);
    if(!u.searchParams.get("page[cursor]"))return Response.json({data:[{id:projectA,attributes:{slug:"gh/example/app",name:"App"}}],page:{next:"next+opaque"}});
    expect(u.searchParams.get("page[cursor]")).toBe("next+opaque");
@@ -127,5 +127,26 @@ describe("admin-only project discovery",()=>{
   vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:[{id:i++?projectB:orgId,attributes:{name:"Org"}}],page:{next:"repeat"}})));
   expect((await worker.fetch(discovery({circleToken:circle}),f.env,{} as any)).status).toBe(422);
   expect(i).toBe(2);expect(f.stored()).toBeNull();
+ });
+});
+
+describe("discovery real-world compatibility",()=>{
+ it("uses the supplied Pipelines organization slug preserving case and accepts terminal project pages without a cursor",async()=>{
+  const f=envFixture(),org="123e4567-e89b-42d3-a456-426614174020",id="123e4567-e89b-42d3-a456-426614174021";
+  const request=(body:unknown)=>new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{
+   const u=new URL(raw);
+   if(u.pathname==="/api/v3/orgs"){expect(u.searchParams.get("filter[slug]")).toBe("gh/Example");return Response.json({data:[{id:org,attributes:{slug:"github/Example",name:"Example"}}]});}
+   expect(u.searchParams.get("filter[org_id]")).toBe(org);
+   return Response.json({data:[{id,attributes:{slug:"gh/Example/build",name:"Build"}}]});
+  }));
+  const r=await worker.fetch(request({circleToken:circle,organization:"https://app.circleci.com/pipelines/github/Example?useNewPipelines=true",orgId:org}),f.env,{} as any);
+  expect(r.status).toBe(200);expect(await r.json()).toMatchObject({complete:true,projects:[{id,circleProject:"gh/Example/build"}]});expect(f.stored()).toBeNull();
+ });
+ it("returns only safe status and stage when CircleCI rejects the token",async()=>{
+  const f=envFixture();
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(circle,{status:401})));
+  const r=await worker.fetch(new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify({circleToken:circle})}),f.env,{} as any);
+  expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_token_invalid",stage:"organizations",upstream_status:401});
  });
 });

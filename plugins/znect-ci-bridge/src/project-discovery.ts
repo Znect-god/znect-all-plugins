@@ -1,23 +1,24 @@
 // Read-only, admin-authorized CircleCI catalog discovery. No registry writes.
-import {circleV3Get,isCircleCiUuid} from "./circleci-v3";
+import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError} from "./circleci-v3";
 import {isCircleCiProjectSlug} from "./registry";
-import {NetworkBudget} from "./network-budget";
+import {NetworkBudget,CircleCiRateLimitError} from "./network-budget";
 import {redactKnownSecrets} from "./security";
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const orgSlug=/^(?:gh|github|circleci|bb|bitbucket)\/[A-Za-z0-9_.-]{1,120}$/;
 const uuid=(v:unknown):v is string=>typeof v==="string"&&isCircleCiUuid(v);
-function canonical(v:string){return v.replace(/^github\//,"gh/").replace(/^bitbucket\//,"bb/").toLowerCase();}
+function apiSlug(v:string){return v.replace(/^github\//,"gh/").replace(/^bitbucket\//,"bb/");}
+function canonical(v:string){return apiSlug(v).toLowerCase();}
 export function organizationHint(raw:unknown):string|null{
  if(raw===undefined||raw==="")return null;
  if(typeof raw!=="string"||raw.length>1024)throw Error("invalid_discovery");
  const text=raw.trim();
- if(orgSlug.test(text)&&!text.endsWith("/.")&&!text.endsWith("/.."))return canonical(text);
+ if(orgSlug.test(text)&&!text.endsWith("/.")&&!text.endsWith("/.."))return apiSlug(text);
  let u:URL;try{u=new URL(text);}catch{throw Error("invalid_discovery");}
  if(u.origin!=="https://app.circleci.com"||u.username||u.password||u.hash)throw Error("invalid_discovery");
  if(u.pathname==="/pipelines"||u.pathname==="/pipelines/"||u.pathname==="/")return null;
  const match=/^\/(?:pipelines|settings\/organization)\/(gh|github|circleci|bb|bitbucket)\/([A-Za-z0-9_.-]{1,120})\/?$/.exec(u.pathname);
  if(!match||[".",".."].includes(match[2]))throw Error("invalid_discovery");
- return canonical(match[1]+"/"+match[2]);
+ return apiSlug(match[1]+"/"+match[2]);
 }
 export function discoveryInput(raw:unknown){
  if(!record(raw)||Object.keys(raw).some(k=>!["circleToken","organization","orgId","name"].includes(k)))throw Error("invalid_discovery");
@@ -34,12 +35,14 @@ async function collect(token:string,route:"orgs"|"projects",query:Record<string,
   const q=new URLSearchParams({...query,"page[limit]":"50"});
   if(cursor)q.set("page[cursor]",cursor);
   const page=await circleV3Get<unknown>(token,"/api/v3/"+route+"?"+q,budget);
-  if(!record(page)||!Array.isArray(page.data)||page.data.length>50||!record(page.page))throw Error("invalid_catalog");
+  if(!record(page)||!Array.isArray(page.data)||page.data.length>50||(page.page!==undefined&&page.page!==null&&!record(page.page)))throw Error("invalid_catalog");
   for(const item of page.data){
    if(!record(item)||!uuid(item.id)||seen.has(item.id)||!record(item.attributes))throw Error("invalid_catalog");
    seen.add(item.id);rows.push(item);
   }
-  if(!Object.prototype.hasOwnProperty.call(page.page,"next"))return {rows:rows.slice(0,200),complete:false};
+  // The project endpoint explicitly documents absence of next as end-of-list.
+  // For orgs, absent pagination metadata is not proof of completeness except for exact slug resolution.
+  if(!record(page.page)||!Object.prototype.hasOwnProperty.call(page.page,"next"))return {rows:rows.slice(0,200),complete:route==="projects"||!!query["filter[slug]"]};
   const next=page.page.next;
   if(next!==null&&(typeof next!=="string"||!next||next.length>4096||cursors.has(next)))throw Error("invalid_catalog");
   if(rows.length>=200)return {rows:rows.slice(0,200),complete:rows.length===200&&next===null};
@@ -48,18 +51,32 @@ async function collect(token:string,route:"orgs"|"projects",query:Record<string,
  }
  return {rows,complete:false};
 }
+export class DiscoveryError extends Error {
+ readonly code:string;
+ readonly httpStatus:number|null;
+ constructor(readonly stage:"organizations"|"projects",error:unknown){
+  super("CircleCI discovery failed");
+  this.httpStatus=error instanceof CircleCiV3HttpError?error.status:error instanceof CircleCiRateLimitError?429:null;
+  this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus===404?"circleci_not_found":this.httpStatus!==null?"circleci_upstream_error":error instanceof Error&&error.message==="invalid_catalog"?"circleci_catalog_invalid":error instanceof Error&&error.message==="organization_not_visible"?"circleci_org_not_visible":"circleci_discovery_failed";
+ }
+}
 export async function discoverCatalog(token:string,input:ReturnType<typeof discoveryInput>,secrets:Parameters<typeof redactKnownSecrets>[1]){
  const budget=new NetworkBudget({requests:24,bytes:4*1024*1024,ms:45000});
  const safe=(v:unknown,max:number)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)&&redactKnownSecrets(v,{...secrets,CIRCLECI_TOKEN:token})===v?v.trim():"";
- const orgs=await collect(token,"orgs",{},budget);
+ let orgs:Awaited<ReturnType<typeof collect>>;
+ try{orgs=await collect(token,"orgs",input.hint?{"filter[slug]":input.hint}:{},budget);}
+ catch(e){throw new DiscoveryError("organizations",e);}
+ // An exact lookup may resolve a legacy organization that is absent from membership enumeration.
  const organizations=orgs.rows.map(item=>{
   const a=item.attributes as Record<string,unknown>,slug=safe(a.slug,256);
   return {id:item.id as string,name:safe(a.name,160)||slug||item.id as string,slug:orgSlug.test(slug)?slug:""};
- }).filter(org=>!input.hint||org.slug&&canonical(org.slug)===input.hint);
+ }).filter(org=>!input.hint||org.slug&&canonical(org.slug)===canonical(input.hint));
  if(!input.orgId)return {organizations,projects:[],complete:orgs.complete};
  const org=organizations.find(o=>o.id===input.orgId);
- if(!org)throw Error("organization_not_visible");
- const page=await collect(token,"projects",{"filter[org_id]":org.id,order_by:"name",...(input.name?{"filter[name]":input.name}:{})},budget);
+ if(!org)throw new DiscoveryError("organizations",Error("organization_not_visible"));
+ let page:Awaited<ReturnType<typeof collect>>;
+ try{page=await collect(token,"projects",{"filter[org_id]":org.id,...(input.name?{"filter[name]":input.name}:{})},budget);}
+ catch(e){throw new DiscoveryError("projects",e);}
  const projects=page.rows.map(item=>{
   const a=item.attributes as Record<string,unknown>,slug=safe(a.slug,256),supported=isCircleCiProjectSlug(slug);
   const repo=supported&&/^(?:gh|github)\//.test(slug)?slug.split("/").slice(1).join("/"):"";
