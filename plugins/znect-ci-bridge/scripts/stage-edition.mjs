@@ -22,6 +22,8 @@ function copy(source, target=source) {
 mkdirSync(dest);
 for (const file of common) copy("src/"+file);
 copy("editions/"+edition+"/package.json","package.json");
+copy("LICENSE.md");
+copy("THIRD_PARTY_NOTICES.md");
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
