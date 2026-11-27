@@ -179,6 +179,43 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
 }
 
 
+// Text configuration may exceed a single hosting variable's size.
+// A trusted manifest plus numbered fragments keeps the existing JSON schema,
+// aggregate byte limit and cross-project uniqueness validation unchanged.
+type ConfigName = "ZNECT_PROJECT_REGISTRY" | "ZNECT_RELAY_POLICY";
+const CONFIG_PARTS = 8;
+const CONFIG_PART_BYTES = 4096;
+function configField(env: object, key: string): unknown {
+  return (env as Record<string, unknown>)[key];
+}
+function configPartKey(name: ConfigName, index: number): string {
+  return name + "_PART_" + String(index).padStart(2, "0");
+}
+export function hasConfigParts(env: object, name: ConfigName): boolean {
+  for (let i=1;i<=CONFIG_PARTS;i++) if(configField(env,configPartKey(name,i))!==undefined)return true;
+  return false;
+}
+export function readConfigText(env: object, name: ConfigName): string | undefined {
+  const raw=configField(env,name);
+  const fragments=hasConfigParts(env,name);
+  const invalid=()=>new Error("Invalid or incomplete configuration fragments.");
+  if(raw===undefined){if(fragments)throw invalid();return undefined;}
+  if(typeof raw!=="string")throw invalid();
+  const marker=/^@parts:([1-8])$/.exec(raw);
+  if(!marker){if(fragments||raw.startsWith("@parts:"))throw invalid();return raw;}
+  const count=Number(marker[1]),parts:string[]=[];
+  const encoder=new TextEncoder();
+  for(let i=1;i<=CONFIG_PARTS;i++){
+    const value=configField(env,configPartKey(name,i));
+    if(i>count){if(value!==undefined)throw invalid();continue;}
+    if(typeof value!=="string"||value.length===0||encoder.encode(value).byteLength>CONFIG_PART_BYTES)throw invalid();
+    parts.push(value);
+  }
+  const combined=parts.join("");
+  if(encoder.encode(combined).byteLength>MAX_REGISTRY_BYTES)throw invalid();
+  return combined;
+}
+
 const EMPTY_PROJECT_REGISTRY = JSON.stringify({ version: 1, projects: [] });
 
 export function loadProjectRegistry(raw?: string): ProjectRegistry {
