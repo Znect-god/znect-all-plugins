@@ -300,3 +300,28 @@ describe("recover saved independent connections from an existing API session",()
   expect(await response.json()).toEqual({error:"bridge_key_not_registered_or_expired"});
  });
 });
+
+describe("saved connection confirmation",()=>{
+ it("confirms only the independently saved key for its own mode",async()=>{
+  const f=fixture(),web="c".repeat(64),mcp="d".repeat(64);
+  const a=await (await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:web})).json() as any;
+  const path="/public/connection/web/verify";
+  expect((await f.call(path,"POST",web)).status).toBe(401);
+  expect((await f.call(path,"POST",a.webToken)).status).toBe(401);
+  expect((await f.call("/public/connection/web","POST",a.webToken,{accessToken:web,retain:true})).status).toBe(201);
+  expect((await f.call("/public/connection/mcp","POST",a.webToken,{accessToken:mcp,retain:true})).status).toBe(201);
+  expect(await (await f.call(path,"POST",web)).json()).toEqual({mode:"web",saved:true,retention:"until_deleted",projects:1});
+  expect((await f.call(path,"POST",mcp)).status).toBe(401);
+  expect((await f.call(path,"POST",web,undefined,"https://foreign.example")).status).toBe(403);
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  expect((await f.call(path,"POST",web)).status).toBe(200);
+  expect((await f.call("/public/connection/web","DELETE",web)).status).toBe(204);
+  expect((await f.call(path,"POST",web)).status).toBe(401);
+  expect(await (await f.call("/public/connection/mcp/verify","POST",mcp)).json()).toEqual({mode:"mcp",saved:true,retention:"until_deleted",projects:1});
+ });
+ it("places recovery after temporary session deletion and has separate result fields",()=>{
+  const page=publicLanding();
+  expect(page.indexOf('id="public-delete"')).toBeLessThan(page.indexOf("Restore independent access using this session"));
+  for(const mode of ["web","mcp"])for(const kind of ["save","recover"])expect(page).toContain('id="public-'+kind+'-'+mode+'-status"');
+ });
+});
