@@ -83,12 +83,14 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const navigate=async(path,id)=>{await call("Page.navigate",{url:origin+path});await until(()=>evaluate("location.pathname==="+JSON.stringify(path)+"&&document.readyState==='complete'&&!!document.getElementById("+JSON.stringify(id)+")"),"public "+path);};
    const click=async id=>evaluate("document.getElementById("+JSON.stringify(id)+").click()",true);
    const set=async(id,value)=>evaluate("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
-   const create=async()=>{
+   const prepare=async()=>{
     await navigate("/","public-create");
     await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
     await set("public-circle",publicCase.secret);await set("public-manual-web",publicCase.browserWeb);await set("public-manual-mcp",publicCase.browserMcp);
     await evaluate("(()=>{const n=document.querySelectorAll('#public-rows fieldset input');const values="+JSON.stringify([publicCase.name,"https://github.com/Example/"+publicCase.name,publicCase.slug])+";n.forEach((v,i)=>v.value=values[i]);})()");
-    await click("public-create");
+   };
+   const create=async()=>{
+    await prepare();await click("public-create");
     await until(()=>evaluate("!document.getElementById('public-created').hidden"),"public session creation");
     assert.ok(await evaluate("document.getElementById('public-web').value.length===129&&document.getElementById('public-mcp').value.length===129"));
    };
@@ -110,7 +112,18 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     await until(()=>evaluate("document.getElementById("+JSON.stringify(id)+").value.length===129"),"native clipboard paste");
     assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('129')"));
    };
-   await create();
+   await prepare();
+   await evaluate("document.getElementById('public-retain').checked=true");
+   await click("public-save-web");
+   await until(()=>evaluate("document.getElementById('public-status').textContent==='Web connection saved. You can now sign in using only your Web key.'"),"save independent Web");
+   await click("public-save-mcp");
+   await until(()=>evaluate("document.getElementById('public-status').textContent==='MCP connection saved. You can now sign in using only your MCP key.'"),"save independent MCP");
+   assert.ok(await evaluate("!window.znectPublicTab.read()"));
+   await navigate("/connect/web","connect");await set("token",publicCase.browserWeb);await click("connect");
+   await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"saved Web without API session");
+   await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
+   await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"saved MCP without API session");
+   await create();const temporaryWeb=await evaluate("document.getElementById('public-web').value");
    // A bad manual attempt must not erase the other mode's stored capability.
    await navigate("/connect/mcp","mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"automatic MCP");
@@ -130,15 +143,17 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"existing manually entered Web key");
    await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"existing manually entered MCP key");
-   await navigate("/","public-revoke");await set("public-revoke-key",publicCase.browserWeb);await click("public-revoke");
+   await navigate("/","public-revoke");await set("public-revoke-key",temporaryWeb);await click("public-revoke");
    await until(()=>evaluate("document.getElementById('public-status').textContent==='Session deleted. Both keys are revoked for future requests.'"),"revoke existing browser session");
+   await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
+   await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"saved MCP after temporary revocation");
    await create();await copy("web");await evaluate("sessionStorage.clear()");
    await navigate("/connect/web","connect");
    assert.ok(await evaluate("document.getElementById('runs-panel').hidden&&!window.znectPublicTab.read()"));
    await paste("token");await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){
