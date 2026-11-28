@@ -13,12 +13,12 @@ async function until(fn,label,ms=12000){
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp}){
+export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
  // bundled Worker; the fixture outbound allowlist remains active.
- const secure=Boolean(managedPages&&managedWeb);
+ const secure=Boolean(publicCase||managedPages&&managedWeb);
  let tls,spki;
  if(secure){
   const key=join(dir,"test-key.pem"),cert=join(dir,"test-cert.pem");
@@ -69,14 +69,65 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout: "+method));},15000);
    pending.set(id,{resolve,reject,timer,method});socket.send(JSON.stringify({id,method,params}));
   });
-  async function evaluate(expression){
-   const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+  async function evaluate(expression,userGesture=false){
+   const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true,userGesture});
    if(r.exceptionDetails)throw Error("Browser expression failed.");
    return r.result.value;
   }
   await call("Runtime.enable");await call("Page.enable");await call("Network.enable");
   await call("Network.setBlockedURLs",{urls:secure?["http://*"]:["https://*","http://localhost:*/*"]});
 
+  if(publicCase){
+   await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
+   await call("Browser.grantPermissions",{origin,permissions:["clipboardReadWrite","clipboardSanitizedWrite"]});
+   const navigate=async(path,id)=>{await call("Page.navigate",{url:origin+path});await until(()=>evaluate("location.pathname==="+JSON.stringify(path)+"&&document.readyState==='complete'&&!!document.getElementById("+JSON.stringify(id)+")"),"public "+path);};
+   const click=async id=>evaluate("document.getElementById("+JSON.stringify(id)+").click()",true);
+   const set=async(id,value)=>evaluate("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
+   const create=async()=>{
+    await navigate("/","public-create");
+    await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
+    await set("public-circle",publicCase.secret);
+    await evaluate("(()=>{const n=document.querySelectorAll('#public-rows fieldset input');const values="+JSON.stringify([publicCase.name,"https://github.com/Example/"+publicCase.name,publicCase.slug])+";n.forEach((v,i)=>v.value=values[i]);})()");
+    await click("public-create");
+    await until(()=>evaluate("!document.getElementById('public-created').hidden"),"public session creation");
+    assert.ok(await evaluate("document.getElementById('public-web').value.length===129&&document.getElementById('public-mcp').value.length===129"));
+   };
+   const copy=async(mode)=>{
+    await click("copy-"+mode);
+    await until(()=>evaluate("document.getElementById('public-status').textContent==='Clipboard verified: full key matches.'"),"real clipboard verification "+mode);
+    assert.ok(await evaluate("(async()=>{const v=await navigator.clipboard.readText();return v.length===129&&v===document.getElementById('public-"+mode+"').value;})()",true),"Full clipboard value does not match issued key");
+   };
+   const paste=async(id)=>{
+    await evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.focus();n.select();})()");
+    await call("Input.dispatchKeyEvent",{type:"rawKeyDown",key:"v",code:"KeyV",windowsVirtualKeyCode:86,nativeVirtualKeyCode:86,modifiers:2});
+    await call("Input.dispatchKeyEvent",{type:"keyUp",key:"v",code:"KeyV",windowsVirtualKeyCode:86,nativeVirtualKeyCode:86,modifiers:2});
+    await until(()=>evaluate("document.getElementById("+JSON.stringify(id)+").value.length===129"),"native clipboard paste");
+    assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('129')"));
+   };
+   await create();
+   // A bad manual attempt must not erase the other mode's stored capability.
+   await navigate("/connect/mcp","mcp-connect");
+   await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"automatic MCP");
+   await set("mcp-token","a".repeat(64));await click("mcp-connect");
+   assert.ok(await evaluate("!!window.znectPublicTab.read()"));
+   assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('64')"));
+   await navigate("/connect/web","connect");
+   await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"Web remains available after bad MCP key");
+   await navigate("/","copy-mcp");await copy("mcp");
+   await evaluate("sessionStorage.clear()");
+   await navigate("/connect/mcp","mcp-connect");
+   assert.ok(await evaluate("document.getElementById('mcp-runs-panel').hidden&&!window.znectPublicTab.read()"));
+   await paste("mcp-token");await click("mcp-connect");
+   await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"independent pasted MCP");
+   await create();await copy("web");await evaluate("sessionStorage.clear()");
+   await navigate("/connect/web","connect");
+   assert.ok(await evaluate("document.getElementById('runs-panel').hidden&&!window.znectPublicTab.read()"));
+   await paste("token");await click("connect");
+   await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   return;
+  }
   if(managedPages){
    const choose=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
    await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
