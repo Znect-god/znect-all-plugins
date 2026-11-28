@@ -176,3 +176,29 @@ describe("outer access gateway compatibility",()=>{
   }
  });
 });
+
+describe("existing CircleCI credentials per mode",()=>{
+ it("verifies and uses the existing credentials for the selected mode without exposing them",async()=>{
+  const f=fixture(),response=await f.call("/public/session","POST",undefined,{...input("alpha",circleA),mcpCircleToken:circleB});
+  expect(response.status).toBe(201);
+  const keys=await response.json() as any;
+  expect(JSON.stringify(keys)).not.toContain(circleA);expect(JSON.stringify(keys)).not.toContain(circleB);
+  expect((await f.call("/api/v1/projects","GET",keys.webToken)).status).toBe(200);
+  expect(f.dispatch.mock.calls.at(-1)?.[1].CIRCLECI_TOKEN).toBe(circleA);
+  expect((await f.call("/mcp","POST",keys.mcpToken)).status).toBe(200);
+  expect(f.dispatch.mock.calls.at(-1)?.[1].CIRCLECI_TOKEN).toBe(circleB);
+  expect((await f.call("/api/v1/projects","GET",circleA)).status).toBe(401);
+  expect((await f.call("/mcp","POST",circleB)).status).toBe(401);
+  const stored=JSON.stringify([...f.values.values()].map(m=>[...m.values()]));
+  expect(stored).not.toContain(circleA);expect(stored).not.toContain(circleB);
+ });
+ it("rejects an invalid MCP credential without saving a partial session",async()=>{
+  const f=fixture(),upstream=vi.mocked(fetch).getMockImplementation()!;
+  vi.stubGlobal("fetch",vi.fn(async(raw:string,init?:RequestInit)=>{
+   if(new Headers(init?.headers).get("authorization")==="Bearer "+circleB)return new Response(null,{status:403});
+   return upstream(raw,init);
+  }));
+  const r=await f.call("/public/session","POST",undefined,{...input("alpha",circleA),mcpCircleToken:circleB});
+  expect(r.status).toBe(422);expect(await r.json()).toEqual({error:"circleci_access_not_verified",mode:"mcp"});expect(f.values.size).toBe(0);
+ });
+});
