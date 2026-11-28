@@ -136,6 +136,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
+ const checkMode=path==="/public/connection/web/check"?"web":path==="/public/connection/mcp/check"?"mcp":null;
  const verifyMode=path==="/public/connection/web/verify"?"web":path==="/public/connection/mcp/verify"?"mcp":null;
  const connectionMode=path==="/public/connection/web"?"web":path==="/public/connection/mcp"?"mcp":null;
  if((path==="/public/session"||path==="/public/discover"||connectionMode)&&request.method==="POST"){
@@ -208,14 +209,14 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  if(browserMcp&&(!secureOrigin(request,url)||request.headers.get("x-znect-browser")!=="1"||url.search))return json({error:"invalid_request"},403);
  const webRoute=path.startsWith("/api/v1/")&&request.method==="GET",mcpRoute=browserMcp||path==="/mcp"&&["GET","POST","DELETE"].includes(request.method);
  const revoke=path==="/public/session"&&request.method==="DELETE";
- const deleteConnection=!!connectionMode&&request.method==="DELETE",verifyConnection=!!verifyMode&&request.method==="POST";
- if(!webRoute&&!mcpRoute&&!revoke&&!deleteConnection&&!verifyConnection)return json({error:"not_found"},404);
- if((revoke||deleteConnection||verifyConnection)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
+ const deleteConnection=!!connectionMode&&request.method==="DELETE",verifyConnection=!!verifyMode&&request.method==="POST",checkConnection=!!checkMode&&request.method==="POST";
+ if(!webRoute&&!mcpRoute&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return json({error:"not_found"},404);
+ if((revoke||deleteConnection||verifyConnection||checkConnection)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
  const supplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"",match=tokenPattern.exec(supplied);
  try{
   // Rate-limit before object lookup to prevent unauthenticated namespace churn.
   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("access:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
-  const mode=verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
+  const mode=checkMode??verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
   if((deleteConnection||verifyConnection)&&!hex.test(supplied))return denied();
   if(match){id=match[1];if(!await safeEqual(supplied,await capability(env,id,mode)))return denied();}
   else if(hex.test(supplied)&&supplied!==env.PUBLIC_SESSION_KEY){const limited=await quota(env,"manual");if(limited)return limited;alias=await manualAlias(env,supplied,mode);
@@ -225,6 +226,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     let config:Config;try{const saved=await connection.json<SavedConnection>();config=await unseal(saved.envelope,key(env,alias));}catch{return denied();}
     if(!await safeEqual(alias,(mode==="mcp"?config.PUBLIC_MANUAL_MCP_ALIAS:config.PUBLIC_MANUAL_WEB_ALIAS)||""))return denied();
     if(verifyConnection)return json({mode,saved:true,retention:"until_deleted",projects:parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects.length});
+    if(checkConnection)return json({mode,registered:true,retention:"until_deleted"});
     if(deleteConnection){const result=await permanent.fetch("https://public-session/connection",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
     const blocked=await quota(env,"read");if(blocked)return blocked;
     const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
@@ -242,9 +244,10 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   const stored=await saved.json<Stored>();
   if(!Number.isSafeInteger(stored.expires)||stored.expires<=Date.now())return denied();
   let config:Config;try{config=await unseal(stored.envelope,key(env,id));}catch{return denied();}
-  const expected=(mcpRoute?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN)||"";
-  if(alias){if(alias!==(mcpRoute?config.PUBLIC_MANUAL_MCP_ALIAS:config.PUBLIC_MANUAL_WEB_ALIAS)||!await safeEqual(expected,await capability(env,id,mode)))return denied();const headers=new Headers(request.headers);headers.set("authorization","Bearer "+expected);request=new Request(request,{headers});}
+  const expected=(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN)||"";
+  if(alias){if(alias!==(mode==="mcp"?config.PUBLIC_MANUAL_MCP_ALIAS:config.PUBLIC_MANUAL_WEB_ALIAS)||!await safeEqual(expected,await capability(env,id,mode)))return denied();const headers=new Headers(request.headers);headers.set("authorization","Bearer "+expected);request=new Request(request,{headers});}
   else if(!await safeEqual(supplied,expected))return denied();
+  if(checkConnection)return json({mode,registered:true,retention:"temporary",expiresAt:new Date(stored.expires).toISOString()});
   if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});if(result.status!==204)return denied();await Promise.allSettled([config.PUBLIC_MANUAL_WEB_ALIAS,config.PUBLIC_MANUAL_MCP_ALIAS].filter((v):v is string=>!!v).map(a=>stub(env,a).fetch("https://public-session/alias",{method:"DELETE",body:JSON.stringify({id})})));return new Response(null,{status:204,headers:{"cache-control":"no-store"}});}
   const blocked=await quota(env,"read");if(blocked)return blocked;
   if(browserMcp){
