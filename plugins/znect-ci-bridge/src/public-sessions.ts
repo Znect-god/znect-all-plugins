@@ -85,9 +85,9 @@ export class PublicSessionStore {
     if(request.method==="GET")return saved?json(saved):denied();
     if(request.method==="DELETE"){if(!saved)return denied();await this.clear();return new Response(null,{status:204});}
     const alias=await this.state.storage.get<{expires:number}>("alias");
-    if(saved||(alias&&alias.expires>Date.now()))return json({error:"exists"},409);
+    if(saved||(alias&&alias.expires>Date.now()&&(!record(value)||value.sourceId!==alias.id)))return json({error:"exists"},409);
     await this.state.storage.deleteAlarm();await this.state.storage.delete("alias");
-    await this.state.storage.put("connection",value);return json({created:true},201);
+    await this.state.storage.put("connection",{envelope:(value as SavedConnection).envelope});return json({created:true},201);
    });
   }
   if(path==="/alias"){
@@ -138,7 +138,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
  const connectionMode=path==="/public/connection/web"?"web":path==="/public/connection/mcp"?"mcp":null;
  if((path==="/public/session"||path==="/public/discover"||connectionMode)&&request.method==="POST"){
-  if(!secureOrigin(request,url)||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")||request.headers.has("authorization")||url.search)return json({error:"invalid_request"},403);
+  if(!secureOrigin(request,url)||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")||(!connectionMode&&request.headers.has("authorization"))||url.search)return json({error:"invalid_request"},403);
   try{
    if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("create:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
    let data:unknown;try{data=await body(request);}catch{return json({error:"invalid_configuration"},400);}
@@ -150,6 +150,27 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     catch(e){return e instanceof DiscoveryError?json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422):json({error:"circleci_discovery_failed"},422);}
    }
    if(connectionMode){
+    const source=request.headers.get("authorization");
+    if(source){
+     // A valid active Web capability proves ownership of the exact source configuration.
+     if(!record(data)||Object.keys(data).some(k=>!["accessToken","retain"].includes(k))||data.retain!==true||typeof data.accessToken!=="string"||!hex.test(data.accessToken)||data.accessToken===env.PUBLIC_SESSION_KEY)return json({error:"invalid_configuration"},400);
+     const supplied=/^Bearer ([^ ]+)$/.exec(source)?.[1]||"",match=tokenPattern.exec(supplied);
+     if(!match||!await safeEqual(supplied,await capability(env,match[1],"web")))return denied();
+     const id=match[1],stored=await stub(env,id).fetch("https://public-session/session");
+     if(!stored.ok)return stored.status===401||stored.status===404?denied():json({error:"session_store_unavailable"},503);
+     let config:Config;try{const saved=await stored.json<Stored>();if(!Number.isSafeInteger(saved.expires)||saved.expires<=Date.now())return denied();config=await unseal(saved.envelope,key(env,id));}catch{return denied();}
+     if(!await safeEqual(supplied,config.WEB_ACCESS_TOKEN)||data.accessToken===config.CIRCLECI_TOKEN)return denied();
+     const blocked=await quota(env,"setup");if(blocked)return blocked;
+     try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+     const alias=await manualAlias(env,data.accessToken,connectionMode),internal=random();
+     // Fresh internal credentials, no inherited alias or shared session lifecycle.
+     const next:Config={CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,WEB_ACCESS_TOKEN:await capability(env,internal,"web"),MCP_ACCESS_TOKEN:await capability(env,internal,"mcp"),...(connectionMode==="web"?{PUBLIC_MANUAL_WEB_ALIAS:alias}:{PUBLIC_MANUAL_MCP_ALIAS:alias})};
+     const envelope=await seal(next,key(env,alias));
+     const result=await stub(env,alias).fetch("https://public-session/connection",{method:"POST",body:JSON.stringify({envelope,sourceId:id})});
+     if(result.status===409)return json({error:"manual_key_already_registered"},409);
+     if(result.status!==201)return json({error:"session_store_unavailable"},503);
+     return json({mode:connectionMode,saved:true,retention:"until_deleted"},201);
+    }
     if(!record(data)||Object.keys(data).some(k=>!["circleToken","projects","accessToken","retain"].includes(k))||data.retain!==true||typeof data.accessToken!=="string"||!hex.test(data.accessToken)||data.accessToken===data.circleToken||data.accessToken===env.PUBLIC_SESSION_KEY||data.circleToken===env.PUBLIC_SESSION_KEY)return json({error:"invalid_configuration"},400);
     const alias=await manualAlias(env,data.accessToken,connectionMode),internal=random();
     let config:Config;try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:await capability(env,internal,"web"),mcpToken:await capability(env,internal,"mcp")},true,key(env,alias));}catch{return json({error:"invalid_configuration"},400);}
@@ -210,7 +231,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    }
    if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
    if(deleteConnection)return denied();
-   const found=await permanent.fetch("https://public-session/alias");if(!found.ok)return found.status===401||found.status===404?denied():json({error:"session_store_unavailable"},503);const pointer=await found.json<{id:string;expires:number}>();if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
+   const found=await permanent.fetch("https://public-session/alias");if(!found.ok)return found.status===401||found.status===404?json({error:"bridge_key_not_registered_or_expired"},401):json({error:"session_store_unavailable"},503);const pointer=await found.json<{id:string;expires:number}>();if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
   else return denied();
   // Expired or revoked capabilities must not drain the global read quota.
   const object=stub(env,id),saved=await object.fetch("https://public-session/session");
