@@ -258,3 +258,45 @@ describe("independent saved connection login",()=>{
   expect((await f.call("/mcp","POST",mcp)).status).toBe(401);
  });
 });
+
+describe("recover saved independent connections from an existing API session",()=>{
+ const web="c".repeat(64),mcp="d".repeat(64);
+ it("recovers both existing keys without resubmitting CircleCI and keeps them after the session is deleted",async()=>{
+  const f=fixture(),created=await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:web,manualMcpToken:mcp});
+  expect(created.status).toBe(201);
+  const a=await created.json() as any;
+  for(const [mode,accessToken] of [["web",web],["mcp",mcp]]){
+   const response=await f.call("/public/connection/"+mode,"POST",a.webToken,{accessToken,retain:true});
+   expect(response.status).toBe(201);
+   expect(await response.json()).toEqual({mode,saved:true,retention:"until_deleted"});
+  }
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  expect((await f.call("/api/v1/projects","GET",a.webToken)).status).toBe(401);
+  expect((await f.call("/mcp","POST",a.mcpToken)).status).toBe(401);
+  expect(await (await f.call("/api/v1/projects","GET",web)).json()).toEqual(["alpha"]);
+  expect(await (await f.call("/mcp","POST",mcp)).json()).toEqual(["alpha"]);
+  expect((await f.call("/public/connection/web","DELETE",web)).status).toBe(204);
+  expect(await (await f.call("/mcp","POST",mcp)).json()).toEqual(["alpha"]);
+ });
+ it("rejects foreign, wrong-mode, expired, revoked and unconsented recovery without affecting other owners",async()=>{
+  const f=fixture();
+  const a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const b=await (await f.call("/public/session","POST",undefined,{...input("beta",circleB),manualWebToken:web})).json() as any;
+  const path="/public/connection/web",payload={accessToken:web,retain:true};
+  expect((await f.call(path,"POST",a.webToken,payload,"https://foreign.example")).status).toBe(403);
+  expect((await f.call(path,"POST",a.mcpToken,payload)).status).toBe(401);
+  expect((await f.call(path,"POST",a.webToken,{...payload,retain:false})).status).toBe(400);
+  expect((await f.call(path,"POST",a.webToken,payload)).status).toBe(409);
+  expect(await (await f.call("/api/v1/projects","GET",web)).json()).toEqual(["beta"]);
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  expect((await f.call(path,"POST",a.webToken,{accessToken:mcp,retain:true})).status).toBe(401);
+  const stored=f.values.get(b.webToken.split(".")[0])!.get("session") as any;
+  vi.spyOn(Date,"now").mockReturnValue(stored.expires+1);
+  expect((await f.call(path,"POST",b.webToken,payload)).status).toBe(401);
+ });
+ it("returns an explicit safe diagnostic for an unregistered 64-character key",async()=>{
+  const f=fixture(),response=await f.call("/api/v1/projects","GET",web);
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({error:"bridge_key_not_registered_or_expired"});
+ });
+});
