@@ -79,10 +79,10 @@ describe("public Worker boundary",()=>{
  it("keeps script syntax valid, recognizes generated token shape and disables legacy cookie initialization",()=>{
   const pages=[publicLanding(),publicDashboard("web"),publicDashboard("mcp")];
   for(const page of pages)for(const match of page.matchAll(/<script>([\s\S]*?)<\/script>/g))expect(()=>new Script(match[1])).not.toThrow();
-  const start=pages[0].indexOf("if(!/^[a-f0-9]{64}"),suffix=".test(data.webToken)",end=pages[0].indexOf(suffix,start);
-  expect(start).toBeGreaterThanOrEqual(0);expect(end).toBeGreaterThan(start);
-  const pattern=pages[0].slice(start+4,end+suffix.length);
-  expect(runInNewContext(pattern,{data:{webToken:"a".repeat(64)+"."+"b".repeat(64)}})).toBe(true);
+  const pattern=pages[0].match(/if\(!([^\n;]+?\.test\(data\.webToken\))/)?.[1];
+  expect(pattern).toBeTruthy();
+  expect(runInNewContext(pattern!,{data:{webToken:"a".repeat(64)+"."+"b".repeat(64)}})).toBe(true);
+  expect(runInNewContext(pattern!,{data:{webToken:"a".repeat(64)}})).toBe(false);
   for(const page of pages.slice(1))expect(page).not.toContain("sessionControl=mountBrowserSession(");
   expect(pages[2]).toContain('var browserRoute=location.protocol==="https:";');
  });
