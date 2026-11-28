@@ -81,8 +81,7 @@ export class DiscoveryError extends Error {
   this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus===404?"circleci_not_found":this.httpStatus!==null?"circleci_upstream_error":error instanceof Error&&error.message==="invalid_catalog"?"circleci_catalog_invalid":error instanceof Error&&error.message==="organization_not_visible"?"circleci_org_not_visible":"circleci_discovery_failed";
  }
 }
-export async function discoverCatalog(token:string,input:ReturnType<typeof discoveryInput>,secrets:Parameters<typeof redactKnownSecrets>[1]){
- const budget=new NetworkBudget({requests:24,bytes:4*1024*1024,ms:45000});
+export async function discoverCatalog(token:string,input:ReturnType<typeof discoveryInput>,secrets:Parameters<typeof redactKnownSecrets>[1],budget=new NetworkBudget({requests:24,bytes:4*1024*1024,ms:45000})){
  const safe=(v:unknown,max:number)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)&&redactKnownSecrets(v,{...secrets,CIRCLECI_TOKEN:token})===v?v.trim():"";
  let orgs:Awaited<ReturnType<typeof collect>>;
  let orgV3Error:CircleCiV3HttpError|undefined;
