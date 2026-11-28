@@ -349,7 +349,7 @@ describe("existing-key checks",()=>{
   const page=publicLanding();
   const start=page.indexOf('<details id="public-access-keys" class="public-key-settings">'),end=page.indexOf("</details>",start);
   expect(start).toBeGreaterThanOrEqual(0);
-  expect(page.slice(start,end)).toContain("<summary>Create and save access tokens</summary>");
+  expect(page.slice(start,end)).toMatch(/<summary\b[^>]*>Create and save access tokens<\/summary>/);
   for(const mode of ["web","mcp"])for(const suffix of ["","-generate","-verify","-copy"])expect(page.slice(start,end)).toContain('id="public-save-'+mode+suffix+'"');
   expect(page.indexOf('id="public-create"')).toBeGreaterThan(end);
  });
