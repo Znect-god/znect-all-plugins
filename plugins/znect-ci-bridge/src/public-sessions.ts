@@ -33,6 +33,7 @@ async function manualAlias(env:PublicSessionEnv,token:string,mode:"web"|"mcp"){
 const denied=()=>json({error:"session_invalid_or_expired"},401);
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 type Stored={expires:number;envelope:Awaited<ReturnType<typeof seal>>};
+type SavedConnection={envelope:Awaited<ReturnType<typeof seal>>};
 async function body(request:Request,max=32768):Promise<unknown>{
  const reader=request.body?.getReader();if(!reader)throw Error("missing body");
  const parts:Uint8Array[]=[];let n=0;
@@ -72,9 +73,23 @@ async function quota(env:PublicSessionEnv,kind:QuotaKind):Promise<Response|null>
 export class PublicSessionStore {
  constructor(private state:DurableObjectState){}
  private async clear(){await this.state.storage.deleteAlarm();await this.state.storage.deleteAll();}
- async alarm(){await this.state.blockConcurrencyWhile(async()=>{const saved=await this.state.storage.get<Stored>("session")||await this.state.storage.get<{expires:number}>("alias");if(saved&&saved.expires>Date.now()){await this.state.storage.setAlarm(saved.expires);return;}await this.clear();});}
+ async alarm(){await this.state.blockConcurrencyWhile(async()=>{if(await this.state.storage.get("connection")){await this.state.storage.deleteAlarm();return;}const saved=await this.state.storage.get<Stored>("session")||await this.state.storage.get<{expires:number}>("alias");if(saved&&saved.expires>Date.now()){await this.state.storage.setAlarm(saved.expires);return;}await this.clear();});}
  async fetch(request:Request):Promise<Response>{
   const path=new URL(request.url).pathname;
+  // Persistent one-mode connections are separate from expiring session records.
+  if(path==="/connection"){
+   if(!["GET","POST","DELETE"].includes(request.method))return json({error:"not_found"},404);
+   let value:unknown;if(request.method==="POST"){try{value=await body(request,100000);}catch{return json({error:"invalid"},400);}if(!record(value)||!record(value.envelope)||typeof value.envelope.iv!=="string"||typeof value.envelope.data!=="string")return json({error:"invalid"},400);}
+   return this.state.blockConcurrencyWhile(async()=>{
+    const saved=await this.state.storage.get<SavedConnection>("connection");
+    if(request.method==="GET")return saved?json(saved):denied();
+    if(request.method==="DELETE"){if(!saved)return denied();await this.clear();return new Response(null,{status:204});}
+    const alias=await this.state.storage.get<{expires:number}>("alias");
+    if(saved||(alias&&alias.expires>Date.now()))return json({error:"exists"},409);
+    await this.state.storage.deleteAlarm();await this.state.storage.delete("alias");
+    await this.state.storage.put("connection",value);return json({created:true},201);
+   });
+  }
   if(path==="/alias"){
    if(!["GET","POST","DELETE"].includes(request.method))return json({error:"not_found"},404);
    let value:unknown; if(request.method!=="GET"){try{value=await body(request,1024);}catch{return json({error:"invalid"},400);}if(!record(value)||typeof value.id!=="string"||!hex.test(value.id))return json({error:"invalid"},400);}
@@ -85,7 +100,7 @@ export class PublicSessionStore {
     const v=value as {id:string;expires?:number};
     if(request.method==="DELETE"){if(active?.id!==v.id)return denied();await this.clear();return new Response(null,{status:204});}
     if(!Number.isSafeInteger(v.expires)||v.expires!<=Date.now()||v.expires!>Date.now()+LONG)return json({error:"invalid"},400);
-    if(active)return json({error:"exists"},409);
+    if(active||await this.state.storage.get("connection"))return json({error:"exists"},409);
     await this.state.storage.setAlarm(v.expires!);await this.state.storage.put("alias",{id:v.id,expires:v.expires});return json({created:true},201);
    });
   }
@@ -121,7 +136,8 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
- if((path==="/public/session"||path==="/public/discover")&&request.method==="POST"){
+ const connectionMode=path==="/public/connection/web"?"web":path==="/public/connection/mcp"?"mcp":null;
+ if((path==="/public/session"||path==="/public/discover"||connectionMode)&&request.method==="POST"){
   if(!secureOrigin(request,url)||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")||request.headers.has("authorization")||url.search)return json({error:"invalid_request"},403);
   try{
    if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("create:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
@@ -132,6 +148,19 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     const blocked=await quota(env,"setup");if(blocked)return blocked;
     try{return json(await discoverCatalog(input.circleToken,input,{CIRCLECI_TOKEN:input.circleToken}));}
     catch(e){return e instanceof DiscoveryError?json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422):json({error:"circleci_discovery_failed"},422);}
+   }
+   if(connectionMode){
+    if(!record(data)||Object.keys(data).some(k=>!["circleToken","projects","accessToken","retain"].includes(k))||data.retain!==true||typeof data.accessToken!=="string"||!hex.test(data.accessToken)||data.accessToken===data.circleToken||data.accessToken===env.PUBLIC_SESSION_KEY||data.circleToken===env.PUBLIC_SESSION_KEY)return json({error:"invalid_configuration"},400);
+    const alias=await manualAlias(env,data.accessToken,connectionMode),internal=random();
+    let config:Config;try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:await capability(env,internal,"web"),mcpToken:await capability(env,internal,"mcp")},true,key(env,alias));}catch{return json({error:"invalid_configuration"},400);}
+    const blocked=await quota(env,"setup");if(blocked)return blocked;
+    try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+    if(connectionMode==="web")config.PUBLIC_MANUAL_WEB_ALIAS=alias;else config.PUBLIC_MANUAL_MCP_ALIAS=alias;
+    const envelope=await seal(config,key(env,alias));
+    const saved=await stub(env,alias).fetch("https://public-session/connection",{method:"POST",body:JSON.stringify({envelope})});
+    if(saved.status===409)return json({error:"manual_key_already_registered"},409);
+    if(saved.status!==201)return json({error:"session_store_unavailable"},503);
+    return json({mode:connectionMode,saved:true,retention:"until_deleted"},201);
    }
    if(!record(data)||data.circleToken===env.PUBLIC_SESSION_KEY||Object.keys(data).some(k=>!["circleToken","projects","remember","manualWebToken","manualMcpToken"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
    for(const v of [data.manualWebToken,data.manualMcpToken])if(v!==undefined&&(typeof v!=="string"||!hex.test(v)||v===env.PUBLIC_SESSION_KEY||v===data.circleToken))return json({error:"invalid_manual_key"},400);
@@ -157,15 +186,31 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  if(browserMcp&&(!secureOrigin(request,url)||request.headers.get("x-znect-browser")!=="1"||url.search))return json({error:"invalid_request"},403);
  const webRoute=path.startsWith("/api/v1/")&&request.method==="GET",mcpRoute=browserMcp||path==="/mcp"&&["GET","POST","DELETE"].includes(request.method);
  const revoke=path==="/public/session"&&request.method==="DELETE";
- if(!webRoute&&!mcpRoute&&!revoke)return json({error:"not_found"},404);
- if(revoke&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
+ const deleteConnection=!!connectionMode&&request.method==="DELETE";
+ if(!webRoute&&!mcpRoute&&!revoke&&!deleteConnection)return json({error:"not_found"},404);
+ if((revoke||deleteConnection)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
  const supplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"",match=tokenPattern.exec(supplied);
  try{
   // Rate-limit before object lookup to prevent unauthenticated namespace churn.
   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash("access:"+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
-  const mode=mcpRoute?"mcp":"web";let id:string,alias:string|undefined;
+  const mode=connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
+  if(deleteConnection&&!hex.test(supplied))return denied();
   if(match){id=match[1];if(!await safeEqual(supplied,await capability(env,id,mode)))return denied();}
-  else if(hex.test(supplied)&&supplied!==env.PUBLIC_SESSION_KEY){const limited=await quota(env,"manual");if(limited)return limited;alias=await manualAlias(env,supplied,mode);const found=await stub(env,alias).fetch("https://public-session/alias");if(!found.ok)return found.status===401||found.status===404?denied():json({error:"session_store_unavailable"},503);const pointer=await found.json<{id:string;expires:number}>();if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
+  else if(hex.test(supplied)&&supplied!==env.PUBLIC_SESSION_KEY){const limited=await quota(env,"manual");if(limited)return limited;alias=await manualAlias(env,supplied,mode);
+   const permanent=stub(env,alias),connection=await permanent.fetch("https://public-session/connection");
+   if(connection.ok){
+    if(revoke)return denied(); // Temporary-session deletion must not delete a saved connection.
+    let config:Config;try{const saved=await connection.json<SavedConnection>();config=await unseal(saved.envelope,key(env,alias));}catch{return denied();}
+    if(!await safeEqual(alias,(mode==="mcp"?config.PUBLIC_MANUAL_MCP_ALIAS:config.PUBLIC_MANUAL_WEB_ALIAS)||""))return denied();
+    if(deleteConnection){const result=await permanent.fetch("https://public-session/connection",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
+    const blocked=await quota(env,"read");if(blocked)return blocked;
+    const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
+    if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}
+    return await dispatch(new Request(request,{headers}),config);
+   }
+   if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
+   if(deleteConnection)return denied();
+   const found=await permanent.fetch("https://public-session/alias");if(!found.ok)return found.status===401||found.status===404?denied():json({error:"session_store_unavailable"},503);const pointer=await found.json<{id:string;expires:number}>();if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
   else return denied();
   // Expired or revoked capabilities must not drain the global read quota.
   const object=stub(env,id),saved=await object.fetch("https://public-session/session");
