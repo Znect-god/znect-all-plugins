@@ -58,7 +58,7 @@ try{
  assert.equal((await mcpCall(projects[0].manualMcp,"list_projects")).status,401);
  assert.equal((await call("/api/v1/projects",{token:b.webToken})).status,200);
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
- if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1")await browserAcceptance(mf,{edition:"public",publicCase:projects[0]});
+ if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1")await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],browserWeb:"1".repeat(64),browserMcp:"2".repeat(64)}});
  assert.deepEqual(unexpected,[]);
  console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,registered_manual_keys:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}
