@@ -169,6 +169,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Session key unavailable or expired. Create a new session.": "Ключ сессии недоступен или просрочен. Создайте новую сессию.",
   "Clipboard unavailable. Copy the entire selected key (129 characters).": "Буфер обмена недоступен. Скопируйте выделенный ключ целиком (129 символов).",
   "Enter the complete MCP key (129 characters).": "Введите MCP-ключ полностью (129 символов).",
+  "MCP access": "MCP-доступ",
+  "Web access": "Web-доступ",
   "Create and save access tokens": "Создать и сохранить токены доступа",
   "Web access key": "Web-токен доступа",
   "MCP access key": "MCP-токен доступа",
