@@ -9,13 +9,13 @@ const FixtureResponse=miniflare.Response??globalThis.Response;
 const bundle=process.argv[2];assert.ok(bundle,"Specify public Worker bundle");
 const origin="https://public.example";
 const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
-const projects=["alpha","beta"].map((name,i)=>({name,secret:"fixture-circle-"+name,slug:"gh/Example/"+name,project:uuid(100+i),run:uuid(200+i)}));
+const projects=["alpha","beta"].map((name,i)=>({name,secret:"fixture-circle-"+name,mcpSecret:"fixture-circle-mcp-"+name,slug:"gh/Example/"+name,project:uuid(100+i),run:uuid(200+i)}));
 const unexpected=[],calls=[];
 function out(status,value){return new FixtureResponse(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
- const u=new URL(request.url),owner=projects.find(p=>request.headers.get("authorization")==="Bearer "+p.secret);
+ const u=new URL(request.url),owner=projects.find(p=>[p.secret,p.mcpSecret].some(t=>request.headers.get("authorization")==="Bearer "+t));
  if(u.origin!=="https://circleci.com"||request.method!=="GET"||!owner){unexpected.push("unexpected provider request");return out(403,{});}
- calls.push({owner:owner.name,path:u.pathname});
+ calls.push({owner:owner.name,path:u.pathname,mode:request.headers.get("authorization")==="Bearer "+owner.mcpSecret?"mcp":"web"});
  if(u.pathname==="/api/v3/projects"&&u.searchParams.get("filter[slug]")===owner.slug)return out(200,{data:[{id:owner.project,attributes:{slug:owner.slug}}]});
  if(u.pathname==="/api/v3/runs"&&u.searchParams.get("filter[project_id]")===owner.project)return out(200,{data:[{id:owner.run,references:{project:{id:owner.project},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-27T12:00:00Z"}}],page:{next:null}});
  unexpected.push("unexpected scoped provider path");return out(403,{});
@@ -28,7 +28,7 @@ try{
  const call=(path,{method="GET",token,payload,site=origin,marker=false}={})=>mf.dispatchFetch(origin+path,{method,headers:{origin:site,...(marker?{"x-znect-browser":"1"}:{}),...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
  assert.equal((await call("/health")).status,200);
  for(const path of ["/","/connect/web","/connect/mcp"]){const page=await call(path);assert.equal(page.status,200);assert.ok((await page.text()).includes('id="ai-tutor-panel"'));}
- const create=async(p)=>{const response=await call("/public/session",{method:"POST",payload:{circleToken:p.secret,projects:[{name:p.name,repository:"https://github.com/Example/"+p.name,circleProject:p.slug}]}});assert.equal(response.status,201,await response.clone().text());return response.json();};
+ const create=async(p)=>{const response=await call("/public/session",{method:"POST",payload:{circleToken:p.secret,mcpCircleToken:p.mcpSecret,projects:[{name:p.name,repository:"https://github.com/Example/"+p.name,circleProject:p.slug}]}});assert.equal(response.status,201,await response.clone().text());return response.json();};
  // Exercise the real MCP handler with only the copied MCP key, no Web key or tab state.
  const mcpCall=(token,name,args={},browser=true)=>mf.dispatchFetch(origin+(browser?"/browser/mcp":"/mcp"),{method:"POST",headers:{...(browser?{origin,"x-znect-browser":"1"}:{}),authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":name},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
  async function mcpData(response){const text=await response.text();assert.equal(response.status,200,text);let rpc;if((response.headers.get("content-type")||"").includes("text/event-stream")){for(const block of text.split(/\r?\n\r?\n/)){const data=block.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trimStart()).join("\n");if(data){const item=JSON.parse(data);if(item.id===1){rpc=item;break;}}}}else rpc=JSON.parse(text);assert.ok(rpc&&!rpc.error&&!rpc.result?.isError,JSON.stringify(rpc));assert.equal(rpc.result.content[0].type,"text");return JSON.parse(rpc.result.content[0].text);}
@@ -46,7 +46,8 @@ try{
  }
  const ns=await mf.getDurableObjectNamespace("PUBLIC_SESSION_STORE");
  const stored=await ns.get(ns.idFromName(a.webToken.split(".")[0])).fetch("https://public-session/session");
- assert.equal(stored.status,200);const ciphertext=await stored.text();assert.ok(!ciphertext.includes(a.webToken)&&!ciphertext.includes(projects[0].secret));
+ assert.equal(stored.status,200);const ciphertext=await stored.text();assert.ok(!ciphertext.includes(a.webToken)&&!ciphertext.includes(projects[0].secret)&&!ciphertext.includes(projects[0].mcpSecret));
+ assert.ok(calls.some(c=>c.mode==="mcp"&&c.path==="/api/v3/runs"));
  assert.equal((await call("/public/session",{method:"DELETE",token:a.webToken})).status,204);
  assert.equal((await call("/api/v1/projects",{token:a.webToken})).status,401);
  assert.equal((await mcpCall(a.mcpToken,"list_projects")).status,401);
@@ -54,5 +55,5 @@ try{
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1")await browserAcceptance(mf,{edition:"public",publicCase:projects[0]});
  assert.deepEqual(unexpected,[]);
- console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
+ console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,existing_provider_tokens_per_mode:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}
