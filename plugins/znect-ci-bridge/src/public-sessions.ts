@@ -71,7 +71,8 @@ async function quota(env:PublicSessionEnv,kind:QuotaKind):Promise<Response|null>
 // server-generated session ID; no global catalog or public listing.
 export class PublicSessionStore {
  constructor(private state:DurableObjectState){}
- async alarm(){await this.state.storage.deleteAlarm();await this.state.storage.deleteAll();}
+ private async clear(){await this.state.storage.deleteAlarm();await this.state.storage.deleteAll();}
+ async alarm(){await this.state.blockConcurrencyWhile(async()=>{const saved=await this.state.storage.get<Stored>("session")||await this.state.storage.get<{expires:number}>("alias");if(saved&&saved.expires>Date.now()){await this.state.storage.setAlarm(saved.expires);return;}await this.clear();});}
  async fetch(request:Request):Promise<Response>{
   const path=new URL(request.url).pathname;
   if(path==="/alias"){
@@ -82,7 +83,7 @@ export class PublicSessionStore {
     const active=old&&old.expires>Date.now()?old:null;
     if(request.method==="GET")return active?json(active):denied();
     const v=value as {id:string;expires?:number};
-    if(request.method==="DELETE"){if(active?.id!==v.id)return denied();await this.alarm();return new Response(null,{status:204});}
+    if(request.method==="DELETE"){if(active?.id!==v.id)return denied();await this.clear();return new Response(null,{status:204});}
     if(!Number.isSafeInteger(v.expires)||v.expires!<=Date.now()||v.expires!>Date.now()+LONG)return json({error:"invalid"},400);
     if(active)return json({error:"exists"},409);
     await this.state.storage.setAlarm(v.expires!);await this.state.storage.put("alias",{id:v.id,expires:v.expires});return json({created:true},201);
@@ -102,8 +103,8 @@ export class PublicSessionStore {
   if(request.method==="GET"||request.method==="DELETE"){
    return this.state.blockConcurrencyWhile(async()=>{
     const saved=await this.state.storage.get<Stored>("session");
-    if(!saved||saved.expires<=Date.now()){if(saved)await this.alarm();return denied();}
-    if(request.method==="DELETE"){await this.alarm();return new Response(null,{status:204});}
+    if(!saved||saved.expires<=Date.now()){if(saved)await this.clear();return denied();}
+    if(request.method==="DELETE"){await this.clear();return new Response(null,{status:204});}
     return json(saved);
    });
   }
@@ -145,11 +146,10 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    if(typeof data.manualMcpToken==="string")config.PUBLIC_MANUAL_MCP_ALIAS=await manualAlias(env,data.manualMcpToken,"mcp");
    const aliases=[config.PUBLIC_MANUAL_WEB_ALIAS,config.PUBLIC_MANUAL_MCP_ALIAS].filter((v):v is string=>!!v);
    const envelope=await seal(config,key(env,id));
-   const saved=await stub(env,id).fetch("https://public-session/session",{method:"POST",body:JSON.stringify({expires,envelope})});
-   if(saved.status!==201)return json({error:"session_store_unavailable"},503);
-   const reserved:string[]=[];
-   try{for(const alias of aliases){const result=await stub(env,alias).fetch("https://public-session/alias",{method:"POST",body:JSON.stringify({id,expires})});if(result.status!==201)throw Error(result.status===409?"alias_conflict":"alias_unavailable");reserved.push(alias);}}
-   catch(e){await Promise.allSettled([stub(env,id).fetch("https://public-session/session",{method:"DELETE"}),...reserved.map(alias=>stub(env,alias).fetch("https://public-session/alias",{method:"DELETE",body:JSON.stringify({id})}))]);return json({error:e instanceof Error&&e.message==="alias_conflict"?"manual_key_already_registered":"session_store_unavailable"},e instanceof Error&&e.message==="alias_conflict"?409:503);}
+   // Reserve locators first; no manual key can authenticate until the primary session exists.
+   try{for(const alias of aliases){const result=await stub(env,alias).fetch("https://public-session/alias",{method:"POST",body:JSON.stringify({id,expires})});if(result.status!==201)throw Error(result.status===409?"alias_conflict":"alias_unavailable");}
+    const saved=await stub(env,id).fetch("https://public-session/session",{method:"POST",body:JSON.stringify({expires,envelope})});if(saved.status!==201)throw Error("session_unavailable");
+   }catch(e){await Promise.allSettled([stub(env,id).fetch("https://public-session/session",{method:"DELETE"}),...aliases.map(alias=>stub(env,alias).fetch("https://public-session/alias",{method:"DELETE",body:JSON.stringify({id})}))]);return json({error:e instanceof Error&&e.message==="alias_conflict"?"manual_key_already_registered":"session_store_unavailable"},e instanceof Error&&e.message==="alias_conflict"?409:503);}
    return json({webToken:web,mcpToken:mcp,expiresAt:new Date(expires).toISOString()},201);
   }catch{return json({error:"session_unavailable"},503);}
  }
