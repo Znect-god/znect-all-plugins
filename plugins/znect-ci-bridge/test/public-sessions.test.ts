@@ -176,3 +176,43 @@ describe("outer access gateway compatibility",()=>{
   }
  });
 });
+
+describe("previously created Web/MCP keys",()=>{
+ const web="c".repeat(64),mcp="d".repeat(64);
+ it("registers existing keys and keeps both automatic capabilities working independently",async()=>{
+  const f=fixture(),created=await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:web,manualMcpToken:mcp});
+  expect(created.status).toBe(201);
+  const a=await created.json() as any;
+  const b=await (await f.call("/public/session","POST",undefined,input("beta",circleB))).json() as any;
+  for(const key of [web,a.webToken])expect(await (await f.call("/api/v1/projects","GET",key)).json()).toEqual(["alpha"]);
+  for(const key of [mcp,a.mcpToken])expect(await (await f.call("/mcp","POST",key)).json()).toEqual(["alpha"]);
+  expect((await f.call("/mcp","POST",web)).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET",mcp)).status).toBe(401);
+  expect(await (await f.call("/api/v1/projects","GET",b.webToken)).json()).toEqual(["beta"]);
+  const stored=JSON.stringify([...f.values.values()].map(m=>[...m.values()]));
+  expect(stored).not.toContain(web);expect(stored).not.toContain(mcp);
+  expect((await f.call("/public/session","DELETE",web)).status).toBe(204);
+  for(const key of [web,a.webToken])expect((await f.call("/api/v1/projects","GET",key)).status).toBe(401);
+  for(const key of [mcp,a.mcpToken])expect((await f.call("/mcp","POST",key)).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET",b.webToken)).status).toBe(200);
+  expect((await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:web,manualMcpToken:mcp})).status).toBe(201);
+ });
+ it("does not overwrite registered keys or leave a partial usable session on conflict",async()=>{
+  const f=fixture(),a=await (await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:web,manualMcpToken:mcp})).json() as any;
+  const other="e".repeat(64);
+  expect((await f.call("/public/session","POST",undefined,{...input("beta",circleB),manualWebToken:other,manualMcpToken:mcp})).status).toBe(409);
+  expect((await f.call("/api/v1/projects","GET",other)).status).toBe(401);
+  expect(await (await f.call("/api/v1/projects","GET",web)).json()).toEqual(["alpha"]);
+  expect(await (await f.call("/mcp","POST",mcp)).json()).toEqual(["alpha"]);
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+ });
+ it("rejects identical, malformed and server-secret keys; bounds unknown manual lookups",async()=>{
+  const f=fixture();
+  for(const keys of [{manualWebToken:web,manualMcpToken:web},{manualWebToken:"short"},{manualWebToken:f.env.PUBLIC_SESSION_KEY}])expect((await f.call("/public/session","POST",undefined,{...input("alpha",circleA),...keys})).status).toBe(400);
+  const before=f.values.size;
+  f.counters.set("quota",{day:Math.floor(Date.now()/86400000),setup:0,read:0,manual:PUBLIC_DAILY_QUOTA.manual});
+  expect((await f.call("/api/v1/projects","GET",web)).status).toBe(429);expect(f.values.size).toBe(before);
+  const a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  expect((await f.call("/api/v1/projects","GET",a.webToken)).status).toBe(200);
+ });
+});
