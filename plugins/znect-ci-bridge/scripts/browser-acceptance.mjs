@@ -90,9 +90,10 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     await evaluate("(()=>{const n=document.querySelectorAll('#public-rows fieldset input');const values="+JSON.stringify([publicCase.name,"https://github.com/Example/"+publicCase.name,publicCase.slug])+";n.forEach((v,i)=>v.value=values[i]);})()");
     await click("public-create");
     await until(()=>evaluate("!document.getElementById('public-created').hidden"),"public session creation");
-    assert.ok(await evaluate("document.getElementById('public-web').value.length===129&&document.getElementById('public-mcp').value.length===129"));
+    assert.ok(await evaluate("document.getElementById('public-web').value.length===129&&document.getElementById('public-mcp').value.length===129&&!document.getElementById('public-advanced-keys').open"));
    };
    const copy=async(mode)=>{
+    await evaluate("document.getElementById('public-advanced-keys').open=true");
     await call("Page.bringToFront");
     const point=await evaluate("(()=>{const n=document.getElementById('copy-"+mode+"');n.scrollIntoView({block:'center'});const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
     await call("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
@@ -104,6 +105,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     assert.ok(diagnostic.matches&&diagnostic.length===129,"Real clipboard check failed: "+JSON.stringify(diagnostic));
    };
    const paste=async(id)=>{
+    await evaluate("document.getElementById('public-manual-access').open=true");
     await evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.focus();n.select();})()");
     await call("Input.dispatchKeyEvent",{type:"rawKeyDown",key:"v",code:"KeyV",windowsVirtualKeyCode:86,nativeVirtualKeyCode:86,modifiers:2});
     await call("Input.dispatchKeyEvent",{type:"keyUp",key:"v",code:"KeyV",windowsVirtualKeyCode:86,nativeVirtualKeyCode:86,modifiers:2});
@@ -114,11 +116,14 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    // A bad manual attempt must not erase the other mode's stored capability.
    await navigate("/connect/mcp","mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"automatic MCP");
+   assert.ok(await evaluate("!document.getElementById('public-manual-access').open"));
+   await evaluate("document.getElementById('public-manual-access').open=true");
    await set("mcp-token","a".repeat(64));await click("mcp-connect");
    assert.ok(await evaluate("!!window.znectPublicTab.read()"));
    assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('64')"));
    await navigate("/connect/web","connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"Web remains available after bad MCP key");
+   assert.ok(await evaluate("!document.getElementById('public-manual-access').open"));
    await navigate("/","copy-mcp");await copy("mcp");
    await evaluate("sessionStorage.clear()");
    await navigate("/connect/mcp","mcp-connect");
