@@ -129,7 +129,8 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.ok(await evaluate("document.getElementById('public-circle').value===''"));
    await evaluate("document.getElementById('public-recover-consent').checked=true");
    await set("public-recover-web-key",recovered);await click("public-recover-web");
-   await until(()=>evaluate("document.getElementById('public-status').textContent==='Web connection saved. You can now sign in using only your Web key.'"),"recover Web without re-entering CircleCI");
+   await until(()=>evaluate("document.getElementById('public-recover-web-status').textContent==='Web connection saved. You can now sign in using only your Web key.'"),"recover Web and verify saved record without re-entering CircleCI");
+   assert.ok(await evaluate("Boolean(document.getElementById('public-delete').compareDocumentPosition(document.getElementById('public-recover-web-key'))&Node.DOCUMENT_POSITION_FOLLOWING)"));
    // A bad manual attempt must not erase the other mode's stored capability.
    await navigate("/connect/mcp","mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"automatic MCP");
@@ -161,7 +162,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await paste("token");await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){
