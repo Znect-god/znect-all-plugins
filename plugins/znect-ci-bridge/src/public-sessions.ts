@@ -3,7 +3,7 @@ import {seal,unseal,validateSetup,verifyProjects} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual} from "./security";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
-type Config=ReturnType<typeof validateSetup>;
+type Config=ReturnType<typeof validateSetup>&{PUBLIC_MCP_CIRCLECI_TOKEN?:string};
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface PublicSessionEnv {
  PUBLIC_SESSION_STORE:DurableObjectNamespace;
@@ -111,12 +111,14 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     try{return json(await discoverCatalog(input.circleToken,input,{CIRCLECI_TOKEN:input.circleToken}));}
     catch(e){return e instanceof DiscoveryError?json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422):json({error:"circleci_discovery_failed"},422);}
    }
-   if(!record(data)||data.circleToken===env.PUBLIC_SESSION_KEY||Object.keys(data).some(k=>!["circleToken","projects","remember"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
+   if(!record(data)||data.circleToken===env.PUBLIC_SESSION_KEY||data.mcpCircleToken===env.PUBLIC_SESSION_KEY||Object.keys(data).some(k=>!["circleToken","mcpCircleToken","projects","remember"].includes(k))||!(data.remember===undefined||typeof data.remember==="boolean"))return json({error:"invalid_configuration"},400);
    const id=random(),web=await capability(env,id,"web"),mcp=await capability(env,id,"mcp");
    let config:Config;
-   try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));}catch{return json({error:"invalid_configuration"},400);}
+   try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));if(data.mcpCircleToken!==undefined){const mcpConfig=validateSetup({circleToken:data.mcpCircleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));if(mcpConfig.CIRCLECI_TOKEN!==config.CIRCLECI_TOKEN)config.PUBLIC_MCP_CIRCLECI_TOKEN=mcpConfig.CIRCLECI_TOKEN;}}catch{return json({error:"invalid_configuration"},400);}
    const blocked=await quota(env,"setup");if(blocked)return blocked;
-   try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+   const projects=parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects;
+   try{await verifyProjects(config,projects);}catch{return json({error:"circleci_access_not_verified",mode:"web"},422);}
+   if(config.PUBLIC_MCP_CIRCLECI_TOKEN){const second=await quota(env,"setup");if(second)return second;try{await verifyProjects({...config,CIRCLECI_TOKEN:config.PUBLIC_MCP_CIRCLECI_TOKEN},projects);}catch{return json({error:"circleci_access_not_verified",mode:"mcp"},422);}}
    const expires=Date.now()+(data.remember===true?LONG:SHORT);
    const envelope=await seal(config,key(env,id));
    const saved=await stub(env,id).fetch("https://public-session/session",{method:"POST",body:JSON.stringify({expires,envelope})});
@@ -147,6 +149,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   if(!await safeEqual(supplied,(mcpRoute?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN)||""))return denied();
   if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
   const blocked=await quota(env,"read");if(blocked)return blocked;
+  if(mcpRoute&&config.PUBLIC_MCP_CIRCLECI_TOKEN){if(typeof config.PUBLIC_MCP_CIRCLECI_TOKEN!=="string"||config.PUBLIC_MCP_CIRCLECI_TOKEN.length<8||config.PUBLIC_MCP_CIRCLECI_TOKEN.length>512||!/^[!-~]+$/.test(config.PUBLIC_MCP_CIRCLECI_TOKEN))return denied();config={...config,CIRCLECI_TOKEN:config.PUBLIC_MCP_CIRCLECI_TOKEN};}
   if(browserMcp){
    // Exact same-origin HTTPS and explicit bearer capability already checked.
    // Preserve the external MCP route's own origin validation; only this
