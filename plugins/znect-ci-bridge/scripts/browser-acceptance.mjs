@@ -93,9 +93,15 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     assert.ok(await evaluate("document.getElementById('public-web').value.length===129&&document.getElementById('public-mcp').value.length===129"));
    };
    const copy=async(mode)=>{
-    await click("copy-"+mode);
-    await until(()=>evaluate("document.getElementById('public-status').textContent==='Clipboard verified: full key matches.'"),"real clipboard verification "+mode);
-    assert.ok(await evaluate("(async()=>{const v=await navigator.clipboard.readText();return v.length===129&&v===document.getElementById('public-"+mode+"').value;})()",true),"Full clipboard value does not match issued key");
+    await call("Page.bringToFront");
+    const point=await evaluate("(()=>{const n=document.getElementById('copy-"+mode+"');n.scrollIntoView({block:'center'});const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+    await call("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
+    await call("Input.dispatchMouseEvent",{type:"mouseReleased",...point,button:"left",clickCount:1});
+    // Optional UI read-back depends on browser permissions. The independent
+    // real clipboard equality assertion below remains mandatory.
+    await until(()=>evaluate("['MCP key copied (129 characters).','Web key copied (129 characters).','Clipboard verified: full key matches.','Clipboard mismatch. Copy the full key again.','Clipboard unavailable. Copy the entire selected key (129 characters).'].includes(document.getElementById('public-status').textContent)"),"clipboard operation "+mode);
+    const diagnostic=await evaluate("(async()=>{const status=document.getElementById('public-status').textContent;try{const v=await navigator.clipboard.readText();return {status,length:v.length,matches:v===document.getElementById('public-"+mode+"').value};}catch(e){return {status,readError:e.name,focused:document.hasFocus()};}})()",true);
+    assert.ok(diagnostic.matches&&diagnostic.length===129,"Real clipboard check failed: "+JSON.stringify(diagnostic));
    };
    const paste=async(id)=>{
     await evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.focus();n.select();})()");
