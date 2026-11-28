@@ -113,7 +113,13 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('129')"));
    };
    await prepare();
-   await set("public-manual-web","");await set("public-manual-mcp","");
+   assert.ok(await evaluate("!document.getElementById('public-access-keys').open&&document.getElementById('public-manual-web').getBoundingClientRect().height===0"));
+   await evaluate("document.getElementById('public-access-keys').querySelector('summary').click()");
+   assert.ok(await evaluate("document.getElementById('public-access-keys').open"));
+   await set("public-circle","");await set("public-manual-web","7".repeat(64));
+   await click("public-save-web-verify");
+   await until(()=>evaluate("document.getElementById('public-save-web-status').textContent==='No active registration for this key in this mode on this server.'"),"unknown existing key without API token");
+   await set("public-circle",publicCase.secret);await set("public-manual-web","");await set("public-manual-mcp","");
    await click("public-save-web-generate");await click("public-save-mcp-generate");
    const generated=await evaluate("({web:document.getElementById('public-manual-web').value,mcp:document.getElementById('public-manual-mcp').value})");
    assert.match(generated.web,/^[a-f0-9]{64}$/);assert.match(generated.mcp,/^[a-f0-9]{64}$/);assert.notEqual(generated.web,generated.mcp);
@@ -125,8 +131,11 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await until(()=>evaluate("document.getElementById('public-status').textContent==='MCP connection saved. You can now sign in using only your MCP key.'"),"save independent MCP");
    assert.ok(await evaluate("!window.znectPublicTab.read()"));
    assert.ok(await evaluate("document.getElementById('public-manual-web').value.length===64&&document.getElementById('public-manual-mcp').value.length===64"));
+   await set("public-circle","");
    await click("public-save-web-verify");
-   await until(()=>evaluate("document.getElementById('public-save-web-status').textContent==='Independent key verified on this server.'"),"verify generated saved Web key");
+   await until(()=>evaluate("document.getElementById('public-save-web-status').textContent==='Independent key verified on this server.'"),"verify existing saved Web key without API token");
+   await click("public-save-mcp-verify");
+   await until(()=>evaluate("document.getElementById('public-save-mcp-status').textContent==='Independent key verified on this server.'"),"verify existing saved MCP key without API token");
    await call("Page.bringToFront");
    const copyPoint=await evaluate("(()=>{const n=document.getElementById('public-save-web-copy');n.scrollIntoView({block:'center'});const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
    await call("Input.dispatchMouseEvent",{type:"mousePressed",...copyPoint,button:"left",clickCount:1});
@@ -176,7 +185,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await paste("token");await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){
