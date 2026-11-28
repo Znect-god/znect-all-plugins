@@ -10,6 +10,7 @@ on:
       - work/cibridge-public-mcp-manual
       - work/cibridge-public-key-copy
       - work/cibridge-public-auth-audit
+      - work/cibridge-public-manual-restore
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
@@ -70,11 +71,11 @@ jobs:
         run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker" --metafile "$RUNNER_TEMP/combined-worker-meta.json"
 
       - name: Validate isolated public Worker bundle (no deployment)
-        if: github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        if: github.ref == 'refs/heads/work/cibridge-public-manual-restore' || github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
         run: npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/public-worker"
 
       - name: Exercise public Worker with local SQLite session isolation
-        if: github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        if: github.ref == 'refs/heads/work/cibridge-public-manual-restore' || github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
         run: |
           set -euo pipefail
           mapfile -d '' -t bundles < <(find "$RUNNER_TEMP/public-worker" -maxdepth 1 -type f -name '*.js' -print0)
@@ -85,7 +86,7 @@ jobs:
           CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE=1 node scripts/workerd-public-smoke.mjs "${bundles[0]}"
 
       - name: Stage and verify separate public candidate package (no deployment)
-        if: github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        if: github.ref == 'refs/heads/work/cibridge-public-manual-restore' || github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
         run: |
           node scripts/stage-public-template.mjs "$RUNNER_TEMP/public-template" "$GITHUB_SHA" znect-ci-bridge-public-test 9876543230 9876543231
           cp -a "$RUNNER_TEMP/public-template" "$RUNNER_TEMP/public-template-build"
@@ -96,7 +97,7 @@ jobs:
           npm run dry-run
 
       - name: Retain isolated public source candidate (not a release)
-        if: github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
+        if: github.ref == 'refs/heads/work/cibridge-public-manual-restore' || github.ref == 'refs/heads/work/cibridge-public-auth-audit' || github.ref == 'refs/heads/work/cibridge-public-key-copy' || github.ref == 'refs/heads/work/cibridge-public-mcp-manual' || github.ref == 'refs/heads/work/cibridge-public-navigation' || github.ref == 'refs/heads/work/cibridge-public-sessions' || (github.event_name == 'pull_request' && github.head_ref == 'work/cibridge-public-sessions' && github.base_ref == 'work/cibridge-setup-wizard')
         uses: actions/upload-artifact@v4
         with:
           name: znect-ci-bridge-public-candidate-${{ github.sha }}
