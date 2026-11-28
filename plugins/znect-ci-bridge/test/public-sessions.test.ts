@@ -11,7 +11,7 @@ function fixture(){
  const env={PUBLIC_QUOTA_STORE:{idFromName:(id:string)=>id,get:()=>({fetch:(url:string,init?:RequestInit)=>quotaStore.fetch(new Request(url,init))})},PUBLIC_SESSION_KEY:"a".repeat(64),PUBLIC_ADMISSION_LIMITER:{limit:async()=>({success:true})},PUBLIC_SESSION_STORE:{idFromName:(id:string)=>id,get:(id:string)=>{
   if(!stores.has(id)){
    const map=new Map<string,unknown>();values.set(id,map);
-   const storage={get:async(k:string)=>map.get(k),put:async(k:string,v:unknown)=>{map.set(k,v);},deleteAll:async()=>map.clear(),setAlarm:async()=>{},deleteAlarm:async()=>{}};
+   const storage={get:async(k:string)=>map.get(k),put:async(k:string,v:unknown)=>{map.set(k,v);},delete:async(k:string)=>map.delete(k),deleteAll:async()=>map.clear(),setAlarm:async()=>{},deleteAlarm:async()=>{}};
    stores.set(id,new PublicSessionStore({storage,blockConcurrencyWhile:async(fn:()=>Promise<unknown>)=>fn()} as any));
   }
   return {fetch:(url:string,init?:RequestInit)=>stores.get(id)!.fetch(new Request(url,init))};
@@ -125,7 +125,7 @@ it("keeps both public mode links enabled and uses the public web route",()=>{
 it("distinguishes safe public error statuses and clears stale discovery choices",()=>{
  const page=publicLanding();
  expect(page).toContain('error.status===429?"Public request limit reached. Retry later."');
- expect(page).toContain('error.status===401?"The web key is invalid or expired."');
+ expect(page).toContain('error.status===401?"The key is invalid, expired or not registered on this server."');
  expect(page).toContain('get("public-circle").addEventListener("input",()=>{orgs.replaceChildren();results.replaceChildren();})');
  expect(page).toContain('orgs.addEventListener("change",()=>results.replaceChildren())');
  expect(page).not.toContain('querySelectorAll("main button")');
@@ -214,5 +214,47 @@ describe("previously created Web/MCP keys",()=>{
   expect((await f.call("/api/v1/projects","GET",web)).status).toBe(429);expect(f.values.size).toBe(before);
   const a=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
   expect((await f.call("/api/v1/projects","GET",a.webToken)).status).toBe(200);
+ });
+});
+
+describe("independent saved connection login",()=>{
+ const web="c".repeat(64),mcp="d".repeat(64);
+ const saved=(mode:"web"|"mcp",name:string,token:string,accessToken:string)=>({...input(name,token),remember:undefined,accessToken,retain:true});
+ it("works without an API session, survives temporary expiry and revokes each mode independently",async()=>{
+  const f=fixture();
+  const wr=await f.call("/public/connection/web","POST",undefined,saved("web","alpha",circleA,web));
+  const mr=await f.call("/public/connection/mcp","POST",undefined,saved("mcp","beta",circleB,mcp));
+  expect(wr.status).toBe(201);expect(mr.status).toBe(201);
+  expect(await wr.json()).toEqual({mode:"web",saved:true,retention:"until_deleted"});
+  expect(await (await f.call("/api/v1/projects","GET",web)).json()).toEqual(["alpha"]);
+  expect(await (await f.call("/mcp","POST",mcp)).json()).toEqual(["beta"]);
+  expect((await f.call("/api/v1/projects","GET",mcp)).status).toBe(401);
+  expect((await f.call("/mcp","POST",web)).status).toBe(401);
+  const a=await (await f.call("/public/session","POST",undefined,input("gamma",circleA))).json() as any;
+  const future=Date.now()+8*86400000;vi.spyOn(Date,"now").mockReturnValue(future);
+  for(const store of f.stores.values())await store.alarm();
+  expect((await f.call("/api/v1/projects","GET",a.webToken)).status).toBe(401);
+  expect(await (await f.call("/api/v1/projects","GET",web)).json()).toEqual(["alpha"]);
+  expect(await (await f.call("/mcp","POST",mcp)).json()).toEqual(["beta"]);
+  expect((await f.call("/public/session","DELETE",web)).status).toBe(401);
+  expect((await f.call("/public/connection/mcp","DELETE",web)).status).toBe(401);
+  expect((await f.call("/public/connection/web","DELETE",web)).status).toBe(204);
+  expect((await f.call("/api/v1/projects","GET",web)).status).toBe(401);
+  expect(await (await f.call("/mcp","POST",mcp)).json()).toEqual(["beta"]);
+  expect((await f.call("/public/connection/mcp","DELETE",mcp)).status).toBe(204);
+ });
+ it("requires explicit retention, checks project access, denies overwrites and hides original credentials",async()=>{
+  const f=fixture(),data=saved("web","alpha",circleA,web);
+  expect((await f.call("/public/connection/web","POST",undefined,{...data,retain:false})).status).toBe(400);
+  expect((await f.call("/public/connection/web","POST",undefined,data,"https://foreign.example")).status).toBe(403);
+  expect((await f.call("/public/connection/web","POST",undefined,data)).status).toBe(201);
+  expect((await f.call("/public/connection/web","POST",undefined,saved("web","beta",circleB,web))).status).toBe(409);
+  expect((await f.call("/public/session","POST",undefined,{...input("beta",circleB),manualWebToken:web})).status).toBe(409);
+  expect(await (await f.call("/api/v1/projects","GET",web)).json()).toEqual(["alpha"]);
+  expect(JSON.stringify([...f.values.values()].map(m=>[...m.values()]))).not.toContain(circleA);
+  expect(JSON.stringify([...f.values.values()].map(m=>[...m.values()]))).not.toContain(web);
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:403})));
+  expect((await f.call("/public/connection/mcp","POST",undefined,saved("mcp","beta",circleB,mcp))).status).toBe(422);
+  expect((await f.call("/mcp","POST",mcp)).status).toBe(401);
  });
 });
