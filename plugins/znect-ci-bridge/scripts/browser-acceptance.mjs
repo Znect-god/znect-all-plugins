@@ -124,6 +124,12 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"saved MCP without API session");
    await create();const temporaryWeb=await evaluate("document.getElementById('public-web').value");
+   // Recover an additional saved key from the active session; no CircleCI input remains.
+   const recovered="3".repeat(64);
+   assert.ok(await evaluate("document.getElementById('public-circle').value===''"));
+   await evaluate("document.getElementById('public-recover-consent').checked=true");
+   await set("public-recover-web-key",recovered);await click("public-recover-web");
+   await until(()=>evaluate("document.getElementById('public-status').textContent==='Web connection saved. You can now sign in using only your Web key.'"),"recover Web without re-entering CircleCI");
    // A bad manual attempt must not erase the other mode's stored capability.
    await navigate("/connect/mcp","mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"automatic MCP");
@@ -145,6 +151,8 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"existing manually entered MCP key");
    await navigate("/","public-revoke");await set("public-revoke-key",temporaryWeb);await click("public-revoke");
    await until(()=>evaluate("document.getElementById('public-status').textContent==='Session deleted. Both keys are revoked for future requests.'"),"revoke existing browser session");
+   await navigate("/connect/web","connect");await set("token",recovered);await click("connect");
+   await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"recovered Web after temporary revocation");
    await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"saved MCP after temporary revocation");
    await create();await copy("web");await evaluate("sessionStorage.clear()");
@@ -153,7 +161,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await paste("token");await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){
