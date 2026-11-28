@@ -354,3 +354,16 @@ describe("existing-key checks",()=>{
   expect(page.indexOf('id="public-create"')).toBeGreaterThan(end);
  });
 });
+
+describe("public access navigation placement",()=>{
+ it("places Web/MCP access directly after the temporary-session explanation and before key management",()=>{
+  const page=publicLanding(),form=page.slice(page.indexOf('id="public-form"'),page.indexOf('id="public-created"'));
+  const explanation=form.indexOf("Closing the page does not immediately delete them."),nav=form.indexOf('<nav class="public-mode-links">'),keys=form.indexOf('id="public-access-keys"');
+  expect(explanation).toBeGreaterThanOrEqual(0);
+  expect(nav).toBeGreaterThan(explanation);
+  expect(keys).toBeGreaterThan(nav);
+  expect(form.slice(nav,keys)).toMatch(/href="\/connect\/web"[^>]*>Web access<\/a>/);
+  expect(form.slice(nav,keys)).toMatch(/href="\/connect\/mcp"[^>]*>MCP access<\/a>/);
+  expect(page.slice(0,page.indexOf('id="public-form"'))).not.toContain('<nav class="public-mode-links">');
+ });
+});
