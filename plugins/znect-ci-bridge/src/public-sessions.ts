@@ -84,7 +84,7 @@ export class PublicSessionStore {
     const saved=await this.state.storage.get<SavedConnection>("connection");
     if(request.method==="GET")return saved?json(saved):denied();
     if(request.method==="DELETE"){if(!saved)return denied();await this.clear();return new Response(null,{status:204});}
-    const alias=await this.state.storage.get<{expires:number}>("alias");
+    const alias=await this.state.storage.get<{id:string;expires:number}>("alias");
     if(saved||(alias&&alias.expires>Date.now()&&(!record(value)||value.sourceId!==alias.id)))return json({error:"exists"},409);
     await this.state.storage.deleteAlarm();await this.state.storage.delete("alias");
     await this.state.storage.put("connection",{envelope:(value as SavedConnection).envelope});return json({created:true},201);
