@@ -28,12 +28,19 @@ try{
  assert.equal((await call("/health")).status,200);
  for(const path of ["/","/connect/web","/connect/mcp"]){const page=await call(path);assert.equal(page.status,200);assert.ok((await page.text()).includes('id="ai-tutor-panel"'));}
  const create=async(p)=>{const response=await call("/public/session",{method:"POST",payload:{circleToken:p.secret,projects:[{name:p.name,repository:"https://github.com/Example/"+p.name,circleProject:p.slug}]}});assert.equal(response.status,201,await response.clone().text());return response.json();};
+ // Exercise the real MCP handler with only the copied MCP key, no Web key or tab state.
+ const mcpCall=(token,name,args={},browser=true)=>mf.dispatchFetch(origin+(browser?"/browser/mcp":"/mcp"),{method:"POST",headers:{...(browser?{origin,"x-znect-browser":"1"}:{}),authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":name},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
+ async function mcpData(response){const text=await response.text();assert.equal(response.status,200,text);let rpc;if((response.headers.get("content-type")||"").includes("text/event-stream")){for(const block of text.split(/\r?\n\r?\n/)){const data=block.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trimStart()).join("\n");if(data){const item=JSON.parse(data);if(item.id===1){rpc=item;break;}}}}else rpc=JSON.parse(text);assert.ok(rpc&&!rpc.error&&!rpc.result?.isError,JSON.stringify(rpc));assert.equal(rpc.result.content[0].type,"text");return JSON.parse(rpc.result.content[0].text);}
  const [a,b]=await Promise.all(projects.map(create));
  assert.notEqual(a.webToken,b.webToken);
  for(const [keys,own,other] of [[a,projects[0],projects[1]],[b,projects[1],projects[0]]]){
   const list=await call("/api/v1/projects",{token:keys.webToken});assert.equal(list.status,200);const data=await list.json();assert.equal(data.projects.length,1);assert.equal(data.projects[0].id,"project-1");assert.equal(data.projects[0].name,own.name);assert.ok(!JSON.stringify(data).includes(other.name));
   const runs=await call("/api/v1/runs?project_id=project-1&connection_id=circleci&limit=1",{token:keys.webToken});assert.equal(runs.status,200,await runs.clone().text());assert.equal((await runs.json()).runs[0].id,own.run);
   assert.equal((await call("/api/v1/projects",{token:keys.mcpToken})).status,401);
+  for(const browser of [true,false]){
+   const mcp=await mcpData(await mcpCall(keys.mcpToken,"list_projects",{},browser));assert.equal(mcp.projects.length,1);assert.equal(mcp.projects[0].name,own.name);assert.ok(!JSON.stringify(mcp).includes(other.name));
+   assert.equal((await mcpCall(keys.webToken,"list_projects",{},browser)).status,401);
+  }
   assert.equal((await call("/browser/mcp",{method:"POST",token:keys.mcpToken,site:"https://foreign.example",marker:true,payload:{}})).status,403);
  }
  const ns=await mf.getDurableObjectNamespace("PUBLIC_SESSION_STORE");
@@ -41,8 +48,9 @@ try{
  assert.equal(stored.status,200);const ciphertext=await stored.text();assert.ok(!ciphertext.includes(a.webToken)&&!ciphertext.includes(projects[0].secret));
  assert.equal((await call("/public/session",{method:"DELETE",token:a.webToken})).status,204);
  assert.equal((await call("/api/v1/projects",{token:a.webToken})).status,401);
+ assert.equal((await mcpCall(a.mcpToken,"list_projects")).status,401);
  assert.equal((await call("/api/v1/projects",{token:b.webToken})).status,200);
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  assert.deepEqual(unexpected,[]);
- console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
+ console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}
