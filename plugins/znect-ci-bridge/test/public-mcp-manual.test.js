@@ -21,7 +21,7 @@ describe("public manual MCP connection",()=>{
   const calls=[],key="a".repeat(64)+"."+"b".repeat(64);
   let rejected=false;
   const fetcher=async(path,init)=>{const body=JSON.parse(init.body);calls.push({path,init,body});if(rejected)return new Response(null,{status:401});const data=body.params.name==="list_projects"?{projects:[{id:"project-1",name:"Example",connections:[{id:"circleci",provider:"circleci"}]}]}:{runs:[]};return Response.json({jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}});};
-  runInNewContext(script,{document:{getElementById:get,createElement:tag=>new Node(tag)},window:{addEventListener(){}},location:{origin:"https://bridge.example",protocol:"https:"},navigator:{},fetch:fetcher,AbortController,TextDecoder,setTimeout,clearTimeout});
+  runInNewContext(script,{document:{getElementById:get,createElement:tag=>new Node(tag)},window:{addEventListener(){}},location:{origin:"https://bridge.example",protocol:"https:"},navigator:{},fetch:fetcher,AbortController,TextEncoder,TextDecoder,setTimeout,clearTimeout});
   get("mcp-token").value="incomplete";get("mcp-connect").click();await settle();
   expect(calls).toHaveLength(0);expect(get("mcp-message").textContent).toContain("129 characters");
   get("mcp-token").value=key;get("mcp-connect").click();await settle();
