@@ -113,12 +113,26 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('129')"));
    };
    await prepare();
+   await set("public-manual-web","");await set("public-manual-mcp","");
+   await click("public-save-web-generate");await click("public-save-mcp-generate");
+   const generated=await evaluate("({web:document.getElementById('public-manual-web').value,mcp:document.getElementById('public-manual-mcp').value})");
+   assert.match(generated.web,/^[a-f0-9]{64}$/);assert.match(generated.mcp,/^[a-f0-9]{64}$/);assert.notEqual(generated.web,generated.mcp);
+   publicCase.browserWeb=generated.web;publicCase.browserMcp=generated.mcp;
    await evaluate("document.getElementById('public-retain').checked=true");
    await click("public-save-web");
    await until(()=>evaluate("document.getElementById('public-status').textContent==='Web connection saved. You can now sign in using only your Web key.'"),"save independent Web");
    await click("public-save-mcp");
    await until(()=>evaluate("document.getElementById('public-status').textContent==='MCP connection saved. You can now sign in using only your MCP key.'"),"save independent MCP");
    assert.ok(await evaluate("!window.znectPublicTab.read()"));
+   assert.ok(await evaluate("document.getElementById('public-manual-web').value.length===64&&document.getElementById('public-manual-mcp').value.length===64"));
+   await click("public-save-web-verify");
+   await until(()=>evaluate("document.getElementById('public-save-web-status').textContent==='Independent key verified on this server.'"),"verify generated saved Web key");
+   await call("Page.bringToFront");
+   const copyPoint=await evaluate("(()=>{const n=document.getElementById('public-save-web-copy');n.scrollIntoView({block:'center'});const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+   await call("Input.dispatchMouseEvent",{type:"mousePressed",...copyPoint,button:"left",clickCount:1});
+   await call("Input.dispatchMouseEvent",{type:"mouseReleased",...copyPoint,button:"left",clickCount:1});
+   await until(()=>evaluate("document.getElementById('public-save-web-status').textContent==='64-character key copied. Keep it in a safe place.'"),"copy generated Web key");
+   assert.ok(await evaluate("(async()=>{const v=await navigator.clipboard.readText();return v.length===64&&v===document.getElementById('public-manual-web').value;})()",true));
    await navigate("/connect/web","connect");await set("token",publicCase.browserWeb);await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"saved Web without API session");
    await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
@@ -162,7 +176,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await paste("token");await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){
