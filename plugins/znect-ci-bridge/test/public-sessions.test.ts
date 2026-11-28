@@ -325,3 +325,32 @@ describe("saved connection confirmation",()=>{
   for(const mode of ["web","mcp"])for(const kind of ["save","recover"])expect(page).toContain('id="public-'+kind+'-'+mode+'-status"');
  });
 });
+
+describe("existing-key checks",()=>{
+ it("checks permanent and temporary registration without API input or modifying the connection",async()=>{
+  const f=fixture(),web="c".repeat(64),mcp="d".repeat(64),path="/public/connection/web/check";
+  expect((await f.call(path,"POST",web)).status).toBe(401);
+  const a=await (await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:web})).json() as any;
+  for(const key of [web,a.webToken])expect(await (await f.call(path,"POST",key)).json()).toEqual({mode:"web",registered:true,retention:"temporary",expiresAt:a.expiresAt});
+  expect((await f.call(path,"POST",a.mcpToken)).status).toBe(401);
+  expect(await (await f.call("/public/connection/mcp/check","POST",a.mcpToken)).json()).toEqual({mode:"mcp",registered:true,retention:"temporary",expiresAt:a.expiresAt});
+  expect((await f.call("/public/connection/web","POST",a.webToken,{accessToken:web,retain:true})).status).toBe(201);
+  expect((await f.call("/public/connection/mcp","POST",a.webToken,{accessToken:mcp,retain:true})).status).toBe(201);
+  expect(await (await f.call(path,"POST",web)).json()).toEqual({mode:"web",registered:true,retention:"until_deleted"});
+  expect((await f.call(path,"POST",mcp)).status).toBe(401);
+  expect((await f.call(path,"POST",web,undefined,"https://foreign.example")).status).toBe(403);
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  expect((await f.call(path,"POST",a.webToken)).status).toBe(401);
+  expect(await (await f.call(path,"POST",web)).json()).toEqual({mode:"web",registered:true,retention:"until_deleted"});
+  expect((await f.call("/public/connection/web","DELETE",web)).status).toBe(204);
+  expect((await f.call(path,"POST",web)).status).toBe(401);
+ });
+ it("keeps key management collapsed initially, containing the creation and checking controls",()=>{
+  const page=publicLanding();
+  const start=page.indexOf('<details id="public-access-keys" class="public-key-settings">'),end=page.indexOf("</details>",start);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(page.slice(start,end)).toContain("<summary>Create and save access tokens</summary>");
+  for(const mode of ["web","mcp"])for(const suffix of ["","-generate","-verify","-copy"])expect(page.slice(start,end)).toContain('id="public-save-'+mode+suffix+'"');
+  expect(page.indexOf('id="public-create"')).toBeGreaterThan(end);
+ });
+});
