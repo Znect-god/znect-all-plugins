@@ -2,7 +2,7 @@ import {describe,it,expect} from "vitest";
 import {runInNewContext} from "node:vm";
 import {publicDashboard,publicLanding} from "../src/public-ui";
 class Node {
- constructor(tag="div"){this.tag=tag;this.value="";this.children=[];this.handlers={};this.hidden=false;this.disabled=false;this.textContent="";this.className="";}
+ constructor(tag="div"){this.tag=tag;this.value="";this.children=[];this.handlers={};this.hidden=false;this.disabled=false;this.textContent="";this.className="";this.dataset={mode:"mcp"};}
  addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);}
  replaceChildren(...items){this.children=items;if(this.tag==="select")this.value=items[0]?.value??"";}
  appendChild(node){this.children.push(node);if(this.tag==="select"&&this.children.length===1)this.value=node.value;return node;}
