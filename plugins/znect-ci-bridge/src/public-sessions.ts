@@ -52,7 +52,7 @@ export class PublicQuotaStore {
   if(request.method!=="POST"||(kind!=="setup"&&kind!=="read"&&kind!=="manual"))return json({error:"not_found"},404);
   return this.state.blockConcurrencyWhile(async()=>{
    const day=Math.floor(Date.now()/86400000),previous=await this.state.storage.get<QuotaState>("quota");
-   const counter=previous?.day===day?previous:{day,setup:0,read:0};
+   const counter:QuotaState=previous?.day===day?previous:{day,setup:0,read:0};
    if((counter[kind]??0)>=PUBLIC_DAILY_QUOTA[kind])return new Response(null,{status:429,headers:{"retry-after":String(Math.max(1,Math.ceil(((day+1)*86400000-Date.now())/1000)))}});
    counter[kind]=(counter[kind]??0)+1;
    await this.state.storage.put("quota",counter);
