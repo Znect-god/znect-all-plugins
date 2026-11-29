@@ -141,3 +141,8 @@
 - [x] База 5d9fc58: CI 46263141619 4/4, 514/514 core Vitest, 63 relay, 5 pilot tests; прежние проверки не повторять без причины.
 - [x] Добавлен безопасный маркер configured_source_sha для публичного Worker и точного staging-пакета, а также read-only операторский probe с двумя независимыми парами Web/MCP, сверкой регистра, существующих runs и явным отказом доступа к чужому run. Маркер не подтверждает развёртывание сам по себе. Unit/Workerd fixtures добавлены; точный CI ожидается.
 - [ ] Фактическое развёртывание и приёмка реальных проектов и устройств, лицензионное решение и выпуск. Не создавать новых веток.
+
+### 29.11 — dependency evidence reconciliation
+- [x] Exact 69a32fa CI 46263876952 passed 4/4, 520/520 tests. Reviewed 42 prior notice/obligation flags against Standard/Combined actual bundle inputs; standalone MCP remains separate.
+- [x] Added automated bundle contribution and original notice integrity classification; public staging retains exact installed and bundle evidence. Regression tests added. Exact CI pending; not legal approval.
+- [ ] Hosted verification and release authorization remain pending; no deployment or new branches.

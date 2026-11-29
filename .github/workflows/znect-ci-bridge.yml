@@ -87,7 +87,21 @@ jobs:
           sha256sum -c SHA256SUMS
           npm ci
           npm run build
-          npm run dry-run
+          npm run dry-run -- --metafile "$RUNNER_TEMP/public-template-meta.json"
+
+      - name: Inventory exact staged public package and classify bundle licenses
+        run: |
+          node scripts/collect-license-evidence.mjs "$RUNNER_TEMP/public-template-build" "$RUNNER_TEMP/public-license-evidence"
+          node scripts/classify-bundle-licenses.mjs "$RUNNER_TEMP/public-license-evidence" "$RUNNER_TEMP/public-template-meta.json" "$RUNNER_TEMP/public-license-evidence/bundle-license-report.json"
+          cp "$RUNNER_TEMP/public-template-meta.json" "$RUNNER_TEMP/public-license-evidence/bundle-meta.json"
+
+      - name: Retain public dependency and bundle evidence (not legal approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-public-license-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/public-license-evidence/
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Retain isolated public source candidate (not a release)
         uses: actions/upload-artifact@v4
@@ -118,7 +132,9 @@ jobs:
           if-no-files-found: error
 
       - name: Inventory installed combined dependency license evidence
-        run: node scripts/collect-license-evidence.mjs "$PWD" "$RUNNER_TEMP/combined-license-evidence"
+        run: |
+          node scripts/collect-license-evidence.mjs "$PWD" "$RUNNER_TEMP/combined-license-evidence"
+          node scripts/classify-bundle-licenses.mjs "$RUNNER_TEMP/combined-license-evidence" "$RUNNER_TEMP/combined-worker-meta.json" "$RUNNER_TEMP/combined-license-evidence/bundle-license-report.json"
       - name: Retain original dependency license evidence (not legal approval)
         uses: actions/upload-artifact@v4
         with:
@@ -187,6 +203,9 @@ jobs:
       - name: Inventory installed edition license evidence
         working-directory: ${{ runner.temp }}/znect-edition
         run: node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/scripts/collect-license-evidence.mjs" "$PWD" "$RUNNER_TEMP/edition-license-evidence"
+      - name: Classify exact Standard bundle dependency contributions
+        if: matrix.edition == 'standard'
+        run: node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/scripts/classify-bundle-licenses.mjs" "$RUNNER_TEMP/edition-license-evidence" "$RUNNER_TEMP/standard-worker-meta.json" "$RUNNER_TEMP/edition-license-evidence/bundle-license-report.json"
       - name: Retain original edition notices (not legal approval)
         uses: actions/upload-artifact@v4
         with:
