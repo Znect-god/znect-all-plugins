@@ -75,3 +75,25 @@ Before deleting each ref, confirm no external deployment/build binding and that 
 - `work/cibridge-setup-wizard`
 
 Both heads are already ancestors of development; remove them after confirming external branch migration and preserving the live deployment. Final count: 7 permanent refs. Current count: 51 until actual deletion. Only seven permanent refs must remain; do not create more.
+
+## 29 November — post-cleanup inventory and 1.0.0 checkpoint (supersedes the 51-ref snapshot above)
+
+10 branches remain, 41 historical refs removed by owner; no new branches created. Keep the 7 permanent refs: main, ci-bridge, ci-bridge-dev, ci-bridge-experimental, file-bridge, feature/znect-screen-bridge-foundation, catalog/znect-forge. Three extras remain:
+
+| Ref | SHA | Unique commits vs develop | Decision |
+|---|---|---|---|
+| work/ci-bridge-pipeline-observation-ui | c5cc361c7b6a772d46d0337bfd4d1800ce1a5b71 | 0 | Remove after external build binding check |
+| deploy/cibridge-pilot-verified | 9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c | 0 | Hold until Cloudflare pilot branch mapping migrated |
+| work/cibridge-setup-wizard | 9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c | 0 | Same head as pilot; hold until external mapping checked |
+
+No open PRs at audit. Other product branches untouched. File Bridge has Android source/Gradle but no plugin.json at the catalog path; Screen Bridge prototype is documentation only; Forge catalog remains an unsigned empty template. Historical CI Bridge stub docs inherited in these other branches are not canonical sources and not modified in this CI Bridge task.
+
+Development ace652a698ffad87d59dc96c74a166caabac2373 — [exact CI 46261338671](https://github.com/Znect-god/znect-all-plugins/actions/runs/46261338671) completed success, 4/4 jobs, 503/503 core Vitest, zero reported npm vulnerabilities, public HTTPS Chromium and native clipboard, isolated SQLite sessions, independent Standard/MCP and source/package checks. Initial 20e7051 failed 3 clipboard mock tests; fixed in 49bb8a2, then reconciled theme storage edge cases in final candidate. Experimental 946b230b2a9fa531a84f29ef30ad0d8d9110fa4f is synchronized with verified development except history index; all archival parents retained. Independent CI on the newly synchronized experiment is not yet asserted.
+
+Implemented public checkboxes/bulk add, optional Pipelines link and name filter, duplicate/capacity guard, unresolved identity disabled, manual GitHub URL completion, stale discovery invalidation and allowlisted localized provider errors. Guide and branch policy updated. The existing independent login modes and configured relay architecture supersede old alternative branches. Historical support, legal and packaging changes reviewed at feature level; approved ZBL retained and notice tamper checks passed. Do not copy obsolete alternatives wholesale. Exhaustive line-by-line functional equivalence and final rights review are not asserted.
+
+Release artifacts (CI-reported digest, not independently downloaded/rehashed):
+- [znect-ci-bridge-source-candidate-ace652a698ffad87d59dc96c74a166caabac2373](https://github.com/Znect-god/znect-all-plugins/actions/runs/46261338671/artifacts/15310511437) — sha256:43fd63b49b6f018e164e9f72fa022dd782641943ba2484793ce784b0022547fa
+- [znect-ci-bridge-public-candidate-ace652a698ffad87d59dc96c74a166caabac2373](https://github.com/Znect-god/znect-all-plugins/actions/runs/46261338671/artifacts/15309803908) — sha256:f14d83ed6114789d810434f7da7fd2fc899700ad08e0eb30aaf820f78ed9f154
+
+Remaining: Cloudflare branch mapping and exact hosted revision; actual CircleCI personal token with own projects; two independent mode logins, physical Android export/clipboard, external compatible MCP, applicable webhook/relay and rollback, privacy/rights and shipped notice review, release/tag. No actual hosted deployment or new CircleCI build performed. Public health fetches through available web tool were inaccessible, not proof of outage. No tag or stable promotion until applicable live gates pass. See issue #40.
