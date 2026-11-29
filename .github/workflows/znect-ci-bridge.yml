@@ -92,6 +92,11 @@ jobs:
           fi
           CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE=1 node scripts/workerd-public-smoke.mjs "${bundles[0]}"
 
+      - name: Observe existing public health (informational, no credentials)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-dev'
+        continue-on-error: true
+        run: node scripts/public-health-observation.mjs "$GITHUB_SHA"
+
       - name: Stage and verify separate public candidate package (no deployment)
         run: |
           node scripts/stage-public-template.mjs "$RUNNER_TEMP/public-template" "$GITHUB_SHA" znect-ci-bridge-public-test 9876543230 9876543231

@@ -168,3 +168,7 @@
 - [x] 746d5fe / CI 46273353229 completed 4/4; 538 core tests in 46 files, 63 relay, 5 pilot, real local SQLite and Chromium, unified candidate; zero npm-reported vulnerabilities.  e8ded82 intermediate packaging job was superseded by later push, not a standalone green run.
 - [x] Removed superseded manual commands from PUBLIC_STAGING.md; only the unified build entrypoint is current. Added conservative typed binding normalization and recheck of active deployment/version after reading metadata; unknown schema and concurrent changes are reported as unavailable. Regression tests added; exact new CI pending.
 - [ ] Hosted credential availability, actual Cloudflare snapshot, real provider/Android/MCP and legal approval remain outstanding. No deployment/upload/activation.
+
+### 29.11 — public health observation independent of dashboard
+- 0904a1e exact CI 46274703347 completed successfully. Confirmed migration tag, branch/SHA and subdomain API fields against Cloudflare documentation; actual authenticated metadata remains unavailable.
+- Added bounded, credential-free GET-only observation of the two known public health URLs to the existing development push CI, with five regression tests. Informational only: no deployment, no provider calls, no redirects, no secrets. Actual observation and exact new CI pending.
