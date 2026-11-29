@@ -186,3 +186,5 @@
 - [x] Direct-mode review: explicit selector for nonstandard formats, no automatic forwarding of arbitrary credentials, correct encrypted file import and warnings, separate partial catalog notice, provider failure details, real browser/external MCP dispatch and provider-error fixtures. CI pending.
 
 - [x] Extended actual bundled workerd/SQLite and Chromium acceptance with direct Web/MCP before creating any sessions, scoped run retrieval, cross-account denial and two independent browser tokens. All previous acceptance checks retained. Exact CI pending.
+
+- [x] Corrected fixture-only 429 caused by combining all expanded direct and legacy acceptance requests on the same simulated IP. Separate reserved documentation IPs model independent users; production limit and all denial assertions unchanged. Rerun exact CI.
