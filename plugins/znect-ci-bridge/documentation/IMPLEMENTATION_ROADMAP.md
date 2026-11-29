@@ -160,3 +160,6 @@
 
 ### 29.11 — CI race and hosted metadata preflight
 - Exact security change 09d7830 CI 46272462841 and build entrypoint d36ea8d CI 46272672724 passed 4/4; latest 531/531 tests, real local SQLite concurrent registration fixture passed. Added bounded waiting for exact current CI to avoid repeated manual retries and sanitized read-only inspection of target active version, migration, bindings and subdomain/Cron if existing build credentials are accessible. No upload or activation; live metadata availability not yet verified. New exact CI pending.
+
+### Concurrency and legacy rollback edge cases
+- Prevent creation of any legacy manual locator after migration (legacy temporary keys remain readable/revocable; save with fresh key). Conditional saved deletion compares encrypted record IV within Durable Object serialization, so stale requests cannot remove replacements. Added two focused regressions; exact CI pending. No legacy storage deletion or hosted rollout.

@@ -89,10 +89,11 @@ export class PublicSessionStore {
   if(path==="/connection"){
    if(!["GET","POST","DELETE"].includes(request.method))return json({error:"not_found"},404);
    let value:unknown;if(request.method==="POST"){try{value=await body(request,100000);}catch{return json({error:"invalid"},400);}if(!record(value)||!record(value.envelope)||typeof value.envelope.iv!=="string"||typeof value.envelope.data!=="string")return json({error:"invalid"},400);}
+   if(request.method==="DELETE"){try{value=await body(request,1024);}catch{return json({error:"invalid"},400);}if(!record(value)||typeof value.expectedIv!=="string"||!value.expectedIv||value.expectedIv.length>256)return json({error:"invalid"},400);}
    return this.state.blockConcurrencyWhile(async()=>{
     const saved=await this.state.storage.get<SavedConnection>("connection");
     if(request.method==="GET")return saved?json(saved):denied();
-    if(request.method==="DELETE"){if(!saved)return denied();await this.clear();return new Response(null,{status:204});}
+    if(request.method==="DELETE"){if(!saved)return denied();if(saved.envelope.iv!==(value as {expectedIv:string}).expectedIv)return json({error:"connection_changed"},409);await this.clear();return new Response(null,{status:204});}
     const alias=await this.state.storage.get<{id:string;expires:number}>("alias");
     if(saved||(alias&&alias.expires>Date.now()&&(!record(value)||value.sourceId!==alias.id)))return json({error:"exists"},409);
     await this.state.storage.deleteAlarm();await this.state.storage.delete("alias");
@@ -152,11 +153,12 @@ async function registrationAlias(env:PublicSessionEnv,token:string,mode:"web"|"m
  const other=await existingManual(env,opposite);
  if(other.connection.ok||other.pointer)return null;
  const old=await existingManual(env,own);
- const expected=source?.config[mode==="web"?"PUBLIC_MANUAL_WEB_ALIAS":"PUBLIC_MANUAL_MCP_ALIAS"];
  const otherExpected=source?.config[mode==="web"?"PUBLIC_MANUAL_MCP_ALIAS":"PUBLIC_MANUAL_WEB_ALIAS"];
  if(otherExpected===shared||otherExpected===own)return null;
  if(old.connection.ok)return null;
- if(old.pointer)return source&&expected===own&&old.pointer.id===source.id?own:null;
+ // Never create a new legacy record, including promotion of an old pointer.
+ // Otherwise deletion of that pointer could race a shared-key registration.
+ if(old.pointer)return null;
  return shared;
 }
 function secureOrigin(request:Request,url:URL){return url.protocol==="https:"&&request.headers.get("origin")===url.origin&&(!request.headers.has("sec-fetch-site")||request.headers.get("sec-fetch-site")==="same-origin");}
@@ -266,11 +268,11 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    const {object:permanent,connection,pointer}=lookup;
    if(connection.ok){
     if(revoke)return denied(); // Temporary-session deletion must not delete a saved connection.
-    let config:Config;try{const saved=await connection.json<SavedConnection>();config=await unseal(saved.envelope,key(env,alias));}catch{return denied();}
+    let config:Config,saved:SavedConnection;try{saved=await connection.json<SavedConnection>();config=await unseal(saved.envelope,key(env,alias));}catch{return denied();}
     if(!await safeEqual(alias,(mode==="mcp"?config.PUBLIC_MANUAL_MCP_ALIAS:config.PUBLIC_MANUAL_WEB_ALIAS)||""))return denied();
     if(verifyConnection)return json({mode,saved:true,retention:"until_deleted",projects:parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects.length});
     if(checkConnection)return json({mode,registered:true,retention:"until_deleted"});
-    if(deleteConnection){const result=await permanent.fetch("https://public-session/connection",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
+    if(deleteConnection){const result=await permanent.fetch("https://public-session/connection",{method:"DELETE",body:JSON.stringify({expectedIv:saved.envelope.iv})});if(result.status===409)return json({error:"connection_changed"},409);return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
     const blocked=await quota(env,"read");if(blocked)return blocked;
     const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
     if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}

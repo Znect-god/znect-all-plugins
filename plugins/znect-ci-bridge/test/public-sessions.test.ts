@@ -460,3 +460,35 @@ describe("manual key uniqueness and quota-independent revocation",()=>{
   expect((await f.call("/public/connection/web","DELETE",token)).status).toBe(204);
  });
 });
+
+
+describe("legacy migration and conditional revocation",()=>{
+ const token="6".repeat(64),payload={...input("alpha",circleA),remember:undefined,accessToken:token,retain:true};
+ it("does not allow a delayed deletion to remove a newly registered opposite-mode connection",async()=>{
+  const f=fixture();expect((await f.call("/public/connection/web","POST",undefined,payload)).status).toBe(201);
+  const [alias,values]=[...f.values.entries()].find(([id,m])=>id.startsWith("manual:shared:")&&m.has("connection"))!;
+  const previousIv=(values.get("connection") as any).envelope.iv;
+  expect((await f.call("/public/connection/web","DELETE",token)).status).toBe(204);
+  expect((await f.call("/public/connection/mcp","POST",undefined,payload)).status).toBe(201);
+  const store=f.stores.get(alias)!;
+  const delayed=await store.fetch(new Request("https://public-session/connection",{method:"DELETE",body:JSON.stringify({expectedIv:previousIv})}));
+  expect(delayed.status).toBe(409);expect(await (await f.call("/mcp","POST",token)).json()).toEqual(["alpha"]);
+  expect((await f.call("/public/connection/mcp","DELETE",token)).status).toBe(204);
+ });
+ it("keeps a legacy temporary key readable but saves only under a new shared key",async()=>{
+  const f=fixture(),session=await (await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:token})).json() as any;
+  const id=session.webToken.split(".")[0],stored=f.values.get(id)!.get("session") as any;
+  const config=await unseal(stored.envelope,f.env.PUBLIC_SESSION_KEY+":"+id) as any;
+  const shared=config.PUBLIC_MANUAL_WEB_ALIAS,enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(f.env.PUBLIC_SESSION_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const legacy="manual:web:"+Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode("znect-public-manual-v1:web:"+token))),x=>x.toString(16).padStart(2,"0")).join("");
+  f.env.PUBLIC_SESSION_STORE.get(f.env.PUBLIC_SESSION_STORE.idFromName(legacy));f.values.get(legacy)!.set("alias",{id,expires:stored.expires});f.values.get(shared)!.clear();
+  config.PUBLIC_MANUAL_WEB_ALIAS=legacy;stored.envelope=await seal(config,f.env.PUBLIC_SESSION_KEY+":"+id);
+  expect(await (await f.call("/api/v1/projects","GET",token)).json()).toEqual(["alpha"]);
+  expect((await f.call("/public/connection/web","POST",session.webToken,{accessToken:token,retain:true})).status).toBe(409);
+  expect((await f.call("/public/connection/mcp","POST",session.webToken,{accessToken:token,retain:true})).status).toBe(409);
+  const newKey="7".repeat(64);
+  expect((await f.call("/public/connection/web","POST",session.webToken,{accessToken:newKey,retain:true})).status).toBe(201);
+  expect((await f.call("/public/session","DELETE",token)).status).toBe(204);
+  expect(await (await f.call("/api/v1/projects","GET",newKey)).json()).toEqual(["alpha"]);
+ });
+});
