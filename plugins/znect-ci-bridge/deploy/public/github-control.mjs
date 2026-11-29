@@ -12,7 +12,7 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
- if(["deploy","acceptance","legacy_update"].includes(value.operation)&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
+ if(["deploy","acceptance"].includes(value.operation)&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
  throw Error("Invalid control operation");
 }
 export function makeGrant(report,sha){
@@ -50,7 +50,7 @@ async function main(){
  const report=await inspectHosted(credentials);
  console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));
  if(report.status==="unavailable")throw Error("Cloudflare inspection unavailable: "+report.reason);
- if(request.operation==="inspect"||request.operation==="acceptance"||request.operation==="legacy_update")return;
+ if(request.operation==="inspect"||request.operation==="acceptance")return;
  // A request-only commit may refer to a verified ancestor; no other source changes are allowed.
  git(["merge-base","--is-ancestor",request.source_sha,head]);
  if(git(["diff","--name-only",request.source_sha,head])!==requestPath)throw Error("Request must change only the control file after verified source");

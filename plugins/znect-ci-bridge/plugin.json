@@ -12,7 +12,8 @@
     ],
     "tested": [
       "2026-11-25 engineering checks for c75cd048d14888c5049aaf84c78471d938b4920c; no live deployment proof",
-      "2026-11-27 current engineering baseline 3704b33, run 45957244163; hosted acceptance of this revision pending"
+      "2026-11-27 current engineering baseline 3704b33, run 45957244163; hosted acceptance of this revision pending",
+      "2026-11-30: runtime f4c5af29b3acff735896c6674560b8fecb4126d1, 574/574 engineering tests and 4/4 jobs, post-migration hosted 20/20 auth and 17/17 session checks"
     ]
   },
   "permissions": [
@@ -37,12 +38,12 @@
     "Public sessions: independent encrypted Durable Objects, separate HMAC-authenticated web/MCP capabilities, expiration, revocation and global admission quotas"
   ],
   "limitations": [
-    "1.0.0 release candidate; public hosting and independent live runtime acceptance pending",
     "Standalone MCP does not currently store webhook events",
     "No confirmed custom MCP access on target ChatGPT account; no automatic chat delivery without supported client mechanism",
-    "Legacy Worker retained until separately authorized migration",
-    "Shared operation budget implemented; live provider and remote OAuth acceptance pending",
-    "Public hosting: no OAuth, shared webhook history, relay or automatic AI chat delivery; direct static-bearer MCP depends on client support"
+    "Public hosting: no OAuth, shared webhook history, relay or automatic AI chat delivery; direct static-bearer MCP depends on client support",
+    "Hosted candidate functionally verified; stable publication pending Android owner acceptance, independent review and license/rights gates",
+    "CircleCI missing terminal workflow cursor: observed diagnostics explicitly incomplete; strict completeness not established",
+    "Real nonempty structured test-result fixture, external target ChatGPT client and production relay delivery not certified"
   ],
   "testing": {
     "historical_evidence": "documentation/history/plugin-legacy.json",
@@ -58,25 +59,35 @@
       "sbom": "both modes generated"
     },
     "pending": [
-      "Independent current source archive checksum review and final documentation-only revision packaging verification",
-      "Exact candidate hosted provider reads, private relay/Cron, rollback, public peer HTTPS and target AI client",
-      "Android UI acceptance",
-      "Rights-holder verification, third-party license compliance, package license inclusion and release approval",
-      "Public 1.0.0 exact-revision validation, real isolated sessions and privacy/retention review, public hosting approval"
+      "Final documentation freeze exact package verification and independent archive checksum review",
+      "Maintainer physical Android UI/file/clipboard acceptance",
+      "Rights-holder verification, beta-to-stable license scope and distribution approval, independent security review",
+      "Target AI client eligibility, real nonempty structured test fixture, actual production scheduled relay delivery"
     ],
     "latest_engineering_baseline": {
-      "sha": "7263c3df9d2779051f37e60b7c0511460cf4d91b",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46269288336",
-      "core_tests": 524,
-      "relay_tests": 63,
-      "pilot_gate_tests": 5,
+      "sha": "f4c5af29b3acff735896c6674560b8fecb4126d1",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46313167785",
+      "core_tests": 574,
+      "test_files": 47,
       "jobs_passed": 4,
-      "conclusion": "verified historical engineering baseline; subsequent security/build changes require exact CI; live pending"
+      "conclusion": "verified runtime source; final documentation package pending exact CI"
     },
     "public_candidate_baseline": {
       "sha": "d8840bb35bb15b68b9371625287cfdcac87c3ea7",
       "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46056005959",
       "conclusion": "TypeScript, Vitest, audit, independent Standard/MCP and public Worker dry-run passed; combined browser fixture failed at Chrome debugger startup. Full CI and live acceptance not passed."
+    },
+    "hosted_acceptance": {
+      "source_sha": "f4c5af29b3acff735896c6674560b8fecb4126d1",
+      "original_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
+      "candidate_version": "fc84c646-4972-4918-a2dd-73dd872a0a2a",
+      "migration_run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46315439510",
+      "acceptance_run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46315679196",
+      "authentication_checks_passed": 20,
+      "session_checks_passed": 17,
+      "legacy_artifacts_available": true,
+      "matching_run_count": 30,
+      "stable_release": false
     }
   },
   "secrets": [
@@ -92,13 +103,13 @@
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
     "shared_core": "src/read-api.ts and provider/diagnostics modules",
     "assistant_permissions": "Read-only CircleCI, no mutation",
-    "public": "Separate Worker, expiring isolated user sessions, optional manual reports and static Bearer MCP; not deployed"
+    "public": "Separate deployed candidate Worker; isolated temporary sessions and independently retained keys, manual reports and static Bearer MCP; stable release pending"
   },
   "ci_execution_policy": {
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "1.0.0 candidate, public promotion held; exact evidence in issue #40, no automatic production upload"
+    "current_state": "1.0.0 hosted functional candidate; exact runtime verified; stable publication held for user/release gates"
   },
   "editions": {
     "standard": {
@@ -139,7 +150,13 @@
     "entrypoint": "src/public-worker.ts",
     "config": "wrangler.public.toml",
     "setup_secret": "PUBLIC_SESSION_KEY",
-    "status": "candidate_not_deployed",
-    "public_routes_enabled": false
+    "status": "hosted_candidate_functionally_verified_not_released",
+    "public_routes_enabled": false,
+    "public_routes_enabled_scope": "checked-in self-hosted template only; deployed candidate has workers.dev enabled",
+    "hosted_candidate": {
+      "url": "https://znect-ci-bridge-public-candidate.znect699.workers.dev/",
+      "public_routes_enabled": true,
+      "stable_release": false
+    }
   }
 }

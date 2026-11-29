@@ -1,5 +1,12 @@
 ## Unreleased
 
+### 1.0.0 functional freeze — 30.11.2026
+
+- Restore and verify existing CircleCI GitHub authorization, independent Web/MCP keys, direct and temporary-session modes.
+- Fix artifact lists with verified v2 fallback for v3 404 and private diagnostic text download with job-scoped initial authentication; never forward credentials on redirects.
+- Update original Worker using pinned 0% canary and preserve all eight secret bindings, event namespace and existing cron. Confirm old keys through original and public candidate.
+- Post-migration real 20/20 auth and 17/17 isolated-session checks passed; exact runtime 574/574 core tests. Preserve explicit partial diagnostics when provider pagination is unknown. No user UI changes or new features. Pending maintainer Android check and stable-release gates.
+
 ## [1.0.0] — release candidate, 2026-11-27 (not released)
 
 - Unified version 1.0.0 for runtime and package manifests; dependency versions unchanged.

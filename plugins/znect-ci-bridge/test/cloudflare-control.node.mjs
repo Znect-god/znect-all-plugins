@@ -6,7 +6,7 @@ test("strict request allowlist",()=>{
  assert.equal(parseRequest({operation:"inspect",request_id:"initial"}).operation,"inspect");
  assert.equal(parseRequest({operation:"deploy",request_id:"next",source_sha:sha}).source_sha,sha);
  assert.equal(parseRequest({operation:"acceptance",request_id:"test",source_sha:sha}).operation,"acceptance");
- for(const value of [null,{}, {operation:"shell",request_id:"x"},{operation:"inspect",request_id:"x",worker:"other"},{operation:"deploy",request_id:"x",source_sha:"main"}])assert.throws(()=>parseRequest(value));
+ for(const value of [null,{}, {operation:"shell",request_id:"x"},{operation:"legacy_update",request_id:"retired",source_sha:sha},{operation:"inspect",request_id:"x",worker:"other"},{operation:"deploy",request_id:"x",source_sha:"main"}])assert.throws(()=>parseRequest(value));
 });
 test("baseline must preserve configuration",()=>{
  const checks=Object.fromEntries(["durable_objects","rate_limits","session_secret_present","known_bindings_only","compatibility","migration","cron_disabled","preview_urls_disabled"].map(k=>[k,true]));

@@ -133,13 +133,3 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
-      - name: Verify original Worker at zero percent before promotion
-        if: steps.request.outputs.operation == 'legacy_update'
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
-          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
-          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
-          WRANGLER_SEND_METRICS: 'false'
-        run: node plugins/znect-ci-bridge/deploy/public/legacy-update.mjs

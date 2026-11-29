@@ -36,3 +36,6 @@ No deletion or release has been performed by this checkpoint. No new branches.
 
 ### Verified current development
 The development candidate 49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c passed all four engineering jobs; experiment was synchronized at 92e10d14f0edca1caae3f04f640fc4e2b23c30af, retaining the archival parents. No new branches created. The remaining pipeline-observation-ui head is reachable from current development, both pilot refs share one head. Runtime binding verification remains a distinct gate.
+
+## 30.11 — functional freeze
+Both hosted candidate and original compatibility Worker use verified runtime source f4c5af29b3acff735896c6674560b8fecb4126d1. Existing ci-bridge stable (d954bda55614fbac248ddda3389e2d349cb4d86d) remains unchanged until maintainer acceptance. No branch deletion or forced updates. Source-only deployment controls are separate from accepted runtime and not new product branches.
