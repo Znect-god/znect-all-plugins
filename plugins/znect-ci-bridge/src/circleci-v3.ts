@@ -848,7 +848,7 @@ export async function getCircleCiJobArtifact(
   if (typeof rawUrl !== "string") throw new Error("CircleCI artifact does not include a download URL.");
   const url = allowedArtifactUrl(rawUrl);
   if (!url) throw new Error("CircleCI artifact URL is not on an allowed HTTPS host.");
-  const response = await fetchAllowedArtifact(url, 3, budget);
+  const response = await fetchAllowedArtifact(url, 3, budget,{token,jobId});
   if (!response.ok) {
     await discardResponseBody(response);
     throw new Error(`CircleCI artifact download failed (HTTP ${response.status}).`);

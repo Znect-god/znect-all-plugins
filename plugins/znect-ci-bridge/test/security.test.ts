@@ -314,3 +314,39 @@ describe("structured output redaction",()=>{
     }finally{vi.unstubAllGlobals();}
   });
 });
+
+describe("job-scoped authenticated artifact output",()=>{
+ const jobId="123e4567-e89b-42d3-a456-426614174003";
+ const auth={token:"private-ci-token",jobId};
+ const initial="https://output.circle-artifacts.com/output/job/"+jobId+"/artifacts/0/report.txt";
+ afterEach(()=>vi.unstubAllGlobals());
+ it("authenticates only the initial verified output endpoint, not the storage redirect",async()=>{
+  const f=vi.fn().mockResolvedValueOnce(new Response(null,{status:302,headers:{Location:"https://bucket.s3.amazonaws.com/report.txt?X-Amz-Signature=synthetic"}})).mockResolvedValueOnce(new Response("report"));
+  vi.stubGlobal("fetch",f);
+  await expect((await fetchAllowedArtifact(new URL(initial),3,undefined,auth)).text()).resolves.toBe("report");
+  expect(new Headers(f.mock.calls[0][1].headers).get("Circle-Token")).toBe(auth.token);
+  expect(new Headers(f.mock.calls[1][1].headers).has("Circle-Token")).toBe(false);
+  expect(new Headers(f.mock.calls[1][1].headers).has("Authorization")).toBe(false);
+ });
+ it("does not forward credentials even to another same-host redirect",async()=>{
+  const f=vi.fn().mockResolvedValueOnce(new Response(null,{status:307,headers:{Location:initial+"?redirect=1"}})).mockResolvedValueOnce(new Response("report"));
+  vi.stubGlobal("fetch",f);
+  await fetchAllowedArtifact(new URL(initial),3,undefined,auth);
+  expect(new Headers(f.mock.calls[0][1].headers).has("Circle-Token")).toBe(true);
+  expect(new Headers(f.mock.calls[1][1].headers).has("Circle-Token")).toBe(false);
+ });
+ it("does not send credentials to a different job, path, host or signed URL",async()=>{
+  const f=vi.fn().mockImplementation(()=>Promise.resolve(new Response("report")));
+  vi.stubGlobal("fetch",f);
+  for(const url of [initial.replace(jobId,"123e4567-e89b-42d3-a456-426614174004"),"https://output.circle-artifacts.com/unrelated",initial+"?signature=synthetic","https://bucket.s3.amazonaws.com/report.txt","https://123-gh.circle-artifacts.com/report.txt"]){
+   await fetchAllowedArtifact(new URL(url),3,undefined,auth);
+  }
+  expect(f.mock.calls.every(c=>!new Headers(c[1].headers).has("Circle-Token"))).toBe(true);
+ });
+ it("still rejects login or foreign-host redirects without forwarding credentials",async()=>{
+  const f=vi.fn().mockResolvedValueOnce(new Response(null,{status:307,headers:{Location:"https://app.circleci.com/login"}}));
+  vi.stubGlobal("fetch",f);
+  await expect(fetchAllowedArtifact(new URL(initial),3,undefined,auth)).rejects.toThrow("redirect target is not allowed");
+  expect(f).toHaveBeenCalledTimes(1);
+ });
+});

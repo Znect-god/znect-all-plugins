@@ -295,7 +295,8 @@ export async function readBoundedJson<T>(
 export async function fetchAllowedArtifact(
   initialUrl: URL,
   maxRedirects = 3,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  artifactAuth?: {token:string;jobId:string}
 ): Promise<Response> {
   // Enforce the allowlist at the network boundary as well as at the current
   // caller. This prevents a future caller from turning this helper into an
@@ -305,9 +306,18 @@ export async function fetchAllowedArtifact(
     throw new Error("Artifact download URL is not on an allowed HTTPS host.");
   }
   let currentUrl = allowedInitialUrl;
+  // Private artifact downloads require Circle-Token on the provider's initial
+  // job-scoped output endpoint. Never forward a credential across redirects,
+  // to storage hosts, other subdomains, or arbitrary paths on the output host.
+  const initialAuth=artifactAuth&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(artifactAuth.jobId)&&
+    allowedInitialUrl.hostname==="output.circle-artifacts.com"&&
+    allowedInitialUrl.pathname.startsWith("/output/job/"+artifactAuth.jobId+"/artifacts/")&&
+    !allowedInitialUrl.search&& !allowedInitialUrl.hash
+    ?{"Circle-Token":artifactAuth.token}:undefined;
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
     const response = await fetchWithSafeErrors(currentUrl.toString(), {
       method: "GET",
+      ...(redirectCount===0&&initialAuth?{headers:initialAuth}:{}),
       redirect: "manual",
       signal: AbortSignal.timeout(15_000)
     }, "CircleCI artifact", budget);
