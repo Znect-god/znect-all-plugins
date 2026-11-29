@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 // @ts-expect-error engineering JS helper
-import {verifyIdentity,verifyChecks,configForSource} from "../deploy/public/build.mjs";
+import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted} from "../deploy/public/build.mjs";
 const sha="a".repeat(40),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-dev",WORKERS_CI_COMMIT_SHA:sha};
 const names=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const run={head_sha:sha,head_branch:"ci-bridge-dev",event:"push",head_repository:{full_name:"Znect-god/znect-all-plugins"},status:"completed",conclusion:"success",id:12};
@@ -27,5 +27,55 @@ describe("public build identity and exact CI gate",()=>{
   expect(()=>configForSource(base.replace("workers_dev = false","workers_dev = true"))).toThrow("Unsafe");
   expect(()=>configForSource(base.replace("public-candidate","other"))).toThrow("Unsafe");
   expect(()=>configForSource(base+"\n[[routes]]")).toThrow("Unsafe");
+ });
+});
+
+
+describe("CI synchronization and safe Cloudflare inventory",()=>{
+ it("waits for the exact latest CI and rechecks the branch tip before every attempt",async()=>{
+  let reads=0,tipChecks=0,waits=0;
+  const get=async(path:string)=>path.startsWith("workflows/")?{workflow_runs:[++reads===1?{...run,status:"in_progress",conclusion:null}:run]}:{jobs};
+  expect(await waitForChecks(sha,get,()=>{tipChecks++;},async()=>{waits++;},3)).toBe(12);
+  expect([reads,tipChecks,waits]).toEqual([2,2,1]);
+ });
+ it("does not wait through failed exact CI or accept a stale successful rerun",async()=>{
+  let waits=0;
+  await expect(waitForChecks(sha,async()=>({workflow_runs:[run,{...run,id:13,conclusion:"failure"}]}),()=>{},async()=>{waits++;},3)).rejects.toThrow("not passed");
+  expect(waits).toBe(0);
+  await expect(waitForChecks(sha,async()=>({workflow_runs:[]}),()=>{},async()=>{waits++;},3)).rejects.toThrow("not passed");
+  expect(waits).toBe(2);
+ });
+ const account="a".repeat(32),token="fixture-private-token",deployment="11111111-1111-4111-8111-111111111111",version="22222222-2222-4222-8222-222222222222";
+ const worker="znect-ci-bridge-public-candidate";
+ const bindings=[{name:"PUBLIC_SESSION_STORE",type:"durable_object_namespace",class_name:"PublicSessionStore",namespace_id:"1".repeat(32)},{name:"PUBLIC_QUOTA_STORE",type:"durable_object_namespace",class_name:"PublicQuotaStore",namespace_id:"2".repeat(32)},{name:"PUBLIC_ADMISSION_LIMITER",type:"ratelimit",namespace_id:"2026112701",simple:{limit:60,period:60}},{name:"PUBLIC_READ_LIMITER",type:"ratelimit",namespace_id:"2026112702",simple:{limit:60,period:60}},{name:"PUBLIC_SESSION_KEY",type:"secret_text",text:"must-not-print"}];
+ const runtime={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"public-v2"};
+ function cloud({change=false,split=false,denied=false}={}){
+  const paths:string[]=[];
+  const fetcher=async(raw:string,init:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://api.cloudflare.com");expect(u.pathname.startsWith("/client/v4/accounts/"+account+"/workers/scripts/"+worker+"/")).toBe(true);
+   expect(init.method).toBe("GET");expect(init.redirect).toBe("error");expect((init.headers as Record<string,string>).Authorization).toBe("Bearer "+token);paths.push(u.pathname);
+   const send=(result:unknown)=>Response.json({success:true,result});
+   if(denied)return new Response("sensitive raw error",{status:403});
+   if(u.pathname.endsWith("/deployments"))return send({deployments:[{id:deployment,versions:[{version_id:version,percentage:split?50:100}]}]});
+   if(u.pathname.endsWith("/versions/"+version))return send({id:version,resources:{bindings:change?[...bindings,{name:"unknown",type:"plain_text",text:"must-not-print"}]:bindings,script_runtime:change?{...runtime,migration_tag:"public-v1"}:runtime}});
+   if(u.pathname.endsWith("/subdomain"))return send({enabled:change,previews_enabled:false});
+   if(u.pathname.endsWith("/schedules"))return send({schedules:[]});
+   throw Error("unexpected");
+  };
+  return {paths,fetcher};
+ }
+ it("reads only the active candidate metadata without claiming activation or printing credentials",async()=>{
+  const f=cloud(),report=await inspectHosted({account,token},f.fetcher);
+  expect(report).toMatchObject({status:"metadata_matches_candidate",deployment_id:deployment,active_version_id:version,upload_approved:false,activation_approved:false,route_and_access_policy_verified:false});
+  expect(f.paths).toHaveLength(4);expect(JSON.stringify(report)).not.toContain(token);expect(JSON.stringify(report)).not.toContain("must-not-print");
+ });
+ it("reports migration, binding and route mismatches rather than changing them",async()=>{
+  const f=cloud({change:true}),report=await inspectHosted({account,token},f.fetcher);
+  expect(report).toMatchObject({status:"metadata_differs",checks:{migration:false,known_bindings_only:false,workers_dev_disabled:false},upload_approved:false});
+ });
+ it("does not send credentials without a valid account; rejects split traffic and sanitizes access denial",async()=>{
+  const f=cloud({split:true});expect(await inspectHosted({account:"",token},f.fetcher)).toMatchObject({status:"unavailable",reason:"build_metadata_credentials_unavailable"});expect(f.paths).toHaveLength(0);
+  expect(await inspectHosted({account,token},f.fetcher)).toMatchObject({status:"unavailable",reason:"single_active_version_not_confirmed"});expect(f.paths).toHaveLength(1);
+  const denied=cloud({denied:true});expect(await inspectHosted({account,token},denied.fetcher)).toEqual({status:"unavailable",reason:"cloudflare_http_403",upload_approved:false,activation_approved:false});
  });
 });

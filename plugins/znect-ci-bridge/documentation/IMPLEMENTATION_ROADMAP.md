@@ -157,3 +157,6 @@
 
 ### One verified public build entrypoint
 - Canonical deploy/public/wrangler.toml; compatibility root retained and checked until external migration. Public package staging uses canonical config. Single script resolves absolute source location, installs locked dependencies, verifies exact branch/checkout/tip and four successful GitHub jobs in Cloudflare mode, runs only dry-run. Local exact CI exercises script from repository root; no upload or activation implementation enabled. Operator instructions consolidated; hosted configuration acceptance still required.
+
+### 29.11 — CI race and hosted metadata preflight
+- Exact security change 09d7830 CI 46272462841 and build entrypoint d36ea8d CI 46272672724 passed 4/4; latest 531/531 tests, real local SQLite concurrent registration fixture passed. Added bounded waiting for exact current CI to avoid repeated manual retries and sanitized read-only inspection of target active version, migration, bindings and subdomain/Cron if existing build credentials are accessible. No upload or activation; live metadata availability not yet verified. New exact CI pending.
