@@ -51,6 +51,11 @@ try{
  }
  const proof=await probePublic({origin,expectedSha:"b".repeat(40),scopes:[{name:"alpha",web:a.webToken,mcp:a.mcpToken},{name:"beta",web:b.webToken,mcp:b.mcpToken}]},(url,init)=>mf.dispatchFetch(url,init));
  assert.equal(proof.cross_scope_run_denial,"passed");assert.equal(proof.deployment_proven,false);
+ const raceKey="8".repeat(64),racePayload={circleToken:projects[0].secret,projects:[{name:"alpha",repository:"https://github.com/Example/alpha",circleProject:projects[0].slug}],accessToken:raceKey,retain:true};
+ const race=await Promise.all(["web","mcp"].map(mode=>call("/public/connection/"+mode,{method:"POST",payload:racePayload})));
+ assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+ const raceMode=race[0].status===201?"web":"mcp";
+ assert.equal((await call("/public/connection/"+raceMode,{method:"DELETE",token:raceKey})).status,204);
  const ns=await mf.getDurableObjectNamespace("PUBLIC_SESSION_STORE");
  const stored=await ns.get(ns.idFromName(a.webToken.split(".")[0])).fetch("https://public-session/session");
  assert.equal(stored.status,200);const ciphertext=await stored.text();assert.ok(!ciphertext.includes(a.webToken)&&!ciphertext.includes(projects[0].secret));

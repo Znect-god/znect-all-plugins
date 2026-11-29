@@ -151,3 +151,6 @@
 - [x] Диагностика пользователя: Cloudflare и git HEAD = 7310987407ad9c4d8840bf4a32556600dab7a251, на 10 коммитов позади проверенного 302cc4e. Отдельно подтверждено предупреждение о несовпадении name default wrangler.toml с публичным candidate Worker.
 - [x] Выделен корень deploy/public с согласованным wrangler.toml и общей кодовой базой/lockfile; CI сравнивает его с публичным шаблоном и выполняет dry-run из корня Cloudflare. Основной Wrangler не менялся. Точный новый CI ожидается.
 - [ ] Перенастроить Cloudflare на новый корень, получить фактический новый SHA, выполнить dry-run, проверить существующие bindings и только потом загрузить версию без активации.
+
+### Public security remediation
+- New manual keys share an atomic locator across modes, with legacy mode-specific reads retained; legacy cross-mode collisions, if any, need operator-led key replacement, not deletion or silent migration. Prevent wrong-mode promotion. Revocation bypasses global manual/read quotas but retains separate edge rate limit. Added unit and real local Durable Object concurrent registration tests; exact CI pending.

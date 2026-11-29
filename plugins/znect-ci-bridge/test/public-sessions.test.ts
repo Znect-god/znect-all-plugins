@@ -3,16 +3,18 @@ import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOT
 import publicWorker from "../src/public-worker";
 import {publicLanding,publicDashboard} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
+import {seal,unseal} from "../src/managed-setup";
 const host="https://public.example",circleA="fixture-circle-a",circleB="fixture-circle-b";
 const input=(name:string,token:string,remember=false)=>({circleToken:token,remember,projects:[{name,repository:"https://github.com/example/"+name,circleProject:"gh/example/"+name}]});
 function fixture(){
+ const serial=()=>{let tail:Promise<unknown>=Promise.resolve();return <T>(fn:()=>Promise<T>)=>{const next=tail.then(fn);tail=next.catch(()=>{});return next;};};
  const stores=new Map<string,PublicSessionStore>(),values=new Map<string,Map<string,unknown>>();
- const counters=new Map<string,unknown>(),quotaStore=new PublicQuotaStore({storage:{get:async(k:string)=>counters.get(k),put:async(k:string,v:unknown)=>{counters.set(k,v);}},blockConcurrencyWhile:async(fn:()=>Promise<unknown>)=>fn()} as any);
+ const counters=new Map<string,unknown>(),quotaStore=new PublicQuotaStore({storage:{get:async(k:string)=>counters.get(k),put:async(k:string,v:unknown)=>{counters.set(k,v);}},blockConcurrencyWhile:serial()} as any);
  const env={PUBLIC_QUOTA_STORE:{idFromName:(id:string)=>id,get:()=>({fetch:(url:string,init?:RequestInit)=>quotaStore.fetch(new Request(url,init))})},PUBLIC_SESSION_KEY:"a".repeat(64),PUBLIC_ADMISSION_LIMITER:{limit:async()=>({success:true})},PUBLIC_SESSION_STORE:{idFromName:(id:string)=>id,get:(id:string)=>{
   if(!stores.has(id)){
    const map=new Map<string,unknown>();values.set(id,map);
    const storage={get:async(k:string)=>map.get(k),put:async(k:string,v:unknown)=>{map.set(k,v);},delete:async(k:string)=>map.delete(k),deleteAll:async()=>map.clear(),setAlarm:async()=>{},deleteAlarm:async()=>{}};
-   stores.set(id,new PublicSessionStore({storage,blockConcurrencyWhile:async(fn:()=>Promise<unknown>)=>fn()} as any));
+   stores.set(id,new PublicSessionStore({storage,blockConcurrencyWhile:serial()} as any));
   }
   return {fetch:(url:string,init?:RequestInit)=>stores.get(id)!.fetch(new Request(url,init))};
  }}} as unknown as PublicSessionEnv;
@@ -413,5 +415,48 @@ describe("public project verification errors",()=>{
   const r=await f.call("/public/connection/web","POST",issued.webToken,{accessToken:"8".repeat(64),retain:true});expect(r.status).toBe(429);expect(r.headers.get("retry-after")).toBe("12");
   expect((await f.call("/api/v1/projects","GET",issued.webToken)).status).toBe(200);
   expect((await f.call("/api/v1/projects","GET","8".repeat(64))).status).toBe(401);
+ });
+});
+
+
+describe("manual key uniqueness and quota-independent revocation",()=>{
+ const token="6".repeat(64),payload={...input("alpha",circleA),remember:undefined,accessToken:token,retain:true};
+ it("rejects cross-mode duplicate saved and temporary registrations, even concurrent attempts",async()=>{
+  const f=fixture();
+  const responses=await Promise.all([f.call("/public/connection/web","POST",undefined,payload),f.call("/public/connection/mcp","POST",undefined,payload)]);
+  expect(responses.map(r=>r.status).sort()).toEqual([201,409]);
+  const mode=responses[0].status===201?"web":"mcp",other=mode==="web"?"mcp":"web";
+  expect((await f.call("/public/session","POST",undefined,{...input("beta",circleB),[other==="web"?"manualWebToken":"manualMcpToken"]:token})).status).toBe(409);
+  expect((await f.call("/public/connection/"+other,"DELETE",token)).status).toBe(401);
+  expect((await f.call("/public/connection/"+mode,"DELETE",token)).status).toBe(204);
+ });
+ it("does not promote a temporary Web alias into MCP using the same key",async()=>{
+  const f=fixture(),session=await (await f.call("/public/session","POST",undefined,{...input("alpha",circleA),manualWebToken:token})).json() as any;
+  expect((await f.call("/public/connection/mcp","POST",session.webToken,{accessToken:token,retain:true})).status).toBe(409);
+  expect((await f.call("/mcp","POST",token)).status).toBe(401);
+  expect((await f.call("/public/connection/web","POST",session.webToken,{accessToken:token,retain:true})).status).toBe(201);
+ });
+ it("allows saved deletion and temporary manual revocation at exhausted daily quotas",async()=>{
+  const f=fixture(),temporary="7".repeat(64);
+  expect((await f.call("/public/connection/web","POST",undefined,payload)).status).toBe(201);
+  expect((await f.call("/public/session","POST",undefined,{...input("beta",circleB),manualWebToken:temporary})).status).toBe(201);
+  const exhausted={day:Math.floor(Date.now()/86400000),setup:PUBLIC_DAILY_QUOTA.setup,read:PUBLIC_DAILY_QUOTA.read,manual:PUBLIC_DAILY_QUOTA.manual};
+  f.counters.set("quota",exhausted);
+  vi.spyOn(f.env.PUBLIC_ADMISSION_LIMITER,"limit").mockImplementation(async({key})=>({success:key===await (async()=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("revoke:unknown"))),x=>x.toString(16).padStart(2,"0")).join(""))()}));
+  expect((await f.call("/public/connection/web","DELETE",token)).status).toBe(204);
+  expect((await f.call("/public/session","DELETE",temporary)).status).toBe(204);
+  expect(f.counters.get("quota")).toEqual(exhausted);
+ });
+ it("preserves existing legacy saved connections and blocks new opposite-mode registration",async()=>{
+  const f=fixture();expect((await f.call("/public/connection/web","POST",undefined,payload)).status).toBe(201);
+  const shared=[...f.values.entries()].find(([id,m])=>id.startsWith("manual:shared:")&&m.has("connection"))!;
+  const enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(f.env.PUBLIC_SESSION_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const legacy="manual:web:"+Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode("znect-public-manual-v1:web:"+token))),x=>x.toString(16).padStart(2,"0")).join("");
+  const record=shared[1].get("connection") as any,config=await unseal(record.envelope,f.env.PUBLIC_SESSION_KEY+":"+shared[0]) as any;
+  config.PUBLIC_MANUAL_WEB_ALIAS=legacy;
+  f.env.PUBLIC_SESSION_STORE.get(f.env.PUBLIC_SESSION_STORE.idFromName(legacy));f.values.get(legacy)!.set("connection",{envelope:await seal(config,f.env.PUBLIC_SESSION_KEY+":"+legacy)});shared[1].clear();
+  expect(await (await f.call("/api/v1/projects","GET",token)).json()).toEqual(["alpha"]);
+  expect((await f.call("/public/connection/mcp","POST",undefined,payload)).status).toBe(409);
+  expect((await f.call("/public/connection/web","DELETE",token)).status).toBe(204);
  });
 });
