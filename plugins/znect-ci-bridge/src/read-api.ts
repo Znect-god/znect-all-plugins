@@ -14,6 +14,7 @@ import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, ty
 export interface ReadApiEnv extends SecretEnv {
   CIRCLECI_TOKEN: string;
   ZNECT_PROJECT_REGISTRY?: string;
+  DIRECT_CATALOG_COMPLETE?: boolean;
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
 }
 function getProjectRegistry(env: ReadApiEnv) {
@@ -243,7 +244,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   try {
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
-      return boundedJson(JSON.stringify({ projects }), MAX_PROJECT_CATALOG_CHARS);
+      return boundedJson(JSON.stringify({ projects,...(env.DIRECT_CATALOG_COMPLETE===undefined?{}:{authentication:"circleci_direct",catalog_complete:env.DIRECT_CATALOG_COMPLETE}) }), MAX_PROJECT_CATALOG_CHARS);
     }
 
     if (url.pathname === "/api/v1/events") {

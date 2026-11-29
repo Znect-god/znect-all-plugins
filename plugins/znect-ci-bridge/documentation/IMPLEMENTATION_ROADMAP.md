@@ -179,3 +179,6 @@
 
 ### 29.11 — GitHub CI API 403 at Cloudflare
 - Operator retry of current upload script failed before npm or upload with GitHub REST HTTP 403. No upload occurred. Rate limit plausible but not proved by prior log. Added sanitized rate-limit header diagnostics and optional scoped read-only GitHub Actions token, isolated from subprocesses. No weakening of exact CI or upload baseline. Three regression tests added; exact new CI pending.
+
+### Direct Web/MCP provider-token release blocker
+- [x] Implement explicit direct CircleCI authorization, separate mode prefixes, per-request identity and bounded project discovery, no registration/persistence, legacy compatibility, provider errors, UI and translations. Tests added for two independent credentials, wrong mode/provider, invalid key, real Worker Web dispatch, read-only boundary, no fallback. Exact CI pending; live deployment and real provider tests pending. No new branch or server mutation.

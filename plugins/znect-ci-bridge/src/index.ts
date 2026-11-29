@@ -29,6 +29,7 @@ import {
 
 interface Env extends SetupEnv, WorkerOAuthEnv {
   MCP_REQUEST_ACCESS_TOKEN?: string;
+  DIRECT_CATALOG_COMPLETE?: boolean;
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
   /** Explicit opt-in for the maintainer's historical pilot only. */
   ZNECT_LEGACY_RELAY_ENABLED?: string;
@@ -342,7 +343,7 @@ function createServer(env: Env, oauth=false) {
     },
     async (_args: Record<string, never>) => {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
-      return { content: [{ type: "text" as const, text: stringifyBoundedJson({ projects }, MAX_PROJECT_CATALOG_CHARS) }] };
+      return { content: [{ type: "text" as const, text: stringifyBoundedJson({ projects,...(env.DIRECT_CATALOG_COMPLETE===undefined?{}:{authentication:"circleci_direct",catalog_complete:env.DIRECT_CATALOG_COMPLETE}) }, MAX_PROJECT_CATALOG_CHARS) }] };
     }
   );
 

@@ -492,3 +492,60 @@ describe("legacy migration and conditional revocation",()=>{
   expect(await (await f.call("/api/v1/projects","GET",newKey)).json()).toEqual(["alpha"]);
  });
 });
+
+
+describe("direct CircleCI provider access without registration",()=>{
+ const org="123e4567-e89b-42d3-a456-426614174010",owner="123e4567-e89b-42d3-a456-426614174011",alpha="123e4567-e89b-42d3-a456-426614174012",beta="123e4567-e89b-42d3-a456-426614174013";
+ function provider(){
+  return vi.fn(async(raw:string,init:RequestInit)=>{
+   const u=new URL(raw),h=new Headers(init.headers),token=h.get("Circle-Token")||h.get("authorization")?.replace(/^Bearer /,"");
+   expect(u.origin).toBe("https://circleci.com");expect(init.method).toBe("GET");expect(init.redirect).toBe("manual");
+   if(token!=="fixture-direct-alpha"&&token!=="fixture-direct-beta")return new Response("sensitive provider error",{status:401});
+   const isA=token==="fixture-direct-alpha",name=isA?"alpha":"beta";
+   if(u.pathname==="/api/v2/me")return Response.json({id:owner});
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"gh/example",name:"example"}}],page:{next:null}});
+   if(u.pathname==="/api/v3/projects"&&u.searchParams.get("filter[org_id]")===org)return Response.json({data:[{id:isA?alpha:beta,attributes:{slug:"gh/example/"+name,name}}],page:{next:null}});
+   throw Error("unexpected provider path");
+  });
+ }
+ it("accepts independent provider tokens in both modes, revalidates every time, and stores no credentials or aliases",async()=>{
+  const f=fixture(),upstream=provider();vi.stubGlobal("fetch",upstream);
+  expect(await (await f.call("/api/v1/projects","GET","circleci-web:fixture-direct-alpha")).json()).toEqual(["alpha"]);
+  expect(await (await f.call("/mcp","POST","circleci-mcp:fixture-direct-beta")).json()).toEqual(["beta"]);
+  expect(f.values.size).toBe(0);
+  expect(f.dispatch.mock.calls[0][1].CIRCLECI_TOKEN).toBe("fixture-direct-alpha");
+  expect(f.dispatch.mock.calls[1][1].CIRCLECI_TOKEN).toBe("fixture-direct-beta");
+  const config=f.dispatch.mock.calls[0][1];
+  expect(config.WEB_ACCESS_TOKEN).not.toContain("fixture-direct-alpha");
+  expect(config.WEB_ACCESS_TOKEN).not.toBe(config.MCP_ACCESS_TOKEN);
+  const dispatched=f.dispatch.mock.calls[0][0];expect(dispatched.headers.get("authorization")).toBe("Bearer "+config.WEB_ACCESS_TOKEN);
+  const count=upstream.mock.calls.length;
+  expect((await f.call("/mcp","POST","circleci-web:fixture-direct-alpha")).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET","circleci-mcp:fixture-direct-beta")).status).toBe(401);
+  expect((await f.call("/public/session","DELETE","circleci-web:fixture-direct-alpha")).status).toBe(401);
+  expect((await f.call("/webhooks/circleci","POST","circleci-web:fixture-direct-alpha")).status).toBe(404);
+  expect((await f.call("/api/v1/runs","POST","circleci-web:fixture-direct-alpha")).status).toBe(404);
+  expect((await f.call("/api/v1/projects","GET","circleci-web:github_pat_not_a_circle_token")).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET","circleci-web:"+"a".repeat(64))).status).toBe(401);
+  expect(upstream.mock.calls.length).toBe(count);
+  const bad=await f.call("/api/v1/projects","GET","circleci-web:expired-provider-token");
+  expect(bad.status).toBe(401);expect(await bad.json()).toEqual({error:"circleci_token_invalid"});
+  expect(f.values.size).toBe(0);
+ });
+ it("does not fall back from unregistered Bridge keys to provider authentication",async()=>{
+  const f=fixture(),upstream=provider();vi.stubGlobal("fetch",upstream);
+  expect((await f.call("/api/v1/projects","GET","b".repeat(64))).status).toBe(401);
+  expect(upstream).not.toHaveBeenCalled();expect(f.dispatch).not.toHaveBeenCalled();
+ });
+ it("routes direct Web through the real public Worker and does not expose another account's projects",async()=>{
+  const f=fixture();vi.stubGlobal("fetch",provider());
+  const env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
+  const request=(token:string,path="/api/v1/projects")=>publicWorker.fetch(new Request(host+path,{headers:{Authorization:"Bearer "+token}}),env,{} as any);
+  const res=await request("circleci-web:fixture-direct-alpha");expect(res.status).toBe(200);
+  const data=await res.json() as any;expect(data).toMatchObject({authentication:"circleci_direct",catalog_complete:true,projects:[{id:"cc-"+alpha,name:"alpha"}]});
+  expect(JSON.stringify(data)).not.toContain("fixture-direct-alpha");
+  const other=await request("circleci-web:fixture-direct-beta");expect((await other.json() as any).projects).toMatchObject([{id:"cc-"+beta,name:"beta"}]);
+  const denied=await request("circleci-web:fixture-direct-alpha","/api/v1/status?project_id=cc-"+beta+"&connection_id=circleci");expect(denied.status).not.toBe(200);
+  expect(f.values.size).toBe(0);
+ });
+});

@@ -2,8 +2,9 @@
 import {seal,unseal,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual} from "./security";
+import {directCredential,isDirectCredential,directRegistry,DirectProviderError} from "./public-direct";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
-type Config=ReturnType<typeof validateSetup>&{PUBLIC_MANUAL_WEB_ALIAS?:string;PUBLIC_MANUAL_MCP_ALIAS?:string};
+type Config=ReturnType<typeof validateSetup>&{PUBLIC_MANUAL_WEB_ALIAS?:string;PUBLIC_MANUAL_MCP_ALIAS?:string;DIRECT_CATALOG_COMPLETE?:boolean};
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface PublicSessionEnv {
  PUBLIC_SESSION_STORE:DurableObjectNamespace;
@@ -257,6 +258,28 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   // Rate-limit before object lookup to prevent unauthenticated namespace churn.
   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash((revoke||deleteConnection?"revoke:":"access:")+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
   const mode=checkMode??verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
+  if(isDirectCredential(supplied)){
+   // Direct provider PATs are only accepted on read-only data routes, never
+   // on session registration, deletion, or saved-key management.
+   const token=directCredential(supplied,mode);
+   if(!token||token===env.PUBLIC_SESSION_KEY||(!webRoute&&!mcpRoute))return denied();
+   const limited=await quota(env,"read");if(limited)return limited;
+   let catalog;
+   try{catalog=await directRegistry(token);}catch(error){
+    if(!(error instanceof DirectProviderError))return json({error:"circleci_catalog_unavailable"},503);
+    const response=json({error:error.code},error.status);
+    if(error.retryAfter!==null)response.headers.set("retry-after",String(error.retryAfter));
+    return response;
+   }
+   // Stable, keyed, mode-separated INTERNAL credentials keep the existing
+   // read-handler limiter effective, without storing or exposing provider PATs.
+   const locator=(await manualAlias(env,token,"shared")).split(":")[2];
+   const web=await capability(env,locator,"web"),mcp=await capability(env,locator,"mcp");
+   const config:Config={CIRCLECI_TOKEN:token,WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:mcp,ZNECT_PROJECT_REGISTRY:catalog.registry,DIRECT_CATALOG_COMPLETE:catalog.complete};
+   const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?mcp:web));
+   if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}
+   return await dispatch(new Request(request,{headers}),config);
+  }
   if((deleteConnection||verifyConnection)&&!hex.test(supplied))return denied();
   if(match){id=match[1];if(!await safeEqual(supplied,await capability(env,id,mode)))return denied();}
   else if(hex.test(supplied)&&supplied!==env.PUBLIC_SESSION_KEY){

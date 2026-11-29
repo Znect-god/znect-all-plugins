@@ -25,7 +25,7 @@ export default {
   for(const name of ["cookie","cf-access-jwt-assertion","cf-access-authenticated-user-email","cf-access-client-id","cf-access-client-secret"])cleanHeaders.delete(name);
   return publicSessionFetch(new Request(request,{headers:cleanHeaders}),env,(verified,config)=>combined.fetch(verified,{
    CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN,
-   MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,
+   MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
    MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER
   },ctx));
