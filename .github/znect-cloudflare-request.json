@@ -1,5 +1,4 @@
 {
-  "operation": "deploy",
-  "request_id": "legacy-compatibility-20261129",
-  "source_sha": "a81aef33faa544f4eaec82fa6fcfab0dfeefc4ef"
+  "operation": "inspect",
+  "request_id": "legacy-hosted-health-20261129"
 }

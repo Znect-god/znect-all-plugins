@@ -39,3 +39,17 @@ jobs:
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: 'false'
         run: node plugins/znect-ci-bridge/deploy/public/github-control.mjs
+      - name: Observe fixed Worker health without credentials
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          const targets=[["candidate","https://znect-ci-bridge-public-candidate.znect699.workers.dev"],["original","https://znect-ci-bridge.znect699.workers.dev"],["pilot","https://znect-ci-bridge-pilot.znect699.workers.dev"]];
+          for(const [target,origin] of targets){
+            try{
+              const r=await fetch(origin+"/health",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+              const data=r.ok&&r.headers.get("content-type")?.includes("application/json")?await r.json():null;
+              if(!data)await r.body?.cancel().catch(()=>{});
+              console.log(JSON.stringify({target,http:r.status,service:["znect-ci-bridge","znect-ci-bridge-public"].includes(data?.service)?data.service:"other",status:data?.status==="ok"?"ok":"other",legacy_backend:["available","unavailable","not_configured"].includes(data?.legacy_backend)?data.legacy_backend:null,source_sha:/^[a-f0-9]{40}$/.test(data?.configured_source_sha||"")?data.configured_source_sha:null}));
+            }catch{console.log(JSON.stringify({target,network:"unavailable"}));}
+          }
+          JS
