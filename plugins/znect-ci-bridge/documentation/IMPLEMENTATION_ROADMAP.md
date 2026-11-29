@@ -146,3 +146,8 @@
 - [x] Exact 69a32fa CI 46263876952 passed 4/4, 520/520 tests. Reviewed 42 prior notice/obligation flags against Standard/Combined actual bundle inputs; standalone MCP remains separate.
 - [x] Added automated bundle contribution and original notice integrity classification; public staging retains exact installed and bundle evidence. Regression tests added. Exact CI pending; not legal approval.
 - [ ] Hosted verification and release authorization remain pending; no deployment or new branches.
+
+### 29.11 — устранение конфликта конфигураций Cloudflare Builds
+- [x] Диагностика пользователя: Cloudflare и git HEAD = 7310987407ad9c4d8840bf4a32556600dab7a251, на 10 коммитов позади проверенного 302cc4e. Отдельно подтверждено предупреждение о несовпадении name default wrangler.toml с публичным candidate Worker.
+- [x] Выделен корень deploy/public с согласованным wrangler.toml и общей кодовой базой/lockfile; CI сравнивает его с публичным шаблоном и выполняет dry-run из корня Cloudflare. Основной Wrangler не менялся. Точный новый CI ожидается.
+- [ ] Перенастроить Cloudflare на новый корень, получить фактический новый SHA, выполнить dry-run, проверить существующие bindings и только потом загрузить версию без активации.
