@@ -1,5 +1,5 @@
 // Narrow original Worker update. The public candidate and pilot are never mutated.
-// Version upload does not change traffic; verify the exact version URL before activation.
+// A Durable Object Worker has no Version URL. Verify a pinned 0% deployment before promotion.
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync,rmSync} from "node:fs";
 import {dirname,join} from "node:path";
@@ -65,12 +65,12 @@ const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"
 function git(args){const {CLOUDFLARE_API_TOKEN:a,CLOUDFLARE_ACCOUNT_ID:b,ZNECT_GITHUB_CI_READ_TOKEN:c,LEGACY_WEB_ACCEPTANCE_TOKEN:d,LEGACY_MCP_ACCEPTANCE_TOKEN:e,...env}=process.env;return execFileSync("git",args,{cwd:top,env,encoding:"utf8",timeout:30000}).trim();}
 function current(){const sha=git(["rev-parse","HEAD"]);assert(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_SHA===sha&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===sha+"\trefs/heads/"+branch,"request_stale");return sha;}
 function safeCode(e){return e instanceof Error&&/^[a-z0-9_]{1,100}$/.test(e.message)?e.message:"operation_failed";}
-function client(origin,web,mcp){
- assert(allowedOrigin(origin),"destination_denied");
+function client(origin,web,mcp,overrideVersion){
+ assert(allowedOrigin(origin)&&(!overrideVersion||origin===original&&uuid.test(overrideVersion)),"destination_denied");
  const forbidden=[web,mcp];
  async function call(path,token,body,expected=[200]){
   assert(path.startsWith("/")&&!path.startsWith("//")&&new URL(path,origin).origin===origin,"path_denied");
-  const res=await fetch(origin+path,{method:body?"POST":"GET",headers:{Accept:"application/json, text/event-stream",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(45000)});
+  const res=await fetch(origin+path,{method:body?"POST":"GET",headers:{Accept:"application/json, text/event-stream",...(overrideVersion?{"Cloudflare-Workers-Version-Overrides":worker+'="'+overrideVersion+'"'}:{}),...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(45000)});
   if(!expected.includes(res.status)){await res.body?.cancel();throw Error("bridge_http_"+res.status);}
   if(res.status!==200){await res.body?.cancel();return {http:res.status};}
   const chunks=[];let n=0;for await(const chunk of res.body){n+=chunk.length;assert(n<=1000000,"response_limit");chunks.push(chunk);}
@@ -82,8 +82,8 @@ function client(origin,web,mcp){
  const select=d=>{const p=d.projects?.find(p=>p.id==="znect-build"||p.name?.toLowerCase().replace(/ /g,"-")==="znect-build");const c=p?.connections?.find(x=>x.provider==="circleci");assert(p?.id&&c?.id,"project_missing");return {project_id:p.id,connection_id:c.id};};
  return {call,rpc,select,web,mcp};
 }
-async function probe(origin,web,mcp,requireArtifacts,reference){
- const c=client(origin,web,mcp),h=await c.call("/health");
+async function probe(origin,web,mcp,requireArtifacts,reference,overrideVersion){
+ const c=client(origin,web,mcp,overrideVersion),h=await c.call("/health");
  assert(h.status==="ok","health_failed");
  await c.call("/api/v1/projects",null,undefined,[401]);await c.call("/api/v1/projects",mcp,undefined,[401]);
  const wc=await c.call("/api/v1/projects",web),mc=await c.rpc("list_projects",{});
@@ -129,9 +129,15 @@ async function probe(origin,web,mcp,requireArtifacts,reference){
  assert(ai.service==="znect-ci-bridge"&&ai.read_only===true&&ai.assistant_handoff?.bearer_token_included===false,"report_invalid");
  return {catalog,report,jobFixtures};
 }
+
+export function requireZeroStage(list,stageId,newVersion){
+ const d=list?.deployments?.[0];
+ assert(d?.id===stageId&&uuid.test(stageId)&&d.versions?.length===2&&d.versions.some(x=>x.version_id===baseline.version&&x.percentage===100)&&d.versions.some(x=>x.version_id===newVersion&&x.percentage===0),"zero_percent_stage_unconfirmed");
+}
 async function main(){
  const head=current(),request=JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8"));
- assert(request.operation==="legacy_update"&&request.request_id==="legacy-artifact-update-20261130"&&shaPattern.test(request.source_sha||""),"request_invalid");
+ const uploaded="7002604c-3354-435b-b4a7-7700ef69b5c1";
+ assert(request.operation==="legacy_update"&&request.request_id==="legacy-artifact-zero-percent-20261130"&&request.source_sha==="f4c5af29b3acff735896c6674560b8fecb4126d1","request_invalid");
  git(["merge-base","--is-ancestor",request.source_sha,head]);
  assert(git(["diff","--name-only",request.source_sha,head,"--","plugins/znect-ci-bridge/src","plugins/znect-ci-bridge/package.json","plugins/znect-ci-bridge/package-lock.json","plugins/znect-ci-bridge/tsconfig.json"])==="","verified_runtime_changed");
  const verify=()=>verifyChecks(request.source_sha,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""));
@@ -139,35 +145,37 @@ async function main(){
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
  assert(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp,"acceptance_keys_missing");
  const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
- requireBaseline(await active(get));assert(await latest(get)===baseline.version,"unexpected_pending_upload");await policy(get);
- const initial=await get("/versions/"+baseline.version),fp=fingerprint(initial);
+ requireBaseline(await active(get));assert(await latest(get)===uploaded,"unexpected_pending_upload");await policy(get);
+ const initial=await get("/versions/"+baseline.version),fp=fingerprint(initial),version=await get("/versions/"+uploaded);
+ requireUnchangedResources(version,fp);
+ assert(version.id===uploaded&&Object.entries(version.annotations||{}).some(([k,v])=>/tag/i.test(k)&&v===request.source_sha),"source_tag_not_verified");
  const before=await probe(original,web,mcp,false);
- console.log(JSON.stringify({legacy_update_stage:"baseline",active_version:baseline.version,read_verified:true}));
- const file=join(root,".legacy-verified-"+process.pid+".toml");
- let uploaded,activated;
+ // Establish a real distinguishing request: the old version cannot read at least
+ // one known artifact list. A successful pinned probe cannot be the old code.
+ const old=client(original,web,mcp),scope=old.select(await old.call("/api/v1/projects",web));
+ let oldFailure=false;
+ for(const jid of before.jobFixtures){
+  const r=await old.call("/api/v1/jobs/"+jid+"/artifacts?"+new URLSearchParams(scope),web,undefined,[200,502,503]);
+  if(r.http===502||r.http===503){oldFailure=true;break;}
+ }
+ assert(oldFailure,"old_version_distinguishing_fixture_missing");
+ console.log(JSON.stringify({legacy_update_stage:"baseline",active_version:baseline.version,uploaded_version:uploaded,bindings_preserved:true,old_artifact_failure_confirmed:true}));
+ let ownDeployment=null,stage=null;
  try{
-  writeFileSync(file,config(),{flag:"wx",mode:0o600});
-  const cli=join(root,"node_modules/.bin/wrangler");
-  const {LEGACY_WEB_ACCEPTANCE_TOKEN:a,LEGACY_MCP_ACCEPTANCE_TOKEN:b,ZNECT_GITHUB_CI_READ_TOKEN:c,...env}=process.env;
-  const args=["versions","upload","--config",file,"--keep-vars","--strict","--tag",request.source_sha];
-  // The actual version ID is obtained from authenticated Cloudflare metadata.
-  // Never emit raw CLI output, URLs or upstream failure bodies.
-  execFileSync(cli,[...args,"--dry-run"],{cwd:root,env,stdio:["ignore","pipe","pipe"],timeout:180000,maxBuffer:2000000});
-  current();await verify();requireBaseline(await active(get));assert(await latest(get)===baseline.version,"baseline_changed");requireUnchangedResources(await get("/versions/"+baseline.version),fp);await policy(get);
-  execFileSync(cli,args,{cwd:root,env,stdio:["ignore","pipe","pipe"],timeout:180000,maxBuffer:2000000});
-  uploaded=await latest(get);assert(uploaded!==baseline.version,"upload_not_observed");requireBaseline(await active(get));await policy(get);
-  const version=await get("/versions/"+uploaded);
-  requireUnchangedResources(version,fp);
-  assert(version.id===uploaded&&Object.entries(version.annotations||{}).some(([k,v])=>/tag/i.test(k)&&v===request.source_sha),"source_tag_not_verified");
-  console.log(JSON.stringify({legacy_update_stage:"uploaded",version:uploaded,bindings_preserved:true,active_unchanged:true}));
-  // Version URLs are read-only for this probe, although they share production resources.
+  current();await verify();requireBaseline(await active(get));assert(await latest(get)===uploaded,"upload_changed");await policy(get);
+  const staged=await get("/deployments",{strategy:"percentage",versions:[{version_id:baseline.version,percentage:100},{version_id:uploaded,percentage:0}]});
+  assert(uuid.test(staged.id||""),"stage_response_invalid");ownDeployment=staged.id;stage=staged.id;
+  requireZeroStage(await get("/deployments?per_page=1"),stage,uploaded);
+  console.log(JSON.stringify({legacy_update_stage:"zero_percent",deployment:stage,old_traffic:100,new_traffic:0}));
+  await sleep(6000);
   let preview,err;
-  for(let i=0;i<3;i++){try{preview=await probe(versionOrigin(uploaded),web,mcp,true,before);break;}catch(e){err=e;if(i<2)await sleep(6000);}}
+  for(let i=0;i<3;i++){try{preview=await probe(original,web,mcp,true,before,uploaded);break;}catch(e){err=e;if(i<2)await sleep(8000);}}
   if(!preview)throw err;
-  console.log(JSON.stringify({legacy_update_stage:"preview_passed",...preview.report}));
-  current();await verify();requireBaseline(await active(get));assert(await latest(get)===uploaded,"upload_changed");requireUnchangedResources(await get("/versions/"+uploaded),fp);await policy(get);
-  activated=await activate(get,baseline,uploaded);
-  // Allow edge propagation; only retry read-only tests.
+  console.log(JSON.stringify({legacy_update_stage:"override_passed",...preview.report}));
+  current();await verify();requireZeroStage(await get("/deployments?per_page=1"),stage,uploaded);assert(await latest(get)===uploaded,"upload_changed");requireUnchangedResources(await get("/versions/"+uploaded),fp);await policy(get);
+  const promoted=await get("/deployments",{strategy:"percentage",versions:[{version_id:uploaded,percentage:100}]});
+  assert(uuid.test(promoted.id||""),"promotion_response_invalid");ownDeployment=promoted.id;
+  const activated={deployment:promoted.id,version:uploaded};requireBaseline(await active(get),activated);
   await sleep(6000);
   let live,delegated;
   for(let i=0;i<3;i++){try{live=await probe(original,web,mcp,true,before);delegated=await probe(candidate,web,mcp,true,before);break;}catch(e){err=e;live=undefined;delegated=undefined;if(i<2)await sleep(10000);}}
@@ -175,13 +183,17 @@ async function main(){
   requireBaseline(await active(get),activated);requireUnchangedResources(await get("/versions/"+uploaded),fp);await policy(get);
   console.log(JSON.stringify({legacy_update_stage:"accepted",source_sha:request.source_sha,active_version:uploaded,previous_version:baseline.version,bindings_preserved:true,original:live.report,candidate:delegated.report}));
  }catch(e){
-  console.log(JSON.stringify({legacy_update_stage:"failed",code:safeCode(e),uploaded:uploaded||null,activation_attempted:!!activated}));
-  // Only rollback a deployment created by this request, not any other actor.
-  if(activated){
-   try{requireBaseline(await active(get),activated);const rolled=await activate(get,activated,baseline.version);await policy(get);requireUnchangedResources(await get("/versions/"+baseline.version),fp);await sleep(6000);await probe(original,web,mcp,false);console.log(JSON.stringify({legacy_update_stage:"rolled_back",version:rolled.version,read_verified:true}));}
-   catch{console.log(JSON.stringify({legacy_update_stage:"rollback_unconfirmed"}));}
+  console.log(JSON.stringify({legacy_update_stage:"failed",code:safeCode(e),uploaded,own_deployment:ownDeployment}));
+  if(ownDeployment){
+   try{
+    const d=(await get("/deployments?per_page=1")).deployments?.[0];
+    assert(d?.id===ownDeployment,"deployment_changed_before_rollback");
+    const result=await get("/deployments",{strategy:"percentage",versions:[{version_id:baseline.version,percentage:100}]});
+    assert(uuid.test(result.id||""),"rollback_response_invalid");requireBaseline(await active(get),{deployment:result.id,version:baseline.version});await policy(get);requireUnchangedResources(await get("/versions/"+baseline.version),fp);
+    await sleep(6000);await probe(original,web,mcp,false);console.log(JSON.stringify({legacy_update_stage:"rolled_back",version:baseline.version,read_verified:true}));
+   }catch{console.log(JSON.stringify({legacy_update_stage:"rollback_unconfirmed"}));}
   }
   throw Error("legacy_update_not_accepted");
- }finally{rmSync(file,{force:true});}
+ }
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("LEGACY CONTROL FAILED: "+safeCode(e));process.exitCode=1;});

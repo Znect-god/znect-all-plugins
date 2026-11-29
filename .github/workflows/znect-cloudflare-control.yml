@@ -33,7 +33,7 @@ jobs:
       - name: Install locked dependencies for explicit deployment
         working-directory: plugins/znect-ci-bridge
         run: |
-          if node -e 'process.exit(["deploy","legacy_update"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
+          if node -e 'process.exit(require("../../.github/znect-cloudflare-request.json").operation==="deploy"?0:1)'; then
             npm ci
           fi
       - name: Execute scoped request
@@ -133,7 +133,7 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
-      - name: Update original Worker only after version URL acceptance
+      - name: Verify original Worker at zero percent before promotion
         if: steps.request.outputs.operation == 'legacy_update'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
