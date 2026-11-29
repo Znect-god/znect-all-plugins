@@ -102,3 +102,12 @@ jobs:
           if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-artifact-provider-comparison-20261129"?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-artifact-probe.mjs
           fi
+
+      - name: Validate artifact fallback with direct provider credentials
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-artifact-fallback-acceptance-20261130"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-artifact-acceptance.mjs
+          fi

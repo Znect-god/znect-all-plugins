@@ -1,5 +1,5 @@
 {
-  "operation": "deploy",
-  "request_id": "deploy-verified-artifact-fallback-20261130",
+  "operation": "acceptance",
+  "request_id": "hosted-artifact-fallback-acceptance-20261130",
   "source_sha": "670ff5027e7935b8f2547b50a788fb894286951d"
 }
