@@ -1,4 +1,5 @@
 {
-  "operation": "inspect",
-  "request_id": "legacy-hosted-health-20261129"
+  "operation": "deploy",
+  "request_id": "api-recovery-20261129",
+  "source_sha": "4b0009167f547c0c902fbcb9aee7e3acfccb8140"
 }
