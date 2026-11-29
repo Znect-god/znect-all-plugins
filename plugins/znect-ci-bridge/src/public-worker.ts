@@ -4,7 +4,7 @@ import {BRIDGE_VERSION} from "./bridge-info";
 import {PublicSessionStore,PublicQuotaStore,publicSessionFetch,type PublicSessionEnv} from "./public-sessions";
 import {publicLanding,publicDashboard} from "./public-ui";
 export {PublicSessionStore,PublicQuotaStore};
-type Env=PublicSessionEnv&{PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
+type Env=PublicSessionEnv&{ZNECT_PUBLIC_SOURCE_SHA?:string;PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
 const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
 export default {
  async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
@@ -13,7 +13,7 @@ export default {
   if(request.method==="GET"&&["/","/connect/web","/connect/mcp"].includes(url.pathname)){
    return new Response(url.pathname==="/"?publicLanding():publicDashboard(url.pathname==="/connect/web"?"web":"mcp"),{headers:{...headers,"content-type":"text/html; charset=utf-8"}});
   }
-  if(request.method==="GET"&&url.pathname==="/health")return Response.json({service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions"},{headers});
+  if(request.method==="GET"&&url.pathname==="/health")return Response.json({service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions",configured_source_sha:typeof env.ZNECT_PUBLIC_SOURCE_SHA==="string"&&/^[a-f0-9]{40}$/.test(env.ZNECT_PUBLIC_SOURCE_SHA)?env.ZNECT_PUBLIC_SOURCE_SHA:null},{headers});
   // Explicit allowlist is enforced by publicSessionFetch. Construct a fresh
   // environment with ONLY this session's config and the per-key limiter.
   // Never spread the actual deployment environment into the private handler.

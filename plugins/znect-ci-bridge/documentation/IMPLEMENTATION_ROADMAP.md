@@ -136,3 +136,8 @@
 - [x] Identity/discovery increment `b352555ebdefd6c3fa93bc15ceb5bfb7493b1fe2`: [CI 46262871554](https://github.com/Znect-god/znect-all-plugins/actions/runs/46262871554), 4/4 jobs successful.
 - [x] Public create/save/recover returns normalized project number, verification stage and provider code, never raw provider error or credential. Preserve upstream 429 and safe Retry-After; pair-save stops after rate limit and retains existing independent access. Added API and Chromium regressions; exact new CI pending.
 - [ ] Hosted actual provider and device acceptance remains open.
+
+### 29.11 — подготовка воспроизводимой серверной приёмки
+- [x] База 5d9fc58: CI 46263141619 4/4, 514/514 core Vitest, 63 relay, 5 pilot tests; прежние проверки не повторять без причины.
+- [x] Добавлен безопасный маркер configured_source_sha для публичного Worker и точного staging-пакета, а также read-only операторский probe с двумя независимыми парами Web/MCP, сверкой регистра, существующих runs и явным отказом доступа к чужому run. Маркер не подтверждает развёртывание сам по себе. Unit/Workerd fixtures добавлены; точный CI ожидается.
+- [ ] Фактическое развёртывание и приёмка реальных проектов и устройств, лицензионное решение и выпуск. Не создавать новых веток.

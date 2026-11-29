@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {resolve,dirname} from "node:path";
 import miniflare from "miniflare";
 import {browserAcceptance} from "./browser-acceptance.mjs";
+import {probePublic} from "./public-live-probe.mjs";
 const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const FixtureResponse=miniflare.Response??globalThis.Response;
 const bundle=process.argv[2];assert.ok(bundle,"Specify public Worker bundle");
@@ -20,7 +21,7 @@ async function outboundService(request){
  if(u.pathname==="/api/v3/runs"&&u.searchParams.get("filter[project_id]")===owner.project)return out(200,{data:[{id:owner.run,references:{project:{id:owner.project},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-27T12:00:00Z"}}],page:{next:null}});
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings:{PUBLIC_SESSION_KEY:"a".repeat(64)},outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
  durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},
  ratelimits:{PUBLIC_ADMISSION_LIMITER:{namespace_id:"1234567",simple:{limit:60,period:60}},PUBLIC_READ_LIMITER:{namespace_id:"1234568",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(convertV4MiniflareOptions(options));
@@ -48,6 +49,8 @@ try{
   }
   assert.equal((await call("/browser/mcp",{method:"POST",token:keys.mcpToken,site:"https://foreign.example",marker:true,payload:{}})).status,403);
  }
+ const proof=await probePublic({origin,expectedSha:"b".repeat(40),scopes:[{name:"alpha",web:a.webToken,mcp:a.mcpToken},{name:"beta",web:b.webToken,mcp:b.mcpToken}]},(url,init)=>mf.dispatchFetch(url,init));
+ assert.equal(proof.cross_scope_run_denial,"passed");assert.equal(proof.deployment_proven,false);
  const ns=await mf.getDurableObjectNamespace("PUBLIC_SESSION_STORE");
  const stored=await ns.get(ns.idFromName(a.webToken.split(".")[0])).fetch("https://public-session/session");
  assert.equal(stored.status,200);const ciphertext=await stored.text();assert.ok(!ciphertext.includes(a.webToken)&&!ciphertext.includes(projects[0].secret));
@@ -60,5 +63,5 @@ try{
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1")await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],browserWeb:"1".repeat(64),browserMcp:"2".repeat(64)}});
  assert.deepEqual(unexpected,[]);
- console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,registered_manual_keys:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
+ console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,registered_manual_keys:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,operator_probe_fixture:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}

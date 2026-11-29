@@ -16,6 +16,8 @@ export function stagePublic(output,sha,worker,admission,read){
   let config=readFileSync(join(root,"wrangler.public.toml"),"utf8");
   config=config.replace('name = "znect-ci-bridge-public-candidate"','name = "'+worker+'"').replace('namespace_id = "2026112701"','namespace_id = "'+admission+'"').replace('namespace_id = "2026112702"','namespace_id = "'+read+'"').replace('command = "npm run check"','command = "npm run build"');
   if(!config.includes('workers_dev = false')||!config.includes('preview_urls = false')||!config.includes('main = "src/public-worker.ts"')||/\[\[?triggers\]?\]|\[\[?routes\]?\]/.test(config))throw Error("Unsafe public template");
+  config=config.replace("[observability]","[vars]\nZNECT_PUBLIC_SOURCE_SHA = \""+sha+"\"\n\n[observability]");
+  if(!config.includes('ZNECT_PUBLIC_SOURCE_SHA = "'+sha+'"'))throw Error("Missing configured source marker");
   put("wrangler.toml",config);
   const pkg=JSON.parse(readFileSync(path("package.json"),"utf8"));
   pkg.scripts={build:"tsc --noEmit","dry-run":"wrangler deploy --dry-run"};
@@ -23,6 +25,7 @@ export function stagePublic(output,sha,worker,admission,read){
   put("package.json",JSON.stringify(pkg,null,2)+"\n");
   put(".dev.vars.example","PUBLIC_SESSION_KEY=\n");
   rmSync(path("scripts/combined-template-smoke.mjs"));
+  put("scripts/public-live-probe.mjs",readFileSync(join(root,"scripts/public-live-probe.mjs"),"utf8"));
   for(const name of ["PUBLIC_SESSIONS.md","RELEASE_1_0_0.md","PUBLIC_STAGING.md"])put("documentation/"+name,readFileSync(join(root,"documentation",name),"utf8"));
   put("TEMPLATE.json",JSON.stringify({format_version:1,source_sha:sha,product_version:pkg.version,edition:"public",profile:"isolated_sessions",status:"engineering_candidate",live_verified:false,contains_credentials:false,scheduled_relay:false,public_routes_enabled:false},null,2)+"\n");
   put("README.md",[
@@ -30,7 +33,8 @@ export function stagePublic(output,sha,worker,admission,read){
     "NOT an approved public service or release. Read LICENSE.md, THIRD_PARTY_NOTICES.md and documentation/PUBLIC_STAGING.md.",
     "Run npm ci, npm run build and npm run dry-run. This package contains no deployment command, actual credentials, scheduled publisher, enabled route or public hostname. Keep public routes disabled until authorized staging.",
     "Only PUBLIC_SESSION_KEY is required as a runtime secret; user CircleCI tokens are supplied by the session page, not deployment variables. Use a distinct Worker and account-unique rate-limit IDs. Existing private Worker is independent.",
-    "The public mode supports manual JSON and compatible static Bearer MCP; no OAuth. Never claim real external AI connectivity without acceptance."
+    "The public mode supports manual JSON and compatible static Bearer MCP; no OAuth. Never claim real external AI connectivity without acceptance.",
+    "After authorized staging, use scripts/public-live-probe.mjs with two previously registered test connections. Compare the health source marker against Cloudflare deployment metadata; the marker alone is not deployment provenance. See documentation/PUBLIC_STAGING.md."
   ].join("\n\n")+"\n");
   const sums=[];
   function walk(dir){for(const e of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const full=join(dir,e.name);if(e.isDirectory())walk(full);else if(e.isFile())sums.push(createHash("sha256").update(readFileSync(full)).digest("hex")+"  "+relative(dest,full).split(sep).join("/"));else throw Error("Unexpected source entry");}}
