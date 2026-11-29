@@ -177,6 +177,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Key registration or confirmation failed. The existing key was not replaced.": "Не удалось зарегистрировать или подтвердить ключ. Существующий ключ не заменён.",
   "Both keys are registered and verified. Open Web or MCP access.": "Оба ключа зарегистрированы и проверены. Откройте Web- или MCP-доступ.",
   "One key verified. Check the other result and retry it separately.": "Один ключ проверен. Проверьте результат второго и повторите его сохранение отдельно.",
+  "Not attempted because a request was rate limited. Retry separately later.": "Запрос не выполнялся из-за ограничения частоты. Повторите отдельно позже.",
   "Neither key could be verified. Check both results.": "Не удалось подтвердить оба ключа. Проверьте результаты.",
   "MCP access": "MCP-доступ",
   "Web access": "Web-доступ",

@@ -392,3 +392,26 @@ describe("public access navigation placement",()=>{
   expect(page.slice(0,page.indexOf('id="public-form"'))).not.toContain('<nav class="public-mode-links">');
  });
 });
+
+
+describe("public project verification errors",()=>{
+ it("reports the exact project and stage without storing a failed session or exposing provider messages",async()=>{
+  const f=fixture();let calls=0;
+  vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{const u=new URL(raw);if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:"123e4567-e89b-42d3-a456-426614174001",attributes:{slug:u.searchParams.get("filter[slug]")}}]});if(++calls===1)return Response.json({data:[],page:{next:null}});return new Response(circleA+" private upstream error",{status:403});}));
+  const body={...input("alpha",circleA),projects:[...input("alpha",circleA).projects,...input("beta",circleA).projects]};
+  const r=await f.call("/public/session","POST",undefined,body);expect(r.status).toBe(422);
+  const raw=await r.text();expect(raw).not.toContain(circleA);expect(raw).not.toContain("private upstream error");expect(JSON.parse(raw)).toEqual({error:"circleci_access_denied",project_number:2,stage:"runs",upstream_status:403});expect(f.values.size).toBe(0);
+ });
+ it.each(["/public/session","/public/connection/web","/public/connection/mcp"])("preserves upstream 429 and Retry-After for %s",async(path)=>{
+  const f=fixture(),net=vi.fn(async()=>new Response(circleA,{status:429,headers:{"retry-after":"37"}}));vi.stubGlobal("fetch",net);
+  const data=path==="/public/session"?input("alpha",circleA):{circleToken:circleA,projects:input("alpha",circleA).projects,accessToken:"9".repeat(64),retain:true};
+  const r=await f.call(path,"POST",undefined,data);expect(r.status).toBe(429);expect(r.headers.get("retry-after")).toBe("37");expect(await r.json()).toEqual({error:"rate_limited",project_number:1,stage:"project",upstream_status:429});expect(net).toHaveBeenCalledTimes(1);expect(f.values.size).toBe(0);
+ });
+ it("leaves a previously issued session valid when recovery verification is rate limited",async()=>{
+  const f=fixture(),issued=await(await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:429,headers:{"retry-after":"12"}})));
+  const r=await f.call("/public/connection/web","POST",issued.webToken,{accessToken:"8".repeat(64),retain:true});expect(r.status).toBe(429);expect(r.headers.get("retry-after")).toBe("12");
+  expect((await f.call("/api/v1/projects","GET",issued.webToken)).status).toBe(200);
+  expect((await f.call("/api/v1/projects","GET","8".repeat(64))).status).toBe(401);
+ });
+});

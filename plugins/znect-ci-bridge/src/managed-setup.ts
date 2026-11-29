@@ -99,11 +99,12 @@ export function validateUpdate(value:unknown,combined:boolean,admin:string,curre
 async function digest(text:string){
  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(text))),v=>v.toString(16).padStart(2,"0")).join("");
 }
-class VerificationError extends Error {
- readonly code:string;readonly httpStatus:number|null;
+export class VerificationError extends Error {
+ readonly code:string;readonly httpStatus:number|null;readonly retryAfterSeconds:number|null;
  constructor(readonly projectNumber:number,readonly stage:"project"|"runs",e:unknown){
   super("CircleCI project verification failed");
   this.httpStatus=e instanceof CircleCiV3HttpError?e.status:e instanceof CircleCiRateLimitError?429:null;
+  this.retryAfterSeconds=e instanceof CircleCiRateLimitError?e.retryAfterSeconds:null;
   const msg=e instanceof Error?e.message:"";
   this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===404?"circleci_not_found":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus!==null?"circleci_upstream_error":/pagination|cursor/i.test(msg)?"circleci_pagination_invalid":/identity|ownership|does not belong|mismatch/i.test(msg)?"circleci_identity_invalid":"circleci_verification_failed";
  }

@@ -136,6 +136,15 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await until(()=>evaluate("document.getElementById('public-status').textContent==='CircleCI rejected the API token (401)'"),"public sanitized discovery error");
    await evaluate("window.fetch=window.__originalDiscoveryFetch;delete window.__originalDiscoveryFetch");
    await evaluate("Array.from(document.querySelectorAll('#public-rows fieldset')).slice(1).forEach(n=>n.remove())");
+   // Public save diagnostics are localized and a shared rate limit stops the second registration.
+   await evaluate("window.__originalVerificationFetch=window.fetch;window.__verificationCalls=0;window.fetch=async(url,init)=>String(url)==='/public/connection/web'||String(url)==='/public/connection/mcp'?(window.__verificationCalls++,Response.json({error:'rate_limited',project_number:1,stage:'runs',upstream_status:429},{status:429})):window.__originalVerificationFetch(url,init)");
+   await evaluate("document.getElementById('public-access-keys').open=true;document.getElementById('public-retain').checked=true");
+   await click("public-save-both");
+   await until(()=>evaluate("document.getElementById('public-save-both-status').textContent==='Neither key could be verified. Check both results.'"),"public pair rate limit");
+   assert.equal(await evaluate("window.__verificationCalls"),1);
+   assert.ok(await evaluate("document.getElementById('public-save-web-status').textContent.includes('Project number 1')&&document.getElementById('public-save-web-status').textContent.includes('Build access verification')"));
+   assert.ok(await evaluate("document.getElementById('public-save-mcp-status').textContent.includes('Not attempted')"));
+   await evaluate("window.fetch=window.__originalVerificationFetch;delete window.__originalVerificationFetch;document.getElementById('public-access-keys').open=false;document.getElementById('public-retain').checked=false");
    assert.ok(await evaluate("!document.getElementById('public-access-keys').open&&document.getElementById('public-manual-web').getBoundingClientRect().height===0"));
    await evaluate("document.getElementById('public-access-keys').querySelector('summary').click()");
    assert.ok(await evaluate("document.getElementById('public-access-keys').open"));

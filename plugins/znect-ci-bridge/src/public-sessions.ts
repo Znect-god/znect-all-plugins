@@ -1,5 +1,5 @@
 // Public session candidate. Separate binding, no shared configuration, no legacy fallback.
-import {seal,unseal,validateSetup,verifyProjects} from "./managed-setup";
+import {seal,unseal,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual} from "./security";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
@@ -16,6 +16,13 @@ const SHORT=60*60*1000,LONG=7*24*60*60*1000;
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
 const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
+// Return only normalized verification metadata, never raw provider messages or credentials.
+function verificationFailure(error:unknown):Response{
+ if(!(error instanceof VerificationError))return json({error:"circleci_access_not_verified"},422);
+ const response=json({error:error.code,project_number:error.projectNumber,stage:error.stage,upstream_status:error.httpStatus},error.httpStatus===429?429:422);
+ if(error.httpStatus===429&&error.retryAfterSeconds!==null&&Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=0)response.headers.set("retry-after",String(error.retryAfterSeconds));
+ return response;
+}
 // Authenticate the capability before creating a Durable Object lookup. An attacker
 // cannot manufacture arbitrary valid object locators without the deployment key.
 async function capability(env:PublicSessionEnv,id:string,mode:"web"|"mcp"){
@@ -163,7 +170,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
      let config:Config;try{const saved=await stored.json<Stored>();if(!Number.isSafeInteger(saved.expires)||saved.expires<=Date.now())return denied();config=await unseal(saved.envelope,key(env,id));}catch{return denied();}
      if(!await safeEqual(supplied,config.WEB_ACCESS_TOKEN)||data.accessToken===config.CIRCLECI_TOKEN)return denied();
      const blocked=await quota(env,"setup");if(blocked)return blocked;
-     try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+     try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch(error){return verificationFailure(error);}
      const alias=await manualAlias(env,data.accessToken,connectionMode),internal=random();
      // Fresh internal credentials, no inherited alias or shared session lifecycle.
      const next:Config={CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,WEB_ACCESS_TOKEN:await capability(env,internal,"web"),MCP_ACCESS_TOKEN:await capability(env,internal,"mcp"),...(connectionMode==="web"?{PUBLIC_MANUAL_WEB_ALIAS:alias}:{PUBLIC_MANUAL_MCP_ALIAS:alias})};
@@ -177,7 +184,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     const alias=await manualAlias(env,data.accessToken,connectionMode),internal=random();
     let config:Config;try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:await capability(env,internal,"web"),mcpToken:await capability(env,internal,"mcp")},true,key(env,alias));}catch{return json({error:"invalid_configuration"},400);}
     const blocked=await quota(env,"setup");if(blocked)return blocked;
-    try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+    try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch(error){return verificationFailure(error);}
     if(connectionMode==="web")config.PUBLIC_MANUAL_WEB_ALIAS=alias;else config.PUBLIC_MANUAL_MCP_ALIAS=alias;
     const envelope=await seal(config,key(env,alias));
     const saved=await stub(env,alias).fetch("https://public-session/connection",{method:"POST",body:JSON.stringify({envelope})});
@@ -192,7 +199,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    let config:Config;
    try{config=validateSetup({circleToken:data.circleToken,projects:data.projects,webToken:web,mcpToken:mcp},true,key(env,id));}catch{return json({error:"invalid_configuration"},400);}
    const blocked=await quota(env,"setup");if(blocked)return blocked;
-   try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch{return json({error:"circleci_access_not_verified"},422);}
+   try{await verifyProjects(config,parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects);}catch(error){return verificationFailure(error);}
    const expires=Date.now()+(data.remember===true?LONG:SHORT);
    if(typeof data.manualWebToken==="string")config.PUBLIC_MANUAL_WEB_ALIAS=await manualAlias(env,data.manualWebToken,"web");
    if(typeof data.manualMcpToken==="string")config.PUBLIC_MANUAL_MCP_ALIAS=await manualAlias(env,data.manualMcpToken,"mcp");

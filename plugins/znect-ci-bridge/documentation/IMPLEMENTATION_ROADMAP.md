@@ -131,3 +131,8 @@
 - [x] Centralize GitHub OAuth alias comparison; preserve exact opaque case in registry, legacy single-execution verification and both discovery interfaces. Reject duplicate registry aliases instead of routing ambiguously. Existing configurations with duplicate OAuth aliases must be cleaned before migration.
 - [x] Accept project-specific Pipelines URL as organization hint; exact authenticated org filter with one complete row may omit redundant slug; opaque organization comparisons remain case-sensitive. Mark truncated/budget-limited discovery partial. Added regression tests; exact CI pending.
 - [ ] Hosted authentication/provider and device acceptance still pending. No new branches or deployment.
+
+### 29.11 — public verification diagnostics
+- [x] Identity/discovery increment `b352555ebdefd6c3fa93bc15ceb5bfb7493b1fe2`: [CI 46262871554](https://github.com/Znect-god/znect-all-plugins/actions/runs/46262871554), 4/4 jobs successful.
+- [x] Public create/save/recover returns normalized project number, verification stage and provider code, never raw provider error or credential. Preserve upstream 429 and safe Retry-After; pair-save stops after rate limit and retains existing independent access. Added API and Chromium regressions; exact new CI pending.
+- [ ] Hosted actual provider and device acceptance remains open.
