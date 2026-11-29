@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Validate control logic without credentials
-        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs
+        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs plugins/znect-ci-bridge/test/legacy-update.node.mjs
       - name: Read validated request type
         id: request
         run: |
@@ -33,7 +33,7 @@ jobs:
       - name: Install locked dependencies for explicit deployment
         working-directory: plugins/znect-ci-bridge
         run: |
-          if node -e 'process.exit(require("../../.github/znect-cloudflare-request.json").operation==="deploy"?0:1)'; then
+          if node -e 'process.exit(["deploy","legacy_update"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
             npm ci
           fi
       - name: Execute scoped request
@@ -132,3 +132,14 @@ jobs:
           if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="inspect-original-for-artifact-fix-20261130"?0:1)'; then
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
+
+      - name: Update original Worker only after version URL acceptance
+        if: steps.request.outputs.operation == 'legacy_update'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: node plugins/znect-ci-bridge/deploy/public/legacy-update.mjs

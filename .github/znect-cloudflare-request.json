@@ -1,4 +1,5 @@
 {
-  "operation": "inspect",
-  "request_id": "inspect-original-for-artifact-fix-20261130"
+  "operation": "legacy_update",
+  "request_id": "legacy-artifact-update-20261130",
+  "source_sha": "f4c5af29b3acff735896c6674560b8fecb4126d1"
 }
