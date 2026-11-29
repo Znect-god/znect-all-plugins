@@ -740,17 +740,64 @@ export async function getCircleCiJobTests(
   return circleV3GetText(token, `/api/v3/jobs/${jobId}/tests`, maxBytes, budget);
 }
 
+// V2 compatibility is only permitted for a v3-verified job and project.
+// A 404 is not proof of an empty collection; independently read the v2 list.
+type ArtifactScope={projectId:string;projectSlug:string;workflowId:string};
+async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactScope,budget?:NetworkBudget):Promise<CircleCiArtifact[]>{
+  assertUuid(scope.projectId,"project ID");assertUuid(scope.workflowId,"workflow ID");
+  if(!isCircleCiProjectSlug(scope.projectSlug))throw Error("Invalid CircleCI project slug.");
+  const slug=scope.projectSlug.split("/").map(encodeURIComponent).join("/");
+  async function get(path:string,cursor?:string):Promise<Record<string,unknown>>{
+    const url=new URL("https://circleci.com/api/v2/"+path);
+    if(cursor)url.searchParams.set("page-token",cursor);
+    const r=await fetchWithSafeErrors(url.toString(),{method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)},"CircleCI API",budget);
+    if(!r.ok){
+      const status=r.status,retry=retryAfterSeconds(r.headers.get("retry-after"));await discardResponseBody(r);
+      if(status===429){const e=new CircleCiRateLimitError(retry);budget?.markRateLimit(e);throw e;}
+      throw new CircleCiV3HttpError(status,"CircleCI legacy artifact lookup unavailable.");
+    }
+    const result=await readBoundedJson<unknown>(r,MAX_JSON_BYTES,budget);
+    if(!result||typeof result!=="object"||Array.isArray(result))throw Error("Invalid CircleCI legacy artifact response.");
+    return result as Record<string,unknown>;
+  }
+  const exact=await get("jobs/"+jobId);
+  const number=exact.job_number;
+  if(exact.id!==jobId||exact.project_id!==scope.projectId||typeof number!=="number"||!Number.isSafeInteger(number)||number<1)throw Error("CircleCI legacy artifact job identity mismatch.");
+  const detail=await get("project/"+slug+"/job/"+number);
+  const project=detail.project as Record<string,unknown>|undefined,workflow=detail.latest_workflow as Record<string,unknown>|undefined;
+  if(detail.number!==number||typeof project?.slug!=="string"||!sameCircleCiProjectSlug(project.slug,scope.projectSlug)||workflow?.id!==scope.workflowId)throw Error("CircleCI legacy artifact job scope mismatch.");
+  const rows:CircleCiArtifact[]=[],seen=new Set<string>(),cursors=new Set<string>();let cursor:string|undefined;
+  for(let page=0;page<4;page++){
+    const result=await get("project/"+slug+"/"+number+"/artifacts",cursor);
+    if(!Array.isArray(result.items)||rows.length+result.items.length>MAX_ARTIFACTS||!Object.hasOwn(result,"next_page_token"))throw Error("Invalid CircleCI legacy artifact pagination.");
+    for(const item of result.items){
+      if(!item||typeof item!=="object"||Array.isArray(item)||typeof item.path!=="string"||!item.path||item.path.length>512||typeof item.url!=="string"||!allowedArtifactUrl(item.url)||!Number.isSafeInteger(item.node_index)||item.node_index<0||item.node_index>10000)throw Error("Invalid CircleCI legacy artifact record.");
+      const id=item.node_index+":"+item.path;
+      if(seen.has(id))throw Error("Duplicate CircleCI legacy artifact identity.");
+      seen.add(id);rows.push({id,attributes:{path:item.path,url:item.url,node_index:item.node_index,execution:item.node_index}});
+    }
+    const next=result.next_page_token;
+    if(next===null)return rows;
+    if(typeof next!=="string"||!next||next.length>4096||cursors.has(next))throw Error("Invalid CircleCI legacy artifact cursor.");
+    cursors.add(next);cursor=next;
+  }
+  throw Error("CircleCI legacy artifact pagination limit.");
+}
+
 /** List artifact metadata for one job; presigned URLs are kept internal. */
 export async function listCircleCiJobArtifacts(
   token: string,
   jobId: string,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  scope?:ArtifactScope
 ): Promise<CircleCiArtifact[]> {
   assertUuid(jobId, "job ID");
-  const result = await circleV3Get<V3Collection<CircleCiArtifact["attributes"]>>(
-    token,
-    `/api/v3/jobs/${jobId}/artifacts`, budget
-  );
+  let result:V3Collection<CircleCiArtifact["attributes"]>;
+  try{result=await circleV3Get<V3Collection<CircleCiArtifact["attributes"]>>(token,`/api/v3/jobs/${jobId}/artifacts`,budget);}
+  catch(error){
+    if(!(error instanceof CircleCiV3HttpError)||error.status!==404||!scope)throw error;
+    return listLegacyJobArtifacts(token,jobId,scope,budget);
+  }
   if (!Array.isArray(result.data)) {
     throw new Error("CircleCI API v3 returned an invalid artifacts collection.");
   }
@@ -768,7 +815,8 @@ export async function getCircleCiJobArtifact(
   artifactPath: string,
   maxBytes = MAX_TEXT_BYTES,
   execution?: number,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  scope?:ArtifactScope
 ): Promise<{ path: string; text: string; truncated: boolean; execution?: number }> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new Error("maxBytes must be a non-negative safe integer.");
@@ -780,7 +828,7 @@ export async function getCircleCiJobArtifact(
       artifactPath.startsWith("/") || artifactPath.split("/").some((part) => part === "." || part === "..")) {
     throw new Error("Invalid CircleCI artifact path.");
   }
-  const artifacts = await listCircleCiJobArtifacts(token, jobId, budget);
+  const artifacts = await listCircleCiJobArtifacts(token, jobId, budget,scope);
   const matches = artifacts.filter((artifact) =>
     artifact.attributes?.path === artifactPath &&
     (execution === undefined || artifact.attributes?.execution === execution)

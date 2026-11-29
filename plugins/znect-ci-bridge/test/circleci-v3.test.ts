@@ -747,3 +747,46 @@ describe("legacy single-execution identity",()=>{
     }
   });
 });
+
+describe("verified legacy artifact fallback",()=>{
+ const scope={projectId:PROJECT_ID,projectSlug:"gh/Znect-god/znect-build",workflowId:WORKFLOW_ID};
+ const exact={id:JOB_ID,job_number:123,project_id:PROJECT_ID};
+ const detail={number:123,project:{slug:scope.projectSlug},latest_workflow:{id:WORKFLOW_ID}};
+ afterEach(()=>vi.unstubAllGlobals());
+ function mock(pages:Response[]){
+  const f=vi.fn();for(const page of pages)f.mockResolvedValueOnce(page);vi.stubGlobal("fetch",f);return f;
+ }
+ it("returns confirmed empty v2 collection for a v3 404",async()=>{
+  const f=mock([new Response(null,{status:404}),Response.json(exact),Response.json(detail),Response.json({items:[],next_page_token:null})]);
+  await expect(listCircleCiJobArtifacts("token",JOB_ID,undefined,scope)).resolves.toEqual([]);
+  expect(f.mock.calls.map(c=>new URL(c[0]).pathname)).toEqual(["/api/v3/jobs/"+JOB_ID+"/artifacts","/api/v2/jobs/"+JOB_ID,"/api/v2/project/"+scope.projectSlug+"/job/123","/api/v2/project/"+scope.projectSlug+"/123/artifacts"]);
+ });
+ it("refuses cross-project job and never requests artifacts",async()=>{
+  const f=mock([new Response(null,{status:404}),Response.json({...exact,project_id:RUN_ID})]);
+  await expect(listCircleCiJobArtifacts("token",JOB_ID,undefined,scope)).rejects.toThrow("identity mismatch");expect(f).toHaveBeenCalledTimes(2);
+ });
+ it("refuses inconsistent workflow identity",async()=>{
+  const f=mock([new Response(null,{status:404}),Response.json(exact),Response.json({...detail,latest_workflow:{id:RUN_ID}})]);
+  await expect(listCircleCiJobArtifacts("token",JOB_ID,undefined,scope)).rejects.toThrow("scope mismatch");expect(f).toHaveBeenCalledTimes(3);
+ });
+ it("does not fallback on authentication errors or without verified scope",async()=>{
+  const f=mock([new Response(null,{status:403}),new Response(null,{status:404})]);
+  await expect(listCircleCiJobArtifacts("token",JOB_ID,undefined,scope)).rejects.toThrow("403");
+  await expect(listCircleCiJobArtifacts("token",JOB_ID)).rejects.toThrow("not found");
+  expect(f).toHaveBeenCalledTimes(2);
+ });
+ it("rejects missing cursor instead of claiming complete empty list",async()=>{
+  mock([new Response(null,{status:404}),Response.json(exact),Response.json(detail),Response.json({items:[]})]);
+  await expect(listCircleCiJobArtifacts("token",JOB_ID,undefined,scope)).rejects.toThrow("pagination");
+ });
+ it("normalizes explicit v2 node index and follows bounded pagination",async()=>{
+  const f=mock([new Response(null,{status:404}),Response.json(exact),Response.json(detail),Response.json({items:[{path:"report.txt",url:"https://s3.amazonaws.com/bucket/report.txt",node_index:0}],next_page_token:"next"}),Response.json({items:[{path:"report.txt",url:"https://s3.amazonaws.com/bucket/report2.txt",node_index:1}],next_page_token:null})]);
+  await expect(listCircleCiJobArtifacts("token",JOB_ID,undefined,scope)).resolves.toMatchObject([{attributes:{execution:0,path:"report.txt"}},{attributes:{execution:1,path:"report.txt"}}]);
+  expect(new URL(f.mock.calls[4][0]).searchParams.get("page-token")).toBe("next");
+ });
+ it("downloads exact fallback artifact without leaking provider token to artifact host",async()=>{
+  const f=mock([new Response(null,{status:404}),Response.json(exact),Response.json(detail),Response.json({items:[{path:"report.txt",url:"https://s3.amazonaws.com/bucket/report.txt",node_index:0}],next_page_token:null}),new Response("report")]);
+  await expect(getCircleCiJobArtifact("token",JOB_ID,"report.txt",100,0,undefined,scope)).resolves.toMatchObject({text:"report",execution:0});
+  expect(new Headers(f.mock.calls[4][1].headers).has("Circle-Token")).toBe(false);expect(new Headers(f.mock.calls[4][1].headers).has("Authorization")).toBe(false);
+ });
+});

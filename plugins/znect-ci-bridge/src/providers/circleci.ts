@@ -424,8 +424,9 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   }
 
   async listArtifacts(scope: CiProjectScope, jobId: string): Promise<CiArtifact[]> {
-    await this.getJob(scope, jobId);
-    const artifacts = await listCircleCiJobArtifacts(this.token, jobId, this.budget);
+    const job=await this.getJob(scope, jobId);
+    const project=await this.project(scope);
+    const artifacts = await listCircleCiJobArtifacts(this.token, jobId, this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
     return artifacts.map((artifact) => mapArtifact(artifact, jobId))
       .filter((artifact): artifact is CiArtifact => artifact !== undefined);
   }
@@ -437,8 +438,9 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     maxBytes: number,
     execution?: number
   ): Promise<CiArtifactContent> {
-    await this.getJob(scope, jobId);
-    const result = await getCircleCiJobArtifact(this.token, jobId, path, maxBytes, execution, this.budget);
+    const job=await this.getJob(scope, jobId);
+    const project=await this.project(scope);
+    const result = await getCircleCiJobArtifact(this.token, jobId, path, maxBytes, execution, this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
     return {
       path: result.path,
       content: result.text,
