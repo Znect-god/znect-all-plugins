@@ -126,8 +126,12 @@ it("distinguishes safe public error statuses and clears stale discovery choices"
  const page=publicLanding();
  expect(page).toContain('error.status===429?"Public request limit reached. Retry later."');
  expect(page).toContain('error.status===401?"The key is invalid, expired or not registered on this server."');
- expect(page).toContain('get("public-circle").addEventListener("input",()=>{orgs.replaceChildren();results.replaceChildren();})');
- expect(page).toContain('orgs.addEventListener("change",()=>results.replaceChildren())');
+ expect(page).toContain('[get("public-circle"),organization])node.addEventListener("input",invalidateDiscovery)');
+ expect(page).toContain('discoveryRevision++;clearResults();');
+ expect(page).toContain('id="public-project-append" type="button" disabled');
+ expect(page).toContain('circleci_token_invalid:"CircleCI rejected the API token (401)"');
+ expect(page).toContain('check.disabled=!p.circleProject');
+ expect(page).toContain('if(additions.length>10-rows.children.length+empty.length)');
  expect(page).not.toContain('querySelectorAll("main button")');
 });
 
