@@ -27,7 +27,7 @@ export async function hostedAuthAcceptance({expectedSha,pat,legacyWeb,legacyMcp}
  const skip=(name,code)=>{report.checks[name]={status:"not_run",code};};
  async function request(origin,path,{method="GET",token,payload,expected=[200],extra={}}={}){
   requireThat([candidate,original].includes(origin)&&path.startsWith("/")&&!path.startsWith("//"),"invalid_destination");
-  let r;try{r=await fetcher(origin+path,{method,headers:{Origin:origin,Accept:"application/json, text/event-stream",...(token?{Authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{}),redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});}catch{throw new AcceptanceError("network_failure");}
+  let r;try{r=await fetcher(origin+path,{method,headers:{...(path==="/mcp"?{}:{Origin:origin}),Accept:"application/json, text/event-stream",...(token?{Authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{}),redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});}catch{throw new AcceptanceError("network_failure");}
   if(!expected.includes(r.status)){
    let data=null;try{data=await bounded(r);}catch{}
    const detail=data&&codes.has(data.error)?{code:data.error,...(["organizations","projects","project","runs"].includes(data.stage)?{stage:data.stage}:{}),...(Number.isInteger(data.upstream_status)?{upstream_http:data.upstream_status}:{}),...(Number.isInteger(data.project_number)?{project_number:data.project_number}:{})}:null;

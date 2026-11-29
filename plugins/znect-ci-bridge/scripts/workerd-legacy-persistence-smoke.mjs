@@ -35,7 +35,7 @@ const config={workers:[
 let mf;
 // Miniflare v5 uses a single explicit resource persistence root, not v4 per-resource options.
 const start=()=>new Miniflare({...convertV4MiniflareOptions(config),resourcePersistencePath:directory});
-const req=(path,token,method="GET",payload,extra={})=>mf.dispatchFetch(origin+path,{method,headers:{origin, ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
+const req=(path,token,method="GET",payload,extra={})=>mf.dispatchFetch(origin+path,{method,headers:{...(path==="/mcp"?{}:{origin}), ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
 async function web(token,name){const r=await req("/api/v1/projects",token);assert.equal(r.status,200,await r.clone().text());assert.deepEqual((await r.json()).projects.map(p=>p.name),[name]);}
 async function rpc(token,name,mode="external",expected=200,args={}){
  const tool=Object.keys(args).length?"list_recent_runs":"list_projects",path=mode==="browser"?"/browser/mcp":"/mcp";
