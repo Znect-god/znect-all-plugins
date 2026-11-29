@@ -1,5 +1,5 @@
 {
-  "operation": "deploy",
-  "request_id": "api-recovery-20261129",
+  "operation": "acceptance",
+  "request_id": "hosted-auth-baseline-20261129",
   "source_sha": "4b0009167f547c0c902fbcb9aee7e3acfccb8140"
 }
