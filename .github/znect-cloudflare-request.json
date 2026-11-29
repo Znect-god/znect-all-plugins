@@ -1,5 +1,5 @@
 {
   "operation": "acceptance",
-  "request_id": "project-status-read-20261129-retry",
+  "request_id": "project-status-read-20261129-json-body",
   "source_sha": "7bb1daf1cf97ff8be0dd0dcaeae54e42c0a8e148"
 }
