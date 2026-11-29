@@ -166,13 +166,31 @@ export function configForSource(template){
  if(config===template||!config.includes('name = "znect-ci-bridge-public-candidate"')||!config.includes('workers_dev = false')||!config.includes('preview_urls = false')||/\[\[?(?:triggers|routes)\]?\]/.test(config))throw Error("Unsafe public configuration");
  return config;
 }
-const git=(cwd,args)=>execFileSync("git",args,{cwd,encoding:"utf8",timeout:60000}).trim();
-const get=async path=>{
- const r=await fetch(api+path,{headers:{Accept:"application/vnd.github+json","User-Agent":"Znect-Public-Candidate"},redirect:"error",signal:AbortSignal.timeout(20000)});
- if(!r.ok)throw Error("GitHub CI verification unavailable: HTTP "+r.status);
- return r.json();
-};
-const run=(cmd,args,cwd)=>execFileSync(cmd,args,{cwd,stdio:"inherit",timeout:600000});
+const childEnv=()=>{const {ZNECT_GITHUB_CI_READ_TOKEN:omitted,...env}=process.env;return env;};
+const git=(cwd,args)=>execFileSync("git",args,{cwd,env:childEnv(),encoding:"utf8",timeout:60000}).trim();
+// Optional, repository-scoped read-only GitHub token. Never use a Cloudflare
+// credential or a CircleCI token here. Never forward secrets to subprocesses.
+export function githubReader(token="",fetcher=fetch){
+ if(typeof token!=="string"||/[\r\n]/.test(token))throw Error("Invalid GitHub CI read credential");
+ const headers={Accept:"application/vnd.github+json","User-Agent":"Znect-Public-Candidate"};
+ if(token.trim())headers.Authorization="Bearer "+token.trim();
+ return async path=>{
+  if(!/^(?:workflows\/znect-ci-bridge\.yml\/runs\?event=push&head_sha=[a-f0-9]{40}&per_page=30|runs\/[0-9]+\/jobs\?filter=latest&per_page=100)$/.test(path))throw Error("Unexpected GitHub CI endpoint");
+  let r;
+  try{r=await fetcher(api+path,{method:"GET",headers,redirect:"error",signal:AbortSignal.timeout(20000)});}
+  catch{throw Error("GitHub CI verification unavailable: network error");}
+  if(!r.ok){
+   const remaining=r.headers.get("x-ratelimit-remaining"),reset=r.headers.get("x-ratelimit-reset"),retry=r.headers.get("retry-after");
+   await r.body?.cancel().catch(()=>{});
+   const rate=(r.status===403||r.status===429)&&(remaining==="0"||r.status===429||retry!==null);
+   const detail=rate?" rate_limited"+(reset&&/^[0-9]{1,12}$/.test(reset)?" reset_epoch="+reset:"")+(retry&&/^[0-9]{1,8}$/.test(retry)?" retry_after_seconds="+retry:""):r.status===403?" access_denied_or_secondary_limit":"";
+   throw Error("GitHub CI verification unavailable: HTTP "+r.status+detail+"; credential="+(headers.Authorization?"configured":"anonymous"));
+  }
+  return r.json();
+ };
+}
+const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+const run=(cmd,args,cwd)=>execFileSync(cmd,args,{cwd,env:childEnv(),stdio:"inherit",timeout:600000});
 async function main(){
  const mode=parseBuildMode(process.argv.slice(2)),local=mode.kind==="local",upload=mode.kind==="upload";
  const here=realpathSync(dirname(fileURLToPath(import.meta.url))),root=realpathSync(join(here,"../.."));

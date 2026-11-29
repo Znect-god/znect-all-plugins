@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 // @ts-expect-error engineering JS helper
-import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted,parseBuildMode,requireUploadBaseline,prepareUpload,confirmUpload,uploadConfig,uploadArgs} from "../deploy/public/build.mjs";
+import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted,parseBuildMode,requireUploadBaseline,prepareUpload,confirmUpload,uploadConfig,uploadArgs,githubReader} from "../deploy/public/build.mjs";
 const sha="a".repeat(40),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-dev",WORKERS_CI_COMMIT_SHA:sha};
 const names=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const run={head_sha:sha,head_branch:"ci-bridge-dev",event:"push",head_repository:{full_name:"Znect-god/znect-all-plugins"},status:"completed",conclusion:"success",id:12};
@@ -132,5 +132,34 @@ describe("pinned upload-only gate",()=>{
   await expect(confirmUpload(creds,grant,fingerprint,cloud({latest:next,changedBinding:true}))).rejects.toThrow("not verified");
   await expect(confirmUpload(creds,grant,fingerprint,cloud({latest:next,marker:"b".repeat(40)}))).rejects.toThrow("not verified");
   await expect(confirmUpload(creds,grant,fingerprint,cloud())).rejects.toThrow("not observed");
+ });
+});
+
+
+describe("GitHub CI API credential and rate limit handling",()=>{
+ const path="workflows/znect-ci-bridge.yml/runs?event=push&head_sha="+sha+"&per_page=30";
+ it("uses only the fixed GitHub read endpoint and optionally authenticates",async()=>{
+  const read=githubReader("fixture-read-token",async(url:string,init:RequestInit)=>{
+   expect(url).toBe("https://api.github.com/repos/Znect-god/znect-all-plugins/actions/"+path);
+   expect(init.method).toBe("GET");expect(init.redirect).toBe("error");
+   expect((init.headers as Record<string,string>).Authorization).toBe("Bearer fixture-read-token");
+   return Response.json({workflow_runs:[]});
+  });
+  expect(await read(path)).toEqual({workflow_runs:[]});
+  await expect(read("https://untrusted.invalid")).rejects.toThrow("Unexpected GitHub CI endpoint");
+  expect(()=>githubReader("invalid\nheader")).toThrow("Invalid GitHub CI read credential");
+ });
+ it("reports primary limits and retry hints without returning raw response or credential",async()=>{
+  const read=githubReader("fixture-read-token",async()=>new Response("private response fixture-read-token",{status:403,headers:{"x-ratelimit-remaining":"0","x-ratelimit-reset":"1795978800","retry-after":"60"}}));
+  await expect(read(path)).rejects.toThrow("HTTP 403 rate_limited reset_epoch=1795978800 retry_after_seconds=60; credential=configured");
+ });
+ it("does not assume every 403 is a rate limit and never retries denial automatically",async()=>{
+  let calls=0;
+  const read=githubReader("",async(_url:string,init:RequestInit)=>{
+   calls++;expect((init.headers as Record<string,string>).Authorization).toBeUndefined();
+   return new Response("private error body",{status:403});
+  });
+  await expect(read(path)).rejects.toThrow("HTTP 403 access_denied_or_secondary_limit; credential=anonymous");
+  expect(calls).toBe(1);
  });
 });

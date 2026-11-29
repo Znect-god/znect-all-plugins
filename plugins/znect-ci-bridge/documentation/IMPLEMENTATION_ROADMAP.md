@@ -176,3 +176,6 @@
 ### Hosted preflight accepted; pinned upload-only implementation
 - [x] Actual Cloudflare 86ad00ad exact eda8714 dry-run success; live metadata all checks true except workers.dev enabled as expected for current URL. Existing deployment/active version recorded in issue #40; no upload/activation.
 - [x] Added explicit SHA/deployment/version-pinned upload-only mode, latest upload equals active gate, strict Wrangler inheritance, temporary config preserving existing workers.dev and requiring session secret, post-upload fingerprint and source verification. Local locked Wrangler versions-upload dry-run and regression checks added. Exact CI pending; no server write attempted. Activation remains separate; actual route/Access policy and secret value not verified.
+
+### 29.11 — GitHub CI API 403 at Cloudflare
+- Operator retry of current upload script failed before npm or upload with GitHub REST HTTP 403. No upload occurred. Rate limit plausible but not proved by prior log. Added sanitized rate-limit header diagnostics and optional scoped read-only GitHub Actions token, isolated from subprocesses. No weakening of exact CI or upload baseline. Three regression tests added; exact new CI pending.
