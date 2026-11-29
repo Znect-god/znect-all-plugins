@@ -25,7 +25,11 @@ jobs:
         with:
           node-version: '22'
       - name: Validate control logic without credentials
-        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs
+        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs
+      - name: Read validated request type
+        id: request
+        run: |
+          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs"; import {parseRequest} from "./plugins/znect-ci-bridge/deploy/public/github-control.mjs"; const r=parseRequest(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"))); appendFileSync(process.env.GITHUB_OUTPUT,"operation="+r.operation+"\n");'
       - name: Install locked dependencies for explicit deployment
         working-directory: plugins/znect-ci-bridge
         run: |
@@ -53,3 +57,10 @@ jobs:
             }catch{console.log(JSON.stringify({target,network:"unavailable"}));}
           }
           JS
+      - name: Hosted authentication acceptance (explicit request only)
+        if: steps.request.outputs.operation == 'acceptance'
+        env:
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/scripts/hosted-auth-acceptance.mjs
