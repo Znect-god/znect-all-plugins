@@ -122,3 +122,13 @@ jobs:
           if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-final-session-audit-20261130"?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-final-acceptance.mjs
           fi
+
+      - name: Inspect fixed original Worker metadata (read-only)
+        if: steps.request.outputs.operation == 'inspect'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="inspect-original-for-artifact-fix-20261130"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
+          fi
