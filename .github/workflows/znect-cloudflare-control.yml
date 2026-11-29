@@ -77,6 +77,6 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
         run: |
-          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="project-status-read-20261129"?0:1)'; then
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="project-status-read-20261129-retry"?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-project-status.mjs
           fi
