@@ -113,3 +113,8 @@
 - `ci-bridge-experimental`: единственная повторно используемая экспериментальная ветка. Исторические альтернативы сохраняются в её истории и явно не считаются принятым кодом.
 - Исходный инженерный кандидат: 6ba2824813ca5abee6105a178a3d99c3ef8df32a, Actions 46255654197. После изменения фильтров веток необходима проверка нового CI; production не переключать без сверки привязок.
 - Не создавать отдельные ветки под токены, интерфейс, документацию или тесты. Старые refs удалять только после проверки достижимости истории, PR и внешних привязок. Релизы хранить тегами.
+
+### 29.11 — 1.0.0 public discovery completion increment
+- [x] Re-audit 10 remaining refs; pipeline-observation-ui is an ancestor with zero unique commits. Two pilot refs share the same SHA; external binding check pending.
+- [x] Public project discovery: organization/Pipelines hint, name filter, checkboxes and explicit bulk add, duplicate and ten-project guard, unresolved identity disabled, manual repository completion, partial list warning, stale response invalidation, localized allowlisted provider error messages. Browser regression added; exact CI result pending.
+- [ ] Verify actual CircleCI Personal API token organization/project discovery and saved independent Web/MCP connections on the hosted exact revision; Android acceptance, external MCP client and production migration remain open.

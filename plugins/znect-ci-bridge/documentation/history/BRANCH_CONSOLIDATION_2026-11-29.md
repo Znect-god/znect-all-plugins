@@ -16,3 +16,7 @@ This is a history-preservation commit, not a functional merge of the alternative
 | work/cibridge-public-single-token | [79d218e72db11c13d510a0352bd2645fe8f480a0](https://github.com/Znect-god/znect-all-plugins/commit/79d218e72db11c13d510a0352bd2645fe8f480a0) | Alternative single-token flow; do not replace separate Web/MCP authentication. |
 
 The pilot/setup branch and previous experimental branch are already ancestors of development. Their deployment/PR bindings must be handled separately. Source baseline: 6ba2824813ca5abee6105a178a3d99c3ef8df32a; no live deployment switched.
+
+## Synchronized candidate — 29 November
+
+Development `49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c` passed [CI 46260944625](https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625) (all 4 jobs). The experiment tree now matches it except for this history index. All archival parents remain reachable; no obsolete auth or relay code was applied. Do not reset without preserving the archive.

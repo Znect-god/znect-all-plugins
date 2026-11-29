@@ -126,9 +126,34 @@ it("distinguishes safe public error statuses and clears stale discovery choices"
  const page=publicLanding();
  expect(page).toContain('error.status===429?"Public request limit reached. Retry later."');
  expect(page).toContain('error.status===401?"The key is invalid, expired or not registered on this server."');
- expect(page).toContain('get("public-circle").addEventListener("input",()=>{orgs.replaceChildren();results.replaceChildren();})');
- expect(page).toContain('orgs.addEventListener("change",()=>results.replaceChildren())');
+ expect(page).toContain('[get("public-circle"),organization])node.addEventListener("input",invalidateDiscovery)');
+ expect(page).toContain('discoveryRevision++;clearResults();');
+ expect(page).toContain('id="public-project-append" type="button" disabled');
+ expect(page).toContain('circleci_token_invalid:"CircleCI rejected the API token (401)"');
+ expect(page).toContain('check.disabled=!p.circleProject');
+ expect(page).toContain('if(additions.length>10-rows.children.length+empty.length)');
  expect(page).not.toContain('querySelectorAll("main button")');
+});
+
+describe("public provider discovery boundary",()=>{
+ it("discovers projects using only the supplied CircleCI token and reports safe errors",async()=>{
+  const f=fixture(),org="123e4567-e89b-42d3-a456-426614174000",project="123e4567-e89b-42d3-a456-426614174001";
+  const request=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(String(raw));expect(u.origin).toBe("https://circleci.com");expect(init?.method).toBe("GET");
+   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+circleA);
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"gh/example",name:"Example"}}],page:{next:null}});
+   expect(u.pathname).toBe("/api/v3/projects");expect(u.searchParams.get("filter[org_id]")).toBe(org);expect(u.searchParams.get("filter[name]")).toBe("alpha");
+   return Response.json({data:[{id:project,attributes:{slug:"gh/example/alpha",name:"alpha"}}],page:{next:null}});
+  });vi.stubGlobal("fetch",request);
+  const a=await f.call("/public/discover","POST",undefined,{circleToken:circleA,organization:"https://app.circleci.com/pipelines/github/example"});expect(a.status).toBe(200);
+  expect(await a.json()).toMatchObject({organizations:[{id:org}],complete:true});
+  const b=await f.call("/public/discover","POST",undefined,{circleToken:circleA,orgId:org,name:"alpha"});expect(b.status).toBe(200);
+  expect(await b.json()).toMatchObject({projects:[{id:project,circleProject:"gh/example/alpha",repository:"https://github.com/example/alpha"}],complete:true});
+  expect(f.values.size).toBe(0);
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("untrusted "+circleA,{status:401})));
+  const denied=await f.call("/public/discover","POST",undefined,{circleToken:circleA});expect(denied.status).toBe(422);
+  const body=await denied.text();expect(body).not.toContain(circleA);expect(JSON.parse(body)).toEqual({error:"circleci_token_invalid",stage:"organizations",upstream_status:401});
+ });
 });
 
 describe("public browser MCP origin boundary",()=>{
