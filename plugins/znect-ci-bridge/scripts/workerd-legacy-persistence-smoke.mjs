@@ -28,12 +28,13 @@ async function outboundService(request){
 }
 const common=bundle=>({modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],outboundService,cf:false});
 const rate=namespace_id=>({namespace_id,simple:{limit:60,period:60}});
-const config={durableObjectsPersist:directory,workers:[
+const config={workers:[
  {...common(publicBundle),name:"candidate",serviceBindings:{LEGACY_BRIDGE:"original"},bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},ratelimits:{PUBLIC_ADMISSION_LIMITER:rate("1234501"),PUBLIC_READ_LIMITER:rate("1234502")}},
  {...common(combinedBundle),name:"original",bindings:{CIRCLECI_TOKEN:oldPat,WEB_ACCESS_TOKEN:oldWeb,MCP_ACCESS_TOKEN:oldMcp,ZNECT_PROJECT_REGISTRY:registry},ratelimits:{MCP_RATE_LIMITER:rate("1234503")}}
 ]};
 let mf;
-const start=()=>new Miniflare(convertV4MiniflareOptions(config));
+// Miniflare v5 uses a single explicit resource persistence root, not v4 per-resource options.
+const start=()=>new Miniflare({...convertV4MiniflareOptions(config),resourcePersistencePath:directory});
 const req=(path,token,method="GET",payload,extra={})=>mf.dispatchFetch(origin+path,{method,headers:{origin, ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
 async function web(token,name){const r=await req("/api/v1/projects",token);assert.equal(r.status,200,await r.clone().text());assert.deepEqual((await r.json()).projects.map(p=>p.name),[name]);}
 async function rpc(token,name,mode="external",expected=200,args={}){
