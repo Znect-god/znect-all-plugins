@@ -78,6 +78,9 @@ describe("public Worker boundary",()=>{
   expect((await request("/api/v1/projects","GET",a.webToken)).status).toBe(401);
   expect((await request("/api/v1/projects","GET",b.webToken)).status).toBe(200);
  });
+ it("renders the direct provider selector and its translation on both localized dashboard pages",()=>{
+  for(const mode of ["web","mcp"] as const){const html=publicDashboard(mode);expect(html.match(/id="public-provider-token"/g)).toHaveLength(1);expect(html).toContain('data-ui-text="Treat the entered value as a CircleCI token (including 64-character tokens)"');expect(html).toContain('id="public-catalog-status"');expect(html).toContain(mode==="web"?'data-ui-text="Web access token or CircleCI API token"':'data-ui-text="MCP access token or CircleCI API token"');}
+ });
  it("keeps script syntax valid, recognizes generated token shape and disables legacy cookie initialization",()=>{
   const pages=[publicLanding(),publicDashboard("web"),publicDashboard("mcp")];
   for(const page of pages)for(const match of page.matchAll(/<script>([\s\S]*?)<\/script>/g))expect(()=>new Script(match[1])).not.toThrow();

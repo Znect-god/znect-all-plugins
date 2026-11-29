@@ -25,7 +25,7 @@ const KEY_DIAGNOSTIC_SCRIPT=String.raw`
  get(mcp?"mcp-disconnect":"disconnect").addEventListener("click",()=>{out.textContent="";});
 })();
 `;
-const directChoice='<p><label><input id="public-provider-token" type="checkbox" autocomplete="off"> Treat the entered value as a CircleCI token (including 64-character tokens)</label></p><p id="public-catalog-status" role="status" hidden></p>';
+const directChoice='<p><label><input id="public-provider-token" type="checkbox" autocomplete="off"><span>Treat the entered value as a CircleCI token (including 64-character tokens)</span></label></p><p id="public-catalog-status" role="status" hidden></p>';
 const notice='<section class="panel"><p>Paste a personal CircleCI API token for direct access without registration, or use a saved Bridge key. CircleCI personal tokens can have write permissions; this Bridge only reads CI data. Do not enter GitHub or Worker secrets.</p><p id="public-tab-status" aria-live="off"></p><p id="public-key-diagnostic" role="status"></p><p><a href="/">Public session</a></p></section>';
 // Reuse existing panels, but never start the private browser-cookie flow.
 export function publicDashboard(mode:"web"|"mcp"):string{
@@ -38,7 +38,7 @@ export function publicDashboard(mode:"web"|"mcp"):string{
  // Public MCP keys have a strict format. Keep the masked field available for retry;
  // the private dashboard's deliberately ephemeral credential flow is unchanged.
  if(mode==="mcp")html=html
-  .replace('<label for="mcp-token">',directChoice+'<label for="mcp-token">')
+  .replace(/<label for="mcp-token"[^>]*>[^<]*<\/label>/,directChoice+'<label for="mcp-token">MCP access token or CircleCI API token</label>')
   .replace('id="mcp-token" type="password" autocomplete="off"','id="mcp-token" type="password" autocomplete="off" autocapitalize="none" translate="no"')
   .replace('function disconnect(){invalidate();','function disconnect(){var n=get("public-catalog-status");if(n){n.hidden=true;n.textContent="";}invalidate();')
   .replace('token=supplied;status("mcp-message","Loading registered projects…");','input.value=supplied;var prefixed=supplied.startsWith("circleci-mcp:");var direct=prefixed||!!get("public-provider-token")?.checked||/^[a-f0-9]{40}$/i.test(supplied);if(!direct&&!/^[a-f0-9]{64}(?:[.][a-f0-9]{64})?$/.test(supplied)){status("mcp-message","Enter an existing registered MCP key (64 characters) or an automatic session key (129 characters).","error");return;}token=direct?(prefixed?supplied:"circleci-mcp:"+supplied):supplied;status("mcp-message","Loading registered projects…");')
@@ -49,7 +49,7 @@ export function publicDashboard(mode:"web"|"mcp"):string{
   .replace('status("mcp-message","MCP access verified. AI client authorization is separate.","good");','var catalogNotice=get("public-catalog-status");if(catalogNotice){catalogNotice.hidden=data.catalog_complete!==false;catalogNotice.textContent=data.catalog_complete===false?"Connected. Project catalog is partial.":"";if(data.catalog_complete===false&&window.bridgeSetUiText)window.bridgeSetUiText(catalogNotice,"Connected. Project catalog is partial.");}status("mcp-message","MCP access verified. AI client authorization is separate.","good");')
   .replaceAll('"MCP request failed.","MCP tool failed."','"MCP request failed.","MCP access forbidden (HTTP 403). Check site access.","MCP service unavailable (HTTP 503).","CircleCI denied access (403)","CircleCI project catalog unavailable.","MCP tool failed."');
  if(mode==="web")html=html
-  .replace('<label for="token">',directChoice+'<label for="token">')
+  .replace(/<label for="token"[^>]*>[^<]*<\/label>/,directChoice+'<label for="token">Web access token or CircleCI API token</label>')
   .replace('verifiedAccess=false;token=sessionActive?""','var n=document.getElementById("public-catalog-status");if(n){n.hidden=true;n.textContent="";}verifiedAccess=false;token=sessionActive?""')
   .replace('verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden','var n=document.getElementById("public-catalog-status");if(n){n.hidden=true;n.textContent="";}verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden')
   .replace('setMessage("Web access verified. Checking CircleCI history…");','var catalogNotice=document.getElementById("public-catalog-status");if(catalogNotice){catalogNotice.hidden=data.catalog_complete!==false;catalogNotice.textContent=data.catalog_complete===false?"Connected. Project catalog is partial.":"";if(data.catalog_complete===false&&window.bridgeSetUiText)window.bridgeSetUiText(catalogNotice,"Connected. Project catalog is partial.");}setMessage("Web access verified. Checking CircleCI history…");')
