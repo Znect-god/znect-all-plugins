@@ -89,4 +89,20 @@ for(const [i,orgSlug] of [...new Set(["gh/Znect-god","github/Znect-god",...match
  if(Array.isArray(pipe?.items))Object.assign(result[pl],{count:pipe.items.length,distinct_slugs:new Set(pipe.items.map(p=>p?.project_slug).filter(v=>typeof v==="string")).size,matching_manual:pipe.items.filter(p=>eq(p?.project_slug,slug)).length});
 }
 
+// Known completed workflows from authenticated GitHub commit status records.
+// Exact identities, not guessed project UUIDs. No provider data printed.
+for(const [i,id] of ["ed45228c-d553-4181-b812-164d73e691a0","2da59b0a-46b8-47e8-bbfe-5077f962f01e"].entries()){
+ const label="known_workflow_"+i,w=await get(label,"/api/v2/workflow/"+id,{},true);
+ if(w){const s=w.project_slug;
+  Object.assign(result[label],{identity_matches:w.id===id,pipeline_id_valid:uuid.test(w.pipeline_id||""),slug_matches_manual:eq(s,slug),slug_kind:typeof s==="string"&&/^(gh|github|circleci)\//.test(s)?s.split("/")[0]:"other"});
+  if(typeof s==="string"&&/^(gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(s)&&!s.split("/").some(v=>v==="."||v==="..")){
+   const p=await get(label+"_project","/api/v2/project/"+s.split("/").map(encodeURIComponent).join("/"),{},true);
+   if(p)Object.assign(result[label+"_project"],{id_valid:uuid.test(p.id||""),org_matches:matches.some(o=>o.id===p.organization_id)});
+  }
+  if(uuid.test(w.pipeline_id||"")){const p=await get(label+"_pipeline","/api/v2/pipeline/"+w.pipeline_id,{},true);if(p)Object.assign(result[label+"_pipeline"],{id_matches:p.id===w.pipeline_id,slug_matches_workflow:p.project_slug===s});}
+ }
+}
+const me=await get("v2_me","/api/v2/me",{},true);if(me)Object.assign(result.v2_me,{id_valid:uuid.test(me.id||""),login_matches_owner:eq(me.login,orgName),has_login:typeof me.login==="string"});
+const myRuns=await get("v3_my_runs","/api/v3/runs",{"filter[user_id]":"me","page[limit]":"20"});
+if(Array.isArray(myRuns?.data))Object.assign(result.v3_my_runs,{count:myRuns.data.length,project_refs:myRuns.data.filter(r=>uuid.test(r?.references?.project?.id||"")).length});
 console.log(JSON.stringify({catalog_diagnostics:result}));
