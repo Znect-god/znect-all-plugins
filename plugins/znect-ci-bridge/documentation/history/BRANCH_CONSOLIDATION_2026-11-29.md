@@ -20,3 +20,7 @@ The pilot/setup branch and previous experimental branch are already ancestors of
 ## Synchronized candidate — 29 November
 
 Development `49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c` passed [CI 46260944625](https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625) (all 4 jobs). The experiment tree now matches it except for this history index. All archival parents remain reachable; no obsolete auth or relay code was applied. Do not reset without preserving the archive.
+
+## Final engineering checkpoint of this session
+
+Development `ace652a698ffad87d59dc96c74a166caabac2373` passed [CI 46261338671](https://github.com/Znect-god/znect-all-plugins/actions/runs/46261338671) (all 4 jobs; 503/503 core Vitest, Chromium and workerd fixture, independent runtimes and staged source packages). Experimental tree synchronized to this revision except for this archive index. Historical alternatives remain reachable. No hosted deployment, release approval or physical-device claim.

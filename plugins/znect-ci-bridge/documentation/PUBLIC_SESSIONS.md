@@ -43,3 +43,5 @@ Public browser requests use same-origin credentials solely to allow a separately
 ## 29 November — public discovery and selection
 
 Public discovery now accepts an optional organization/Pipelines URL and project-name filter, displays partial-list and allowlisted provider error messages, invalidates stale results when inputs change, supports multi-selection with explicit Add selected projects, disables unresolved project identity, and allows manual completion of the GitHub URL. The form rejects duplicates and more than ten selected projects. The provider access check is still mandatory on save; discovery never registers a connection. Browser and API regression tests accompany the increment; exact CI and hosted Android/provider acceptance must be recorded separately.
+
+Native checkpoint 49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c: [CI 46260944625](https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625), 4/4 jobs successful including public Chromium and SQLite fixture, public staged SHA256SUMS verification. The physical Android device and actual provider remain unverified. No deployment made in this continuation.

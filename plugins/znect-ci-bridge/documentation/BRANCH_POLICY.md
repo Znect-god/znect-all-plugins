@@ -33,3 +33,6 @@ No deletion or release has been performed by this checkpoint. No new branches.
 
 ## 29.11 — current branch audit
 10 refs remain: seven permanent branches, `work/ci-bridge-pipeline-observation-ui` (zero unique commits, remove after external binding check), and `deploy/cibridge-pilot-verified` / `work/cibridge-setup-wizard` (identical pilot SHA; keep until Cloudflare bindings confirmed). All old divergent histories anchored at 9f6b63b525f4255dd7b2b8da44cb240f13dd6df1. PRs retired; zero open PRs. Exact development and experimental CI passed 4/4 each; live acceptance remains open. See issue #40.
+
+### Verified current development
+The development candidate 49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c passed all four engineering jobs; experiment was synchronized at 92e10d14f0edca1caae3f04f640fc4e2b23c30af, retaining the archival parents. No new branches created. The remaining pipeline-observation-ui head is reachable from current development, both pilot refs share one head. Runtime binding verification remains a distinct gate.

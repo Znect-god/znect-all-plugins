@@ -71,3 +71,18 @@ Release sequence: confirm exact approved candidate deployment and scoped existin
 - Beginner RU/EN instructions include CircleCI token creation, separate web/MCP credentials, configuration saving and manual JSON versus direct AI access. Direct external ChatGPT OAuth still requires a compatible IdP, account and real authorization/revocation acceptance.
 - This follow-up adds localized missing-cursor explanation and tests for managed save/reconnect, stale revision, token replacement and failed verification preserving existing state, using simulated storage/provider. Exact-revision CI and physical-device save/reconnect remain pending. No new CircleCI build or production mutation.
 - Public Beta is a proposed label, not a released product. Before distributing, verify rights and package notices; users need their own trusted instance. Do not share the private pilot as a multi-tenant service or claim direct external AI support that has not passed live acceptance.
+
+## 29.11 — actual development acceptance checkpoint
+
+Canonical source `49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c`: [run 46260944625](https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625) 4/4 success. Core 502/502 Vitest (26 public sessions included), 63 relay and 5 pilot gate tests. Public HTTPS Chromium: clipboard integrity, generation/import, saved Web/MCP connections, recovery, navigation, project checkbox selection and explicit bulk add, safe discovery errors and stale token clearing. Local workerd: two SQLite isolated sessions with overlapping project IDs, scoped reads, revocation and foreign origin denial. Dependency audit reported zero vulnerabilities. Public source template and unified independent packages verified by CI. Source package integrity is not publisher authenticity or live acceptance. No external provider call or physical Android device was involved in the new browser fixtures.
+
+| Release gate | State |
+|---|---|
+| Current native source and local/browser fixtures | PASS at cited SHA; revalidate new exact SHA after changes |
+| Actual Cloudflare production/pilot/public deployment metadata and branch bindings | Pending authorized Cloudflare access; direct public health reads could not be verified in this session |
+| Actual CircleCI project discovery and independent login | Pending hosted acceptance using own credentials in browser, never chat |
+| External MCP/ChatGPT direct connection | Pending compatible client verification; public OAuth explicitly unavailable |
+| Physical Android, file selection and export | Pending physical device |
+| Rights and shipped notices, operational privacy, release tag | Pending approval and exact release artifacts |
+
+Do not promote stable until the applicable gates pass. No deployment, token rotation, or new CircleCI builds performed.

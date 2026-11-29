@@ -65,16 +65,17 @@
       "Public 1.0.0 exact-revision validation, real isolated sessions and privacy/retention review, public hosting approval"
     ],
     "latest_engineering_baseline": {
-      "sha": "3704b332551687ec5b0f4834ce8929602876e5d7",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/45957244163",
-      "core_tests": 393,
-      "standard_tests": 315,
-      "mcp_tests": 11,
-      "relay_tests_per_worker_suite": 62,
-      "jobs_passed": 5,
+      "sha": "49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625",
+      "core_tests": 502,
+      "public_session_tests_included": 26,
+      "relay_tests": 63,
+      "pilot_gate_tests": 5,
+      "jobs_passed": 4,
       "dependency_audits": "0 reported vulnerabilities",
-      "source_candidate_artifact": 15179665845,
-      "conclusion": "engineering checks passed; exact candidate live acceptance pending"
+      "public_chromium": true,
+      "sqlite_isolation_fixture": true,
+      "conclusion": "engineering checks passed at cited revision; hosted acceptance pending; subsequent revisions require exact validation"
     },
     "public_candidate_baseline": {
       "sha": "d8840bb35bb15b68b9371625287cfdcac87c3ea7",
@@ -101,7 +102,7 @@
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "1.0.0 candidate only; last public branch CI had browser startup timeout; no new CircleCI runs or deployment"
+    "current_state": "1.0.0 candidate; exact 49bb8a2 native checks passed, hosted provider/Android/client acceptance pending; no new CircleCI runs or deployment in this continuation"
   },
   "editions": {
     "standard": {
