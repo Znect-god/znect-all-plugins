@@ -8,6 +8,8 @@ import { readBoundedJson, discardResponseBody } from "./security";
 
 export interface PrivatePilotEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
+  /** Explicit opt-in for the maintainer's historical pilot only. */
+  ZNECT_LEGACY_RELAY_ENABLED?: string;
   ZNECT_RELAY_POLICY?: string;
   ZNECT_PRIVATE_RELAY_PILOT?: string;
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
@@ -81,6 +83,12 @@ export async function runPrivatePilot(env: PrivatePilotEnv, now = Date.now(), co
 export async function runPrivatePilotScheduled(env: PrivatePilotEnv): Promise<void> {
   // Configured mode is exclusive: malformed policy never falls back to the legacy pilot.
   if(env.ZNECT_RELAY_POLICY!==undefined||hasConfigParts(env,"ZNECT_RELAY_POLICY"))return runConfiguredRelayScheduled(env);
+  // New installations must never contact the maintainer's fixed legacy repository.
+  if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
+  if(env.ZNECT_LEGACY_RELAY_ENABLED!=="true"){
+    console.error("configured-private-relay: policy_missing");
+    throw Error("Configured relay policy required.");
+  }
   const now=Date.now();
   let config=env.ZNECT_PRIVATE_RELAY_PILOT;
   let phase: "inbox" | "poll" = "inbox";

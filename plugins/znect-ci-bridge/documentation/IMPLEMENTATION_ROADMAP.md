@@ -98,3 +98,10 @@
 - [x] Implemented optional host-configured report_destinations and per-route destination_id, preserving existing default. One inbox and selected sink only; no fan-out. Reject unknown/public/default/redirected destinations and overlapping same-connection branches routed to different sinks; create-only and duplicate checks preserved. Native/real workerd checks pending on new revision.
 - [x] Share one provider budget across scheduled run selection, legacy revision checks and diagnostics; target maximum 40 provider requests and 7 GitHub requests for selected secondary sink. Native validation pending.
 - [ ] Verify new exact head in GitHub Actions; then hosted credentials, actual live report, rights and release acceptance. Do not retry external builds or deploy production solely for testing.
+
+### 29.11 — consolidation of CI Bridge branches
+- [x] Inventory and ancestry comparison of 49 repository branches; this is a shared multi-product repository.
+- [x] Adopt exactly three active CI Bridge roles, no new branches: [BRANCH_POLICY.md](BRANCH_POLICY.md).
+- [x] Restore voluntary support text and explicit fail-closed historical relay opt-in from divergent branches; retain distinct credentials and configured-relay priority.
+- [x] Point candidate CI at the three retained roles, remove obsolete auto-promotion and historical hosted probe from the development workflow only. Production is unchanged.
+- [ ] Full native exact SHA validation, unique-diff reconciliation, durable branch archives/tags, PR/deployment binding review, experiment synchronization, safe deletion and hosted acceptance remain pending.

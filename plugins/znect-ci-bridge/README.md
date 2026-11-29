@@ -60,3 +60,9 @@ Never trigger/retry/cancel/approve CircleCI from Bridge; deployment and provider
 Browser access portability: see [Saved connections](documentation/SAVED_CONNECTIONS.md). No provider or setup secret is exported.
 
 Project discovery (candidate): in hosted setup or project management, use the CircleCI token to enumerate visible organizations and select projects. Optional organization/Pipelines links scope discovery; manual entry remains available. Discovery is read-only and does not change the registry until the user checks and saves. Existing first-run and changed-project verification limit is 10 per operation. Opaque CircleCI slugs require an explicit GitHub repository URL when one cannot be derived; unsupported or missing slugs remain manual. A common Znect Build project is one CircleCI project, not automatically separate Forge/Pro scopes.
+
+## Project maintenance / Разработка
+
+[Three-branch policy and consolidation](documentation/BRANCH_POLICY.md). The development candidate is not a production release.
+
+[Voluntary support / Добровольная поддержка](SUPPORT.md).
