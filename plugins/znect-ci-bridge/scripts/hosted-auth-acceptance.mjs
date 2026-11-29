@@ -56,6 +56,11 @@ export async function hostedAuthAcceptance({expectedSha,pat,legacyWeb,legacyMcp}
   await result("direct_web",async()=>{assertProjects(await req("/api/v1/projects",{token:"circleci-web:"+pat}));});
   await result("direct_mcp",async()=>{assertProjects(await rpc(candidate,"circleci-mcp:"+pat));});
  }else for(const name of ["api_organizations","api_projects","direct_web","direct_mcp"])skip(name,"acceptance_pat_not_configured");
+ // Manual entry is an independent product path, not proof that discovery worked.
+ if(havePat&&!chosen){
+  report.manual_project_fallback_used=true;
+  chosen={name:"znect-build",repository:"https://github.com/Znect-god/znect-build",circleProject:"gh/Znect-god/znect-build"};
+ }
  const testName="CI Bridge acceptance";
  const tempAlias=fresh(),web=fresh(),mcp=fresh(),recovered=fresh();let temp=null;
  const cleanup=[];
