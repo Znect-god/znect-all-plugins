@@ -118,3 +118,10 @@
 - [x] Re-audit 10 remaining refs; pipeline-observation-ui is an ancestor with zero unique commits. Two pilot refs share the same SHA; external binding check pending.
 - [x] Public project discovery: organization/Pipelines hint, name filter, checkboxes and explicit bulk add, duplicate and ten-project guard, unresolved identity disabled, manual repository completion, partial list warning, stale response invalidation, localized allowlisted provider error messages. Browser regression added; exact CI result pending.
 - [ ] Verify actual CircleCI Personal API token organization/project discovery and saved independent Web/MCP connections on the hosted exact revision; Android acceptance, external MCP client and production migration remain open.
+
+### 29.11 — native validation and release gates
+- [x] Exact source 49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c: [CI 46260944625](https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625), 4/4 successful; 502/502 core Vitest, 63 relay + 5 pilot gate tests, 26 public session tests (included in Vitest), audit zero reported vulnerabilities, public HTTPS Chromium and native clipboard, two isolated SQLite sessions, independent packages and source checksum verification. External network false; Android physical device and live provider acceptance not proven.
+- [x] Initial revision 20e7051 failed 3 clipboard fixture tests because the mock DOM lacked querySelector; repaired the fixture without weakening clipboard checks and added public discovery provider boundary test; repeated CI passed.
+- [x] Experiment synchronized at 92e10d14f0edca1caae3f04f640fc4e2b23c30af with archived histories retained.
+- [x] Reconcile historical theme alternative: preserve current preference keys, reset theme/language to safe defaults when browser storage is cleared, ignore unrelated storage events. New regression tests; exact CI of this increment pending.
+- [ ] Release-only gates: actual deployed SHA/branch bindings, authorized live CircleCI reads and independent Web/MCP/Android acceptance; legal/notice approval and publication. Current evidence does not justify calling 1.0.0 stable or enabling any new route.

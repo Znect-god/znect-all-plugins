@@ -55,7 +55,12 @@ it("restores and synchronizes only allowlisted theme preference across same-orig
  runInNewContext(UI_PREFERENCES_SCRIPT,{window,navigator:{language:"en"},document:{documentElement:root,getElementById:(id:string)=>id==="ui-language"?language:theme,querySelectorAll:()=>[]}});
  expect(root.dataset.theme).toBe("dark");
  theme.value="light";events.change({});expect(values.get("znect-ci-bridge.theme")).toBe("light");
- values.set("znect-ci-bridge.theme","auto");events.storage({key:"znect-ci-bridge.theme"});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
+ values.set("znect-ci-bridge.theme","auto");events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
+ values.set("znect-ci-bridge.theme","dark");events.storage({key:"znect-ci-bridge.theme",storageArea:{}});expect(theme.value).toBe("auto");
+ events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(root.dataset.theme).toBe("dark");
+ values.delete("znect-ci-bridge.theme");events.storage({key:null,storageArea:window.localStorage});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
+ values.set("znect-ci-bridge.theme","untrusted");events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(theme.value).toBe("auto");
+ values.set("znect-ci-bridge.theme","auto");
  expect([...values.keys()]).toEqual(["znect-ci-bridge.theme"]);
 });
 
@@ -141,4 +146,15 @@ it("explains activation and correct token destinations before the mandatory setu
  expect(both).toContain('id="setup-mcp"');
  expect(manageHtml(true)).toContain("Access tokens become active only after successful verification and saving.");
  expect(UI_TRANSLATIONS["I have read the instructions and know where to use the access tokens."]).toBeTruthy();
+});
+
+
+it("resets removed language preference to the device language and ignores another storage area",()=>{
+ const values=new Map<string,string>([["znect-ci-bridge.language","en"]]),events:Record<string,(e:any)=>void>={};
+ const theme={value:"auto",addEventListener:()=>{}},language={value:"en",addEventListener:()=>{}};
+ const root={lang:"en",dataset:{theme:""}};
+ const window={matchMedia:()=>({matches:false,addEventListener:()=>{}}),localStorage:{getItem:(k:string)=>values.get(k),setItem:(k:string,v:string)=>values.set(k,v)},addEventListener:(name:string,fn:(e:any)=>void)=>{events[name]=fn;}};
+ runInNewContext(UI_PREFERENCES_SCRIPT,{window,navigator:{language:"ru-RU"},document:{documentElement:root,getElementById:(id:string)=>id==="ui-language"?language:theme,querySelectorAll:()=>[]}});
+ expect(root.lang).toBe("en");values.clear();events.storage({key:null,storageArea:{}});expect(root.lang).toBe("en");
+ events.storage({key:null,storageArea:window.localStorage});expect(root.lang).toBe("ru");
 });
