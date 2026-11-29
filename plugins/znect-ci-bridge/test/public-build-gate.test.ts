@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 // @ts-expect-error engineering JS helper
-import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted,parseBuildMode,requireUploadBaseline,prepareUpload,confirmUpload,uploadConfig,uploadArgs,githubReader} from "../deploy/public/build.mjs";
+import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted,parseBuildMode,requireUploadBaseline,pinUploadDeployment,prepareUpload,confirmUpload,uploadConfig,uploadArgs,githubReader} from "../deploy/public/build.mjs";
 const sha="a".repeat(40),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-dev",WORKERS_CI_COMMIT_SHA:sha};
 const names=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const run={head_sha:sha,head_branch:"ci-bridge-dev",event:"push",head_repository:{full_name:"Znect-god/znect-all-plugins"},status:"completed",conclusion:"success",id:12};
@@ -120,6 +120,13 @@ describe("pinned upload-only gate",()=>{
   expect(uploadConfig(cfg)).toContain("workers_dev = true");expect(uploadConfig(cfg)).toContain('required = ["PUBLIC_SESSION_KEY"]');expect(cfg).toContain("workers_dev = false");
   expect(uploadArgs("fixture.toml",sha)).toEqual(["versions","upload","--config","fixture.toml","--keep-vars","--strict","--var","ZNECT_PUBLIC_SOURCE_SHA:"+sha,"--tag",sha]);
   expect(uploadArgs("fixture.toml",sha,true)).toContain("--dry-run");
+ });
+ it("pins the observed deployment only for the explicitly expected active version",()=>{
+  const mode=parseBuildMode(["--upload-only-active",sha,version]);
+  const report={status:"metadata_differs",deployment_id:deployment,active_version_id:version,checks:{durable_objects:true,rate_limits:true,session_secret_present:true,known_bindings_only:true,compatibility:true,migration:true,cron_disabled:true,preview_urls_disabled:true,workers_dev_disabled:false}};
+  expect(pinUploadDeployment(report,mode)).toEqual(grant);
+  expect(()=>pinUploadDeployment({...report,active_version_id:next},mode)).toThrow("Expected active version");
+  expect(()=>pinUploadDeployment({...report,checks:{...report.checks,migration:false}},mode)).toThrow("Hosted baseline");
  });
  it("refuses a different latest upload, changed active deployment, or enabled previews",async()=>{
   await expect(prepareUpload(creds,grant,cloud({latest:next}))).rejects.toThrow("Latest upload");

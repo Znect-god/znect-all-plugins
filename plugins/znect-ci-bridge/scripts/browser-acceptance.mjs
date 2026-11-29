@@ -222,8 +222,20 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.ok(await evaluate("document.getElementById('runs-panel').hidden&&!window.znectPublicTab.read()"));
    await paste("token");await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"independent pasted Web");
+   await navigate("/connect/web","connect");
+   await evaluate("document.getElementById('public-provider-token').checked=true");
+   await set("token",publicCase.directWeb);await click("connect");
+   await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"direct CircleCI Web without registration");
+   assert.equal(await evaluate("document.getElementById('project').value"),"cc-"+publicCase.directWebProject);
+   assert.equal(await evaluate("window.znectPublicTab.read()"),null);
+   await navigate("/connect/mcp","mcp-connect");
+   await evaluate("document.getElementById('public-provider-token').checked=true");
+   await set("mcp-token",publicCase.directMcp);await click("mcp-connect");
+   await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"direct CircleCI MCP without registration");
+   assert.equal(await evaluate("document.getElementById('mcp-project').value"),"cc-"+publicCase.directMcpProject);
+   assert.equal(await evaluate("window.znectPublicTab.read()"),null);
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){

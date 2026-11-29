@@ -106,7 +106,14 @@ export function parseBuildMode(args){
  if(!args.length)return {kind:"check"};
  if(args.length===1&&args[0]==="--local-check")return {kind:"local"};
  if(args.length===4&&args[0]==="--upload-only"&&validSha(args[1])&&uuid.test(args[2])&&uuid.test(args[3]))return {kind:"upload",sha:args[1],deployment:args[2],version:args[3]};
+ if(args.length===3&&args[0]==="--upload-only-active"&&validSha(args[1])&&uuid.test(args[2]))return {kind:"upload",sha:args[1],deployment:null,version:args[2]};
  throw Error("Invalid build mode; no upload");
+}
+export function pinUploadDeployment(report,grant){
+ if(grant.kind!=="upload")throw Error("Upload grant required");
+ if(grant.deployment!==null)return grant;
+ if(report.active_version_id!==grant.version||!uuid.test(report.deployment_id||""))throw Error("Expected active version not confirmed; no upload");
+ const pinned={...grant,deployment:report.deployment_id};requireUploadBaseline(report,pinned);return pinned;
 }
 export function requireUploadBaseline(report,grant){
  const must=["durable_objects","rate_limits","session_secret_present","known_bindings_only","compatibility","migration","cron_disabled","preview_urls_disabled"];
@@ -233,13 +240,14 @@ async function main(){
      const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
      verifyIdentity(process.env,sha,tip());
      await verifyChecks(sha,get);
-     const previous=await prepareUpload(credentials,mode);
+     const grant=pinUploadDeployment(hosted,mode);
+     const previous=await prepareUpload(credentials,grant);
      verifyIdentity(process.env,sha,tip());
      console.log("Uploading pinned version only; active traffic must remain unchanged");
      run(cli,uploadArgs(configPath,sha),here);
      // A failed post-check does not imply the upload failed. Never retry
      // automatically; the latest-version guard will reject repeated uploads.
-     const result=await confirmUpload(credentials,mode,previous);
+     const result=await confirmUpload(credentials,grant,previous);
      console.log(JSON.stringify({worker,uploaded:true,...result}));
     }
    }finally{rmSync(configPath,{force:true});}
