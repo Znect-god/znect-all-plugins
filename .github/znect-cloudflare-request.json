@@ -1,5 +1,5 @@
 {
-  "operation": "acceptance",
-  "request_id": "hosted-auth-after-github-reauthorization-20261129",
-  "source_sha": "4b0009167f547c0c902fbcb9aee7e3acfccb8140"
+  "operation": "deploy",
+  "request_id": "deploy-verified-guidance-after-auth-recovery-20261129",
+  "source_sha": "7bb1daf1cf97ff8be0dd0dcaeae54e42c0a8e148"
 }
