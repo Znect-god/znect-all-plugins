@@ -42,9 +42,9 @@ export async function directRegistry(token:string){
   const projects:ProjectRegistryEntry[]=[],seen=new Set<string>(),ids=new Set<string>();
   for(const org of [...orgs.organizations].sort((a,b)=>a.id.localeCompare(b.id))){
    const state=budget.snapshot();
-   if(state.limit_reached||state.requests_used+2>state.max_requests||projects.length>=100){complete=false;break;}
+   if(state.limit_reached||state.requests_used>=state.max_requests||projects.length>=100){complete=false;break;}
    let page;
-   try{page=await discoverCatalog(token,discoveryInput({orgId:org.id}),scope,budget);}
+   try{page=await discoverCatalog(token,discoveryInput({orgId:org.id}),scope,budget,org);}
    catch(error){if(error instanceof DiscoveryError&&error.httpStatus===403){complete=false;continue;}if(error instanceof DiscoveryError&&error.httpStatus===null&&budget.snapshot().limit_reached){complete=false;break;}throw error;}
    complete=complete&&page.complete;
    for(const row of page.projects){
@@ -62,7 +62,7 @@ export async function directRegistry(token:string){
    }
   }
   const registry=JSON.stringify({version:1,projects});parseProjectRegistry(registry);
-  if(!projects.length&&!complete)throw new DirectProviderError("circleci_catalog_incomplete",503);
+  if(!projects.length&&!complete)throw new DirectProviderError("circleci_catalog_incomplete",503,null,"projects");
   return {registry,complete};
  }catch(error){fail(error);}
 }

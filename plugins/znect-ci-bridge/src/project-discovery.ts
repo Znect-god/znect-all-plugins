@@ -85,8 +85,16 @@ export class DiscoveryError extends Error {
   this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus===404?"circleci_not_found":this.httpStatus!==null?"circleci_upstream_error":error instanceof Error&&error.message==="invalid_catalog"?"circleci_catalog_invalid":error instanceof Error&&error.message==="organization_not_visible"?"circleci_org_not_visible":"circleci_discovery_failed";
  }
 }
-export async function discoverCatalog(token:string,input:ReturnType<typeof discoveryInput>,secrets:Parameters<typeof redactKnownSecrets>[1],budget=new NetworkBudget({requests:24,bytes:4*1024*1024,ms:45000})){
+type VerifiedOrganization={id:string;name:string;slug:string};
+// verifiedOrg is internal only: a row from the same token's authenticated catalog
+// within this request. Never pass an organization supplied by a browser here.
+export async function discoverCatalog(token:string,input:ReturnType<typeof discoveryInput>,secrets:Parameters<typeof redactKnownSecrets>[1],budget=new NetworkBudget({requests:24,bytes:4*1024*1024,ms:45000}),verifiedOrg?:VerifiedOrganization){
  const safe=(v:unknown,max:number)=>typeof v==="string"&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)&&redactKnownSecrets(v,{...secrets,CIRCLECI_TOKEN:token})===v?v.trim():"";
+ let organizations:VerifiedOrganization[],complete:boolean;
+ if(verifiedOrg){
+  if(input.orgId!==verifiedOrg.id||input.hint)throw new DiscoveryError("organizations",Error("organization_not_visible"));
+  organizations=[verifiedOrg];complete=true;
+ }else{
  let orgs:Awaited<ReturnType<typeof collect>>;
  let orgV3Error:CircleCiV3HttpError|undefined;
  try{orgs=await collect(token,"orgs",input.hint?{"filter[slug]":input.hint}:{},budget);}
@@ -105,8 +113,8 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
   const slug=safe(a.slug,256)||((exactFilter&&rows.length===1&&a.slug===undefined)?input.hint||"":"");
   return {id:item.id as string,name:safe(a.name,160)||slug||item.id as string,slug:orgSlug.test(slug)?slug:""};
  }).filter(org=>!input.hint||org.slug&&canonical(org.slug)===canonical(input.hint));
- let organizations=normalizeOrganizations(orgs.rows,!!input.hint&&!orgV3Error&&orgs.complete);
- let complete=orgs.complete;
+ organizations=normalizeOrganizations(orgs.rows,!!input.hint&&!orgV3Error&&orgs.complete);
+ complete=orgs.complete;
  if(!organizations.length||input.orgId&&!organizations.some(o=>o.id===input.orgId)){
   try{
    const fallback=await collaborations(token,budget),extra=normalizeOrganizations(fallback.rows);
@@ -116,6 +124,7 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
    complete=!orgV3Error&&organizations.length<=200&&fallback.complete&&(!orgs.rows.length||orgs.complete);
    organizations=organizations.slice(0,200);
   }catch(e){throw new DiscoveryError("organizations",e);}
+ }
  }
  if(!input.orgId)return {organizations,projects:[],complete};
  const org=organizations.find(o=>o.id===input.orgId);

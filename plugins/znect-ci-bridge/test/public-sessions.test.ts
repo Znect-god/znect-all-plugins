@@ -155,6 +155,8 @@ describe("public provider discovery boundary",()=>{
   const b=await f.call("/public/discover","POST",undefined,{circleToken:circleA,orgId:org,name:"alpha"});expect(b.status).toBe(200);
   expect(await b.json()).toMatchObject({projects:[{id:project,circleProject:"gh/example/alpha",repository:"https://github.com/example/alpha"}],complete:true});
   expect(f.values.size).toBe(0);
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("private rate limit",{status:429,headers:{"retry-after":"42"}})));
+  const limited=await f.call("/public/discover","POST",undefined,{circleToken:circleA});expect(limited.status).toBe(429);expect(limited.headers.get("retry-after")).toBe("42");expect(await limited.json()).toEqual({error:"rate_limited",stage:"organizations",upstream_status:429});
   vi.stubGlobal("fetch",vi.fn(async()=>new Response("untrusted "+circleA,{status:401})));
   const denied=await f.call("/public/discover","POST",undefined,{circleToken:circleA});expect(denied.status).toBe(422);
   const body=await denied.text();expect(body).not.toContain(circleA);expect(JSON.parse(body)).toEqual({error:"circleci_token_invalid",stage:"organizations",upstream_status:401});
@@ -522,6 +524,7 @@ describe("direct CircleCI provider access without registration",()=>{
   expect(config.WEB_ACCESS_TOKEN).not.toContain("fixture-direct-alpha");
   expect(config.WEB_ACCESS_TOKEN).not.toBe(config.MCP_ACCESS_TOKEN);
   const dispatched=f.dispatch.mock.calls[0][0];expect(dispatched.headers.get("authorization")).toBe("Bearer "+config.WEB_ACCESS_TOKEN);
+  expect(upstream.mock.calls.filter(([url])=>new URL(url).pathname==="/api/v3/orgs")).toHaveLength(2); // one authenticated org catalog per request, not per project
   const count=upstream.mock.calls.length;
   expect((await f.call("/mcp","POST","circleci-web:fixture-direct-alpha")).status).toBe(401);
   expect((await f.call("/api/v1/projects","GET","circleci-mcp:fixture-direct-beta")).status).toBe(401);
@@ -603,6 +606,7 @@ describe("public setup and two-mode navigation",()=>{
   expect(landing).not.toContain('public-api-navigation');
   expect(landing).toContain('id="public-circle"');
   expect(landing).toContain('id="public-create"');
+  expect(landing).toContain('{circleToken:get("public-circle").value.trim(),projects,remember:get("public-long").checked}');
   expect(landing).toContain('href="/connect/web"');
   expect(landing).toContain('href="/connect/mcp"');
  });

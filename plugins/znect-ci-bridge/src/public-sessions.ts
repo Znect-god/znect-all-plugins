@@ -183,7 +183,12 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     if(!input.circleToken||input.circleToken===env.PUBLIC_SESSION_KEY)return json({error:"invalid_discovery"},400);
     const blocked=await quota(env,"setup");if(blocked)return blocked;
     try{return json(await discoverCatalog(input.circleToken,input,{CIRCLECI_TOKEN:input.circleToken}));}
-    catch(e){return e instanceof DiscoveryError?json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422):json({error:"circleci_discovery_failed"},422);}
+    catch(e){
+     if(!(e instanceof DiscoveryError))return json({error:"circleci_discovery_failed"},422);
+     const response=json({error:e.code,stage:e.stage,upstream_status:e.httpStatus},e.httpStatus===429?429:422);
+     if(e.httpStatus===429&&e.retryAfterSeconds!==null)response.headers.set("retry-after",String(e.retryAfterSeconds));
+     return response;
+    }
    }
    if(connectionMode){
     const source=request.headers.get("authorization");
