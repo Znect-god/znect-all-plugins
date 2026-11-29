@@ -1,59 +1,40 @@
 # Znect All Plugins
 
-**The shared plugin library for the Znect ecosystem.**
+Общий каталог самостоятельных плагинов и интеграций Znect / Shared catalog of independent Znect plugins.
 
-This repository is the central home for Znect plugins, integrations, developer tools, experiments, and reusable components. It intentionally keeps projects at different maturity levels in one place, while clearly identifying their status and limitations.
+## Структура репозитория / Repository structure
 
-> **Repository policy:** experimental work may be stored here, but it must never be presented as stable or production-ready until it has passed the documented review and testing process.
+**`main` — общий каталог, README и общие стандарты.** Исходники каждого плагина разрабатываются в своей ветке и своём каталоге. Ветки разных продуктов не являются версиями CI Bridge. Не переносить изменения одного плагина в другой без необходимости.
 
-## Repository map
+| Продукт / Product | Канонический путь / Source | Состояние / Status |
+|---|---|---|
+| Znect CI Bridge | [Основная разработка / develop](https://github.com/Znect-god/znect-all-plugins/tree/work/cibridge-public-direct-circleci/plugins/znect-ci-bridge) | 1.0.0 RC — инженерные проверки пройдены, полная приёмка ожидается |
+| Znect File Bridge | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) | Android 0.1.0, сборка APK и полная приёмка ожидаются |
+| Znect Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) | Концепт 0.1.0; исполняемого приложения нет |
+| Znect Forge Module Catalog | [catalog/znect-forge](https://github.com/Znect-god/znect-all-plugins/tree/catalog/znect-forge/catalogs/znect-forge) | Каталог-шаблон, опубликованных модулей нет |
 
-```text
-plugins/                 Individual plugin projects
-  znect-ci-bridge/       Cloudflare Worker / MCP bridge for CircleCI (prototype)
-documentation/           Repository-wide standards and guides
-templates/               Starter files for new plugins
-```
+## CI Bridge: строго три ветки / Exactly three CI Bridge branches
 
-## Plugin maturity statuses
-
-| Status | Meaning |
+| Роль / Role | Ветка / Branch |
 |---|---|
-| `prototype` | Early proof of concept; incomplete and not production-ready |
-| `in-development` | Actively being implemented; interfaces or behavior may change |
-| `testing` | Feature-complete candidate undergoing documented tests |
-| `stable` | Reviewed, tested, documented, and suitable for its declared use |
-| `deprecated` | Retained for reference but no longer recommended; migration guidance should be provided |
+| Старая версия / Previous baseline | [ci-bridge](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge/plugins/znect-ci-bridge) |
+| Основная разработка / Development | [work/cibridge-public-direct-circleci](https://github.com/Znect-god/znect-all-plugins/tree/work/cibridge-public-direct-circleci/plugins/znect-ci-bridge) |
+| Эксперименты / Experiment | [work/cibridge-public-sessions](https://github.com/Znect-god/znect-all-plugins/tree/work/cibridge-public-sessions/plugins/znect-ci-bridge) |
 
-A status describes maturity, not a guarantee of security. Each plugin must document its own risks and supported environments.
+Один продукт, общий код. REST, MCP, Combined и Public — варианты работы и развёртывания, а не разные версии продукта. Сохранять независимые учётные данные, изоляцию и права доступа.
 
-## Plugin directory
+Не создавать ветки для отдельных исправлений, тестов, UI, CI и документации. Сохранять старые версии тегами и релизами. Экспериментальную ветку использовать повторно; после успешной проверки интегрировать изменения в основную разработку. Прежнюю стабильную версию обновлять только после полной приёмки. Новые ветки допустимы только после отдельного решения владельца для действительно нового самостоятельного продукта. Для других плагинов использовать одну уже существующую ветку; не создавать автоматически три ветки на каждый плагин.
 
-| Plugin | Status | Current version | Purpose |
-|---|---|---:|---|
-| [Znect CI Bridge](plugins/znect-ci-bridge/) | `prototype` | `0.1.0` | Read-only MCP bridge to CircleCI build information |
+**Текущий статус:** 49 веток обнаружено; целевая структура — 7 веток, включая общий main, три CI Bridge и три самостоятельных направления. Очистка ещё не выполнена. [Полный аудит: 30 кандидатов на удаление, 12 временно сохранить](documentation/BRANCH_AUDIT_2026-11-29.md). Проверенная ревизия CI Bridge: [6ba2824](https://github.com/Znect-god/znect-all-plugins/commit/6ba2824813ca5abee6105a178a3d99c3ef8df32a); [четыре успешных задания CI](https://github.com/Znect-god/znect-all-plugins/actions/runs/46255654197). Это кандидат, не подтверждение фактического production-деплоя.
 
-## Required information for every plugin
+## Стандарты / Standards
 
-Each plugin folder should contain:
-- `README.md` — purpose, setup, usage, support, limitations, and testing evidence.
-- `plugin.json` — machine-readable metadata and maturity status.
-- `CHANGELOG.md` — version history and notable changes.
-- Source code and tests, when available.
-- A license or an explicit note that licensing has not yet been decided.
+Каждый плагин содержит README, plugin.json, CHANGELOG, исходники, тесты (по мере разработки), лицензию или явный статус лицензирования. Статусы: prototype, in-development, testing/release candidate, stable, deprecated. Не объявлять готовность без подтверждённых проверок.
 
-See [Plugin documentation](documentation/README.md), [the plugin standard](documentation/PLUGIN_STANDARD.md), and [the lifecycle guide](documentation/PLUGIN_LIFECYCLE.md).
+[Документация](documentation/README.md) · [Стандарт плагина](documentation/PLUGIN_STANDARD.md) · [Жизненный цикл](documentation/PLUGIN_LIFECYCLE.md) · [Участие](CONTRIBUTING.md) · [Безопасность](documentation/SECURITY.md)
 
-## Security and secrets
+## Лицензии / Licensing
 
-Never commit API tokens, passwords, private keys, personal data, production credentials, or unredacted logs. Use the secret-management facility of the deployment platform. See [Security policy](documentation/SECURITY.md).
+Нет общей лицензии для всех плагинов. Не публиковать секреты, персональные данные, закрытые логи или материалы без прав. CI Bridge (CIBridge, через I): [Znect Beta License 1.0](plugins/znect-ci-bridge/LICENSE.md), некоммерческая бета; коммерческое использование требует письменного разрешения. [Реестр интеллектуальной собственности](documentation/intellectual-property/README.md). Эта лицензия не распространяется автоматически на другие плагины.
 
-## Contributing
-
-Changes should be focused, documented, and reviewable. Do not silently promote a plugin's status. Stable status requires evidence; see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Licensing
-
-No repository-wide open-source license has been selected yet. Until a license is added, do not assume that the code may be reused, redistributed, or sublicensed merely because this repository is public. Each plugin's licensing terms must be made explicit before public release.
-
-**Znect CI Bridge (Cibridge):** [Znect Beta License 1.0](plugins/znect-ci-bridge/LICENSE.md) — non-commercial beta terms; commercial use requires prior written permission. See the [Znect intellectual property registry](documentation/intellectual-property/README.md) for the recorded source and license approval. This does not apply the Cibridge license to other plugins.
+The shared main branch is an index, not a second development copy. Work in each product's designated existing branch; CI Bridge has exactly three intended active roles. Do not create per-fix branches or delete unpreserved work. See the audit for verified ancestry and outstanding deployment/PR dependencies.
