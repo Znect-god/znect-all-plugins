@@ -1,5 +1,5 @@
 {
-  "operation": "legacy_update",
-  "request_id": "legacy-artifact-zero-percent-20261130",
+  "operation": "acceptance",
+  "request_id": "hosted-final-session-audit-20261130",
   "source_sha": "f4c5af29b3acff735896c6674560b8fecb4126d1"
 }
