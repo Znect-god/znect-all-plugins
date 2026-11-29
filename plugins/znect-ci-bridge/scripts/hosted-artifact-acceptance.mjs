@@ -2,7 +2,7 @@
 import {readFileSync} from "node:fs";
 
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||request.request_id!=="hosted-artifact-download-diagnostics-20261130")throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||request.request_id!=="hosted-artifact-redirect-auth-20261130")throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
 const web="circleci-web:"+pat,mcp="circleci-mcp:"+pat;
@@ -49,6 +49,23 @@ for(const status of ["failed","success"]){
      const p={artifact_path:artifact.path,...(Number.isSafeInteger(artifact.execution)?{execution:artifact.execution}:{}),max_chars:4000};
      const provider=await fetch("https://circleci.com/api/v3/jobs/"+job.id+"/artifacts",{headers:{Authorization:"Bearer "+pat,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)});
      if(provider.ok){const d=await provider.json();const matches=(d.data||[]).filter(r=>r.attributes?.path===artifact.path);item.provider_matches=matches.length;item.provider_urls=matches.map(r=>{const a=r.attributes||{};let u;try{u=new URL(a.url);}catch{}return {url_kind:typeof a.url,host_family:u?.hostname.endsWith(".circle-artifacts.com")?"circle-artifacts":u?.hostname.endsWith(".amazonaws.com")?"aws":u?.hostname==="circleci.com"?"circleci":u?"other":"invalid",host:u&&/^[a-z0-9.-]+$/.test(u.hostname)&&["circleci.com","output.circle-artifacts.com","artifacts.circleci.com","storage.googleapis.com","circle-artifacts.com"].includes(u.hostname)?u.hostname:undefined,query_present:!!u?.search,execution_kind:typeof a.execution,node_kind:typeof a.node_index};});}else await provider.body?.cancel();
+     const aResp=await fetch("https://circleci.com/api/v3/jobs/"+job.id+"/artifacts",{headers:{Authorization:"Bearer "+pat,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)});
+     if(aResp.ok){
+      const data=await aResp.json();const selected=(data.data||[]).filter(r=>r.attributes?.path===artifact.path&&r.attributes?.execution===artifact.execution);
+      if(selected.length===1){
+       let u;try{u=new URL(selected[0].attributes.url);}catch{}
+       if(u?.protocol==="https:"&&u.hostname==="output.circle-artifacts.com"&&!u.username&&!u.password&&(!u.port||u.port==="443")){
+        item.redirect_probe=[];
+        for(const auth of [false,true]){
+         const r=await fetch(u,{method:"GET",headers:auth?{"Circle-Token":pat}:{},redirect:"manual",signal:AbortSignal.timeout(15000)});
+         let dest;try{dest=new URL(r.headers.get("location")||"",u);}catch{}
+         const loc=r.headers.has("location");const family=!loc?"none":dest?.hostname.endsWith(".amazonaws.com")?"aws":dest?.hostname==="circleci.com"||dest?.hostname.endsWith(".circleci.com")?"circleci":dest?.hostname.endsWith(".circle-artifacts.com")?"artifact":dest?.hostname==="storage.googleapis.com"?"gcs":"other";
+         item.redirect_probe.push({auth,http:r.status,family,host:loc&&["app.circleci.com","circleci.com","output.circle-artifacts.com","storage.googleapis.com","login.circleci.com"].includes(dest?.hostname)?dest.hostname:undefined});
+         await r.body?.cancel();
+        }
+       }
+      }
+     }else await aResp.body?.cancel();
      const x=await read(route+"/artifact",p),y=await mrpc("get_job_artifact",{job_id:job.id,...p});
      item.content_chars=typeof x.content==="string"?x.content.length:null;
      item.content_match=typeof x.content==="string"&&x.content===y.content&&x.artifact_path===artifact.path&&y.artifact_path===artifact.path&&secretFree(x)&&secretFree(y);
