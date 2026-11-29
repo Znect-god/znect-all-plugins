@@ -14,10 +14,9 @@ const projects=["alpha","beta"].map((name,i)=>({name,secret:"fixture-circle-"+na
 const unexpected=[],calls=[];
 function out(status,value){return new FixtureResponse(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
- const u=new URL(request.url),owner=projects.find(p=>u.pathname==="/api/v2/me"?request.headers.get("Circle-Token")===p.secret:request.headers.get("authorization")==="Bearer "+p.secret);
+ const u=new URL(request.url),owner=projects.find(p=>request.headers.get("authorization")==="Bearer "+p.secret);
  if(u.origin!=="https://circleci.com"||request.method!=="GET"||!owner){unexpected.push("unexpected provider request");return out(403,{});}
  calls.push({owner:owner.name,path:u.pathname});
- if(u.pathname==="/api/v2/me")return out(200,{id:uuid(owner.name==="alpha"?10:11)});
  if(u.pathname==="/api/v3/orgs")return out(200,{data:[{id:uuid(20),attributes:{name:"Example",slug:"gh/Example"}}],page:{next:null}});
  if(u.pathname==="/api/v3/projects"&&u.searchParams.get("filter[org_id]")===uuid(20))return out(200,{data:[{id:owner.project,attributes:{slug:owner.slug,name:owner.name}}],page:{next:null}});
  if(u.pathname==="/api/v3/projects"&&u.searchParams.get("filter[slug]")===owner.slug)return out(200,{data:[{id:owner.project,attributes:{slug:owner.slug}}]});

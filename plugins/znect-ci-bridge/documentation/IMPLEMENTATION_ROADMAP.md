@@ -190,3 +190,7 @@
 - [x] Corrected fixture-only 429 caused by combining all expanded direct and legacy acceptance requests on the same simulated IP. Separate reserved documentation IPs model independent users; production limit and all denial assertions unchanged. Rerun exact CI.
 
 - [x] Actual Chromium detected a missing provider selector: base panel markup already contained localization attributes so exact label replacement missed. Fixed localized label matching and wrapped selector text for RU/EN. Added emitted HTML regression for both modes. Actual bundled direct Web/MCP scoped-run assertions passed before the browser failure; full rerun required.
+
+### Hosted direct authorization 401 — architecture comparison
+- [x] Compared stable d954bda with current afff6ae: historical Web/MCP were locally authenticated against their own configured secrets, not passed to CircleCI. Separate provider token required. No stable branch changes.
+- [x] Removed redundant mandatory legacy v2 /me from direct mode; shared authenticated catalog validation and stage-specific provider errors. Added explicit API setup entry and old key compatibility explanation, corrected checkbox sizing. Updated fixtures to reject unexpected identity endpoint and assert project catalog 401. Engineering CI pending; actual provider acceptance still blocked by owner-reported 401, no production deployment authorized by tests alone.

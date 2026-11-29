@@ -267,7 +267,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    let catalog;
    try{catalog=await directRegistry(token);}catch(error){
     if(!(error instanceof DirectProviderError))return json({error:"circleci_catalog_unavailable"},503);
-    const response=json({error:error.code},error.status);
+    const response=json({error:error.code,stage:error.stage},error.status);
     if(error.retryAfter!==null)response.headers.set("retry-after",String(error.retryAfter));
     return response;
    }

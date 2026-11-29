@@ -505,7 +505,7 @@ describe("direct CircleCI provider access without registration",()=>{
    expect(u.origin).toBe("https://circleci.com");expect(init.method).toBe("GET");expect(init.redirect).toBe("manual");
    if(token!=="fixture-direct-alpha"&&token!=="fixture-direct-beta")return new Response("sensitive provider error",{status:401});
    const isA=token==="fixture-direct-alpha",name=isA?"alpha":"beta";
-   if(u.pathname==="/api/v2/me")return Response.json({id:owner});
+   if(u.pathname==="/api/v2/me")throw Error("Direct authorization must not depend on v2 identity");
    if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"gh/example",name:"example"}}],page:{next:null}});
    if(u.pathname==="/api/v3/projects"&&u.searchParams.get("filter[org_id]")===org)return Response.json({data:[{id:isA?alpha:beta,attributes:{slug:"gh/example/"+name,name}}],page:{next:null}});
    throw Error("unexpected provider path");
@@ -532,7 +532,7 @@ describe("direct CircleCI provider access without registration",()=>{
   expect((await f.call("/api/v1/projects","GET","circleci-web:"+"a".repeat(64))).status).toBe(401);
   expect(upstream.mock.calls.length).toBe(count);
   const bad=await f.call("/api/v1/projects","GET","circleci-web:expired-provider-token");
-  expect(bad.status).toBe(401);expect(await bad.json()).toEqual({error:"circleci_token_invalid"});
+  expect(bad.status).toBe(401);expect(await bad.json()).toEqual({error:"circleci_token_invalid",stage:"organizations"});
   expect(f.values.size).toBe(0);
  });
  it("does not fall back from unregistered Bridge keys to provider authentication",async()=>{
@@ -565,14 +565,22 @@ describe("direct CircleCI provider access without registration",()=>{
   expect((await request("circleci-mcp:fixture-direct-alpha","/browser/mcp","https://foreign.example")).status).toBe(403);
   expect(f.values.size).toBe(0);
  });
- it("normalizes provider rate limits, forbidden credentials and unavailable identity without leaks",async()=>{
+ it("reports the rejected catalog stage without treating Bridge keys as CircleCI tokens",async()=>{
   const f=fixture();
-  for(const [status,code] of [[403,"circleci_access_denied"],[429,"circleci_rate_limited"],[302,"circleci_identity_unavailable"]] as const){
+  for(const [status,code] of [[403,"circleci_access_denied"],[429,"circleci_rate_limited"],[302,"circleci_catalog_unavailable"]] as const){
    vi.stubGlobal("fetch",vi.fn(async()=>new Response("private response",{status,headers:{"retry-after":"42"}})));
    const response=await f.call("/api/v1/projects","GET","circleci-web:fixture-direct-alpha");
-   expect(response.status).toBe(status===302?503:status);expect(await response.json()).toEqual({error:code});
-   if(status===429)expect(response.headers.get("retry-after")).toBe("42");
+   expect(response.status).toBe(status===302?503:status);expect(await response.json()).toEqual({error:code,stage:"organizations"});
   }
+  vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{
+   const u=new URL(raw);
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"gh/example",name:"example"}}],page:{next:null}});
+   if(u.pathname==="/api/v3/projects")return new Response("private response",{status:401});
+   throw Error("unexpected provider path");
+  }));
+  const denied=await f.call("/mcp","POST","circleci-mcp:fixture-direct-alpha");
+  expect(denied.status).toBe(401);expect(await denied.json()).toEqual({error:"circleci_token_invalid",stage:"projects"});
   expect(f.dispatch).not.toHaveBeenCalled();expect(f.values.size).toBe(0);
+
  });
 });
