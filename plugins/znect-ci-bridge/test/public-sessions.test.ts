@@ -587,15 +587,23 @@ describe("direct CircleCI provider access without registration",()=>{
 });
 
 
-describe("public three-mode navigation",()=>{
- it("keeps the existing two dashboard modes and makes API setup a visible third entry",()=>{
+describe("public setup and two-mode navigation",()=>{
+ it("keeps API setup on the main page and only Web and MCP in dashboard navigation",()=>{
   for(const mode of ["web","mcp"] as const){
    const page=publicDashboard(mode);
    const nav=page.match(/<nav id="mode-navigation"[^>]*>[\s\S]*?<\/nav>/)?.[0];
+   expect(nav).toBeTruthy();
    expect(nav).toContain('href="/connect/web"');expect(nav).toContain('href="/connect/mcp"');
-   expect(nav).toContain('href="/" rel="noreferrer">API</a>');
+   expect(nav?.match(/class="mode-tab"/g)).toHaveLength(2);
+   expect(nav).not.toContain('href="/"');
    expect(page).toContain('class="public-provider-choice"');
+   expect(page).toContain('class="public-api-link" href="/#public-access-keys"');
   }
-  expect(publicLanding()).toContain('href="/" aria-current="page">API</a>');
+  const landing=publicLanding();
+  expect(landing).not.toContain('public-api-navigation');
+  expect(landing).toContain('id="public-circle"');
+  expect(landing).toContain('id="public-create"');
+  expect(landing).toContain('href="/connect/web"');
+  expect(landing).toContain('href="/connect/mcp"');
  });
 });

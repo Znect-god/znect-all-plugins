@@ -196,3 +196,5 @@
 - [x] Removed redundant mandatory legacy v2 /me from direct mode; shared authenticated catalog validation and stage-specific provider errors. Added explicit API setup entry and old key compatibility explanation, corrected checkbox sizing. Updated fixtures to reject unexpected identity endpoint and assert project catalog 401. Engineering CI pending; actual provider acceptance still blocked by owner-reported 401, no production deployment authorized by tests alone.
 
 - [x] Added explicit third API tab on both dashboards and API landing, retaining old Web/MCP modes and existing setup operations. Preserved provider Retry-After through shared discovery errors; no production auth or rate limit weakening. Engineering CI pending.
+
+- [x] Owner correction: restore the separate API setup landing (`/`) and only two mode tabs on `/connect/web` and `/connect/mcp`. Keep the separate setup link, optional saved keys, automatic temporary session restoration, direct access, and provider retry diagnostics unchanged. Regression assertions updated; CI and hosted acceptance pending.
