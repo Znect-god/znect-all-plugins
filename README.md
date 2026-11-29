@@ -8,7 +8,7 @@
 
 | Продукт / Product | Канонический путь / Source | Состояние / Status |
 |---|---|---|
-| Znect CI Bridge | [Основная разработка / develop](https://github.com/Znect-god/znect-all-plugins/tree/work/cibridge-public-direct-circleci/plugins/znect-ci-bridge) | 1.0.0 RC — инженерные проверки пройдены, полная приёмка ожидается |
+| Znect CI Bridge | [Основная разработка / develop](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge) | 1.0.0 RC — инженерные проверки пройдены, полная приёмка ожидается |
 | Znect File Bridge | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) | Android 0.1.0, сборка APK и полная приёмка ожидаются |
 | Znect Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) | Концепт 0.1.0; исполняемого приложения нет |
 | Znect Forge Module Catalog | [catalog/znect-forge](https://github.com/Znect-god/znect-all-plugins/tree/catalog/znect-forge/catalogs/znect-forge) | Каталог-шаблон, опубликованных модулей нет |
@@ -17,15 +17,15 @@
 
 | Роль / Role | Ветка / Branch |
 |---|---|
-| Старая версия / Previous baseline | [ci-bridge](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge/plugins/znect-ci-bridge) |
-| Основная разработка / Development | [work/cibridge-public-direct-circleci](https://github.com/Znect-god/znect-all-plugins/tree/work/cibridge-public-direct-circleci/plugins/znect-ci-bridge) |
-| Эксперименты / Experiment | [work/cibridge-public-sessions](https://github.com/Znect-god/znect-all-plugins/tree/work/cibridge-public-sessions/plugins/znect-ci-bridge) |
+| Предыдущая сохранённая версия / Previous baseline | [ci-bridge](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge/plugins/znect-ci-bridge) |
+| Основная разработка / Development | [ci-bridge-dev](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge) |
+| Эксперименты / Experiment | [ci-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-experimental/plugins/znect-ci-bridge) |
 
 Один продукт, общий код. REST, MCP, Combined и Public — варианты работы и развёртывания, а не разные версии продукта. Сохранять независимые учётные данные, изоляцию и права доступа.
 
 Не создавать ветки для отдельных исправлений, тестов, UI, CI и документации. Сохранять старые версии тегами и релизами. Экспериментальную ветку использовать повторно; после успешной проверки интегрировать изменения в основную разработку. Прежнюю стабильную версию обновлять только после полной приёмки. Новые ветки допустимы только после отдельного решения владельца для действительно нового самостоятельного продукта. Для других плагинов использовать одну уже существующую ветку; не создавать автоматически три ветки на каждый плагин.
 
-**Текущий статус:** 49 веток обнаружено; целевая структура — 7 веток, включая общий main, три CI Bridge и три самостоятельных направления. Очистка ещё не выполнена. [Полный аудит: 30 кандидатов на удаление, 12 временно сохранить](documentation/BRANCH_AUDIT_2026-11-29.md). Проверенная ревизия CI Bridge: [6ba2824](https://github.com/Znect-god/znect-all-plugins/commit/6ba2824813ca5abee6105a178a3d99c3ef8df32a); [четыре успешных задания CI](https://github.com/Znect-god/znect-all-plugins/actions/runs/46255654197). Это кандидат, не подтверждение фактического production-деплоя.
+**Текущий статус:** три постоянные ветки CI Bridge созданы. Исходники и документация продукта доступны только в них; main — каталог. История старых веток сохранена, удаление refs ещё не выполнено. [Исходный аудит](documentation/BRANCH_AUDIT_2026-11-29.md) · [Миграция и остаточные проверки](documentation/BRANCH_CONSOLIDATION_2026-11-29.md). Инженерный кандидат: [6ba2824](https://github.com/Znect-god/znect-all-plugins/commit/6ba2824813ca5abee6105a178a3d99c3ef8df32a), [четыре успешных задания CI](https://github.com/Znect-god/znect-all-plugins/actions/runs/46255654197). Новая ревизия с обновлёнными фильтрами CI требует отдельной проверки. Production не переключён.
 
 ## Стандарты / Standards
 
@@ -35,6 +35,6 @@
 
 ## Лицензии / Licensing
 
-Нет общей лицензии для всех плагинов. Не публиковать секреты, персональные данные, закрытые логи или материалы без прав. CI Bridge (CIBridge, через I): [Znect Beta License 1.0](plugins/znect-ci-bridge/LICENSE.md), некоммерческая бета; коммерческое использование требует письменного разрешения. [Реестр интеллектуальной собственности](documentation/intellectual-property/README.md). Эта лицензия не распространяется автоматически на другие плагины.
+Нет общей лицензии для всех плагинов. Не публиковать секреты, персональные данные, закрытые логи или материалы без прав. CI Bridge (CIBridge, через I): [Znect Beta License 1.0](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/LICENSE.md), некоммерческая бета; коммерческое использование требует письменного разрешения. [Реестр интеллектуальной собственности](documentation/intellectual-property/README.md). Эта лицензия не распространяется автоматически на другие плагины.
 
 The shared main branch is an index, not a second development copy. Work in each product's designated existing branch; CI Bridge has exactly three intended active roles. Do not create per-fix branches or delete unpreserved work. See the audit for verified ancestry and outstanding deployment/PR dependencies.

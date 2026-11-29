@@ -6,9 +6,9 @@ Internal public project registry, established 26 November 2026. This is not a go
 
 | ID | Project | License | Status |
 | --- | --- | --- | --- |
-| ZNECT-IP-0001 | [Znect CI Bridge (Cibridge)](../../plugins/znect-ci-bridge/PROVENANCE.md) | [ZBL-1.0](../../plugins/znect-ci-bridge/LICENSE.md), non-commercial | Maintainer-approved terms; release and ownership verification pending |
+| ZNECT-IP-0001 | [Znect CI Bridge (CIBridge)](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/PROVENANCE.md) | [ZBL-1.0](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/LICENSE.md), non-commercial | Maintainer-approved terms; release and ownership verification pending |
 
-Only Cibridge is included. No other projects, rights or licenses are recorded or changed.
+Only CIBridge is included. No other projects, rights or licenses are recorded or changed.
 
 ## Evidence policy
 
@@ -17,3 +17,5 @@ Record immutable source commit/tree IDs, relevant file digests, dates, license a
 For suspected infringement, preserve the original and allegedly infringing URLs, exact revisions, dates and comparisons; confirm standing, permissions and exceptions before submitting any complaint.
 
 This registry grants no license beyond the project-specific applicable terms.
+
+Historical catalog and original legal record before consolidation: [immutable snapshot](https://github.com/Znect-god/znect-all-plugins/tree/f46a4693d8daea0b1bb3fc6349c2645b35b6b8c0/plugins/znect-ci-bridge). No license terms changed by the branch migration.
