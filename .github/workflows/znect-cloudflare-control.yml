@@ -111,3 +111,14 @@ jobs:
           if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-artifact-redirect-auth-20261130"?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-artifact-acceptance.mjs
           fi
+
+      - name: Final isolated user session diagnostics and security acceptance
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-final-session-audit-20261130"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-final-acceptance.mjs
+          fi
