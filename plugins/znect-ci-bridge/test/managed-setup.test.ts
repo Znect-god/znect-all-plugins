@@ -293,3 +293,24 @@ describe("managed save and reconnect acceptance",()=>{
   expect((await worker.fetch(readProjects(web),f.env,{} as any)).status).toBe(200);
  });
 });
+
+
+describe("exact organization and bounded project discovery",()=>{
+ const org="123e4567-e89b-42d3-a456-426614174070";
+ const request=(body:unknown)=>new Request(host+"/setup/discover",{method:"POST",headers:{Origin:host,Authorization:"Bearer "+admin,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ it("accepts a project Pipelines URL and the exact filtered organization with omitted slug",async()=>{
+   const f=envFixture();vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{const u=new URL(raw);expect(u.searchParams.get("filter[slug]")).toBe("circleci/OrgABC");return Response.json({data:[{id:org,attributes:{name:"Example"}}],page:{next:null}});}));
+   const response=await worker.fetch(request({circleToken:circle,organization:"https://app.circleci.com/pipelines/circleci/OrgABC/ProjectABC?branch=main"}),f.env,{} as any);
+   expect(response.status).toBe(200);expect(await response.json()).toMatchObject({organizations:[{id:org,slug:"circleci/OrgABC"}],complete:true});
+ });
+ it("does not match opaque organizations by case or trust a fallback row with no matching slug",async()=>{
+   const f=envFixture();vi.stubGlobal("fetch",vi.fn(async(raw:string)=>new URL(raw).pathname==="/api/v3/orgs"?Response.json({data:[{id:org,attributes:{slug:"circleci/orgabc",name:"Other"}}],page:{next:null}}):Response.json([{id:org,slug:"circleci/orgabc",name:"Other"}])));
+   const response=await worker.fetch(request({circleToken:circle,organization:"circleci/OrgABC"}),f.env,{} as any);
+   expect(response.status).toBe(200);expect(await response.json()).toMatchObject({organizations:[],projects:[]});
+ });
+ it("marks the catalog incomplete if a short page causes the final page to cross the 200-row cap",async()=>{
+   const f=envFixture();let page=0,offset=0;
+   vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{const u=new URL(raw);if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{slug:"gh/Example",name:"Example"}}],page:{next:null}});const count=page++===0?49:50;const data=Array.from({length:count},()=>{const n=++offset;return {id:"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0"),attributes:{slug:"gh/Example/repo"+n,name:"repo"+n}};});return Response.json({data,...(page<5?{page:{next:"cursor"+page}}:{})});}));
+   const response=await worker.fetch(request({circleToken:circle,orgId:org}),f.env,{} as any);expect(response.status).toBe(200);const data=await response.json() as any;expect(data.projects).toHaveLength(200);expect(data.complete).toBe(false);
+ });
+});

@@ -1,5 +1,5 @@
 import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
-import { isCircleCiProjectSlug } from "./registry";
+import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
 import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, retryAfterSeconds } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
@@ -156,9 +156,7 @@ export async function circleV3GetText(
 /** A v2 project record has the canonical slug and VCS metadata absent from
  * some v3 catalog responses. The lookup is fixed-origin, GET-only, bounded,
  * and never accepts a different repository identity. */
-function sameProjectSlug(a:string,b:string):boolean{
- return /^(?:gh|github)\//.test(a)&&/^(?:gh|github)\//.test(b)?a.replace(/^github\//,"gh/").toLowerCase()===b.replace(/^github\//,"gh/").toLowerCase():a===b;
-}
+const sameProjectSlug=sameCircleCiProjectSlug;
 export async function getCircleCiV2Project(token:string,projectSlug:string,budget?:NetworkBudget):Promise<V3Resource<Record<string,unknown>>>{
  if(!isCircleCiProjectSlug(projectSlug))throw Error("Invalid CircleCI GitHub project slug.");
  const response=await fetchWithSafeErrors("https://circleci.com/api/v2/project/"+projectSlug.split("/").map(encodeURIComponent).join("/"),{
@@ -505,8 +503,6 @@ export async function observeLegacyPipelineErrors(
 ):Promise<PipelineErrorObservation>{
   assertUuid(runId,"run ID");
   if(!isCircleCiProjectSlug(projectSlug))throw Error("Invalid CircleCI GitHub project slug.");
-  const canonical=(slug:string):string=>/^(gh|github)\//i.test(slug)?
-    slug.replace(/^(gh|github)\//i,"gh/").toLowerCase():slug;
   try{
     const response=await fetchWithSafeErrors("https://circleci.com/api/v2/pipeline/"+runId,{
       method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},
@@ -525,7 +521,7 @@ export async function observeLegacyPipelineErrors(
     if(!page||typeof page!=="object"||Array.isArray(page))return {status:"metadata_invalid"};
     const record=page as Record<string,unknown>;
     if(record.id!==runId||typeof record.project_slug!=="string"||
-      canonical(record.project_slug)!==canonical(projectSlug))return {status:"identity_mismatch"};
+      !sameProjectSlug(record.project_slug,projectSlug))return {status:"identity_mismatch"};
     if(!Object.prototype.hasOwnProperty.call(record,"errors"))return {status:"metadata_missing"};
     if(!Array.isArray(record.errors)||record.errors.length>100||
       record.errors.some(item=>!item||typeof item!=="object"||Array.isArray(item)||
@@ -660,7 +656,6 @@ export async function listCircleCiJobs(
 export async function verifyLegacySingleExecution(token:string,projectSlug:string,workflowId:string,jobId:string,budget?:NetworkBudget):Promise<boolean>{
   assertUuid(workflowId,"workflow ID");assertUuid(jobId,"job ID");
   if(!isCircleCiProjectSlug(projectSlug))return false;
-  const canonical=(slug:string)=>{const [provider,...parts]=slug.toLowerCase().split("/");return [provider==="github"?"gh":provider,...parts].join("/");};
   async function get(path:string){
     const response=await fetchWithSafeErrors("https://circleci.com/api/v2/"+path,{
       method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
@@ -676,11 +671,11 @@ export async function verifyLegacySingleExecution(token:string,projectSlug:strin
   const matches=page.items.filter(item=>item&&typeof item==="object"&&item.id===jobId);
   if(matches.length!==1)return false;
   const item=matches[0];
-  if(typeof item.project_slug!=="string"||canonical(item.project_slug)!==canonical(projectSlug)||typeof item.job_number!=="number"||!Number.isSafeInteger(item.job_number)||item.job_number<1)return false;
+  if(typeof item.project_slug!=="string"||!sameProjectSlug(item.project_slug,projectSlug)||typeof item.job_number!=="number"||!Number.isSafeInteger(item.job_number)||item.job_number<1)return false;
   const detail=await get("project/"+projectSlug.split("/").map(encodeURIComponent).join("/")+"/job/"+item.job_number);
   const project=detail.project as Record<string,unknown>|undefined;
   const workflow=detail.latest_workflow as Record<string,unknown>|undefined;
-  if(detail.number!==item.job_number||typeof project?.slug!=="string"||canonical(project.slug)!==canonical(projectSlug)||workflow?.id!==workflowId||detail.parallelism!==1)return false;
+  if(detail.number!==item.job_number||typeof project?.slug!=="string"||!sameProjectSlug(project.slug,projectSlug)||workflow?.id!==workflowId||detail.parallelism!==1)return false;
   if(!Array.isArray(detail.parallel_runs)||detail.parallel_runs.length!==1||detail.parallel_runs[0]?.index!==0)return false;
   return true;
 }

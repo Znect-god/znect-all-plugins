@@ -1,4 +1,4 @@
-// Read-only, admin-authorized CircleCI catalog discovery. No registry writes.
+// Read-only CircleCI catalog discovery for authorized setup and isolated public sessions. No registry writes.
 import {circleV3Get,isCircleCiUuid,CircleCiV3HttpError,resolveCircleCiProject,getCircleCiV2Project} from "./circleci-v3";
 import {isCircleCiProjectSlug} from "./registry";
 import {NetworkBudget,CircleCiRateLimitError} from "./network-budget";
@@ -7,16 +7,18 @@ const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&
 const orgSlug=/^(?:gh|github|circleci|bb|bitbucket)\/[A-Za-z0-9_.-]{1,120}$/;
 const uuid=(v:unknown):v is string=>typeof v==="string"&&isCircleCiUuid(v);
 function apiSlug(v:string){return v.replace(/^github\//,"gh/").replace(/^bitbucket\//,"bb/");}
-function canonical(v:string){return apiSlug(v).toLowerCase();}
+function canonical(v:string){const slug=apiSlug(v);return slug.startsWith("circleci/")?slug:slug.toLowerCase();}
 export function organizationHint(raw:unknown):string|null{
  if(raw===undefined||raw==="")return null;
  if(typeof raw!=="string"||raw.length>1024)throw Error("invalid_discovery");
  const text=raw.trim();
+ if(!text)return null;
  if(orgSlug.test(text)&&!text.endsWith("/.")&&!text.endsWith("/.."))return apiSlug(text);
  let u:URL;try{u=new URL(text);}catch{throw Error("invalid_discovery");}
  if(u.origin!=="https://app.circleci.com"||u.username||u.password||u.hash)throw Error("invalid_discovery");
  if(u.pathname==="/pipelines"||u.pathname==="/pipelines/"||u.pathname==="/")return null;
- const match=/^\/(?:pipelines|settings\/organization)\/(gh|github|circleci|bb|bitbucket)\/([A-Za-z0-9_.-]{1,120})\/?$/.exec(u.pathname);
+ const match=/^\/(?:pipelines|settings\/organization)\/(gh|github|circleci|bb|bitbucket)\/([A-Za-z0-9_.-]{1,120})\/?$/.exec(u.pathname)
+  ||/^\/pipelines\/(gh|github|circleci|bb|bitbucket)\/([A-Za-z0-9_.-]{1,120})\/[A-Za-z0-9_.-]{1,120}\/?$/.exec(u.pathname);
  if(!match||[".",".."].includes(match[2]))throw Error("invalid_discovery");
  return apiSlug(match[1]+"/"+match[2]);
 }
@@ -42,7 +44,7 @@ async function collect(token:string,route:"orgs"|"projects",query:Record<string,
   }
   // The project endpoint explicitly documents absence of next as end-of-list.
   // For orgs, absent pagination metadata is not proof of completeness except for exact slug resolution.
-  if(!record(page.page)||!Object.prototype.hasOwnProperty.call(page.page,"next"))return {rows:rows.slice(0,200),complete:route==="projects"||!!query["filter[slug]"]};
+  if(!record(page.page)||!Object.prototype.hasOwnProperty.call(page.page,"next"))return {rows:rows.slice(0,200),complete:rows.length<=200&&(route==="projects"||!!query["filter[slug]"])};
   const next=page.page.next;
   if(next!==null&&(typeof next!=="string"||!next||next.length>4096||cursors.has(next)))throw Error("invalid_catalog");
   if(rows.length>=200)return {rows:rows.slice(0,200),complete:rows.length===200&&next===null};
@@ -94,11 +96,14 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
   orgV3Error=e;orgs={rows:[],complete:false};
  }
  // An exact lookup may resolve a legacy organization that is absent from membership enumeration.
- const normalizeOrganizations=(rows:Record<string,unknown>[])=>rows.map(item=>{
-  const a=item.attributes as Record<string,unknown>,slug=safe(a.slug,256);
+ const normalizeOrganizations=(rows:Record<string,unknown>[],exactFilter=false)=>rows.map(item=>{
+  const a=item.attributes as Record<string,unknown>;
+  // An exact authenticated v3 slug filter can return a single row without
+  // the redundant slug attribute. Never apply this to an unfiltered fallback.
+  const slug=safe(a.slug,256)||((exactFilter&&rows.length===1&&a.slug===undefined)?input.hint||"":"");
   return {id:item.id as string,name:safe(a.name,160)||slug||item.id as string,slug:orgSlug.test(slug)?slug:""};
  }).filter(org=>!input.hint||org.slug&&canonical(org.slug)===canonical(input.hint));
- let organizations=normalizeOrganizations(orgs.rows);
+ let organizations=normalizeOrganizations(orgs.rows,!!input.hint&&!orgV3Error&&orgs.complete);
  let complete=orgs.complete;
  if(!organizations.length||input.orgId&&!organizations.some(o=>o.id===input.orgId)){
   try{
@@ -121,6 +126,7 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  // Never infer an opaque CircleCI slug from a project display name.
  const projects:{id:string;name:string;circleProject:string;repository:string}[]=[];
  let remaining=16,unresolvedByBudget=false;
+ const budgetExhausted=()=>{const state=budget.snapshot();return state.limit_reached||state.requests_used>=state.max_requests;};
  for(const item of page.rows){
   const a=item.attributes as Record<string,unknown>,id=item.id as string,name=safe(a.name,160);
   let slug=safe(a.slug,256),verifiedRepository="";
@@ -134,7 +140,7 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
    // Documented opaque project slug for GitHub App integrations.
    candidates.push("circleci/"+org.id+"/"+id);
    // An exact detail response may provide a slug absent from list results.
-   if(remaining>0){
+   if(remaining>0&&!budgetExhausted()){
     remaining--;
     try{
      const detail=await circleV3Get<unknown>(token,"/api/v3/projects/"+id,budget);
@@ -146,7 +152,7 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
    }else unresolvedByBudget=true;
    for(const candidate of new Set(candidates)){
     if(!isCircleCiProjectSlug(candidate))continue;
-    if(remaining<=0){unresolvedByBudget=true;break;}
+    if(remaining<=0||budgetExhausted()){unresolvedByBudget=true;break;}
     remaining--;
     try{
      // v2 has a documented canonical project record even if the v3 index
@@ -173,5 +179,5 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  }
  // A selected organization is already authenticated; incomplete enumeration
  // of other organizations must not mark its project list as incomplete.
- return {organizations,projects,complete:page.complete&&!unresolvedByBudget};
+ return {organizations,projects,complete:page.complete&&!unresolvedByBudget&&!budgetExhausted()};
 }

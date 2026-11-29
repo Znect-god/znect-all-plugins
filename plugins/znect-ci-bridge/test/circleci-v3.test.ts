@@ -16,7 +16,7 @@ import {
   listCircleCiJobs,
   listCircleCiRuns,
   listCircleCiWorkflows,
-  resolveCircleCiProject
+  resolveCircleCiProject, verifyLegacySingleExecution
 } from "../src/circleci-v3";
 
 const PROJECT_ID = "123e4567-e89b-42d3-a456-426614174000";
@@ -729,4 +729,21 @@ describe("bounded recent run window without v3 pagination metadata",()=>{
   vi.stubGlobal("fetch",net);
   try{await expect(listCircleCiRuns("token",PROJECT_ID,1,undefined,"gh/Example/build")).rejects.toThrow("legacy run identity");expect(net).toHaveBeenCalledTimes(2);}finally{vi.unstubAllGlobals();}
  });
+});
+
+
+describe("legacy single-execution identity",()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  it("rejects an opaque project ID differing only by case before requesting job details",async()=>{
+    const net=vi.fn(async()=>Response.json({items:[{id:JOB_ID,job_number:1,project_slug:"circleci/Org/project"}]}));
+    vi.stubGlobal("fetch",net);
+    expect(await verifyLegacySingleExecution("token","circleci/Org/Project",WORKFLOW_ID,JOB_ID)).toBe(false);
+    expect(net).toHaveBeenCalledTimes(1);
+  });
+  it("rejects mismatched opaque identity in the job detail and still permits GitHub aliases",async()=>{
+    for(const [configured,reported,ok] of [["circleci/Org/Project","circleci/Org/project",false],["gh/Example/Repo","github/example/repo",true]] as const){
+      const net=vi.fn(async(raw:string)=>new URL(raw).pathname.includes("/workflow/")?Response.json({items:[{id:JOB_ID,job_number:1,project_slug:configured}]}):Response.json({number:1,project:{slug:reported},latest_workflow:{id:WORKFLOW_ID},parallelism:1,parallel_runs:[{index:0}]}));
+      vi.stubGlobal("fetch",net);expect(await verifyLegacySingleExecution("token",configured,WORKFLOW_ID,JOB_ID)).toBe(ok);expect(net).toHaveBeenCalledTimes(2);
+    }
+  });
 });

@@ -79,6 +79,17 @@ describe("project registry", () => {
     }))).toThrow(/may only be registered once/i);
   });
 
+  it("deduplicates OAuth aliases while keeping distinct opaque identifiers case-sensitive",()=>{
+    const entry=(id:string,slug:string)=>({...forge,id,connections:[{id:"circleci-main",provider:"circleci",projectSlug:slug}]});
+    expect(()=>parseProjectRegistry(JSON.stringify({version:1,projects:[entry("first-project","gh/Example/Repo"),entry("second-project","github/example/repo")]}))).toThrow(/may only be registered once/i);
+    const registry=parseProjectRegistry(JSON.stringify({version:1,projects:[entry("first-project","circleci/Org/Project"),entry("second-project","circleci/Org/project")]}));
+    expect(findCircleCiProject(registry,"circleci/Org/Project")?.project.id).toBe("first-project");
+    expect(findCircleCiProject(registry,"circleci/Org/project")?.project.id).toBe("second-project");
+    expect(findCircleCiProject(registry,"circleci/org/project")).toBeUndefined();
+    const classic=parseProjectRegistry(JSON.stringify({version:1,projects:[entry("first-project","gh/Example/Repo")]}));
+    expect(findCircleCiProject(classic,"github/example/repo")?.project.id).toBe("first-project");
+  });
+
   it("rejects unknown fields instead of silently accepting registry typos", () => {
     const cases = [
       { version: 1, projects: [], provider: "circleci" },

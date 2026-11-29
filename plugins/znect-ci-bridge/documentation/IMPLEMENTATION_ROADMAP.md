@@ -125,3 +125,9 @@
 - [x] Experiment synchronized at 92e10d14f0edca1caae3f04f640fc4e2b23c30af with archived histories retained.
 - [x] Reconcile historical theme alternative: preserve current preference keys, reset theme/language to safe defaults when browser storage is cleared, ignore unrelated storage events. New regression tests; exact CI of this increment pending.
 - [ ] Release-only gates: actual deployed SHA/branch bindings, authorized live CircleCI reads and independent Web/MCP/Android acceptance; legal/notice approval and publication. Current evidence does not justify calling 1.0.0 stable or enabling any new route.
+
+### 29.11 — provider identity and discovery hardening (1.0.0)
+- [x] Reviewed documented CircleCI API v3 org/project filters and pagination (https://circleci.com/docs/api/v3) and opaque project slugs (https://circleci.com/docs/guides/toolkit/api-developers-guide/).
+- [x] Centralize GitHub OAuth alias comparison; preserve exact opaque case in registry, legacy single-execution verification and both discovery interfaces. Reject duplicate registry aliases instead of routing ambiguously. Existing configurations with duplicate OAuth aliases must be cleaned before migration.
+- [x] Accept project-specific Pipelines URL as organization hint; exact authenticated org filter with one complete row may omit redundant slug; opaque organization comparisons remain case-sensitive. Mark truncated/budget-limited discovery partial. Added regression tests; exact CI pending.
+- [ ] Hosted authentication/provider and device acceptance still pending. No new branches or deployment.

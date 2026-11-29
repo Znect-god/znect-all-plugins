@@ -45,6 +45,15 @@ export function isCircleCiProjectSlug(value: string): boolean {
     value.split("/").every(part => part !== "." && part !== "..");
 }
 
+// GitHub OAuth aliases denote the same case-insensitive repository; opaque
+// CircleCI integration identifiers must remain byte-for-byte identical.
+export function canonicalCircleCiProjectSlug(value:string):string {
+  return /^(?:gh|github)\//.test(value)?value.replace(/^github\//,"gh/").toLowerCase():value;
+}
+export function sameCircleCiProjectSlug(a:string,b:string):boolean {
+  return isCircleCiProjectSlug(a)&&isCircleCiProjectSlug(b)&&canonicalCircleCiProjectSlug(a)===canonicalCircleCiProjectSlug(b);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -173,7 +182,7 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
   const circleCiSlugs = projects.flatMap((project) =>
     project.connections.filter((connection) => connection.provider === "circleci").map((connection) => connection.projectSlug!)
   );
-  if (new Set(circleCiSlugs).size !== circleCiSlugs.length) {
+  if (new Set(circleCiSlugs.map(canonicalCircleCiProjectSlug)).size !== circleCiSlugs.length) {
     throw new Error("A CircleCI project slug may only be registered once.");
   }
 
@@ -234,7 +243,7 @@ export function findCircleCiProject(
 ): { project: ProjectRegistryEntry; connection: ProjectConnection } | undefined {
   for (const project of registry.projects) {
     const connection = project.connections.find((candidate) =>
-      candidate.provider === "circleci" && candidate.projectSlug === projectSlug
+      candidate.provider === "circleci" && !!candidate.projectSlug && sameCircleCiProjectSlug(candidate.projectSlug,projectSlug)
     );
     if (connection) return { project, connection };
   }
