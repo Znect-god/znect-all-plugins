@@ -103,6 +103,13 @@ for(const [i,id] of ["ed45228c-d553-4181-b812-164d73e691a0","2da59b0a-46b8-47e8-
  }
 }
 const me=await get("v2_me","/api/v2/me",{},true);if(me)Object.assign(result.v2_me,{id_valid:uuid.test(me.id||""),login_matches_owner:eq(me.login,orgName),has_login:typeof me.login==="string"});
-const myRuns=await get("v3_my_runs","/api/v3/runs",{"filter[user_id]":"me","page[limit]":"20"});
-if(Array.isArray(myRuns?.data))Object.assign(result.v3_my_runs,{count:myRuns.data.length,project_refs:myRuns.data.filter(r=>uuid.test(r?.references?.project?.id||"")).length});
+// v3 run listing requires documented project scope; do not treat an unsupported caller-only filter as evidence of lost access.
+// Compare the developer guide's minimal query (no optional pagination/filter fields), and documented OAuth alias.
+for(const [i,o] of matches.entries()){
+ const label="minimal_org_"+i,p=await get(label,"/api/v3/projects",{"filter[org_id]":o.id});projectRows(label,p);
+}
+const aliasSlug="github/Znect-god/znect-build";
+const aliasV3=await get("v3_github_alias","/api/v3/projects",{"filter[slug]":aliasSlug});projectRows("v3_github_alias",aliasV3,ids);
+const aliasV2=await get("v2_github_alias","/api/v2/project/"+aliasSlug,{},true);
+if(aliasV2)Object.assign(result.v2_github_alias,{id_valid:uuid.test(aliasV2.id||""),org_matches:matches.some(o=>o.id===aliasV2.organization_id)});
 console.log(JSON.stringify({catalog_diagnostics:result}));

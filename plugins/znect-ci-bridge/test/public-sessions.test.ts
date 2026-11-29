@@ -653,3 +653,7 @@ describe("public setup and two-mode navigation",()=>{
  });
  it("shows discovery status next to project search",()=>{const p=publicLanding();expect(p.indexOf('id="public-discovery-status"')).toBeGreaterThan(p.indexOf('id="public-project-find"'));expect(p.indexOf('id="public-discovery-status"')).toBeLessThan(p.indexOf('id="public-results"'));});
 });
+
+ describe("catalog guidance",()=>{
+ it("distinguishes empty and filtered catalogs from rejected credentials and explains exact manual slugs",()=>{const html=publicLanding();for(const message of ["CircleCI returned no projects for this organization. The token was accepted, but project access is not confirmed. Open CircleCI from its home page and copy the exact project slug from Project Settings.","No projects were returned within the catalog search limits. Clear the name filter or enter the exact project slug from CircleCI Project Settings.","No projects match this name or are visible to the token. Clear the name filter and search again.","CircleCI returned no organizations visible to this token. Check the organization on the CircleCI home page.","For manual entry, copy the exact CircleCI project slug from Project Settings. GitHub OAuth uses gh/owner/repository; GitHub App uses an opaque circleci/organization/project slug. Do not construct opaque identifiers from repository names."])expect(html).toContain(message);expect(html).toContain("https://app.circleci.com/");});
+});
