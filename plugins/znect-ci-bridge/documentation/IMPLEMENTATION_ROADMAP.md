@@ -1,5 +1,5 @@
 # Znect CI Bridge — единая дорожная карта одного продукта
-Дата согласования: 2026-11-25. Ветка: ci-bridge. Предыдущий план сохранён [в архиве](history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md).
+Дата согласования: 2026-11-25. Ветка текущей разработки: ci-bridge-dev. Сохранённая предыдущая версия: ci-bridge. Эксперименты: ci-bridge-experimental. Предыдущий план сохранён [в архиве](history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md).
  
 ## 1. Консолидация архитектуры
 - [x] Разделить внутренние runtime-компоненты Standard (без MCP) и MCP (самостоятельный Node-сервер), единое ядро CircleCI и строго read-only.
@@ -105,3 +105,11 @@
 - [x] Restore voluntary support text and explicit fail-closed historical relay opt-in from divergent branches; retain distinct credentials and configured-relay priority.
 - [x] Point candidate CI at the three retained roles, remove obsolete auto-promotion and historical hosted probe from the development workflow only. Production is unchanged.
 - [ ] Full native exact SHA validation, unique-diff reconciliation, durable branch archives/tags, PR/deployment binding review, experiment synchronization, safe deletion and hosted acceptance remain pending.
+
+
+## Организация веток — 2026-11-29
+- `ci-bridge`: сохранённая предыдущая версия 0.1.0 до полного принятия 1.0.0; не утверждать её production-статус без привязки развёртывания.
+- `ci-bridge-dev`: единственный канонический кандидат 1.0.0; единая реализация REST, MCP, Public, генерации/импорта ключей, настроек и обнаружения проектов.
+- `ci-bridge-experimental`: единственная повторно используемая экспериментальная ветка. Исторические альтернативы сохраняются в её истории и явно не считаются принятым кодом.
+- Исходный инженерный кандидат: 6ba2824813ca5abee6105a178a3d99c3ef8df32a, Actions 46255654197. После изменения фильтров веток необходима проверка нового CI; production не переключать без сверки привязок.
+- Не создавать отдельные ветки под токены, интерфейс, документацию или тесты. Старые refs удалять только после проверки достижимости истории, PR и внешних привязок. Релизы хранить тегами.

@@ -4,16 +4,16 @@ on:
   push:
     branches:
       - ci-bridge
-      - work/cibridge-public-direct-circleci
-      - work/cibridge-public-sessions
+      - ci-bridge-dev
+      - ci-bridge-experimental
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
   pull_request:
     branches:
       - ci-bridge
-      - work/cibridge-public-direct-circleci
-      - work/cibridge-public-sessions
+      - ci-bridge-dev
+      - ci-bridge-experimental
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
