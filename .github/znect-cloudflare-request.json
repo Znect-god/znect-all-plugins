@@ -1,4 +1,5 @@
 {
-  "operation": "inspect",
-  "request_id": "connected-20261129-2121"
+  "operation": "deploy",
+  "request_id": "candidate-deploy-20261129-2122",
+  "source_sha": "78a3c94bab0469b6520fe8a45f9532adf8b494bb"
 }
