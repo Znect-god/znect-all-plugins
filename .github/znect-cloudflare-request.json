@@ -1,5 +1,5 @@
 {
   "operation": "deploy",
-  "request_id": "candidate-deploy-20261129-2122",
-  "source_sha": "78a3c94bab0469b6520fe8a45f9532adf8b494bb"
+  "request_id": "legacy-compatibility-20261129",
+  "source_sha": "a81aef33faa544f4eaec82fa6fcfab0dfeefc4ef"
 }
