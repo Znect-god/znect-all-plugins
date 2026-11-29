@@ -184,7 +184,7 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
  for(const name of ["accept","content-type","mcp-protocol-version","mcp-session-id","mcp-method","mcp-name","last-event-id"]){const v=request.headers.get(name);if(v)headers.set(name,v);}
  // No cookies, Access assertions, forwarded identity, arbitrary destinations or redirects.
  try{
-  const result=await env.LEGACY_BRIDGE.fetch(new Request(target,{method:request.method,headers,redirect:"manual",...(request.method==="POST"?{body:request.body}:{})}));
+  const result=await env.LEGACY_BRIDGE.fetch(new Request(new Request(target,request),{headers,redirect:"manual"}));
   if(result.status===401){await result.body?.cancel().catch(()=>{});return invalid();}
   if(result.status===429){const retry=result.headers.get("retry-after");await result.body?.cancel().catch(()=>{});const response=json({error:"rate_limited"},429);if(retry&&/^\d{1,8}$/.test(retry))response.headers.set("retry-after",retry);return response;}
   const type=result.headers.get("content-type")||"";
