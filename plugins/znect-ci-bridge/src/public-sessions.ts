@@ -1,4 +1,4 @@
-// Public session candidate. Separate binding, no shared configuration, no legacy fallback.
+// Public sessions remain isolated; optional owner-hosted legacy backend authenticates its own keys.
 import {seal,unseal,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual} from "./security";
@@ -11,6 +11,8 @@ export interface PublicSessionEnv {
  PUBLIC_QUOTA_STORE:DurableObjectNamespace;
  PUBLIC_SESSION_KEY:string;
  PUBLIC_ADMISSION_LIMITER:Limiter;
+ // Only the owner-hosted candidate has this service binding. No secrets copied.
+ LEGACY_BRIDGE?:{fetch(request:Request):Promise<Response>};
 }
 const hex=/^[a-f0-9]{64}$/,tokenPattern=/^([a-f0-9]{64})\.([a-f0-9]{64})$/;
 const SHORT=60*60*1000,LONG=7*24*60*60*1000;
@@ -165,6 +167,34 @@ async function registrationAlias(env:PublicSessionEnv,token:string,mode:"web"|"m
 function secureOrigin(request:Request,url:URL){return url.protocol==="https:"&&request.headers.get("origin")===url.origin&&(!request.headers.has("sec-fetch-site")||request.headers.get("sec-fetch-site")==="same-origin");}
 type Dispatch=(request:Request,config:Config)=>Promise<Response>;
 // No cookies, URL credentials, setup-admin routes, OAuth or event-store fallback.
+// Explicitly scoped delegation: the original bridge, not CircleCI, validates
+// an unregistered raw Web/MCP key. Never send a provider PAT or a session key.
+export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"|"mcp",supplied:string):Promise<Response>{
+ const invalid=()=>json({error:"bridge_key_not_registered_or_expired"},401);
+ if(!env.LEGACY_BRIDGE||!hex.test(supplied)||supplied===env.PUBLIC_SESSION_KEY)return invalid();
+ const source=new URL(request.url);
+ const webPath=/^\/api\/v1\/(?:projects|status|report|runs|events|event-correlations|(?:runs|diagnostics)\/[a-f0-9-]{36}|jobs\/[a-f0-9-]{36}(?:\/(?:details|logs|tests|artifacts|artifact))?)$/i;
+ if(mode==="web"&&(request.method!=="GET"||!webPath.test(source.pathname)))return invalid();
+ if(mode==="mcp"&&(!["/mcp","/browser/mcp"].includes(source.pathname)||!["GET","POST","DELETE"].includes(request.method)||source.search))return invalid();
+ const blocked=await quota(env,"read");if(blocked)return blocked;
+ const target=new URL("https://znect-ci-bridge.znect699.workers.dev");
+ target.pathname=mode==="mcp"?"/mcp":source.pathname;
+ target.search=source.search;
+ const headers=new Headers({Authorization:"Bearer "+supplied});
+ for(const name of ["accept","content-type","mcp-protocol-version","mcp-session-id","mcp-method","mcp-name","last-event-id"]){const v=request.headers.get(name);if(v)headers.set(name,v);}
+ // No cookies, Access assertions, forwarded identity, arbitrary destinations or redirects.
+ try{
+  const result=await env.LEGACY_BRIDGE.fetch(new Request(target,{method:request.method,headers,redirect:"manual",...(request.method==="POST"?{body:request.body}:{})}));
+  if(result.status===401){await result.body?.cancel().catch(()=>{});return invalid();}
+  if(result.status===429){const retry=result.headers.get("retry-after");await result.body?.cancel().catch(()=>{});const response=json({error:"rate_limited"},429);if(retry&&/^\d{1,8}$/.test(retry))response.headers.set("retry-after",retry);return response;}
+  const type=result.headers.get("content-type")||"";
+  if(result.status>=300&&result.status<400||result.status>=500||!([204,202].includes(result.status)||type.includes("application/json")||mode==="mcp"&&type.includes("text/event-stream"))){await result.body?.cancel().catch(()=>{});return json({error:"legacy_bridge_unavailable"},503);}
+  const safe=new Headers({"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"});
+  for(const name of ["content-type","mcp-session-id","mcp-protocol-version"]){const v=result.headers.get(name);if(v)safe.set(name,v);}
+  return new Response(result.body,{status:result.status,headers:safe});
+ }catch{return json({error:"legacy_bridge_unavailable"},503);}
+}
+
 // Only the exact authenticated session config reaches an existing read-only handler.
 export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch):Promise<Response>{
  const url=new URL(request.url),path=url.pathname;
@@ -308,7 +338,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    }
    if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
    if(deleteConnection||verifyConnection)return denied();
-   if(!pointer)return json({error:"bridge_key_not_registered_or_expired"},401);if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
+   if(!pointer){if((webRoute||mcpRoute)&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return legacyRead(request,env,mode,supplied);return json({error:"bridge_key_not_registered_or_expired"},401);}if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
   else return denied();
   // Expired or revoked capabilities must not drain the global read quota.
   const object=stub(env,id),saved=await object.fetch("https://public-session/session");

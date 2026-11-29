@@ -45,6 +45,8 @@ export async function waitForChecks(sha,get,checkCurrent,sleep=()=>delay(15000),
 // Read-only inventory of exactly the public candidate; no account enumeration,
 // no secrets or raw Cloudflare errors are returned to the build log.
 const worker="znect-ci-bridge-public-candidate";
+const legacyName="LEGACY_BRIDGE";
+const legacyValid=b=>b?.name===legacyName&&b.type==="service"&&b.service==="znect-ci-bridge"&&(!b.environment||b.environment==="production")&&!b.entrypoint;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 // The version API leaves the binding schema unspecified. Accept only
 // explicitly typed entries, either a list or a name-keyed object; never infer
@@ -92,8 +94,9 @@ export async function inspectHosted(credentials,fetcher=fetch){
   const distinctObjects=objectMatches&&find(objects[0][0])[0].namespace_id!==find(objects[1][0])[0].namespace_id;
   const limiterMatches=[["PUBLIC_ADMISSION_LIMITER","2026112701"],["PUBLIC_READ_LIMITER","2026112702"]].every(([name,id])=>one(name,b=>b.type==="ratelimit"&&b.namespace_id===id&&b.simple?.limit===60&&b.simple?.period===60&&(!b.simple.mitigation_timeout)));
   const secretPresent=one("PUBLIC_SESSION_KEY",b=>b.type==="secret_text");
-  const allow=new Set(["PUBLIC_SESSION_STORE","PUBLIC_QUOTA_STORE","PUBLIC_ADMISSION_LIMITER","PUBLIC_READ_LIMITER","PUBLIC_SESSION_KEY","ZNECT_PUBLIC_SOURCE_SHA"]);
-  const knownBindings=bindings.every(b=>allow.has(b?.name))&&find("ZNECT_PUBLIC_SOURCE_SHA").length<=1;
+  const allow=new Set(["PUBLIC_SESSION_STORE","PUBLIC_QUOTA_STORE","PUBLIC_ADMISSION_LIMITER","PUBLIC_READ_LIMITER","PUBLIC_SESSION_KEY","ZNECT_PUBLIC_SOURCE_SHA",legacyName]);
+  const legacy=find(legacyName);
+  const knownBindings=bindings.every(b=>allow.has(b?.name))&&find("ZNECT_PUBLIC_SOURCE_SHA").length<=1&&legacy.length<=1&&legacy.every(legacyValid);
   const runtimeMatches=typeof runtime?.compatibility_date==="string"&&/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(runtime.compatibility_date)&&Array.isArray(runtime.compatibility_flags)&&runtime.compatibility_flags.length===1&&runtime.compatibility_flags[0]==="nodejs_compat";
   const migrationMatches=runtime?.migration_tag==="public-v2";
   const checks={durable_objects:!!distinctObjects,rate_limits:limiterMatches,session_secret_present:secretPresent,known_bindings_only:knownBindings,compatibility:runtimeMatches,migration:migrationMatches,cron_disabled:schedules.schedules.length===0,workers_dev_disabled:!subdomain.enabled,preview_urls_disabled:!subdomain.previews_enabled};
@@ -122,7 +125,8 @@ export function requireUploadBaseline(report,grant){
 function fingerprint(version){
  const bindings=versionBindings(version.resources?.bindings);
  if(!bindings)throw Error("Version bindings unavailable");
- const relevant=bindings.filter(b=>b.name!=="ZNECT_PUBLIC_SOURCE_SHA").map(b=>{
+ const legacy=bindings.filter(b=>b.name===legacyName);if(legacy.length>1||!legacy.every(legacyValid))throw Error("Unexpected legacy service");
+ const relevant=bindings.filter(b=>b.name!=="ZNECT_PUBLIC_SOURCE_SHA"&&b.name!==legacyName).map(b=>{
   if(b.type==="durable_object_namespace")return [b.name,b.type,b.class_name,b.namespace_id,b.script_name||worker,b.environment||"",b.dispatch_namespace||""];
   if(b.type==="ratelimit")return [b.name,b.type,b.namespace_id,b.simple?.limit,b.simple?.period,b.simple?.mitigation_timeout??null];
   if(b.type==="secret_text")return [b.name,b.type]; // Never hash or print secret values.
@@ -153,7 +157,7 @@ export async function confirmUpload(credentials,grant,bindingFingerprint,fetcher
  const version=await get("/versions/"+newId),bindings=versionBindings(version.resources?.bindings);
  const marker=bindings?.filter(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA");
  const runtime=version.resources?.script_runtime;
- if(version.id!==newId||fingerprint(version)!==bindingFingerprint||marker?.length!==1||marker[0].type!=="plain_text"||marker[0].text!==grant.sha||runtime?.migration_tag!=="public-v2"||!/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(runtime?.compatibility_date||"")||runtime?.compatibility_flags?.length!==1||runtime.compatibility_flags[0]!=="nodejs_compat")throw Error("Uploaded version metadata not verified; do not activate");
+ if(version.id!==newId||fingerprint(version)!==bindingFingerprint||bindings?.filter(legacyValid).length!==1||marker?.length!==1||marker[0].type!=="plain_text"||marker[0].text!==grant.sha||runtime?.migration_tag!=="public-v2"||!/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(runtime?.compatibility_date||"")||runtime?.compatibility_flags?.length!==1||runtime.compatibility_flags[0]!=="nodejs_compat")throw Error("Uploaded version metadata not verified; do not activate");
  const current=singleDeployment(await get("/deployments?per_page=1"));
  if(current?.id!==grant.deployment||current.version!==grant.version||latestVersion(await get("/versions?per_page=1"))!==newId)throw Error("Version or deployment changed; do not activate");
  return {uploaded_version_id:newId,active_version_id:grant.version,deployment_id:grant.deployment,bindings_preserved:true,source_sha:grant.sha,activated:false,activation_approved:false};
@@ -162,7 +166,7 @@ export async function confirmUpload(credentials,grant,bindingFingerprint,fetcher
 // mirrors the already enabled live workers.dev policy. No trigger commands.
 export function uploadConfig(template){
  configForSource(template);
- return template.replace("workers_dev = false","workers_dev = true").replace("[observability]", "[secrets]\nrequired = [\"PUBLIC_SESSION_KEY\"]\n\n[observability]");
+ return template.replace("workers_dev = false","workers_dev = true").replace("[observability]", "[secrets]\nrequired = [\"PUBLIC_SESSION_KEY\"]\n\n[observability]")+"\n[[services]]\nbinding = \"LEGACY_BRIDGE\"\nservice = \"znect-ci-bridge\"\n";
 }
 export function uploadArgs(config,sha,dry=false){
  if(!validSha(sha))throw Error("Invalid SHA");

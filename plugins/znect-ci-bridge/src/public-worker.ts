@@ -13,7 +13,7 @@ export default {
   if(request.method==="GET"&&["/","/connect/web","/connect/mcp"].includes(url.pathname)){
    return new Response(url.pathname==="/"?publicLanding():publicDashboard(url.pathname==="/connect/web"?"web":"mcp"),{headers:{...headers,"content-type":"text/html; charset=utf-8"}});
   }
-  if(request.method==="GET"&&url.pathname==="/health")return Response.json({service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions",configured_source_sha:typeof env.ZNECT_PUBLIC_SOURCE_SHA==="string"&&/^[a-f0-9]{40}$/.test(env.ZNECT_PUBLIC_SOURCE_SHA)?env.ZNECT_PUBLIC_SOURCE_SHA:null},{headers});
+  if(request.method==="GET"&&url.pathname==="/health"){let legacy_backend="not_configured";if(env.LEGACY_BRIDGE){legacy_backend="unavailable";try{const r=await env.LEGACY_BRIDGE.fetch(new Request("https://znect-ci-bridge.znect699.workers.dev/health",{redirect:"manual"}));if(r.ok){const data=await r.json() as {service?:string;status?:string};if(data.service==="znect-ci-bridge"&&data.status==="ok")legacy_backend="available";}else await r.body?.cancel();}catch{}}return Response.json({legacy_backend,service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions",configured_source_sha:typeof env.ZNECT_PUBLIC_SOURCE_SHA==="string"&&/^[a-f0-9]{40}$/.test(env.ZNECT_PUBLIC_SOURCE_SHA)?env.ZNECT_PUBLIC_SOURCE_SHA:null},{headers});}
   // Explicit allowlist is enforced by publicSessionFetch. Construct a fresh
   // environment with ONLY this session's config and the per-key limiter.
   // Never spread the actual deployment environment into the private handler.

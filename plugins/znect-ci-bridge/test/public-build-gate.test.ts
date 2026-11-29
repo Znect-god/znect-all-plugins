@@ -107,7 +107,7 @@ describe("pinned upload-only gate",()=>{
    if(u.pathname.endsWith("/schedules"))return send({schedules:[]});
    if(u.pathname.endsWith("/versions"))return send({items:[{id:latest}]});
    if(u.pathname.endsWith("/versions/"+version))return send({id:version,resources:{bindings,script_runtime:runtime}});
-   if(u.pathname.endsWith("/versions/"+next))return send({id:next,resources:{bindings:[...bindings.map(b=>changedBinding&&b.name==="PUBLIC_SESSION_STORE"?{...b,namespace_id:"9".repeat(32)}:b),{name:"ZNECT_PUBLIC_SOURCE_SHA",type:"plain_text",text:marker}],script_runtime:runtime}});
+   if(u.pathname.endsWith("/versions/"+next))return send({id:next,resources:{bindings:[...bindings.map(b=>changedBinding&&b.name==="PUBLIC_SESSION_STORE"?{...b,namespace_id:"9".repeat(32)}:b),{name:"ZNECT_PUBLIC_SOURCE_SHA",type:"plain_text",text:marker},{name:"LEGACY_BRIDGE",type:"service",service:"znect-ci-bridge",environment:"production"}],script_runtime:runtime}});
    throw Error("unexpected request");
   };
  }
@@ -117,7 +117,7 @@ describe("pinned upload-only gate",()=>{
   expect(grant).toMatchObject({kind:"upload",sha,deployment,version});
   for(const args of [["--upload-only"],["--upload-only","wrong",deployment,version],["--activate"]])expect(()=>parseBuildMode(args)).toThrow("Invalid build mode");
   const cfg='name = "znect-ci-bridge-public-candidate"\nmain = "../../src/public-worker.ts"\nworkers_dev = false\npreview_urls = false\n[observability]\nenabled = false\n[build]\ncwd = "../.."';
-  expect(uploadConfig(cfg)).toContain("workers_dev = true");expect(uploadConfig(cfg)).toContain('required = ["PUBLIC_SESSION_KEY"]');expect(cfg).toContain("workers_dev = false");
+  expect(uploadConfig(cfg)).toContain("workers_dev = true");expect(uploadConfig(cfg)).toContain('service = "znect-ci-bridge"');expect(uploadConfig(cfg)).toContain('required = ["PUBLIC_SESSION_KEY"]');expect(cfg).toContain("workers_dev = false");
   expect(uploadArgs("fixture.toml",sha)).toEqual(["versions","upload","--config","fixture.toml","--keep-vars","--strict","--var","ZNECT_PUBLIC_SOURCE_SHA:"+sha,"--tag",sha]);
   expect(uploadArgs("fixture.toml",sha,true)).toContain("--dry-run");
  });

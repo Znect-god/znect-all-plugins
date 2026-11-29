@@ -80,7 +80,7 @@ async function main(){
   const health=await fetch("https://znect-ci-bridge-public-candidate.znect699.workers.dev/health",{redirect:"error",signal:AbortSignal.timeout(15000)});
   if(!health.ok){await health.body?.cancel().catch(()=>{});throw Error("Activated but health failed; inspect before retry");}
   const data=await health.json();
-  if(data.configured_source_sha!==grant.sha)throw Error("Activated but health source mismatch; inspect before retry");
+  if(data.configured_source_sha!==grant.sha||data.legacy_backend!=="available")throw Error("Activated but health or legacy backend unavailable; inspect before retry");
   console.log(JSON.stringify({activated:true,active_version_id:active.active_version_id,previous_version:grant.version,source_sha:grant.sha,health_verified:true,provider_acceptance:false}));
  }finally{rmSync(config,{force:true});}
 }

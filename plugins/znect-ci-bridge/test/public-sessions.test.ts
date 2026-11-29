@@ -611,3 +611,25 @@ describe("public setup and two-mode navigation",()=>{
   expect(landing).toContain('href="/connect/mcp"');
  });
 });
+
+ describe("original bridge delegation",()=>{
+ it("delegates unknown legacy keys only to the original service, preserving mode and existing isolation",async()=>{
+  const f=fixture(),web="7".repeat(64),mcp="8".repeat(64);
+  const legacy=vi.fn(async(req:Request)=>{
+   const u=new URL(req.url);expect(u.origin).toBe("https://znect-ci-bridge.znect699.workers.dev");expect(req.headers.has("cookie")).toBe(false);expect(req.headers.has("origin")).toBe(false);
+   const expected=u.pathname==="/mcp"?mcp:web;
+   if(req.headers.get("authorization")!=="Bearer "+expected)return new Response("denied",{status:401});
+   return Response.json({authenticated:true},{headers:{"set-cookie":"private=secret"}});
+  });
+  f.env.LEGACY_BRIDGE={fetch:legacy};
+  const ok=await f.call("/api/v1/projects","GET",web);expect(ok.status).toBe(200);expect(ok.headers.has("set-cookie")).toBe(false);
+  expect((await f.call("/mcp","POST",mcp,{jsonrpc:"2.0"})).status).toBe(200);
+  expect((await f.call("/api/v1/projects","GET",mcp)).status).toBe(401);
+  expect((await f.call("/mcp","POST",web,{jsonrpc:"2.0"})).status).toBe(401);
+  const before=legacy.mock.calls.length;
+  expect((await f.call("/public/connection/web/check","POST",web)).status).toBe(401);
+  expect((await f.call("/api/v1/setup","GET",web)).status).toBe(401);
+  expect(legacy.mock.calls).toHaveLength(before);
+  expect(f.dispatch).not.toHaveBeenCalled();
+ });
+});
