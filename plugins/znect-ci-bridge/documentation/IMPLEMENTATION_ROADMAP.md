@@ -163,3 +163,8 @@
 
 ### Concurrency and legacy rollback edge cases
 - Prevent creation of any legacy manual locator after migration (legacy temporary keys remain readable/revocable; save with fresh key). Conditional saved deletion compares encrypted record IV within Durable Object serialization, so stale requests cannot remove replacements. Added two focused regressions; exact CI pending. No legacy storage deletion or hosted rollout.
+
+### Exact engineering checkpoint and hosted snapshot hardening — 29 November
+- [x] 746d5fe / CI 46273353229 completed 4/4; 538 core tests in 46 files, 63 relay, 5 pilot, real local SQLite and Chromium, unified candidate; zero npm-reported vulnerabilities.  e8ded82 intermediate packaging job was superseded by later push, not a standalone green run.
+- [x] Removed superseded manual commands from PUBLIC_STAGING.md; only the unified build entrypoint is current. Added conservative typed binding normalization and recheck of active deployment/version after reading metadata; unknown schema and concurrent changes are reported as unavailable. Regression tests added; exact new CI pending.
+- [ ] Hosted credential availability, actual Cloudflare snapshot, real provider/Android/MCP and legal approval remain outstanding. No deployment/upload/activation.

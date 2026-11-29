@@ -45,6 +45,22 @@ export async function waitForChecks(sha,get,checkCurrent,sleep=()=>delay(15000),
 // no secrets or raw Cloudflare errors are returned to the build log.
 const worker="znect-ci-bridge-public-candidate";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+// The version API leaves the binding schema unspecified. Accept only
+// explicitly typed entries, either a list or a name-keyed object; never infer
+// an active version's bindings from the latest uploaded version's settings.
+function versionBindings(raw){
+ const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+ if(Array.isArray(raw))return raw.every(b=>record(b)&&typeof b.name==="string"&&typeof b.type==="string")?raw:null;
+ if(!record(raw))return null;
+ const entries=Object.entries(raw);
+ if(!entries.every(([name,b])=>name.length>0&&record(b)&&typeof b.type==="string"&&(b.name===undefined||b.name===name)))return null;
+ return entries.map(([name,b])=>({...b,name}));
+}
+function singleDeployment(list){
+ const active=Array.isArray(list?.deployments)?list.deployments[0]:null;
+ if(!uuid.test(active?.id||"")||!Array.isArray(active.versions)||active.versions.length!==1||active.versions[0]?.percentage!==100||!uuid.test(active.versions[0]?.version_id||""))return null;
+ return {id:active.id,version:active.versions[0].version_id};
+}
 export async function inspectHosted({account,token},fetcher=fetch){
  const unavailable=reason=>({status:"unavailable",reason,upload_approved:false,activation_approved:false});
  if(!/^[a-f0-9]{32}$/i.test(account||"")||typeof token!=="string"||!token.trim())return unavailable("build_metadata_credentials_unavailable");
@@ -56,12 +72,15 @@ export async function inspectHosted({account,token},fetcher=fetch){
   return data.result;
  }
  try{
-  const list=await get("/deployments?per_page=1"),active=list.deployments?.[0];
-  if(!uuid.test(active?.id||"")||!Array.isArray(active.versions)||active.versions.length!==1||active.versions[0].percentage!==100||!uuid.test(active.versions[0].version_id||""))return unavailable("single_active_version_not_confirmed");
-  const versionId=active.versions[0].version_id;
+  const active=singleDeployment(await get("/deployments?per_page=1"));
+  if(!active)return unavailable("single_active_version_not_confirmed");
+  const versionId=active.version;
   const [version,subdomain,schedules]=await Promise.all([get("/versions/"+versionId),get("/subdomain"),get("/schedules")]);
-  if(version.id!==versionId||!Array.isArray(version.resources?.bindings)||!Array.isArray(schedules.schedules)||typeof subdomain.enabled!=="boolean"||typeof subdomain.previews_enabled!=="boolean")return unavailable("cloudflare_response_invalid");
-  const bindings=version.resources.bindings,runtime=version.resources.script_runtime;
+  const bindings=versionBindings(version.resources?.bindings),runtime=version.resources?.script_runtime;
+  if(version.id!==versionId||!bindings||!Array.isArray(schedules.schedules)||typeof subdomain.enabled!=="boolean"||typeof subdomain.previews_enabled!=="boolean")return unavailable("cloudflare_response_invalid");
+  // Detect an intervening deployment; a mixed snapshot must never look verified.
+  const current=singleDeployment(await get("/deployments?per_page=1"));
+  if(!current||current.id!==active.id||current.version!==versionId)return unavailable("deployment_changed_during_inspection");
   const find=name=>bindings.filter(x=>x?.name===name);
   const one=(name,predicate)=>find(name).length===1&&predicate(find(name)[0]);
   const objects=[["PUBLIC_SESSION_STORE","PublicSessionStore"],["PUBLIC_QUOTA_STORE","PublicQuotaStore"]];

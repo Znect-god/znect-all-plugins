@@ -49,15 +49,19 @@ describe("CI synchronization and safe Cloudflare inventory",()=>{
  const worker="znect-ci-bridge-public-candidate";
  const bindings=[{name:"PUBLIC_SESSION_STORE",type:"durable_object_namespace",class_name:"PublicSessionStore",namespace_id:"1".repeat(32)},{name:"PUBLIC_QUOTA_STORE",type:"durable_object_namespace",class_name:"PublicQuotaStore",namespace_id:"2".repeat(32)},{name:"PUBLIC_ADMISSION_LIMITER",type:"ratelimit",namespace_id:"2026112701",simple:{limit:60,period:60}},{name:"PUBLIC_READ_LIMITER",type:"ratelimit",namespace_id:"2026112702",simple:{limit:60,period:60}},{name:"PUBLIC_SESSION_KEY",type:"secret_text",text:"must-not-print"}];
  const runtime={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"public-v2"};
- function cloud({change=false,split=false,denied=false}={}){
+ function cloud({change=false,split=false,denied=false,keyed=false,malformed=false,moved=false}={}){
   const paths:string[]=[];
   const fetcher=async(raw:string,init:RequestInit)=>{
    const u=new URL(raw);expect(u.origin).toBe("https://api.cloudflare.com");expect(u.pathname.startsWith("/client/v4/accounts/"+account+"/workers/scripts/"+worker+"/")).toBe(true);
    expect(init.method).toBe("GET");expect(init.redirect).toBe("error");expect((init.headers as Record<string,string>).Authorization).toBe("Bearer "+token);paths.push(u.pathname);
    const send=(result:unknown)=>Response.json({success:true,result});
    if(denied)return new Response("sensitive raw error",{status:403});
-   if(u.pathname.endsWith("/deployments"))return send({deployments:[{id:deployment,versions:[{version_id:version,percentage:split?50:100}]}]});
-   if(u.pathname.endsWith("/versions/"+version))return send({id:version,resources:{bindings:change?[...bindings,{name:"unknown",type:"plain_text",text:"must-not-print"}]:bindings,script_runtime:change?{...runtime,migration_tag:"public-v1"}:runtime}});
+   if(u.pathname.endsWith("/deployments"))return send({deployments:[{id:moved&&paths.length>1?"33333333-3333-4333-8333-333333333333":deployment,versions:[{version_id:version,percentage:split?50:100}]}]});
+   if(u.pathname.endsWith("/versions/"+version)){
+    const list=change?[...bindings,{name:"unknown",type:"plain_text",text:"must-not-print"}]:bindings;
+    const metadata=malformed?{PUBLIC_SESSION_STORE:{name:"unexpected",type:"durable_object_namespace"}}:keyed?Object.fromEntries(list.map(({name,...entry})=>[name,entry])):list;
+    return send({id:version,resources:{bindings:metadata,script_runtime:change?{...runtime,migration_tag:"public-v1"}:runtime}});
+   }
    if(u.pathname.endsWith("/subdomain"))return send({enabled:change,previews_enabled:false});
    if(u.pathname.endsWith("/schedules"))return send({schedules:[]});
    throw Error("unexpected");
@@ -67,7 +71,14 @@ describe("CI synchronization and safe Cloudflare inventory",()=>{
  it("reads only the active candidate metadata without claiming activation or printing credentials",async()=>{
   const f=cloud(),report=await inspectHosted({account,token},f.fetcher);
   expect(report).toMatchObject({status:"metadata_matches_candidate",deployment_id:deployment,active_version_id:version,upload_approved:false,activation_approved:false,route_and_access_policy_verified:false});
-  expect(f.paths).toHaveLength(4);expect(JSON.stringify(report)).not.toContain(token);expect(JSON.stringify(report)).not.toContain("must-not-print");
+  expect(f.paths).toHaveLength(5);expect(JSON.stringify(report)).not.toContain(token);expect(JSON.stringify(report)).not.toContain("must-not-print");
+ });
+ it("accepts explicitly typed name-keyed version bindings but rejects ambiguous names",async()=>{
+  const f=cloud({keyed:true});expect(await inspectHosted({account,token},f.fetcher)).toMatchObject({status:"metadata_matches_candidate",upload_approved:false});
+  const bad=cloud({malformed:true});expect(await inspectHosted({account,token},bad.fetcher)).toMatchObject({status:"unavailable",reason:"cloudflare_response_invalid"});
+ });
+ it("refuses a mixed snapshot if the active deployment changes while inspecting",async()=>{
+  const f=cloud({moved:true});expect(await inspectHosted({account,token},f.fetcher)).toMatchObject({status:"unavailable",reason:"deployment_changed_during_inspection",upload_approved:false});
  });
  it("reports migration, binding and route mismatches rather than changing them",async()=>{
   const f=cloud({change:true}),report=await inspectHosted({account,token},f.fetcher);
