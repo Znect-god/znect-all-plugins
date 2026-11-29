@@ -177,7 +177,7 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
  if(mode==="web"&&(request.method!=="GET"||!webPath.test(source.pathname)))return invalid();
  if(mode==="mcp"&&(!["/mcp","/browser/mcp"].includes(source.pathname)||!["GET","POST","DELETE"].includes(request.method)||source.search))return invalid();
  const blocked=await quota(env,"read");if(blocked)return blocked;
- const target=new URL("https://znect-ci-bridge.znect699.workers.dev");
+ const target=new URL("https://legacy-bridge.internal");
  target.pathname=mode==="mcp"?"/mcp":source.pathname;
  target.search=source.search;
  const headers=new Headers({Authorization:"Bearer "+supplied});

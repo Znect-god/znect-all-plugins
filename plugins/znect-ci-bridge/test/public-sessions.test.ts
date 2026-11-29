@@ -616,7 +616,7 @@ describe("public setup and two-mode navigation",()=>{
  it("delegates unknown legacy keys only to the original service, preserving mode and existing isolation",async()=>{
   const f=fixture(),web="7".repeat(64),mcp="8".repeat(64);
   const legacy=vi.fn(async(req:Request)=>{
-   const u=new URL(req.url);expect(u.origin).toBe("https://znect-ci-bridge.znect699.workers.dev");expect(req.headers.has("cookie")).toBe(false);expect(req.headers.has("origin")).toBe(false);
+   const u=new URL(req.url);expect(u.origin).toBe("https://legacy-bridge.internal");expect(req.headers.has("cookie")).toBe(false);expect(req.headers.has("origin")).toBe(false);
    const expected=u.pathname==="/mcp"?mcp:web;
    if(req.headers.get("authorization")!=="Bearer "+expected)return new Response("denied",{status:401});
    if(req.method==="POST")expect(await req.json()).toEqual({jsonrpc:"2.0"});
