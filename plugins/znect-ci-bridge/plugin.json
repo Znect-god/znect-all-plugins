@@ -65,17 +65,13 @@
       "Public 1.0.0 exact-revision validation, real isolated sessions and privacy/retention review, public hosting approval"
     ],
     "latest_engineering_baseline": {
-      "sha": "49bb8a2d70c67212d0c0e6a78f47feaf224dfc0c",
-      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46260944625",
-      "core_tests": 502,
-      "public_session_tests_included": 26,
+      "sha": "7263c3df9d2779051f37e60b7c0511460cf4d91b",
+      "run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46269288336",
+      "core_tests": 524,
       "relay_tests": 63,
       "pilot_gate_tests": 5,
       "jobs_passed": 4,
-      "dependency_audits": "0 reported vulnerabilities",
-      "public_chromium": true,
-      "sqlite_isolation_fixture": true,
-      "conclusion": "engineering checks passed at cited revision; hosted acceptance pending; subsequent revisions require exact validation"
+      "conclusion": "verified historical engineering baseline; subsequent security/build changes require exact CI; live pending"
     },
     "public_candidate_baseline": {
       "sha": "d8840bb35bb15b68b9371625287cfdcac87c3ea7",
@@ -102,7 +98,7 @@
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "1.0.0 candidate; exact 49bb8a2 native checks passed, hosted provider/Android/client acceptance pending; no new CircleCI runs or deployment in this continuation"
+    "current_state": "1.0.0 candidate, public promotion held; exact evidence in issue #40, no automatic production upload"
   },
   "editions": {
     "standard": {

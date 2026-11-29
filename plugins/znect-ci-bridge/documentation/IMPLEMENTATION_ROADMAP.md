@@ -154,3 +154,6 @@
 
 ### Public security remediation
 - New manual keys share an atomic locator across modes, with legacy mode-specific reads retained; legacy cross-mode collisions, if any, need operator-led key replacement, not deletion or silent migration. Prevent wrong-mode promotion. Revocation bypasses global manual/read quotas but retains separate edge rate limit. Added unit and real local Durable Object concurrent registration tests; exact CI pending.
+
+### One verified public build entrypoint
+- Canonical deploy/public/wrangler.toml; compatibility root retained and checked until external migration. Public package staging uses canonical config. Single script resolves absolute source location, installs locked dependencies, verifies exact branch/checkout/tip and four successful GitHub jobs in Cloudflare mode, runs only dry-run. Local exact CI exercises script from repository root; no upload or activation implementation enabled. Operator instructions consolidated; hosted configuration acceptance still required.

@@ -40,7 +40,7 @@ Use a fresh absolute directory outside the checkout. Verify the source and distr
 
 ## Evidence and limitations
 
-Engineering baseline: [3704b33 / CI 45957244163](https://github.com/Znect-god/znect-all-plugins/actions/runs/45957244163), five jobs passed, 393 core and 62 relay tests, 315 independent Standard and 62 relay tests, 11 standalone MCP tests. npm audit reported zero vulnerabilities in the checked inventories. Source candidate and both Worker bundle metadata artifacts were retained. These are engineering results, not exact-revision live acceptance. A previous combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. Non-commercial beta license terms are approved; external distribution and public release remain pending.
+Historical engineering baseline: [3704b33 / CI 45957244163](https://github.com/Znect-god/znect-all-plugins/actions/runs/45957244163), five jobs passed, 393 core and 62 relay tests, 315 independent Standard and 62 relay tests, 11 standalone MCP tests. npm audit reported zero vulnerabilities in the checked inventories. Source candidate and both Worker bundle metadata artifacts were retained. These are engineering results, not exact-revision live acceptance. A previous combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. Non-commercial beta license terms are approved; external distribution and public release remain pending.
 
 ## License — non-commercial beta
 
@@ -66,3 +66,5 @@ Project discovery (candidate): in hosted setup or project management, use the Ci
 [Three-branch policy and consolidation](documentation/BRANCH_POLICY.md). The development candidate is not a production release.
 
 [Voluntary support / Добровольная поддержка](SUPPORT.md).
+
+Current verified evidence is recorded in [issue #40](https://github.com/Znect-god/znect-all-plugins/issues/40); the canonical public build entrypoint and deployment hold are documented in [PUBLIC_STAGING.md](documentation/PUBLIC_STAGING.md). No public promotion until the authorization lifecycle and live acceptance gates pass.

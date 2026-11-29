@@ -13,7 +13,7 @@ export function stagePublic(output,sha,worker,admission,read){
   // stageCombined strips the private scheduled publisher and default webhook projects.
   // Public entrypoint still reuses internal read-only handlers.
   for(const name of ["src/public-worker.ts","src/public-sessions.ts","src/public-ui.ts","src/ai-tutor.ts"])if(!lstatSync(path(name)).isFile())throw Error("Missing public runtime source");
-  let config=readFileSync(join(root,"wrangler.public.toml"),"utf8");
+  let config=readFileSync(join(root,"deploy/public/wrangler.toml"),"utf8").replace('main = "../../src/public-worker.ts"','main = "src/public-worker.ts"').replace('\ncwd = "../.."','');
   config=config.replace('name = "znect-ci-bridge-public-candidate"','name = "'+worker+'"').replace('namespace_id = "2026112701"','namespace_id = "'+admission+'"').replace('namespace_id = "2026112702"','namespace_id = "'+read+'"').replace('command = "npm run check"','command = "npm run build"');
   if(!config.includes('workers_dev = false')||!config.includes('preview_urls = false')||!config.includes('main = "src/public-worker.ts"')||/\[\[?triggers\]?\]|\[\[?routes\]?\]/.test(config))throw Error("Unsafe public template");
   config=config.replace("[observability]","[vars]\nZNECT_PUBLIC_SOURCE_SHA = \""+sha+"\"\n\n[observability]");
