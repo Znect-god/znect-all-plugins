@@ -634,3 +634,22 @@ describe("public setup and two-mode navigation",()=>{
   expect(f.dispatch).not.toHaveBeenCalled();
  });
 });
+
+ describe("classic project catalog recovery",()=>{
+ it("recovers an empty v3 organization catalog from followed projects without crossing organization boundaries",async()=>{
+  const f=fixture(),org="123e4567-e89b-42d3-a456-426614174030",project="123e4567-e89b-42d3-a456-426614174031",foreign="123e4567-e89b-42d3-a456-426614174032";
+  const fetcher=vi.fn(async(raw:string,init:RequestInit)=>{const u=new URL(raw);expect(u.origin).toBe("https://circleci.com");expect(init.method).toBe("GET");
+   if(u.pathname==="/api/v3/orgs")return Response.json({data:[{id:org,attributes:{name:"Example",slug:"gh/Example"}}],page:{next:null}});
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[],page:{next:null}});
+   expect(new Headers(init.headers).get("Circle-Token")).toBe(circleA);
+   if(u.pathname==="/api/v1.1/projects")return Response.json([{vcs_type:"github",username:"Example",reponame:"alpha"},{vcs_type:"github",username:"Example",reponame:"wrong"},{vcs_type:"github",username:"Other",reponame:"hidden"}]);
+   if(u.pathname==="/api/v2/project/gh/Example/alpha")return Response.json({id:project,slug:"gh/Example/alpha",name:"alpha",organization_id:org});
+   if(u.pathname==="/api/v2/project/gh/Example/wrong")return Response.json({id:foreign,slug:"gh/Example/wrong",organization_id:foreign});
+   throw Error("Unexpected request");
+  });vi.stubGlobal("fetch",fetcher);
+  const result=await f.call("/public/discover","POST",undefined,{circleToken:circleA,orgId:org});expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({projects:[{id:project,name:"alpha",circleProject:"gh/Example/alpha",repository:"https://github.com/Example/alpha"}],complete:false});
+  expect(fetcher).toHaveBeenCalledTimes(5);expect(f.values.size).toBe(0);
+ });
+ it("shows discovery status next to project search",()=>{const p=publicLanding();expect(p.indexOf('id="public-discovery-status"')).toBeGreaterThan(p.indexOf('id="public-project-find"'));expect(p.indexOf('id="public-discovery-status"')).toBeLessThan(p.indexOf('id="public-results"'));});
+});

@@ -74,7 +74,33 @@ async function collaborations(token:string,budget:NetworkBudget){
  }
  return {rows:rows.slice(0,200),complete:rows.length<=200};
 }
-export class DiscoveryError extends Error {
+// Compatibility for classic GitHub projects absent from the v3 org index.
+ // The followed-project list is only a source of candidate slugs. Each candidate
+ // must be independently resolved by v2 and match the selected organization UUID.
+ async function followedClassic(token:string,org:VerifiedOrganization,name:string,budget:NetworkBudget){
+  const owner=/^(?:gh|github)\/([A-Za-z0-9_.-]+)$/.exec(org.slug)?.[1]||(/^[A-Za-z0-9_.-]+$/.test(org.name)?org.name:"");
+  if(!owner)return {rows:[],complete:false};
+  const r=await fetchWithSafeErrors("https://circleci.com/api/v1.1/projects",{method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(15000)},"CircleCI API",budget);
+  if(!r.ok){const status=r.status,retry=retryAfterSeconds(r.headers.get("retry-after"));await discardResponseBody(r);if(status===429){const error=new CircleCiRateLimitError(retry);budget.markRateLimit(error);throw error;}throw new CircleCiV3HttpError(status,"CircleCI followed project catalog failed");}
+  const data=await readBoundedJson<unknown>(r,1000000,budget);
+  if(!Array.isArray(data))throw Error("invalid_catalog");
+  const rows:Record<string,unknown>[]=[],seen=new Set<string>(),slugs=new Set<string>();
+  let attempts=0;
+  for(const item of data){
+   if(!record(item)||item.vcs_type!=="github"||typeof item.username!=="string"||item.username.toLowerCase()!==owner.toLowerCase()||typeof item.reponame!=="string"||!/^[A-Za-z0-9_.-]+$/.test(item.reponame)||name&&!item.reponame.toLowerCase().includes(name.toLowerCase()))continue;
+   const slug="gh/"+item.username+"/"+item.reponame;
+   if(!isCircleCiProjectSlug(slug)||slugs.has(slug.toLowerCase()))continue;
+   if(attempts>=16||budget.snapshot().limit_reached||budget.snapshot().requests_used>=budget.snapshot().max_requests)break;
+   attempts++;slugs.add(slug.toLowerCase());
+   try{const p=await getCircleCiV2Project(token,slug,budget),a=p.attributes||{};
+    if(a.organization_id!==org.id||seen.has(p.id))continue;
+    seen.add(p.id);rows.push({id:p.id,attributes:{slug:a.slug,name:typeof a.name==="string"?a.name:item.reponame}});
+   }catch(e){if(e instanceof CircleCiRateLimitError||e instanceof CircleCiV3HttpError&&e.status===401)throw e;}
+  }
+  // Following is a subset, never report the entire organization as enumerated.
+  return {rows,complete:false};
+ }
+ export class DiscoveryError extends Error {
  readonly code:string;
  readonly httpStatus:number|null;
  readonly retryAfterSeconds:number|null;
@@ -130,8 +156,13 @@ export async function discoverCatalog(token:string,input:ReturnType<typeof disco
  const org=organizations.find(o=>o.id===input.orgId);
  if(!org)throw new DiscoveryError("organizations",Error("organization_not_visible"));
  let page:Awaited<ReturnType<typeof collect>>;
+ let primaryError:unknown;
  try{page=await collect(token,"projects",{"filter[org_id]":org.id,...(input.name?{"filter[name]":input.name}:{})},budget);}
- catch(e){throw new DiscoveryError("projects",e);}
+ catch(e){if(!(e instanceof CircleCiV3HttpError)||e.status!==404)throw new DiscoveryError("projects",e);primaryError=e;page={rows:[],complete:false};}
+ if(!page.rows.length){
+  try{const fallback=await followedClassic(token,org,input.name,budget);if(fallback.rows.length)page=fallback;else if(primaryError)throw primaryError;}
+  catch(e){if(e instanceof CircleCiRateLimitError||e instanceof CircleCiV3HttpError&&e.status===401||primaryError)throw new DiscoveryError("projects",e);}
+ }
  // Some real v3 catalog rows contain only a name and UUID. Recover a
  // candidate slug for classic GitHub projects, then verify the exact UUID.
  // Never infer an opaque CircleCI slug from a project display name.
