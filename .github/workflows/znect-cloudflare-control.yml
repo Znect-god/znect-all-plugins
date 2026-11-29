@@ -61,6 +61,7 @@ jobs:
         if: steps.request.outputs.operation == 'acceptance'
         env:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/scripts/hosted-catalog-diagnostics.mjs
       - name: Hosted authentication acceptance (explicit request only)
         if: steps.request.outputs.operation == 'acceptance'
