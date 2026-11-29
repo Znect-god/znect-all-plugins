@@ -91,3 +91,14 @@ jobs:
           if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-details-and-export-20261129"?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-detail-acceptance.mjs
           fi
+
+      - name: Compare documented artifact and pagination APIs
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-artifact-provider-comparison-20261129"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-artifact-probe.mjs
+          fi
