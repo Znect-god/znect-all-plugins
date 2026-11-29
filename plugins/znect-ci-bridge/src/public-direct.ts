@@ -25,7 +25,7 @@ function fail(error:unknown):never{
  const stage=error instanceof DiscoveryError?error.stage:"organizations";
  if(status===401)throw new DirectProviderError("circleci_token_invalid",401,null,stage);
  if(status===403)throw new DirectProviderError("circleci_access_denied",403,null,stage);
- if(status===429)throw new DirectProviderError("circleci_rate_limited",429,null,stage);
+ if(status===429)throw new DirectProviderError("circleci_rate_limited",429,error instanceof DiscoveryError?error.retryAfterSeconds:null,stage);
  throw new DirectProviderError("circleci_catalog_unavailable",503,null,stage);
 }
 export async function directRegistry(token:string){

@@ -77,9 +77,11 @@ async function collaborations(token:string,budget:NetworkBudget){
 export class DiscoveryError extends Error {
  readonly code:string;
  readonly httpStatus:number|null;
+ readonly retryAfterSeconds:number|null;
  constructor(readonly stage:"organizations"|"projects",error:unknown){
   super("CircleCI discovery failed");
   this.httpStatus=error instanceof CircleCiV3HttpError?error.status:error instanceof CircleCiRateLimitError?429:null;
+  this.retryAfterSeconds=error instanceof CircleCiRateLimitError?error.retryAfterSeconds:null;
   this.code=this.httpStatus===401?"circleci_token_invalid":this.httpStatus===403?"circleci_access_denied":this.httpStatus===429?"rate_limited":this.httpStatus===400?"circleci_request_rejected":this.httpStatus===404?"circleci_not_found":this.httpStatus!==null?"circleci_upstream_error":error instanceof Error&&error.message==="invalid_catalog"?"circleci_catalog_invalid":error instanceof Error&&error.message==="organization_not_visible"?"circleci_org_not_visible":"circleci_discovery_failed";
  }
 }

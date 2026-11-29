@@ -194,3 +194,5 @@
 ### Hosted direct authorization 401 — architecture comparison
 - [x] Compared stable d954bda with current afff6ae: historical Web/MCP were locally authenticated against their own configured secrets, not passed to CircleCI. Separate provider token required. No stable branch changes.
 - [x] Removed redundant mandatory legacy v2 /me from direct mode; shared authenticated catalog validation and stage-specific provider errors. Added explicit API setup entry and old key compatibility explanation, corrected checkbox sizing. Updated fixtures to reject unexpected identity endpoint and assert project catalog 401. Engineering CI pending; actual provider acceptance still blocked by owner-reported 401, no production deployment authorized by tests alone.
+
+- [x] Added explicit third API tab on both dashboards and API landing, retaining old Web/MCP modes and existing setup operations. Preserved provider Retry-After through shared discovery errors; no production auth or rate limit weakening. Engineering CI pending.

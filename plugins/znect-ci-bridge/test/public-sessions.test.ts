@@ -571,6 +571,7 @@ describe("direct CircleCI provider access without registration",()=>{
    vi.stubGlobal("fetch",vi.fn(async()=>new Response("private response",{status,headers:{"retry-after":"42"}})));
    const response=await f.call("/api/v1/projects","GET","circleci-web:fixture-direct-alpha");
    expect(response.status).toBe(status===302?503:status);expect(await response.json()).toEqual({error:code,stage:"organizations"});
+   if(status===429)expect(response.headers.get("retry-after")).toBe("42");
   }
   vi.stubGlobal("fetch",vi.fn(async(raw:string)=>{
    const u=new URL(raw);
@@ -582,5 +583,19 @@ describe("direct CircleCI provider access without registration",()=>{
   expect(denied.status).toBe(401);expect(await denied.json()).toEqual({error:"circleci_token_invalid",stage:"projects"});
   expect(f.dispatch).not.toHaveBeenCalled();expect(f.values.size).toBe(0);
 
+ });
+});
+
+
+describe("public three-mode navigation",()=>{
+ it("keeps the existing two dashboard modes and makes API setup a visible third entry",()=>{
+  for(const mode of ["web","mcp"] as const){
+   const page=publicDashboard(mode);
+   const nav=page.match(/<nav id="mode-navigation"[^>]*>[\s\S]*?<\/nav>/)?.[0];
+   expect(nav).toContain('href="/connect/web"');expect(nav).toContain('href="/connect/mcp"');
+   expect(nav).toContain('href="/" rel="noreferrer">API</a>');
+   expect(page).toContain('class="public-provider-choice"');
+  }
+  expect(publicLanding()).toContain('href="/" aria-current="page">API</a>');
  });
 });
