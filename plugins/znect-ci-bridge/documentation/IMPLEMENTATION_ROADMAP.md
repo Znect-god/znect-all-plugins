@@ -172,3 +172,7 @@
 ### 29.11 — public health observation independent of dashboard
 - 0904a1e exact CI 46274703347 completed successfully. Confirmed migration tag, branch/SHA and subdomain API fields against Cloudflare documentation; actual authenticated metadata remains unavailable.
 - Added bounded, credential-free GET-only observation of the two known public health URLs to the existing development push CI, with five regression tests. Informational only: no deployment, no provider calls, no redirects, no secrets. Actual observation and exact new CI pending.
+
+### Hosted preflight accepted; pinned upload-only implementation
+- [x] Actual Cloudflare 86ad00ad exact eda8714 dry-run success; live metadata all checks true except workers.dev enabled as expected for current URL. Existing deployment/active version recorded in issue #40; no upload/activation.
+- [x] Added explicit SHA/deployment/version-pinned upload-only mode, latest upload equals active gate, strict Wrangler inheritance, temporary config preserving existing workers.dev and requiring session secret, post-upload fingerprint and source verification. Local locked Wrangler versions-upload dry-run and regression checks added. Exact CI pending; no server write attempted. Activation remains separate; actual route/Access policy and secret value not verified.

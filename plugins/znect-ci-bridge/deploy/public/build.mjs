@@ -1,10 +1,11 @@
-// One public-candidate build entrypoint. No live upload, secrets or production mutations.
+// One public-candidate build entrypoint. Default dry-run; explicit pinned upload only; no activation.
 import {execFileSync} from "node:child_process";
-import {readFileSync,mkdtempSync,rmSync,realpathSync,existsSync} from "node:fs";
+import {readFileSync,mkdtempSync,rmSync,realpathSync,existsSync,writeFileSync} from "node:fs";
 import {dirname,join} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
+import {createHash} from "node:crypto";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev";
 const remote="https://github.com/"+repo+".git",api="https://api.github.com/repos/"+repo+"/actions/";
 const required=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
@@ -61,16 +62,19 @@ function singleDeployment(list){
  if(!uuid.test(active?.id||"")||!Array.isArray(active.versions)||active.versions.length!==1||active.versions[0]?.percentage!==100||!uuid.test(active.versions[0]?.version_id||""))return null;
  return {id:active.id,version:active.versions[0].version_id};
 }
-export async function inspectHosted({account,token},fetcher=fetch){
- const unavailable=reason=>({status:"unavailable",reason,upload_approved:false,activation_approved:false});
- if(!/^[a-f0-9]{32}$/i.test(account||"")||typeof token!=="string"||!token.trim())return unavailable("build_metadata_credentials_unavailable");
+function cloudReader({account,token},fetcher=fetch){
+ if(!/^[a-f0-9]{32}$/i.test(account||"")||typeof token!=="string"||!token.trim())throw Error("build_metadata_credentials_unavailable");
  const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/scripts/"+worker;
- async function get(path){
+ return async function get(path){
   let r;try{r=await fetcher(base+path,{method:"GET",redirect:"error",cache:"no-store",headers:{Authorization:"Bearer "+token,Accept:"application/json"},signal:AbortSignal.timeout(15000)});}catch{throw Error("cloudflare_network_unavailable");}
   if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("cloudflare_http_"+r.status);}
   const data=await r.json();if(data?.success!==true||!data.result||typeof data.result!=="object")throw Error("cloudflare_response_invalid");
   return data.result;
- }
+ };
+}
+export async function inspectHosted(credentials,fetcher=fetch){
+ const unavailable=reason=>({status:"unavailable",reason,upload_approved:false,activation_approved:false});
+ let get;try{get=cloudReader(credentials,fetcher);}catch{return unavailable("build_metadata_credentials_unavailable");}
  try{
   const active=singleDeployment(await get("/deployments?per_page=1"));
   if(!active)return unavailable("single_active_version_not_confirmed");
@@ -96,6 +100,67 @@ export async function inspectHosted({account,token},fetcher=fetch){
   return {status:Object.values(checks).every(Boolean)?"metadata_matches_candidate":"metadata_differs",deployment_id:active.id,active_version_id:versionId,checks,route_and_access_policy_verified:false,secret_value_verified:false,upload_approved:false,activation_approved:false};
  }catch(e){const code=e instanceof Error?e.message:"";return unavailable(/^cloudflare_(?:network_unavailable|response_invalid|http_[0-9]{3})$/.test(code)?code:"cloudflare_metadata_unavailable");}
 }
+// A one-time upload grant pins the exact checked-out SHA and the operator's
+// observed baseline. It cannot authorize a later push or a second upload.
+export function parseBuildMode(args){
+ if(!args.length)return {kind:"check"};
+ if(args.length===1&&args[0]==="--local-check")return {kind:"local"};
+ if(args.length===4&&args[0]==="--upload-only"&&validSha(args[1])&&uuid.test(args[2])&&uuid.test(args[3]))return {kind:"upload",sha:args[1],deployment:args[2],version:args[3]};
+ throw Error("Invalid build mode; no upload");
+}
+export function requireUploadBaseline(report,grant){
+ const must=["durable_objects","rate_limits","session_secret_present","known_bindings_only","compatibility","migration","cron_disabled","preview_urls_disabled"];
+ if(grant.kind!=="upload"||report.status!=="metadata_differs"||report.deployment_id!==grant.deployment||report.active_version_id!==grant.version||report.checks?.workers_dev_disabled!==false||!must.every(k=>report.checks?.[k]===true))throw Error("Hosted baseline differs; no upload");
+}
+function fingerprint(version){
+ const bindings=versionBindings(version.resources?.bindings);
+ if(!bindings)throw Error("Version bindings unavailable");
+ const relevant=bindings.filter(b=>b.name!=="ZNECT_PUBLIC_SOURCE_SHA").map(b=>{
+  if(b.type==="durable_object_namespace")return [b.name,b.type,b.class_name,b.namespace_id,b.script_name||worker,b.environment||"",b.dispatch_namespace||""];
+  if(b.type==="ratelimit")return [b.name,b.type,b.namespace_id,b.simple?.limit,b.simple?.period,b.simple?.mitigation_timeout??null];
+  if(b.type==="secret_text")return [b.name,b.type]; // Never hash or print secret values.
+  throw Error("Unexpected inherited binding");
+ }).sort((a,b)=>a[0].localeCompare(b[0]));
+ return createHash("sha256").update(JSON.stringify(relevant)).digest("hex");
+}
+function latestVersion(list){
+ const id=Array.isArray(list?.items)?list.items[0]?.id:null;
+ if(!uuid.test(id||""))throw Error("Latest uploaded version unavailable");
+ return id;
+}
+export async function prepareUpload(credentials,grant,fetcher=fetch){
+ requireUploadBaseline(await inspectHosted(credentials,fetcher),grant);
+ const get=cloudReader(credentials,fetcher);
+ if(latestVersion(await get("/versions?per_page=1"))!==grant.version)throw Error("Latest upload is not active baseline; no upload");
+ const version=await get("/versions/"+grant.version);
+ if(version.id!==grant.version)throw Error("Baseline version changed; no upload");
+ const bindingFingerprint=fingerprint(version);
+ const current=singleDeployment(await get("/deployments?per_page=1"));
+ if(current?.id!==grant.deployment||current.version!==grant.version)throw Error("Deployment changed; no upload");
+ return bindingFingerprint;
+}
+export async function confirmUpload(credentials,grant,bindingFingerprint,fetcher=fetch){
+ requireUploadBaseline(await inspectHosted(credentials,fetcher),grant);
+ const get=cloudReader(credentials,fetcher),newId=latestVersion(await get("/versions?per_page=1"));
+ if(newId===grant.version)throw Error("New version not observed");
+ const version=await get("/versions/"+newId),bindings=versionBindings(version.resources?.bindings);
+ const marker=bindings?.filter(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA");
+ const runtime=version.resources?.script_runtime;
+ if(version.id!==newId||fingerprint(version)!==bindingFingerprint||marker?.length!==1||marker[0].type!=="plain_text"||marker[0].text!==grant.sha||runtime?.migration_tag!=="public-v2"||!/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(runtime?.compatibility_date||"")||runtime?.compatibility_flags?.length!==1||runtime.compatibility_flags[0]!=="nodejs_compat")throw Error("Uploaded version metadata not verified; do not activate");
+ const current=singleDeployment(await get("/deployments?per_page=1"));
+ if(current?.id!==grant.deployment||current.version!==grant.version||latestVersion(await get("/versions?per_page=1"))!==newId)throw Error("Version or deployment changed; do not activate");
+ return {uploaded_version_id:newId,active_version_id:grant.version,deployment_id:grant.deployment,bindings_preserved:true,source_sha:grant.sha,activated:false,activation_approved:false};
+}
+// Keep the checked-in candidate defaults. Only the ephemeral upload config
+// mirrors the already enabled live workers.dev policy. No trigger commands.
+export function uploadConfig(template){
+ configForSource(template);
+ return template.replace("workers_dev = false","workers_dev = true").replace("[observability]", "[secrets]\nrequired = [\"PUBLIC_SESSION_KEY\"]\n\n[observability]");
+}
+export function uploadArgs(config,sha,dry=false){
+ if(!validSha(sha))throw Error("Invalid SHA");
+ return ["versions","upload","--config",config,"--keep-vars","--strict","--var","ZNECT_PUBLIC_SOURCE_SHA:"+sha,"--tag",sha,...(dry?["--dry-run"]:[])];
+}
 export function configForSource(template){
  const config=template.replace('main = "../../src/public-worker.ts"','main = "src/public-worker.ts"').replace('\ncwd = "../.."','');
  if(config===template||!config.includes('name = "znect-ci-bridge-public-candidate"')||!config.includes('workers_dev = false')||!config.includes('preview_urls = false')||/\[\[?(?:triggers|routes)\]?\]/.test(config))throw Error("Unsafe public configuration");
@@ -109,13 +174,13 @@ const get=async path=>{
 };
 const run=(cmd,args,cwd)=>execFileSync(cmd,args,{cwd,stdio:"inherit",timeout:600000});
 async function main(){
- const args=process.argv.slice(2),local=args.length===1&&args[0]==="--local-check";
- if(args.length&&!local)throw Error("Only --local-check is supported; uploads are disabled");
+ const mode=parseBuildMode(process.argv.slice(2)),local=mode.kind==="local",upload=mode.kind==="upload";
  const here=realpathSync(dirname(fileURLToPath(import.meta.url))),root=realpathSync(join(here,"../.."));
  const top=git(root,["rev-parse","--show-toplevel"]);
  if(realpathSync(join(top,"plugins/znect-ci-bridge"))!==root)throw Error("Unexpected repository layout");
  const sha=git(root,["rev-parse","HEAD"]);
  if(!validSha(sha))throw Error("Invalid checkout SHA");
+ if(upload&&mode.sha!==sha)throw Error("Upload grant does not match checkout SHA");
  const tip=()=>{const line=git(root,["ls-remote",remote,"refs/heads/"+branch]);const m=/^([a-f0-9]{40})\trefs\/heads\/ci-bridge-dev$/.exec(line);if(!m)throw Error("Cannot verify remote branch");return m[1];};
  if(!local){
   verifyIdentity(process.env,sha,tip());
@@ -138,6 +203,29 @@ async function main(){
    verifyIdentity(process.env,sha,tip());
   }
   console.log(JSON.stringify({source_sha:sha,worker,dry_run:true,uploaded:false,activated:false,local_fixture:local,hosted}));
+  // Exercise the locked versions-upload CLI in engineering CI without credentials.
+  // Place the ephemeral config beside the canonical file so relative paths resolve.
+  if(local||upload){
+   const configPath=join(here,".upload-"+process.pid+".toml");
+   try{
+    writeFileSync(configPath,uploadConfig(cfg),{flag:"wx",mode:0o600});
+    const cli=join(root,"node_modules/.bin/wrangler");
+    run(cli,uploadArgs(configPath,sha,true),here);
+    if(upload){
+     const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
+     verifyIdentity(process.env,sha,tip());
+     await verifyChecks(sha,get);
+     const previous=await prepareUpload(credentials,mode);
+     verifyIdentity(process.env,sha,tip());
+     console.log("Uploading pinned version only; active traffic must remain unchanged");
+     run(cli,uploadArgs(configPath,sha),here);
+     // A failed post-check does not imply the upload failed. Never retry
+     // automatically; the latest-version guard will reject repeated uploads.
+     const result=await confirmUpload(credentials,mode,previous);
+     console.log(JSON.stringify({worker,uploaded:true,...result}));
+    }
+   }finally{rmSync(configPath,{force:true});}
+  }
  }finally{rmSync(temp,{recursive:true,force:true});}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("FAIL: "+e.message);process.exitCode=1;});

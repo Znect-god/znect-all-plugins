@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 // @ts-expect-error engineering JS helper
-import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted} from "../deploy/public/build.mjs";
+import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted,parseBuildMode,requireUploadBaseline,prepareUpload,confirmUpload,uploadConfig,uploadArgs} from "../deploy/public/build.mjs";
 const sha="a".repeat(40),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-dev",WORKERS_CI_COMMIT_SHA:sha};
 const names=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const run={head_sha:sha,head_branch:"ci-bridge-dev",event:"push",head_repository:{full_name:"Znect-god/znect-all-plugins"},status:"completed",conclusion:"success",id:12};
@@ -88,5 +88,49 @@ describe("CI synchronization and safe Cloudflare inventory",()=>{
   const f=cloud({split:true});expect(await inspectHosted({account:"",token},f.fetcher)).toMatchObject({status:"unavailable",reason:"build_metadata_credentials_unavailable"});expect(f.paths).toHaveLength(0);
   expect(await inspectHosted({account,token},f.fetcher)).toMatchObject({status:"unavailable",reason:"single_active_version_not_confirmed"});expect(f.paths).toHaveLength(1);
   const denied=cloud({denied:true});expect(await inspectHosted({account,token},denied.fetcher)).toEqual({status:"unavailable",reason:"cloudflare_http_403",upload_approved:false,activation_approved:false});
+ });
+});
+
+
+describe("pinned upload-only gate",()=>{
+ const deployment="11111111-1111-4111-8111-111111111111",version="22222222-2222-4222-8222-222222222222",next="33333333-3333-4333-8333-333333333333";
+ const grant=parseBuildMode(["--upload-only",sha,deployment,version]);
+ const creds={account:"a".repeat(32),token:"fixture-secret"};
+ const bindings=[{name:"PUBLIC_SESSION_STORE",type:"durable_object_namespace",class_name:"PublicSessionStore",namespace_id:"1".repeat(32)},{name:"PUBLIC_QUOTA_STORE",type:"durable_object_namespace",class_name:"PublicQuotaStore",namespace_id:"2".repeat(32)},{name:"PUBLIC_ADMISSION_LIMITER",type:"ratelimit",namespace_id:"2026112701",simple:{limit:60,period:60}},{name:"PUBLIC_READ_LIMITER",type:"ratelimit",namespace_id:"2026112702",simple:{limit:60,period:60}},{name:"PUBLIC_SESSION_KEY",type:"secret_text"}];
+ const runtime={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"public-v2"};
+ function cloud({latest=version,changedBinding=false,marker=sha,active=version,previews=false}={}){
+  return async(raw:string,init:RequestInit)=>{
+   expect(init.method).toBe("GET");
+   const u=new URL(raw),send=(result:unknown)=>Response.json({success:true,result});
+   if(u.pathname.endsWith("/deployments"))return send({deployments:[{id:deployment,versions:[{version_id:active,percentage:100}]}]});
+   if(u.pathname.endsWith("/subdomain"))return send({enabled:true,previews_enabled:previews});
+   if(u.pathname.endsWith("/schedules"))return send({schedules:[]});
+   if(u.pathname.endsWith("/versions"))return send({items:[{id:latest}]});
+   if(u.pathname.endsWith("/versions/"+version))return send({id:version,resources:{bindings,script_runtime:runtime}});
+   if(u.pathname.endsWith("/versions/"+next))return send({id:next,resources:{bindings:[...bindings.map(b=>changedBinding&&b.name==="PUBLIC_SESSION_STORE"?{...b,namespace_id:"9".repeat(32)}:b),{name:"ZNECT_PUBLIC_SOURCE_SHA",type:"plain_text",text:marker}],script_runtime:runtime}});
+   throw Error("unexpected request");
+  };
+ }
+ it("requires explicit pinned approval, rejects invalid arguments, never activates",()=>{
+  expect(parseBuildMode([])).toEqual({kind:"check"});
+  expect(parseBuildMode(["--local-check"])).toEqual({kind:"local"});
+  expect(grant).toMatchObject({kind:"upload",sha,deployment,version});
+  for(const args of [["--upload-only"],["--upload-only","wrong",deployment,version],["--activate"]])expect(()=>parseBuildMode(args)).toThrow("Invalid build mode");
+  const cfg='name = "znect-ci-bridge-public-candidate"\nmain = "../../src/public-worker.ts"\nworkers_dev = false\npreview_urls = false\n[observability]\nenabled = false\n[build]\ncwd = "../.."';
+  expect(uploadConfig(cfg)).toContain("workers_dev = true");expect(uploadConfig(cfg)).toContain('required = ["PUBLIC_SESSION_KEY"]');expect(cfg).toContain("workers_dev = false");
+  expect(uploadArgs("fixture.toml",sha)).toEqual(["versions","upload","--config","fixture.toml","--keep-vars","--strict","--var","ZNECT_PUBLIC_SOURCE_SHA:"+sha,"--tag",sha]);
+  expect(uploadArgs("fixture.toml",sha,true)).toContain("--dry-run");
+ });
+ it("refuses a different latest upload, changed active deployment, or enabled previews",async()=>{
+  await expect(prepareUpload(creds,grant,cloud({latest:next}))).rejects.toThrow("Latest upload");
+  await expect(prepareUpload(creds,grant,cloud({active:next}))).rejects.toThrow("Hosted baseline");
+  await expect(prepareUpload(creds,grant,cloud({previews:true}))).rejects.toThrow("Hosted baseline");
+ });
+ it("checks new version bindings and SHA while preserving active deployment",async()=>{
+  const fingerprint=await prepareUpload(creds,grant,cloud());
+  expect(await confirmUpload(creds,grant,fingerprint,cloud({latest:next}))).toMatchObject({uploaded_version_id:next,active_version_id:version,bindings_preserved:true,activated:false,activation_approved:false});
+  await expect(confirmUpload(creds,grant,fingerprint,cloud({latest:next,changedBinding:true}))).rejects.toThrow("not verified");
+  await expect(confirmUpload(creds,grant,fingerprint,cloud({latest:next,marker:"b".repeat(40)}))).rejects.toThrow("not verified");
+  await expect(confirmUpload(creds,grant,fingerprint,cloud())).rejects.toThrow("not observed");
  });
 });
