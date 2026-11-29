@@ -33,5 +33,8 @@ describe("public manual MCP connection",()=>{
   rejected=true;get("mcp-connect").click();await settle();expect(get("mcp-message").textContent).toContain("invalid or expired");expect(get("mcp-token").value).toBe(key);
   get("mcp-disconnect").click();expect(get("mcp-token").value).toBe("");
   rejected=false;const old="d".repeat(64);get("mcp-token").value=old;get("mcp-connect").click();await settle();expect(calls.slice(-2).every(x=>new Headers(x.init.headers).get("authorization")==="Bearer "+old)).toBe(true);expect(get("mcp-message").textContent).toContain("MCP access verified.");
+  const provider="e".repeat(40);get("mcp-token").value=provider;get("mcp-connect").click();await settle();expect(calls.slice(-2).every(x=>new Headers(x.init.headers).get("authorization")==="Bearer circleci-mcp:"+provider)).toBe(true);
+  get("mcp-token").value="circleci-mcp:"+provider;get("mcp-connect").click();await settle();expect(calls.slice(-2).every(x=>new Headers(x.init.headers).get("authorization")==="Bearer circleci-mcp:"+provider)).toBe(true);
+  get("public-provider-token").checked=true;get("mcp-token").value=old;get("mcp-connect").click();await settle();expect(calls.slice(-2).every(x=>new Headers(x.init.headers).get("authorization")==="Bearer circleci-mcp:"+old)).toBe(true);
  });
 });

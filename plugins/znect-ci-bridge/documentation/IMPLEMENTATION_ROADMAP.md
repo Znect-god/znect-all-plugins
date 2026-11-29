@@ -182,3 +182,5 @@
 
 ### Direct Web/MCP provider-token release blocker
 - [x] Implement explicit direct CircleCI authorization, separate mode prefixes, per-request identity and bounded project discovery, no registration/persistence, legacy compatibility, provider errors, UI and translations. Tests added for two independent credentials, wrong mode/provider, invalid key, real Worker Web dispatch, read-only boundary, no fallback. Exact CI pending; live deployment and real provider tests pending. No new branch or server mutation.
+
+- [x] Direct-mode review: explicit selector for nonstandard formats, no automatic forwarding of arbitrary credentials, correct encrypted file import and warnings, separate partial catalog notice, provider failure details, real browser/external MCP dispatch and provider-error fixtures. CI pending.

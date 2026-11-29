@@ -548,4 +548,28 @@ describe("direct CircleCI provider access without registration",()=>{
   const denied=await request("circleci-web:fixture-direct-alpha","/api/v1/status?project_id=cc-"+beta+"&connection_id=circleci");expect(denied.status).not.toBe(200);
   expect(f.values.size).toBe(0);
  });
+ it("executes real MCP tool dispatch for direct credentials, including the browser route",async()=>{
+  const f=fixture();vi.stubGlobal("fetch",provider());
+  const env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
+  const request=(token:string,path:string,origin=host)=>publicWorker.fetch(new Request(host+path,{method:"POST",headers:{...(path==="/browser/mcp"?{Origin:origin,"X-Znect-Browser":"1"}:{}),Authorization:"Bearer "+token,"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":"list_projects"},body:JSON.stringify({jsonrpc:"2.0",id:9,method:"tools/call",params:{name:"list_projects",arguments:{},_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})}),env,{} as any);
+  for(const [path,key,id,name] of [["/browser/mcp","fixture-direct-alpha",alpha,"alpha"],["/mcp","fixture-direct-beta",beta,"beta"]]){
+   const response=await request("circleci-mcp:"+key,path);expect(response.status).toBe(200);
+   const payload=await response.text();expect(payload).not.toContain(key);
+   const message=payload.startsWith("{")?JSON.parse(payload):JSON.parse(payload.split("\n").find(x=>x.startsWith("data: "))!.slice(6));
+   expect(message.error).toBeUndefined();expect(message.result.isError).not.toBe(true);
+   expect(JSON.parse(message.result.content[0].text)).toMatchObject({authentication:"circleci_direct",catalog_complete:true,projects:[{id:"cc-"+id,name}]});
+  }
+  expect((await request("circleci-mcp:fixture-direct-alpha","/browser/mcp","https://foreign.example")).status).toBe(403);
+  expect(f.values.size).toBe(0);
+ });
+ it("normalizes provider rate limits, forbidden credentials and unavailable identity without leaks",async()=>{
+  const f=fixture();
+  for(const [status,code] of [[403,"circleci_access_denied"],[429,"circleci_rate_limited"],[302,"circleci_identity_unavailable"]] as const){
+   vi.stubGlobal("fetch",vi.fn(async()=>new Response("private response",{status,headers:{"retry-after":"42"}})));
+   const response=await f.call("/api/v1/projects","GET","circleci-web:fixture-direct-alpha");
+   expect(response.status).toBe(status===302?503:status);expect(await response.json()).toEqual({error:code});
+   if(status===429)expect(response.headers.get("retry-after")).toBe("42");
+  }
+  expect(f.dispatch).not.toHaveBeenCalled();expect(f.values.size).toBe(0);
+ });
 });
