@@ -1,6 +1,6 @@
 # Public CI Bridge — isolated sessions candidate
 
-Branch work/cibridge-public-sessions; no deployment or changes to the pilot/private instances. This is a new hosting mode, not a migration.
+Canonical development: ci-bridge-dev; experiment: ci-bridge-experimental. Historical public-session commits are preserved. Current source is a release candidate, not proof of the deployed revision. Pilot/private instances are not changed by this increment.
 
 Implemented foundation: each session gets a cryptographically random ID and separate web/MCP capability tokens. Server verifies CircleCI project access before issuing tokens, encrypts the configuration under a deployment key bound to the session ID, and stores it in a separate Durable Object per session. A token contains a locator and independently random proof; the locator alone is not authorization. Web and MCP access are distinct. Temporary sessions expire after 1 hour, explicit remembered sessions after 7 days; alarm cleanup and access-time expiry checks. Web capability revokes both tokens and deletes the active record. No cookies, public registry, global project config, OAuth or relay in this mode. This is access isolation, not user registration. Provider reads remain read-only.
 
@@ -39,3 +39,7 @@ Maintainer selected 1.0.0 for this product milestone on 2026-11-27. The version 
 ## Outer access gateway compatibility
 
 Public browser requests use same-origin credentials solely to allow a separately configured outer access gateway. The public entrypoint strips Cookie and the fixed Cloudflare Access identity/service-token headers before the session router. The session core still uses explicit bearer authorization only and does not trust edge identity. No Bridge cookie login is enabled; never interpret this change as configuring or verifying Cloudflare Access itself.
+
+## 29 November — public discovery and selection
+
+Public discovery now accepts an optional organization/Pipelines URL and project-name filter, displays partial-list and allowlisted provider error messages, invalidates stale results when inputs change, supports multi-selection with explicit Add selected projects, disables unresolved project identity, and allows manual completion of the GitHub URL. The form rejects duplicates and more than ten selected projects. The provider access check is still mandatory on save; discovery never registers a connection. Browser and API regression tests accompany the increment; exact CI and hosted Android/provider acceptance must be recorded separately.

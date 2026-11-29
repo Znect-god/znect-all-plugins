@@ -5,7 +5,7 @@ const key=(a,b)=>a.repeat(64)+"."+b.repeat(64);
 function fixture({fail=false}={}){
  const data={webToken:key("a","b"),mcpToken:key("a","c"),expiresAt:new Date(Date.now()+3600000).toISOString()};
  const nodes={},writes=[],listeners={};
- function node(){return {value:"",children:[],dataset:{},hidden:false,disabled:false,textContent:"",append(...items){this.children.push(...items);},addEventListener(){},focus(){},select(){},setSelectionRange(start,end){this.range=[start,end];}};}
+ function node(){return {value:"",children:[],dataset:{},hidden:false,disabled:false,textContent:"",append(...items){this.children.push(...items);},addEventListener(){},querySelector(){return null;},focus(){},select(){},setSelectionRange(start,end){this.range=[start,end];}};}
  const get=id=>nodes[id]??=node();
  const html=publicLanding(),script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes("function renderSession(data)"));
  expect(script).toBeTruthy();
