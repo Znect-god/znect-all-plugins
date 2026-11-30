@@ -289,3 +289,10 @@ The maintainer accepted the interface and confirmed Android file restoration, re
 - [x] QR получен от автора; адрес декодирован и совпадает с SUPPORT.md. Встроена компактная PNG-копия исходника (450×450, с сохранением считывания); внешний запрос за изображением не нужен. CSP разрешает только data: для изображений, остальные директивы неизменны.
 - [x] Добавлена регрессия для трёх публичных страниц; не изменены API, токены, Web/MCP и механизмы сессий.
 - [ ] Подтвердить полный CI, проверку в браузере/Android и публикацию проверенной ревизии по существующему release gate.
+
+## Android Test Environment / shared workflow — 30.11.2026
+
+[Общий регламент Znect All Information](https://github.com/Znect-god/znect-all-information/blob/main/README.md) обязателен. Bridge остаётся read-only; центральная сборка и emulator job принадлежат Znect Build/CircleCI. Подключать Web или MCP независимо, проверять существующие ключи, выбрать центральный CircleCI project Znect Build, сохранять конфигурацию. При отсутствии прямого авторизованного доступа — очищенный «Отчёт для ИИ». 
+- [ ] Подтвердить реальный scoped retrieval текстовых emulator artifacts (install/launch/crash logs, UI XML при поддерживаемом типе, exit code, API/ABI, SHA) после появления CircleCI job; проверить частичные результаты, изоляцию и ограничения.
+- [ ] Зафиксировать точный pipeline/job ID, source SHA и APK hash; проверить сопоставление отчёта. PNG/APK остаются через авторизованный CircleCI или ручную передачу, произвольную бинарную загрузку не добавлять в 1.0.0 без отдельного согласования.
+Не менять токены, архитектуру Web/MCP, релизные статусы и production в рамках документации.
