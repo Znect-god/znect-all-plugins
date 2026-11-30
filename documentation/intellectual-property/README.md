@@ -6,7 +6,7 @@ Internal public project registry, established 26 November 2026. This is not a go
 
 | ID | Project | License | Status |
 | --- | --- | --- | --- |
-| ZNECT-IP-0001 | [Znect CI Bridge (CIBridge)](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/PROVENANCE.md) | [ZBL-1.0](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/LICENSE.md), non-commercial | Maintainer-approved terms; release and ownership verification pending |
+| ZNECT-IP-0001 | [Znect CI Bridge (CIBridge)](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/PROVENANCE.md) | [ZNCL-1.0](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/LICENSE.md), non-commercial | Maintainer approved redistribution and public hosting with original attribution and support link; release and ownership verification pending |
 
 Only CIBridge is included. No other projects, rights or licenses are recorded or changed.
 
@@ -19,3 +19,5 @@ For suspected infringement, preserve the original and allegedly infringing URLs,
 This registry grants no license beyond the project-specific applicable terms.
 
 Historical catalog and original legal record before consolidation: [immutable snapshot](https://github.com/Znect-god/znect-all-plugins/tree/f46a4693d8daea0b1bb3fc6349c2645b35b6b8c0/plugins/znect-ci-bridge). No license terms changed by the branch migration.
+
+2026-11-30: maintainer approved ZNCL-1.0 for original CI Bridge source and its public Znect AI template ([source revision](https://github.com/Znect-god/znect-all-plugins/commit/a94ea3e2d4554bdffe5a14f5f7711e0bd5c1f36e)). ZBL-1.0 remains historical at 81257d98c407b70eeaff9fbdab76874b54639da0. Original attribution: Znect / Жнец (Znect-god). Permanent support page: [SUPPORT.md](../../SUPPORT.md). No unrelated project automatically relicensed; legal rights and shipped dependency compliance remain pending.
