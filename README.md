@@ -1,57 +1,12 @@
-# Znect All Plugins
+# Znect File Bridge — 0.1.0
 
-**The shared plugin library for the Znect ecosystem.**
+Самостоятельное Android-приложение. Эта ветка — единственный текущий источник File Bridge, не версия CI Bridge. Начинать с [описания приложения](plugins/znect-file-bridge/README.md), [дорожной карты](plugins/znect-file-bridge/ROADMAP.md) и [приёмочных сценариев](plugins/znect-file-bridge/ACCEPTANCE.md).
 
-This repository is the central home for Znect plugins, integrations, developer tools, experiments, and reusable components. It intentionally keeps projects at different maturity levels in one place, while clearly identifying their status and limitations.
+- Development: `file-bridge`; reusable experiments: `file-bridge-experimental` (KEEP); предыдущая принятая stable пока не подтверждена.
+- Рабочее дерево Android-приложения находится в `plugins/znect-file-bridge/`. Не использовать весь общий репозиторий как Gradle root.
+- Сборочный контур: [центральный кандидат File Bridge](https://github.com/Znect-god/znect-build/blob/main/recipes/android/README.md#file-bridge-debug-validation--unregistered-candidate); не зарегистрирован как active target, фактические Gradle/JUnit/lint/APK/device gates OPEN. Исторический build recipe не возобновлять.
+- Оставшиеся унаследованные файлы других плагинов не являются актуальными исходниками или разрешением запускать их CI. CI Bridge и его служебные файлы в этом проходе не изменяются.
 
-> **Repository policy:** experimental work may be stored here, but it must never be presented as stable or production-ready until it has passed the documented review and testing process.
+[Общий каталог и стандарты](https://github.com/Znect-god/znect-all-plugins/tree/main) · [Единый регламент веток](https://github.com/Znect-god/znect-all-information/blob/main/development/BRANCH_POLICY.md) · [Реестр оптимизации](https://github.com/Znect-god/znect-all-information/blob/main/research/CLEANUP_REGISTER.md).
 
-## Repository map
-
-```text
-plugins/                 Individual plugin projects
-  znect-ci-bridge/       Cloudflare Worker / MCP bridge for CircleCI (prototype)
-documentation/           Repository-wide standards and guides
-templates/               Starter files for new plugins
-```
-
-## Plugin maturity statuses
-
-| Status | Meaning |
-|---|---|
-| `prototype` | Early proof of concept; incomplete and not production-ready |
-| `in-development` | Actively being implemented; interfaces or behavior may change |
-| `testing` | Feature-complete candidate undergoing documented tests |
-| `stable` | Reviewed, tested, documented, and suitable for its declared use |
-| `deprecated` | Retained for reference but no longer recommended; migration guidance should be provided |
-
-A status describes maturity, not a guarantee of security. Each plugin must document its own risks and supported environments.
-
-## Plugin directory
-
-| Plugin | Status | Current version | Purpose |
-|---|---|---:|---|
-| [Znect CI Bridge](plugins/znect-ci-bridge/) | `prototype` | `0.1.0` | Read-only MCP bridge to CircleCI build information |
-
-## Required information for every plugin
-
-Each plugin folder should contain:
-- `README.md` — purpose, setup, usage, support, limitations, and testing evidence.
-- `plugin.json` — machine-readable metadata and maturity status.
-- `CHANGELOG.md` — version history and notable changes.
-- Source code and tests, when available.
-- A license or an explicit note that licensing has not yet been decided.
-
-See [Plugin documentation](documentation/README.md), [the plugin standard](documentation/PLUGIN_STANDARD.md), and [the lifecycle guide](documentation/PLUGIN_LIFECYCLE.md).
-
-## Security and secrets
-
-Never commit API tokens, passwords, private keys, personal data, production credentials, or unredacted logs. Use the secret-management facility of the deployment platform. See [Security policy](documentation/SECURITY.md).
-
-## Contributing
-
-Changes should be focused, documented, and reviewable. Do not silently promote a plugin's status. Stable status requires evidence; see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Licensing
-
-No repository-wide open-source license has been selected yet. Until a license is added, do not assume that the code may be reused, redistributed, or sublicensed merely because this repository is public. Each plugin's licensing terms must be made explicit before public release.
+Статус: source development, не принятый релиз. Только навигация изменена; исходники и точный Git subtree продукта не изменены.
