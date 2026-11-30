@@ -1,59 +1,12 @@
-# Znect All Plugins
+# Znect Screen Bridge — концепция 0.1.0
 
-**The shared plugin library for the Znect ecosystem.**
+Самостоятельный проект Android Screen Bridge. Эта ветка сохраняет концепцию, архитектуру и требования приватности; она не является версией CI Bridge или реализацией готового приложения.
 
-This repository is the central home for Znect plugins, integrations, developer tools, experiments, and reusable components. It intentionally keeps projects at different maturity levels in one place, while clearly identifying their status and limitations.
+- Канонический источник: `feature/znect-screen-bridge-foundation`; [концепция, ограничения и план](plugins/znect-screen-bridge/README.md), [метаданные](plugins/znect-screen-bridge/plugin.json), [история](plugins/znect-screen-bridge/CHANGELOG.md).
+- Реализация отложена до достаточной готовности Forge. Исполняемого приложения, подтверждённого захвата экрана, передачи кадров и интеграции с ChatGPT пока нет. Не создавать пустую stable или experiments до фактической разработки.
+- Согласие пользователя и системный MediaProjection, видимое состояние захвата, возможность остановить передачу и отсутствие скрытого наблюдения — обязательные требования проекта. Проверять актуальные SDK и возможности клиентского API перед реализацией.
+- Унаследованные файлы CI Bridge не являются актуальным источником этого проекта. Не изменять их или ветки CI Bridge в рамках данного аудита.
 
-> **Repository policy:** experimental work may be stored here, but it must never be presented as stable or production-ready until it has passed the documented review and testing process.
+[Общий каталог и стандарты](https://github.com/Znect-god/znect-all-plugins/tree/main) · [Регламент веток](https://github.com/Znect-god/znect-all-information/blob/main/development/BRANCH_POLICY.md).
 
-## Repository map
-
-```text
-plugins/                 Individual plugin projects
-  znect-ci-bridge/       Cloudflare Worker / MCP bridge for CircleCI (prototype)
-  znect-screen-bridge/   Android screen-sharing bridge concept (prototype; docs only)
-documentation/           Repository-wide standards and guides
-templates/               Starter files for new plugins
-```
-
-## Plugin maturity statuses
-
-| Status | Meaning |
-|---|---|
-| `prototype` | Early proof of concept; incomplete and not production-ready |
-| `in-development` | Actively being implemented; interfaces or behavior may change |
-| `testing` | Feature-complete candidate undergoing documented tests |
-| `stable` | Reviewed, tested, documented, and suitable for its declared use |
-| `deprecated` | Retained for reference but no longer recommended; migration guidance should be provided |
-
-A status describes maturity, not a guarantee of security. Each plugin must document its own risks and supported environments.
-
-## Plugin directory
-
-| Plugin | Status | Current version | Purpose |
-|---|---|---:|---|
-| [Znect CI Bridge](plugins/znect-ci-bridge/) | `prototype` | `0.1.0` | Read-only MCP bridge to CircleCI build information |
-| [Znect Screen Bridge](plugins/znect-screen-bridge/) | `prototype` | `0.1.0` | Android screen-sharing bridge concept; implementation deferred until after the Znect Forge foundation |
-
-## Required information for every plugin
-
-Each plugin folder should contain:
-- `README.md` — purpose, setup, usage, support, limitations, and testing evidence.
-- `plugin.json` — machine-readable metadata and maturity status.
-- `CHANGELOG.md` — version history and notable changes.
-- Source code and tests, when available.
-- A license or an explicit note that licensing has not yet been decided.
-
-See [Plugin documentation](documentation/README.md), [the plugin standard](documentation/PLUGIN_STANDARD.md), and [the lifecycle guide](documentation/PLUGIN_LIFECYCLE.md).
-
-## Security and secrets
-
-Never commit API tokens, passwords, private keys, personal data, production credentials, or unredacted logs. Use the secret-management facility of the deployment platform. See [Security policy](documentation/SECURITY.md).
-
-## Contributing
-
-Changes should be focused, documented, and reviewable. Do not silently promote a plugin's status. Stable status requires evidence; see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Licensing
-
-No repository-wide open-source license has been selected yet. Until a license is added, do not assume that the code may be reused, redistributed, or sublicensed merely because this repository is public. Each plugin's licensing terms must be made explicit before public release.
+Только навигация изменена; утверждённые проектные документы и Git subtree продукта сохранены.
