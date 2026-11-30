@@ -4,7 +4,7 @@ import {spawn,execFileSync} from "node:child_process";
 import {createServer as createHttpsServer} from "node:https";
 import {X509Certificate,createHash} from "node:crypto";
 import {createServer} from "node:http";
-import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
@@ -83,6 +83,46 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const navigate=async(path,id)=>{await call("Page.navigate",{url:origin+path});await until(()=>evaluate("location.pathname==="+JSON.stringify(path)+"&&document.readyState==='complete'&&!!document.getElementById("+JSON.stringify(id)+")"),"public "+path);};
    const click=async id=>evaluate("document.getElementById("+JSON.stringify(id)+").click()",true);
    const set=async(id,value)=>evaluate("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
+
+   // Round trip actual exported Blob bytes through an on-disk file and Chromium's file input.
+   // The old Web-only fixture used DataTransfer and did not exercise public file restoration.
+   async function portable(mode,kind){
+    const prefix=mode==="mcp"?"mcp-":"",panel=prefix+"runs-panel",tokenId=prefix+"token",statusId="connection-file-status";
+    const pass="fixture strong access password";
+    const ready="!document.getElementById("+JSON.stringify(panel)+").hidden&&!document.getElementById("+JSON.stringify(mode==="mcp"?"mcp-connect":"refresh")+").disabled";
+    await evaluate("document.querySelector('#connection-file-panel details').open=true;window.fixtureDownloads=[];URL.createObjectURL=b=>{window.fixtureDownloads.push(b.text());return 'blob:fixture';};URL.revokeObjectURL=()=>{};HTMLAnchorElement.prototype.click=function(){}");
+    const scope=await evaluate("({project:document.getElementById("+JSON.stringify(prefix+"project")+").value,connection:document.getElementById("+JSON.stringify(prefix+"connection")+").value})");
+    const exportedToken=await evaluate("document.getElementById("+JSON.stringify(tokenId)+").value");
+    assert.ok(scope.project&&scope.connection&&exportedToken);
+    await click("connection-file-export");
+    await until(()=>evaluate("window.fixtureDownloads.length===1"),"settings file "+mode+" "+kind);
+    const plain=await evaluate("window.fixtureDownloads[0]"),settings=JSON.parse(plain);
+    assert.equal(settings.kind,"znect-connection");assert.equal(settings.mode,mode);assert.equal(settings.project_id,scope.project);assert.ok(!plain.includes(exportedToken));
+    await set("connection-file-password",pass);await click("connection-access-export");
+    await until(()=>evaluate("window.fixtureDownloads.length===2"),"encrypted connection "+mode+" "+kind);
+    const raw=await evaluate("window.fixtureDownloads[1]");assert.equal(JSON.parse(raw).mode,mode);assert.ok(!raw.includes(exportedToken)&&!raw.includes(pass));
+    await click(prefix+"disconnect");
+    assert.ok(await evaluate("document.getElementById("+JSON.stringify(panel)+").hidden&&!document.getElementById("+JSON.stringify(tokenId)+").value"));
+    const load=async(text,suffix)=>{
+     const path=join(dir,mode+"-"+kind+"-"+suffix+".json");await writeFile(path,text,{mode:0o600});
+     const tree=await call("DOM.getDocument",{depth:0}),node=await call("DOM.querySelector",{nodeId:tree.root.nodeId,selector:"#connection-file-input"});
+     assert.ok(node.nodeId);await call("DOM.setFileInputFiles",{nodeId:node.nodeId,files:[path]});
+    };
+    await load(plain,"settings");await click("connection-access-import");
+    await until(()=>evaluate("document.getElementById('connection-file-status').textContent==='Settings imported without a key. The saved project is selected at the next login.'"),"settings do not authenticate "+mode);
+    assert.ok(await evaluate("document.getElementById("+JSON.stringify(panel)+").hidden"));
+    await load(raw,"access");await set("connection-file-password","incorrect password");await click("connection-access-import");
+    await until(()=>evaluate("document.getElementById('connection-file-status').textContent==='Wrong password or damaged access file.'"),"wrong password "+mode+" "+kind);
+    assert.ok(await evaluate("document.getElementById('connection-file-input').files.length===1&&document.getElementById("+JSON.stringify(panel)+").hidden"));
+    // A stale checkbox must not turn a saved Bridge key into a provider token.
+    await evaluate("document.getElementById('public-provider-token').checked="+(kind==="saved"?"true":"false"));
+    await set("connection-file-password",pass);await click("connection-access-import");
+    await until(()=>evaluate("document.getElementById('connection-file-status').textContent==='Connection restored from encrypted file.'&&"+ready),"restore "+mode+" "+kind,20000);
+    assert.deepEqual(await evaluate("({project:document.getElementById("+JSON.stringify(prefix+"project")+").value,connection:document.getElementById("+JSON.stringify(prefix+"connection")+").value})"),scope);
+    assert.equal(await evaluate("document.getElementById('connection-file-password').value"),"");
+    assert.equal(await evaluate("document.getElementById('public-provider-token').checked"),kind==="direct");
+    assert.ok(await evaluate("!window.znectPublicTab.read() && !Object.values(localStorage).some(v=>v.includes('circleci-web:')||v.includes('circleci-mcp:'))"));
+   }
    const prepare=async()=>{
     await navigate("/","public-create");
     await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
@@ -176,8 +216,10 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.ok(await evaluate("(async()=>{const v=await navigator.clipboard.readText();return v.length===64&&v===document.getElementById('public-manual-web').value;})()",true));
    await navigate("/connect/web","connect");await set("token",publicCase.browserWeb);await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"saved Web without API session");
+   await portable("web","saved");
    await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"saved MCP without API session");
+   await portable("mcp","saved");
    await create();const temporaryWeb=await evaluate("document.getElementById('public-web').value");
    // Recover an additional saved key from the active session; no CircleCI input remains.
    const recovered="3".repeat(64), externalMcp="4".repeat(64);
@@ -228,14 +270,16 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"direct CircleCI Web without registration");
    assert.equal(await evaluate("document.getElementById('project').value"),"cc-"+publicCase.directWebProject);
    assert.equal(await evaluate("window.znectPublicTab.read()"),null);
+   await portable("web","direct");
    await navigate("/connect/mcp","mcp-connect");
    await evaluate("document.getElementById('public-provider-token').checked=true");
    await set("mcp-token",publicCase.directMcp);await click("mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"direct CircleCI MCP without registration");
    assert.equal(await evaluate("document.getElementById('mcp-project').value"),"cc-"+publicCase.directMcpProject);
    assert.equal(await evaluate("window.znectPublicTab.read()"),null);
+   await portable("mcp","direct");
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;
   }
   if(managedPages){

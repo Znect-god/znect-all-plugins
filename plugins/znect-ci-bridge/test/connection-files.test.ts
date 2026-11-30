@@ -22,3 +22,8 @@ describe("portable browser connection files",()=>{
   await expect(core.seal(config,token,"short",origin,mode)).rejects.toThrow();
  },20000);
 });
+
+ describe("mode-bound configuration compatibility",()=>{
+  it("uses one explicit import action for both modes",()=>{for(const mode of ["web","mcp"] as const){const html=connectionFilePanel(mode);expect(html).toContain("Export settings only (no token)");expect(html).toContain("Save encrypted connection (with key)");expect(html).toContain("Import file / restore access");expect(html).not.toContain('id="connection-file-import"');}});
+  it("restores MCP format and rejects Web replay",async()=>{const c={...config,mode:"mcp"},t="circleci-mcp:"+"e".repeat(40),value=await core.seal(c,t,password,origin,"mcp");expect(JSON.stringify(value)).not.toContain(t);expect(await core.open(value,password,origin,"mcp")).toEqual({config:c,token:t});await expect(core.open(value,password,origin,"web")).rejects.toThrow();},20000);
+ });

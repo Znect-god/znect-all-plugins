@@ -60,7 +60,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   ${JOB_DIAGNOSTICS_HELPERS}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
-  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null;
+  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
   function accessToken(){return verifiedAccess?token:"";}
   function applyScope(projectId,connectionId){preferredScope={project:projectId,connection:connectionId};}
   var input=get("mcp-token"),project=get("mcp-project"),connection=get("mcp-connection"),runs=get("mcp-runs"),output=get("mcp-output");
@@ -216,7 +216,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var supplied=resume===true?"":input.value.trim();if(sessionControl&&resume!==true)sessionControl.changed();disconnect();sessionActive=resume===true;
     if(!supplied&&!sessionActive){status("mcp-message","Enter your MCP access token");return;}
     token=supplied;status("mcp-message","Loading registered projects…");
-    perform(async function(signal,current){
+    var task=perform(async function(signal,current){
       var data=await call("list_projects",{},signal);if(!current())return;
       if(!Array.isArray(data.projects))throw Error("Invalid MCP response.");
       projects=data.projects.filter(function(p){return typeof p.id==="string"&&Array.isArray(p.connections)&&p.connections.some(function(c){return c.provider==="circleci";});});
@@ -225,8 +225,9 @@ export const MCP_PANEL_SCRIPT=String.raw`
       get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
       try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}
     },"mcp-message");
+    var version=epoch;return task.then(function(){return version===epoch&&verifiedAccess;});
   }
-  get("mcp-connect").addEventListener("click",connect);
+  get("mcp-connect").addEventListener("click",function(event){lastConnectAttempt=connect(event);});
   function logout(revokeRemembered){var remembered=sessionActive||sessionControl?.hasRemembered();disconnect();if(sessionControl){sessionControl.changed();if(remembered&&revokeRemembered!==false)void sessionControl.revoke();}}
   get("mcp-disconnect").addEventListener("click",logout);
   function refresh(){if((token||sessionActive)&&project.value&&connection.value)perform(fetchRuns,"mcp-runs-status");}
@@ -237,7 +238,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-copy-endpoint").addEventListener("click",async function(){try{await navigator.clipboard.writeText(endpoint);status("mcp-copy-status","Endpoint copied.");}catch{status("mcp-copy-status","Clipboard access is unavailable in this browser.");}});
   get("mcp-copy-json").addEventListener("click",async function(){if(!raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
   window.addEventListener("pagehide",disconnect);
-  mountConnectionFiles(accessToken,applyScope);
+  mountConnectionFiles(accessToken,applyScope,function(){lastConnectAttempt=null;get("mcp-connect").click();return lastConnectAttempt;});
   sessionControl=mountBrowserSession("mcp",accessToken,function(){connect(true);},function(){sessionActive=true;token="";input.value="";},function(){logout(false);},function(){return epoch===0&&!input.value;});
 })();
 `;

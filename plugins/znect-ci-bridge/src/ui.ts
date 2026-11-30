@@ -73,7 +73,7 @@ ${connectionFilePanel("web")}
   function formatted(tag,className,render){return uiFormat(element(tag,className),render);}
   function errorKey(error){var key=error?.message;return ["Access denied. Check the Bridge token.","No registered project has a CircleCI connection.","Invalid run history response.","Export cancelled because the connection changed.","Unknown export profile.","Unexpected report version or project identity.","Invalid or duplicate run identity.","Diagnostic identity mismatch.","The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.","Rate limited. Wait before requesting again."].includes(key)?key:"Request failed.";}
   var token="";
-  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null;
+  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
   function accessToken(){return verifiedAccess?token:"";}
   function applyScope(project,connection){preferredScope={project:project,connection:connection};}
   var currentProject="";
@@ -150,8 +150,8 @@ ${connectionFilePanel("web")}
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
     if(!token&&!sessionActive){setMessage("Enter the Bridge access token.","error");return;}
     setMessage("Loading registered projects…");
-    request("/api/v1/projects").then(function(data){
-      if(version!==sessionVersion)return;
+    return request("/api/v1/projects").then(function(data){
+      if(version!==sessionVersion)return false;
       registeredProjects=(Array.isArray(data.projects)?data.projects:[]).filter(function(project){
         return Array.isArray(project.connections)&&project.connections.some(function(connection){return connection.provider==="circleci";});
       });
@@ -170,10 +170,10 @@ ${connectionFilePanel("web")}
       runsPanel.hidden=false;eventsPanel.hidden=false;
       eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
       setMessage("Web access verified. Checking CircleCI history…");
-      loadRuns();
+      loadRuns();return true;
     }).catch(function(error){
-      if(version!==sessionVersion)return;
-      sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");
+      if(version!==sessionVersion)return false;
+      sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");return false;
     });
   }
   function exportAssistantReport(){
@@ -380,7 +380,7 @@ ${connectionFilePanel("web")}
   document.getElementById("job-artifacts").addEventListener("click",function(){loadJob("artifacts");});
   document.getElementById("job-read-log").addEventListener("click",function(){var item=stepChoices[Number(jobSteps.value)];if(item)loadJob("logs",Object.assign({},item,{stream:document.getElementById("job-stream").value}));});
   document.getElementById("job-read-artifact").addEventListener("click",function(){var item=artifactChoices[Number(jobArtifacts.value)];if(item)loadJob("artifact",item);});
-  document.getElementById("connect").addEventListener("click",connect);
+  document.getElementById("connect").addEventListener("click",function(event){lastConnectAttempt=connect(event);});
   document.getElementById("refresh").addEventListener("click",loadRuns);
   document.getElementById("export-report").addEventListener("click",exportAssistantReport);
   document.getElementById("export-save").addEventListener("click",saveReviewedReport);
@@ -426,7 +426,7 @@ ${connectionFilePanel("web")}
       setMessage("Clipboard access is unavailable in this browser.","error");
     });
   });
-  mountConnectionFiles(accessToken,applyScope);
+  mountConnectionFiles(accessToken,applyScope,function(){lastConnectAttempt=null;document.getElementById("connect").click();return lastConnectAttempt;});
   if(typeof location!=="undefined")sessionControl=mountBrowserSession("web",accessToken,function(){connect(true);},function(){sessionActive=true;token="";tokenInput.value="";},function(){disconnect(false);},function(){return sessionVersion===0&&!tokenInput.value;});
 })();
 </script>
