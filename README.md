@@ -12,7 +12,7 @@
 | Znect File Bridge | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) | Android 0.1.0, сборка APK и полная приёмка ожидаются |
 | Znect Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) | Концепт 0.1.0; исполняемого приложения нет |
 | Znect Forge Module Catalog | [catalog/znect-forge — исторический шаблон / historical template](https://github.com/Znect-god/znect-all-plugins/tree/catalog/znect-forge/catalogs/znect-forge) | Каноническая разработка перенесена в репозиторий Forge; прежний шаблон не является рабочим подписанным каталогом. Архивная ветка сохранена до проверки привязок; опубликованных модулей нет. / Development moved to Forge; this is not a live signed catalog. |
-| Znect AI Template | [Универсальный шаблон / Universal template](templates/znect-ai/README.md) | 0.1.0 — настройка собственных подключений и проектов; не готовое подключение |
+| Znect AI Template | [Универсальный шаблон / Universal template](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge/templates/znect-ai) · [README FOR AI](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/templates/znect-ai/README_FOR_AI.md) | 0.1.0 — настройка собственных подключений и проектов; не готовое подключение |
 
 ## Znect CI Bridge 1.0.0
 
