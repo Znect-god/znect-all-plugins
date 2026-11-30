@@ -1,5 +1,5 @@
 {
-  "operation": "deploy",
-  "request_id": "deploy-verified-file-restoration-20261130",
+  "operation": "acceptance",
+  "request_id": "hosted-final-session-audit-20261130",
   "source_sha": "d0819d922ec295b4752f7bf07697124ea2136fc7"
 }
