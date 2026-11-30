@@ -10,7 +10,7 @@
 
 | Продукт / Product | Канонический путь / Source | Состояние / Status |
 |---|---|---|
-| Znect CI Bridge | [Открыть мост / Open](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) · [Описание и инструкция / Guide](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_0.md) | 1.0.0 — публичный доступ, исходники ZNCL-1.0 |
+| Znect CI Bridge | [Открыть мост / Open](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) · [Описание и инструкция / Guide](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_0.md) | 1.0.0 — публичный доступ, исходники ZNCL-1.1 |
 | Znect File Bridge | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) | Android 0.1.0, сборка APK и полная приёмка ожидаются |
 | Znect Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) | Концепт 0.1.0; исполняемого приложения нет |
 | Znect Forge Module Catalog | [catalog/znect-forge — исторический шаблон / historical template](https://github.com/Znect-god/znect-all-plugins/tree/catalog/znect-forge/catalogs/znect-forge) | Каноническая разработка перенесена в репозиторий Forge; прежний шаблон не является рабочим подписанным каталогом. Архивная ветка сохранена до проверки привязок; опубликованных модулей нет. / Development moved to Forge; this is not a live signed catalog. |
@@ -20,7 +20,7 @@
 
 Мост для чтения данных CircleCI: сборки, логи, текстовые артефакты и отчёты для ИИ. [Как пользоваться и журнал изменений](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_0.md) · [Добровольная поддержка автора](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/SUPPORT.md).
 
-Проверенные сценарии приняты владельцем. Текущие исходники по ZNCL-1.0: некоммерческое распространение и публичный хостинг с сохранением авторства и ссылки на поддержку. Стабильная поставка и проверка прав/зависимостей остаются отдельным этапом. / Current source under ZNCL-1.0; stable package and rights verification pending.
+Проверенные сценарии приняты владельцем. Текущие исходники по ZNCL-1.1: некоммерческое распространение и публичный хостинг с сохранением авторства и ссылки на поддержку. Стабильная поставка и проверка прав/зависимостей остаются отдельным этапом. / Current source under ZNCL-1.1; stable package and rights verification pending.
 
 ## CI Bridge: строго три ветки / Exactly three CI Bridge branches
 
@@ -44,6 +44,6 @@
 
 ## Лицензии / Licensing
 
-Нет общей лицензии для всех плагинов. Не публиковать секреты, персональные данные, закрытые логи или материалы без прав. CI Bridge (CIBridge, через I): [Znect Non-Commercial License 1.0 (ZNCL-1.0)](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/LICENSE.md): некоммерческое использование, изменение, распространение и публичное размещение разрешены с сохранением авторства, уведомлений и ссылки на [поддержку первоначального автора](SUPPORT.md). Пожертвования добровольны. Коммерческое использование требует письменного разрешения. [Реестр интеллектуальной собственности](documentation/intellectual-property/README.md). Эта лицензия не распространяется автоматически на другие плагины.
+Нет общей лицензии для всех плагинов. Не публиковать секреты, персональные данные, закрытые логи или материалы без прав. CI Bridge (CIBridge, через I): [Znect Non-Commercial License 1.1 (ZNCL-1.1)](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/LICENSE.md): некоммерческое использование, изменение, распространение и публичное размещение разрешены с сохранением авторства, уведомлений и ссылки на [поддержку первоначального автора](SUPPORT.md). Незначительные модификации обозначаются как неофициальные; самостоятельное название требует доказуемого существенного улучшения (§ 3.1). Пожертвования добровольны. Коммерческое использование требует письменного разрешения. [Реестр интеллектуальной собственности](documentation/intellectual-property/README.md). Эта лицензия не распространяется автоматически на другие плагины.
 
 The shared main branch is an index, not a second development copy. Work in each product's designated existing branch; CI Bridge has exactly three intended active roles. Do not create per-fix branches or delete unpreserved work. See the audit for verified ancestry and outstanding deployment/PR dependencies.
