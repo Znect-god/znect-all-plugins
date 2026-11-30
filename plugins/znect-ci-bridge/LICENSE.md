@@ -52,6 +52,13 @@ All rights not expressly granted are reserved by the relevant rights holders. No
  
 Project contact: https://github.com/Znect-god/znect-all-plugins (project owner / maintainer account; not a representation of a registered legal entity). The actual legal identity and authority of the licensor must be confirmed before external distribution.
  
+
+## 9. Voluntary author support / Добровольная поддержка автора
+
+If you find this project useful, you may voluntarily support its continued development and other Znect projects. No contribution is required to exercise the rights granted by this license or access available functionality. Contributions do not grant any additional license, commercial rights, features, priority or support obligation. See [SUPPORT.md](SUPPORT.md) for available contribution information. This section does not expand or replace the beta license terms.
+
+Если проект полезен, вы можете добровольно поддержать автора и дальнейшее развитие проектов Znect. Поддержка не является условием использования, не открывает дополнительных функций и не изменяет лицензионных прав. [Информация о поддержке](SUPPORT.md).
+
 ## Краткое пояснение (не заменяет условия)
  
 Лицензия Znect (Жнец) для бесплатной беты CIBridge: разрешает только личное, учебное, исследовательское и тестовое некоммерческое использование, частное развёртывание и изменения для этих целей. Любое коммерческое использование, в том числе внутреннее использование в бизнесе, работа на работодателя или заказчика, разработка коммерческих продуктов, монетизация и платные услуги, требует предварительного письменного разрешения правообладателя. Перепродажа, самостоятельное публичное распространение, публичный хостинг и присвоение авторства не разрешены; исключения для обязательных норм закона, прав сторонних компонентов и разрешённых правилами GitHub действий сохраняются. Это лицензия с доступным исходным кодом, не open-source. Условия утверждены владельцем проекта; перед внешним распространением необходимо подтвердить правообладателя и соблюдение лицензий сторонних компонентов.

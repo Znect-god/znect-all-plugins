@@ -2,7 +2,7 @@
   "id": "znect-ci-bridge",
   "name": "Znect CI Bridge",
   "version": "1.0.0",
-  "status": "release-candidate-not-published",
+  "status": "hosted-1.0.0-maintainer-accepted-public-access-beta-license",
   "description": "One Znect CI Bridge product with independent REST and MCP connection modes, plus an isolated-session public hosting candidate.",
   "platforms": {
     "intended": [
@@ -88,6 +88,16 @@
       "legacy_artifacts_available": true,
       "matching_run_count": 30,
       "stable_release": false
+    },
+    "latest_file_restoration": {
+      "source_sha": "d0819d922ec295b4752f7bf07697124ea2136fc7",
+      "engineering_run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46362440553",
+      "live_run": "https://github.com/Znect-god/znect-all-plugins/actions/runs/46362847389",
+      "core_tests": 576,
+      "auth_checks": 20,
+      "session_checks": 17,
+      "android_user_confirmed_restoration": true,
+      "stable_distribution_clearance": false
     }
   },
   "secrets": [
@@ -109,7 +119,7 @@
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "1.0.0 hosted functional candidate; exact runtime verified; stable publication held for user/release gates"
+    "current_state": "1.0.0 hosted access approved by maintainer; existing beta license; stable source release gated"
   },
   "editions": {
     "standard": {
@@ -150,13 +160,16 @@
     "entrypoint": "src/public-worker.ts",
     "config": "wrangler.public.toml",
     "setup_secret": "PUBLIC_SESSION_KEY",
-    "status": "hosted_candidate_functionally_verified_not_released",
+    "status": "hosted_1_0_0_public_access_under_existing_beta_terms",
     "public_routes_enabled": false,
     "public_routes_enabled_scope": "checked-in self-hosted template only; deployed candidate has workers.dev enabled",
     "hosted_candidate": {
       "url": "https://znect-ci-bridge-public-candidate.znect699.workers.dev/",
       "public_routes_enabled": true,
-      "stable_release": false
+      "stable_release": false,
+      "maintainer_accepted": true,
+      "public_access_approved": true,
+      "source_sha": "d0819d922ec295b4752f7bf07697124ea2136fc7"
     }
   }
 }

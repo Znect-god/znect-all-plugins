@@ -53,3 +53,4 @@ describe("public tab navigation",()=>{
   }
  });
 });
+ it("offers voluntary support without payment scripts or credential data in all public modes",()=>{for(const html of [publicLanding(),publicDashboard("web"),publicDashboard("mcp")]){const footer=html.match(/<footer id="public-author-support"[\s\S]*?<\/footer>/)?.[0];expect(footer).toBeTruthy();expect(footer).toContain("Support the author");expect(footer).toContain("entirely voluntary");expect(footer).toContain('rel="noopener noreferrer"');expect(footer).toContain('referrerpolicy="no-referrer"');expect(footer).not.toMatch(/<script|<input|<form|Authorization|token=/i);}});

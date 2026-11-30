@@ -1,14 +1,22 @@
-# Znect CI Bridge
+# Znect CI Bridge — 1.0.0
+
+**Мост между CircleCI и ИИ.** Просматривайте сборки, диагностируйте ошибки, получайте доступные логи и текстовые артефакты, готовьте отчёты для ИИ. Работает с вашими собственными проектами и не изменяет сборки.
+
+**[Открыть CI Bridge](https://znect-ci-bridge-public-candidate.znect699.workers.dev/)** · [Как пользоваться и что нового / Quick start & changelog](documentation/PUBLIC_1_0_0.md) · [Поддержка автора / Support the author](SUPPORT.md)
+
+Техническая приёмка владельцем завершена для проверенных сценариев; публичный доступ — по действующей некоммерческой бета-лицензии. Стабильная публикация исходников, независимый аудит и юридические условия распространения остаются отдельными этапами.
+
+---
 
 **One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. CIBridge observes your existing CI; it does not trigger or modify builds.
 
-Version **1.0.0 — deployed and functionally verified release candidate; stable publication pending maintainer acceptance.**
+Version **1.0.0 — deployed and functionally verified hosted version; maintainer accepted the tested flows; stable source publication remains gated.**
 
 The approved beta terms permit personal non-commercial use only; business and client work require prior written permission. Public distribution is pending rights and dependency compliance. Technical identifiers `znect-ci-bridge`, stable branch `ci-bridge`, development branch `ci-bridge-dev`, and existing deployment URLs remain unchanged.
 
 ## Start here
 
-New to CI? The [beginner quick-start and AI connection guide](documentation/START_HERE.md#быстрый-старт--для-тех-кто-впервые-пользуется-мостом) explains account websites, token creation, saving configuration, manual AI reports and direct MCP connections. Use only the verified candidate hostname for authorized acceptance, or your own trusted instance.
+New to CI? The [beginner quick-start and AI connection guide](documentation/START_HERE.md#быстрый-старт--для-тех-кто-впервые-пользуется-мостом) explains account websites, token creation, saving configuration, manual AI reports and direct MCP connections. Use only the verified hosted hostname, or your own trusted instance.
 
 
 **[Универсальная инструкция / Universal setup and user guide (Russian)](documentation/START_HERE.md)** — install, configure your own CircleCI projects, deploy, connect, diagnose failures, export reports, update and recover. Includes both connection modes and the combined Worker option.
@@ -17,7 +25,7 @@ New to CI? The [beginner quick-start and AI connection guide](documentation/STAR
 - **MCP:** independent Node.js server for compatible clients; local STDIO and loopback HTTP. Remote HTTPS/OAuth is an engineering candidate requiring deployment and client acceptance. No Cloudflare dependency.
 - **Combined Worker:** both browser modes in one service with separate access tokens; maintained for compatibility.
 
-**Public hosting candidate:** a separate Worker with no registration, per-user encrypted expiring sessions, project discovery, separate web/MCP keys and a copyable bilingual AI setup tutor. See [public sessions](documentation/PUBLIC_SESSIONS.md) and [1.0.0 release gates](documentation/RELEASE_1_0_0.md). The [hosted candidate](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) is enabled for authorized acceptance; the self-hosted template still disables routes by default. Existing self-hosted modes remain independent.
+**Public hosting candidate:** a separate Worker with no registration, per-user encrypted expiring sessions, project discovery, separate web/MCP keys and a copyable bilingual AI setup tutor. See [public sessions](documentation/PUBLIC_SESSIONS.md) and [1.0.0 release gates](documentation/RELEASE_1_0_0.md). The [hosted candidate](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) is enabled for public access under the existing beta terms; the self-hosted template still disables routes by default. Existing self-hosted modes remain independent.
 
 Each self-hosted operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The existing self-hosted service is intended for trusted users of one registry; use the separate public-session architecture for isolated users only after acceptance.
 
@@ -75,4 +83,4 @@ Project discovery (candidate): in hosted setup or project management, use the Ci
 
 [Voluntary support / Добровольная поддержка](SUPPORT.md).
 
-Current verified evidence is recorded in [issue #40](https://github.com/Znect-god/znect-all-plugins/issues/40); the canonical public build entrypoint and deployment hold are documented in [PUBLIC_STAGING.md](documentation/PUBLIC_STAGING.md). No public promotion until the authorization lifecycle and live acceptance gates pass.
+Current verified evidence is recorded in [issue #40](https://github.com/Znect-god/znect-all-plugins/issues/40); the canonical public build entrypoint and deployment hold are documented in [PUBLIC_STAGING.md](documentation/PUBLIC_STAGING.md). Hosted authorization and live acceptance passed; stable source distribution remains gated.

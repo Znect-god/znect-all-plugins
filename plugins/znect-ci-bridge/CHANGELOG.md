@@ -1,5 +1,13 @@
 ## Unreleased
 
+## 1.0.0 — публичный доступ / Public access — 30.11.2026
+
+- Web and MCP: independent saved keys, project discovery and isolated temporary sessions; bilingual interface and themes.
+- Added reviewed AI-report export and secure connection-file restoration; retained settings-only export.
+- Fixed original-key compatibility, artifact lists and text downloads, password retry and file-based login in both modes.
+- Verified 576 engineering tests, 20 live auth checks, 17 live session checks; maintainer accepted the tested Android restoration flow. Existing beta licensing and provider limits apply; stable source release still gated.
+- [Краткое описание, инструкция, журнал / Public guide](documentation/PUBLIC_1_0_0.md).
+
 ### 1.0.0 functional freeze — 30.11.2026
 
 - Restore and verify existing CircleCI GitHub authorization, independent Web/MCP keys, direct and temporary-session modes.
