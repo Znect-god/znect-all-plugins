@@ -8,10 +8,16 @@
 
 | Продукт / Product | Канонический путь / Source | Состояние / Status |
 |---|---|---|
-| Znect CI Bridge | [Основная разработка / develop](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge) | 1.0.0 RC — инженерные проверки пройдены, полная приёмка ожидается |
+| Znect CI Bridge | [Открыть мост / Open](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) · [Описание и инструкция / Guide](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_0.md) | 1.0.0 — публичный доступ, некоммерческая бета-лицензия |
 | Znect File Bridge | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) | Android 0.1.0, сборка APK и полная приёмка ожидаются |
 | Znect Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) | Концепт 0.1.0; исполняемого приложения нет |
 | Znect Forge Module Catalog | [catalog/znect-forge](https://github.com/Znect-god/znect-all-plugins/tree/catalog/znect-forge/catalogs/znect-forge) | Каталог-шаблон, опубликованных модулей нет |
+
+## Znect CI Bridge 1.0.0
+
+Мост для чтения данных CircleCI: сборки, логи, текстовые артефакты и отчёты для ИИ. [Как пользоваться и журнал изменений](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_0.md) · [Добровольная поддержка автора](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-dev/plugins/znect-ci-bridge/SUPPORT.md).
+
+Проверенные сценарии приняты владельцем. Публичный доступ по действующей бета-лицензии; стабильный релиз исходников пока не опубликован. / Hosted access under the existing beta license; stable source release pending.
 
 ## CI Bridge: строго три ветки / Exactly three CI Bridge branches
 
@@ -25,7 +31,7 @@
 
 Не создавать ветки для отдельных исправлений, тестов, UI, CI и документации. Сохранять старые версии тегами и релизами. Экспериментальную ветку использовать повторно; после успешной проверки интегрировать изменения в основную разработку. Прежнюю стабильную версию обновлять только после полной приёмки. Новые ветки допустимы только после отдельного решения владельца для действительно нового самостоятельного продукта. Для других плагинов использовать одну уже существующую ветку; не создавать автоматически три ветки на каждый плагин.
 
-**Текущий статус:** 10 веток, из них 7 постоянных. [Актуальный аудит и результаты](documentation/BRANCH_CONSOLIDATION_2026-11-29.md). CI Bridge 1.0.0 RC: [точная ревизия ace652a](https://github.com/Znect-god/znect-all-plugins/commit/ace652a698ffad87d59dc96c74a166caabac2373), [CI 4/4, 503/503 тестов](https://github.com/Znect-god/znect-all-plugins/actions/runs/46261338671). Три остаточные ветки требуют проверки внешних привязок; полная hosted-приёмка и выпуск ещё не завершены.
+**Текущий статус:** 10 веток, из них 7 постоянных. [Актуальный аудит и результаты](documentation/BRANCH_CONSOLIDATION_2026-11-29.md). CI Bridge 1.0.0 RC: [точная ревизия ace652a](https://github.com/Znect-god/znect-all-plugins/commit/ace652a698ffad87d59dc96c74a166caabac2373), [CI 4/4, 503/503 тестов](https://github.com/Znect-god/znect-all-plugins/actions/runs/46261338671). Три остаточные ветки требуют проверки внешних привязок; Исторические сведения о ветках; последующая hosted-приёмка 1.0.0: [576/576 инженерных тестов](https://github.com/Znect-god/znect-all-plugins/actions/runs/46362440553), [20/20 + 17/17 серверных проверок](https://github.com/Znect-god/znect-all-plugins/actions/runs/46362847389). Стабильная публикация исходников остаётся отдельной задачей.
 
 ## Стандарты / Standards
 
