@@ -25,11 +25,11 @@ describe("unified source distribution",()=>{
       expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
-      for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md"]){
+      for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md","AUTHORS.md","SUPPORT.md"]){
         const expected=readFileSync(resolve(notice),"utf8");
         for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
       }
-      expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZBL-1.0");
+      expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZNCL-1.0");
       const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
       expect(sums.length).toBeGreaterThan(20);
       for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}

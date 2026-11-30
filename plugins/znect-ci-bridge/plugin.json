@@ -2,7 +2,7 @@
   "id": "znect-ci-bridge",
   "name": "Znect CI Bridge",
   "version": "1.0.0",
-  "status": "hosted-1.0.0-maintainer-accepted-public-access-beta-license",
+  "status": "hosted-1.0.0-maintainer-accepted-public-access-zncl-source-candidate",
   "description": "One Znect CI Bridge product with independent REST and MCP connection modes, plus an isolated-session public hosting candidate.",
   "platforms": {
     "intended": [
@@ -61,7 +61,7 @@
     "pending": [
       "Final documentation freeze exact package verification and independent archive checksum review",
       "Maintainer physical Android UI/file/clipboard acceptance",
-      "Rights-holder verification, beta-to-stable license scope and distribution approval, independent security review",
+      "Rights-holder verification, ZNCL-1.0 package compliance and distribution clearance, independent security review",
       "Target AI client eligibility, real nonempty structured test fixture, actual production scheduled relay delivery"
     ],
     "latest_engineering_baseline": {
@@ -106,8 +106,8 @@
     "CIRCLECI_WEBHOOK_SECRET (Standard webhook)",
     "MCP_ACCESS_TOKEN (MCP local HTTP)"
   ],
-  "license": "LicenseRef-ZBL-1.0",
-  "license_status": "Maintainer-approved ZBL-1.0 non-commercial beta terms; commercial use requires prior written permission; current package, rights and third-party compliance acceptance pending",
+  "license": "LicenseRef-ZNCL-1.0",
+  "license_status": "Maintainer-approved ZNCL-1.0: non-commercial modification, redistribution and public hosting permitted subject to attribution, notices and permanent author-support link; commercial use requires prior written permission; rights and package acceptance pending",
   "integration_architecture": {
     "standard": "Private REST + dashboard + manual report + planned Forge integration",
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
@@ -119,7 +119,7 @@
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "1.0.0 hosted access approved by maintainer; existing beta license; stable source release gated"
+    "current_state": "1.0.0 hosted access approved by maintainer; ZNCL-1.0 approved for current source; stable source release gated"
   },
   "editions": {
     "standard": {
@@ -160,7 +160,7 @@
     "entrypoint": "src/public-worker.ts",
     "config": "wrangler.public.toml",
     "setup_secret": "PUBLIC_SESSION_KEY",
-    "status": "hosted_1_0_0_public_access_under_existing_beta_terms",
+    "status": "hosted_1_0_0_previous_beta_runtime_current_source_zncl_1_0",
     "public_routes_enabled": false,
     "public_routes_enabled_scope": "checked-in self-hosted template only; deployed candidate has workers.dev enabled",
     "hosted_candidate": {
@@ -171,5 +171,8 @@
       "public_access_approved": true,
       "source_sha": "d0819d922ec295b4752f7bf07697124ea2136fc7"
     }
-  }
+  },
+  "original_creator": "Znect / Жнец (Znect-god)",
+  "original_project": "https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge",
+  "author_support": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md"
 }

@@ -50,7 +50,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
    if(/znect699\.workers\.dev|(?:from\s+["'].*(?:private-pilot|configured-relay))/.test(data))throw Error("Unexpected private relay dependency: "+path);
    write(path,data);
   }
-  for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json"])write(path,read(path));
+  for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])write(path,read(path));
   write("scripts/combined-template-smoke.mjs",read("scripts/combined-template-smoke.mjs"));
   for(const path of ["SETUP_WIZARD.html","SETUP_WIZARD.md","PROJECT_REGISTRY.md","MCP_REMOTE_ACCEPTANCE.md","RECOVERY_AND_ROLLBACK.md","SAVED_CONNECTIONS.md"])write("documentation/"+path,read("documentation/"+path));
   const pkg=JSON.parse(read("package.json")),lock=JSON.parse(read("package-lock.json"));
@@ -65,7 +65,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
   write("README.md",[
     "# Znect CI Bridge — Combined interactive candidate",
     "Both browser modes: Standard and MCP. Optional external OAuth endpoint. No scheduled publisher or default projects.",
-    "This is a candidate from "+sha+", not a public release. Review LICENSE.md and THIRD_PARTY_NOTICES.md.",
+    "This is a candidate from "+sha+", not a public release. Review LICENSE.md and THIRD_PARTY_NOTICES.md. [Support the original author](SUPPORT.md).",
     "1. Choose unique Worker and rate-limit namespace IDs in wrangler.toml before deployment. Review Cloudflare costs.",
     "2. Run npm ci, npm run build and npm run dry-run. Use your own trusted Cloudflare account to deploy only after approval.",
     "3. Add ZNECT_SETUP_ADMIN_TOKEN as a strong random runtime Secret. Open your Worker root, enter own project links and CircleCI token, generate separate web/MCP credentials and save them securely, then Check and connect.",

@@ -21,3 +21,7 @@ Confirm legal rights-holder identity, human contribution provenance, applicable 
 
 ## Naming correction
 The immutable source and license blob IDs above refer to the approved historical snapshot. The spelling in the working license has been corrected from Cibridge to CIBridge only; no new grant or change to approved non-commercial terms. The alternative Free Beta License from PR #26 is not approved and must not be used. This record is not a legal registration.
+
+## 30 November 2026 — license change
+
+Maintainer approved Znect Non-Commercial License 1.0 (ZNCL-1.0) for current original CI Bridge materials, including its public Znect AI template. It grants non-commercial redistribution and public hosting subject to attribution, notices and the permanent support link. The preceding ZBL-1.0 file remains at [immutable revision](https://github.com/Znect-god/znect-all-plugins/blob/81257d98c407b70eeaff9fbdab76874b54639da0/plugins/znect-ci-bridge/LICENSE.md). Historical evidence above is unchanged; earlier grants are not retroactively altered. Legal ownership, rights to contributions and actual distributed dependency notices still need verification.

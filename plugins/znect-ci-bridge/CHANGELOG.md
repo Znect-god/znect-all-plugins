@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Maintainer approved ZNCL-1.0 on 30.11.2026: non-commercial use, modification, redistribution and public hosting with original attribution, retained notices and a visible permanent author-support link. Contributions remain voluntary. Previous ZBL-1.0 preserved in Git history; third-party and rights checks remain separate. Updated license metadata and package verification; runtime deployment and exact CI acceptance pending.
+
 - Added a collapsed bilingual author-support footer with burgundy/light and gold/dark outline, filled hearts and a locally embedded Ozon Bank QR. No CI authentication or session logic changes. Deployment verification pending.
 
 ## 1.0.0 — публичный доступ / Public access — 30.11.2026

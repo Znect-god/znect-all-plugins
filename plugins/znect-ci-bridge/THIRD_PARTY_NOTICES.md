@@ -1,7 +1,7 @@
 # Third-party notices — Znect CI Bridge
 Updated 2026-11-26. Preliminary inventory from the checked-in lockfiles at 80a21eb30cac31bfdba5420378c36fbd723151bf; not a complete license compliance report.
  
-The maintainer-approved non-commercial Znect Beta License applies only to original materials that their holders may license. Third-party packages retain their original licenses. The source candidate does not include installed node_modules. Installing dependencies retrieves packages independently under their own terms. Do not label every dependency as proprietary Znect material.
+The maintainer-approved Znect Non-Commercial License 1.0 (ZNCL-1.0) applies only to original materials that their holders may license. Third-party packages retain their original licenses. The source candidate does not include installed node_modules. Installing dependencies retrieves packages independently under their own terms. Do not label every dependency as proprietary Znect material.
  
 | Lockfile | Declared package license expressions and counts (excluding root package) |
 | --- | --- |
@@ -13,7 +13,7 @@ Counts include optional and platform-specific packages and development tooling, 
  
 Before an authorized distribution: confirm ownership and provenance of original project code; review exact installed and shipped dependency inventory/SBOM for each platform; collect original license texts, copyright/attribution notices and applicable NOTICE files; verify bundled output, source availability, modifications and relinking obligations where required; preserve notices with the distributed materials. Review any separately incorporated source, icons, fonts or documentation as well. npm audit is a vulnerability check, not a license audit. Never infer permission to redistribute proprietary materials from a public repository or from successful CI.
  
-For exact dependency versions use the corresponding package-lock.json. No third-party license text is replaced by this notice. This file must accompany the beta license and does not resolve the public release gate.
+For exact dependency versions use the corresponding package-lock.json. No third-party license text is replaced by this notice. This file must accompany the applicable ZNCL-1.0 license and does not resolve the public release gate.
 
 ## Runtime versus installation evidence (29 November 2026)
 

@@ -24,6 +24,8 @@ for (const file of common) copy("src/"+file);
 copy("editions/"+edition+"/package.json","package.json");
 copy("LICENSE.md");
 copy("THIRD_PARTY_NOTICES.md");
+copy("AUTHORS.md");
+copy("SUPPORT.md");
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {

@@ -1,19 +1,11 @@
-# Поддержка автора / Support the author — Znect
+# Поддержать первоначального автора / Support the original author
 
-Если вы считаете этот проект полезным, вы можете поддержать его дальнейшее развитие, а также развитие других проектов Znect.
+**Первоначальный автор Znect CI Bridge — Znect / Жнец ([Znect-god](https://github.com/Znect-god)).**
 
-Поддержка осуществляется исключительно на добровольной основе по личному желанию каждого.
+[Оригинальный проект / Original project](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge)
 
-[Ozon Банк — добровольная поддержка (RUB)](https://finance.ozon.ru/apps/sbp/ozonbankpay/01a2196f-a34c-7551-bd02-a4ca200d0e0b)
+[♥ Поддержать первоначального автора / Support the original author](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md)
 
-Перед подтверждением перевода проверьте получателя, сумму и условия своего банка. Поддержка не предоставляет дополнительных прав на программу, коммерческую лицензию, доступ к платным услугам или обязательства по технической поддержке. Условия использования определены в [LICENSE.md](LICENSE.md).
+На постоянной странице размещены актуальные способы добровольной поддержки автора и проектов Znect, включая QR-код и ссылку Ozon Банка. Поддержка исключительно добровольная, не предоставляет дополнительных прав, коммерческой лицензии, функций или обязательств по технической поддержке.
 
----
-
-If you find this project useful, you may support its continued development, as well as the development of other Znect projects.
-
-All contributions are entirely voluntary and at the sole discretion of each individual.
-
-[Ozon Bank — voluntary support (RUB)](https://finance.ozon.ru/apps/sbp/ozonbankpay/01a2196f-a34c-7551-bd02-a4ca200d0e0b)
-
-Check the recipient, amount and your bank's terms before confirming a transfer. Contributions grant no additional software rights, commercial license, paid service access or support obligation. See [LICENSE.md](LICENSE.md) for the applicable terms. International payment options have not yet been published.
+For original and modified distributions, keep original attribution and the canonical support link accessible under [ZNCL-1.0](LICENSE.md). Donations are never required. Payment methods are maintained centrally; check the recipient and amount before confirming. International payment options have not yet been published.

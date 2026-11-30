@@ -6,7 +6,9 @@
 
 **[Открыть CI Bridge](https://znect-ci-bridge-public-candidate.znect699.workers.dev/)** · [Как пользоваться и что нового / Quick start & changelog](documentation/PUBLIC_1_0_0.md) · [Поддержка автора / Support the author](SUPPORT.md)
 
-Техническая приёмка владельцем завершена для проверенных сценариев; публичный доступ — по действующей некоммерческой бета-лицензии. Стабильная публикация исходников, независимый аудит и юридические условия распространения остаются отдельными этапами.
+**Лицензия / License: [ZNCL-1.0](LICENSE.md).** Разрешены некоммерческое использование, изменения, распространение и публичное размещение при сохранении лицензии, указании первоначального автора и ссылки на [поддержку автора](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md). Пожертвования добровольны; коммерческое использование — только по письменному разрешению. / Non-commercial use, modification, redistribution and public hosting permitted subject to license notices, original attribution and the permanent support link.
+
+Техническая приёмка владельцем завершена для проверенных сценариев; отдельная приёмка стабильной сборки, права и соблюдение сторонних лицензий остаются открытыми.
 
 ---
 
@@ -14,7 +16,7 @@
 
 Version **1.0.0 — deployed and functionally verified hosted version; maintainer accepted the tested flows; stable source publication remains gated.**
 
-The approved beta terms permit personal non-commercial use only; business and client work require prior written permission. Public distribution is pending rights and dependency compliance. Technical identifiers `znect-ci-bridge`, stable branch `ci-bridge`, development branch `ci-bridge-dev`, and existing deployment URLs remain unchanged.
+The maintainer-approved ZNCL-1.0 permits non-commercial modification, redistribution and public hosting under the stated conditions. Business and client work require prior written permission. Actual package, rights and dependency compliance remain separate release gates. Technical identifiers `znect-ci-bridge`, stable branch `ci-bridge`, development branch `ci-bridge-dev`, and existing deployment URLs remain unchanged.
 
 ## Start here
 
@@ -27,7 +29,7 @@ New to CI? The [beginner quick-start and AI connection guide](documentation/STAR
 - **MCP:** independent Node.js server for compatible clients; local STDIO and loopback HTTP. Remote HTTPS/OAuth is an engineering candidate requiring deployment and client acceptance. No Cloudflare dependency.
 - **Combined Worker:** both browser modes in one service with separate access tokens; maintained for compatibility.
 
-**Public hosting candidate:** a separate Worker with no registration, per-user encrypted expiring sessions, project discovery, separate web/MCP keys and a copyable bilingual AI setup tutor. See [public sessions](documentation/PUBLIC_SESSIONS.md) and [1.0.0 release gates](documentation/RELEASE_1_0_0.md). The [hosted candidate](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) is enabled for public access under the existing beta terms; the self-hosted template still disables routes by default. Existing self-hosted modes remain independent.
+**Public hosting candidate:** a separate Worker with no registration, per-user encrypted expiring sessions, project discovery, separate web/MCP keys and a copyable bilingual AI setup tutor. See [public sessions](documentation/PUBLIC_SESSIONS.md) and [1.0.0 release gates](documentation/RELEASE_1_0_0.md). The [hosted candidate](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) is enabled for public access under the previously verified hosted terms; current source uses ZNCL-1.0; the self-hosted template still disables routes by default. Existing self-hosted modes remain independent.
 
 Each self-hosted operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The existing self-hosted service is intended for trusted users of one registry; use the separate public-session architecture for isolated users only after acceptance.
 

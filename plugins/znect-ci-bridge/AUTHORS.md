@@ -1,6 +1,8 @@
 # Authors and contributions / Авторы и вклад
 
 Project: Znect CI Bridge (CIBridge).
+Original project creator and required attribution: Znect / Жнец ([Znect-god](https://github.com/Znect-god)).
+[Original project](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge) · [Support the original author](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md).
 Maintainer account: [Znect-god](https://github.com/Znect-god).
 This records project maintenance, not a verified list of legal authors or a claim that the maintainer personally wrote every line.
 

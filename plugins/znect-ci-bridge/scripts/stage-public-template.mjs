@@ -30,7 +30,7 @@ export function stagePublic(output,sha,worker,admission,read){
   put("TEMPLATE.json",JSON.stringify({format_version:1,source_sha:sha,product_version:pkg.version,edition:"public",profile:"isolated_sessions",status:"engineering_candidate",live_verified:false,contains_credentials:false,scheduled_relay:false,public_routes_enabled:false},null,2)+"\n");
   put("README.md",[
     "# Znect CI Bridge "+pkg.version+" — isolated public Worker candidate",
-    "NOT an approved public service or release. Read LICENSE.md, THIRD_PARTY_NOTICES.md and documentation/PUBLIC_STAGING.md.",
+    "NOT an approved public service or release. Read LICENSE.md, THIRD_PARTY_NOTICES.md and documentation/PUBLIC_STAGING.md. [Support the original author](SUPPORT.md).",
     "Run npm ci, npm run build and npm run dry-run. This package contains no deployment command, actual credentials, scheduled publisher, enabled route or public hostname. Keep public routes disabled until authorized staging.",
     "Only PUBLIC_SESSION_KEY is required as a runtime secret; user CircleCI tokens are supplied by the session page, not deployment variables. Use a distinct Worker and account-unique rate-limit IDs. Existing private Worker is independent.",
     "The public mode supports manual JSON and compatible static Bearer MCP; no OAuth. Never claim real external AI connectivity without acceptance.",
