@@ -296,3 +296,7 @@ The maintainer accepted the interface and confirmed Android file restoration, re
 - [ ] Подтвердить реальный scoped retrieval текстовых emulator artifacts (install/launch/crash logs, UI XML при поддерживаемом типе, exit code, API/ABI, SHA) после появления CircleCI job; проверить частичные результаты, изоляцию и ограничения.
 - [ ] Зафиксировать точный pipeline/job ID, source SHA и APK hash; проверить сопоставление отчёта. PNG/APK остаются через авторизованный CircleCI или ручную передачу, произвольную бинарную загрузку не добавлять в 1.0.0 без отдельного согласования.
 Не менять токены, архитектуру Web/MCP, релизные статусы и production в рамках документации.
+
+### Android smoke workflow — central handoff implementation checkpoint, 30.11.2026
+
+Znect Build main now contains an opt-in `central-android-smoke` job. Candidate text artifacts: `android-smoke-report/ci-run.json`, `smoke-input.json`, `job-exit-code.txt`, `preflight-error.txt`, `run/smoke/crash.log`, `run/smoke/ui.xml` and per-run provenance. Verify exact artifact names, MIME/allowlist, bounds, redaction, scope, status and partial-result behavior on a real authorized run before marking integration complete. No new Bridge routes, tokens or deployments are needed for the planned text-only check if the existing adapter permits these formats. PNG/APK remain outside unverified binary transport. See [Znect Build roadmap](https://github.com/Znect-god/znect-build/blob/main/docs/ROADMAP.md). No runtime proof yet.
