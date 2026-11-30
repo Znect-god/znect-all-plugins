@@ -657,3 +657,18 @@ describe("public setup and two-mode navigation",()=>{
  describe("catalog guidance",()=>{
  it("distinguishes empty and filtered catalogs from rejected credentials and explains exact manual slugs",()=>{const html=publicLanding();for(const message of ["CircleCI returned no projects for this organization. The token was accepted, but project access is not confirmed. Open CircleCI from its home page and copy the exact project slug from Project Settings.","No projects were returned within the catalog search limits. Clear the name filter or enter the exact project slug from CircleCI Project Settings.","No projects match this name or are visible to the token. Clear the name filter and search again.","CircleCI returned no organizations visible to this token. Check the organization on the CircleCI home page.","For manual entry, copy the exact CircleCI project slug from Project Settings. GitHub OAuth uses gh/owner/repository; GitHub App uses an opaque circleci/organization/project slug. Do not construct opaque identifiers from repository names."])expect(html).toContain(message);expect(html).toContain("https://app.circleci.com/");});
 });
+
+
+it("renders one collapsed localized author support disclosure on every public page",()=>{
+ for(const page of [publicLanding(),publicDashboard("web"),publicDashboard("mcp")]){
+  expect(page.match(/id="public-author-support"/g)).toHaveLength(1);
+  expect(page).toContain('<footer id="public-author-support"><details><summary>');
+  expect(page).toContain('data-ui-text="Support the author"');
+  expect(page).toContain('--author-accent:#500e20');
+  expect(page).toContain('--author-accent:#e7c77f');
+  expect(page).toContain('href="https://finance.ozon.ru/apps/sbp/ozonbankpay/01a2196f-a34c-7551-bd02-a4ca200d0e0b"');
+  expect(page).toContain('src="data:image/png;base64,iVBORw0KGgo');
+  expect(page.indexOf('id="public-author-support"')).toBeLessThan(page.lastIndexOf("</main>"));
+  expect(page.indexOf('</footer>',page.indexOf('id="public-author-support"'))).toBeGreaterThan(page.indexOf('id="public-author-support"'));
+ }
+});

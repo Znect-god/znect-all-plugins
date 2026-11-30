@@ -322,7 +322,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "skipped": "пропущено",
   "not_running": "не выполняется",
   "Seconds": "с",
-  "Support the author": "Поддержка автора",
+  "Support the author": "Поддержать автора",
   "Support is entirely voluntary and does not change access, features or license rights.": "Поддержка исключительно добровольная и не влияет на доступ, функции или лицензионные права.",
   "Support Znect": "Поддержать автора",
   "Saved connections": "Сохранённые подключения",

@@ -5,7 +5,7 @@ import {PublicSessionStore,PublicQuotaStore,publicSessionFetch,type PublicSessio
 import {publicLanding,publicDashboard} from "./public-ui";
 export {PublicSessionStore,PublicQuotaStore};
 type Env=PublicSessionEnv&{ZNECT_PUBLIC_SOURCE_SHA?:string;PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
-const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
 export default {
  async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
   const url=new URL(request.url);

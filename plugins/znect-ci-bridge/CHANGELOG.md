@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Added a collapsed bilingual author-support footer with burgundy/light and gold/dark outline, filled hearts and a locally embedded Ozon Bank QR. No CI authentication or session logic changes. Deployment verification pending.
+
 ## 1.0.0 — публичный доступ / Public access — 30.11.2026
 
 - Web and MCP: independent saved keys, project discovery and isolated temporary sessions; bilingual interface and themes.
