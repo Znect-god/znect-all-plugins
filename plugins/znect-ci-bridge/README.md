@@ -1,5 +1,7 @@
 # Znect CI Bridge — 1.0.0
 
+**Настройка через ИИ / AI setup:** [Znect AI Template](templates/znect-ai/README.md) · [README FOR AI](templates/znect-ai/README_FOR_AI.md). Передайте инструкцию своему ИИ; он адаптирует шаблон под ваш клиент и разрешённые проекты. / Give these instructions to your AI assistant; configure your own secure connection.
+
 **Мост между CircleCI и ИИ.** Просматривайте сборки, диагностируйте ошибки, получайте доступные логи и текстовые артефакты, готовьте отчёты для ИИ. Работает с вашими собственными проектами и не изменяет сборки.
 
 **[Открыть CI Bridge](https://znect-ci-bridge-public-candidate.znect699.workers.dev/)** · [Как пользоваться и что нового / Quick start & changelog](documentation/PUBLIC_1_0_0.md) · [Поддержка автора / Support the author](SUPPORT.md)
