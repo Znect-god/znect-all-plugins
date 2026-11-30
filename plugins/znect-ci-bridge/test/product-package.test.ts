@@ -29,7 +29,7 @@ describe("unified source distribution",()=>{
         const expected=readFileSync(resolve(notice),"utf8");
         for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
       }
-      expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZNCL-1.0");
+      expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZNCL-1.1");
       const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
       expect(sums.length).toBeGreaterThan(20);
       for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}

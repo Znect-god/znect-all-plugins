@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 const [dir,sha]=process.argv.slice(2);
 if(!dir||!/^[a-f0-9]{40}$/.test(sha||""))throw Error("Usage: node check-cloudflare-template.mjs DIRECTORY SOURCE_SHA");
 const root=resolve(dir),read=p=>readFileSync(join(root,p),"utf8"),json=p=>JSON.parse(read(p));
-const allowed=new Set(["src","test","scripts","documentation","tsconfig.json","package.json","package-lock.json","wrangler.toml","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json",".dev.vars.example",".gitignore","TEMPLATE.json","README.md"]);
+const allowed=new Set(["src","test","scripts","documentation","tsconfig.json","package.json","package-lock.json","wrangler.toml","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md",".dev.vars.example",".gitignore","TEMPLATE.json","README.md"]);
 assert.deepEqual(new Set(readdirSync(root)),allowed);
 const files=[];
 function walk(dir,rel=""){
@@ -35,5 +35,5 @@ assert.doesNotMatch(config,/^\s*\[(?:triggers|vars)\]/m);
 assert.doesNotMatch(config,/znect-ci-bridge-standard"|namespace_id = "202611250[12]"/);
 assert.equal((config.match(/^namespace_id = "[0-9]+"$/gm)||[]).length,2);
 assert.match(config,/new_sqlite_classes = \["BuildEventStore"\]/);
-for(const p of ["documentation/SETUP_WIZARD.html","documentation/SETUP_WIZARD.md","documentation/CLOUDFLARE_TEMPLATE.md","LICENSE.md","THIRD_PARTY_NOTICES.md","src/standard.ts","test/setup-wizard.test.ts"])assert.ok(files.includes(p),p);
+for(const p of ["documentation/SETUP_WIZARD.html","documentation/SETUP_WIZARD.md","documentation/CLOUDFLARE_TEMPLATE.md","LICENSE.md","THIRD_PARTY_NOTICES.md","SUPPORT.md","AUTHORS.md","src/standard.ts","test/setup-wizard.test.ts"])assert.ok(files.includes(p),p);
 console.log(JSON.stringify({template_files:files.length,source_sha:sha,structure:"passed",secret_placeholders_only:true,live_verified:false}));

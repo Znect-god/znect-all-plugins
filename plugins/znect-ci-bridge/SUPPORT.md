@@ -8,4 +8,4 @@
 
 На постоянной странице размещены актуальные способы добровольной поддержки автора и проектов Znect, включая QR-код и ссылку Ozon Банка. Поддержка исключительно добровольная, не предоставляет дополнительных прав, коммерческой лицензии, функций или обязательств по технической поддержке.
 
-For original and modified distributions, keep original attribution and the canonical support link accessible under [ZNCL-1.0](LICENSE.md). Donations are never required. Payment methods are maintained centrally; check the recipient and amount before confirming. International payment options have not yet been published.
+For original and modified distributions, keep original attribution and the canonical support link accessible under [ZNCL-1.1](LICENSE.md). Donations are never required. Payment methods are maintained centrally; check the recipient and amount before confirming. International payment options have not yet been published.

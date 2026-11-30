@@ -45,7 +45,7 @@ export function verifyProduct(directory,expectedSourceSha){
   for(const path of required)if(!files.has(path))fail("Missing required candidate file: "+path);
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
-  if(plugin.license!=="LicenseRef-ZNCL-1.0")fail("Unexpected non-commercial license.");
+  if(plugin.license!=="LicenseRef-ZNCL-1.1")fail("Unexpected non-commercial license.");
   if(product.format_version!==1||product.product_id!=="znect-ci-bridge"||plugin.id!==product.product_id||plugin.version!==product.product_version||product.status!=="source_candidate_not_released"||product.live_verified!==false||product.contains_credentials!==false)fail("Invalid product manifest.");
   if(product.source_sha!==null&&(typeof product.source_sha!=="string"||!sha.test(product.source_sha)))fail("Invalid candidate source identity.");
   if(expectedSourceSha!==undefined&&product.source_sha!==expectedSourceSha)fail("Candidate source SHA mismatch.");

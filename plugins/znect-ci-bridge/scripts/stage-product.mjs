@@ -23,7 +23,7 @@ try {
   const head=git(["rev-parse","HEAD"]);
   if(/^[a-f0-9]{40}$/.test(head)&&!git(["status","--porcelain","--untracked-files=all","--","."]))sourceSha=head;
 }catch{/* Non-Git or dirty source is not exact-SHA evidence. */}
-if(plugin.license!=="LicenseRef-ZNCL-1.0")throw Error("Unexpected non-commercial license.");
+if(plugin.license!=="LicenseRef-ZNCL-1.1")throw Error("Unexpected non-commercial license.");
 if(plugin.id!=="znect-ci-bridge"||typeof version!=="string"||!/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i.test(version))throw Error("Invalid product version.");
 const versionSource=readFileSync(join(root,"src/bridge-info.ts"),"utf8");
 if(!versionSource.includes('export const BRIDGE_VERSION = "'+version+'";'))throw Error("Runtime version does not match product version.");
@@ -48,7 +48,7 @@ try{
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
     simultaneous_supported:true,live_verified:false,contains_credentials:false};
   writeFileSync(join(canonical,"PRODUCT.json"),JSON.stringify(manifest,null,2)+"\n");
-  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. ZNCL-1.0 permits non-commercial redistribution subject to attribution and notices. [Support the original author](SUPPORT.md). Stable package acceptance pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
+  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. ZNCL-1.1 permits non-commercial redistribution subject to attribution and notices. [Support the original author](SUPPORT.md). Stable package acceptance pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
   const files=[];
   function walk(dir){
     for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){

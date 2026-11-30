@@ -32,12 +32,24 @@
   "registration": "internal public project record only; not official registration",
   "naming_correction": "CIBridge (I), abbreviation of CI Bridge; approved ZBL-1.0 terms unchanged; PR #26 alternative not adopted",
   "current_license": {
-    "id": "LicenseRef-ZNCL-1.0",
-    "name": "Znect Non-Commercial License 1.0",
+    "id": "LicenseRef-ZNCL-1.1",
+    "name": "Znect Non-Commercial License 1.1",
     "approved_date": "2026-11-30",
-    "approval_status": "maintainer approved non-commercial modification, redistribution and public hosting subject to attribution and support link; independent title and compliance verification pending",
+    "approval_status": "Maintainer approved section 3.1 on substantive derivative improvements and original attribution; prior grants unchanged; title and compliance verification pending",
     "original_creator": "Znect / Жнец (Znect-god)",
     "support_page": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md",
-    "previous_license_snapshot": "81257d98c407b70eeaff9fbdab76874b54639da0"
-  }
+    "previous_license_snapshot": "a94ea3e2d4554bdffe5a14f5f7711e0bd5c1f36e"
+  },
+  "previous_license_revisions": [
+    {
+      "id": "LicenseRef-ZNCL-1.0",
+      "name": "Znect Non-Commercial License 1.0",
+      "approved_date": "2026-11-30",
+      "approval_status": "maintainer approved non-commercial modification, redistribution and public hosting subject to attribution and support link; independent title and compliance verification pending",
+      "original_creator": "Znect / Жнец (Znect-god)",
+      "support_page": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md",
+      "previous_license_snapshot": "81257d98c407b70eeaff9fbdab76874b54639da0",
+      "source_revision": "a94ea3e2d4554bdffe5a14f5f7711e0bd5c1f36e"
+    }
+  ]
 }

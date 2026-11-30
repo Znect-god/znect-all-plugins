@@ -61,7 +61,7 @@
     "pending": [
       "Final documentation freeze exact package verification and independent archive checksum review",
       "Maintainer physical Android UI/file/clipboard acceptance",
-      "Rights-holder verification, ZNCL-1.0 package compliance and distribution clearance, independent security review",
+      "Rights-holder verification, ZNCL-1.1 package compliance and distribution clearance, independent security review",
       "Target AI client eligibility, real nonempty structured test fixture, actual production scheduled relay delivery"
     ],
     "latest_engineering_baseline": {
@@ -106,8 +106,8 @@
     "CIRCLECI_WEBHOOK_SECRET (Standard webhook)",
     "MCP_ACCESS_TOKEN (MCP local HTTP)"
   ],
-  "license": "LicenseRef-ZNCL-1.0",
-  "license_status": "Maintainer-approved ZNCL-1.0: non-commercial modification, redistribution and public hosting permitted subject to attribution, notices and permanent author-support link; commercial use requires prior written permission; rights and package acceptance pending",
+  "license": "LicenseRef-ZNCL-1.1",
+  "license_status": "Maintainer-approved ZNCL-1.1: non-commercial modification, redistribution and public hosting permitted subject to attribution, notices and permanent author-support link; commercial use requires prior written permission; rights and package acceptance pending Section 3.1 requires conspicuous unofficial-modification labeling for minor forks and documented substantial improvements for standalone product identity; prior grants unchanged.",
   "integration_architecture": {
     "standard": "Private REST + dashboard + manual report + planned Forge integration",
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
@@ -119,7 +119,7 @@
     "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
     "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "1.0.0 hosted access approved by maintainer; ZNCL-1.0 approved for current source; stable source release gated"
+    "current_state": "1.0.0 hosted access approved by maintainer; ZNCL-1.1 approved for current source; stable source release gated"
   },
   "editions": {
     "standard": {
@@ -160,7 +160,7 @@
     "entrypoint": "src/public-worker.ts",
     "config": "wrangler.public.toml",
     "setup_secret": "PUBLIC_SESSION_KEY",
-    "status": "hosted_1_0_0_previous_beta_runtime_current_source_zncl_1_0",
+    "status": "hosted_1_0_0_previous_beta_runtime_current_source_zncl_1_1",
     "public_routes_enabled": false,
     "public_routes_enabled_scope": "checked-in self-hosted template only; deployed candidate has workers.dev enabled",
     "hosted_candidate": {
