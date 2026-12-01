@@ -42,7 +42,7 @@ describe("static AI tutor footer",()=>{
 });
 
 describe("autonomous developer workflow",()=>{
- it("copies persistent authorized dispatch and Cybridge diagnostics in both languages",()=>{
+ it("copies persistent authorized dispatch and Cibridge diagnostics in both languages",()=>{
   for(const prompt of Object.values(AI_TUTOR_PROMPTS)){
    for(const marker of ["AGENTS.md","list_projects","check_connection","project_id/connection_id","/pipeline/run","request_id","get_job_logs","get_job_artifact","exact-subject","API-only"]) expect(prompt).toContain(marker);
   }
