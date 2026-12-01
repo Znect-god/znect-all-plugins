@@ -169,6 +169,10 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
     if(e.identity){
      e.launch_observation={read:launch!==null,ok:/^Status: ok\s*$/m.test(launch||""),error:/Error type 3|Error: Activity class|unable to resolve Intent|Activity not started|SecurityException|Exception occurred|Error: /i.test(launch||""),timeout:/timeout|timed out/i.test(launch||"")};
      e.install_observation={read:install!==null,ok:/^Success\s*$/m.test(install||""),failed:/INSTALL_FAILED|Failure \[/.test(install||"")};
+     e.launch_failure_types=[["unresolved_intent",/unable to resolve Intent/i],["missing_activity",/Error type 3|Activity class.*does not exist/i],["permission_denial",/Permission Denial|SecurityException/i],["activity_not_started",/Activity not started/i],["framework_exception",/Exception occurred/i],["explicit_error_status",/^Status: error/m]].filter(([,re])=>re.test(launch||"")).map(([id])=>id);
+     const crash=await get("android-smoke-report/run/smoke/crash.log");
+     e.target_crash_observed=crash!==null&&/(?:Process:\s*|Cmdline:\s*|>>>\s*)com\.znect\.clockwork(?=[:\s,]|$)/.test(crash);
+
     }
     const pre=await get("android-smoke-report/preflight-error.txt");
     const ins=await get("android-smoke-report/run/instrumentation/instrumentation-summary.json");
