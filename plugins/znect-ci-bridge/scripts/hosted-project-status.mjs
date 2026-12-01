@@ -1,7 +1,8 @@
 // Operator-only bounded, read-only status check. Never print provider payloads or credentials.
 import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||!/^cibridge-status-read-[0-9]{8}-[0-9]{6}$(?![\s\S])/.test(request.request_id))throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||!/^(?:cibridge-status-read-[0-9]{8}-[0-9]{6}|cibridge-diag-[a-f0-9]{32}-[a-f0-9]{16})$(?![\s\S])/.test(request.request_id))throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
 const uuid=/^[a-f0-9-]{36}$/i;
@@ -22,9 +23,70 @@ const cleanStatus=s=>statuses.has(s)?s:"other";
 const category=r=>{const b=(r.branch||"").toLowerCase(),m=(r.commitMessage||"").toLowerCase();if(/openmw|morrowind/.test(b)||/^(feat|fix|ci|docs)\(openmw\)/.test(m))return "OpenMW SE";if(/(?:^|[\/-])pro(?:[\/-]|$)/.test(b)||/\(pro\)/.test(m))return "Znect Pro";if(/clockwork/.test(b)||/\(clockwork\)/.test(m))return "Clockwork";if(/forge/.test(b)||/\(forge\)/.test(m))return "Forge";if(/ci-bridge/.test(b)||/\(ci-bridge\)/.test(m))return "CI Bridge";return "Other";};
 const safeDate=d=>typeof d==="string"&&Number.isFinite(Date.parse(d))?new Date(d).toISOString():null;
 const summarize=rows=>{const groups={};for(const r of rows){const g=category(r);const s=cleanStatus(r.status);if(!groups[g])groups[g]={count:0,latest:{status:s,created_at:safeDate(r.createdAt)},statuses:{}};groups[g].count++;groups[g].statuses[s]=(groups[g].statuses[s]||0)+1;}return groups;};
+
+async function targetedDiagnostic(){
+ const [, , runKey, jobKey]=request.request_id.split("-");
+ const fp=(v,n)=>uuid.test(v||"")?createHash("sha256").update(v).digest("hex").slice(0,n):null;
+ const error=e=>/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";
+ const report={run_match:false,job_match:false,web:"not_run",mcp:"not_run",errors:{},failures:[],steps:[],partial:true};
+ const codes=[
+ ["command_identity",/Verify approved GitHub command identity|COMMAND_PARENT|COMMAND_SUBJECT|Outside approved time window/],
+ ["gate_closed",/Central execution gate is closed|Global or target execution gate is closed|Execution gate closed/],
+ ["source_access",/GitHub repository access failed: HTTP [45][0-9]{2}|ZNECT_BUILD_SOURCE_READ_TOKEN is required/],
+ ["source_sha",/Pinned source SHA verification failed|Resolved SHA mismatch/],
+ ["recipe_tests",/FAILED \((?:failures|errors)=|ERROR: test_|FAIL: test_/],
+ ["configuration",/Error calling workflow|config compilation failed|Unknown parameter|Cannot find a definition/],
+ ["gradle_compile",/Compilation error|Compilation failed|Execution failed for task ':app:compile/],
+ ["gradle_tests",/Execution failed for task ':app:testDebugUnitTest|There were failing tests/],
+ ["lint",/Lint found fatal errors|Execution failed for task ':app:lintDebug/],
+ ["toolchain",/Unsupported Android source toolchain|Unverified toolchain|SDK location not found/],
+ ["instrumentation",/Instrumentation artifact rejected|Instrumentation preflight rejected|Instrumentation summary rejected/],
+ ["apk_provenance",/APK provenance|Missing selected artifact|Missing passing JUnit evidence/]
+ ];
+ const matched=new Set();
+ const classify=s=>{if(typeof s==="string")for(const [id,re] of codes)if(re.test(s))matched.add(id);};
+ const knownSteps=new Set(["Verify approved GitHub command identity","Validate central build request","Checkout code","Checkout","Spin up environment","Initialize private Android smoke report","Validate APK provenance and run isolated Android smoke"]);
+ try{
+  const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
+  const read=(path,params={})=>call(path+"?"+new URLSearchParams({...wscope,...params}),web);
+  const mrpc=(name,args)=>rpc(name,{...mscope,...args});
+  const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
+  if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("invalid_catalog");
+  const wr=w.runs.filter(r=>fp(r.id,32)===runKey),mr=m.runs.filter(r=>fp(r.id,32)===runKey);
+  report.web_count=w.runs.length;report.mcp_count=m.runs.length;report.web_run_found=wr.length===1;report.mcp_run_found=mr.length===1;
+  if(wr.length!==1||mr.length!==1||wr[0].id!==mr[0].id){report.errors.run="not_in_matching_bounded_catalog";return report;}
+  const id=wr[0].id;report.run_match=true;report.run_status=cleanStatus(wr[0].status);report.matching_status=wr[0].status===mr[0].status;
+  const jobs=new Set();let logCount=0;
+  for(const [mode,fn] of [["web",()=>read("/api/v1/runs/"+id)],["mcp",()=>mrpc("get_run_details",{run_id:id})]]){
+   try{const d=await fn();if(d.run?.id!==id||!Array.isArray(d.workflows))throw Error("identity");report[mode]="passed";for(const wf of d.workflows)for(const j of wf.jobs||[])if(fp(j.id,16)===jobKey)jobs.add(j.id);}
+   catch(e){report.errors[mode]=error(e);}
+  }
+  if(jobs.size===0){
+   try{const d=await read("/api/v1/diagnostics/"+id,{mode:"observed"});if(d.run?.id!==id||!Array.isArray(d.workflows))throw Error("identity");for(const wf of d.workflows)for(const item of wf.failed_jobs||[]){if(fp(item.job?.id,16)!==jobKey)continue;jobs.add(item.job.id);for(const l of item.failed_step_logs||[]){classify(l.stdout);classify(l.stderr);}}}catch(e){report.errors.observed=error(e);}
+  }
+  if(jobs.size!==1){report.errors.job="not_in_verified_run_details";return report;}
+  const jid=[...jobs][0];report.job_match=true;
+  const a=await read("/api/v1/jobs/"+jid),b=await mrpc("get_job_details",{job_id:jid});
+  if(a.job?.id!==jid||b.job?.id!==jid||a.job.workflowId!==b.job.workflowId)throw Error("job_identity");
+  report.job_status=cleanStatus(a.job.status);report.job_modes_match=a.job.status===b.job.status;
+  const actions=(a.job.steps||[]).flatMap(s=>(s.actions||[]).map(x=>({...x,execution:s.execution}))).filter(x=>(x.status==="failed"||x.outcome==="failed"||(Number.isInteger(x.exitCode)&&x.exitCode!==0))&&x.isInsignificant!==true&&Number.isSafeInteger(x.stepNumber)&&Number.isSafeInteger(x.execution)).slice(0,3);
+  for(const step of actions){
+   const rec={name:knownSteps.has(step.name)?step.name:"other",step:step.stepNumber,execution:step.execution,exit:Number.isSafeInteger(step.exitCode)?step.exitCode:null,streams:{}};
+   for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:12000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
+   report.steps.push(rec);
+  }
+  report.failures=[...matched];report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
+ }catch(e){report.errors.target=error(e);}
+ return report;
+}
+if(request.request_id.startsWith("cibridge-diag-")){
+ const result=await targetedDiagnostic();console.log(JSON.stringify({bridge_target_diagnostic:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
+}else{
 try{
  const errors={};let w=[],m=[],q="",args;try{const wa=select(await call("/api/v1/projects",web));q=new URLSearchParams(wa).toString();const wr=await call("/api/v1/runs?"+q+"&limit=30",web);if(!Array.isArray(wr.runs))throw Error("invalid_run_list");w=wr.runs;}catch(e){errors.web=/^http_\d+$/.test(e.message)?e.message:"read_failed";}try{args=select(await rpc("list_projects",{}));const mr=await rpc("list_recent_runs",{...args,limit:30});if(!Array.isArray(mr.runs))throw Error("invalid_run_list");m=mr.runs;}catch(e){errors.mcp=/^http_\d+$/.test(e.message)?e.message:"read_failed";}
  const report={errors,web_count:w.length,mcp_count:m.length,matching_ids:!Object.keys(errors).length&&w.length===m.length&&w.every((r,i)=>r.id===m[i].id&&r.status===m[i].status),groups:summarize(w),mcp_groups:summarize(m),details:[]};
  for(const status of ["not_run","success","failed"]){const run=(w.length?w:m).find(r=>r.status===status&&uuid.test(r.id||""));if(!run)continue;const d={status,project:category(run)};try{if(!q)throw Error("no_web_scope");const v=await call("/api/v1/runs/"+run.id+"?"+q,web);d.web="passed";d.workflow_count=Array.isArray(v.workflows)?v.workflows.length:null;d.workflow_status=v.workflows_status==="partial"?"partial":v.workflows_status==="unavailable"?"unavailable":"not_reported";}catch(e){d.web=/^http_\d+$/.test(e.message)?e.message:"failed";}try{if(!args)throw Error("no_mcp_scope");await rpc("get_run_details",{...args,run_id:run.id});d.mcp="passed";}catch(e){d.mcp=/^http_\d+$/.test(e.message)?e.message:"failed";}report.details.push(d);}
  console.log(JSON.stringify({bridge_project_status:report}));if(Object.keys(errors).length)process.exitCode=1;
 }catch(e){console.log(JSON.stringify({bridge_project_status:{error:/^http_\d+$/.test(e.message)?e.message:"read_failed"}}));process.exitCode=1;}
+
+}

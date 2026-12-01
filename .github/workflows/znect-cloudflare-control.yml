@@ -77,7 +77,7 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
         run: |
-          if node -e 'process.exit(/^cibridge-status-read-[0-9]{8}-[0-9]{6}$(?![\s\S])/.test(require("./.github/znect-cloudflare-request.json").request_id)?0:1)'; then
+          if node -e 'process.exit(/^(?:cibridge-status-read-[0-9]{8}-[0-9]{6}|cibridge-diag-[a-f0-9]{32}-[a-f0-9]{16})$(?![\s\S])/.test(require("./.github/znect-cloudflare-request.json").request_id)?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-project-status.mjs
           fi
 
