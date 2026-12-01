@@ -188,13 +188,24 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
 }
 // Narrow read-only evidence check for the observed public Runtime preflight.
 // Only fingerprints and bounded non-identifying public compatibility results.
-async function runtimePublicEvidence(){
+const runtimeCompatibilityPins={
+  "jobKey": "44af7f62292a333ff07359d40600a931e82ce68af13734f857f79e738317d50f",
+  "workflowKey": "00a4e0da4852c2d3314b6a8749039a8172f8d8c427ad9c3c6bb257276c833f2f",
+  "recipeKey": "1c477f99a7fdd44aafad206ac26f921490dd8ae8513787a39ed46ae4a68fdf77",
+  "requestKey": "592817665bb7a33e7fba7c482172eb5114e062e1cfaf6cadd6f852ed0978a8d5",
+  "received": "2026-12-01T18:52:43Z"
+};
+const gitProbePins={
+  "jobKey": "4e2a6fda3a6a71fbefd3da60e37e5b99c3e982b5939f07f9189ed4e9284ac923",
+  "workflowKey": "d787f0126bc07196eb57f8f80b46f7145519fd703a9147563ed16f87132feabd",
+  "recipeKey": "b73fdfd7c2f848998651bd5c001ac8f8a2b13c6bbace70179bba59de5ea59e7a",
+  "requestKey": "f8bca0ef1645ca96e5b520a21b09aea5fcafe2eae067ea5126f21c99d3a7c5cf",
+  "received": "2026-12-01T19:59:03Z"
+};
+async function runtimePublicEvidence(pins=runtimeCompatibilityPins,gitProbe=false){
  const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
- const jobKey="44af7f62292a333ff07359d40600a931e82ce68af13734f857f79e738317d50f";
- const workflowKey="00a4e0da4852c2d3314b6a8749039a8172f8d8c427ad9c3c6bb257276c833f2f";
- const recipeKey="1c477f99a7fdd44aafad206ac26f921490dd8ae8513787a39ed46ae4a68fdf77";
- const requestKey="592817665bb7a33e7fba7c482172eb5114e062e1cfaf6cadd6f852ed0978a8d5";
- const report={scope:"public-runtime-preflight-evidence",run_match:false,job_match:false,identity:false,status:"incomplete"};
+ const {jobKey,workflowKey,recipeKey,requestKey,received}=pins;
+ const report={scope:gitProbe?"public-git-probe-evidence":"public-runtime-preflight-evidence",run_match:false,job_match:false,identity:false,status:"incomplete"};
  try{
   const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
   const read=(path,args={})=>call(path+"?"+new URLSearchParams({...wscope,...args}),web);
@@ -202,7 +213,7 @@ async function runtimePublicEvidence(){
   const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
   if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("catalog");
   const candidates=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(s=>s.id===r.id&&s.status===r.status)&&
-   (hash(r.commitSha)===recipeKey||(r.status==="success"&&r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-Date.parse("2026-12-01T18:52:43Z"))<=300000))).slice(0,5);
+   (hash(r.commitSha)===recipeKey||((gitProbe||r.status==="success")&&r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-Date.parse(received))<=300000))).slice(0,5);
   report.candidate_count=candidates.length;
   for(const row of candidates){
    const a=await read("/api/v1/runs/"+row.id),b=await mrpc("get_run_details",{run_id:row.id});
@@ -232,6 +243,25 @@ async function runtimePublicEvidence(){
    const recipe=await artifact("recipe-sha.txt"),req=await artifact("request-id.txt");
    report.identity=hash(recipe.trim())===recipeKey&&hash(req.trim())===requestKey;
    if(!report.identity)throw Error("artifact_identity");
+   if(gitProbe){
+    const e=JSON.parse(await artifact("git-probe.json"));
+    if(e.scope==="fixed-isolated-executor"){
+     const allowed=new Set(["executor_rejected","container_report_unreadable","report_exit_mismatch","invalid_report","remote_docker_rejected","source_work_overlap","isolation_failed","container_execution_preflight_failed"]);
+     report.error=allowed.has(e.error)?e.error:"executor_error";report.status="failed";return report;
+    }
+    const inner=e.result,groups=["capabilities_seccomp","network_none_loopback_ok","no_visible_credential_channels","nonroot","private_tmp_writable","readonly_root_and_input","resource_bounds"];
+    if(e.scope!=="isolated-runtime-result"||e.profile!=="python"||!inner||inner.schema_version!==1||inner.source_commit!=="a".repeat(40)||inner.source_tree!=="f9639e322ab20245a516107039f13456b6f800d4")throw Error("git_probe_identity");
+    report.synthetic_tree_match=true;
+    report.isolation_passed=groups.filter(k=>e.isolation?.[k]===true).length;
+    const n=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
+    report.regression=Object.fromEntries(["tests","skipped","failures","errors","elapsed_ms","exit_code"].map(k=>[k,n(inner[k],10000000)]));
+    report.tree_unchanged=inner.source_tree_unchanged===true;
+    const allowed=new Set(["fixture_probe_git_init","fixture_probe_git_commit","fixture_probe_git_clone","fixture_probe_git_read","fixture_probe_exec_denied","fixture_probe_exec_failed","permission_denied","readonly_filesystem","space_exhausted","missing_executable_or_file"]);
+    for(const cause of ["helper_missing","missing_file","permission","fork","pack","upload_pack","protocol","hardlink","readonly","space","unsafe","identity","remote","thread","unknown"])allowed.add("synthetic_git_"+cause);
+    report.diagnostic_categories=Array.isArray(inner.diagnostic_categories)?[...new Set(inner.diagnostic_categories.filter(v=>typeof v==="string"&&allowed.has(v)))].sort():[];
+    report.status=report.job_status==="success"&&inner.status==="passed"&&report.regression.tests===5&&report.regression.skipped===0&&report.regression.exit_code===0&&report.tree_unchanged&&report.isolation_passed===7?"passed":inner.status==="failed"?"failed":"incomplete";
+    return report;
+   }
    const log=await artifact("public-compatibility.log");
    const parsed=log.split(/\r?\n/).flatMap(s=>{try{return [JSON.parse(s)]}catch{return []}});
    const evidence=parsed.filter(v=>v.scope==="public-runtime-compatibility-only");
@@ -246,7 +276,7 @@ async function runtimePublicEvidence(){
    report.status=report.job_status==="success"&&e.status==="passed"&&report.runtime_version==="b9354"&&report.version_exit===0&&report.flags_passed===6&&report.isolation_passed===7?"passed":"incomplete";
    return report;
   }
- }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read","compatibility_report"].includes(e.message)?e.message:"read_failed";}
+ }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read","compatibility_report","git_probe_identity"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
 const icoreEvidencePins={
@@ -355,7 +385,9 @@ async function icoreRegressionEvidence(pins){
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
-if(Object.hasOwn(icoreEvidencePins,request.request_id)){
+if(request.request_id==="cibridge-status-read-20261201-195903"){
+ const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
+}else if(Object.hasOwn(icoreEvidencePins,request.request_id)){
  const result=await icoreRegressionEvidence(icoreEvidencePins[request.request_id]);console.log(JSON.stringify({bridge_icore_regression_evidence:result}));if(result.status!=="passed")process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-185258"||request.request_id==="cibridge-status-read-20261201-185628"){
  const result=await runtimePublicEvidence();
