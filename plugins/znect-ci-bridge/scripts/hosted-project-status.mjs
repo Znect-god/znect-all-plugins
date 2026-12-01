@@ -214,7 +214,11 @@ async function runtimePublicEvidence(){
    const jid=x[0].id;
    const ja=await read("/api/v1/jobs/"+jid),jb=await mrpc("get_job_details",{job_id:jid});
    if(ja.job?.id!==jid||jb.job?.id!==jid||hash(ja.job.workflowId)!==workflowKey||ja.job.workflowId!==jb.job.workflowId||ja.job.status!==jb.job.status)throw Error("job_identity");
-   report.job_match=true;report.job_status=cleanStatus(ja.job.status);
+   report.job_match=true;
+   // V3 job status uses outcome directly, while runStatusOf normalizes succeeded.
+   const jobOutcome=ja.job.status;
+   report.job_status=jobOutcome==="succeeded"?"success":cleanStatus(jobOutcome);
+   report.provider_job_outcome=["success","succeeded","failed","canceled","cancelled","ended","started","queued","unknown"].includes(jobOutcome)?jobOutcome:"other";
    const listed=await read("/api/v1/jobs/"+jid+"/artifacts");
    const rows=Array.isArray(listed.artifacts)?listed.artifacts:[];
    async function artifact(name){
@@ -245,7 +249,7 @@ async function runtimePublicEvidence(){
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read","compatibility_report"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
-if(request.request_id==="cibridge-status-read-20261201-185258"){
+if(request.request_id==="cibridge-status-read-20261201-185258"||request.request_id==="cibridge-status-read-20261201-185628"){
  const result=await runtimePublicEvidence();
  console.log(JSON.stringify({bridge_runtime_public_evidence:result}));
  if(result.status!=="passed")process.exitCode=1;
