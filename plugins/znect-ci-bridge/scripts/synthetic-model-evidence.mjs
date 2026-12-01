@@ -8,6 +8,10 @@ const MODEL15=Object.freeze({
  model:Object.freeze({bytes:1117320736,sha256:"6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"}),
  runtime:PINS.runtime
 });
+const QWEN3=Object.freeze({
+ model:Object.freeze({bytes:1282439264,sha256:"d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5"}),
+ runtime:PINS.runtime
+});
 const CASES=["ru","en","history","injection","missing","unverified"];
 const HOLDOUT_CASES=["scope_collision","replacement","proposed_only","no_match","bilingual","inflection","two_records","historical_current","hostile_reference","hostile_no_fact","reported_only","distractors"];
 const GUARDED_CALLS=["decision_en","decision_ru","historical","reviewed","competing","hostile","missing_fact"];
@@ -47,11 +51,11 @@ function exactKeys(v,keys){return v&&typeof v==="object"&&!Array.isArray(v)&&Obj
 export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
  const out={test_scope:"synthetic-model-only",status:"incomplete",stage:STAGES.includes(e?.stage)?e.stage:"other"};
  if(e?.test_scope!=="synthetic-model-only")return {...out,error:"model_scope_mismatch"};
- if(!["model","model15","model15holdout","model15guarded","model15selection"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
- const selection=profile==="model15selection",guarded=selection||profile==="model15guarded",extended=guarded||profile==="model15holdout";
+ if(!["model","model15","model15holdout","model15guarded","model15selection","qwen3selection"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
+ const qwen3=profile==="qwen3selection",selection=qwen3||profile==="model15selection",guarded=selection||profile==="model15guarded",extended=guarded||profile==="model15holdout";
  const suite=selection?"selection-v1":guarded?"guarded-v1":"holdout-v1",cases=selection?SELECTION_CASES:guarded?GUARDED_CASES:extended?HOLDOUT_CASES:CASES,total=cases.length*2;
  const callCases=selection?SELECTION_CALLS:GUARDED_CALLS;
- const pins=profile==="model"?PINS:MODEL15;
+ const pins=profile==="model"?PINS:qwen3?QWEN3:MODEL15;
  out.model_profile=profile;
  out.source_verified=e.source_receipt?.verified===true;
  out.source_files=int(e.source_receipt?.files,256);
@@ -64,6 +68,7 @@ export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
  const m=e.model;
  if(m&&typeof m==="object"){
   if((m.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
+  if(qwen3){if(m.thinking_mode!=="disabled")return {...out,error:"model_profile_mismatch"};out.thinking_mode="disabled";}
   out.runtime_version=m.runtime_version==="b9354"?"b9354":null;
   out.assets_verified=m.assets_verified===true&&exactKeys(e.assets,Object.keys(pins))&&out.verified_assets.length===2;
   out.server_stopped=m.server_stopped===true;
