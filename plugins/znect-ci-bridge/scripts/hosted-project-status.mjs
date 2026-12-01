@@ -2,7 +2,7 @@
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||!/^(?:cibridge-status-read-[0-9]{8}-[0-9]{6}|cibridge-diag-[a-f0-9]{32}-[a-f0-9]{16})$(?![\s\S])/.test(request.request_id))throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||!/^(?:cibridge-status-read-[0-9]{8}-[0-9]{6}|cibridge-diag-[a-f0-9]{24}-[a-f0-9]{16}-[0-9]{6})$(?![\s\S])/.test(request.request_id))throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
 const uuid=/^[a-f0-9-]{36}$/i;
@@ -31,6 +31,18 @@ async function targetedDiagnostic(){
  const report={run_match:false,job_match:false,web:"not_run",mcp:"not_run",errors:{},failures:[],steps:[],partial:true};
  const codes=[
  ["command_identity",/Verify approved GitHub command identity|COMMAND_PARENT|COMMAND_SUBJECT|Outside approved time window/],
+ ["request_validation",/invalid source_ref|unknown fields:|source_repository does not match|source_ref does not match|project is not enabled|build_target is not registered|unsupported request_source|repository_dispatch actor is not allowlisted|cannot read request or registry/],
+ ["source_fetch_token",/ZNECT_BUILD_SOURCE_READ_TOKEN is required|GitHub repository access failed/],
+ ["python_failure",/Traceback \(most recent call last\)|ModuleNotFoundError|AssertionError|FAILED \(/],
+ ["shell_syntax",/syntax error near unexpected token|syntax error: unexpected end of file|unterminated quoted string|bad substitution/],
+ ["shell_unbound",/unbound variable/],
+ ["command_missing",/command not found|No such file or directory/],
+ ["curl_failure",/curl: \([0-9]+\)/],
+ ["git_failure",/fatal: |not a git repository/],
+ ["junit_failed",/unit-test-summary|Gradle execution failed|missing passing JUnit evidence/i],
+ ["gradle_failure",/BUILD FAILED|FAILURE: Build failed/],
+ ["sdk_install",/Failed to install|Failed to find target|license.*not accepted/i],
+ ["run_exit_only",/Exited with code exit status 1|Exited with code 1|exit status 1/],
  ["gate_closed",/Central execution gate is closed|Global or target execution gate is closed|Execution gate closed/],
  ["source_access",/GitHub repository access failed: HTTP [45][0-9]{2}|ZNECT_BUILD_SOURCE_READ_TOKEN is required/],
  ["source_sha",/Pinned source SHA verification failed|Resolved SHA mismatch/],
@@ -44,7 +56,10 @@ async function targetedDiagnostic(){
  ["apk_provenance",/APK provenance|Missing selected artifact|Missing passing JUnit evidence/]
  ];
  const matched=new Set();
- const classify=s=>{if(typeof s==="string")for(const [id,re] of codes)if(re.test(s))matched.add(id);};
+ const observed=new Set();
+ const classify=s=>{if(typeof s!=="string")return;for(const [id,re] of codes)if(re.test(s))matched.add(id);
+  for(const [id,re] of [["python_tests_ok",/Ran [0-9]+ tests[\s\S]{0,80}OK(?: \(skipped=[0-9]+\))?/],["registry_json",/valid JSON: projects\/registry.json/],["request_valid",/"valid"\s*:\s*true/],["gradle_started",/Welcome to Gradle|Starting a Gradle Daemon|> Task :app:/],["jdk_selected",/Gradle [0-9]+\.[0-9]+/],["source_revision_resolved",/Pinned source SHA verification/]])if(re.test(s))observed.add(id);
+ };
  const knownSteps=new Set(["Verify approved GitHub command identity","Validate central build request","Checkout code","Checkout","Spin up environment","Initialize private Android smoke report","Validate APK provenance and run isolated Android smoke"]);
  try{
   const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
@@ -52,7 +67,7 @@ async function targetedDiagnostic(){
   const mrpc=(name,args)=>rpc(name,{...mscope,...args});
   const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
   if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("invalid_catalog");
-  const wr=w.runs.filter(r=>fp(r.id,32)===runKey),mr=m.runs.filter(r=>fp(r.id,32)===runKey);
+  const wr=w.runs.filter(r=>fp(r.id,24)===runKey),mr=m.runs.filter(r=>fp(r.id,24)===runKey);
   report.web_count=w.runs.length;report.mcp_count=m.runs.length;report.web_run_found=wr.length===1;report.mcp_run_found=mr.length===1;
   if(wr.length!==1||mr.length!==1||wr[0].id!==mr[0].id){report.errors.run="not_in_matching_bounded_catalog";return report;}
   const id=wr[0].id;report.run_match=true;report.run_status=cleanStatus(wr[0].status);report.matching_status=wr[0].status===mr[0].status;
@@ -72,10 +87,10 @@ async function targetedDiagnostic(){
   const actions=(a.job.steps||[]).flatMap(s=>(s.actions||[]).map(x=>({...x,execution:s.execution}))).filter(x=>(x.status==="failed"||x.outcome==="failed"||(Number.isInteger(x.exitCode)&&x.exitCode!==0))&&x.isInsignificant!==true&&Number.isSafeInteger(x.stepNumber)&&Number.isSafeInteger(x.execution)).slice(0,3);
   for(const step of actions){
    const rec={name:knownSteps.has(step.name)?step.name:"other",step:step.stepNumber,execution:step.execution,exit:Number.isSafeInteger(step.exitCode)?step.exitCode:null,streams:{}};
-   for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:12000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
+   for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:40000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
    report.steps.push(rec);
   }
-  report.failures=[...matched];report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
+  report.failures=[...matched];report.observed=[...observed];report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
  }catch(e){report.errors.target=error(e);}
  return report;
 }
