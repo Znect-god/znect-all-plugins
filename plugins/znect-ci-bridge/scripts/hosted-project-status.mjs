@@ -118,12 +118,17 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
    try{
     const list=await read("/api/v1/jobs/"+jid+"/artifacts");
     const rows=Array.isArray(list.artifacts)?list.artifacts:[];
+    e.artifact_count=rows.length;e.known_artifacts={};
     const get=async rel=>{
-     const items=rows.filter(v=>v.path===rel||v.path.endsWith("/"+rel));
+     const suffix=rel.replace(/^android-smoke-report\//,"");
+     const items=rows.filter(v=>typeof v.path==="string"&&(v.path===rel||v.path.endsWith("/"+rel)||v.path===suffix||v.path.endsWith("/"+suffix)));
+     const meta={matches:items.length,read:false};e.known_artifacts[rel]=meta;
      if(items.length!==1)return null;
      const item=items[0],args={artifact_path:item.path,max_chars:40000,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{})};
      const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
-     if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated||typeof d.content!=="string")return null;
+     meta.identity=d.job_id===jid&&d.artifact_path===item.path;meta.truncated=d.truncated===true;
+     if(!meta.identity||meta.truncated||typeof d.content!=="string")return null;
+     meta.read=true;
      return d.content;
     };
     e.listed=true;
