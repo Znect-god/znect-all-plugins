@@ -249,12 +249,29 @@ async function runtimePublicEvidence(){
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read","compatibility_report"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
-async function icoreRegressionEvidence(){
+const icoreEvidencePins={
+  "cibridge-status-read-20261201-192410": {
+    "jobKey": "de18fcedce3848c7701433e7d639886ce68f455139924cd16146d1c26f66204e",
+    "workflowKey": "da3be2bf28f7a82fb1214cf2637274969545967669f67afa74334b3e6e2d7b34",
+    "recipeKey": "3167269b0841f88be0e31e4f02e7613235e82a2b0d478b72dce6b6a59a96fd2a",
+    "requestKey": "612f3856430ab01dba9422a1b7517a3231fe6b9b7ccddd74a4ff32fa2db602c9",
+    "sourceKey": "6effb8a4838c11bffbb58538d4b6d3d8951195bd7314a56450353e19cd4cd952",
+    "treeKey": "f730a7e4d7fa6782a88be9763b9b38700656ef029f978be18a8edf5797678e8f",
+    "received": "2026-12-01T19:24:10Z"
+  },
+  "cibridge-status-read-20261201-194038": {
+    "jobKey": "c2cf3d01ca1b1454936a83b258a9e390d1824092ccbfbbfb1a249de5a956050e",
+    "workflowKey": "bb6b996a9f838f7a4d1f3d52fee24c0f54776b3dc1038c0202ae14e3fa4990e4",
+    "recipeKey": "c638aea630e97d188005be3f213cebf0d10e52297d513571f44022fa0f9bb09c",
+    "requestKey": "973f6a4e383fb8e0f10fe79569233c9ed948fe0c9843efda3d1bdcdeeac58202",
+    "sourceKey": "8df212e437e95656a1049252e56d901fab95b3a5063fe22b47fb210266f8244c",
+    "treeKey": "f3c43974995ef2846a50ebfd2b2d5e91ea46e85e06f8705e5232e8a6d88913d8",
+    "received": "2026-12-01T19:40:38Z"
+  }
+};
+async function icoreRegressionEvidence(pins){
  const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
- const jobKey="de18fcedce3848c7701433e7d639886ce68f455139924cd16146d1c26f66204e";
- const workflowKey="da3be2bf28f7a82fb1214cf2637274969545967669f67afa74334b3e6e2d7b34";
- const recipeKey="3167269b0841f88be0e31e4f02e7613235e82a2b0d478b72dce6b6a59a96fd2a";
- const requestKey="612f3856430ab01dba9422a1b7517a3231fe6b9b7ccddd74a4ff32fa2db602c9";
+ const {jobKey,workflowKey,recipeKey,requestKey,sourceKey,treeKey,received}=pins;
  const report={scope:"icore-regression-evidence",run_match:false,job_match:false,identity:false,status:"incomplete"};
  try{
   const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
@@ -263,7 +280,7 @@ async function icoreRegressionEvidence(){
   const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
   if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("catalog");
   const candidates=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(s=>s.id===r.id&&s.status===r.status)&&
-   (hash(r.commitSha)===recipeKey||(r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-Date.parse("2026-12-01T19:24:10Z"))<=300000))).slice(0,5);
+   (hash(r.commitSha)===recipeKey||(r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-Date.parse(received))<=300000))).slice(0,5);
   report.candidate_count=candidates.length;
   for(const row of candidates){
    const a=await read("/api/v1/runs/"+row.id),b=await mrpc("get_run_details",{run_id:row.id});
@@ -306,7 +323,7 @@ async function icoreRegressionEvidence(){
     report.observed=[...causes];return report;
    }
    const e=JSON.parse(await artifact("summary.json"));
-   report.identity=e.schema_version===1&&e.scope==="icore-regression-only"&&hash(e.recipe_sha)===recipeKey&&hash(e.request_id)===requestKey&&hash(e.source_commit)==="6effb8a4838c11bffbb58538d4b6d3d8951195bd7314a56450353e19cd4cd952"&&hash(e.source_tree)==="f730a7e4d7fa6782a88be9763b9b38700656ef029f978be18a8edf5797678e8f";
+   report.identity=e.schema_version===1&&e.scope==="icore-regression-only"&&hash(e.recipe_sha)===recipeKey&&hash(e.request_id)===requestKey&&hash(e.source_commit)===sourceKey&&hash(e.source_tree)===treeKey;
    if(!report.identity)throw Error("artifact_identity");
    report.stage=["preflight","source_acquisition","isolated_regression","complete"].includes(e.stage)?e.stage:"other";
    const n=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
@@ -317,6 +334,9 @@ async function icoreRegressionEvidence(){
    report.regression=Object.fromEntries(["tests","skipped","failures","errors","elapsed_ms","exit_code"].map(k=>[k,n(e.regression?.[k],10000000)]));
    report.tree_unchanged=e.regression?.source_tree_unchanged===true;
    report.failure_fingerprints=Array.isArray(e.regression?.failure_fingerprints)?e.regression.failure_fingerprints.slice(0,20).filter(v=>v&&["FAIL","ERROR"].includes(v.kind)&&/^[a-f0-9]{24}$/.test(v.id||"")).map(v=>({kind:v.kind,id:v.id})):[];
+   const diagnosticAllowed=new Set(["git_init_error","git_clone_error","git_commit_error","git_storage_unavailable","git_identity_missing","git_unsafe_ownership","git_protocol_denied","permission_denied","readonly_filesystem","space_exhausted","missing_executable_or_file","address_in_use","network_denied","fixture_probe_git_init","fixture_probe_git_commit","fixture_probe_git_clone","fixture_probe_git_read","fixture_probe_exec_denied","fixture_probe_exec_failed"]);
+   report.diagnostic_categories=Array.isArray(e.regression?.diagnostic_categories)?[...new Set(e.regression.diagnostic_categories.filter(v=>typeof v==="string"&&diagnosticAllowed.has(v)))].sort():[];
+   report.diagnostic_window_truncated=e.regression?.diagnostic_window_truncated===true;
    const allowed=["execution_gate_closed","invalid_identity","root_host_user","source_read_token_missing","source_http_401","source_http_403","source_http_404","source_http_429","source_transport_failed","source_acquisition_timeout","source_ref_changed","source_receipt_mismatch","source_receipt_count","acquisition_rejected","repository_identity_mismatch","commit_tree_mismatch","tree_identity_or_completeness","source_size_or_count_limit","blob_digest_mismatch","child_report_unreadable","executor_rejected","container_report_unreadable","container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","tests_failed","unreviewed_skips","unittest_summary_missing","timeout","execution_or_postverification_failed","job_rejected","regression_receipt_incomplete"];
    if(e.status==="failed")report.error=allowed.includes(e.error)?e.error:"other_failure";
    report.status=report.job_status==="success"&&e.status==="passed"&&report.stage==="complete"&&report.source_verified&&report.source_files>0&&report.isolation_passed===7&&report.regression.tests>0&&report.regression.skipped===0&&report.regression.exit_code===0&&report.tree_unchanged?"passed":e.status==="failed"?"failed":"incomplete";
@@ -325,8 +345,8 @@ async function icoreRegressionEvidence(){
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
-if(request.request_id==="cibridge-status-read-20261201-192410"){
- const result=await icoreRegressionEvidence();console.log(JSON.stringify({bridge_icore_regression_evidence:result}));if(result.status!=="passed")process.exitCode=1;
+if(Object.hasOwn(icoreEvidencePins,request.request_id)){
+ const result=await icoreRegressionEvidence(icoreEvidencePins[request.request_id]);console.log(JSON.stringify({bridge_icore_regression_evidence:result}));if(result.status!=="passed")process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-185258"||request.request_id==="cibridge-status-read-20261201-185628"){
  const result=await runtimePublicEvidence();
  console.log(JSON.stringify({bridge_runtime_public_evidence:result}));
