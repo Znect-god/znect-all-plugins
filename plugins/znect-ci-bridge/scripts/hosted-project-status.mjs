@@ -56,8 +56,14 @@ async function targetedDiagnostic(){
  ["apk_provenance",/APK provenance|Missing selected artifact|Missing passing JUnit evidence/]
  ];
  const matched=new Set();
- const observed=new Set();
- const classify=s=>{if(typeof s!=="string")return;for(const [id,re] of codes)if(re.test(s))matched.add(id);
+ const observed=new Set(),testFailures=new Map();
+ const classify=s=>{if(typeof s!=="string")return;
+  for(const m of s.matchAll(/^(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)/gm)){
+   const key=createHash("sha256").update(m[2]).digest("hex").slice(0,16);
+   testFailures.set(key,{kind:m[1],method_fingerprint:key,qualified_fingerprint:createHash("sha256").update(m[3]).digest("hex").slice(0,16)});
+  }
+  for(const [id,re] of [["assertion_0_1",/AssertionError: 0 != 1/],["assertion_1_0",/AssertionError: 1 != 0/],["assertion_2_0",/AssertionError: 2 != 0/],["assertion_3_0",/AssertionError: 3 != 0/],["file_missing",/FileNotFoundError/],["permission_denied",/PermissionError/],["assertion_false",/AssertionError: False is not true/],["assertion_true",/AssertionError: True is not false/],["value_error",/ValueError:/],["mock_error",/unittest\.mock/],["subprocess_error",/CalledProcessError/]])if(re.test(s))observed.add(id);
+for(const [id,re] of codes)if(re.test(s))matched.add(id);
   for(const [id,re] of [["python_tests_ok",/Ran [0-9]+ tests[\s\S]{0,80}OK(?: \(skipped=[0-9]+\))?/],["registry_json",/valid JSON: projects\/registry.json/],["request_valid",/"valid"\s*:\s*true/],["gradle_started",/Welcome to Gradle|Starting a Gradle Daemon|> Task :app:/],["jdk_selected",/Gradle [0-9]+\.[0-9]+/],["source_revision_resolved",/Pinned source SHA verification/]])if(re.test(s))observed.add(id);
  };
  const knownSteps=new Set(["Verify approved GitHub command identity","Validate central build request","Checkout code","Checkout","Spin up environment","Initialize private Android smoke report","Validate APK provenance and run isolated Android smoke"]);
@@ -90,7 +96,7 @@ async function targetedDiagnostic(){
    for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:40000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
    report.steps.push(rec);
   }
-  report.failures=[...matched];report.observed=[...observed];report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
+  report.failures=[...matched];report.observed=[...observed];report.test_failures=[...testFailures.values()].slice(0,20);report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
  }catch(e){report.errors.target=error(e);}
  return report;
 }
