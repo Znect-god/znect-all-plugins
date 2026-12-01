@@ -57,7 +57,21 @@ async function targetedDiagnostic(){
  ];
  const matched=new Set();
  const observed=new Set(),testFailures=new Map();
+ const knownFixtureCauses=[
+ ["python_file_digest_unavailable",/AttributeError: module 'hashlib' has no attribute 'file_digest'/],
+ ["forge_fixture_origin",/ERROR: Unexpected Forge origin\./],
+ ["forge_fixture_exact_sha",/ERROR: Exact repository SHA required\./],
+ ["forge_fixture_checkout_dirty",/ERROR: Fresh clean checkout required, including ignored files\./],
+ ["forge_fixture_output",/ERROR: Fresh output outside checkout required\./],
+ ["forge_fixture_collector",/ERROR: Review collector or wrapper change before execution\./],
+ ["forge_fixture_jdk_sdk",/ERROR: Verified JDK 17 and SDK 36 required\./],
+ ["forge_fixture_java",/ERROR: JDK 17 required\./],
+ ["forge_fixture_gradle",/ERROR: Gradle 8\.11\.1 required\./],
+ ["forge_fixture_gate",/ERROR: Explicit audit gate required\./],
+ ["forge_fixture_identity",/Dependency evidence identity or component count mismatch/]
+ ];
  const classify=s=>{if(typeof s!=="string")return;
+  for(const [id,re] of knownFixtureCauses)if(re.test(s))observed.add(id);
   for(const m of s.matchAll(/^(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)/gm)){
    const key=createHash("sha256").update(m[2]).digest("hex").slice(0,16);
    testFailures.set(key,{kind:m[1],method_fingerprint:key,qualified_fingerprint:createHash("sha256").update(m[3]).digest("hex").slice(0,16)});
