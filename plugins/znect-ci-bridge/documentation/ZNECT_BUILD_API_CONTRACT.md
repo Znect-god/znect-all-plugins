@@ -31,3 +31,7 @@ A registry entry does not prove provider availability. Only a successful authent
 ## Historical note
 
 Earlier versions of this proposal described a custom Browser API under `/api/v1/build/*` and a read-only GitHub Actions adapter. That implementation has been retired because the required execution and evidence source is CircleCI. Historical GitHub Actions run IDs, commit statuses and workflow artifacts are not valid evidence for the current CircleCI validation path.
+
+## Autonomous CircleCI / обязательный регламент ИИ (01.12.2026)
+
+Обязательный [регламент автономного CI для ИИ](AUTONOMOUS_CIRCLECI_FOR_AI.md): записать маршрут запуска и правила Cybridge во всех актуальных картах и AI-инструкциях; перечитывать при возобновлении. Cybridge read-only, запуск через отдельный авторизованный CircleCI API/CLI или проверенный GitHub push-trigger. Без повторных ручных команд владельца в разрешённом объёме. Mandatory for AI developers: persist and reuse the verified dispatch route and read-only Cybridge evidence workflow in active roadmaps and AI instructions. Не считать подготовку документа реальным запуском.

@@ -40,3 +40,13 @@ describe("static AI tutor footer",()=>{
   expect(AI_TUTOR_SCRIPT).not.toContain("fetch(");expect(AI_TUTOR_SCRIPT).not.toContain("localStorage");expect(AI_TUTOR_SCRIPT).not.toContain("location.");
  });
 });
+
+describe("autonomous developer workflow",()=>{
+ it("copies persistent authorized dispatch and Cybridge diagnostics in both languages",()=>{
+  for(const prompt of Object.values(AI_TUTOR_PROMPTS)){
+   for(const marker of ["AGENTS.md","list_projects","check_connection","project_id/connection_id","/pipeline/run","request_id","get_job_logs","get_job_artifact","exact-subject","API-only"]) expect(prompt).toContain(marker);
+  }
+  expect(AI_TUTOR_PROMPTS.ru).toContain("в каждой актуальной дорожной карте");
+  expect(AI_TUTOR_PROMPTS.en).toContain("every active roadmap");
+ });
+});

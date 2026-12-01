@@ -52,3 +52,7 @@ The Znect Build CircleCI exact-SHA workflow stores `ci-bridge-validation-manifes
 - The recipe performs dependency installation, high-severity audit, TypeScript/Vitest checks, smoke-script syntax validation and Wrangler dry-run only.
 - No deploy, signing, publishing, Preview or Production operation is part of this workflow.
 - CircleCI project connectivity, free-plan quota availability and live manifest retrieval remain unverified. No pipeline has been triggered by this documentation change.
+
+## Autonomous CircleCI / обязательный регламент ИИ (01.12.2026)
+
+Обязательный [регламент автономного CI для ИИ](AUTONOMOUS_CIRCLECI_FOR_AI.md): записать маршрут запуска и правила Cybridge во всех актуальных картах и AI-инструкциях; перечитывать при возобновлении. Cybridge read-only, запуск через отдельный авторизованный CircleCI API/CLI или проверенный GitHub push-trigger. Без повторных ручных команд владельца в разрешённом объёме. Mandatory for AI developers: persist and reuse the verified dispatch route and read-only Cybridge evidence workflow in active roadmaps and AI instructions. Не считать подготовку документа реальным запуском.
