@@ -306,6 +306,16 @@ const icoreEvidencePins={
     "sourceKey": "cba585675d498c4d8dae916b4d338b55a92982261d1f38bc4ad0733c0cb889e4",
     "treeKey": "33da32436129976809c816563660e24d0b5dba37b3a6f9193e40ba2012b72854",
     "received": "2026-12-01T19:48:12Z"
+  },
+  "cibridge-status-read-20261201-200944": {
+    "jobKey": "e346fde4b93c0b4f328ee31d3fd6e920a2de9f77cd066ad9379b12653b72ef52",
+    "workflowKey": "ec36fa78bba6464e2f37c5e62721cf87b092fcb6aadff9e08174c5752aa8a911",
+    "recipeKey": "e5cfcbbbb00fe8736e3792bd0806980cb517ddb957894d8c99814b0260253d54",
+    "requestKey": "09dfe583d424deef61e351fc2c8f5afd415f18d24d92f991ac76cddc12910d0a",
+    "sourceKey": "b79f73dd6627e6806ec4a87dcd282cb7943ded9b42cee0d80d71b7bece9515fa",
+    "treeKey": "4691f4c08cd96a346afa72b6d2f1270b8cbe00d0f823499fcf848b3aa2100e35",
+    "received": "2026-12-01T20:09:44Z",
+    "testScope": "git-fixture-only"
   }
 };
 async function icoreRegressionEvidence(pins){
@@ -364,6 +374,8 @@ async function icoreRegressionEvidence(pins){
    const e=JSON.parse(await artifact("summary.json"));
    report.identity=e.schema_version===1&&e.scope==="icore-regression-only"&&hash(e.recipe_sha)===recipeKey&&hash(e.request_id)===requestKey&&hash(e.source_commit)===sourceKey&&hash(e.source_tree)===treeKey;
    if(!report.identity)throw Error("artifact_identity");
+   report.test_scope=e.test_scope==="git-fixture-only"?"git-fixture-only":(e.test_scope==="full-regression"||e.test_scope===undefined)?"full-regression":"other";
+   if(report.test_scope!==(pins.testScope||"full-regression"))throw Error("artifact_identity");
    report.stage=["preflight","source_acquisition","isolated_regression","complete"].includes(e.stage)?e.stage:"other";
    const n=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
    report.source_verified=e.source_receipt?.verified===true;
@@ -375,11 +387,12 @@ async function icoreRegressionEvidence(pins){
    report.failure_fingerprints=Array.isArray(e.regression?.failure_fingerprints)?e.regression.failure_fingerprints.slice(0,20).filter(v=>v&&["FAIL","ERROR"].includes(v.kind)&&/^[a-f0-9]{24}$/.test(v.id||"")).map(v=>({kind:v.kind,id:v.id})):[];
    const diagnosticAllowed=new Set(["git_init_error","git_clone_error","git_commit_error","git_storage_unavailable","git_identity_missing","git_unsafe_ownership","git_protocol_denied","permission_denied","readonly_filesystem","space_exhausted","missing_executable_or_file","address_in_use","network_denied","fixture_probe_git_init","fixture_probe_git_commit","fixture_probe_git_clone","fixture_probe_git_read","fixture_probe_exec_denied","fixture_probe_exec_failed"]);
    for(const cause of ["hardlink","permission","readonly","no_space","protocol_denied","ownership","source_missing","destination_exists","object_error","helper_error","unsupported","identity","unknown","timeout","launch_error"])diagnosticAllowed.add("git_fixture_clone_"+cause);
+   for(const cause of ["missing_file","upload_pack","receive_pack","pack_objects","index_pack","shell","fork_resource","thread_error","exec_format","argument_limit","too_many_files","remote_read","bad_file_descriptor","bad_address","not_directory","invalid_argument","file_busy","interrupted","io_error","child_signal"])diagnosticAllowed.add("git_fixture_clone_"+cause);
    report.diagnostic_categories=Array.isArray(e.regression?.diagnostic_categories)?[...new Set(e.regression.diagnostic_categories.filter(v=>typeof v==="string"&&diagnosticAllowed.has(v)))].sort():[];
    report.diagnostic_window_truncated=e.regression?.diagnostic_window_truncated===true;
-   const allowed=["execution_gate_closed","invalid_identity","root_host_user","source_read_token_missing","source_http_401","source_http_403","source_http_404","source_http_429","source_transport_failed","source_acquisition_timeout","source_ref_changed","source_receipt_mismatch","source_receipt_count","acquisition_rejected","repository_identity_mismatch","commit_tree_mismatch","tree_identity_or_completeness","source_size_or_count_limit","blob_digest_mismatch","child_report_unreadable","executor_rejected","container_report_unreadable","container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","tests_failed","unreviewed_skips","unittest_summary_missing","timeout","execution_or_postverification_failed","job_rejected","regression_receipt_incomplete"];
+   const allowed=["execution_gate_closed","invalid_identity","root_host_user","source_read_token_missing","source_http_401","source_http_403","source_http_404","source_http_429","source_transport_failed","source_acquisition_timeout","source_ref_changed","source_receipt_mismatch","source_receipt_count","acquisition_rejected","repository_identity_mismatch","commit_tree_mismatch","tree_identity_or_completeness","source_size_or_count_limit","blob_digest_mismatch","child_report_unreadable","executor_rejected","container_report_unreadable","container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","tests_failed","unreviewed_skips","unittest_summary_missing","timeout","execution_or_postverification_failed","job_rejected","regression_receipt_incomplete","test_scope_mismatch","fixture_count_mismatch"];
    if(e.status==="failed")report.error=allowed.includes(e.error)?e.error:"other_failure";
-   report.status=report.job_status==="success"&&e.status==="passed"&&report.stage==="complete"&&report.source_verified&&report.source_files>0&&report.isolation_passed===7&&report.regression.tests>0&&report.regression.skipped===0&&report.regression.exit_code===0&&report.tree_unchanged?"passed":e.status==="failed"?"failed":"incomplete";
+   report.status=report.job_status==="success"&&e.status==="passed"&&report.stage==="complete"&&report.source_verified&&report.source_files>0&&report.isolation_passed===7&&report.regression.tests>0&&(report.test_scope!=="git-fixture-only"||report.regression.tests===8)&&report.regression.skipped===0&&report.regression.exit_code===0&&report.tree_unchanged?"passed":e.status==="failed"?"failed":"incomplete";
    return report;
   }
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read"].includes(e.message)?e.message:"read_failed";}
