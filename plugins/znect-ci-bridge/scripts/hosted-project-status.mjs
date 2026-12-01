@@ -281,6 +281,7 @@ async function runtimePublicEvidence(pins=runtimeCompatibilityPins,gitProbe=fals
  return report;
 }
 const icoreEvidencePins={
+  "cibridge-status-read-20261201-205346": {"jobKey":"813a2b08afcb8dc70815b2ec53638b4a4d320e0ae6c6b8897372e465ddfc7bb7","workflowKey":"0e8258c53a55a1ffbe1ca789ee73bc08ddc8e0d8895526e21b55e4a850e2af5d","recipeKey":"98ccf7726618774adb3373dc56de00628228c9e3df26e8816d57f91b4826789c","requestKey":"f8a8b969636e5643b73ba0e7418bc3e4cff1c326be828bde3f95619ee34f6d9d","sourceKey":"becaa2c3ffd046815717dc49037da784636fdaaa609a33b821508c0b36344580","treeKey":"c7dd2dba54d641ea7ac7e4f2bb293548d191462c152610e06e409830449fd40a","received":"2026-12-01T20:53:46Z","testScope":"synthetic-model-only"},
   "cibridge-status-read-20261201-204500": {"jobKey":"7f756b51ff27bbd1effbe491caad44087604400de9dcaa1c49964346420c72e3","workflowKey":"89ea43ac088fc9f622cac3390ddea32cefe61fae285cfb527f098b9ed73bef3e","recipeKey":"29250d38c81507849e9de6bd4112b911c0886d4103af5ce83216b42a8464484f","requestKey":"5618b115d8196edcc7bb9381f1f1de78e92ad3408b8d6068cbadadfc6a40ddb1","sourceKey":"241e53c837be65a771eafe6bddbc68147b7d89a6eee46b57b96cd13dd892f2a5","treeKey":"39ed21de41b14f3544aac93d02f414e30f55b584e76432e3caadb150705caf17","received":"2026-12-01T20:45:00Z","testScope":"synthetic-model-only"},
   "cibridge-status-read-20261201-192410": {
     "jobKey": "de18fcedce3848c7701433e7d639886ce68f455139924cd16146d1c26f66204e",
