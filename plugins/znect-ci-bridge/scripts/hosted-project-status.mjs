@@ -249,7 +249,85 @@ async function runtimePublicEvidence(){
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read","compatibility_report"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
-if(request.request_id==="cibridge-status-read-20261201-185258"||request.request_id==="cibridge-status-read-20261201-185628"){
+async function icoreRegressionEvidence(){
+ const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
+ const jobKey="de18fcedce3848c7701433e7d639886ce68f455139924cd16146d1c26f66204e";
+ const workflowKey="da3be2bf28f7a82fb1214cf2637274969545967669f67afa74334b3e6e2d7b34";
+ const recipeKey="3167269b0841f88be0e31e4f02e7613235e82a2b0d478b72dce6b6a59a96fd2a";
+ const requestKey="612f3856430ab01dba9422a1b7517a3231fe6b9b7ccddd74a4ff32fa2db602c9";
+ const report={scope:"icore-regression-evidence",run_match:false,job_match:false,identity:false,status:"incomplete"};
+ try{
+  const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
+  const read=(path,args={})=>call(path+"?"+new URLSearchParams({...wscope,...args}),web);
+  const mrpc=(name,args)=>rpc(name,{...mscope,...args});
+  const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
+  if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("catalog");
+  const candidates=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(s=>s.id===r.id&&s.status===r.status)&&
+   (hash(r.commitSha)===recipeKey||(r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-Date.parse("2026-12-01T19:24:10Z"))<=300000))).slice(0,5);
+  report.candidate_count=candidates.length;
+  for(const row of candidates){
+   const a=await read("/api/v1/runs/"+row.id),b=await mrpc("get_run_details",{run_id:row.id});
+   if(a.run?.id!==row.id||b.run?.id!==row.id)continue;
+   const jobs=d=>(d.workflows||[]).flatMap(f=>(f.jobs||[])).filter(j=>hash(j.id)===jobKey);
+   const x=jobs(a),y=jobs(b);
+   if(x.length!==1||y.length!==1||x[0].id!==y[0].id)continue;
+   report.run_match=true;
+   const jid=x[0].id;
+   const ja=await read("/api/v1/jobs/"+jid),jb=await mrpc("get_job_details",{job_id:jid});
+   if(ja.job?.id!==jid||jb.job?.id!==jid||hash(ja.job.workflowId)!==workflowKey||ja.job.workflowId!==jb.job.workflowId||ja.job.status!==jb.job.status)throw Error("job_identity");
+   report.job_match=true;
+   // V3 job status uses outcome directly, while runStatusOf normalizes succeeded.
+   const jobOutcome=ja.job.status;
+   report.job_status=jobOutcome==="succeeded"?"success":cleanStatus(jobOutcome);
+   report.provider_job_outcome=["success","succeeded","failed","canceled","cancelled","ended","started","queued","unknown"].includes(jobOutcome)?jobOutcome:"other";
+   if(!["success","failed"].includes(report.job_status))return report;
+   const listed=await read("/api/v1/jobs/"+jid+"/artifacts");
+   const rows=Array.isArray(listed.artifacts)?listed.artifacts:[];
+   async function artifact(name){
+    const hits=rows.filter(v=>typeof v.path==="string"&&v.path.split("/").pop()===name);
+    if(hits.length!==1)throw Error("artifact_identity");
+    const item=hits[0],args={artifact_path:item.path,max_chars:40000,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{})};
+    const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
+    if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated===true||typeof d.content!=="string")throw Error("artifact_read");
+    return d.content;
+   }
+   const hits=rows.filter(v=>typeof v.path==="string"&&v.path.split("/").pop()==="summary.json");
+   if(hits.length!==1){
+    report.error="summary_missing";
+    const acts=(ja.job.steps||[]).flatMap(s=>(s.actions||[]).map(x=>({...x,execution:s.execution}))).filter(x=>(x.status==="failed"||x.outcome==="failed"||Number.isInteger(x.exitCode)&&x.exitCode!==0)&&Number.isSafeInteger(x.stepNumber)&&Number.isSafeInteger(x.execution)).slice(0,3);
+    const causes=new Set();
+    for(const action of acts)for(const stream of ["stdout","stderr"]){
+     try{
+      const data=await read("/api/v1/jobs/"+jid+"/logs",{step_num:action.stepNumber,execution:action.execution,stream,max_chars:12000});
+      if(data.job_id!==jid||typeof data.output!=="string")continue;
+      for(const [code,pattern] of [["command_guard",/iCore regression request rejected/],["source_scope",/source_http_40[134]/],["source_token",/source_read_token_missing/],["timeout",/timeout|timed out/i],["python_error",/Traceback|ModuleNotFoundError/],["docker_error",/Error response from daemon/]])if(pattern.test(data.output))causes.add(code);
+     }catch{}
+    }
+    report.observed=[...causes];return report;
+   }
+   const e=JSON.parse(await artifact("summary.json"));
+   report.identity=e.schema_version===1&&e.scope==="icore-regression-only"&&hash(e.recipe_sha)===recipeKey&&hash(e.request_id)===requestKey&&hash(e.source_commit)==="6effb8a4838c11bffbb58538d4b6d3d8951195bd7314a56450353e19cd4cd952"&&hash(e.source_tree)==="f730a7e4d7fa6782a88be9763b9b38700656ef029f978be18a8edf5797678e8f";
+   if(!report.identity)throw Error("artifact_identity");
+   report.stage=["preflight","source_acquisition","isolated_regression","complete"].includes(e.stage)?e.stage:"other";
+   const n=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
+   report.source_verified=e.source_receipt?.verified===true;
+   report.source_files=n(e.source_receipt?.files,256);
+   report.source_bytes=n(e.source_receipt?.bytes,16*1024*1024);
+   report.isolation_passed=n(e.isolation_passed,7);
+   report.regression=Object.fromEntries(["tests","skipped","failures","errors","elapsed_ms","exit_code"].map(k=>[k,n(e.regression?.[k],10000000)]));
+   report.tree_unchanged=e.regression?.source_tree_unchanged===true;
+   report.failure_fingerprints=Array.isArray(e.regression?.failure_fingerprints)?e.regression.failure_fingerprints.slice(0,20).filter(v=>v&&["FAIL","ERROR"].includes(v.kind)&&/^[a-f0-9]{24}$/.test(v.id||"")).map(v=>({kind:v.kind,id:v.id})):[];
+   const allowed=["execution_gate_closed","invalid_identity","root_host_user","source_read_token_missing","source_http_401","source_http_403","source_http_404","source_http_429","source_transport_failed","source_acquisition_timeout","source_ref_changed","source_receipt_mismatch","source_receipt_count","acquisition_rejected","repository_identity_mismatch","commit_tree_mismatch","tree_identity_or_completeness","source_size_or_count_limit","blob_digest_mismatch","child_report_unreadable","executor_rejected","container_report_unreadable","container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","tests_failed","unreviewed_skips","unittest_summary_missing","timeout","execution_or_postverification_failed","job_rejected","regression_receipt_incomplete"];
+   if(e.status==="failed")report.error=allowed.includes(e.error)?e.error:"other_failure";
+   report.status=report.job_status==="success"&&e.status==="passed"&&report.stage==="complete"&&report.source_verified&&report.source_files>0&&report.isolation_passed===7&&report.regression.tests>0&&report.regression.skipped===0&&report.regression.exit_code===0&&report.tree_unchanged?"passed":e.status==="failed"?"failed":"incomplete";
+   return report;
+  }
+ }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read"].includes(e.message)?e.message:"read_failed";}
+ return report;
+}
+if(request.request_id==="cibridge-status-read-20261201-192410"){
+ const result=await icoreRegressionEvidence();console.log(JSON.stringify({bridge_icore_regression_evidence:result}));if(result.status!=="passed")process.exitCode=1;
+}else if(request.request_id==="cibridge-status-read-20261201-185258"||request.request_id==="cibridge-status-read-20261201-185628"){
  const result=await runtimePublicEvidence();
  console.log(JSON.stringify({bridge_runtime_public_evidence:result}));
  if(result.status!=="passed")process.exitCode=1;
