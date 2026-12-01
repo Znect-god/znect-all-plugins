@@ -1,5 +1,5 @@
 {
-  "operation": "deploy",
-  "request_id": "cibridge-ai-workflow-20261201-01",
+  "operation": "acceptance",
+  "request_id": "cibridge-ai-workflow-live-20261201-02",
   "source_sha": "16e293eab69e6522392627084ba4090f30ac4dc9"
 }
