@@ -267,6 +267,15 @@ const icoreEvidencePins={
     "sourceKey": "8df212e437e95656a1049252e56d901fab95b3a5063fe22b47fb210266f8244c",
     "treeKey": "f3c43974995ef2846a50ebfd2b2d5e91ea46e85e06f8705e5232e8a6d88913d8",
     "received": "2026-12-01T19:40:38Z"
+  },
+  "cibridge-status-read-20261201-194812": {
+    "jobKey": "8d4e4cc2b2bc27666f381dcd6133f6f73f0d38691162797928c511b9cad3f06f",
+    "workflowKey": "fb357576e08c5f9fa477c4116b8b42c2663e6afbbb7851658bacaad7c811f182",
+    "recipeKey": "5d3205600e48dd21e4e1d6135669f61cbcf03de9226dda9abc7cc7d586f5781f",
+    "requestKey": "c96047b60061c534b48d4da939bfaa47db637c0d6c81bce7ad80233a32b2b7fc",
+    "sourceKey": "cba585675d498c4d8dae916b4d338b55a92982261d1f38bc4ad0733c0cb889e4",
+    "treeKey": "33da32436129976809c816563660e24d0b5dba37b3a6f9193e40ba2012b72854",
+    "received": "2026-12-01T19:48:12Z"
   }
 };
 async function icoreRegressionEvidence(pins){
@@ -335,6 +344,7 @@ async function icoreRegressionEvidence(pins){
    report.tree_unchanged=e.regression?.source_tree_unchanged===true;
    report.failure_fingerprints=Array.isArray(e.regression?.failure_fingerprints)?e.regression.failure_fingerprints.slice(0,20).filter(v=>v&&["FAIL","ERROR"].includes(v.kind)&&/^[a-f0-9]{24}$/.test(v.id||"")).map(v=>({kind:v.kind,id:v.id})):[];
    const diagnosticAllowed=new Set(["git_init_error","git_clone_error","git_commit_error","git_storage_unavailable","git_identity_missing","git_unsafe_ownership","git_protocol_denied","permission_denied","readonly_filesystem","space_exhausted","missing_executable_or_file","address_in_use","network_denied","fixture_probe_git_init","fixture_probe_git_commit","fixture_probe_git_clone","fixture_probe_git_read","fixture_probe_exec_denied","fixture_probe_exec_failed"]);
+   for(const cause of ["hardlink","permission","readonly","no_space","protocol_denied","ownership","source_missing","destination_exists","object_error","helper_error","unsupported","identity","unknown","timeout","launch_error"])diagnosticAllowed.add("git_fixture_clone_"+cause);
    report.diagnostic_categories=Array.isArray(e.regression?.diagnostic_categories)?[...new Set(e.regression.diagnostic_categories.filter(v=>typeof v==="string"&&diagnosticAllowed.has(v)))].sort():[];
    report.diagnostic_window_truncated=e.regression?.diagnostic_window_truncated===true;
    const allowed=["execution_gate_closed","invalid_identity","root_host_user","source_read_token_missing","source_http_401","source_http_403","source_http_404","source_http_429","source_transport_failed","source_acquisition_timeout","source_ref_changed","source_receipt_mismatch","source_receipt_count","acquisition_rejected","repository_identity_mismatch","commit_tree_mismatch","tree_identity_or_completeness","source_size_or_count_limit","blob_digest_mismatch","child_report_unreadable","executor_rejected","container_report_unreadable","container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","tests_failed","unreviewed_skips","unittest_summary_missing","timeout","execution_or_postverification_failed","job_rejected","regression_receipt_incomplete"];
