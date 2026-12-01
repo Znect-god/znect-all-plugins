@@ -186,7 +186,70 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
  }catch(e){report.errors.target=error(e);}
  return report;
 }
-if(request.request_id.startsWith("cibridge-diag-")){
+// Narrow read-only evidence check for the observed public Runtime preflight.
+// Only fingerprints and bounded non-identifying public compatibility results.
+async function runtimePublicEvidence(){
+ const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
+ const jobKey="44af7f62292a333ff07359d40600a931e82ce68af13734f857f79e738317d50f";
+ const workflowKey="00a4e0da4852c2d3314b6a8749039a8172f8d8c427ad9c3c6bb257276c833f2f";
+ const recipeKey="1c477f99a7fdd44aafad206ac26f921490dd8ae8513787a39ed46ae4a68fdf77";
+ const requestKey="592817665bb7a33e7fba7c482172eb5114e062e1cfaf6cadd6f852ed0978a8d5";
+ const report={scope:"public-runtime-preflight-evidence",run_match:false,job_match:false,identity:false,status:"incomplete"};
+ try{
+  const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
+  const read=(path,args={})=>call(path+"?"+new URLSearchParams({...wscope,...args}),web);
+  const mrpc=(name,args)=>rpc(name,{...mscope,...args});
+  const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
+  if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("catalog");
+  const candidates=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(s=>s.id===r.id&&s.status===r.status)&&
+   (hash(r.commitSha)===recipeKey||(r.status==="success"&&r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-Date.parse("2026-12-01T18:52:43Z"))<=300000))).slice(0,5);
+  report.candidate_count=candidates.length;
+  for(const row of candidates){
+   const a=await read("/api/v1/runs/"+row.id),b=await mrpc("get_run_details",{run_id:row.id});
+   if(a.run?.id!==row.id||b.run?.id!==row.id)continue;
+   const jobs=d=>(d.workflows||[]).flatMap(f=>(f.jobs||[])).filter(j=>hash(j.id)===jobKey);
+   const x=jobs(a),y=jobs(b);
+   if(x.length!==1||y.length!==1||x[0].id!==y[0].id)continue;
+   report.run_match=true;
+   const jid=x[0].id;
+   const ja=await read("/api/v1/jobs/"+jid),jb=await mrpc("get_job_details",{job_id:jid});
+   if(ja.job?.id!==jid||jb.job?.id!==jid||hash(ja.job.workflowId)!==workflowKey||ja.job.workflowId!==jb.job.workflowId||ja.job.status!==jb.job.status)throw Error("job_identity");
+   report.job_match=true;report.job_status=cleanStatus(ja.job.status);
+   const listed=await read("/api/v1/jobs/"+jid+"/artifacts");
+   const rows=Array.isArray(listed.artifacts)?listed.artifacts:[];
+   async function artifact(name){
+    const hits=rows.filter(v=>typeof v.path==="string"&&v.path.split("/").pop()===name);
+    if(hits.length!==1)throw Error("artifact_identity");
+    const item=hits[0],args={artifact_path:item.path,max_chars:40000,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{})};
+    const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
+    if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated===true||typeof d.content!=="string")throw Error("artifact_read");
+    return d.content;
+   }
+   const recipe=await artifact("recipe-sha.txt"),req=await artifact("request-id.txt");
+   report.identity=hash(recipe.trim())===recipeKey&&hash(req.trim())===requestKey;
+   if(!report.identity)throw Error("artifact_identity");
+   const log=await artifact("public-compatibility.log");
+   const parsed=log.split(/\r?\n/).flatMap(s=>{try{return [JSON.parse(s)]}catch{return []}});
+   const evidence=parsed.filter(v=>v.scope==="public-runtime-compatibility-only");
+   if(evidence.length!==1)throw Error("compatibility_report");
+   const e=evidence[0];
+   const flags=["--alias","--ctx-size","--gpu-layers","--host","--port","--threads"];
+   const groups=["capabilities_seccomp","network_none_loopback_ok","no_visible_credential_channels","nonroot","private_tmp_writable","readonly_root_and_input","resource_bounds"];
+   report.runtime_version=e.runtime_version==="b9354"?"b9354":"other";
+   report.version_exit=e.version_exit===0?0:null;
+   report.flags_passed=flags.filter(k=>e.flags?.[k]===true).length;
+   report.isolation_passed=groups.filter(k=>e.isolation?.[k]===true).length;
+   report.status=report.job_status==="success"&&e.status==="passed"&&report.runtime_version==="b9354"&&report.version_exit===0&&report.flags_passed===6&&report.isolation_passed===7?"passed":"incomplete";
+   return report;
+  }
+ }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read","compatibility_report"].includes(e.message)?e.message:"read_failed";}
+ return report;
+}
+if(request.request_id==="cibridge-status-read-20261201-185258"){
+ const result=await runtimePublicEvidence();
+ console.log(JSON.stringify({bridge_runtime_public_evidence:result}));
+ if(result.status!=="passed")process.exitCode=1;
+}else if(request.request_id.startsWith("cibridge-diag-")){
  const result=await targetedDiagnostic();console.log(JSON.stringify({bridge_target_diagnostic:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
 }else{
 try{
