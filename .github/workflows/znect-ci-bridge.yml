@@ -49,7 +49,8 @@ jobs:
           cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
 
       - name: Resolve patched cross-spawn metadata (one-time, no checkout mutation)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-dev' && github.event.head_commit.message == 'ci(cibridge): resolve audited cross-spawn lock entry'
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-dev' && github.event.head_commit.message == 'Cibridge dependency metadata probe 20261201-01'
         run: |
           set -euo pipefail
           npm view cross-spawn@7.1.0 version dist dependencies engines license --json --registry=https://registry.npmjs.org/
