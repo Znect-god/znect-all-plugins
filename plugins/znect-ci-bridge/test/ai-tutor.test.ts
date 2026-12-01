@@ -50,3 +50,24 @@ describe("autonomous developer workflow",()=>{
   expect(AI_TUTOR_PROMPTS.en).toContain("every active roadmap");
  });
 });
+
+
+describe("user-owned connection discovery",()=>{
+ it("checks existing routes before onboarding without author-specific infrastructure",()=>{
+  const en=AI_TUTOR_PROMPTS.en,ru=AI_TUTOR_PROMPTS.ru;
+  for(const prompt of [en,ru]){
+   expect(prompt).not.toContain("Znect-god/");
+   expect(prompt).not.toContain("znect699.workers.dev");
+   expect(prompt).toContain("DNS");expect(prompt).toContain("CI/runner/relay");
+   expect(prompt).toContain("401/403");expect(prompt).toContain("429");
+   expect(prompt).toContain("project_id/connection_id");expect(prompt).toContain("exact-subject");
+  }
+  expect(en.indexOf("Discover the user's capabilities")).toBeLessThan(en.indexOf("INITIAL SETUP ONLY"));
+  expect(ru.indexOf("Сначала самостоятельно обнаружь")).toBeLessThan(ru.indexOf("ТОЛЬКО ДЛЯ ПЕРВИЧНОЙ НАСТРОЙКИ"));
+  expect(en).toContain("manual handoff is not an automatic connection");
+  expect(ru).toContain("не называй ручной перенос автоматическим подключением");
+  expect(en).toContain("only if none is available");expect(ru).toContain("только если его нет");
+  expect(en).not.toContain("Start by asking which step I am on");
+  expect(ru).not.toContain("Начни с вопроса, на каком этапе");
+ });
+});
