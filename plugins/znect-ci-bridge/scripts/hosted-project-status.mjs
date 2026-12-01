@@ -281,6 +281,7 @@ async function runtimePublicEvidence(pins=runtimeCompatibilityPins,gitProbe=fals
  return report;
 }
 const icoreEvidencePins={
+  "cibridge-status-read-20261201-204500": {"jobKey":"7f756b51ff27bbd1effbe491caad44087604400de9dcaa1c49964346420c72e3","workflowKey":"89ea43ac088fc9f622cac3390ddea32cefe61fae285cfb527f098b9ed73bef3e","recipeKey":"29250d38c81507849e9de6bd4112b911c0886d4103af5ce83216b42a8464484f","requestKey":"5618b115d8196edcc7bb9381f1f1de78e92ad3408b8d6068cbadadfc6a40ddb1","sourceKey":"241e53c837be65a771eafe6bddbc68147b7d89a6eee46b57b96cd13dd892f2a5","treeKey":"39ed21de41b14f3544aac93d02f414e30f55b584e76432e3caadb150705caf17","received":"2026-12-01T20:45:00Z","testScope":"synthetic-model-only"},
   "cibridge-status-read-20261201-192410": {
     "jobKey": "de18fcedce3848c7701433e7d639886ce68f455139924cd16146d1c26f66204e",
     "workflowKey": "da3be2bf28f7a82fb1214cf2637274969545967669f67afa74334b3e6e2d7b34",
