@@ -23,7 +23,7 @@ Native full CI on development revision pending. Local 63 relay + 5 pilot gate te
 
 ## Remaining work before deletion
 - [ ] Preserve every branch tip as durable verified tag or complete Git bundle, including unique divergences; compare content, not only ancestry.
-- [ ] Integrate or explicitly reject unique changes in docs/cybridge-beta-license, docs/cybridge-release-audit, docs/cybridge-catalog-sync, docs/znect-ip-register, work/cibridge-multiproject-relay, work/cibridge-public-existing-tokens, work/cibridge-public-single-token. Theme already has new allowlisted persistence; confirm equivalent tests, not wholesale old file replacement. Support and fail-closed relay are transferred in this consolidation.
+- [ ] Integrate or explicitly reject unique changes in docs/Cibridge-beta-license, docs/Cibridge-release-audit, docs/Cibridge-catalog-sync, docs/znect-ip-register, work/cibridge-multiproject-relay, work/cibridge-public-existing-tokens, work/cibridge-public-single-token. Theme already has new allowlisted persistence; confirm equivalent tests, not wholesale old file replacement. Support and fail-closed relay are transferred in this consolidation.
 - [ ] Reconcile PR #28, #29, #30, #34, #35, #36 and verify external Cloudflare branch bindings. Do not close/delete based on ancestry alone.
 - [ ] Exact native CI, package checksums, independent live read tests, external MCP and Android acceptance, rollback. Do not claim a finished 1.0.0 before acceptance.
 - [ ] Sync reusable experiment with accepted develop after preserving its tip. Delete only verified obsolete CI Bridge branches, keeping all other modules.
