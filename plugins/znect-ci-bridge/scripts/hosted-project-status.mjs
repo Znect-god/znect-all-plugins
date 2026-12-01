@@ -110,6 +110,49 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
    for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:40000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
    report.steps.push(rec);
   }
+
+  // Operator-only smoke evidence: never emit file names or raw artifact contents.
+  if(a.job.name==="central-android-smoke"||report.steps.some(s=>s.name==="Validate APK provenance and run isolated Android smoke")){
+   const e={status:"unavailable",identity:false,listed:false};
+   report.android=e;
+   try{
+    const list=await read("/api/v1/jobs/"+jid+"/artifacts");
+    const rows=Array.isArray(list.artifacts)?list.artifacts:[];
+    const get=async rel=>{
+     const items=rows.filter(v=>v.path===rel||v.path.endsWith("/"+rel));
+     if(items.length!==1)return null;
+     const item=items[0],args={artifact_path:item.path,max_chars:40000,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{})};
+     const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
+     if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated||typeof d.content!=="string")return null;
+     return d.content;
+    };
+    e.listed=true;
+    const raw=await get("android-smoke-report/assistant-summary.json");
+    if(raw){
+     const x=JSON.parse(raw);
+     if(x.version===1&&x.project_id==="znect-clockwork"&&x.package==="com.znect.clockwork"&&x.ci_run?.workflow_id===a.job.workflowId&&x.ci_run?.job==="central-android-smoke"&&x.ci_run?.recipe_sha===wr[0].commitSha){
+      e.identity=true;e.status=["passed","failed","incomplete"].includes(x.status)?x.status:"unknown";
+      e.api31=x.api===31;e.apk_hash_present=/^[a-f0-9]{64}$/.test(x.apk_sha256||"");
+      e.codes=Object.fromEntries(["job","runner","smoke"].filter(k=>Number.isInteger(x.exit_codes?.[k])&&x.exit_codes[k]>=0&&x.exit_codes[k]<=255).map(k=>[k,x.exit_codes[k]]));
+      e.lifecycle_steps=Array.isArray(x.steps)?x.steps.filter((v,i)=>v.index===i+1&&v.action===["rotate","rotate","night","night","memory"][i]&&v.status==="passed").length:null;
+      e.instrumentation=["passed","failed","incomplete"].includes(x.instrumentation?.status)?x.instrumentation.status:"not_observed";
+      e.tests=Array.isArray(x.instrumentation?.tests)?x.instrumentation.tests.length:null;
+      const fixed=["job_nonzero_exit","runner_nonzero_exit","smoke_nonzero_exit","target_crash_marker","scenario_failed","scenario_step_failed"];
+      e.failure_labels=Array.isArray(x.failures)?fixed.filter(k=>x.failures.includes(k)):[];
+      const labels=["run/smoke/screenshot.png","run/smoke/ui.xml","run/ui-scenario/scenario-result.json","run/instrumentation/instrumentation-summary.json","run/instrumentation/instrumentation-raw.txt","smoke-input.json","ui-profile.txt","run/source-sha.txt","run/runner-exit-code.txt","run/smoke/exit-code.txt","run/smoke/install.txt","run/smoke/launch.txt"];
+      e.evidence=Object.fromEntries(labels.map(k=>[k,!!x.evidence?.[k]]));
+      e.missing_count=Array.isArray(x.missing)?x.missing.length:null;e.invalid_count=Array.isArray(x.invalid)?x.invalid.length:null;
+      e.screenshot_present=!!x.evidence?.["run/smoke/screenshot.png"];
+     }
+    }
+    const pre=await get("android-smoke-report/preflight-error.txt");
+    const ins=await get("android-smoke-report/run/instrumentation/instrumentation-summary.json");
+    const sc=await get("android-smoke-report/run/ui-scenario/scenario-result.json");
+    if(pre!==null){e.preflight_empty=pre.trim()==="";for(const [id,re] of [["instrumentation_provenance",/Instrumentation artifact rejected/],["kvm",/KVM unavailable/],["sdk",/Android SDK unavailable/],["gate",/execution gate is closed/],["apk",/APK content SHA-256 mismatch/]])if(re.test(pre))observed.add(id);}
+    if(ins){const v=JSON.parse(ins);const allowed=["instrumentation_gate_closed","unexpected_adb_device","unexpected_qemu","unexpected_boot","unexpected_api","unexpected_abi","target_not_installed","test_install_not_confirmed","unexpected_instrumentation_runner","instrumentation_raw_failed","nonpassing_test_status","missing_tests","unexpected_test_identity_or_count","missing_or_inconsistent_final_result","execution_or_result_error"];e.instrumentation_failure=allowed.includes(v.failure)?v.failure:v.status==="failed"?"other":null;}
+    if(sc){const v=JSON.parse(sc);e.scenario_status=["passed","failed"].includes(v.status)?v.status:"other";}
+   }catch(err){e.error=error(err);}
+  }
   report.failures=[...matched];report.observed=[...observed];report.test_failures=[...testFailures.values()].slice(0,20);report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
  }catch(e){report.errors.target=error(e);}
  return report;
