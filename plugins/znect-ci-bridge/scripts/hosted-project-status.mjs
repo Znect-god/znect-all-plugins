@@ -326,6 +326,16 @@ const icoreEvidencePins={
     "treeKey": "7cd3616d80e40805fbae531fced19df5f162e9158692ec90a230ae791cdd3129",
     "received": "2026-12-01T20:18:27Z",
     "testScope": "full-regression"
+  },
+  "cibridge-status-read-20261201-202610": {
+    "jobKey": "530e2309012074c41e3ff04696633e83c0ecf6d8d207933811079bfac0f912c7",
+    "workflowKey": "dd0a02887d077666b2c2455db8344625463d004a3fa2c16984b87292e97fa030",
+    "recipeKey": "80b38fac242f1c2ba9060ba95ea4eda70fbfc7193861f34868cbbc027e529fa9",
+    "requestKey": "4b28ab747a6a536386bd11c99bcf5ac6030c3157d5e6ec95fe1045e32ba38ae5",
+    "sourceKey": "ba9d5cddc625ccb80f8bc7ee23a9151629cf6b73a191632662f00d19d2389703",
+    "treeKey": "7cd3616d80e40805fbae531fced19df5f162e9158692ec90a230ae791cdd3129",
+    "received": "2026-12-01T20:26:10Z",
+    "testScope": "full-regression"
   }
 };
 async function icoreRegressionEvidence(pins){
@@ -394,6 +404,8 @@ async function icoreRegressionEvidence(pins){
    report.isolation_passed=n(e.isolation_passed,7);
    report.regression=Object.fromEntries(["tests","skipped","failures","errors","elapsed_ms","exit_code"].map(k=>[k,n(e.regression?.[k],10000000)]));
    report.tree_unchanged=e.regression?.source_tree_unchanged===true;
+   const resourceKeys=["pids_start","pids_end","pids_peak_observed","pids_limit","pids_denied_delta","zombies_peak_observed","zombies_end","memory_peak_observed_bytes","scratch_peak_observed_bytes","samples"];
+   if(e.regression?.resources&&typeof e.regression.resources==="object")report.resources=Object.fromEntries(resourceKeys.filter(k=>Number.isSafeInteger(e.regression.resources[k])&&e.regression.resources[k]>=0&&e.regression.resources[k]<=1e15).map(k=>[k,e.regression.resources[k]]));
    report.failure_fingerprints=Array.isArray(e.regression?.failure_fingerprints)?e.regression.failure_fingerprints.slice(0,20).filter(v=>v&&["FAIL","ERROR"].includes(v.kind)&&/^[a-f0-9]{24}$/.test(v.id||"")).map(v=>({kind:v.kind,id:v.id})):[];
    const diagnosticAllowed=new Set(["git_init_error","git_clone_error","git_commit_error","git_storage_unavailable","git_identity_missing","git_unsafe_ownership","git_protocol_denied","permission_denied","readonly_filesystem","space_exhausted","missing_executable_or_file","address_in_use","network_denied","fixture_probe_git_init","fixture_probe_git_commit","fixture_probe_git_clone","fixture_probe_git_read","fixture_probe_exec_denied","fixture_probe_exec_failed"]);
    for(const cause of ["hardlink","permission","readonly","no_space","protocol_denied","ownership","source_missing","destination_exists","object_error","helper_error","unsupported","identity","unknown","timeout","launch_error"])diagnosticAllowed.add("git_fixture_clone_"+cause);
