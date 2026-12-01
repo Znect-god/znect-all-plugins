@@ -38,7 +38,7 @@ try{
     execFileSync(process.execPath,[join(root,"scripts/stage-edition.mjs"),mode,join(canonical,mode)],{stdio:"inherit"});
   }
   mkdirSync(join(canonical,"documentation"));
-  const docs=["PROJECT_REGISTRY.md","RELEASE_AUDIT.md","UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md","CONFIGURED_RELAY.md","REPOSITORY_TOPOLOGY.md","SETUP_WIZARD.md","SETUP_WIZARD.html","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md","PUBLIC_SESSIONS.md","RELEASE_1_0_0.md","BRANCH_POLICY.md"];
+  const docs=["AUTONOMOUS_CIRCLECI_FOR_AI.md","PROJECT_REGISTRY.md","RELEASE_AUDIT.md","UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md","CONFIGURED_RELAY.md","REPOSITORY_TOPOLOGY.md","SETUP_WIZARD.md","SETUP_WIZARD.html","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md","PUBLIC_SESSIONS.md","RELEASE_1_0_0.md","BRANCH_POLICY.md"];
   for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
   for(const name of ["LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","plugin.json","SUPPORT.md"])cpSync(join(root,name),join(canonical,name));
   mkdirSync(join(canonical,"scripts"));
@@ -48,7 +48,7 @@ try{
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
     simultaneous_supported:true,live_verified:false,contains_credentials:false};
   writeFileSync(join(canonical,"PRODUCT.json"),JSON.stringify(manifest,null,2)+"\n");
-  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. ZNCL-1.1 permits non-commercial redistribution subject to attribution and notices. [Support the original author](SUPPORT.md). Stable package acceptance pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
+  writeFileSync(join(canonical,"README.md"),"# Znect CI Bridge "+version+"\n\nOne product, two connection modes. Read documentation/START_HERE.md first, then UNIFIED_PRODUCT_ARCHITECTURE.md and DUAL_EDITION_SETUP.md. For AI developers read documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md. Read LICENSE.md and THIRD_PARTY_NOTICES.md. ZNCL-1.1 permits non-commercial redistribution subject to attribution and notices. [Support the original author](SUPPORT.md). Stable package acceptance pending. Verify integrity before installing. Install only the required runtime under standard/ or mcp/; both can run independently. This is source staging, not a released or deployed package. No credentials are included.\n");
   const files=[];
   function walk(dir){
     for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
