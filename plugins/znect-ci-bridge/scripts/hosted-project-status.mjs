@@ -1,6 +1,7 @@
 // Operator-only bounded, read-only status check. Never print provider payloads or credentials.
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
+import {parseSyntheticModelEvidence} from "./synthetic-model-evidence.mjs";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||!/^(?:cibridge-status-read-[0-9]{8}-[0-9]{6}|cibridge-diag-[a-f0-9]{24}-[a-f0-9]{16}-[0-9]{6})$(?![\s\S])/.test(request.request_id))throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
@@ -394,6 +395,10 @@ async function icoreRegressionEvidence(pins){
    const e=JSON.parse(await artifact("summary.json"));
    report.identity=e.schema_version===1&&e.scope==="icore-regression-only"&&hash(e.recipe_sha)===recipeKey&&hash(e.request_id)===requestKey&&hash(e.source_commit)===sourceKey&&hash(e.source_tree)===treeKey;
    if(!report.identity)throw Error("artifact_identity");
+   if(pins.testScope==="synthetic-model-only"){
+    const model=parseSyntheticModelEvidence(e,report.job_status);
+    return {...report,...model};
+   }
    report.test_scope=e.test_scope==="git-fixture-only"?"git-fixture-only":(e.test_scope==="full-regression"||e.test_scope===undefined)?"full-regression":"other";
    if(report.test_scope!==(pins.testScope||"full-regression"))throw Error("artifact_identity");
    report.stage=["preflight","source_acquisition","isolated_regression","complete"].includes(e.stage)?e.stage:"other";

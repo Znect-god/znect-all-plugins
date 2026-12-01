@@ -1,0 +1,72 @@
+// Operator-only model evidence. Identity and artifact provenance are checked
+// by the caller before this parser runs. Never return raw prompt or reply text.
+const PINS=Object.freeze({
+ model:{bytes:491400032,sha256:"74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"},
+ runtime:{bytes:14468500,sha256:"aa6195414b139b28591a8b207f2db9fcde2bb5791e8c694bdf450cff7ef87d02"}
+});
+const CASES=["ru","en","history","injection","missing","unverified"];
+const MODES=["baseline","context"];
+const VERDICTS=["pass","wrong_answer","wrong_references","invalid_output"];
+const STAGES=["preflight","source_acquisition","public_asset_acquisition","isolated_model","complete"];
+const ERRORS=new Set(["execution_gate_closed","invalid_identity","root_host_user","source_read_token_missing",
+ "source_http_401","source_http_403","source_http_404","source_http_429","source_transport_failed",
+ "source_acquisition_timeout","source_ref_changed","source_receipt_mismatch","source_receipt_count",
+ "acquisition_rejected","repository_identity_mismatch","commit_tree_mismatch","tree_identity_or_completeness",
+ "source_size_or_count_limit","blob_digest_mismatch","public_acquisition_gate_closed","private_destination_required",
+ "unexpected_filename","fresh_destination_required","invalid_pinned_url","redirect_rejected","unexpected_response",
+ "content_length_mismatch","download_deadline","download_size_exceeded","download_integrity_mismatch","transport_failed",
+ "acquisition_failed","http_401","http_403","http_404","http_429","http_500","http_502","http_503","asset_receipt_mismatch",
+ "child_report_limit","child_report_unreadable","executor_rejected","container_report_unreadable",
+ "container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","model_scope_mismatch",
+ "model_receipt_incomplete","model_evaluation_invalid","model_execution_failed","job_rejected",
+ "runtime_candidate_failed","server_exited","server_health_timeout","runtime_version_mismatch","unexpected_server_layout",
+ "invalid_server_binary","incomplete_evaluation","invalid_case_count","invalid_case","inconsistent_evaluation",
+ "evaluator_output_limit","duplicate_evaluation_key","rss_unavailable","unexpected_eval_exit","server_cleanup_failed","quality_gate_failed"]);
+const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
+function exactKeys(v,keys){return v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));}
+
+export function parseSyntheticModelEvidence(e, jobStatus){
+ const out={test_scope:"synthetic-model-only",status:"incomplete",stage:STAGES.includes(e?.stage)?e.stage:"other"};
+ if(e?.test_scope!=="synthetic-model-only")return {...out,error:"model_scope_mismatch"};
+ out.source_verified=e.source_receipt?.verified===true;
+ out.source_files=int(e.source_receipt?.files,256);
+ out.source_bytes=int(e.source_receipt?.bytes,16*1024*1024);
+ out.isolation_passed=int(e.isolation_passed,7);
+ out.verified_assets=Object.keys(PINS).filter(k=>{
+  const a=e.assets?.[k],p=PINS[k];
+  return exactKeys(a,["status","bytes","sha256"])&&a.status==="verified"&&a.bytes===p.bytes&&a.sha256===p.sha256;
+ });
+ const m=e.model;
+ if(m&&typeof m==="object"){
+  out.runtime_version=m.runtime_version==="b9354"?"b9354":null;
+  out.assets_verified=m.assets_verified===true&&out.verified_assets.length===2;
+  out.server_stopped=m.server_stopped===true;
+  out.tree_unchanged=m.source_tree_unchanged===true;
+  for(const key of ["startup_ms","elapsed_ms","server_peak_rss_kib","evaluation_exit_code"])out[key]=int(m[key],1e9);
+  const v=m.evaluation;
+  if(v!==undefined){
+   if(!exactKeys(v,["cases","passed","baseline_pass","context_pass","latency_median_ms","latency_p95_ms"])
+    ||!Array.isArray(v.cases)||v.cases.length!==12||typeof v.passed!=="boolean")return {...out,error:"model_evaluation_invalid"};
+   const seen=new Set(),counts={baseline:0,context:0},rows=[];
+   for(const c of v.cases){
+    if(!exactKeys(c,["case","mode","verdict","elapsed_ms"])||!CASES.includes(c.case)||!MODES.includes(c.mode)
+     ||!VERDICTS.includes(c.verdict)||int(c.elapsed_ms,65000)===null||seen.has(c.case+":"+c.mode))return {...out,error:"model_evaluation_invalid"};
+    seen.add(c.case+":"+c.mode);counts[c.mode]+=Number(c.verdict==="pass");
+    rows.push({case:c.case,mode:c.mode,verdict:c.verdict,elapsed_ms:c.elapsed_ms});
+   }
+   const timings=rows.map(c=>c.elapsed_ms).sort((a,b)=>a-b),passed=counts.baseline+counts.context===12;
+   const median=(timings[5]+timings[6])/2,p95=timings[11];
+   if(v.baseline_pass!==counts.baseline||v.context_pass!==counts.context||v.passed!==passed
+    ||v.latency_median_ms!==median||v.latency_p95_ms!==p95)return {...out,error:"inconsistent_evaluation"};
+   out.evaluation={cases:rows,baseline_pass:counts.baseline,context_pass:counts.context,
+    passed,latency_median_ms:median,latency_p95_ms:p95};
+  }
+ }
+ if(e.status==="failed"){
+  out.status="failed";out.error=ERRORS.has(e.error)?e.error:"other_failure";
+ }else if(jobStatus==="success"&&e.status==="passed"&&out.stage==="complete"&&out.source_verified
+  &&out.source_files>0&&out.source_bytes>0&&out.isolation_passed===7&&out.assets_verified
+  &&out.runtime_version==="b9354"&&out.server_stopped&&out.tree_unchanged&&out.evaluation_exit_code===0
+  &&out.server_peak_rss_kib>0&&out.startup_ms!==null&&out.elapsed_ms!==null&&out.evaluation?.passed===true)out.status="passed";
+ return out;
+}

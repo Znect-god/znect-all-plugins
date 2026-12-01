@@ -48,6 +48,11 @@ jobs:
           cache: npm
           cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
 
+      - name: Test model evidence parser (no dependencies, credentials or network)
+        run: |
+          node --check scripts/hosted-project-status.mjs
+          node --test test/synthetic-model-evidence.node.mjs
+
       - name: Install locked dependencies
         run: npm ci
 
