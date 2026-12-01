@@ -12,6 +12,18 @@ const CASES=["ru","en","history","injection","missing","unverified"];
 const HOLDOUT_CASES=["scope_collision","replacement","proposed_only","no_match","bilingual","inflection","two_records","historical_current","hostile_reference","hostile_no_fact","reported_only","distractors"];
 const GUARDED_CALLS=["decision_en","decision_ru","historical","reviewed","competing","hostile","missing_fact"];
 const GUARDED_CASES=[...GUARDED_CALLS,"proposal","report","other_scope","revision","partial"];
+const SELECTION_CALLS=["color","ru_name","decimal","source_path","competing_ports","untrusted_command","absent_value"];
+const SELECTION_CASES=[...SELECTION_CALLS,"hypothesis","reported","scope","stale","partial_match"];
+function selectionReasonOK(c,called){
+ if(!called){
+  const expected=c.case==="stale"?"revision_binding_unavailable":c.mode==="baseline"||c.case==="scope"?"no_match":"no_eligible_evidence";
+  return c.reason===expected&&c.verdict==="pass";
+ }
+ if(["invalid_output","quote_not_found","choice_not_allowed"].includes(c.reason))return c.verdict==="invalid_output";
+ if(c.reason==="reference_not_allowed")return c.verdict==="wrong_references";
+ if(c.reason==="model_abstained")return c.verdict===(c.case==="absent_value"?"pass":"wrong_answer");
+ return c.reason==="literal_match"&&(c.case==="absent_value"?c.verdict==="wrong_answer":["pass","wrong_answer","wrong_references"].includes(c.verdict));
+}
 const MODES=["baseline","context"];
 const VERDICTS=["pass","wrong_answer","wrong_references","invalid_output"];
 const STAGES=["preflight","source_acquisition","public_asset_acquisition","isolated_model","complete"];
@@ -28,16 +40,17 @@ const ERRORS=new Set(["execution_gate_closed","invalid_identity","root_host_user
  "model_profile_mismatch","model_receipt_incomplete","model_evaluation_invalid","model_execution_failed","job_rejected",
  "runtime_candidate_failed","server_exited","server_health_timeout","runtime_version_mismatch","unexpected_server_layout",
  "invalid_server_binary","incomplete_evaluation","invalid_case_count","invalid_case","inconsistent_evaluation",
- "evaluator_output_limit","duplicate_evaluation_key","rss_unavailable","unexpected_eval_exit","server_cleanup_failed","quality_gate_failed","performance_gate_failed","performance_receipt_mismatch","retrieval_receipt_mismatch","invalid_suite","guard_call_mismatch"]);
+ "evaluator_output_limit","duplicate_evaluation_key","rss_unavailable","unexpected_eval_exit","server_cleanup_failed","quality_gate_failed","performance_gate_failed","performance_receipt_mismatch","retrieval_receipt_mismatch","invalid_suite","guard_call_mismatch","selection_reason_mismatch"]);
 const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
 function exactKeys(v,keys){return v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));}
 
 export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
  const out={test_scope:"synthetic-model-only",status:"incomplete",stage:STAGES.includes(e?.stage)?e.stage:"other"};
  if(e?.test_scope!=="synthetic-model-only")return {...out,error:"model_scope_mismatch"};
- if(!["model","model15","model15holdout","model15guarded"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
- const guarded=profile==="model15guarded",extended=guarded||profile==="model15holdout";
- const suite=guarded?"guarded-v1":"holdout-v1",cases=guarded?GUARDED_CASES:extended?HOLDOUT_CASES:CASES,total=cases.length*2;
+ if(!["model","model15","model15holdout","model15guarded","model15selection"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
+ const selection=profile==="model15selection",guarded=selection||profile==="model15guarded",extended=guarded||profile==="model15holdout";
+ const suite=selection?"selection-v1":guarded?"guarded-v1":"holdout-v1",cases=selection?SELECTION_CASES:guarded?GUARDED_CASES:extended?HOLDOUT_CASES:CASES,total=cases.length*2;
+ const callCases=selection?SELECTION_CALLS:GUARDED_CALLS;
  const pins=profile==="model"?PINS:MODEL15;
  out.model_profile=profile;
  out.source_verified=e.source_receipt?.verified===true;
@@ -63,14 +76,15 @@ export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
    if(extended&&(v.suite!==suite||v.retrieval_pass!==cases.length))return {...out,error:"retrieval_receipt_mismatch"};
    const seen=new Set(),counts={baseline:0,context:0},rows=[];
    for(const c of v.cases){
-    if(!exactKeys(c,["case","mode","verdict","elapsed_ms",...(guarded?["called","request_bytes"]:[])])||!cases.includes(c.case)||!MODES.includes(c.mode)
+    if(!exactKeys(c,["case","mode","verdict","elapsed_ms",...(guarded?["called","request_bytes"]:[]),...(selection?["reason"]:[])])||!cases.includes(c.case)||!MODES.includes(c.mode)
      ||!VERDICTS.includes(c.verdict)||int(c.elapsed_ms,65000)===null||seen.has(c.case+":"+c.mode))return {...out,error:"model_evaluation_invalid"};
     seen.add(c.case+":"+c.mode);counts[c.mode]+=Number(c.verdict==="pass");
     const row={case:c.case,mode:c.mode,verdict:c.verdict,elapsed_ms:c.elapsed_ms};
     if(guarded){
-     const called=c.mode==="context"&&GUARDED_CALLS.includes(c.case);
+     const called=c.mode==="context"&&callCases.includes(c.case);
      if(c.called!==called||int(c.request_bytes,4096)===null||(called?c.request_bytes===0:c.request_bytes!==0))return {...out,error:"guard_call_mismatch"};
      Object.assign(row,{called,request_bytes:c.request_bytes});
+     if(selection){if(!selectionReasonOK(c,called))return {...out,error:"selection_reason_mismatch"};row.reason=c.reason;}
     }
     rows.push(row);
    }
