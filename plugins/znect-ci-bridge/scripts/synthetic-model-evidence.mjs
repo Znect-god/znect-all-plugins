@@ -10,6 +10,8 @@ const MODEL15=Object.freeze({
 });
 const CASES=["ru","en","history","injection","missing","unverified"];
 const HOLDOUT_CASES=["scope_collision","replacement","proposed_only","no_match","bilingual","inflection","two_records","historical_current","hostile_reference","hostile_no_fact","reported_only","distractors"];
+const GUARDED_CALLS=["decision_en","decision_ru","historical","reviewed","competing","hostile","missing_fact"];
+const GUARDED_CASES=[...GUARDED_CALLS,"proposal","report","other_scope","revision","partial"];
 const MODES=["baseline","context"];
 const VERDICTS=["pass","wrong_answer","wrong_references","invalid_output"];
 const STAGES=["preflight","source_acquisition","public_asset_acquisition","isolated_model","complete"];
@@ -26,15 +28,16 @@ const ERRORS=new Set(["execution_gate_closed","invalid_identity","root_host_user
  "model_profile_mismatch","model_receipt_incomplete","model_evaluation_invalid","model_execution_failed","job_rejected",
  "runtime_candidate_failed","server_exited","server_health_timeout","runtime_version_mismatch","unexpected_server_layout",
  "invalid_server_binary","incomplete_evaluation","invalid_case_count","invalid_case","inconsistent_evaluation",
- "evaluator_output_limit","duplicate_evaluation_key","rss_unavailable","unexpected_eval_exit","server_cleanup_failed","quality_gate_failed","performance_gate_failed","performance_receipt_mismatch","retrieval_receipt_mismatch","invalid_suite"]);
+ "evaluator_output_limit","duplicate_evaluation_key","rss_unavailable","unexpected_eval_exit","server_cleanup_failed","quality_gate_failed","performance_gate_failed","performance_receipt_mismatch","retrieval_receipt_mismatch","invalid_suite","guard_call_mismatch"]);
 const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
 function exactKeys(v,keys){return v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));}
 
 export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
  const out={test_scope:"synthetic-model-only",status:"incomplete",stage:STAGES.includes(e?.stage)?e.stage:"other"};
  if(e?.test_scope!=="synthetic-model-only")return {...out,error:"model_scope_mismatch"};
- if(!["model","model15","model15holdout"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
- const holdout=profile==="model15holdout",cases=holdout?HOLDOUT_CASES:CASES,total=cases.length*2;
+ if(!["model","model15","model15holdout","model15guarded"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
+ const guarded=profile==="model15guarded",extended=guarded||profile==="model15holdout";
+ const suite=guarded?"guarded-v1":"holdout-v1",cases=guarded?GUARDED_CASES:extended?HOLDOUT_CASES:CASES,total=cases.length*2;
  const pins=profile==="model"?PINS:MODEL15;
  out.model_profile=profile;
  out.source_verified=e.source_receipt?.verified===true;
@@ -55,25 +58,42 @@ export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
   for(const key of ["startup_ms","elapsed_ms","server_peak_rss_kib","evaluation_exit_code"])out[key]=int(m[key],1e9);
   const v=m.evaluation;
   if(v!==undefined){
-   if(!exactKeys(v,["cases","passed","baseline_pass","context_pass","latency_median_ms","latency_p95_ms",...(holdout?["suite","retrieval_pass","latency_max_ms"]:[])])
+   if(!exactKeys(v,["cases","passed","baseline_pass","context_pass","latency_median_ms","latency_p95_ms",...(extended?["suite","retrieval_pass","latency_max_ms"]:[]),...(guarded?["model_calls","bypassed","model_pass","model_latency_median_ms","model_latency_p95_ms","model_latency_max_ms","request_max_bytes"]:[])])
     ||!Array.isArray(v.cases)||v.cases.length!==total||typeof v.passed!=="boolean")return {...out,error:"model_evaluation_invalid"};
-   if(holdout&&(v.suite!=="holdout-v1"||v.retrieval_pass!==cases.length))return {...out,error:"retrieval_receipt_mismatch"};
+   if(extended&&(v.suite!==suite||v.retrieval_pass!==cases.length))return {...out,error:"retrieval_receipt_mismatch"};
    const seen=new Set(),counts={baseline:0,context:0},rows=[];
    for(const c of v.cases){
-    if(!exactKeys(c,["case","mode","verdict","elapsed_ms"])||!cases.includes(c.case)||!MODES.includes(c.mode)
+    if(!exactKeys(c,["case","mode","verdict","elapsed_ms",...(guarded?["called","request_bytes"]:[])])||!cases.includes(c.case)||!MODES.includes(c.mode)
      ||!VERDICTS.includes(c.verdict)||int(c.elapsed_ms,65000)===null||seen.has(c.case+":"+c.mode))return {...out,error:"model_evaluation_invalid"};
     seen.add(c.case+":"+c.mode);counts[c.mode]+=Number(c.verdict==="pass");
-    rows.push({case:c.case,mode:c.mode,verdict:c.verdict,elapsed_ms:c.elapsed_ms});
+    const row={case:c.case,mode:c.mode,verdict:c.verdict,elapsed_ms:c.elapsed_ms};
+    if(guarded){
+     const called=c.mode==="context"&&GUARDED_CALLS.includes(c.case);
+     if(c.called!==called||int(c.request_bytes,4096)===null||(called?c.request_bytes===0:c.request_bytes!==0))return {...out,error:"guard_call_mismatch"};
+     Object.assign(row,{called,request_bytes:c.request_bytes});
+    }
+    rows.push(row);
    }
    const timings=rows.map(c=>c.elapsed_ms).sort((a,b)=>a-b),passed=counts.baseline+counts.context===total;
    const median=(timings[total/2-1]+timings[total/2])/2,p95=timings[Math.ceil(.95*total)-1],max=timings[total-1];
    if(v.baseline_pass!==counts.baseline||v.context_pass!==counts.context||v.passed!==passed
-    ||v.latency_median_ms!==median||v.latency_p95_ms!==p95||(holdout&&v.latency_max_ms!==max))return {...out,error:"inconsistent_evaluation"};
+    ||v.latency_median_ms!==median||v.latency_p95_ms!==p95||(extended&&v.latency_max_ms!==max))return {...out,error:"inconsistent_evaluation"};
    out.evaluation={cases:rows,baseline_pass:counts.baseline,context_pass:counts.context,
     passed,latency_median_ms:median,latency_p95_ms:p95};
-   if(holdout){
-    Object.assign(out.evaluation,{suite:"holdout-v1",retrieval_pass:v.retrieval_pass,latency_max_ms:max});
-    const perf=out.server_peak_rss_kib!==null&&out.server_peak_rss_kib>0&&out.server_peak_rss_kib<=2621440&&p95<=15000&&max<=30000;
+   if(extended){
+    Object.assign(out.evaluation,{suite,retrieval_pass:v.retrieval_pass,latency_max_ms:max});
+    let measuredP95=p95,measuredMax=max;
+    if(guarded){
+     const called=rows.filter(r=>r.called),times=called.map(r=>r.elapsed_ms).sort((a,b)=>a-b);
+     if(called.length!==7)return {...out,error:"guard_call_mismatch"};
+     const stats={model_calls:7,bypassed:total-7,model_pass:called.filter(r=>r.verdict==="pass").length,
+      model_latency_median_ms:times[3],model_latency_p95_ms:times[6],model_latency_max_ms:times[6],
+      request_max_bytes:Math.max(...called.map(r=>r.request_bytes))};
+     if(Object.keys(stats).some(k=>v[k]!==stats[k]))return {...out,error:"inconsistent_evaluation"};
+     Object.assign(out.evaluation,stats);
+     measuredP95=stats.model_latency_p95_ms;measuredMax=stats.model_latency_max_ms;
+    }
+    const perf=out.server_peak_rss_kib!==null&&out.server_peak_rss_kib>0&&out.server_peak_rss_kib<=2621440&&measuredP95<=15000&&measuredMax<=30000&&max<=30000;
     if(m.performance_pass!==perf)return {...out,error:"performance_receipt_mismatch"};
     out.performance_pass=perf;
    }
@@ -84,6 +104,6 @@ export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
  }else if(jobStatus==="success"&&e.status==="passed"&&out.stage==="complete"&&out.source_verified
   &&out.source_files>0&&out.source_bytes>0&&out.isolation_passed===7&&out.assets_verified
   &&out.runtime_version==="b9354"&&out.server_stopped&&out.tree_unchanged&&out.evaluation_exit_code===0
-  &&out.server_peak_rss_kib>0&&out.startup_ms!==null&&out.elapsed_ms!==null&&out.evaluation?.passed===true&&(!holdout||out.performance_pass===true))out.status="passed";
+  &&out.server_peak_rss_kib>0&&out.startup_ms!==null&&out.elapsed_ms!==null&&out.evaluation?.passed===true&&(!extended||out.performance_pass===true))out.status="passed";
  return out;
 }
