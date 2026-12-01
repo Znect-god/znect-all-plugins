@@ -1,7 +1,7 @@
 // Operator-only bounded, read-only status check. Never print provider payloads or credentials.
 import {readFileSync} from "node:fs";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||request.request_id!=="project-status-read-20261129-json-body")throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||!/^cibridge-status-read-[0-9]{8}-[0-9]{6}$(?![\s\S])/.test(request.request_id))throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
 const uuid=/^[a-f0-9-]{36}$/i;
