@@ -48,6 +48,20 @@ jobs:
           cache: npm
           cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
 
+      - name: Resolve patched cross-spawn metadata (one-time, no checkout mutation)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-dev' && github.event.head_commit.message == 'ci(cibridge): resolve audited cross-spawn lock entry'
+        run: |
+          set -euo pipefail
+          npm view cross-spawn@7.1.0 version dist dependencies engines license --json --registry=https://registry.npmjs.org/
+          temp="$(mktemp -d "$RUNNER_TEMP/cibridge-lock.XXXXXX")"
+          cp package.json package-lock.json "$temp/"
+          (
+            cd "$temp"
+            npm update cross-spawn --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/
+            node -e 'const p=require("./package-lock.json").packages;const e=p["node_modules/cross-spawn"];if(e?.version!=="7.1.0")throw Error("Unexpected version");console.log("CIBRIDGE_PATCHED_LOCK_ENTRY "+JSON.stringify(e))'
+          )
+          rm -rf "$temp"
+
       - name: Install locked dependencies
         run: npm ci
 
