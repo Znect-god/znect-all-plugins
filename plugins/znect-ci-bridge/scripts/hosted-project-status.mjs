@@ -316,6 +316,16 @@ const icoreEvidencePins={
     "treeKey": "4691f4c08cd96a346afa72b6d2f1270b8cbe00d0f823499fcf848b3aa2100e35",
     "received": "2026-12-01T20:09:44Z",
     "testScope": "git-fixture-only"
+  },
+  "cibridge-status-read-20261201-201827": {
+    "jobKey": "4709b7ced7b2f4958a317a347b24a527043873f6683a9663ff82069265e46c71",
+    "workflowKey": "2d17da3d791d278dc5aaad584079c418127d2fb2aa84879cb6ec41e594d92551",
+    "recipeKey": "3ecae369f5e858a910e51897fdbd5e6f67a5644632cac8e117b0245942ea1f2f",
+    "requestKey": "15d85447acd30099eec535e96a69ee551b12660370cb9b16715ddb57958e8115",
+    "sourceKey": "ba9d5cddc625ccb80f8bc7ee23a9151629cf6b73a191632662f00d19d2389703",
+    "treeKey": "7cd3616d80e40805fbae531fced19df5f162e9158692ec90a230ae791cdd3129",
+    "received": "2026-12-01T20:18:27Z",
+    "testScope": "full-regression"
   }
 };
 async function icoreRegressionEvidence(pins){
