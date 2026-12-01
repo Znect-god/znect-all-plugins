@@ -132,10 +132,14 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
      return d.content;
     };
     e.listed=true;
+    const known=["preflight-error.txt","ci-run.json","job-exit-code.txt","ui-profile.txt","smoke-input.json","runner-exit-code.txt","emulator.log","avd-create.log","install.txt","launch.txt","screenshot.png","ui.xml","scenario-result.json","instrumentation-summary.json","instrumentation-raw.txt","crash.log","exit-code.txt","acceleration.log","sdk-install.log"];
+    e.present_by_basename=known.filter(n=>rows.some(v=>typeof v.path==="string"&&v.path.split("/").pop()===n));
     const raw=await get("android-smoke-report/assistant-summary.json");
     if(raw){
      const x=JSON.parse(raw);
-     if(x.version===1&&x.project_id==="znect-clockwork"&&x.package==="com.znect.clockwork"&&x.ci_run?.workflow_id===a.job.workflowId&&x.ci_run?.job==="central-android-smoke"&&x.ci_run?.recipe_sha===wr[0].commitSha){
+     e.identity_checks={version:x.version===1,project:x.project_id==="znect-clockwork",package:x.package==="com.znect.clockwork",ci_present:!!x.ci_run,workflow:!!x.ci_run&&x.ci_run.workflow_id===a.job.workflowId,job:x.ci_run?.job==="central-android-smoke",recipe_present:/^[a-f0-9]{40}$/.test(wr[0].commitSha||""),recipe:!!x.ci_run&&x.ci_run.recipe_sha===wr[0].commitSha};
+     // No values from the private report are printed unless identity is confirmed.
+     if(Object.values(e.identity_checks).every(Boolean)){
       e.identity=true;e.status=["passed","failed","incomplete"].includes(x.status)?x.status:"unknown";
       e.api31=x.api===31;e.apk_hash_present=/^[a-f0-9]{64}$/.test(x.apk_sha256||"");
       e.codes=Object.fromEntries(["job","runner","smoke"].filter(k=>Number.isInteger(x.exit_codes?.[k])&&x.exit_codes[k]>=0&&x.exit_codes[k]<=255).map(k=>[k,x.exit_codes[k]]));
