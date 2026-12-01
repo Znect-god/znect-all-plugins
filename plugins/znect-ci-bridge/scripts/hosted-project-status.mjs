@@ -399,7 +399,7 @@ async function icoreRegressionEvidence(pins){
    report.identity=e.schema_version===1&&e.scope==="icore-regression-only"&&hash(e.recipe_sha)===recipeKey&&hash(e.request_id)===requestKey&&hash(e.source_commit)===sourceKey&&hash(e.source_tree)===treeKey;
    if(!report.identity)throw Error("artifact_identity");
    if(pins.testScope==="synthetic-model-only"){
-    const model=parseSyntheticModelEvidence(e,report.job_status);
+    const model=parseSyntheticModelEvidence(e,report.job_status,pins.modelProfile??"model");
     return {...report,...model};
    }
    report.test_scope=e.test_scope==="git-fixture-only"?"git-fixture-only":(e.test_scope==="full-regression"||e.test_scope===undefined)?"full-regression":"other";

@@ -4,6 +4,10 @@ const PINS=Object.freeze({
  model:{bytes:491400032,sha256:"74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"},
  runtime:{bytes:14468500,sha256:"aa6195414b139b28591a8b207f2db9fcde2bb5791e8c694bdf450cff7ef87d02"}
 });
+const MODEL15=Object.freeze({
+ model:Object.freeze({bytes:1117320736,sha256:"6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"}),
+ runtime:PINS.runtime
+});
 const CASES=["ru","en","history","injection","missing","unverified"];
 const MODES=["baseline","context"];
 const VERDICTS=["pass","wrong_answer","wrong_references","invalid_output"];
@@ -18,28 +22,32 @@ const ERRORS=new Set(["execution_gate_closed","invalid_identity","root_host_user
  "acquisition_failed","http_401","http_403","http_404","http_429","http_500","http_502","http_503","asset_receipt_mismatch",
  "child_report_limit","child_report_unreadable","executor_rejected","container_report_unreadable",
  "container_execution_preflight_failed","isolation_failed","execution_receipt_mismatch","model_scope_mismatch",
- "model_receipt_incomplete","model_evaluation_invalid","model_execution_failed","job_rejected",
+ "model_profile_mismatch","model_receipt_incomplete","model_evaluation_invalid","model_execution_failed","job_rejected",
  "runtime_candidate_failed","server_exited","server_health_timeout","runtime_version_mismatch","unexpected_server_layout",
  "invalid_server_binary","incomplete_evaluation","invalid_case_count","invalid_case","inconsistent_evaluation",
  "evaluator_output_limit","duplicate_evaluation_key","rss_unavailable","unexpected_eval_exit","server_cleanup_failed","quality_gate_failed"]);
 const int=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:null;
 function exactKeys(v,keys){return v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));}
 
-export function parseSyntheticModelEvidence(e, jobStatus){
+export function parseSyntheticModelEvidence(e, jobStatus, profile="model"){
  const out={test_scope:"synthetic-model-only",status:"incomplete",stage:STAGES.includes(e?.stage)?e.stage:"other"};
  if(e?.test_scope!=="synthetic-model-only")return {...out,error:"model_scope_mismatch"};
+ if(!["model","model15"].includes(profile)||(e.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
+ const pins=profile==="model15"?MODEL15:PINS;
+ out.model_profile=profile;
  out.source_verified=e.source_receipt?.verified===true;
  out.source_files=int(e.source_receipt?.files,256);
  out.source_bytes=int(e.source_receipt?.bytes,16*1024*1024);
  out.isolation_passed=int(e.isolation_passed,7);
- out.verified_assets=Object.keys(PINS).filter(k=>{
-  const a=e.assets?.[k],p=PINS[k];
+ out.verified_assets=Object.keys(pins).filter(k=>{
+  const a=e.assets?.[k],p=pins[k];
   return exactKeys(a,["status","bytes","sha256"])&&a.status==="verified"&&a.bytes===p.bytes&&a.sha256===p.sha256;
  });
  const m=e.model;
  if(m&&typeof m==="object"){
+  if((m.model_profile??"model")!==profile)return {...out,error:"model_profile_mismatch"};
   out.runtime_version=m.runtime_version==="b9354"?"b9354":null;
-  out.assets_verified=m.assets_verified===true&&out.verified_assets.length===2;
+  out.assets_verified=m.assets_verified===true&&exactKeys(e.assets,Object.keys(pins))&&out.verified_assets.length===2;
   out.server_stopped=m.server_stopped===true;
   out.tree_unchanged=m.source_tree_unchanged===true;
   for(const key of ["startup_ms","elapsed_ms","server_peak_rss_kib","evaluation_exit_code"])out[key]=int(m[key],1e9);
