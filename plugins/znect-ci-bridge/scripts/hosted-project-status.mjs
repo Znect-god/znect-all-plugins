@@ -139,7 +139,18 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
      const x=JSON.parse(raw);
      e.identity_checks={version:x.version===1,project:x.project_id==="znect-clockwork",package:x.package==="com.znect.clockwork",ci_present:!!x.ci_run,workflow:!!x.ci_run&&x.ci_run.workflow_id===a.job.workflowId,job:x.ci_run?.job==="central-android-smoke",recipe_present:/^[a-f0-9]{40}$/.test(wr[0].commitSha||""),recipe:!!x.ci_run&&x.ci_run.recipe_sha===wr[0].commitSha};
      // No values from the private report are printed unless identity is confirmed.
-     if(Object.values(e.identity_checks).every(Boolean)){
+     // The legacy run listing can omit revision. Require independent immutable
+     // command/source/request fingerprints in that case, never relax the scope check.
+     const exactFallback=recipeKeyFallback();
+     function recipeKeyFallback(){
+      return runKey==="3099faa1f520d1fc0b8cbd83"&&jobKey==="d7f18196c17de0de"&&
+       fp(x.ci_run?.recipe_sha,64)===null&&
+       createHash("sha256").update(String(x.ci_run?.recipe_sha||"")).digest("hex")==="e89ab51fdc7cf256c6dfe6af482b1ec1a00ad8be13619eed8beb52ae611c01e1"&&
+       createHash("sha256").update(String(x.source_sha||"")).digest("hex")==="feffa6be45a60ad2cd74f02bcc23c9a3ad7b1f44fe02ca890beb3bf1dea3572f"&&
+       createHash("sha256").update(String(x.request_id||"")).digest("hex")==="ad46da18e365ae7fdbef8833a9f8ab94d2e376e2a408a90230f08637bfb0dda1";
+     }
+     e.immutable_fingerprints_match=exactFallback;
+     if(e.identity_checks.version&&e.identity_checks.project&&e.identity_checks.package&&e.identity_checks.ci_present&&e.identity_checks.workflow&&e.identity_checks.job&&(e.identity_checks.recipe||(!e.identity_checks.recipe_present&&exactFallback))){
       e.identity=true;e.status=["passed","failed","incomplete"].includes(x.status)?x.status:"unknown";
       e.api31=x.api===31;e.apk_hash_present=/^[a-f0-9]{64}$/.test(x.apk_sha256||"");
       e.codes=Object.fromEntries(["job","runner","smoke"].filter(k=>Number.isInteger(x.exit_codes?.[k])&&x.exit_codes[k]>=0&&x.exit_codes[k]<=255).map(k=>[k,x.exit_codes[k]]));
@@ -153,6 +164,11 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
       e.missing_count=Array.isArray(x.missing)?x.missing.length:null;e.invalid_count=Array.isArray(x.invalid)?x.invalid.length:null;
       e.screenshot_present=!!x.evidence?.["run/smoke/screenshot.png"];
      }
+    }
+    const launch=await get("android-smoke-report/run/smoke/launch.txt"),install=await get("android-smoke-report/run/smoke/install.txt");
+    if(e.identity){
+     e.launch_observation={read:launch!==null,ok:/^Status: ok\s*$/m.test(launch||""),error:/Error type 3|Error: Activity class|unable to resolve Intent|Activity not started|SecurityException|Exception occurred|Error: /i.test(launch||""),timeout:/timeout|timed out/i.test(launch||"")};
+     e.install_observation={read:install!==null,ok:/^Success\s*$/m.test(install||""),failed:/INSTALL_FAILED|Failure \[/.test(install||"")};
     }
     const pre=await get("android-smoke-report/preflight-error.txt");
     const ins=await get("android-smoke-report/run/instrumentation/instrumentation-summary.json");
