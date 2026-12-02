@@ -451,10 +451,10 @@ async function icoreRegressionEvidence(pins){
 // Candidate discovery is bounded and identity is verified through both Bridge modes.
 async function cacheFailureDiagnostic(){
  const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
- const jobKey="964effdf6d8ca1f8cde0172ee87966946b7abd0b540857c06510157cc95c5cef";
- const workflowKey="f66a7e6a1a5e53b75c3586cc26dfd15e698a38c8ccc34566796004eda3913be5";
- const recipeKey="2c9bbbbededc33ff3f478e6ee03b695cb62c7ecdad739efb915be94f62d550ea";
- const received=Date.parse("2026-12-02T19:52:26.658Z");
+ const jobKey="fbf77f8e97d960b5c8b0ec7ee4d94fb8de6fac63a7008ba1ae2b97560ee948db";
+ const workflowKey="4075e6e88c2ba9bf33939ab9d1e84aa56598ff53013dfdf879226bb3b4992ca5";
+ const recipeKey="9dd183f35921e3d32efa58537d97bbdbfec0272db11013c84bd0bb5443565b94";
+ const received=Date.parse("2026-12-02T20:10:00.000Z");
  const report={run_match:false,job_match:false,errors:{}};
  try{
   const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
@@ -480,7 +480,7 @@ async function cacheFailureDiagnostic(){
   return await targetedDiagnostic([matches[0],jobKey.slice(0,16)]);
  }catch(e){report.errors.discovery=/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";return report;}
 }
-if(request.request_id==="cibridge-status-read-20261202-200500"){
+if(request.request_id==="cibridge-status-read-20261202-210000"){
  const result=await cacheFailureDiagnostic();console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-195903"){
  const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
