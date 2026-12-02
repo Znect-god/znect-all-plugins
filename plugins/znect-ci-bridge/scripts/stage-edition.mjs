@@ -44,8 +44,8 @@ if (edition === "standard") {
   copy("test/connection-files.test.ts");
   copy("src/private-pilot.ts");
   copy("src/configured-relay.ts");
-  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts"])copy("scripts/"+file);
-  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs"])copy("test/"+file);
+  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts","relay-product-identity.mjs"])copy("scripts/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
   copy("test/configured-relay-runtime.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
