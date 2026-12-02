@@ -129,7 +129,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="inspect-original-for-artifact-fix-20261130"?0:1)'; then
+          if node -e 'process.exit(["inspect-original-for-artifact-fix-20261130","inspect-cibridge-routing-baseline-20261202"].includes(require("./.github/znect-cloudflare-request.json").request_id)?0:1)'; then
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
