@@ -25,8 +25,8 @@ const category=r=>{const b=(r.branch||"").toLowerCase(),m=(r.commitMessage||"").
 const safeDate=d=>typeof d==="string"&&Number.isFinite(Date.parse(d))?new Date(d).toISOString():null;
 const summarize=rows=>{const groups={};for(const r of rows){const g=category(r);const s=cleanStatus(r.status);if(!groups[g])groups[g]={count:0,latest:{status:s,created_at:safeDate(r.createdAt)},statuses:{}};groups[g].count++;groups[g].statuses[s]=(groups[g].statuses[s]||0)+1;}return groups;};
 
-async function targetedDiagnostic(){
- const [, , runKey, jobKey]=request.request_id.split("-");
+async function targetedDiagnostic(verifiedKeys=null){
+ const [runKey,jobKey]=verifiedKeys??request.request_id.split("-").slice(2,4);
  const fp=(v,n)=>uuid.test(v||"")?createHash("sha256").update(v).digest("hex").slice(0,n):null;
  const error=e=>/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";
  const report={run_match:false,job_match:false,web:"not_run",mcp:"not_run",errors:{},failures:[],steps:[],partial:true};
@@ -50,6 +50,12 @@ async function targetedDiagnostic(){
  ["recipe_tests",/FAILED \((?:failures|errors)=|ERROR: test_|FAIL: test_/],
  ["configuration",/Error calling workflow|config compilation failed|Unknown parameter|Cannot find a definition/],
  ["gradle_compile",/Compilation error|Compilation failed|Execution failed for task ':app:compile/],
+ ["cache_repository_config",/Repository\/module configuration changed: review cache export first/],
+ ["cache_dependency_resolution",/Could not resolve all (?:files|artifacts|dependencies)|Could not find com\.android\.tools\.build:gradle|Plugin \[id: [^\n]+ was not found/],
+ ["cache_catalog_remember_import",/ClockFaceCatalogScreen\.kt[^\n]*Unresolved reference[^\n]*remember/i],
+ ["cache_kotlin_errors",/e: (?:file:\/\/\/|\/)[^\n]+\.kt:[0-9]+:[0-9]+/],
+ ["cache_incompatible_jdk",/Unsupported class file major version|Android Gradle plugin requires Java 17/],
+ ["cache_timeout",/No output has been received|timed out|context deadline exceeded/i],
  ["gradle_tests",/Execution failed for task ':app:testDebugUnitTest|There were failing tests/],
  ["lint",/Lint found fatal errors|Execution failed for task ':app:lintDebug/],
  ["toolchain",/Unsupported Android source toolchain|Unverified toolchain|SDK location not found/],
@@ -439,7 +445,42 @@ async function icoreRegressionEvidence(pins){
  }catch(e){report.error=["catalog","job_identity","artifact_identity","artifact_read"].includes(e.message)?e.message:"read_failed";}
  return report;
 }
-if(request.request_id==="cibridge-status-read-20261201-195903"){
+// Exact operator-authorized cache diagnostic; hashes only, no raw private logs.
+// Candidate discovery is bounded and identity is verified through both Bridge modes.
+async function cacheFailureDiagnostic(){
+ const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
+ const jobKey="964effdf6d8ca1f8cde0172ee87966946b7abd0b540857c06510157cc95c5cef";
+ const workflowKey="f66a7e6a1a5e53b75c3586cc26dfd15e698a38c8ccc34566796004eda3913be5";
+ const recipeKey="2c9bbbbededc33ff3f478e6ee03b695cb62c7ecdad739efb915be94f62d550ea";
+ const received=Date.parse("2026-12-02T19:52:26.658Z");
+ const report={run_match:false,job_match:false,errors:{}};
+ try{
+  const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
+  const read=(path,args={})=>call(path+"?"+new URLSearchParams({...wscope,...args}),web);
+  const mrpc=(name,args)=>rpc(name,{...mscope,...args});
+  const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
+  if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("invalid_catalog");
+  const candidates=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(v=>v.id===r.id&&v.status===r.status)&&
+   (hash(r.commitSha)===recipeKey||(r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-received)<=300000))).slice(0,5);
+  report.candidate_count=candidates.length;
+  const matches=[];
+  for(const row of candidates){
+   const a=await read("/api/v1/runs/"+row.id),b=await mrpc("get_run_details",{run_id:row.id});
+   if(a.run?.id!==row.id||b.run?.id!==row.id)continue;
+   const jobs=d=>(d.workflows||[]).filter(f=>hash(f.id)===workflowKey).flatMap(f=>(f.jobs||[])).filter(j=>hash(j.id)===jobKey);
+   const x=jobs(a),y=jobs(b);
+   if(x.length!==1||y.length!==1||x[0].id!==y[0].id)continue;
+   const ja=await read("/api/v1/jobs/"+x[0].id),jb=await mrpc("get_job_details",{job_id:x[0].id});
+   if(hash(ja.job?.id)!==jobKey||hash(jb.job?.id)!==jobKey||hash(ja.job?.workflowId)!==workflowKey||hash(jb.job?.workflowId)!==workflowKey||ja.job?.status!==jb.job?.status)continue;
+   matches.push(hash(row.id).slice(0,24));
+  }
+  if(matches.length!==1){report.errors.discovery="not_in_matching_bounded_catalog";return report;}
+  return await targetedDiagnostic([matches[0],jobKey.slice(0,16)]);
+ }catch(e){report.errors.discovery=/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";return report;}
+}
+if(request.request_id==="cibridge-status-read-20261202-200300"){
+ const result=await cacheFailureDiagnostic();console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
+}else if(request.request_id==="cibridge-status-read-20261201-195903"){
  const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
 }else if(Object.hasOwn(icoreEvidencePins,request.request_id)){
  const result=await icoreRegressionEvidence(icoreEvidencePins[request.request_id]);console.log(JSON.stringify({bridge_icore_regression_evidence:result}));if(result.status!=="passed")process.exitCode=1;
