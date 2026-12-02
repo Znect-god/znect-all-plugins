@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {parseRelayPolicy,parseRelayRequest} from '../scripts/configured-relay.mjs';
+const common={project_id:'znect-build',connection_id:'circleci-main',recipe_repository:'Znect-god/znect-build',targets:['android-debug'],mode:'observed'};
+const forge={...common,id:'forge-android',branch_prefixes:['requests/forge/'],product:{id:'znect-forge',repository:'Znect-god/znect-forge',source_ref:'work/forge'}};
+const clock={...common,id:'clockwork-android',branch_prefixes:['requests/clockwork/'],product:{id:'znect-clockwork',repository:'Znect-god/znect-clockwork',source_ref:'work/clockwork'}};
+const policy=routes=>parseRelayPolicy(JSON.stringify({version:1,destination:{repository:'Znect-god/znect-build',branch:'ci-reports'},routes}));
+const now=Date.parse('2026-12-02T12:00:00.000Z');
+const q={version:1,request_id:'clockwork-test-001',route_id:clock.id,target:'android-debug',recipe_sha:'a'.repeat(40),recipe_branch:'requests/clockwork/test',not_before:'2026-12-02T11:00:00.000Z',expires_at:'2026-12-02T13:00:00.000Z',product_id:clock.product.id,source_repository:clock.product.repository,source_ref:clock.product.source_ref,source_sha:'b'.repeat(40),run_id:'123e4567-e89b-42d3-a456-426614174001'};
+const parse=(r,p=policy([forge,clock]),t=now)=>parseRelayRequest(JSON.stringify(r),p,t);
+test('same physical provider, distinct products and exact request binding',()=>{assert.equal(parse(q).route.product.id,'znect-clockwork');assert.equal(parse(q).route.project_id,'znect-build');});
+test('route spoofing and missing product identity fail closed',()=>{for(const patch of [{route_id:forge.id,recipe_branch:'requests/forge/test'},{product_id:forge.product.id},{source_repository:forge.product.repository},{source_ref:forge.product.source_ref}])assert.throws(()=>parse({...q,...patch}));for(const key of ['product_id','source_repository','source_ref','source_sha','run_id']){const r={...q};delete r[key];assert.throws(()=>parse(r));}});
+test('overlapping provider branches cannot select different products even in same sink',()=>{assert.throws(()=>policy([{...forge,branch_prefixes:[],branches:['main']},{...clock,branch_prefixes:[],branches:['main']}]));assert.throws(()=>policy([forge,{...clock,branch_prefixes:['requests/forge/sub/']}]));});
+test('legacy policy preserved, bound product cannot fall back to unbound legacy route',()=>{const {product,...legacy}=clock;const p=policy([legacy]);const {product_id,source_repository,source_ref,...r}=q;assert.ok(parse(r,p));assert.throws(()=>parse(q,p));assert.throws(()=>policy([clock,{...legacy,id:'legacy-clockwork'}]));});
+test('expired request still returns null, never activates legacy',()=>{assert.equal(parse(q,policy([forge,clock]),Date.parse(q.expires_at)),null);});

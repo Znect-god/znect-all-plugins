@@ -1,4 +1,5 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
+import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt} from "./relay-product-identity.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
 const SHA=/^[a-f0-9]{40}$/;
@@ -35,7 +36,7 @@ export function parseRelayPolicy(raw){
  }
  const seen=new Set();
  for(const x of p.routes){
-  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id"])||
+  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id","product"])||!validProductBinding(x)||
      !matches(ID,x.id)||!matches(ID,x.project_id)||!matches(ID,x.connection_id)||!repo(x.recipe_repository)||seen.has(x.id)||
      !Array.isArray(x.targets)||x.targets.length<1||x.targets.length>20||x.targets.some(t=>!matches(ID,t))||new Set(x.targets).size!==x.targets.length||
      !Array.isArray(x.branch_prefixes)||x.branch_prefixes.length>20||x.branch_prefixes.some(t=>!prefix(t))||
@@ -49,17 +50,17 @@ export function parseRelayPolicy(raw){
  // the same CI connection may not export overlapping branches to different sinks.
  for(let i=0;i<p.routes.length;i++)for(let j=i+1;j<p.routes.length;j++){
   const a=p.routes[i],b=p.routes[j];
-  if(a.project_id===b.project_id&&a.connection_id===b.connection_id&&a.destination_id!==b.destination_id&&branchOverlap(a,b))fail();
+  if(a.project_id===b.project_id&&a.connection_id===b.connection_id&&branchOverlap(a,b)&&(a.destination_id!==b.destination_id||conflictingProductBindings(a,b)))fail();
  }
  return p;
 }
 export function parseRelayRequest(raw,policy,now){
  const q=parse(raw,4096);
- if(!Number.isFinite(now)||!exact(q,["version","request_id","route_id","target","recipe_sha","recipe_branch","not_before","expires_at"],["run_id","source_sha"])||
+ if(!Number.isFinite(now)||!exact(q,["version","request_id","route_id","target","recipe_sha","recipe_branch","not_before","expires_at"],["run_id","source_sha","product_id","source_repository","source_ref","source_path"])||
    q.version!==1||!matches(REQ,q.request_id)||!matches(ID,q.route_id)||!matches(ID,q.target)||!matches(SHA,q.recipe_sha)||!branch(q.recipe_branch)||
    (q.run_id!==undefined&&!matches(UUID,q.run_id))||(q.source_sha!==undefined&&!matches(SHA,q.source_sha)))fail();
  const route=policy.routes.find(x=>x.id===q.route_id);
- if(!route||!route.targets.includes(q.target)||!(route.branch_prefixes.some(x=>q.recipe_branch.startsWith(x))||route.branches?.includes(q.recipe_branch)))fail();
+ if(!route||!validProductRequest(route,q)||!route.targets.includes(q.target)||!(route.branch_prefixes.some(x=>q.recipe_branch.startsWith(x))||route.branches?.includes(q.recipe_branch)))fail();
  const start=Date.parse(q.not_before),end=Date.parse(q.expires_at);
  if(typeof q.not_before!=="string"||typeof q.expires_at!=="string"||!Number.isFinite(start)||!Number.isFinite(end)||
    new Date(start).toISOString()!==q.not_before||new Date(end).toISOString()!==q.expires_at||end<=start||end-start>86400000)fail();
@@ -192,6 +193,7 @@ function reportIdentity(ctx,run){
    throw Error("Configured relay diagnostic identity mismatch.");
  return {schema_version:2,kind:"configured_ci_diagnostic",request_id:q.request_id,route_id:r.id,target:q.target,project_id:r.project_id,connection_id:r.connection_id,
   ...(r.destination_id===undefined?{}:{report_destination_id:r.destination_id}),
+  ...productReceipt(r,q),
   recipe_repository:r.recipe_repository,recipe_sha:q.recipe_sha,recipe_branch:q.recipe_branch,requested_source_sha:q.source_sha??null,
   run_id:run.id,status:status(run.status),provider_phase:"ended",data_trust:"untrusted_ci_output",source_sha_verified:false,provenance_verified:false,raw_logs_included:false,read_only_circleci:true};
 }
@@ -251,7 +253,7 @@ function existingMatches(d,ctx){
  const {request:q,route:r}=ctx;
  return d?.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&
  d.report_destination_id===r.destination_id&&d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&
- d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
+ matchesProductReceipt(d,r,q)&&d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
