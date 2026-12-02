@@ -467,7 +467,7 @@ async function cacheFailureDiagnostic(){
   for(const row of candidates){
    const a=await read("/api/v1/runs/"+row.id),b=await mrpc("get_run_details",{run_id:row.id});
    if(a.run?.id!==row.id||b.run?.id!==row.id)continue;
-   const jobs=d=>(d.workflows||[]).filter(f=>hash(f.id)===workflowKey).flatMap(f=>(f.jobs||[])).filter(j=>hash(j.id)===jobKey);
+   const jobs=d=>(d.workflows||[]).filter(f=>hash(f.workflow?.id)===workflowKey).flatMap(f=>(f.jobs||[])).filter(j=>hash(j.id)===jobKey);
    const x=jobs(a),y=jobs(b);
    if(x.length!==1||y.length!==1||x[0].id!==y[0].id)continue;
    const ja=await read("/api/v1/jobs/"+x[0].id),jb=await mrpc("get_job_details",{job_id:x[0].id});
@@ -478,7 +478,7 @@ async function cacheFailureDiagnostic(){
   return await targetedDiagnostic([matches[0],jobKey.slice(0,16)]);
  }catch(e){report.errors.discovery=/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";return report;}
 }
-if(request.request_id==="cibridge-status-read-20261202-200300"){
+if(request.request_id==="cibridge-status-read-20261202-200500"){
  const result=await cacheFailureDiagnostic();console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-195903"){
  const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
