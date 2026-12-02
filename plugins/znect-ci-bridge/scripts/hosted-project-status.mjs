@@ -83,7 +83,7 @@ async function targetedDiagnostic(verifiedKeys=null){
   for(const [id,re] of knownFixtureCauses)if(re.test(s))observed.add(id);
   // Only for this exact Clockwork cache diagnosis: project-relative Kotlin source
   // coordinates and bounded compiler categories; never emit the raw error/log.
-  if(request.request_id==="cibridge-status-read-20261202-210100"){
+  if(Object.hasOwn(cacheDiagnosticPins,request.request_id)){
    for(const hit of s.matchAll(/^e:\s+(?:file:\/\/\/|\/)[^\n]*?(app\/src\/(?:main|test|androidTest)\/(?:java|kotlin)\/com\/znect\/clockwork\/[A-Za-z0-9_\/.-]+\.kt):(\d{1,6}):(\d{1,5})\s+([^\r\n]*)/gm)){
     if(kotlinDiagnostics.size>=40)break;
     const [,path,line,column,message]=hit;
@@ -204,7 +204,7 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
     if(sc){const v=JSON.parse(sc);e.scenario_status=["passed","failed"].includes(v.status)?v.status:"other";}
    }catch(err){e.error=error(err);}
   }
-  report.failures=[...matched];report.observed=[...observed];if(request.request_id==="cibridge-status-read-20261202-210100")report.kotlin_diagnostics=[...kotlinDiagnostics.values()];report.test_failures=[...testFailures.values()].slice(0,20);report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
+  report.failures=[...matched];report.observed=[...observed];if(Object.hasOwn(cacheDiagnosticPins,request.request_id))report.kotlin_diagnostics=[...kotlinDiagnostics.values()];report.test_failures=[...testFailures.values()].slice(0,20);report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
  }catch(e){report.errors.target=error(e);}
  return report;
 }
@@ -462,12 +462,12 @@ async function icoreRegressionEvidence(pins){
 }
 // Exact operator-authorized cache diagnostic; hashes only, no raw private logs.
 // Candidate discovery is bounded and identity is verified through both Bridge modes.
-async function cacheFailureDiagnostic(){
+const cacheDiagnosticPins={
+ "cibridge-status-read-20261202-210100":{jobKey:"fbf77f8e97d960b5c8b0ec7ee4d94fb8de6fac63a7008ba1ae2b97560ee948db",workflowKey:"4075e6e88c2ba9bf33939ab9d1e84aa56598ff53013dfdf879226bb3b4992ca5",recipeKey:"9dd183f35921e3d32efa58537d97bbdbfec0272db11013c84bd0bb5443565b94",received:Date.parse("2026-12-02T20:10:00.000Z")},
+ "cibridge-status-read-20261202-204700":{jobKey:"ea30b3cfefbdaf56af773eac2a7e4325c2394955f1e154b35cd9be0df30ef61d",workflowKey:"ede501258d01047c9189908f5af8eb6f0458eeabae1a6e8434d559441b5639a3",recipeKey:"743461280ce4d8e4c3198bdeefd8c078967ab37f527ab61cc10a8a02192a4af4",received:Date.parse("2026-12-02T20:35:58.000Z")}
+};
+async function cacheFailureDiagnostic({jobKey,workflowKey,recipeKey,received}){
  const hash=v=>createHash("sha256").update(String(v||"")).digest("hex");
- const jobKey="fbf77f8e97d960b5c8b0ec7ee4d94fb8de6fac63a7008ba1ae2b97560ee948db";
- const workflowKey="4075e6e88c2ba9bf33939ab9d1e84aa56598ff53013dfdf879226bb3b4992ca5";
- const recipeKey="9dd183f35921e3d32efa58537d97bbdbfec0272db11013c84bd0bb5443565b94";
- const received=Date.parse("2026-12-02T20:10:00.000Z");
  const report={run_match:false,job_match:false,errors:{}};
  try{
   const wscope=select(await call("/api/v1/projects",web)),mscope=select(await rpc("list_projects",{}));
@@ -475,8 +475,9 @@ async function cacheFailureDiagnostic(){
   const mrpc=(name,args)=>rpc(name,{...mscope,...args});
   const w=await read("/api/v1/runs",{limit:30}),m=await mrpc("list_recent_runs",{limit:30});
   if(!Array.isArray(w.runs)||!Array.isArray(m.runs))throw Error("invalid_catalog");
-  const candidates=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(v=>v.id===r.id&&v.status===r.status)&&
-   (hash(r.commitSha)===recipeKey||(r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-received)<=300000))).slice(0,5);
+  const common=w.runs.filter(r=>uuid.test(r.id||"")&&m.runs.some(v=>v.id===r.id&&v.status===r.status));
+  const exact=common.filter(r=>hash(r.commitSha)===recipeKey);
+  const candidates=(exact.length?exact:common.filter(r=>r.branch==="main"&&Math.abs(Date.parse(r.createdAt)-received)<=300000)).slice(0,5);
   report.candidate_count=candidates.length;
   const matches=[];
   for(const row of candidates){
@@ -493,8 +494,8 @@ async function cacheFailureDiagnostic(){
   return await targetedDiagnostic([matches[0],jobKey.slice(0,16)]);
  }catch(e){report.errors.discovery=/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";return report;}
 }
-if(request.request_id==="cibridge-status-read-20261202-210100"){
- const result=await cacheFailureDiagnostic();console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
+if(Object.hasOwn(cacheDiagnosticPins,request.request_id)){
+ const result=await cacheFailureDiagnostic(cacheDiagnosticPins[request.request_id]);console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-195903"){
  const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
 }else if(Object.hasOwn(icoreEvidencePins,request.request_id)){
