@@ -5,6 +5,16 @@ import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { createHash } from "node:crypto";
 describe("unified source distribution",()=>{
+  it("keeps the security override exact and preserves upstream lock metadata",()=>{
+    for(const dir of [".","editions/standard"]){
+      const manifest=JSON.parse(readFileSync(resolve(dir,"package.json"),"utf8"));
+      const lock=JSON.parse(readFileSync(resolve(dir,"package-lock.json"),"utf8"));
+      expect(manifest.overrides).toEqual({"ws@8.21.0":"8.23.0"});
+      expect(lock.packages["node_modules/ws"].version).toBe("8.23.0");
+      expect(lock.packages["node_modules/miniflare"].dependencies.ws).toBe("8.21.0");
+      expect(Object.entries(lock.packages).filter(([,v])=>!!(v as {dependencies?:Record<string,string>}).dependencies?.ws).map(([k])=>k)).toEqual(["node_modules/miniflare"]);
+    }
+  });
   it("stages one version with isolated optional runtimes and verifiable checksums",()=>{
     const dir=mkdtempSync(join(tmpdir(),"znect-product-")),dest=join(dir,"product");
     try{
