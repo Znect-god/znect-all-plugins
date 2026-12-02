@@ -65,7 +65,7 @@ async function targetedDiagnostic(verifiedKeys=null){
  ["apk_provenance",/APK provenance|Missing selected artifact|Missing passing JUnit evidence/]
  ];
  const matched=new Set();
- const observed=new Set(),testFailures=new Map();
+ const observed=new Set(),testFailures=new Map(),kotlinDiagnostics=new Map();
  const knownFixtureCauses=[
  ["python_file_digest_unavailable",/AttributeError: module 'hashlib' has no attribute 'file_digest'/],
  ["forge_fixture_origin",/ERROR: Unexpected Forge origin\./],
@@ -81,6 +81,19 @@ async function targetedDiagnostic(verifiedKeys=null){
  ];
  const classify=s=>{if(typeof s!=="string")return;
   for(const [id,re] of knownFixtureCauses)if(re.test(s))observed.add(id);
+  // Only for this exact Clockwork cache diagnosis: project-relative Kotlin source
+  // coordinates and bounded compiler categories; never emit the raw error/log.
+  if(request.request_id==="cibridge-status-read-20261202-210100"){
+   for(const hit of s.matchAll(/^e:\s+(?:file:\/\/\/|\/)[^\n]*?(app\/src\/(?:main|test|androidTest)\/(?:java|kotlin)\/com\/znect\/clockwork\/[A-Za-z0-9_\/.-]+\.kt):(\d{1,6}):(\d{1,5})\s+([^\r\n]*)/gm)){
+    if(kotlinDiagnostics.size>=40)break;
+    const [,path,line,column,message]=hit;
+    if(path.includes("..")||path.length>240)continue;
+    const unresolved=message.match(/^Unresolved reference[: ]+['\x60]?([A-Za-z_][A-Za-z0-9_]{0,63})['\x60]?\.?$/);
+    const category=unresolved?"unresolved_reference":/argument type mismatch|type mismatch|return type mismatch/i.test(message)?"type_mismatch":/cannot infer (?:a )?type|not enough information to infer/i.test(message)?"type_inference":/smart cast/i.test(message)?"smart_cast":/composable/i.test(message)?"compose_context":/overload resolution ambiguity/i.test(message)?"ambiguous_overload":/no value passed/i.test(message)?"missing_argument":/too many arguments/i.test(message)?"extra_argument":/syntax error|expecting/i.test(message)?"syntax":/invisible|cannot access/i.test(message)?"visibility":/conflicting overload|redeclaration/i.test(message)?"declaration_conflict":"other";
+    const rec={path,line:Number(line),column:Number(column),category,...(unresolved?{identifier:unresolved[1]}:{})};
+    kotlinDiagnostics.set(path+":"+line+":"+column,rec);
+   }
+  }
   for(const m of s.matchAll(/^(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([A-Za-z0-9_.]+)\)/gm)){
    const key=createHash("sha256").update(m[2]).digest("hex").slice(0,16);
    testFailures.set(key,{kind:m[1],method_fingerprint:key,qualified_fingerprint:createHash("sha256").update(m[3]).digest("hex").slice(0,16)});
@@ -191,7 +204,7 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
     if(sc){const v=JSON.parse(sc);e.scenario_status=["passed","failed"].includes(v.status)?v.status:"other";}
    }catch(err){e.error=error(err);}
   }
-  report.failures=[...matched];report.observed=[...observed];report.test_failures=[...testFailures.values()].slice(0,20);report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
+  report.failures=[...matched];report.observed=[...observed];if(request.request_id==="cibridge-status-read-20261202-210100")report.kotlin_diagnostics=[...kotlinDiagnostics.values()];report.test_failures=[...testFailures.values()].slice(0,20);report.partial=actions.length===0||logCount!==actions.length*2||report.steps.some(s=>Object.values(s.streams).some(v=>v.truncated));
  }catch(e){report.errors.target=error(e);}
  return report;
 }
@@ -480,7 +493,7 @@ async function cacheFailureDiagnostic(){
   return await targetedDiagnostic([matches[0],jobKey.slice(0,16)]);
  }catch(e){report.errors.discovery=/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";return report;}
 }
-if(request.request_id==="cibridge-status-read-20261202-210000"){
+if(request.request_id==="cibridge-status-read-20261202-210100"){
  const result=await cacheFailureDiagnostic();console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-195903"){
  const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
