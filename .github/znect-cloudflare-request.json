@@ -1,4 +1,7 @@
 {
-  "operation": "inspect",
-  "request_id": "branch-2-0-readonly-cutover-confirmed-20261203"
+  "operation": "public_upload",
+  "request_id": "public-2-0-upload-20261203-105800",
+  "source_sha": "f0649cb2791872bb20cdce168ba9843c9d2347f0",
+  "baseline_deployment": "0addb731-e18f-4daf-9d7f-48672e15363a",
+  "baseline_version": "dbcf1693-628f-4ffd-b8ec-33242fccc2d8"
 }
