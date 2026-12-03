@@ -2,7 +2,7 @@ import { handleReadOnlyRequest } from "./read-api";
 import { BRIDGE_VERSION } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
-import { summarizeConfiguredRelay } from "./configured-relay";
+import { summarizeConfiguredRelay, compareConfiguredRelayPolicy } from "./configured-relay";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
@@ -658,6 +658,11 @@ export default {
       }
       if(request.method!=="GET")return json({error:"Method not allowed"},405);
       if(new URL(request.url).search)return json({error:"Unexpected parameters"},400);
+      const expected=request.headers.get("x-znect-expected-policy-sha256");
+      if(expected!==null){
+        if(expected.length!==64||!/^[a-f0-9]{64}$/.test(expected))return json({error:"Invalid policy comparison"},400);
+        return json({policy_matches:await compareConfiguredRelayPolicy(env,expected)});
+      }
       return json(summarizeConfiguredRelay(env));
     }
     // PRIVATE_RELAY_STATUS_END

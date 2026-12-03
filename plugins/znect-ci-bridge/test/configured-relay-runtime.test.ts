@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {runConfiguredRelayScheduled,summarizeConfiguredRelay} from "../src/configured-relay";
+import {runConfiguredRelayScheduled,summarizeConfiguredRelay,compareConfiguredRelayPolicy} from "../src/configured-relay";
 import {runPrivatePilotScheduled} from "../src/private-pilot";
 import {handleReadOnlyRequest} from "../src/read-api";
 vi.mock("../src/read-api",()=>({handleReadOnlyRequest:vi.fn()}));
@@ -125,5 +125,20 @@ describe("private policy summary",()=>{
   expect(summarizeConfiguredRelay({...env,ZNECT_RELAY_POLICY:undefined}).policy_state).toBe("absent");
   expect(summarizeConfiguredRelay({...env,ZNECT_PROJECT_REGISTRY:'{"version":1,"projects":[]}'}).registered_route_count).toBe(0);
   expect(summarizeConfiguredRelay({...env,ZNECT_RELAY_POLICY:JSON.stringify({...policy,routes:[{...route,product:{id:"ocean-app",repository:"ExampleOrg/Ocean",source_ref:"main"}}]})}).bound_route_count).toBe(1);
+ });
+});
+
+describe("private policy equality",()=>{
+ it("compares sorted object keys, preserves array order and rejects invalid input without network",async()=>{
+  const canonical=(v:unknown):string=>Array.isArray(v)?"["+v.map(canonical).join(",")+"]":v!==null&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical((v as Record<string,unknown>)[k])).join(",")+"}":JSON.stringify(v);
+  const digest=async(v:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonical(v))))).map(b=>b.toString(16).padStart(2,"0")).join("");
+  const network=vi.fn();vi.stubGlobal("fetch",network);
+  const expected=await digest(policy);
+  expect(await compareConfiguredRelayPolicy(env,expected)).toBe(true);
+  expect(await compareConfiguredRelayPolicy({...env,ZNECT_RELAY_POLICY:JSON.stringify({routes:policy.routes,destination:policy.destination,version:1},null,2)},expected)).toBe(true);
+  expect(await compareConfiguredRelayPolicy({...env,ZNECT_RELAY_POLICY:JSON.stringify({...policy,routes:[{...route,targets:["other-target"]}]})},expected)).toBe(false);
+  for(const raw of [undefined,"invalid",JSON.stringify({...policy,unexpected:true})])expect(await compareConfiguredRelayPolicy({...env,ZNECT_RELAY_POLICY:raw},expected)).toBe(false);
+  for(const invalid of ["","a".repeat(63),"A".repeat(64),"a".repeat(64)+"\n"])expect(await compareConfiguredRelayPolicy(env,invalid)).toBe(false);
+  expect(network).not.toHaveBeenCalled();expect(mocked).not.toHaveBeenCalled();
  });
 });

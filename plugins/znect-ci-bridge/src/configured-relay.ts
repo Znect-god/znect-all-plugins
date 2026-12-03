@@ -33,6 +33,27 @@ export function summarizeConfiguredRelay(env:ConfiguredRelayEnv){
   return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined||r.recipe_bindings!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
  }catch{return {...empty,policy_state:"invalid"};}
 }
+/** Compare a trusted expected canonical policy digest without returning the actual digest or policy. */
+export async function compareConfiguredRelayPolicy(env:ConfiguredRelayEnv,expected:string):Promise<boolean>{
+ if(!/^[a-f0-9]{64}$/.test(expected)||expected.length!==64)return false;
+ try{
+  const raw=readConfigText(env,"ZNECT_RELAY_POLICY");
+  if(raw===undefined)return false;
+  const policy=parseRelayPolicy(raw);
+  const canonical=(value:unknown):string=>{
+   if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
+   if(value!==null&&typeof value==="object"){
+    const obj=value as Record<string,unknown>;
+    return "{"+Object.keys(obj).sort().map(k=>JSON.stringify(k)+":"+canonical(obj[k])).join(",")+"}";
+   }
+   return JSON.stringify(value);
+  };
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonical(policy))));
+  let different=0;
+  for(let i=0;i<digest.length;i++)different|=digest[i]^Number.parseInt(expected.slice(i*2,i*2+2),16);
+  return different===0;
+ }catch{return false;}
+}
 export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
   if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
   try{

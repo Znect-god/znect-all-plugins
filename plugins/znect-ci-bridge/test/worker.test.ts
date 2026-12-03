@@ -977,6 +977,16 @@ describe("operator-only relay policy summary",()=>{
   expect((await get(env.WEB_ACCESS_TOKEN,"POST")).status).toBe(405);
   expect((await get(env.WEB_ACCESS_TOKEN,"GET","?x=1")).status).toBe(400);
   expect((await get(env.WEB_ACCESS_TOKEN,"GET","",{...configured,ZNECT_PRIVATE_RELAY_ENABLED:"false"})).status).toBe(404);
+  const compare=(token:string|undefined,digest:string)=>worker.fetch(new Request("https://bridge.example/internal/relay-policy-status",{headers:{...(token?{authorization:"Bearer "+token}:{}),"x-znect-expected-policy-sha256":digest}}),configured,ctx);
+  const canonical=(v:unknown):string=>Array.isArray(v)?"["+v.map(canonical).join(",")+"]":v!==null&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical((v as Record<string,unknown>)[k])).join(",")+"}":JSON.stringify(v);
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonical(JSON.parse(policy)))))).map(b=>b.toString(16).padStart(2,"0")).join("");
+  expect((await compare(undefined,digest)).status).toBe(401);
+  expect((await compare(env.MCP_ACCESS_TOKEN,digest)).status).toBe(401);
+  expect((await compare(env.WEB_ACCESS_TOKEN,"invalid")).status).toBe(400);
+  const matched=await compare(env.WEB_ACCESS_TOKEN,digest);
+  expect(matched.headers.get("cache-control")).toBe("no-store");
+  expect(await matched.json()).toEqual({policy_matches:true});
+  expect(await (await compare(env.WEB_ACCESS_TOKEN,"0".repeat(64))).json()).toEqual({policy_matches:false});
   const result=await get(env.WEB_ACCESS_TOKEN);
   expect(result.status).toBe(200);expect(result.headers.get("cache-control")).toBe("no-store");
   const raw=await result.text();expect(JSON.parse(raw)).toMatchObject({policy_state:"valid",route_count:1,registered_route_count:1,source_attribution:"unverified"});
