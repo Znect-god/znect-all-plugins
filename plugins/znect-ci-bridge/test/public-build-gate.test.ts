@@ -9,7 +9,7 @@ const fixture=(r=run,j=jobs)=>async(path:string)=>path.startsWith("workflows/")?
 describe("public build identity and exact CI gate",()=>{
  it("accepts only matching Cloudflare checkout and current branch tip",()=>{
   expect(verifyIdentity(env,sha,sha)).toBe(sha);
-  expect(()=>verifyIdentity({...env,WORKERS_CI_BRANCH:"old"},sha,sha)).toThrow("Wrong");
+  for(const branch of ["old","ci-bridge-dev","ci-bridge","ci-bridge-experimental","ci-bridge-2x0","ci-bridge-2.0/experiment"])expect(()=>verifyIdentity({...env,WORKERS_CI_BRANCH:branch},sha,sha)).toThrow("Wrong");
   expect(()=>verifyIdentity(env,sha,"b".repeat(40))).toThrow("Stale");
   expect(()=>verifyIdentity(env,"b".repeat(40),"b".repeat(40))).toThrow("Stale");
  });
