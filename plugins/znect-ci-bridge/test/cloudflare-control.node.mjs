@@ -4,7 +4,9 @@ import {parseRequest,makeGrant} from "../deploy/public/github-control.mjs";
 const sha="a".repeat(40),v="11111111-1111-1111-1111-111111111111",d="22222222-2222-2222-2222-222222222222",u="33333333-3333-3333-3333-333333333333";
 test("strict request allowlist",()=>{
  assert.equal(parseRequest({operation:"inspect",request_id:"initial"}).operation,"inspect");
- assert.equal(parseRequest({operation:"original_receipts",request_id:"original-api-parameters-20261203"}).operation,"original_receipts");
+ assert.equal(parseRequest({operation:"original_receipts",request_id:"original-cibridge-acceptance-receipt-20261203"}).operation,"original_receipts");
+ assert.throws(()=>parseRequest({operation:"original_receipts",request_id:"original-api-parameters-20261203"}));
+ assert.throws(()=>parseRequest({operation:"original_receipts",request_id:"original-cibridge-acceptance-receipt-20261203",source_sha:sha}));
  assert.throws(()=>parseRequest({operation:"original_receipts",request_id:"original-receipt-cursor-20261203"}));
  assert.throws(()=>parseRequest({operation:"original_receipts",request_id:"other"}));
  assert.throws(()=>parseRequest({operation:"original_receipts",request_id:"original-api-parameters-20261203",source_sha:sha}));

@@ -15,7 +15,7 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
- if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-api-parameters-20261203")return value;
+ if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-cibridge-acceptance-receipt-20261203")return value;
  if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&value.request_id==="original-2-0-0-preview-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
  if(value.operation==="original_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&value.request_id==="original-2-0-0-upload-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||""))return value;
  if(value.operation==="acceptance"&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;

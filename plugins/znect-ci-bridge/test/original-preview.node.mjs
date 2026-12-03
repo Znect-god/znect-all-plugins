@@ -170,3 +170,27 @@ test("policy clone denies changed executable before mutation; wrong digest or un
  const bad=policyFixture({changedCode:true});await assert.rejects(previewOriginalVersion(policyPreview,bad.options),/policy_clone_code_changed/);assert.equal(bad.writes.length,0);
  for(const patch of [{badDigest:true},{unbound:true}]){const f=policyFixture(patch),r=await previewOriginalVersion(policyPreview,f.options);assert.equal(r.preview_passed,false);assert.equal(r.restored_verified,true);assert.equal(f.writes.length,2);}
 });
+
+import {verifyCibridgeAcceptanceSummary,inspectCibridgeAcceptance} from "../deploy/public/receipt-fixtures.mjs";
+const testHash=v=>createHash("sha256").update(v).digest("hex");
+const receiptPin={label:"synthetic",recipe:testHash("recipe"),request:testHash("request"),status:"success"};
+const receiptSource={source_commit:"source",source_tree:"tree",source_subtree:"subtree",image:"image"};
+const receiptStages=["stage_standard","stage_mcp","standard_lock","mcp_lock","combined_install","combined_check","combined_bundle","public_bundle","combined_scheduled_fixture","public_session_fixture","public_persistence_fixture","standard_install","standard_check","standard_bundle","standard_scheduled_fixture","mcp_install","mcp_check"];
+const receiptBody=()=>({schema_version:1,scope:"cibridge-central-acceptance-only",recipe_sha:"recipe",request_id:"request",...receiptSource,status:"passed",stage:"complete",
+ node:"v22.23.5",npm:"10.9.9",checks:{credentials:true,mounts:true,network:true,nonroot:true,privileges:true,resources:true},
+ stages:receiptStages.map(id=>({id,status:"passed",exit_code:0})),locks:[
+ {edition:"combined",packages:247,lock_sha256:"d785f836405798f1c4a84081dcc0fd2e6290c10c799794d3348208b7d7f343e3"},
+ {edition:"standard",packages:157,lock_sha256:"785fc754bb2915bb5df3c4dfafa27e1e6afd673036809eb7032a1449303c4125"},
+ {edition:"mcp",packages:40,lock_sha256:"d30e6bc60fc48551fcd468cffa1a62ccb221991d821748985605cf380e7ab7bf"}],
+ cache:{files:338,bytes:146234410,sha256:"a".repeat(64)},deployment_performed:false,dependency_audit:"not_run",live_scheduled_delivery:"not_run",browser_acceptance:"not_run"});
+test("Cibridge terminal summary checks all exact identities and all 17 stages",()=>{
+ const e=receiptBody();assert.equal(verifyCibridgeAcceptanceSummary(e,receiptPin,receiptSource).stage_count,17);
+ for(const key of ["recipe_sha","request_id","source_commit","source_tree","source_subtree","image","node","status","checks","stages","locks","cache","deployment_performed","live_scheduled_delivery"]){
+  const v=receiptBody();v[key]="wrong";assert.throws(()=>verifyCibridgeAcceptanceSummary(v,receiptPin,receiptSource));
+ }
+ const bad=receiptBody();bad.stages[3].exit_code=1;assert.throws(()=>verifyCibridgeAcceptanceSummary(bad,receiptPin,receiptSource));
+});
+test("Cibridge terminal receipt rejects missing exact provider match before reading artifacts",async()=>{
+ const p={...receiptPin,workflow:"b".repeat(64),job:"c".repeat(64)};
+ await assert.rejects(inspectCibridgeAcceptance({slug:"gh/Example/Repo",projectId:"11111111-1111-4111-8111-111111111111",get:async()=>({items:[],next_page_token:null}),checkRun:()=>{throw Error("unexpected");},read:()=>{throw Error("unexpected");},rpc:()=>{throw Error("unexpected");},pin:p,source:receiptSource}),/receipt_cibridge_not_found/);
+});

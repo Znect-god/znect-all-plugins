@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {client,probe} from "./legacy-update.mjs";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
-export const receiptRequest="original-api-parameters-20261203";
+export const receiptRequest="original-cibridge-acceptance-receipt-20261203";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slugRE=/^(?:gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const validSlug=v=>typeof v==="string"&&slugRE.test(v)&&!v.split("/").some(x=>x==="."||x==="..");
@@ -160,9 +160,67 @@ export async function inspectApiParameterAvailability({slug,projectId,get,checkI
  return counts;
 }
 
+
+// Fixed terminal receipt for the single reviewed maintainer acceptance. Private
+// provider identifiers and private recipe commit are represented only by hashes.
+const cibridgePin=Object.freeze({
+ label:"cibridge-acceptance",
+ recipe:"308fe4972b3a1bab73c7da7cfed3953ea64ee6efa2f859c3ecfa55a21457a652",
+ workflow:"5718bec87a5d14652ce7c36ebf1776bcd9e1fd4331cb2b3b43a087585a34adaf",
+ job:"421606b406ad506e8f1f93d6252fcb3382e6f1451c735d7eb3e6ef01a2ff4f3a",
+ request:"2e691d2a16a0a6d0e1bb815d698ec6b6f192c42c4f648bb7dbec384ea13afaa0",
+ status:"success"
+});
+const cibridgeSource=Object.freeze({source_commit:"91e3df0d362b1db2961da82ac793aedcee384c48",
+ source_tree:"424ff3cf415615a103419002d6cfcda96f836c7b",source_subtree:"a490c4aebab5622be69109c8ba50a4211c921dba",
+ image:"node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e"});
+const cibridgeStages=Object.freeze(["stage_standard","stage_mcp","standard_lock","mcp_lock","combined_install","combined_check","combined_bundle","public_bundle","combined_scheduled_fixture","public_session_fixture","public_persistence_fixture","standard_install","standard_check","standard_bundle","standard_scheduled_fixture","mcp_install","mcp_check"]);
+const cibridgeChecks=Object.freeze(["credentials","mounts","network","nonroot","privileges","resources"]);
+const lockEvidence=Object.freeze([
+ {edition:"combined",packages:247,lock_sha256:"d785f836405798f1c4a84081dcc0fd2e6290c10c799794d3348208b7d7f343e3"},
+ {edition:"standard",packages:157,lock_sha256:"785fc754bb2915bb5df3c4dfafa27e1e6afd673036809eb7032a1449303c4125"},
+ {edition:"mcp",packages:40,lock_sha256:"d30e6bc60fc48551fcd468cffa1a62ccb221991d821748985605cf380e7ab7bf"}
+]);
+export function verifyCibridgeAcceptanceSummary(e,pin=cibridgePin,source=cibridgeSource){
+ need(e?.schema_version===1&&e.scope==="cibridge-central-acceptance-only"&&e.status==="passed"&&e.stage==="complete"&&digest(e.recipe_sha)===pin.recipe&&digest(e.request_id)===pin.request&&Object.entries(source).every(([k,v])=>e[k]===v),"receipt_cibridge_summary_identity");
+ need(e.node==="v22.23.5"&&e.npm==="10.9.9"&&e.checks&&Object.keys(e.checks).sort().join(",")===cibridgeChecks.join(",")&&Object.values(e.checks).every(v=>v===true),"receipt_cibridge_isolation");
+ need(Array.isArray(e.stages)&&e.stages.length===cibridgeStages.length&&e.stages.every((s,i)=>s?.id===cibridgeStages[i]&&s.status==="passed"&&s.exit_code===0),"receipt_cibridge_stages");
+ need(Array.isArray(e.locks)&&e.locks.length===lockEvidence.length&&e.locks.every((s,i)=>Object.entries(lockEvidence[i]).every(([k,v])=>s?.[k]===v)),"receipt_cibridge_locks");
+ need(e.cache&&Number.isSafeInteger(e.cache.files)&&e.cache.files>0&&e.cache.files<=50000&&Number.isSafeInteger(e.cache.bytes)&&e.cache.bytes>0&&e.cache.bytes<=1073741824&&/^[a-f0-9]{64}$/.test(e.cache.sha256||""),"receipt_cibridge_cache");
+ need(e.deployment_performed===false&&["dependency_audit","live_scheduled_delivery","browser_acceptance"].every(k=>e[k]==="not_run"),"receipt_cibridge_boundary");
+ return {status:"passed",stage_count:e.stages.length,isolation_checks:Object.keys(e.checks).length,lock_editions:e.locks.length,cache_files:e.cache.files,cache_bytes:e.cache.bytes,node:e.node,npm:e.npm,dependency_audit:"not_run",browser_acceptance:"not_run",live_scheduled_delivery:"not_run",deployment_performed:false};
+}
+export async function inspectCibridgeAcceptance({slug,projectId,get,checkRun,read,rpc,pin=cibridgePin,source=cibridgeSource}){
+ const pinned=await resolvePinnedWorkflows({slug,get,pins:[pin]});
+ need(pinned.matches.length===1,"receipt_cibridge_not_found");
+ const found=pinned.matches[0],expected=new Map([[found.id,found]]);
+ const verified=await inspectExactReceipts({slug,projectId,get,checkRun,workflowIds:[found.id],expected});
+ need(verified.rows.length===1&&verified.rows[0].owned&&verified.rows[0].bridge_parity&&verified.rows[0].run==="success"&&verified.rows[0].workflow==="success"&&verified.rows[0].jobs.success===1&&verified.rows[0].jobs.failed===0&&verified.rows[0].jobs.other===0,"receipt_cibridge_terminal");
+ const p=await get("/api/v2/pipeline/"+found.runId);
+ need(p?.id===found.runId&&validSlug(p.project_slug)&&normalize(p.project_slug)===normalize(slug)&&digest(p.vcs?.revision?.toLowerCase())===pin.recipe,"receipt_cibridge_recipe");
+ const j=await get("/api/v2/workflow/"+found.id+"/job");
+ need(Array.isArray(j?.items)&&j.items.length===1&&j.items.every(x=>uuid.test(x.id||"")&&digest(x.id)===pin.job&&outcome(x.status)==="success"&&x.name==="cibridge-isolated-acceptance"),"receipt_cibridge_job");
+ const jid=j.items[0].id,base="/api/v1/jobs/"+jid;
+ const [ja,jb]=await Promise.all([read(base),rpc("get_job_details",{job_id:jid})]);
+ need([ja,jb].every(x=>x?.job?.id===jid&&x.job.workflowId===found.id&&outcome(x.job.status)==="success"&&x.response_truncated!==true),"receipt_cibridge_job_parity");
+ const [la,lb]=await Promise.all([read(base+"/artifacts"),rpc("list_job_artifacts",{job_id:jid})]);
+ function choose(list){
+  need(list?.job_id===jid&&Array.isArray(list.artifacts)&&list.response_truncated!==true,"receipt_cibridge_artifact_list");
+  const hits=list.artifacts.filter(a=>typeof a.path==="string"&&/(?:^|\/)cibridge-acceptance-report\/summary\.json$/.test(a.path));
+  need(hits.length===1&&!hits[0].url&&!hits[0].download_url,"receipt_cibridge_artifact_identity");return hits[0];
+ }
+ const a=choose(la),b=choose(lb);
+ need(a.path===b.path&&a.execution===b.execution,"receipt_cibridge_artifact_identity");
+ const params={artifact_path:a.path,max_chars:16000,...(Number.isSafeInteger(a.execution)?{execution:a.execution}:{})};
+ const [wa,ma]=await Promise.all([read(base+"/artifact",params),rpc("get_job_artifact",{job_id:jid,...params})]);
+ need([wa,ma].every(x=>x?.job_id===jid&&x.artifact_path===a.path&&x.truncated!==true&&typeof x.content==="string"&&x.content.length>0&&x.content.length<=16000)&&wa.content===ma.content,"receipt_cibridge_artifact_parity");
+ let e;try{e=JSON.parse(wa.content);}catch{throw Error("receipt_cibridge_summary_json");}
+ return {...verifyCibridgeAcceptanceSummary(e,pin,source),provider_terminal:true,web_mcp_parity:true,artifact_identical:true,recipe_verified:true,run_fingerprint:digest(found.runId),workflow_fingerprint:pin.workflow,job_fingerprint:pin.job,summary_sha256:digest(wa.content)};
+}
+
 // Shared read-only receipt finder. The same verified evidence is reused by
 // the baseline preflight; no second search implementation or raw ID export.
-export async function readVerifiedReceipts(web,mcp,token,{apiOnly=false}={}){
+export async function readVerifiedReceipts(web,mcp,token,{apiOnly=false,cibridgeOnly=false}={}){
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
  const c=client(origin,web,mcp),w=c.select(await c.call("/api/v1/projects",web)),m=c.select(await c.rpc("list_projects",{}));
  need(w.project_id===m.project_id&&w.connection_id===m.connection_id,"receipt_bridge_scope");
@@ -186,6 +244,10 @@ export async function readVerifiedReceipts(web,mcp,token,{apiOnly=false}={}){
   }
   return true;
  };
+ if(cibridgeOnly){
+  const read=(path,params={})=>c.call(path+"?"+new URLSearchParams({...w,...params}),web),rpc=(name,args)=>c.rpc(name,{...m,...args});
+  return inspectCibridgeAcceptance({slug,projectId:p.id,get,checkRun,read,rpc});
+ }
  let pinned={matches:[],reports:[]},discoveryError=null;
  try{pinned=await resolvePinnedWorkflows({slug,get});}catch(e){discoveryError=safeCode(e);}
  const expected=new Map(pinned.matches.map(x=>[x.id,x]));
@@ -202,9 +264,8 @@ async function main(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&q.operation==="original_receipts"&&q.request_id===receiptRequest&&Object.keys(q).sort().join(",")==="operation,request_id","receipt_grant_invalid");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
- const result=await readVerifiedReceipts(web,mcp,token,{apiOnly:true});
- console.log(JSON.stringify({api_parameter_capability:result,mutated:false}));
- // Zero verified API runs is an inconclusive observation, not a PASS of attribution.
+ const result=await readVerifiedReceipts(web,mcp,token,{cibridgeOnly:true});
+ console.log(JSON.stringify({cibridge_acceptance_receipt:result,mutated:false}));
 
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RECEIPT AUDIT FAILED: "+safeCode(e));process.exitCode=1;});
