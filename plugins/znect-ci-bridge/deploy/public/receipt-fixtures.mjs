@@ -1,10 +1,11 @@
 // Independent read-only audit of existing public workflow references.
 // No Cloudflare credentials, deployments, dispatches or raw provider output.
 import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {client,probe} from "./legacy-update.mjs";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
-export const receiptRequest="original-receipt-audit-20261203";
+export const receiptRequest="original-receipt-pair-20261203";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slugRE=/^(?:gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const validSlug=v=>typeof v==="string"&&slugRE.test(v)&&!v.split("/").some(x=>x==="."||x==="..");
@@ -13,9 +14,63 @@ const need=(ok,code)=>{if(!ok)throw Error(code);};
 // These two workflow references were already published in hosted-catalog-diagnostics.mjs.
 // Never add private Build identifiers to this public file.
 export const knownWorkflows=Object.freeze(["ed45228c-d553-4181-b812-164d73e691a0","2da59b0a-46b8-47e8-bbfe-5077f962f01e"]);
+// Private historical identifiers are represented solely by SHA-256 fingerprints.
+// Match immutable IDs/revisions, never branch labels, dates, or arbitrary new runs.
+const digest=v=>createHash("sha256").update(String(v)).digest("hex");
+export const historicalPins=Object.freeze([
+ {label:"failed-preflight",run:"45c52598f8a0fdb933734f6d7894929cc80f81944b4593584b5ec19b3d578d79",recipe:"3244bf452bf056164d838d14a9aab344a65d43ca1a3fcdae222762dcdfac1a5b",workflow:"3e541ab6cfa4d8fe82162af47ee2be3ff7c534dbd9de224ce05b6437a53f449b",job:"effb08a61e012481b728523a00eb8b469a6565d848c2b19c3d702f2a7bd0251a",status:"failed"},
+ {label:"failed-cache",recipe:"743461280ce4d8e4c3198bdeefd8c078967ab37f527ab61cc10a8a02192a4af4",workflow:"ede501258d01047c9189908f5af8eb6f0458eeabae1a6e8434d559441b5639a3",job:"ea30b3cfefbdaf56af773eac2a7e4325c2394955f1e154b35cd9be0df30ef61d",status:"failed"},
+ {label:"successful-fixture",recipe:"e5cfcbbbb00fe8736e3792bd0806980cb517ddb957894d8c99814b0260253d54",workflow:"ec36fa78bba6464e2f37c5e62721cf87b092fcb6aadff9e08174c5752aa8a911",job:"e346fde4b93c0b4f328ee31d3fd6e920a2de9f77cd066ad9379b12653b72ef52",status:"success"}
+]);
+export async function resolvePinnedWorkflows({slug,get,pins=historicalPins}){
+ need(validSlug(slug)&&Array.isArray(pins)&&pins.length>0&&pins.length<=3,"receipt_pin_scope");
+ const hashes=/^[a-f0-9]{64}$/;
+ need(pins.every(p=>hashes.test(p.recipe)&&hashes.test(p.workflow)&&hashes.test(p.job)&&(!p.run||hashes.test(p.run))&&["failed","success"].includes(p.status)),"receipt_pins_invalid");
+ const candidates=new Map(pins.map(p=>[p,[]])),seen=new Set(),cursors=new Set();let cursor=null;
+ for(let page=0;page<3;page++){
+  const path="/api/v2/project/"+slug.split("/").map(encodeURIComponent).join("/")+"/pipeline"+(cursor===null?"":"?"+new URLSearchParams({"page-token":cursor}));
+  const body=await get(path);
+  need(Array.isArray(body?.items)&&body.items.length<=100,"receipt_pipeline_page_invalid");
+  for(const x of body.items){
+   need(uuid.test(x?.id||"")&&validSlug(x.project_slug)&&normalize(x.project_slug)===normalize(slug)&&!seen.has(x.id),"receipt_pipeline_identity");
+   seen.add(x.id);
+   for(const p of pins){
+    const revision=x.vcs?.revision,matched=p.run?digest(x.id)===p.run:typeof revision==="string"&&/^[a-f0-9]{40}$/i.test(revision)&&digest(revision.toLowerCase())===p.recipe;
+    if(matched){const a=candidates.get(p);need(a.length<3,"receipt_pipeline_ambiguous");a.push(x.id);}
+   }
+  }
+  if(pins.every(p=>candidates.get(p).length>0))break;
+  if(body.next_page_token===null)break;
+  need(typeof body.next_page_token==="string"&&body.next_page_token.length>0&&body.next_page_token.length<=4096&&!cursors.has(body.next_page_token),"receipt_pipeline_cursor");cursor=body.next_page_token;cursors.add(cursor);
+ }
+ const matches=[],reports=[];
+ for(const p of pins){
+  const found=[];let code=null;
+  try{
+   for(const runId of candidates.get(p)){
+    let next=null;const workflows=new Set(),tokens=new Set();
+    for(let page=0;page<3;page++){
+     const body=await get("/api/v2/pipeline/"+runId+"/workflow"+(next===null?"":"?"+new URLSearchParams({"page-token":next})));
+     need(Array.isArray(body?.items)&&body.items.length<=100,"receipt_workflow_page_invalid");
+     for(const w of body.items){
+      need(uuid.test(w?.id||"")&&w.pipeline_id===runId&&!workflows.has(w.id),"receipt_workflow_identity");
+      workflows.add(w.id);
+      if(digest(w.id)===p.workflow)found.push({id:w.id,runId,jobHash:p.job,status:p.status});
+     }
+     if(body.next_page_token===null)break;
+     need(typeof body.next_page_token==="string"&&body.next_page_token.length>0&&body.next_page_token.length<=4096&&!tokens.has(body.next_page_token)&&page<2,"receipt_workflow_cursor");next=body.next_page_token;tokens.add(next);
+    }
+   }
+   need(found.length===1,"receipt_pin_not_unique");
+   matches.push(found[0]);
+  }catch(e){code=safeCode(e);}
+  reports.push({label:p.label,candidates:candidates.get(p).length,matched:code===null,code});
+ }
+ return {matches,reports};
+}
 const outcome=v=>v==="succeeded"||v==="success"?"success":v==="failed"?"failed":"other";
 const safeCode=e=>/^(?:receipt_[a-z0-9_]+|history_[a-z0-9_]+|bridge_http_[0-9]+|artifact_or_log_fixture_unavailable|run_fixture_missing|job_fixture_missing|historical_run_identity_failed|run_parity_failed|run_detail_mismatch|workflow_parity_failed|job_parity_failed|artifact_identity_failed|artifact_parity_failed|artifact_content_failed|log_parity_failed)$/.test(e?.message||"")?e.message:"receipt_read_failed";
-export async function inspectExactReceipts({slug,projectId,get,checkRun,workflowIds=knownWorkflows}){
+export async function inspectExactReceipts({slug,projectId,get,checkRun,workflowIds=knownWorkflows,expected=new Map()}){
  need(validSlug(slug)&&uuid.test(projectId),"receipt_scope_invalid");
  need(Array.isArray(workflowIds)&&workflowIds.length>0&&workflowIds.length<=6&&new Set(workflowIds).size===workflowIds.length&&workflowIds.every(x=>uuid.test(x)),"receipt_pins_invalid");
  const rows=[],runs=new Map();
@@ -24,6 +79,7 @@ export async function inspectExactReceipts({slug,projectId,get,checkRun,workflow
   try{
    const w=await get("/api/v2/workflow/"+id);
    need(w?.id===id&&uuid.test(w.pipeline_id||"")&&validSlug(w.project_slug)&&normalize(w.project_slug)===normalize(slug),"receipt_workflow_identity");
+   const pin=expected.get(id);if(pin)need(w.pipeline_id===pin.runId,"receipt_pinned_run_identity");
    row.workflow=outcome(w.status);
    const p=await get("/api/v2/pipeline/"+w.pipeline_id);
    need(p?.id===w.pipeline_id&&validSlug(p.project_slug)&&normalize(p.project_slug)===normalize(slug),"receipt_pipeline_identity");
@@ -40,9 +96,10 @@ export async function inspectExactReceipts({slug,projectId,get,checkRun,workflow
      need(uuid.test(j?.id||"")&&!jobs.has(j.id)&&validSlug(j.project_slug)&&normalize(j.project_slug)===normalize(slug),"receipt_job_identity");
      jobs.set(j.id,outcome(j.status));
     }
-    if(!body.next_page_token)break;
-    cursor=body.next_page_token;need(typeof cursor==="string"&&cursor.length<=4096&&!cursors.has(cursor)&&page<3,"receipt_job_pagination");cursors.add(cursor);
+    if(body.next_page_token===null)break;
+    cursor=body.next_page_token;need(typeof cursor==="string"&&cursor.length>0&&cursor.length<=4096&&!cursors.has(cursor)&&page<3,"receipt_job_pagination");cursors.add(cursor);
    }
+   if(pin)need(row.run===pin.status&&[...jobs].some(([jid,status])=>digest(jid)===pin.jobHash&&status===pin.status),"receipt_pinned_job_status");
    for(const status of jobs.values())row.jobs[status]++;
    const evidence=await checkRun(v.id,id,row.run,jobs);
    need(evidence===true,"receipt_bridge_parity");
@@ -55,7 +112,7 @@ export async function inspectExactReceipts({slug,projectId,get,checkRun,workflow
  return {rows,historyRuns,success_run:historyRuns.some(x=>x.status==="success"),failed_run:historyRuns.some(x=>x.status==="failed"),successful_job:rows.some(x=>x.bridge_parity&&x.jobs.success>0),failed_job:rows.some(x=>x.bridge_parity&&x.jobs.failed>0)};
 }
 async function provider(token,path,v3,fetcher=fetch){
- need(/^\/api\/v2\/(?:project\/(?:gh|github|circleci)\/[A-Za-z0-9_.%~-]+\/[A-Za-z0-9_.%~-]+|workflow\/[a-f0-9-]{36}(?:\/job(?:\?page-token=[^#&]+)?)?|pipeline\/[a-f0-9-]{36})$/.test(path)||/^\/api\/v3\/runs\/[a-f0-9-]{36}$/.test(path),"receipt_path_denied");
+ need(/^\/api\/v2\/(?:project\/(?:gh|github|circleci)\/[A-Za-z0-9_.%~-]+\/[A-Za-z0-9_.%~-]+(?:\/pipeline(?:\?page-token=[^#&]+)?)?|workflow\/[a-f0-9-]{36}(?:\/job(?:\?page-token=[^#&]+)?)?|pipeline\/[a-f0-9-]{36}(?:\/workflow(?:\?page-token=[^#&]+)?)?)$/.test(path)||/^\/api\/v3\/runs\/[a-f0-9-]{36}$/.test(path),"receipt_path_denied");
  let response;
  try{response=await fetcher("https://circleci.com"+path,{method:"GET",headers:{...(v3?{Authorization:"Bearer "+token}:{"Circle-Token":token}),Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});}catch{throw Error("receipt_provider_unavailable");}
  if(!response.ok){await response.body?.cancel();throw Error("receipt_http_"+response.status);}
@@ -83,7 +140,11 @@ async function main(){
   }
   return true;
  };
- const result=await inspectExactReceipts({slug,projectId:p.id,get,checkRun});
+ let pinned={matches:[],reports:[]},discoveryError=null;
+ try{pinned=await resolvePinnedWorkflows({slug,get});}catch(e){discoveryError=safeCode(e);}
+ const expected=new Map(pinned.matches.map(x=>[x.id,x]));
+ const workflowIds=[...new Set([...knownWorkflows,...expected.keys()])];
+ const result=await inspectExactReceipts({slug,projectId:p.id,get,checkRun,workflowIds,expected});
  let fixture=null;
  if(result.success_run&&result.failed_run){
   let counts=null;
@@ -91,7 +152,7 @@ async function main(){
   catch(e){fixture={passed:false,counts,code:safeCode(e)};}
  }
  const {historyRuns,...safe}=result;
- console.log(JSON.stringify({receipt_audit:{...safe,fixture,mutated:false}}));
+ console.log(JSON.stringify({receipt_audit:{...safe,pins:pinned.reports,discovery_error:discoveryError,fixture,mutated:false}}));
  if(!fixture?.passed)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RECEIPT AUDIT FAILED: "+safeCode(e));process.exitCode=1;});

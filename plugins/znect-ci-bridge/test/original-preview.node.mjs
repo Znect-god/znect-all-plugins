@@ -4,7 +4,8 @@ import {originalBaseline} from "../deploy/public/original-upload.mjs";
 import {uploaded,previewBaseline,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
 import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
 import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fixtures.mjs";
-import {inspectExactReceipts} from "../deploy/public/receipt-fixtures.mjs";
+import {inspectExactReceipts,resolvePinnedWorkflows} from "../deploy/public/receipt-fixtures.mjs";
+import {createHash} from "node:crypto";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
 const q={operation:"original_preview",request_id:"original-routing-preview-history-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
@@ -77,4 +78,17 @@ test("exact workflow receipts distinguish job success from terminal run success"
  assert.equal(bad.rows[0].code,"receipt_run_identity");assert.equal(bad.rows[0].owned,false);assert.equal(bad.historyRuns.length,0);
  const denied=await inspectExactReceipts({slug,projectId:p,get,checkRun:async()=>false,workflowIds:[w1]});
  assert.equal(denied.rows[0].code,"receipt_bridge_parity");assert.equal(denied.successful_job,false);assert.equal(denied.historyRuns.length,0);
+});
+
+test("pinned historical resolution matches exact digests and rejects foreign scope",async()=>{
+ const ids=Array.from({length:5},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+ const [p,r,w,j,other]=ids,slug="gh/Example/Build",sha="a".repeat(40),hash=v=>createHash("sha256").update(v).digest("hex");
+ const pin={label:"failed",run:hash(r),recipe:hash(sha),workflow:hash(w),job:hash(j),status:"failed"};
+ const get=async path=>path.includes("/project/")?{items:[{id:other,project_slug:slug,vcs:{revision:sha}},{id:r,project_slug:slug,vcs:{revision:sha}}],next_page_token:null}:{items:[{id:w,pipeline_id:r}],next_page_token:null};
+ const result=await resolvePinnedWorkflows({slug,get,pins:[pin]});
+ assert.deepEqual(result.matches,[{id:w,runId:r,jobHash:hash(j),status:"failed"}]);assert.equal(result.reports[0].matched,true);
+ await assert.rejects(resolvePinnedWorkflows({slug,get:async()=>({items:[{id:r,project_slug:"gh/Example/Other"}],next_page_token:null}),pins:[pin]}),/receipt_pipeline_identity/);
+ const missing=await resolvePinnedWorkflows({slug,get:async()=>({items:[],next_page_token:null}),pins:[pin]});assert.equal(missing.matches.length,0);assert.equal(missing.reports[0].code,"receipt_pin_not_unique");
+ const detail=async path=>path.includes("/v2/workflow/")&&!path.endsWith("/job")?{id:w,pipeline_id:r,project_slug:slug,status:"failed"}:path.endsWith("/job")?{items:[{id:j,project_slug:slug,status:"success"}],next_page_token:null}:path.includes("/v2/pipeline/")?{id:r,project_slug:slug}:{data:{id:r,references:{project:{id:p}},attributes:{phase:"ended",current_outcome:"failed"}}};
+ const wrong=await inspectExactReceipts({slug,projectId:p,get:detail,checkRun:async()=>true,workflowIds:[w],expected:new Map([[w,result.matches[0]]])});assert.equal(wrong.rows[0].code,"receipt_pinned_job_status");assert.equal(wrong.failed_run,false);
 });
