@@ -1,0 +1,31 @@
+{
+  "name": "znect-ci-bridge-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "stdio": "tsx editions/mcp/src/stdio.ts",
+    "http": "tsx editions/mcp/src/http.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/mcp-standalone.node.ts test/mcp-oauth.node.ts",
+    "check": "npm run typecheck && npm test",
+    "https": "tsx editions/mcp/src/remote.ts",
+    "issuer-check": "tsx editions/mcp/src/issuer-preflight.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "@types/node": "22.15.3"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true
+  }
+}

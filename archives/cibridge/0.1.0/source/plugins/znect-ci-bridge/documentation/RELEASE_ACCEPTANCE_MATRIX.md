@@ -1,0 +1,64 @@
+# Unified CI Bridge — acceptance matrix
+Engineering candidate baseline c75cd048d14888c5049aaf84c78471d938b4920c: [run 45604285441](https://github.com/Znect-god/znect-all-plugins/actions/runs/45604285441), 339 core/legacy, 266 Standard, 11 MCP tests passed, zero reported dependency vulnerabilities, separate SBOMs, Worker dry-run. This is not release certification. Later changes require their own exact-SHA check.
+ 
+| Gate | Evidence / status |
+| --- | --- |
+| Product version parity, independent dependency locks, staging SHA256SUMS | Engineering tests passed |
+| Read-only provider scope, negative inputs, partial results, redaction and 429 | Engineering mocks passed |
+| STDIO/loopback HTTP/HTTPS with mock IdP, authenticated identity | Engineering process/TLS tests passed |
+| UI event logic, scope switch, reviewed export, preferences | VM tests passed; real browser/device pending |
+| Standard actual deployment SHA/registry/bindings | Pending operator-approved preview and authoritative metadata |
+| Live CircleCI reads including run/workflow/job/log/test/artifact | Pending approved credentials and explicit selection; use extended operator probe |
+| Real signed webhook, deduplication, retained history | Pending operator approval, no synthetic production events |
+| MCP real public TLS + IdP/client registration/revocation | Pending host/IdP selection and end-to-end client tests |
+| ChatGPT account eligibility and linking | Pending actual account verification; no guarantee |
+| Android rendering/touch/export/attachment/accessibility | Pending device acceptance |
+| License, release version/tag and publication | ZBL-1.0 non-commercial beta terms approved by maintainer; rights verification, dependency compliance, package license inclusion, final version/tag and publication pending |
+ 
+Do not mark 1.0 complete based on mocked provider tests. One product release manifest lists availability of each mode; do not claim unsupported live scenarios. No deployment or CircleCI mutation. See STANDARD_RUNTIME_ACCEPTANCE.md, MCP_REMOTE_ACCEPTANCE.md and UI_ACCEPTANCE.md.
+
+Stage 8: unified source candidate archive is prepared only after all existing engineering jobs succeed; CI retention is not public release. Verify inventory/checksums and exact source SHA; authenticity and live status remain separate. START_HERE.md and RECOVERY_AND_ROLLBACK.md are included. ZBL-1.0 non-commercial beta terms approved by maintainer; distribution remains gated by rights verification, dependency compliance and license/notice inclusion.
+
+## Latest engineering baseline (2026-11-26)
+Exact source a95320aac07a25573ccfe6c82947eaeda72fffd6: [GitHub Actions run 45755562200](https://github.com/Znect-god/znect-all-plugins/actions/runs/45755562200), all four jobs success: core TypeScript/tests/audit/Worker dry-run, independent MCP (previous TS2307 resolved), independent Standard, unified verified source candidate (not a release). This supersedes the older engineering baseline only. New diagnostic working branch is not covered by that CI run; 40 scheduler/relay test bodies passed via isolated mock JS harness on 9c13dd9, native exact-SHA CI remains pending. Live private metadata receipt transfer is observed; real source access, successful APK, full production parity, MCP external linking, Android acceptance and release still unverified. No production change or new external build was authorized in this continuation.
+
+## Current practical acceptance — 2026-11-26
+
+Production source 7b13877b0ebcc1b3cd0a31196dd47803578fa2a4, engineering [run 45833217438](https://github.com/Znect-god/znect-all-plugins/actions/runs/45833217438): four jobs successful (core/legacy, independent Standard, independent MCP, unified source candidate); Cloudflare production deployment version d74fecbd-fc5a-445e-b46b-b215971403b6. The older matrix above is historical; current acceptance is below.
+
+| Gate | Current evidence |
+| --- | --- |
+| Combined Worker Standard and browser MCP console | Owner's Android screenshots and JSON establish scoped run/workflow/job listing in both modes; pagination remains partial on missing_cursor. |
+| Granular CircleCI logs | Owner verified stdout for a successful relay probe, and stderr exit 128 plus stdout Repository not found for the failed Forge source-fetch job. No claim that all executions or all artifact types were accepted live. |
+| GitHub push integration and source access (Znect Build, separate product) | Successful context write probe and authenticated private source read; real owner-authorized [workflow](https://app.circleci.com/workflow/0d6f8d02-f7f7-41ff-b93f-3495a287c2d3) at recipe SHA 0cf5a00e3e835fca7686de65c4201a16d1cc15bd: validation, unique claim, fetch passed; APK job failed. Claim marker verified in private ci-reports. Pipeline ID b4b35db1-74b5-4e0c-a648-af7ff7663c66. Bridge itself remains read-only. |
+| Automatic diagnosis | Candidate adds explicit mode=observed to diagnostics route and both MCP servers, browser MCP diagnosis and reviewed Standard detailed export. Strict default and internal relay remain unchanged. Missing cursor can yield individually verified observations, unknown totals, incomplete=true, provenance unavailable; only independently verified execution indices can recover missing singleton indices. No new build. Exact-head tests and live acceptance pending. |
+| Complete workflow enumeration and strict relay | Still blocked by upstream missing_cursor; never claim full coverage from observed results. |
+| External AI MCP authentication | Browser MCP console is not an external AI client. Need actual supported account/client, selected compatible IdP, HTTPS host and authorization/revocation tests; no new purchases or deployment authorized. |
+| Separate Standard/MCP deployment and data migration | Independently packaged/engineering tested; live standalone deployments and migration unverified. |
+| Android UI / signed webhook / test and artifact reads | Some phone interactions accepted; comprehensive device/accessibility, real signed webhooks and live test/artifact cases remain pending. Earlier isolated browser fixture is not a verified physical-device end-to-end test. |
+| Release | 0.1.0 engineering candidate; non-commercial beta terms approved; rights and packaging acceptance, final version/tag and publication remain pending. |
+
+Acceptance of the new observed mode requires native exact-head CI and preview, then production metadata and actual diagnosis of the existing failed Forge pipeline (no rerun). A successful partial diagnosis is not a successful APK or strict/provenance acceptance.
+
+## 27.11 — configured relay candidate
+New host-configured mode replaces project-specific route extensions. Generic third-party fixtures passed 11/11 in isolated V8; native runtime, preview and live private report remain pending. See CONFIGURED_RELAY.md. The previous PR #31 must not be merged as the universal implementation. License and packaging fixes selected from PR #29 were carried into this candidate, still require exact-SHA engineering and rights acceptance. No 1.0 release or production deployment claimed.
+
+## 27.11 — native scalability, browser and license evidence
+Head 18d38ae815203b521a6a019c03352390809a8035, tested merge 54c3afe0c8a5446314b6c18c717992beb5fb84bc: [run 45947437560](https://github.com/Znect-god/znect-all-plugins/actions/runs/45947437560), five jobs passed, core 383 + 58 relay, independent Standard 305 + 58, MCP 11. Both workerd editions register 200 configured projects with two exercised export routes; both Chromium suites pass 30 layout/language/theme cases, log rendering, scope clear and no stored token. Not a real Android device or external provider test. Source candidate artifact 15175043894 (116 files). Original installed license evidence: combined 159 installed / 145 notice files / 23 review items (15175276756), Standard 78 / 67 / 18 (15174899288), MCP 14 / 13 / 1 (15175765386). Counts overlap across editions; no bundled inventory or legal compliance claim. Real immutable 0f2efd1 Preview HTTP 200, production 200, unauthenticated 401; missing dedicated Preview token and registry empty. No hosted Cron verification or production update. New topology test covers shared central CI plus direct repositories; validate the next head before merge.
+
+## 27.11 — current candidate acceptance checkpoint
+
+Runtime head `3704b332551687ec5b0f4834ce8929602876e5d7`, tested PR merge `2cb80b7746b7552cedce2ece8daa9b4105ebc377`, [native run 45957244163](https://github.com/Znect-god/znect-all-plugins/actions/runs/45957244163): all five jobs passed. This supersedes older engineering baselines above, not their distinct historical live observations.
+
+| Gate | Status and next action |
+| --- | --- |
+| Core, independent Standard, independent MCP | PASS — 393 + 62, 315 + 62, 11 respectively. Counts overlap; do not sum as unique tests. |
+| Partial diagnosis and provider throttle | PASS in fixtures — preserve unknown totals on missing_cursor, verified ownership, 429/Retry-After for workflow/job detail, logs, tests and artifacts; no raw provider error body. |
+| Dependency audit | PASS — npm audit reported zero vulnerabilities; not legal clearance or proof of absence of all vulnerabilities. |
+| Source package and bundle metadata | PASS in CI — source candidate artifact 15179665845; combined bundle evidence 15179017719, Standard 15178603958, license evidence 15179007593 / 15178778405 / 15178499370. Exact current artifacts have not been independently rehashed. |
+| Existing Production | Prior owner-provided authenticated run details demonstrate read access and partial enumeration; not evidence for the new candidate. Public health in current CI: HTTP 200, one registered project. Do not repeat old version testing. |
+| Candidate hosted acceptance | BLOCKED — current CI checks older immutable Preview 0f2efd1 (HTTP 200, zero projects, unauthenticated 401; missing dedicated Actions token). Exact new deployment and authenticated read are not proven by a green engineering job. Do not reset or copy existing Production credentials. |
+| Live private relay / Cron / rollback | OPEN — verify in approved isolated staging, with scoped provider reads and private destination; never write a synthetic Production event or trigger an external CI build to prove the bridge. |
+| Remote external MCP, Android device, rights / notices | OPEN — prior fixture/browser/installed and bundled evidence is not final device, client or legal acceptance. |
+
+Release sequence: confirm exact approved candidate deployment and scoped existing-run diagnostics; verify private relay separately before enabling it; record rollback evidence and rights/package approval; only then authorize migration/release. Preserve existing registry, access credentials, event storage, rate-limit namespace and legacy relay state. No production modification, new CI build, merge or tag in this checkpoint. Documentation-only commits after the cited runtime head require fresh package verification before publication.

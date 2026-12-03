@@ -1,0 +1,27 @@
+{
+  "name": "znect-ai",
+  "version": "0.1.0",
+  "description": "Configurable AI companion for user-authorized CI Bridge projects.",
+  "keywords": [
+    "Znect",
+    "CI Bridge",
+    "MCP",
+    "CI diagnostics"
+  ],
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Znect AI",
+        "shortDescription": "Read-only diagnostics for your authorized CI projects",
+        "longDescription": "Configure your own CI Bridge endpoint and discover your authorized projects. This template does not connect automatically or provide credentials.",
+        "category": "Developer Tools",
+        "capabilities": [],
+        "defaultPrompt": [
+          "List my authorized CI projects.",
+          "Diagnose a failed run in my selected project."
+        ]
+      }
+    }
+  }
+}

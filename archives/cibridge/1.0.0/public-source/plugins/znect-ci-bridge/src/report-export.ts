@@ -1,0 +1,95 @@
+// Self-contained browser code: also executed by the regression suite in a VM.
+// No network destination is taken from an upstream response.
+export const REPORT_EXPORT_HELPERS = String.raw`
+async function prepareAssistantExport(read,projectId,connectionId,profile,isCurrent){
+  var check=function(){if(!isCurrent())throw new Error("Export cancelled because the connection changed.");};
+  var scope="project_id="+encodeURIComponent(projectId)+"&connection_id="+encodeURIComponent(connectionId);
+  var uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  var record=function(x){return x!==null&&typeof x==="object"&&!Array.isArray(x);};
+  if(profile!=="summary"&&profile!=="diagnostic")throw new Error("Unknown export profile.");
+  check();
+  var report=await read("/api/v1/report?run_limit=10&event_limit=20&after=0&"+scope);
+  check();
+  if(!record(report)||report.service!=="znect-ci-bridge"||report.report_version!==1||
+     report.project?.id!==projectId||report.connection?.id!==connectionId||
+     !record(report.runs)||!Array.isArray(report.runs.items)||report.runs.items.length>10||
+     !record(report.completeness))throw new Error("Unexpected report version or project identity.");
+  var items=report.runs.items;
+  var seen=new Set();
+  for(var run of items){
+    if(!record(run)||typeof run.id!=="string"||!uuid.test(run.id)||run.projectId!==projectId||seen.has(run.id))throw new Error("Invalid or duplicate run identity.");
+    seen.add(run.id);
+  }
+  var failed=items.filter(function(run){return run.status==="failed"||run.status==="failure";});
+  var diagnostics=[];
+  var stopped=false;
+  var partial=false;
+  if(profile==="diagnostic"){
+    for(var run of failed.slice(0,3)){
+      check();
+      if(stopped){diagnostics.push({run_id:run.id,error:"skipped_after_rate_limit"});partial=true;continue;}
+      try{
+        var data=await read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope+"&mode=observed");
+        check();
+        if(!record(data)||data.project?.id!==projectId||data.connection?.id!==connectionId||
+           data.run?.id!==run.id||data.run?.projectId!==projectId)throw new Error("Diagnostic identity mismatch.");
+        diagnostics.push({run_id:run.id,report:data});
+        if(data.response_truncated===true||data.diagnostics_summary?.incomplete!==false)partial=true;
+        if(data.network_budget?.upstream_rate_limited===true){stopped=true;partial=true;}
+      }catch(error){
+        check();
+        stopped=error?.status===429;
+        diagnostics.push({run_id:run.id,error:stopped?"rate_limited":"diagnostic_unavailable"});partial=true;
+      }
+    }
+  }
+  var complete=report.response_truncated!==true&&report.completeness.runs_limited===false&&
+    report.completeness.events_limited===false&&report.events?.available===true;
+  var handoff={mode:"user_reviewed_json_attachment",automatic_api_access:false,mcp_required:false,
+    bearer_token_included:false,test_summary_count_scope:"observed_records"};
+  if(profile==="summary"){
+    // Allowlist only identity and known status fields, omit commit text, raw logs, artifacts and events.
+    var status=function(s){return ["success","succeeded","failed","failure","running","created","pending","canceled","cancelled","on_hold","not_run","unknown"].includes(s)?s:"unknown";};
+    var safeRuns=items.map(function(r){return {id:r.id,projectId:projectId,status:status(r.status),
+      ...(typeof r.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)?{commitSha:r.commitSha}:{}),
+      ...(typeof r.createdAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(r.createdAt)?{createdAt:r.createdAt}:{})};});
+    report={service:"znect-ci-bridge",report_version:1,data_trust:"untrusted_ci_output",provider:"circleci",permissions:"read-only",
+      project:{id:projectId},connection:{id:connectionId},runs:{items:safeRuns,returned:safeRuns.length,failed_count:failed.length},
+      completeness:{runs_limited:report.completeness.runs_limited!==false,events_available:false,events_omitted:true,diagnostics_omitted:true,export_complete:false}};
+  }else{
+    report.diagnostics=diagnostics;
+    var returned=diagnostics.filter(function(item){return !!item.report;}).length;
+    report.completeness.diagnostics_included=returned===failed.length;
+    report.completeness.diagnostics_returned=returned;
+    report.completeness.diagnostics_limited=failed.length>3;
+    report.completeness.diagnostics_partial=partial;
+    report.completeness.export_complete=complete&&returned===failed.length&&!partial;
+  }
+  report.assistant_handoff=handoff;
+  report.export_profile=profile;
+  report.export_generated_at=new Date().toISOString();
+  report.read_only=true;
+  var serialized=JSON.stringify(report,null,2);
+  var encoder=new TextEncoder();
+  // Keep the run list and as many whole diagnostic reports as fit. Never truncate JSON
+  // or silently claim completeness. Omit the oldest fetched details first.
+  if(profile==="diagnostic"&&encoder.encode(serialized).length>600000){
+    var omitted=0;
+    for(var i=diagnostics.length-1;i>=0&&encoder.encode(serialized).length>600000;i--){
+      if(!diagnostics[i].report)continue;
+      diagnostics[i]={run_id:diagnostics[i].run_id,error:"omitted_export_size_limit"};
+      omitted++;
+      report.completeness.diagnostics_included=false;
+      report.completeness.diagnostics_returned=diagnostics.filter(function(item){return !!item.report;}).length;
+      report.completeness.diagnostics_partial=true;
+      report.completeness.diagnostics_size_limited=true;
+      report.completeness.diagnostics_omitted_for_size=omitted;
+      report.completeness.export_complete=false;
+      serialized=JSON.stringify(report,null,2);
+    }
+  }
+  if(encoder.encode(serialized).length>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.");
+  check();
+  return {serialized:serialized,complete:report.completeness.export_complete===true,profile:profile};
+}
+`;

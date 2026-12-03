@@ -1,0 +1,705 @@
+// Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
+export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Read-only CircleCI dashboard · registered Znect projects": "Панель CircleCI · только чтение · зарегистрированные проекты",
+  "FREE WEB ACCESS": "ВЕБ-ДОСТУП",
+  "Secure access": "Защищённый доступ",
+  "Paste a personal CircleCI API token for direct access without registration, or use a saved Bridge key. CircleCI personal tokens can have write permissions; this Bridge only reads CI data. Do not enter GitHub or Worker secrets.": "Вставьте персональный API-токен CircleCI для прямого доступа без регистрации либо сохранённый ключ CI Bridge. Персональный токен CircleCI может иметь права записи; мост только читает данные CI. Не вводите токены GitHub и секреты Worker.",
+  "Treat the entered value as a CircleCI token (including 64-character tokens)": "Использовать введённое значение как токен CircleCI (включая 64-символьные токены)",
+  "Connected. Project catalog is partial.": "Подключено. Список проектов неполный.",
+  "For direct CircleCI access in a compatible external MCP client, use Bearer circleci-mcp: followed immediately by your personal CircleCI token. Saved Bridge keys remain supported.": "Для прямого доступа CircleCI в совместимом внешнем MCP-клиенте используйте Bearer circleci-mcp: и сразу после двоеточия ваш персональный токен CircleCI. Сохранённые ключи моста также поддерживаются.",
+  "Web access token or CircleCI API token": "Токен Web или API-токен CircleCI",
+  "MCP access token or CircleCI API token": "Токен MCP или API-токен CircleCI",
+  "Configuration files contain no credentials. Encrypted access files can contain your full CircleCI personal token in direct mode or a Bridge access key in saved mode. Keep them private; never share them with an AI chat.": "Файлы конфигурации не содержат ключей. Зашифрованные файлы могут содержать полный персональный токен CircleCI в прямом режиме или ключ моста в режиме сохранённого подключения. Храните их в тайне; не передавайте в чат ИИ.",
+  "For direct access, revoke the token in CircleCI. For a saved Bridge connection, delete that connection on the personal session page. A password is required every time the encrypted file is opened.": "Для прямого доступа отзовите токен в CircleCI. Для сохранённого подключения удалите его на странице личной сессии. Для открытия зашифрованного файла каждый раз требуется пароль.",
+  "CircleCI project catalog unavailable.": "Не удалось получить каталог проектов CircleCI.",
+  "Use the CircleCI API token on the main page to create separate saved Web and MCP keys, or sign in with an existing key. This hosted bridge also accepts the original Znect Bridge keys. Keys from other installations must be registered with your own CircleCI access. A successful key login does not guarantee that CircleCI project data is available.": "Используйте API-токен CircleCI на главной странице для создания отдельных сохраняемых ключей Web и MCP или войдите существующим ключом. На нашем сервере также принимаются ключи исходного моста Znect. Ключи других установок необходимо зарегистрировать с собственным доступом CircleCI. Успешный вход по ключу не гарантирует доступность данных проектов CircleCI.",
+  "API — connect or restore existing keys": "API — подключение и восстановление ключей",
+  "CircleCI rejected project catalog access (401).": "CircleCI отклонил доступ к каталогу проектов (401).",
+  "CircleCI rejected organization catalog access (401). Check that this is a personal CircleCI API token, not a Bridge key.": "CircleCI отклонил доступ к каталогу организаций (401). Проверьте, что введён персональный API-токен CircleCI, а не ключ моста.",
+  "Web access token": "Токен веб-доступа",
+  "Enter your Web access token": "Введите токен веб-доступа",
+  "Connect": "Подключиться",
+  "Clear token": "Отключиться",
+  "Your web token stays in this tab's memory and is not saved to browser storage.": "Токен остаётся в памяти вкладки и не сохраняется в хранилище браузера.",
+  "Recent runs": "Последние сборки",
+  "Refresh": "Обновить",
+  "Export assistant report": "Отчёт для ИИ",
+  "Project": "Проект",
+  "Select Znect project": "Выберите проект Znect",
+  "CI connection": "Подключение CI",
+  "Select CircleCI connection": "Выберите подключение CircleCI",
+  "Report profile": "Тип отчёта",
+  "Summary — no logs": "Краткий — без логов",
+  "Detailed — may contain private CI data": "Подробный — возможны приватные данные CI",
+  "Review report before sharing": "Проверьте отчёт перед передачей",
+  "CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.": "Данные CI недоверенные. Проверьте JSON на наличие конфиденциальных сведений. Ничего не отправляется в ИИ автоматически.",
+  "Save reviewed JSON": "Сохранить JSON",
+  "Discard": "Отменить",
+  "Refresh events": "Обновить события",
+  "not_run": "не запущено",
+  "CircleCI reported a configuration error. Exact cause is not available.": "CircleCI зарегистрировал ошибку конфигурации. Точная причина недоступна.",
+  "CircleCI reported a pipeline error. Exact cause is not available.": "CircleCI зарегистрировал ошибку запуска. Точная причина недоступна.",
+  "CircleCI returned no pipeline errors in the observed metadata.": "В полученных метаданных CircleCI ошибок запуска не зарегистрировано.",
+  "Pipeline error metadata could not be verified.": "Не удалось проверить сведения об ошибках запуска.",
+  "Reported pipeline errors": "Зарегистрировано ошибок запуска",
+  "Recent webhook events": "Последние события webhook",
+  "Run details": "Детали сборки",
+  "Copy JSON": "Копировать JSON",
+  "Raw response": "Исходный ответ",
+  "Read-only service. This dashboard cannot start, retry, cancel, modify, or deploy pipelines. CircleCI credentials remain on the server.": "Только чтение. Панель не запускает, не перезапускает, не отменяет и не изменяет сборки. Учётные данные CircleCI остаются на сервере.",
+  "Connection modes": "Режимы подключения",
+  "Without MCP": "Без MCP",
+  "MCP connection": "Подключение MCP",
+  "MCP ACCESS": "MCP-ДОСТУП",
+  "Read-only MCP dashboard · registered Znect projects": "Панель MCP · только чтение · зарегистрированные проекты",
+  "Rate limited. Wait before requesting again.": "Лимит запросов. Повторите позже.",
+  "MCP request timed out.": "Превышено время ожидания ответа MCP.",
+  "Copy endpoint": "Копировать адрес",
+  "Endpoint copied.": "Адрес скопирован.",
+  "MCP access token": "Токен MCP",
+  "Enter your MCP access token": "Введите токен MCP",
+  "MCP access has not been verified.": "Доступ MCP не проверен.",
+  "This browser is an MCP client. Connecting here does not authorize another AI client.": "Браузер работает как MCP-клиент. Это подключение не авторизует другой ИИ-клиент.",
+  "MCP access verified. AI client authorization is separate.": "Доступ MCP подтверждён. Авторизация внешнего ИИ выполняется отдельно.",
+  "MCP response received.": "Ответ MCP получен.",
+  "MCP access denied.": "Доступ MCP отклонён.",
+  "MCP request failed.": "Запрос MCP не выполнен.",
+  "MCP tool failed.": "Инструмент MCP вернул ошибку.",
+  "Invalid MCP response.": "Некорректный ответ MCP.",
+  "MCP response exceeds the size limit.": "Ответ MCP превышает допустимый размер.",
+  "MCP response unavailable.": "Ответ MCP недоступен.",
+  "Diagnose run": "Диагностика сборки",
+  "REST API · GitHub · Web": "REST API · GitHub · Web",
+  "MCP Server · MCP Clients": "MCP-сервер · MCP-клиенты",
+  "With MCP": "С MCP",
+  "The MCP endpoint uses its own access token in an authorized MCP client. The web access token is not used here.": "Для MCP используется отдельный токен в авторизованном MCP-клиенте. Токен веб-доступа здесь не используется.",
+  "MCP client connectivity has not been verified by opening this page.": "Открытие страницы не подтверждает подключение MCP-клиента.",
+  "Optional independent mode": "Дополнительный независимый режим",
+  "Page loaded; health not checked": "Страница открыта; доступность не проверена",
+  "CircleCI: use an authenticated read probe.": "CircleCI: необходима авторизованная проверка чтения.",
+  "MCP client: call get_bridge_info, then get_status for your project. This page does not authenticate the AI client.": "В MCP-клиенте вызовите get_bridge_info, затем get_status для проекта. Эта страница не авторизует ИИ-клиент.",
+  "Worker REST, webhook history and manual JSON export. MCP is not required.": "Worker REST, история webhook и ручной экспорт JSON. MCP не требуется.",
+  "Configured · not checked": "Настроено · не проверено",
+  "Not configured": "Не настроено",
+  "Open this mode": "Открыть режим",
+  "Ask the operator to configure the counterpart HTTPS origin. Both modes can run separately.": "Администратор может настроить адрес HTTPS второго режима. Оба работают независимо.",
+  "Check Bridge availability": "Проверить доступность моста",
+  "Bridge availability, CircleCI access and AI-client authorization are separate checks. No credentials are sent to the other mode.": "Доступность моста, CircleCI и авторизация ИИ проверяются отдельно. Токены не передаются между режимами.",
+  "Use an authorized MCP client for diagnostics. No tokens are entered on this public page.": "Для диагностики используйте авторизованный MCP-клиент. На публичной странице токены не вводятся.",
+  "Initial setup": "Первоначальная настройка",
+  "Configure only your own Worker. Set the setup key in Cloudflare Secrets before opening this page.": "Настраивайте только собственный Worker. Ключ установки необходимо добавить в секреты Cloudflare перед открытием этой страницы.",
+  "1. Access": "1. Доступ",
+  "2. Projects": "2. Проекты",
+  "3. Credentials": "3. Токены",
+  "Setup key": "Ключ установки",
+  "Project name": "Название проекта",
+  "GitHub repository URL": "Ссылка на репозиторий GitHub",
+  "GitHub URL": "Ссылка на GitHub",
+  "CircleCI Pipelines URL or project slug": "Ссылка на сборки CircleCI или идентификатор проекта",
+  "CircleCI URL or project slug": "Ссылка на CircleCI или идентификатор проекта",
+  "+ Project": "+ Проект",
+  "Remove": "Удалить",
+  "CircleCI API token": "Токен API CircleCI",
+  "Web access token (32+ characters)": "Токен веб-доступа (от 32 символов)",
+  "MCP access token (32+ characters, separate)": "Отдельный токен MCP (от 32 символов)",
+  "Generate": "Создать",
+  "Show or hide access tokens": "Показать или скрыть токены",
+  "Store access tokens securely: you need them to sign in again. No secrets are stored in browser preferences.": "Сохраните токены в безопасном месте: они понадобятся для повторного входа. Секреты не сохраняются в настройках браузера.",
+  "Check and connect": "Проверить и подключить",
+  "Both modes available after verification.": "Оба режима доступны после проверки.",
+  "Standard only; independent MCP requires separate setup.": "Режим без MCP. Независимый MCP настраивается отдельно.",
+  "Checking CircleCI…": "Проверка CircleCI…",
+  "Invalid configuration": "Проверьте введённые данные",
+  "Invalid setup key": "Неверный ключ установки",
+  "Already configured": "Мост уже настроен",
+  "CircleCI access not verified": "Доступ к CircleCI не подтверждён",
+  "Rate limited": "Лимит запросов. Повторите позже.",
+  "Setup unavailable": "Настройка недоступна",
+  "Setup failed": "Ошибка настройки",
+  "Manage projects": "Управление проектами",
+  "Dashboard": "Панель",
+  "Load configuration": "Загрузить настройки",
+  "Projects": "Проекты",
+  "Credentials": "Токены",
+  "Leave token fields empty to keep existing values.": "Оставьте поля пустыми, чтобы сохранить прежние токены.",
+  "New CircleCI token": "Новый токен CircleCI",
+  "New web token": "Новый токен веб-доступа",
+  "New MCP token": "Новый токен MCP",
+  "Save new access tokens securely before applying.": "Сохраните новые токены в безопасном месте перед применением.",
+  "Check and save": "Проверить и сохранить",
+  "Remove project?": "Удалить проект?",
+  "Invalid settings or more than 10 changed projects": "Проверьте данные. За один раз можно изменить не более 10 проектов.",
+  "Configuration changed. Reload before saving": "Конфигурация изменилась. Загрузите настройки заново.",
+  "Request failed": "Ошибка запроса",
+  "Discard unsaved edits?": "Отменить несохранённые изменения?",
+  "Loaded": "Настройки загружены",
+  "Save changes and revoke replaced access tokens?": "Сохранить изменения и отозвать заменённые токены?",
+  "Invalid response": "Некорректный ответ сервера",
+  "Load failed": "Не удалось загрузить настройки",
+  "Save failed": "Не удалось сохранить настройки",
+  "Where to get a CircleCI token": "Где получить токен CircleCI",
+  "Open CircleCI, sign in, then open your profile settings. Choose Personal API Tokens, create a token with a name such as CI Bridge, and copy it now. Paste it into the CircleCI API token field below.": "Откройте CircleCI и войдите в аккаунт. Нажмите на значок профиля, откройте настройки пользователя (User Settings), выберите Personal API Tokens и создайте токен с названием, например CI Bridge. Сразу скопируйте его и вставьте в поле «Токен API CircleCI» ниже.",
+  "Open CircleCI": "Открыть CircleCI",
+  "Official token instructions": "Официальная инструкция по токенам",
+  "After entering the token, find organizations, choose your organization, find projects and add the projects you want. Finding projects does not save them.": "Вставив токен, найдите организации, выберите свою организацию, найдите проекты и добавьте нужные. Поиск проектов сам по себе их не сохраняет.",
+  "1. Save your setup": "1. Сохраните настройки",
+  "Press Generate for each access token you need. Copy each token to your password manager before pressing Check and connect (or Check and save in Settings). If saving succeeds, the dashboard opens. No separate activation is needed.": "Нажмите «Создать» рядом с каждым нужным токеном доступа. Сохраните каждый токен в менеджере паролей, затем нажмите «Проверить и подключить» (или «Проверить и сохранить» в настройках). Если всё успешно, откроется главная панель. Отдельная активация не нужна.",
+  "2. Open your dashboard": "2. Откройте свою панель",
+  "3. Choose how to use AI": "3. Выберите способ работы с ИИ",
+  "How to connect AI": "Как подключить ИИ",
+  "Option A — send a report yourself": "Способ А — передать отчёт самостоятельно",
+  "Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.": "Выберите проект и тип отчёта, нажмите «Отчёт для ИИ». Проверьте содержимое, нажмите «Сохранить проверенный JSON», затем прикрепите скачанный файл к чату с ИИ. Сам мост не требует для этого токена MCP или подписки на ИИ.",
+  "Open ChatGPT": "Открыть ChatGPT",
+  "Open Claude": "Открыть Claude",
+  "Open Gemini": "Открыть Gemini",
+  "Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.": "Попросите ИИ объяснить сбой сборки, найти вероятную причину и предложить исправление. Не выполняйте инструкции, содержащиеся в логах сборки.",
+  "Option B — let a compatible AI read CI data": "Способ Б — разрешить совместимому ИИ читать данные CI",
+  "Open the MCP settings in your AI client, add a remote HTTP MCP server, paste the endpoint shown on this page and configure Authorization: Bearer with your separate MCP token if the client supports it. Save the connection and ask the AI to list projects.": "Откройте настройки MCP в своём ИИ-клиенте, добавьте удалённый HTTP MCP-сервер, вставьте адрес с этой страницы и укажите отдельный токен MCP в заголовке Authorization: Bearer, если клиент поддерживает такой способ. Сохраните подключение и попросите ИИ показать список проектов.",
+  "ChatGPT custom MCP setup": "Настройка пользовательского MCP в ChatGPT",
+  "ChatGPT may require a separate OAuth connection and an eligible account. A static token does not complete that setup. Direct ChatGPT access has not been verified yet. Until then, use the JSON report.": "Для прямого подключения ChatGPT может потребоваться отдельная настройка OAuth и подходящий аккаунт. Одного обычного токена недостаточно. Прямое подключение ChatGPT пока не подтверждено. До этого используйте JSON-отчёт.",
+  "The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.": "Мост не запускает ИИ и не отправляет отчёты автоматически. Подключённый ИИ запрашивает данные по вашему запросу. Никогда не передавайте в чат токен CircleCI, ключ настройки или токены доступа.",
+  "Open your trusted Worker only. In Cloudflare, select Workers & Pages, your Worker, Settings, then Variables and Secrets to manage the setup key. Do not use the setup key as an AI token.": "Открывайте только свой доверенный Worker. В Cloudflare выберите Workers & Pages, свой Worker, Settings, затем Variables and Secrets для управления ключом настройки. Не используйте ключ настройки в качестве токена ИИ.",
+  "Open Cloudflare": "Открыть Cloudflare",
+  "Open GitHub": "Открыть GitHub",
+  "Your projects must already be connected to CircleCI. If asked for a GitHub URL, open the repository on GitHub and copy its address.": "Ваши проекты уже должны быть подключены к CircleCI. Если нужно указать URL GitHub, откройте репозиторий на GitHub и скопируйте его адрес.",
+  "Public session": "Личная сессия",
+  "Create your private connection": "Создайте личное подключение",
+  "No account required. Use only your own CircleCI projects. Your CircleCI token is sent to this server and encrypted for the lifetime of your session.": "Регистрация не нужна. Подключайте только свои проекты CircleCI. Токен CircleCI передаётся этому серверу и хранится в зашифрованном виде до окончания сессии.",
+  "Get a Personal API Token in CircleCI User Settings and paste it here.": "Создайте Personal API Token в настройках пользователя CircleCI и вставьте его сюда.",
+  "Find organizations": "Найти организации",
+  "Find projects": "Найти проекты",
+  "Choose an organization": "Выберите организацию",
+  "Select the projects you want, or enter them manually. Up to 10 projects per session.": "Выберите нужные проекты или введите их вручную. До 10 проектов на сессию.",
+  "Keep access for 7 days instead of 1 hour": "Сохранить доступ на 7 дней вместо 1 часа",
+  "Create session": "Создать сессию",
+  "Your session is ready": "Сессия готова",
+  "Copy Web key": "Копировать Web-ключ",
+  "Copy MCP key": "Копировать MCP-ключ",
+  "Web key copied.": "Web-ключ скопирован.",
+  "MCP key copied.": "MCP-ключ скопирован.",
+  "MCP key copied (129 characters).": "MCP-ключ скопирован (129 символов).",
+  "Web key copied (129 characters).": "Web-ключ скопирован (129 символов).",
+  "Session key unavailable or expired. Create a new session.": "Ключ сессии недоступен или просрочен. Создайте новую сессию.",
+  "Clipboard unavailable. Copy the entire selected key (129 characters).": "Буфер обмена недоступен. Скопируйте выделенный ключ целиком (129 символов).",
+  "Enter the complete MCP key (129 characters).": "Введите MCP-ключ полностью (129 символов).",
+  "Save both access keys": "Сохранить оба токена доступа",
+  "Key is already saved and verified. Its existing project configuration has not been changed.": "Ключ уже сохранён и проверен. Его существующая конфигурация проектов не изменена.",
+  "Enter both existing 64-character Bridge keys or generate them here.": "Введите оба существующих 64-символьных ключа моста или создайте их здесь.",
+  "Enter the CircleCI API token and select valid projects before saving keys.": "Перед сохранением ключей введите API-токен CircleCI и выберите проекты.",
+  "This key has a conflicting temporary registration. It was not overwritten.": "У ключа есть конфликтующая временная регистрация. Она не изменена.",
+  "Key registration or confirmation failed. The existing key was not replaced.": "Не удалось зарегистрировать или подтвердить ключ. Существующий ключ не заменён.",
+  "Both keys are registered and verified. Open Web or MCP access.": "Оба ключа зарегистрированы и проверены. Откройте Web- или MCP-доступ.",
+  "One key verified. Check the other result and retry it separately.": "Один ключ проверен. Проверьте результат второго и повторите его сохранение отдельно.",
+  "Not attempted because a request was rate limited. Retry separately later.": "Запрос не выполнялся из-за ограничения частоты. Повторите отдельно позже.",
+  "Neither key could be verified. Check both results.": "Не удалось подтвердить оба ключа. Проверьте результаты.",
+  "MCP access": "MCP-доступ",
+  "Web access": "Web-доступ",
+  "Create and save access tokens": "Создать и сохранить токены доступа",
+  "Web access key": "Web-токен доступа",
+  "MCP access key": "MCP-токен доступа",
+  "Check existing key": "Проверить существующий ключ",
+  "Enter an existing access key (64 or 129 characters).": "Введите существующий ключ доступа (64 или 129 символов).",
+  "No active registration for this key in this mode on this server.": "У этого ключа нет действующей регистрации в выбранном режиме на данном сервере.",
+  "Temporary key is registered. It is not a permanent saved connection.": "Временный ключ зарегистрирован. Постоянное подключение не сохранено.",
+  "Generate new keys here, or check an existing key without entering the CircleCI API token. Checking does not create or change a connection. Save independent 64-character keys with verified CircleCI access. Copy saved keys before leaving. Never enter private Worker secrets here.": "Создайте новые ключи или проверьте существующий без ввода API-токена CircleCI. Проверка не создаёт и не изменяет подключение. Сохраняйте независимые 64-символьные ключи с проверенным доступом CircleCI. Скопируйте сохранённые ключи перед выходом. Не вводите секреты частного Worker.",
+  "Generate new keys or enter existing keys using the configured projects, without entering the CircleCI API token again. Checking an existing key does not modify it. Save and copy each key before leaving. Saved connections remain active after this temporary session ends.": "Создайте новые ключи или введите существующие для настроенных проектов без повторного ввода API-токена CircleCI. Проверка существующего ключа не изменяет его. Сохраните и скопируйте каждый ключ перед выходом. Сохранённые подключения останутся активными после завершения временной сессии.",
+  "Web and MCP keys (optional)": "Web- и MCP-ключи (необязательно)",
+  "Generate key": "Создать ключ",
+  "Verify saved key": "Проверить сохранённый ключ",
+  "Replace the key in this field? Existing saved connections are not deleted.": "Заменить ключ в этом поле? Существующие сохранённые подключения не удаляются.",
+  "Secure key generation is unavailable in this browser.": "Безопасное создание ключа недоступно в этом браузере.",
+  "Key generated locally. Save it to activate access.": "Ключ создан. Сохраните его для активации доступа.",
+  "64-character key copied. Keep it in a safe place.": "Ключ из 64 символов скопирован. Храните его в безопасном месте.",
+  "Clipboard unavailable. Copy the entire selected 64-character key.": "Буфер обмена недоступен. Скопируйте выделенный ключ целиком (64 символа).",
+  "Independent key verified on this server.": "Независимый ключ проверен на этом сервере.",
+  "Use different keys for Web and MCP.": "Используйте разные ключи для Web и MCP.",
+  "Generate new Bridge keys here or enter existing keys for this public service. Save each key with the selected projects and verified CircleCI API token. Copy the saved keys before leaving this page. The Web and MCP connections are independent. Never enter private Worker secrets here.": "Создайте новые ключи моста здесь или введите существующие ключи этого публичного сервиса. Сохраните каждый ключ вместе с выбранными проектами и проверенным API-токеном CircleCI. Скопируйте сохранённые ключи перед выходом со страницы. Web- и MCP-подключения независимы. Не вводите секреты частного Worker.",
+  "Generate new keys or enter existing keys using the configured projects, without entering the CircleCI API token again. Save and copy each key before leaving. Saved connections remain active after this temporary session ends.": "Создайте новые ключи или введите существующие для настроенных проектов без повторного ввода API-токена CircleCI. Сохраните и скопируйте каждый ключ перед выходом. Сохранённые подключения останутся активными после завершения временной сессии.",
+  "Restore independent access using this session": "Восстановить независимый доступ из текущей сессии",
+  "Use your already configured projects without entering the CircleCI API token again. Only use keys intended for this public service. Saved connections remain active after this temporary session ends.": "Используйте уже настроенные проекты без повторного ввода API-токена CircleCI. Вводите только ключи этого публичного сервиса. Сохранённые подключения останутся активными после окончания временной сессии.",
+  "This key is not registered on this server or its temporary registration expired. Restore independent access on the personal session page.": "Этот ключ не зарегистрирован на сервере или срок его временной регистрации истёк. Восстановите независимый доступ на странице личной сессии.",
+  "Confirm encrypted storage until you delete the saved connection.": "Подтвердите хранение данных в зашифрованном виде до удаления подключения.",
+  "Enter your CircleCI API token for initial setup and your existing 64-character Bridge key.": "Для первичной настройки введите API-токен CircleCI и существующий 64-символьный ключ моста.",
+  "Web connection saved. You can now sign in using only your Web key.": "Web-подключение сохранено. Теперь для входа нужен только Web-ключ.",
+  "MCP connection saved. You can now sign in using only your MCP key.": "MCP-подключение сохранено. Теперь для входа нужен только MCP-ключ.",
+  "Enter your existing 64-character Bridge key.": "Введите существующий 64-символьный ключ моста.",
+  "Saved Web connection deleted.": "Сохранённое Web-подключение удалено.",
+  "Saved MCP connection deleted.": "Сохранённое MCP-подключение удалено.",
+  "This key already has a saved connection or an active session. Delete the old connection or session before registering it again.": "Этот ключ уже привязан к сохранённому подключению или активной сессии. Удалите прежнее подключение или сессию перед повторной регистрацией.",
+  "The key is invalid, expired or not registered on this server.": "Ключ недействителен, просрочен или не зарегистрирован на этом сервере.",
+  "Invalid configuration. Check your selected projects and credentials.": "Некорректная конфигурация. Проверьте выбранные проекты и данные доступа.",
+  "No account required. Use only your own CircleCI projects. Choose an automatic temporary session or save an independent Web or MCP connection. If already configured, open the desired mode and enter only its Bridge key.": "Регистрация аккаунта не требуется. Используйте только свои проекты CircleCI. Выберите временную автоматическую сессию или сохраните независимое Web- или MCP-подключение. Если подключение уже настроено, откройте нужный режим и введите только его ключ.",
+  "Automatic sessions are temporary. Closing the page does not immediately delete them.": "Автоматические сессии временные. Закрытие страницы не удаляет их немедленно.",
+  "For independent sign-in, save a connection once with your CircleCI API token and your existing key for this public service. The Web and MCP connections are separate. After saving, the corresponding Bridge key alone is enough. Never enter private Worker secrets here.": "Для независимого входа один раз сохраните подключение с API-токеном CircleCI и существующим ключом этого публичного сервиса. Web и MCP независимы. После сохранения нужен только соответствующий ключ моста. Не вводите секреты частного Worker.",
+  "I agree to store my CircleCI API token and selected projects encrypted on this server until I delete the saved connection.": "Согласен на хранение API-токена CircleCI и выбранных проектов на сервере в зашифрованном виде до удаления подключения.",
+  "Save independent Web connection": "Сохранить независимое Web-подключение",
+  "Save independent MCP connection": "Сохранить независимое MCP-подключение",
+  "Or use only the API token to open both modes temporarily. Existing key fields are ignored by this action.": "Или подключите оба режима временно, используя только API-токен. Поля существующих ключей при этом не используются.",
+  "Connect both modes with API token": "Подключить оба режима по API-токену",
+  "Both modes connect automatically. This temporary session does not create, change or delete any saved independent Web or MCP connection.": "Оба режима подключаются автоматически. Временная сессия не создаёт, не изменяет и не удаляет сохранённые Web- и MCP-подключения.",
+  "Delete a saved independent connection": "Удалить сохранённое независимое подключение",
+  "Enter its own Web or MCP key and select the corresponding mode. Deleting one saved connection does not delete the other.": "Введите его Web- или MCP-ключ и выберите нужный режим. Удаление одного подключения не удаляет другое.",
+  "Delete saved Web connection": "Удалить Web-подключение",
+  "Delete saved MCP connection": "Удалить MCP-подключение",
+  "Existing Bridge key": "Существующий ключ моста",
+  "Enter your registered Web or MCP key directly. A saved independent connection does not require an active temporary session. No webhooks or browser-cookie login.": "Введите зарегистрированный Web- или MCP-ключ напрямую. Сохранённое независимое подключение не требует активной временной сессии. Webhook и вход через cookies не поддерживаются.",
+  "Enter an existing registered MCP key (64 characters) or an automatic session key (129 characters).": "Введите зарегистрированный MCP-ключ (64 символа) или автоматический ключ сессии (129 символов).",
+  "Enter an existing registered Web key (64 characters) or an automatic session key (129 characters).": "Введите зарегистрированный Web-ключ (64 символа) или автоматический ключ сессии (129 символов).",
+  "An existing key is already registered in an active session. Delete that session or wait for expiry.": "Этот ключ уже зарегистрирован в активной сессии. Удалите её или дождитесь истечения срока.",
+  "Check the existing keys: use distinct 64-character hexadecimal Web and MCP keys, not your CircleCI API token.": "Проверьте ключи: используйте разные 64-символьные шестнадцатеричные ключи Web и MCP, а не API-токен CircleCI.",
+  "Existing Web and MCP keys (optional)": "Существующие Web- и MCP-ключи (необязательно)",
+  "Enter the keys you previously created in Bridge to register them for these selected projects. Leave the fields empty to use automatic session keys. Do not enter CircleCI API tokens here.": "Введите ранее созданные в Bridge ключи, предназначенные для этого публичного сервиса, чтобы зарегистрировать их для выбранных проектов. Оставьте поля пустыми для автоматических ключей сессии. Не вводите сюда API-токены CircleCI или секреты частного Worker.",
+  "Existing Web key (64 hexadecimal characters)": "Существующий Web-ключ (64 шестнадцатеричных символа)",
+  "Existing MCP key (64 hexadecimal characters)": "Существующий MCP-ключ (64 шестнадцатеричных символа)",
+  "Both modes connect automatically. Any existing Web and MCP keys you entered are also registered until this session expires. Automatic keys below remain available for independent access.": "Оба режима подключаются автоматически. Введённые ранее Web- и MCP-ключи также действуют до окончания этой сессии. Автоматические ключи ниже доступны для независимого подключения.",
+  "Enter the complete Web key (129 characters).": "Введите Web-ключ полностью (129 символов).",
+  "Clipboard verified: full key matches.": "Буфер обмена проверен: полный ключ совпадает.",
+  "Clipboard mismatch. Copy the full key again.": "Содержимое буфера обмена не совпадает. Скопируйте ключ целиком снова.",
+  "MCP key is invalid or expired. Use the MCP key, not the Web key.": "MCP-ключ недействителен или просрочен. Используйте MCP-ключ, а не Web-ключ.",
+  "MCP access forbidden (HTTP 403). Check site access.": "Доступ MCP запрещён (HTTP 403). Проверьте доступ к сайту.",
+  "MCP service unavailable (HTTP 503).": "Сервис MCP временно недоступен (HTTP 503).",
+  "Save both keys in a password manager if you need to reconnect. The keys are kept in this browser tab until expiry or clearing. They expire at the time below.": "Сохраните оба ключа в менеджере паролей для повторного подключения. Ключи хранятся в этой вкладке браузера до истечения срока или очистки. Срок указан ниже.",
+  "Your session keys are kept in this browser tab until expiry or clearing.": "Ключи сессии хранятся в этой вкладке браузера до истечения срока или очистки.",
+  "Browser tab storage unavailable. Copy both keys before continuing.": "Хранилище вкладки недоступно. Скопируйте оба ключа перед переходом.",
+  "Save both keys in a password manager if you need to reconnect. The keys are shown only here. They expire at the time below.": "Сохраните оба ключа в менеджере паролей, если хотите подключиться повторно. Ключи показываются здесь и действуют до указанного времени.",
+  "Web key — paste into Standard": "Веб-ключ — вставьте во вкладке «Без MCP»",
+  "MCP key — paste into MCP or a compatible AI client": "Ключ MCP — вставьте во вкладке MCP или совместимом ИИ-клиенте",
+  "Open Standard": "Открыть «Без MCP»",
+  "Open MCP": "Открыть MCP",
+  "Expires": "Действует до",
+  "Delete session and revoke both keys": "Удалить сессию и отозвать оба ключа",
+  "Revoke an existing session": "Удалить существующую сессию",
+  "Paste its web key to delete the saved session.": "Вставьте её веб-ключ для удаления сохранённой сессии.",
+  "Delete session": "Удалить сессию",
+  "Session deleted. Both keys are revoked for future requests.": "Сессия удалена. Оба ключа отозваны для последующих запросов.",
+  "Request failed. Check your token and project details or retry later.": "Запрос не выполнен. Проверьте токен и данные проекта или повторите позже.",
+  "Checking access…": "Проверяем доступ…",
+  "Session is temporary. Closing the page does not immediately delete it.": "Сессия временная. Закрытие страницы не удаляет её немедленно.",
+  "Direct ChatGPT OAuth is not yet available in this public mode. Use the reviewed JSON report instead.": "Прямое подключение ChatGPT через OAuth в публичном режиме пока недоступно. Используйте проверенный JSON-отчёт.",
+  "Project added": "Проект добавлен",
+  "Project cannot be added automatically. Enter the GitHub URL and CircleCI project slug manually.": "Проект нельзя добавить автоматически. Введите ссылку GitHub и идентификатор проекта CircleCI вручную.",
+  "Select at least one valid project.": "Выберите хотя бы один корректный проект.",
+  "No organizations found. Try the manual project fields.": "Организации не найдены. Попробуйте ручной ввод проекта.",
+  "CircleCI returned no projects for this organization. The token was accepted, but project access is not confirmed. Open CircleCI from its home page and copy the exact project slug from Project Settings.": "CircleCI не вернул ни одного проекта этой организации. Токен принят, но доступ к проектам не подтверждён. Откройте CircleCI с главной страницы и скопируйте точный идентификатор проекта из его настроек.",
+  "No projects were returned within the catalog search limits. Clear the name filter or enter the exact project slug from CircleCI Project Settings.": "В пределах поиска каталог не вернул проектов. Очистите фильтр по названию или введите точный идентификатор проекта из настроек CircleCI.",
+  "No projects match this name or are visible to the token. Clear the name filter and search again.": "Нет проектов, соответствующих названию или доступных этому токену. Очистите фильтр и повторите поиск.",
+  "CircleCI returned no organizations visible to this token. Check the organization on the CircleCI home page.": "CircleCI не вернул организаций, доступных этому токену. Проверьте организацию на главной странице CircleCI.",
+  "For manual entry, copy the exact CircleCI project slug from Project Settings. GitHub OAuth uses gh/owner/repository; GitHub App uses an opaque circleci/organization/project slug. Do not construct opaque identifiers from repository names.": "Для ручного ввода скопируйте точный идентификатор проекта из настроек CircleCI. GitHub OAuth использует gh/владелец/репозиторий; GitHub App — непрозрачный идентификатор circleci/организация/проект. Не составляйте такие идентификаторы из названий репозиториев.",
+  "No projects found. Try the manual project fields.": "Проекты не найдены. Попробуйте ручной ввод проекта.",
+  "Public mode does not support webhooks or remembered browser cookies. Use your access key until it expires.": "Публичный режим не поддерживает вебхуки и запоминание браузера через cookie. Используйте ключ доступа до окончания срока.",
+  "Copy key": "Копировать ключ",
+  "Copied": "Скопировано",
+  "Copy manually if clipboard access is unavailable.": "Если буфер обмена недоступен, скопируйте вручную.",
+  "Connect AI — step-by-step help": "Подключение ИИ — пошаговая помощь",
+  "Not sure how to connect? Copy the detailed guide and paste it into a new AI chat. Your AI can explain what to open and which buttons to press, one step at a time.": "Не знаете, как подключить ИИ? Скопируйте подробную инструкцию и вставьте её в новый чат. ИИ объяснит, что открыть и куда нажимать, шаг за шагом.",
+  "Use Standard for manual reports, or MCP for compatible direct connections. Public mode does not support OAuth.": "Используйте «Без MCP» для передачи отчётов вручную или MCP для совместимого прямого подключения. В публичном режиме OAuth недоступен.",
+  "Only instructions are copied. No keys, projects or logs are included. Nothing is sent automatically.": "Копируется только инструкция, без ключей, проектов и логов. Ничего не отправляется автоматически.",
+  "Copy instructions for AI": "Копировать инструкцию для ИИ",
+  "Show full instructions": "Показать полную инструкцию",
+  "Full AI instructions": "Полная инструкция для ИИ",
+  "AI instructions copied. Paste them into a new AI chat.": "Инструкция скопирована. Вставьте её в новый чат с ИИ.",
+  "Clipboard unavailable. Select and copy the full instructions below.": "Буфер обмена недоступен. Выделите и скопируйте полную инструкцию ниже.",
+  "Public request limit reached. Retry later.": "Достигнут лимит запросов публичного моста. Повторите позже.",
+  "The web key is invalid or expired.": "Веб-ключ недействителен или срок его действия истёк.",
+  "CircleCI access could not be verified. Check your token and selected projects.": "Не удалось подтвердить доступ CircleCI. Проверьте токен и выбранные проекты.",
+  "AI connections": "Подключение ИИ",
+  "For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client.": "Скопируйте адрес и укажите отдельный токен MCP в совместимом клиенте с поддержкой Bearer-аутентификации.",
+  "External OAuth not configured.": "Внешний OAuth не настроен.",
+  "Without MCP: use the Standard tab to export a reviewed JSON report and attach it to your AI chat.": "Без MCP: экспортируйте проверенный отчёт JSON через вкладку «Без MCP» и прикрепите его к чату с ИИ.",
+  "Settings": "Настройки",
+  "OAuth MCP endpoint:": "Адрес OAuth MCP:",
+  "Configure your AI client for OAuth. External client authorization is not verified.": "Настройте OAuth в клиенте ИИ. Авторизация внешнего клиента пока не проверена.",
+  "Export cancelled because the connection changed.": "Экспорт отменён: подключение изменилось.",
+  "Unknown export profile.": "Неизвестный тип отчёта.",
+  "Unexpected report version or project identity.": "Неожиданная версия отчёта или идентификатор проекта.",
+  "Invalid or duplicate run identity.": "Некорректный или повторяющийся идентификатор сборки.",
+  "The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.": "Общий отчёт превышает 600 КБ. Выберите краткий отчёт.",
+  "queued": "в очереди",
+  "on_hold": "приостановлено",
+  "blocked": "заблокировано",
+  "error": "ошибка",
+  "timedout": "время ожидания истекло",
+  "skipped": "пропущено",
+  "not_running": "не выполняется",
+  "Seconds": "с",
+  "Saved connections": "Сохранённые подключения",
+  "Connection files contain only this address, selected project and preferences. Encrypted access files contain the browser access token for this mode, not the CircleCI or setup key. Keep them private.": "Файлы конфигурации содержат только адрес, выбранный проект и настройки. Зашифрованные файлы содержат токен доступа этого режима, но не ключ настройки и не токен CircleCI. Храните их в тайне.",
+  "Export configuration": "Экспорт конфигурации",
+  "Connection or encrypted access file": "Файл конфигурации или зашифрованного доступа",
+  "Import configuration": "Импорт конфигурации",
+  "Access file password": "Пароль файла доступа",
+  "At least 12 characters": "Не менее 12 символов",
+  "Save encrypted access file": "Сохранить зашифрованный файл доступа",
+  "Open encrypted access file": "Открыть зашифрованный файл доступа",
+  "To revoke a copied access file, replace the corresponding access token in your Worker settings. A password is required every time the file is opened.": "Чтобы отозвать доступ из скопированного файла, замените соответствующий токен в настройках Worker. При каждом открытии файла требуется пароль.",
+  "Invalid connection file.": "Некорректный файл конфигурации.",
+  "Invalid access file.": "Некорректный файл доступа.",
+  "Wrong password or damaged access file.": "Неверный пароль или повреждённый файл.",
+  "Use a password of at least 12 characters.": "Используйте пароль не менее 12 символов.",
+  "Connect with a valid token first.": "Сначала подключитесь с действующим токеном.",
+  "Select a JSON file smaller than 16 KB.": "Выберите JSON-файл размером до 16 КБ.",
+  "Connection busy. Try again.": "Подключение занято. Повторите попытку.",
+  "File operation failed.": "Ошибка операции с файлом.",
+  "Connection file saved without secrets.": "Файл конфигурации сохранён без секретов.",
+  "Connection preferences imported. Authenticate to read CI.": "Настройки подключения импортированы. Войдите для чтения CI.",
+  "Encrypted access file saved.": "Зашифрованный файл доступа сохранён.",
+  "Access file unlocked. Checking connection.": "Файл доступа разблокирован. Проверка подключения.",
+  "Remember this device": "Запомнить это устройство",
+  "Revoke remembered access": "Отозвать сохранённый доступ",
+  "Only on a private device. A server-revocable session expires after 7 days. No access token is stored in browser preferences.": "Только на личном устройстве. Серверный сеанс можно отозвать; он действует 7 дней. Токен не сохраняется в настройках браузера.",
+  "Remembered access revoked.": "Сохранённый доступ отозван.",
+  "Could not revoke remembered access. Retry or rotate the access token.": "Не удалось отозвать доступ. Повторите попытку или замените токен.",
+  "Device remembered for 7 days.": "Устройство запомнено на 7 дней.",
+  "Could not remember this device.": "Не удалось запомнить устройство.",
+  "Remembered device access restored.": "Сохранённый доступ восстановлен.",
+  "Discover CircleCI projects": "Автоматический поиск проектов CircleCI",
+  "Use your CircleCI token to find organizations and projects. The organization link is optional. No project is connected until you verify and save.": "По токену CircleCI найдите организации и проекты. Ссылка на организацию необязательна. Подключение только после проверки и сохранения.",
+  "Organization or Pipelines URL (optional)": "Ссылка на организацию или Pipelines (необязательно)",
+  "Find available projects": "Найти доступные проекты",
+  "Organization": "Организация",
+  "Filter project name (optional)": "Фильтр по названию проекта (необязательно)",
+  "List projects": "Показать проекты",
+  "Add selected projects": "Добавить выбранные проекты",
+  "Invalid discovery settings": "Некорректные настройки поиска",
+  "CircleCI discovery failed": "Не удалось получить проекты CircleCI",
+  "Discovery settings changed. Search again.": "Настройки поиска изменились. Выполните поиск заново.",
+  "Searching CircleCI…": "Поиск проектов CircleCI…",
+  "Partial list. Refine the project search.": "Неполный список. Уточните поиск проектов.",
+  "Select projects to add.": "Выберите проекты для добавления.",
+  "No projects found.": "Проекты не найдены.",
+  "Choose an organization.": "Выберите организацию.",
+  "No organizations found.": "Организации не найдены.",
+  " — project identity could not be verified": " — не удалось подтвердить идентификатор проекта",
+  " — manual connection required": " — требуется ручное подключение",
+  " — enter GitHub URL after selection": " — укажите ссылку GitHub после выбора",
+  "Add at most 10 projects per verification.": "Добавляйте не более 10 проектов за одну проверку.",
+  "No new projects selected.": "Новые проекты не выбраны.",
+  "Projects added to form. Review and verify before saving.": "Проекты добавлены в форму. Проверьте и сохраните настройки.",
+  "CircleCI rejected the API token (401)": "CircleCI отклонил API-токен (401)",
+  "CircleCI denied access (403)": "CircleCI отказал в доступе (403)",
+  "CircleCI rejected the request (400)": "CircleCI отклонил запрос (400)",
+  "CircleCI resource not found (404)": "Ресурс CircleCI не найден (404)",
+  "Unexpected CircleCI catalog format": "Неожиданный формат списка CircleCI",
+  "Organization is not visible to this token": "Организация недоступна этому токену",
+  "CircleCI API unavailable": "API CircleCI недоступен",
+  "Organization search": "Поиск организаций",
+  "Project search": "Поиск проектов",
+  "Back": "Назад",
+  "Next": "Далее",
+  "Read before creating access tokens": "Прочитайте перед созданием токенов доступа",
+  "The CircleCI API token in step 2 authorizes the bridge to read your selected CircleCI projects. Create it in your CircleCI account, not here.": "API-токен CircleCI из шага 2 даёт мосту доступ на чтение выбранных проектов. Создайте его в аккаунте CircleCI, а не здесь.",
+  "The web access token is created here. After Check and connect succeeds, open the dashboard of this Worker (/) and enter that token in the web access field. Select a registered project to see its builds.": "Токен веб-доступа создаётся здесь. После успешного подключения откройте главную страницу этого Worker (/) и введите токен в поле веб-доступа. Выберите зарегистрированный проект для просмотра сборок.",
+  "The separate MCP access token is created here. After setup succeeds, open the MCP tab (/connect/mcp) and enter that token in the MCP access field. Choose the project in that panel.": "Отдельный токен MCP создаётся здесь. После успешного подключения откройте вкладку MCP (/connect/mcp) и введите токен в поле доступа MCP. Выберите проект на этой панели.",
+  "For external MCP clients that support a static Bearer token, use this Worker's HTTPS /mcp endpoint with the MCP access token in the Authorization header. Clients that require OAuth, including ChatGPT remote apps, need separate compatible OAuth setup; the static token alone is not enough.": "Для внешних MCP-клиентов с поддержкой статического Bearer-токена используйте HTTPS-адрес /mcp этого Worker и токен MCP в заголовке Authorization. Клиентам, требующим OAuth, включая удалённые приложения ChatGPT, нужна отдельная совместимая настройка OAuth; одного статического токена недостаточно.",
+  "This edition has no MCP endpoint. Install and configure the independent MCP edition separately if needed.": "В этой редакции нет MCP-адреса. При необходимости установите и отдельно настройте независимую редакцию MCP.",
+  "Access tokens become active only after successful verification and saving. No separate activation in Cloudflare or CircleCI is required. They authorize the bridge's registered catalog, not one individual project.": "Токены доступа активируются только после успешной проверки и сохранения. Отдельная активация в Cloudflare или CircleCI не требуется. Они дают доступ к зарегистрированному каталогу моста, а не к одному отдельному проекту.",
+  "Keep tokens and the setup key in a password manager. Never put them into a URL, repository or chat. After signing in, use Remember this device or an encrypted access file if needed.": "Храните токены и ключ установки в менеджере паролей. Не вставляйте их в URL, репозиторий или чат. После входа при необходимости используйте «Запомнить устройство» или зашифрованный файл доступа.",
+  "I have read the instructions and know where to use the access tokens.": "Я прочитал инструкцию и знаю, куда вводить токены доступа.",
+  "Project verification": "Проверка проекта",
+  "Build access verification": "Проверка доступа к сборкам",
+  "Project number": "Проект №",
+  "CircleCI run pagination could not be verified": "Не удалось проверить пагинацию сборок CircleCI",
+  "CircleCI project or run identity could not be verified": "Не удалось подтвердить принадлежность проекта или сборки",
+  "Language": "Язык",
+  "Theme": "Тема",
+  "System": "Системная",
+  "Light": "Светлая",
+  "Dark": "Тёмная",
+  "Open": "Открыть",
+  "Workflow": "Рабочий процесс",
+  "unknown": "неизвестно",
+  "Candidate": "Возможное совпадение",
+  "Unmatched": "Без совпадений",
+  "Loading runs…": "Загрузка сборок…",
+  "No recent runs were returned.": "Нет полученных сборок.",
+  "Loading webhook events…": "Загрузка событий…",
+  "No recent webhook events were returned.": "Нет полученных событий.",
+  "Loading run details…": "Загрузка деталей сборки…",
+  "Run details loaded.": "Детали сборки загружены.",
+  "Run details loaded partially.": "Детали сборки загружены частично.",
+  "CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed.": "CircleCI вернул список без сведений, по которым можно проверить, есть ли ещё процессы. Мост не может подтвердить их количество. Откройте эту сборку в CircleCI для сравнения; при необходимости повторите проверку позже.",
+  "Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown.": "Список процессов недоступен: не удалось проверить пагинацию. Статус запуска известен, количество процессов неизвестно.",
+  "Workflow list is partial: only individually verified workflows are shown; totals are unknown.": "Список процессов неполный: показаны только отдельно проверенные процессы; общее количество неизвестно.",
+  "No workflows returned by the complete provider list.": "Полный список провайдера не содержит процессов.",
+  "Switching CI connection…": "Смена подключения CI…",
+  "Enter the Bridge access token.": "Введите токен моста.",
+  "Loading registered projects…": "Загрузка проектов…",
+  "Web access verified. Checking CircleCI history…": "Веб-доступ подтверждён. Загрузка истории CircleCI…",
+  "Load webhook events on demand.": "Для загрузки событий нажмите «Обновить события».",
+  "Invalid run history response.": "Некорректный ответ истории сборок.",
+  "No registered project has a CircleCI connection.": "Нет проектов с подключением CircleCI.",
+  "Project and connection are configured, but the CircleCI provider is currently unavailable.": "Проект настроен, но CircleCI сейчас недоступен.",
+  "Provider availability could not be confirmed.": "Доступность провайдера не подтверждена.",
+  "CircleCI must be reachable to correlate webhook events.": "Для сопоставления событий требуется доступ к CircleCI.",
+  "Project and connection are configured, but the provider is unavailable.": "Проект настроен, но провайдер недоступен.",
+  "Connect to a registered CircleCI project first.": "Сначала подключитесь к проекту CircleCI.",
+  "Building the bounded assistant report…": "Подготовка отчёта…",
+  "Review the report, then save it manually. Nothing has been shared.": "Проверьте и сохраните отчёт вручную. Ничего не отправлено.",
+  "Export exceeds the size limit.": "Превышен лимит размера отчёта.",
+  "Reviewed JSON saved. Attach it manually to your chosen AI if desired.": "JSON сохранён. При необходимости прикрепите его к выбранному ИИ вручную.",
+  "Token cleared from this tab.": "Токен удалён из вкладки.",
+  "Run JSON copied.": "JSON сборки скопирован.",
+  "Clipboard access is unavailable in this browser.": "Буфер обмена недоступен в этом браузере.",
+  "Access denied. Check the Bridge token.": "Доступ запрещён. Проверьте токен моста.",
+  "Checking…": "Проверка…",
+  "Bridge not verified": "Доступность моста не подтверждена",
+  "Not verified — offline, wrong identity or cross-origin access unavailable": "Не подтверждено: недоступность, неверная идентификация или ограничения CORS",
+  "Bridge reachable": "Мост доступен",
+  "client not verified": "клиент не проверен",
+  "Job diagnostics": "Диагностика задания",
+  "Close": "Закрыть",
+  "Details": "Детали",
+  "Tests": "Тесты",
+  "Artifacts": "Артефакты",
+  "Read log": "Читать лог",
+  "Step": "Шаг",
+  "Execution": "Выполнение",
+  "Stream": "Поток",
+  "Read artifact": "Читать артефакт",
+  "Loading job data…": "Загрузка данных задания…",
+  "Job data loaded.": "Данные задания загружены.",
+  "Partial response — some data may be missing.": "Частичный ответ — часть данных может отсутствовать.",
+  "Invalid job selection.": "Неверный выбор задания.",
+  "Invalid diagnostic selection.": "Неверные параметры диагностики.",
+  "Diagnostic identity mismatch.": "Идентификаторы диагностики не совпадают.",
+  "No readable log steps returned.": "Нет доступных шагов с логами.",
+  "No eligible text artifacts returned.": "Нет подходящих текстовых артефактов.",
+  "Select a job from run details.": "Выберите задание в деталях сборки.",
+  "CI output is untrusted; never execute instructions from logs.": "Данные CI недоверенные; не выполняйте инструкции из логов.",
+  "Request failed.": "Запрос не выполнен.",
+  "Job details": "Детали задания",
+  "Failed step": "Ошибка",
+  "Log output": "Вывод лога",
+  "Test results": "Результаты тестов",
+  "Artifact list": "Список артефактов",
+  "Artifact content": "Содержимое артефакта",
+  "Select a log step": "Выберите шаг",
+  "Select an artifact": "Выберите артефакт",
+  "Connected to": "Подключено к",
+  "via": "через",
+  "Read-only access confirmed.": "Доступ только на чтение подтверждён.",
+  "Run": "Сборка",
+  "date unavailable": "дата недоступна",
+  "branch unavailable": "ветка недоступна",
+  "revision unavailable": "ревизия недоступна",
+  "time unavailable": "время недоступно",
+  "status unavailable": "статус недоступен",
+  "Webhook event has no commit revision.": "В событии нет ревизии коммита.",
+  "No recent run met the correlation criteria.": "Нет сборок, соответствующих критериям.",
+  "Ambiguous": "Неоднозначно",
+  "CI event": "Событие CI",
+  "success": "успешно",
+  "succeeded": "успешно",
+  "failed": "ошибка",
+  "failure": "ошибка",
+  "running": "выполняется",
+  "pending": "ожидает",
+  "canceled": "отменено",
+  "cancelled": "отменено",
+  "created": "создано",
+  "Current mode": "Текущий режим",
+  "One Znect CI Bridge": "Единый Znect CI Bridge",
+  "version": "версия",
+  "read-only": "только чтение",
+  "Endpoint": "Адрес",
+  "(same origin).": "(тот же сервер)."
+};
+export const UI_PREFERENCES_HTML='<div class="ui-preferences"><label><span data-ui-text="Language">Language</span> <select id="ui-language"><option value="en">English</option><option value="ru">Русский</option></select></label><label><span data-ui-text="Theme">Theme</span> <select id="ui-theme"><option value="auto" data-ui-text="System">System</option><option value="light" data-ui-text="Light">Light</option><option value="dark" data-ui-text="Dark">Dark</option></select></label></div>';
+export const DASHBOARD_CSS=`
+:root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e8eaf0;background:#11141b;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#202b3a,#11141b 58%);color:#e8eaf0}
+main{width:min(960px,100%);margin:0 auto;padding:28px 18px 56px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+h1{font-size:clamp(1.5rem,4vw,2.1rem);margin:0;letter-spacing:-.04em}
+.sub{color:#9ca8ba;margin:6px 0 0;font-size:.92rem}
+.panel{background:#1a202b;border:1px solid #303a49;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 12px 30px #0002}
+label{display:block;font-size:.88rem;color:#bdc7d6;margin-bottom:8px}
+input{width:100%;padding:13px 14px;border:1px solid #465367;border-radius:10px;background:#10151e;color:#fff;font:inherit}select{padding:10px 12px;border:1px solid #465367;border-radius:10px;background:#10151e;color:#fff;font:inherit;min-width:180px}
+button{border:1px solid #52647d;border-radius:10px;padding:10px 14px;background:#29384c;color:#fff;font:inherit;cursor:pointer}
+button:hover{background:#344a65}button:disabled{opacity:.5;cursor:wait}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.status{font-size:.9rem;color:#aab6c7;min-height:1.4em}.error{color:#ff9d9d}.good{color:#9de2b4}
+.run{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #303a49}
+.run:first-child{border-top:0}.run-main{min-width:0}.run-title{font-weight:650;overflow-wrap:anywhere}.meta{color:#9ca8ba;font-size:.85rem;margin-top:4px}
+.pill{font-size:.75rem;border:1px solid #53657d;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.workflow{border-top:1px solid #303a49;padding:12px 0}.workflow h3{font-size:1rem;margin:0 0 8px}
+.job{display:flex;justify-content:space-between;gap:10px;padding:7px 0;color:#c5ceda;font-size:.9rem}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;background:#0d1118;border:1px solid #303a49;border-radius:10px;padding:12px;font-size:.8rem}
+.small{font-size:.8rem;color:#9ca8ba}a{color:#9cc8ff}
+@media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
+`;
+export const UI_PREFERENCES_CSS=`
+.ui-preferences{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}
+.ui-preferences label{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ui-preferences select{min-width:0;max-width:100%;min-height:44px}
+button,select,input{min-height:44px;max-width:100%}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid #4e95f1;outline-offset:3px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+@media(max-width:560px){header{flex-wrap:wrap}.actions>select{min-width:0;flex:1 1 160px}.run,.job{flex-wrap:wrap}.run-main{flex:1 1 100%}.pill{white-space:normal;overflow-wrap:anywhere}.panel{min-width:0}pre{max-width:100%}.ui-preferences{gap:8px}}
+/* Shared visual hierarchy; existing dark colors and mode accents are retained. */
+h1{line-height:1.15;font-weight:700}
+h2{font-size:1.15rem;line-height:1.35;letter-spacing:-.02em;margin:0 0 14px}
+h3{line-height:1.4}p{line-height:1.55;overflow-wrap:anywhere}
+.panel{padding:clamp(16px,3vw,24px)}
+.ui-preferences{justify-content:flex-end;gap:12px}
+.ui-preferences label{font-weight:550}
+button{font-weight:550;line-height:1.35;overflow-wrap:anywhere}
+input,select,textarea{font-size:1rem}
+input,select,textarea,pre{min-width:0}
+input::placeholder{opacity:.9}
+label{line-height:1.4}
+.mode-label{line-height:1.25}
+summary{cursor:pointer;line-height:1.5;font-weight:600;min-height:44px;display:list-item;padding:10px 0}
+details>p{margin-top:4px}
+fieldset{min-width:0}
+.panel>p:last-child{margin-bottom:0}
+pre,code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-ligatures:none}
+pre{line-height:1.55}
+.setup-group{margin:22px 0 0;padding-top:16px;border-top:1px solid #465367}
+.discovery-panel{margin:12px 0;padding:0 12px 12px;border:1px solid #465367;border-radius:12px}
+.discovery-panel label:has(input[type="checkbox"]){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.discovery-panel label input[type="checkbox"]{display:inline-block;width:20px;min-width:20px;height:20px;min-height:20px;margin:0;accent-color:#4e95f1}
+.setup-group h3{margin:0 0 12px;font-size:1rem;font-weight:650}
+.setup-group label{margin:12px 0 6px}
+.setup-group label input{display:block;margin-top:6px}
+.setup-group button{margin:8px 6px 0 0}
+
+/* Native collapsible steps: no credential storage or DOM reconstruction. */
+details[data-step-owner]{--step-accent:#c4a7ff;--step-outline:#665184;--step-fill:#28223a;--step-ink:#e7d9ff;margin:14px 0 0;padding:0;border:1px solid #465367;border-radius:12px;overflow:visible}
+details[data-step-owner][open]{border-color:var(--step-outline)}
+details[data-step-owner]>summary,.discovery-panel>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;box-sizing:border-box;min-height:54px;padding:12px;scroll-margin-top:12px}
+details[data-step-owner]>summary{color:inherit;font-weight:650}
+details[data-step-owner]>summary::-webkit-details-marker,.discovery-panel>summary::-webkit-details-marker{display:none}
+details[data-step-owner]>summary::after,.discovery-panel>summary::after{content:"";flex:0 0 auto;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:11px solid var(--step-accent,#c4a7ff);transition:transform .16s ease}
+details[data-step-owner][open]>summary::after,.discovery-panel[open]>summary::after{transform:rotate(180deg)}
+details[data-step-owner][open]>summary{background:var(--step-fill);border-radius:11px 11px 0 0;border-bottom:1px solid var(--step-outline);color:var(--step-ink)}
+.step-content{padding:0 12px 12px;min-width:0}
+.token-guide{margin:12px 0;line-height:1.55;overflow-wrap:anywhere}
+.setup-group .token-ack{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.setup-group .token-ack input{flex:0 0 22px;width:22px;min-width:22px;height:22px;min-height:22px;margin:3px 0 0;accent-color:var(--step-accent)}
+.setup-group .token-ack span{min-width:0}
+.step-nav{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
+.step-nav button{min-height:44px;background:var(--step-fill);border-color:var(--step-outline);color:var(--step-ink);margin:0}
+.step-nav .step-next{margin-left:auto}
+.step-nav .step-prev::before,.step-nav .step-next::after{content:"";display:inline-block;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;vertical-align:middle}
+.step-nav .step-prev::before{border-right:8px solid var(--step-accent);margin-right:8px}
+.step-nav .step-next::after{border-left:8px solid var(--step-accent);margin-left:8px}
+details[data-step-owner]>summary:focus-visible,.step-nav button:focus-visible,.discovery-panel>summary:focus-visible{outline:2px solid var(--step-accent,#c4a7ff);outline-offset:3px}
+:root[data-theme="light"] details[data-step-owner]{--step-accent:#a74d08;--step-outline:#b87838;--step-fill:#f8e6ce;--step-ink:#6e542e}
+:root[data-theme="light"] .discovery-panel{--step-accent:#a74d08}
+:root[data-theme="light"] details[data-step-owner][open]{border-color:var(--step-outline)}
+:root[data-theme="light"] .step-nav button{background:#e9c66c;background-image:linear-gradient(180deg,#f3d993,#e9c66c);border-color:#795000;color:#5b411b;font-weight:650}
+:root[data-theme="light"] .step-nav button:hover,:root[data-theme="light"] .step-nav button:active{background:#deb65a}
+:root[data-theme="light"] details[data-step-owner]>summary:focus-visible,:root[data-theme="light"] .step-nav button:focus-visible,:root[data-theme="light"] .discovery-panel>summary:focus-visible{outline-color:var(--step-accent,#a74d08)}
+
+#setup-complete,#manage-save{width:100%;margin-top:16px;min-height:48px}
+#setup-status:empty,#manage-status:empty{display:none}
+@media(max-width:560px){header{margin-bottom:16px;gap:10px}.ui-preferences{justify-content:flex-start}.ui-preferences label{flex:1 1 130px;justify-content:space-between}.panel{padding:16px}.actions{gap:8px}.actions>button{flex:0 1 auto;min-width:0}.setup-group button{max-width:100%}}
+@media(max-width:360px){.ui-preferences label{flex:1 1 100%}}
+/* Warm ivory and gold; light only. Dark palette is unchanged. */
+:root[data-theme="light"]{color-scheme:light;color:#59462b;background:#f8efd9}
+:root[data-theme="light"] body{background:radial-gradient(ellipse at top,#f3dfaa,#f8efd9 58%);color:#59462b}
+:root[data-theme="light"] .panel{background:#fffcf4;border-color:#c5a15b;box-shadow:0 10px 24px #79571b12}
+:root[data-theme="light"] .sub,:root[data-theme="light"] .small,:root[data-theme="light"] .meta,:root[data-theme="light"] label,:root[data-theme="light"] .status,:root[data-theme="light"] .job{color:#735c3c}
+:root[data-theme="light"] .error{color:#a21d2b}:root[data-theme="light"] .good{color:#166534}
+:root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] textarea,:root[data-theme="light"] pre{background:#fffaf0;color:#59462b;border-color:#9b7839}
+:root[data-theme="light"] button{background:#e9c66c;color:#30240e;border-color:#795000}
+:root[data-theme="light"] button:hover{background:#deb65a}
+:root[data-theme="light"] a{color:#795000}
+:root[data-theme="light"] .run,:root[data-theme="light"] .workflow,:root[data-theme="light"] .pill,:root[data-theme="light"] fieldset,:root[data-theme="light"] .bridge-mode{border-color:#b99a61}
+:root[data-theme="light"] .mode-tab{color:#66502c;border-color:#9b7839}
+:root[data-theme="light"] .mode-tab[aria-current="page"]{color:#30240e;border-color:#8c5c00;background:#f2d88c}
+:root[data-theme="light"] .bridge-active{border-color:#8c5c00;background:#fff3ce}
+:root[data-theme="light"] button:focus-visible,:root[data-theme="light"] select:focus-visible,:root[data-theme="light"] input:focus-visible,:root[data-theme="light"] textarea:focus-visible,:root[data-theme="light"] a:focus-visible,:root[data-theme="light"] summary:focus-visible,:root[data-theme="light"] pre:focus-visible{outline-color:#8c5c00}
+/* Gold is reserved for primary actions and selected navigation, not every control. */
+:root[data-theme="light"] .panel{border-color:#d6c5a1;box-shadow:0 6px 20px #79571b0d}
+:root[data-theme="light"] .ui-preferences{background:#fffcf4;border:1px solid #d6c5a1;padding:10px 12px;border-radius:12px}
+:root[data-theme="light"] header .pill{color:#795000;background:#fff3ce;border-color:#b99a61}
+:root[data-theme="light"] button{background:#fffaf0;color:#59462b;border-color:#9b7839}
+:root[data-theme="light"] button:hover{background:#f4e7c8}
+:root[data-theme="light"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose){background:#e9c66c;background-image:linear-gradient(180deg,#f3d993,#e9c66c);color:#30240e;border-color:#795000;font-weight:650}
+:root[data-theme="light"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose):hover{background:#deb65a}
+:root[data-theme="light"] button:disabled{background-image:none}
+:root[data-theme="light"] .setup-group,:root[data-theme="light"] .discovery-panel{border-color:#d6c5a1}
+:root[data-theme="light"] .discovery-panel label input[type="checkbox"]{accent-color:#8c5c00}
+:root[data-theme="light"] .setup-group h3{color:#795000}
+:root[data-theme="light"] fieldset{background:#fffaf0}
+:root[data-theme="light"] input::placeholder{color:#735c3c;opacity:1}
+:root[data-theme="light"] .mode-tab:focus-visible{outline-color:#8c5c00}
+:root[data-theme="light"] pre{background:#f6edd8;border-color:#b99a61;color:#59462b}
+:root[data-theme="light"] .pill{white-space:normal}
+:root[data-theme="dark"]{color-scheme:dark;color:#e8eaf0;background:#11141b}
+:root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
+`;
+export function localizeStaticMarkup(html:string):string{
+ // Process only fixed HTML; never rewrite JavaScript/CSS, or duplicate translation attributes.
+ return html.split(/(<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>)/gi).map(part=>{
+   if(/^<(?:script|style)\b/i.test(part))return part;
+   return part.replace(/<([a-z][a-z0-9-]*)([^>]*)>([^<>]+)<\/\1>/gi,(full,tag:string,attrs:string,value:string)=>{
+     if(/\bdata-ui-text=/.test(attrs)||!Object.prototype.hasOwnProperty.call(UI_TRANSLATIONS,value))return full;
+     return '<'+tag+attrs+' data-ui-text="'+value.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'">'+value+'</'+tag+'>';
+   }).replace(/<([a-z][a-z0-9-]*)([^>]*)>/gi,(full,tag:string,attrs:string)=>{
+     for(const attribute of ["placeholder","aria-label"]){
+       if(attrs.includes("data-ui-"+attribute+"="))continue;
+       const match=new RegExp("(?:^|\\s)"+attribute+'="([^"]+)"').exec(attrs);
+       if(match&&Object.prototype.hasOwnProperty.call(UI_TRANSLATIONS,match[1]))attrs+=' data-ui-'+attribute+'="'+match[1]+'"';
+     }
+     return '<'+tag+attrs+'>';
+   });
+ }).join("");
+}
+const browser=String.raw`
+(function(){
+ var root=document.documentElement;
+ var language=document.getElementById("ui-language"),theme=document.getElementById("ui-theme");
+ var media=window.matchMedia("(prefers-color-scheme: dark)");
+ var words=DICTIONARY;
+ function translate(key){return root.lang==="ru"&&Object.prototype.hasOwnProperty.call(words,key)?words[key]:key;}
+ window.bridgeTranslate=translate;
+ var formats=new WeakMap();
+ window.bridgeSetUiText=function(node,key){formats.delete(node);delete node.dataset.uiFormat;node.dataset.uiText=key;node.textContent=translate(key);};
+ window.bridgeSetUiFormat=function(node,render){delete node.dataset.uiText;node.dataset.uiFormat="1";formats.set(node,render);node.textContent=render(translate);};
+ function applyLanguage(){
+   root.lang=language.value==="ru"?"ru":"en";
+   document.querySelectorAll("[data-ui-text]").forEach(function(node){node.textContent=translate(node.dataset.uiText);});
+   document.querySelectorAll("[data-ui-format]").forEach(function(node){var render=formats.get(node);if(render)node.textContent=render(translate);});
+   ["placeholder","aria-label"].forEach(function(attr){
+     document.querySelectorAll("[data-ui-"+attr+"]").forEach(function(node){node.setAttribute(attr,translate(node.getAttribute("data-ui-"+attr)));});
+   });
+ }
+ function applyTheme(){root.dataset.theme=theme.value==="auto"?(media.matches?"dark":"light"):theme.value;}
+ var systemLanguage=(navigator.language||"en").toLowerCase().startsWith("ru")?"ru":"en";
+ language.value=systemLanguage;
+ var languageKey="znect-ci-bridge.language";
+ function readLanguage(){try{var value=window.localStorage.getItem(languageKey);language.value=["en","ru"].includes(value)?value:systemLanguage;}catch{}}
+ readLanguage();
+ language.addEventListener("change",function(){if(["en","ru"].includes(language.value)){try{window.localStorage.setItem(languageKey,language.value);}catch{}applyLanguage();}});
+ var themeKey="znect-ci-bridge.theme";
+ function readTheme(){try{var value=window.localStorage.getItem(themeKey);theme.value=["auto","light","dark"].includes(value)?value:"auto";}catch{}}
+ readTheme();
+ theme.addEventListener("change",function(){if(["auto","light","dark"].includes(theme.value)){try{window.localStorage.setItem(themeKey,theme.value);}catch{}applyTheme();}});
+ if(window.addEventListener)window.addEventListener("storage",function(event){try{if(event.storageArea!==window.localStorage)return;}catch{return;}if(event.key===themeKey||event.key===null){readTheme();applyTheme();}if(event.key===languageKey||event.key===null){readLanguage();applyLanguage();}});
+ if(media.addEventListener)media.addEventListener("change",applyTheme);
+ applyLanguage();applyTheme();
+})();
+`;
+export const UI_PREFERENCES_SCRIPT=browser.replace("DICTIONARY",JSON.stringify(UI_TRANSLATIONS));
+
+// UI-only interpretation of fixed, verified observation codes. Never display provider error text.
+export const PIPELINE_OBSERVATION_HELPER=String.raw`
+function pipelineObservation(value){
+  if(!value||typeof value!=="object")return null;
+  var key,kind="error";
+  switch(value.status){
+    case "config_error_observed":key="CircleCI reported a configuration error. Exact cause is not available.";break;
+    case "pipeline_error_observed":key="CircleCI reported a pipeline error. Exact cause is not available.";break;
+    case "no_errors_reported":key="CircleCI returned no pipeline errors in the observed metadata.";kind="meta";break;
+    case "metadata_missing":case "metadata_invalid":case "identity_mismatch":case "unavailable":case "rate_limited":
+      return {key:"Pipeline error metadata could not be verified.",kind:"meta",count:null};
+    default:return null;
+  }
+  var count=Number.isSafeInteger(value.error_count)&&value.error_count>=0?value.error_count:null;
+  return {key:key,kind:kind,count:count};
+}
+`;

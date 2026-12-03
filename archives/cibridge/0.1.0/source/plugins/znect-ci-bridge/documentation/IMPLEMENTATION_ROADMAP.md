@@ -1,0 +1,100 @@
+# Znect CI Bridge — единая дорожная карта одного продукта
+Дата согласования: 2026-11-25. Ветка: ci-bridge. Предыдущий план сохранён [в архиве](history/IMPLEMENTATION_ROADMAP_2026-11-19.md). Исторические отметки не подтверждают новый код. При конфликте с прежними документами приоритет имеют этот план и [UNIFIED_PRODUCT_ARCHITECTURE](UNIFIED_PRODUCT_ARCHITECTURE.md).
+ 
+## 1. Консолидация архитектуры
+- [x] Разделить внутренние runtime-компоненты Standard (без MCP) и MCP (самостоятельный Node-сервер), единое ядро CircleCI и строго read-only.
+- [x] Сохранить прежнюю карту; добавить архитектуру, инструкции запуска, проверочные критерии и матрицу возможностей.
+- [x] Актуализировать plugin.json, отметить исторические документы, сохранить старый manifest и handoff; записать проверенную инженерную ревизию. (выполнено)
+## 2. Разделение транспорта и сборки
+- [x] Подготовить отдельную точку входа Standard и общее внутреннее ядро чтения; сохранить прежний Worker как переходный, без переключения production.
+- [x] Подготовить Node MCP-кандидат: stdio и локальный HTTP, шесть read-only tools, без обращения к Standard.
+- [x] Добавить изолированную подготовку пакетов Standard/MCP, отдельные manifest, проверку запрещённых зависимостей и регрессионные тесты транспорта; включить в существующий вспомогательный CI.
+- [x] Подготовить Standard lock из проверенного исходного npm lock: 157 пакетов, без MCP и agents; независимый npm ci подтверждён. Исправить неверную версию MCP Node adapter (2.1.2 для server 2.4.0) и отделить Node test runner от Vitest.
+- [x] Независимые сборки подтверждены на 474189c (run 45597415752): Standard 223 теста / 157 пакетов, MCP 2 теста / 40 пакетов, обе dependency isolation проверки, audit и typecheck успешны; Standard dry-run успешен. MCP lock из CI сохранён и повторно проверен на b03a381.
+- [x] Повторный npm ci обоих edition locks и реальный local STDIO + HTTP process test подтверждены на b03a381 (run 45597738874): 295 legacy/core, 223 Standard, 4 MCP; все проверки успешны. (выполнено)
+- [x] Вспомогательная CI-генерация CycloneDX SBOM для каждой изолированной редакции добавлена; обе независимые проверки и генерация SBOM прошли на 6568c21 (45598342655).
+- [ ] Выпускной parity/migration gate зависит от этапов 3, 4 и 7. Не удалять legacy до подтверждения безопасной миграции.
+- [x] Изолированный Standard выполняет общие и browser/webhook тесты; MCP отдельный test runner. (выполнено для инженерной сборки 474189c)
+- [ ] Расширить parity; удалить переходный комбинированный entrypoint и зависимости только после согласованной миграции.
+## 3. Стабилизация ядра
+- [x] В новом общем REST/MCP пути исправить неизвестный total при усечении jobs; сохранить observed.
+- [x] Исправить redaction webhook-секрета, redaction отдельных event pages и флаг частичной диагностики при export; добавлена регрессия секрета, проверки подтверждены на b03a381.
+- [x] Общий per-operation network budget (40 upstream запросов включая redirects, 8 MiB buffered data, 60 секунд) и частичные workflow/job diagnostics; добавлены unit tests. (реализовано и подтверждено инженерным CI 7a86913, run 45598002686: 299 legacy/core, 227 Standard, 4 MCP)
+- [x] Добавить per-operation cache списка jobs, отклонение дубликатов job UUID, тест частичного отказа workflow, redaction escaped secrets и подписанных URL, флаг response_truncated для экспорта. (проверено 6568c21, run 45598342655)
+- [x] Реализовать безопасную стратегию 429: остановка текущей операции, без автоматического retry, сохранение Retry-After и частичных результатов; regression tests. (подтверждено b9bbdaf, run 45598730947)
+- [ ] Live provider: пагинация, rate limits, фактическая доступность и проверка scope.
+- [x] Поддержать opaque GitHub App slug в registry, v3 resolution и webhook, ограничить correlation выбранным connection. (подтверждено b9bbdaf, run 45598730947)
+- [ ] Live coverage revision, parallel executions, artifact allowlist и проверка недоверенных логов; MCP parity.
+- [x] Добавить пять точечных инструментов jobs в MCP и общий REST API (details/logs/tests/artifacts/artifact), строгий scope, ограничения текстовых артефактов, untrusted output markers и regression tests. (подтверждено dddb032, run 45598896281)
+- [ ] Live parity и события standalone: опциональны, потребуют отдельного хранилища/ингресса; не добавлять legacy v1.1 инструменты в новые редакции.
+## 4. Runtime и безопасность
+- [ ] Проверить действующий Cloudflare deployment/source SHA, registry, bindings по именам; Preview только по разрешению, существующие проекты и история событий сохраняются.
+- [x] Подготовить отдельный безопасный runtime endpoint и операторский read-only probe для Standard; инструкция миграции/rollback. (подтверждено 537fb19, run 45599113415)
+- [ ] Выполнить реальный read-only CircleCI probe на согласованном Preview/Production, без передачи токенов в чат.
+- [x] MCP HTTPS resource-server: external OAuth issuer, RFC 9728 metadata, RFC 7662 introspection, audience/issuer/expiry/scope/subject checks, TLS/Host/Origin, bounded admission, tests. (исходники; 9 MCP tests, включая локальный TLS и mock introspection, прошли в 45600242024 на 8d304df; live OAuth не проверен)
+- [x] Добавить операторскую проверку публичного discovery (без секретов и регистрации), PKCE S256 и соответствия introspection URL; mock tests. (подтверждено aafee58, run 45600435479)
+- [ ] Настроить внешний IdP с Authorization Code + PKCE S256, поддерживаемым ChatGPT client registration и resource-bound access tokens; развернуть только после согласования. Проверить фактическое OAuth linking, revoke, runtime, client eligibility; не публиковать private data.
+## 5. Каналы передачи данных
+- [x] Standard: безопасные summary/diagnostic профили, scope/identity, sequential diagnostics, stop on 429, preview + explicit save, executable regression tests. (изолированный Standard 250/250 на af36631, run 45601918489; требуется проверка нового SHA)
+- [ ] Проверить реальный browser export, manual attachment и smartphone.
+- [x] Подготовить кандидат API и export contract для Forge/универсального ИИ; хранение токена, выбор scope, ручная передача. (документ FORGE_HANDOFF_CONTRACT.md)
+- [ ] Согласование и реализация в Forge отдельной задачей; здесь Forge не менять.
+- [x] MCP: совместимый text + structuredContent JSON, scope connection events, явная частичность; tests. (подтверждено 71abb5b, run 45602083303)
+- [ ] Inspector/live OAuth или официальный tunnel и проверка на подходящем аккаунте ChatGPT. Free/Plus прямое подключение не обещать.
+## 6. Интерфейс
+- [x] Решение пользователя: один продукт, одна версия, два независимых режима подключения (REST/Worker и MCP), общая панель видимости, public health без секретов, authenticated bridge identity. Проверено 585736f, run 45602687023.
+- [x] Единый source staging продукта (PRODUCT.json, две изолированные runtime-папки, version parity, SHA256SUMS), тест. Проверено 4393df3, run 45602876198; это не релиз.
+- [ ] Проверить взаимную видимость настроенных HTTPS endpoints и реальное подключение ИИ отдельно; не считать public health доказательством подключения.
+- [x] Мобильные стили, системная/светлая/тёмная тема, EN/RU основные и динамические подписи, панель диагностики заданий (логи, тесты, артефакты), проверки scope и путей. Первый UI-кандидат проверен e41ff45, run 45603410954 (332 core/259 Standard/11 MCP); доработки и interaction test подтверждены 99a8cd4, run 45603707788.
+- [ ] Приёмка всех локализованных сообщений (в том числе provider errors, составные статусы), реальный браузер/Android и accessibility acceptance.
+- [x] MCP: 12 read-only tools, text + structured JSON, проверка идентичности, shared landing UI; инженерная проверка 99a8cd4.
+## 7. Проверка
+- [x] Source security review: структурная redaction, защита OAuth introspection credential, остановка бюджета после artifact 429, строгий local HTTP content/body/concurrency, single resource audience. Подтверждено c21e2c6, run 45604067381: 337 core, 264 Standard, 11 MCP.
+- [x] Инженерный baseline c21e2c6 прошёл все три проверки; следующий SHA проверять отдельно.
+- [x] Расширенный операторский read-only probe с явной run/job/log/test/artifact identity, metadata-only output; matrix приёмки. (подтверждено c75cd04, run 45604285441: 339 core, 266 Standard, 11 MCP)
+- [ ] Точная ревизия выпускного кандидата: dependency audit, typecheck, полные unit/integration tests, Worker dry-run и Node MCP handshake; использовать согласованный бесплатный/включённый CI, не инициировать внешние сборки или deployment без согласования.
+- [ ] Реальный CircleCI read-only round-trip: project, runs, workflows, jobs, logs, tests, artifacts; для Standard также реальный signed webhook, дедупликация и события.
+- [ ] Negative tests: отсутствие доступа, межпроектная изоляция, неверный UUID, HTTP mutation, утечки, лимиты, частичные данные, malformed response. Проверить работу на смартфоне.
+## 8. Релиз
+- [x] Единый инженерный source candidate, inventory/SHA256 verifier, проверка exact source SHA, инструкции START_HERE и RECOVERY_AND_ROLLBACK; gated CI artifact. Требует CI.
+- [ ] Лицензия и публикация релиза, live acceptance и согласованная миграция/rollback.
+- [ ] Один релиз продукта 1.0; заявлять только реально подтверждённые режимы и клиентские сценарии. Не считать отсутствие ChatGPT linking успешным подключением.
+- [ ] Итоговый статус каждой редакции только по фактическим evidence: SHA, команды, результаты, runtime verification. Не считать наличие кода успешным тестом.
+ 
+**Границы:** кандидаты проверены инженерным CI; live deployment, runtime CircleCI и удалённое подключение ChatGPT не подтверждены. Не изменять Forge, Znect Build, CircleCI settings или Production без отдельного решения. Автоматический GitHub smoke workflow существующей ветки может запускаться при push; его результат не является live runtime proof.
+
+## 9. Автоматический канал без MCP — согласованное направление, пилот только Forge
+- [x] Production: владелец настроил WEB_ACCESS_TOKEN и ZNECT_PROJECT_REGISTRY для одного Znect Build. Панель подтвердила read-only подключение; экспорт от 25.11.2026 14:45:12Z содержит 10 записей CircleCI (2 failed, 8 unknown). Не подтверждает подробные логи, webhook, исходный SHA Worker или прямое подключение ИИ.
+- [x] Исправлен not_run в allowlist summary (5d817af); два регрессионных теста добавлены, изолированный JS прогон успешен. Добавлено сохранение целых диагностик в пределах 600 KB с явными omitted_export_size_limit и partial; изолированные синтетические проверки UTF-8 успешны. Полный CI и deployment не выполнены.
+- [x] Проверено GitHub connector: znect-build private, read/write; all-plugins public. Не публиковать реальные отчёты в all-plugins.
+- [ ] Спроектировать и реализовать изолированный приватный транспорт результатов в существующем Znect Build: предпочтительно отдельный ограниченный publisher из доверенного компонента CI Bridge после scoped read-only чтения CircleCI, отдельный короткоживущий/минимально scoped GitHub credential, opt-in. Не передавать write credentials сборочному коду Forge. Хранить ограниченный структурированный отчёт с redaction, request ID, immutable source/recipe SHA и проверенными run/workflow/job IDs; никаких bearer, подписанных URL или необработанных логов. Выделенная ветка отчётов с исключением CI triggers; проверить это до включения publisher. Ограничить доступ, срок хранения, повторы и размер. Сначала synthetic fixture, затем один разрешённый реальный цикл. GitHub connector читает отчёт по известному ref/path, без MCP; наличие connector не означает автоматическую отправку сообщения в произвольный чат или доступ на каждом тарифе.
+- [ ] Автозапуск: отдельно Znect Build, не CI Bridge (строго read-only CircleCI). Существующий exact-SHA Forge recipe execute=false, execution gate и source-read token сохраняются; спроектировать отдельный явно авторизованный запрос, уникальный request_id, immutable SHA, allowlist target/ref, однократность, защиту от replay, лимиты; обычный push не должен запускать APK. Не включать постоянный execute=true. Проверить фактический trigger и отчёт одним пилотом после согласования. Не регистрировать Clockwork/прочие проекты и не менять main.
+- [ ] Прогнать точную ревизию, согласовать обновление Worker с сохранением Production secrets/bindings/registry и rollback. Не заявлять автоматический канал готовым до end-to-end проверки. Нужные новые секреты/настройки запросить только при подтверждённой необходимости; текущая конфигурация пользователя не меняется.
+
+- [x] Stage 9 source increment: opt-in one-run metadata-only private result relay, explicit terminal recipe SHA/identity checks, create-only GitHub report path, mock Node tests. [Contract and pending gates](PRIVATE_REPORT_RELAY.md). Runtime integration, full tests, branch isolation, credentials, verified Forge source provenance and redacted log transport remain open.
+
+- [x] Private relay hardening: correct action-stage identity, immutable existing-path preflight, partial count mismatch, Web API encoding; isolated mock sequence and dedup gate passed. Not deployed.
+
+- [x] Legacy/Standard source candidate: disabled scheduled private publisher, strict expiring Forge pilot selector, internal scoped diagnostics, no public write route. Source c67b6f; 11/11 test bodies passed in isolated JS harness with mock Web/Node APIs. Native Node/full typecheck/CI/Worker validation not run. Included relay tests in npm run check and staging contract.
+- [ ] Runtime activation remains gated on exact revision validation, branch isolation, secure private Contents credential, configured single pilot, approved cron and deployment; metadata-only transport first, no full logs yet. No real automatic delivery or build trigger demonstrated.
+
+- [x] Znect Build source-only one-shot push request candidate (e4fe895): offline generated config, exact branch/window, trusted create-only claim predecessor; original config unchanged. Bridge accepts matching branch and deterministic report path; bounded compiler signatures without raw log text. Live activation, exact-SHA tests, credential/context and report-branch isolation remain gates.
+
+## 10. Универсальный экспорт и завершение публичного beta-кандидата — 27.11.2026
+- [x] Исправление архитектуры: произвольные зарегистрированные проекты, маршруты из доверенной конфигурации, произвольный приватный GitHub report repository, независимый inbox v2, отсутствие обязательной связи с Znect Build, фиксированные безопасные диагностические категории. Legacy Forge — только совместимость.
+- [x] 11/11 новых сценариев в изолированном V8 с синтетическими адаптерами; это не native node --test. Сборочная упаковка Standard содержит новые файлы, MCP остаётся независимым. Интегрированы выбранные исправления лицензии/упаковки из PR #29; полную проверку этих изменений выполнить на итоговом SHA.
+- [ ] Native CI: typecheck, весь test suite, npm audit, оба standalone режима, Worker dry-run, единая упаковка и license/notice inventory.
+- [ ] Preview: новый сторонний проект через настройки, реальный приватный отчёт, отрицательные тесты и откат. Затем согласованная production-миграция, без изменения действующих credentials или webhook.
+- [ ] Оставшиеся публичные gates: оригинальные third-party notices/права, фактическое внешнее MCP linking, Android и реальные CircleCI данные. Публикацию пользователем beta считать распространением тестового кандидата, не подтверждением 1.0.
+- [ ] После успешного запуска настроить универсальный экспорт для Znect Build и получить диагноз существующей ошибки Pro без повторной сборки. Другие проекты не развивать до приёмки CIBridge.
+
+### 27.11 — native engineering checkpoint
+- [x] PR #32 initial candidate: run 45943758361, tested merge 86bd9d18, no file difference from head 4bb2ead; core 375 Vitest + 55 relay, Standard 297 + 55, MCP 11. Zero reported vulnerabilities; dry-runs and package unit verification passed. Standalone SBOMs retained. Unified archive skipped by design (push-only gate).
+- [x] Added bounded unavailable report after verified terminal run, preserving failure classification without logs; malformed/mismatched responses fail closed. Runtime integration tests cover registry scope, credential separation and no legacy fallback. Native validation of this increment pending.
+- [ ] Obtain verified unified source archive from same-repo PR before merge. Preview and actual provider/private report acceptance remain mandatory. No deployment or release yet.
+
+### 27.11 — repository topology and quota efficiency
+- [x] Prior native run 45947437560: 5/5 jobs, core 383+58, Standard 305+58, MCP 11, 200 registry entries and two report paths; real Chromium 30 layout cases in each Worker mode, scoped logs and token storage checks. Archive 15175043894 (116 files). Original installed license files retained: Combined 145, Standard 67, MCP 13; legal and shipped-bundle review remain open.
+- [x] Implemented optional host-configured report_destinations and per-route destination_id, preserving existing default. One inbox and selected sink only; no fan-out. Reject unknown/public/default/redirected destinations and overlapping same-connection branches routed to different sinks; create-only and duplicate checks preserved. Native/real workerd checks pending on new revision.
+- [x] Share one provider budget across scheduled run selection, legacy revision checks and diagnostics; target maximum 40 provider requests and 7 GitHub requests for selected secondary sink. Native validation pending.
+- [ ] Verify new exact head in GitHub Actions; then hosted credentials, actual live report, rights and release acceptance. Do not retry external builds or deploy production solely for testing.
