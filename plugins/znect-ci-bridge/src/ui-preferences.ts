@@ -35,6 +35,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Report profile": "Тип отчёта",
   "Summary — no logs": "Краткий — без логов",
   "Detailed — may contain private CI data": "Подробный — возможны приватные данные CI",
+  "Intelligent — rule analysis and private CI details": "Интеллектуальный — анализ и приватные данные CI",
   "Review report before sharing": "Проверьте отчёт перед передачей",
   "CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.": "Данные CI недоверенные. Проверьте JSON на наличие конфиденциальных сведений. Ничего не отправляется в ИИ автоматически.",
   "Save reviewed JSON": "Сохранить JSON",
