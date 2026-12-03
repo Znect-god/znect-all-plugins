@@ -65,7 +65,7 @@ const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"
 function git(args){const {CLOUDFLARE_API_TOKEN:a,CLOUDFLARE_ACCOUNT_ID:b,ZNECT_GITHUB_CI_READ_TOKEN:c,LEGACY_WEB_ACCEPTANCE_TOKEN:d,LEGACY_MCP_ACCEPTANCE_TOKEN:e,...env}=process.env;return execFileSync("git",args,{cwd:top,env,encoding:"utf8",timeout:30000}).trim();}
 function current(){const sha=git(["rev-parse","HEAD"]);assert(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_SHA===sha&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===sha+"\trefs/heads/"+branch,"request_stale");return sha;}
 function safeCode(e){return e instanceof Error&&/^[a-z0-9_]{1,100}$/.test(e.message)?e.message:"operation_failed";}
-function client(origin,web,mcp,overrideVersion){
+export function client(origin,web,mcp,overrideVersion){
  assert(allowedOrigin(origin)&&(!overrideVersion||origin===original&&uuid.test(overrideVersion)),"destination_denied");
  const forbidden=[web,mcp];
  async function call(path,token,body,expected=[200]){
@@ -82,7 +82,7 @@ function client(origin,web,mcp,overrideVersion){
  const select=d=>{const p=d.projects?.find(p=>p.id==="znect-build"||p.name?.toLowerCase().replace(/ /g,"-")==="znect-build");const c=p?.connections?.find(x=>x.provider==="circleci");assert(p?.id&&c?.id,"project_missing");return {project_id:p.id,connection_id:c.id};};
  return {call,rpc,select,web,mcp};
 }
-async function probe(origin,web,mcp,requireArtifacts,reference,overrideVersion){
+export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVersion){
  const c=client(origin,web,mcp,overrideVersion),h=await c.call("/health");
  assert(h.status==="ok","health_failed");
  await c.call("/api/v1/projects",null,undefined,[401]);await c.call("/api/v1/projects",mcp,undefined,[401]);
