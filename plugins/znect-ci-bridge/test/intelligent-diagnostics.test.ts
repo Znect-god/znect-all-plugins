@@ -72,6 +72,7 @@ describe("deterministic diagnostic signatures", () => {
   });
   it("normalizes variable test counts while retaining specific allowlisted error codes",()=>{
     const report=analyzeDiagnosticExcerpts([log("1 test failed\n3 tests failed\nerror TS2322: x\nerror TS2345: y\nHTTP 401\nHTTP 403")],false);
+    expect(report.findings.filter(f=>f.category==="test")).toMatchObject([{signature:"failed_test_count",occurrences:2}]);
     expect(report.findings.filter(f=>f.category==="compilation").map(f=>f.signature)).toEqual(["ts2322","ts2345"]);
     expect(report.findings.filter(f=>f.category==="permission").map(f=>f.signature)).toEqual(["http401","http403"]);
     expect(JSON.stringify(report)).not.toContain("2322: x");
