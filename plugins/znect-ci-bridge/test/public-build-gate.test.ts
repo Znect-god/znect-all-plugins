@@ -1,9 +1,9 @@
 import {describe,it,expect} from "vitest";
 // @ts-expect-error engineering JS helper
 import {verifyIdentity,verifyChecks,configForSource,waitForChecks,inspectHosted,parseBuildMode,requireUploadBaseline,pinUploadDeployment,prepareUpload,confirmUpload,uploadConfig,uploadArgs,githubReader} from "../deploy/public/build.mjs";
-const sha="a".repeat(40),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-dev",WORKERS_CI_COMMIT_SHA:sha};
+const sha="a".repeat(40),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:sha};
 const names=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
-const run={head_sha:sha,head_branch:"ci-bridge-dev",event:"push",head_repository:{full_name:"Znect-god/znect-all-plugins"},status:"completed",conclusion:"success",id:12};
+const run={head_sha:sha,head_branch:"ci-bridge-2.0",event:"push",head_repository:{full_name:"Znect-god/znect-all-plugins"},status:"completed",conclusion:"success",id:12};
 const jobs=names.map(name=>({name,status:"completed",conclusion:"success"}));
 const fixture=(r=run,j=jobs)=>async(path:string)=>path.startsWith("workflows/")?{workflow_runs:[r]}:{jobs:j};
 describe("public build identity and exact CI gate",()=>{

@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 import {createHash} from "node:crypto";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0";
 const remote="https://github.com/"+repo+".git",api="https://api.github.com/repos/"+repo+"/actions/";
 const required=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const validSha=s=>typeof s==="string"&&/^[a-f0-9]{40}$/.test(s);
@@ -210,7 +210,7 @@ async function main(){
  const sha=git(root,["rev-parse","HEAD"]);
  if(!validSha(sha))throw Error("Invalid checkout SHA");
  if(upload&&mode.sha!==sha)throw Error("Upload grant does not match checkout SHA");
- const tip=()=>{const line=git(root,["ls-remote",remote,"refs/heads/"+branch]);const m=/^([a-f0-9]{40})\trefs\/heads\/ci-bridge-dev$/.exec(line);if(!m)throw Error("Cannot verify remote branch");return m[1];};
+ const tip=()=>{const line=git(root,["ls-remote",remote,"refs/heads/"+branch]);const m=/^([a-f0-9]{40})\trefs\/heads\/ci-bridge-2\.0$/.exec(line);if(!m)throw Error("Cannot verify remote branch");return m[1];};
  if(!local){
   verifyIdentity(process.env,sha,tip());
   const id=await waitForChecks(sha,get,()=>verifyIdentity(process.env,sha,tip()));

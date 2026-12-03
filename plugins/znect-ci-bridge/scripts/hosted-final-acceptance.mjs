@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {randomBytes} from "node:crypto";
 import {runInNewContext} from "node:vm";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||request.request_id!=="hosted-final-session-audit-20261130")throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||request.operation!=="acceptance"||request.request_id!=="hosted-final-session-audit-20261130")throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev",pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
 const oldWeb=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,oldMcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
 if(typeof pat!=="string"||pat.length<8)throw Error("missing_acceptance_pat");

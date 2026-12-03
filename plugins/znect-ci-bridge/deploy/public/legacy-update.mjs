@@ -6,7 +6,7 @@ import {dirname,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {createHash} from "node:crypto";
 import {verifyChecks,githubReader} from "./build.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",worker="znect-ci-bridge";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",worker="znect-ci-bridge";
 const original="https://znect-ci-bridge.znect699.workers.dev",candidate="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 export const baseline={deployment:"6ed53a70-93dd-4b43-8f61-3562f4e8ebe8",version:"8b2733d1-f4a7-437b-823a-a599055caaf8"};
 export const secretNames=["CIRCLECI_TOKEN","MCP_ACCESS_TOKEN","WEB_ACCESS_TOKEN","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_PRIVATE_RELAY_PILOT","ZNECT_PROJECT_REGISTRY","ZNECT_RELAY_POLICY"];

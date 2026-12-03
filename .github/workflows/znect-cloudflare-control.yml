@@ -1,7 +1,7 @@
 name: Znect Cloudflare control
 on:
   push:
-    branches: [ci-bridge-dev]
+    branches: [ci-bridge-2.0]
     paths: ['.github/znect-cloudflare-request.json']
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-dev'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare

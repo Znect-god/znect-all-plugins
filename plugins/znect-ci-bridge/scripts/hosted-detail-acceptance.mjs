@@ -2,7 +2,7 @@
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||request.operation!=="acceptance"||request.request_id!=="hosted-details-and-export-20261129")throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||request.operation!=="acceptance"||request.request_id!=="hosted-details-and-export-20261129")throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
 const uuid=/^[a-f0-9-]{36}$/i;

@@ -9,7 +9,7 @@ import {originalBaseline} from "./original-upload.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
 import {readVerifiedReceipts,requireVerifiedHistory} from "./receipt-fixtures.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
 // Fresh lease confirmed by upload-only run 47079468374; old grant retired.

@@ -1,7 +1,7 @@
 // Read-only inspection of the original Worker; never log bindings' values.
 import {readFileSync} from "node:fs";
 const req=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev"||req.operation!=="inspect"||!["inspect-original-for-artifact-fix-20261130","inspect-cibridge-routing-baseline-20261202"].includes(req.request_id))throw Error("unauthorized");
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||req.operation!=="inspect"||!["inspect-original-for-artifact-fix-20261130","inspect-cibridge-routing-baseline-20261202"].includes(req.request_id))throw Error("unauthorized");
 const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
 if(!/^[a-f0-9]{32}$/i.test(account||"")||!token)throw Error("missing_credentials");
 const routingAudit=req.request_id==="inspect-cibridge-routing-baseline-20261202";

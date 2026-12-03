@@ -7,7 +7,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {config,cloud,deployment,fingerprint,requireBaseline,requireUnchangedResources} from "./legacy-update.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",requestPath=".github/znect-cloudflare-request.json";
 export const originalBaseline=Object.freeze({deployment:"9430531f-fbb5-452e-ae79-a2f76b267265",version:"7002604c-3354-435b-b4a7-7700ef69b5c1"});
 export const previousCandidate=Object.freeze({version:"b58f4438-91e5-4c9e-9548-2f6f436ceae9",source:"f9bcd931fb1f1a42dab71eaeb891c4ef133fbf38"});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;

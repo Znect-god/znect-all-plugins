@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync,rmSync} from "node:fs";
 import {dirname,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {inspectHosted,prepareUpload,confirmUpload,requireUploadBaseline,uploadConfig,uploadArgs,verifyChecks,githubReader} from "./build.mjs";
-const repo="Znect-god/znect-all-plugins", branch="ci-bridge-dev", worker="znect-ci-bridge-public-candidate";
+const repo="Znect-god/znect-all-plugins", branch="ci-bridge-2.0", worker="znect-ci-bridge-public-candidate";
 const requestPath=".github/znect-cloudflare-request.json";
 const shaPattern=/^[a-f0-9]{40}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;

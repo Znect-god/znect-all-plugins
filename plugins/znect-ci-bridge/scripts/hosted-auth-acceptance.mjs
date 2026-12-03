@@ -115,7 +115,7 @@ export async function hostedAuthAcceptance({expectedSha,pat,legacyWeb,legacyMcp}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-  requireThat(request.operation==="acceptance"&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-dev","unauthorized_acceptance");
+  requireThat(request.operation==="acceptance"&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0","unauthorized_acceptance");
   const report=await hostedAuthAcceptance({expectedSha:request.source_sha,pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,legacyWeb:process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,legacyMcp:process.env.LEGACY_MCP_ACCEPTANCE_TOKEN});
   console.log(JSON.stringify(report));
   if(!report.live_complete)process.exitCode=1;

@@ -3,17 +3,13 @@ name: Znect CI Bridge engineering smoke checks (non-authoritative)
 on:
   push:
     branches:
-      - ci-bridge
-      - ci-bridge-dev
-      - ci-bridge-experimental
+      - ci-bridge-2.0
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
   pull_request:
     branches:
-      - ci-bridge
-      - ci-bridge-dev
-      - ci-bridge-experimental
+      - ci-bridge-2.0
     paths:
       - "plugins/znect-ci-bridge/**"
       - ".github/workflows/znect-ci-bridge.yml"
@@ -107,7 +103,7 @@ jobs:
           node scripts/workerd-legacy-persistence-smoke.mjs "${bundles[0]}" "$RUNNER_TEMP/combined-worker/index.js"
 
       - name: Observe existing public health (informational, no credentials)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-dev'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0'
         continue-on-error: true
         run: node scripts/public-health-observation.mjs "$GITHUB_SHA"
 

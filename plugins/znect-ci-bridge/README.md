@@ -18,7 +18,7 @@
 
 Version **1.0.0 — deployed and functionally verified hosted version; maintainer accepted the tested flows; stable source publication remains gated.**
 
-The maintainer-approved ZNCL-1.1 permits non-commercial modification, redistribution and public hosting under the stated conditions. Business and client work require prior written permission. Actual package, rights and dependency compliance remain separate release gates. Technical identifiers `znect-ci-bridge`, stable branch `ci-bridge`, development branch `ci-bridge-dev`, and existing deployment URLs remain unchanged.
+The maintainer-approved ZNCL-1.1 permits non-commercial modification, redistribution and public hosting under the stated conditions. Business and client work require prior written permission. Actual package, rights and dependency compliance remain separate release gates. Technical identifiers `znect-ci-bridge`, single development branch `ci-bridge-2.0`, historical refs retained temporarily, and existing deployment URLs remain unchanged.
 
 ## Start here
 
@@ -85,7 +85,7 @@ Project discovery (candidate): in hosted setup or project management, use the Ci
 
 ## Project maintenance / Разработка
 
-[Single canonical 2.0 branch and verified history consolidation](documentation/BRANCH_POLICY.md). All current Cibridge development is on ci-bridge-dev; legacy refs are retained only until safe retirement. The development candidate is not a production release.
+[Single canonical 2.0 branch and verified history consolidation](documentation/BRANCH_POLICY.md). All current Cibridge development is on ci-bridge-2.0; legacy refs are retained only until safe retirement. The development candidate is not a production release.
 
 [Voluntary support / Добровольная поддержка](SUPPORT.md).
 
@@ -94,3 +94,10 @@ Current verified evidence is recorded in [issue #40](https://github.com/Znect-go
 ## Autonomous CircleCI / обязательный регламент ИИ (01.12.2026)
 
 Обязательный [регламент автономного CI для ИИ](documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md): записать маршрут запуска и правила Cibridge во всех актуальных картах и AI-инструкциях; перечитывать при возобновлении. Cibridge read-only, запуск через отдельный авторизованный CircleCI API/CLI или проверенный GitHub push-trigger. Без повторных ручных команд владельца в разрешённом объёме. Mandatory for AI developers: persist and reuse the verified dispatch route and read-only Cibridge evidence workflow in active roadmaps and AI instructions. Не считать подготовку документа реальным запуском.
+
+
+## 03.12.2026 — окончательная структура Cibridge 2.0
+
+Прямое решение владельца: единственная каноническая ветка `ci-bridge-2.0`, содержащая все исходники, lockfiles, варианты Standard/MCP/Combined/Public, конфигурацию, тесты, аудит безопасности, CI и защищённые инструменты развёртывания, документацию и историю. Историческая точка консолидации `1fe12ca5cafde221b390b6e7255ac5ba0eb4afb9` сохраняется предком. Старые названия в исторических разделах относятся к прежним ревизиям и НЕ являются рабочими маршрутами. В main только общая документация и архивные снимки; не вести вторую разработку. Git не поддерживает вложенные ветки под существующим ref; эксперименты по умолчанию в каталогах этой ветки, дополнительные временные refs только при необходимости и с последующим объединением, без постоянных параллельных реализаций. Секреты и приватные отчёты остаются в защищённых хранилищах.
+
+Перенос workflow/CI gates на точную ветку ci-bridge-2.0, без wildcard и без автоматического deployment: Cloudflare control пропускает создание ветки, требует существующее protected environment znect-cloudflare и явную переменную репозитория ZNECT_CIBRIDGE_CONTROL_BRANCH=ci-bridge-2.0 после проверки/переноса внешних привязок; старый request заменён безопасным inspect-hold. Исторические grants из предыдущих операций не повторять; проверки старых CI SHA принадлежат прежним веткам и не являются новым разрешением. Pilot bootstrap остаётся историческим механизмом, до переноса Cloudflare Git integration не запускать; текущий пилот не изменён. Существующий manifest provenance v1 проверяет исторический source_ref ci-bridge; для новой ветки отдельный проверенный центральный рецепт/receipt обязателен, не расширять доверие автоматически. Build registry identity and candidate policy должны быть согласованы отдельно без выдачи новых прав. Live 1.0.0, проверенный неактивный 2.0.0 b6990ee0, old-only lease 6ca95d01 сохранены; не повторять upload/preview. Новая CI-ревизия требует инженерной проверки. Внешние environment/Cloudflare ветки не подтверждены через доступный интерфейс; это блокер live cutover, а не повод обходить защиту.

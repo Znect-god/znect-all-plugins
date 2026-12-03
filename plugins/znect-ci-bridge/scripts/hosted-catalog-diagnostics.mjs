@@ -2,7 +2,7 @@
  // No raw response bodies, names, UUIDs, URLs, credentials or provider messages are logged.
 import {readFileSync} from "node:fs";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(request.operation!=="acceptance"||process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-dev")throw Error("Unauthorized diagnostic");
+if(request.operation!=="acceptance"||process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0")throw Error("Unauthorized diagnostic");
 const token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
 const orgName="znect-god",projectName="znect-build",slug="gh/Znect-god/znect-build",uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const result={};let limited=false;

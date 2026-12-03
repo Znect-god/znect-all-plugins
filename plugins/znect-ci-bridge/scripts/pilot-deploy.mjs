@@ -6,8 +6,8 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 const repo="Znect-god/znect-all-plugins";
 const remote="https://github.com/"+repo+".git";
-const branch="deploy/cibridge-pilot-verified";
-const development="work/cibridge-setup-wizard";
+const branch="ci-bridge-2.0";
+const development="ci-bridge-2.0";
 const api="https://api.github.com/repos/"+repo+"/actions/";
 const required=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const validSha=s=>typeof s==="string"&&/^[a-f0-9]{40}$/.test(s);
@@ -39,6 +39,8 @@ function requireTip(sha){
 }
 function run(command,args,cwd){execFileSync(command,args,{cwd,stdio:"inherit"});}
 async function main(){
+ // Deliberate opt-in after migration of the isolated pilot Git binding.
+ if(process.env.ZNECT_CIBRIDGE_PILOT_BRANCH!==branch)throw Error("Pilot branch migration not authorized");
  const sha=verifyBuildIdentity(process.env);
  requireTip(sha);
  const runId=await verifyChecks(sha,get);

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {verifyBuildIdentity,verifyChecks} from "../scripts/pilot-deploy.mjs";
-const sha="a".repeat(40),branch="deploy/cibridge-pilot-verified";
+const sha="a".repeat(40),branch="ci-bridge-2.0";
 const env={WORKERS_CI:"1",WORKERS_CI_BRANCH:branch,WORKERS_CI_COMMIT_SHA:sha};
-const run={id:123,event:"push",head_branch:"work/cibridge-setup-wizard",head_sha:sha,head_repository:{full_name:"Znect-god/znect-all-plugins"}};
+const run={id:123,event:"push",head_branch:"ci-bridge-2.0",head_sha:sha,head_repository:{full_name:"Znect-god/znect-all-plugins"}};
 const names=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
 const jobs=names.map(name=>({name,status:"completed",conclusion:"success"}));
 const get=(r=run,j=jobs)=>async path=>path.startsWith("workflows/")?{workflow_runs:[r]}:{jobs:j};
