@@ -8,6 +8,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {parseRequest} from "./github-control.mjs";
 import {inspectHosted,requireUploadBaseline,fingerprint,validatePublicUploadedVersion,verifyChecks,githubReader} from "./build.mjs";
 import {hostedAuthAcceptance} from "../../scripts/hosted-auth-acceptance.mjs";
+import {createStorageAcceptance} from "../../scripts/public-storage-acceptance.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",worker="znect-ci-bridge-public-candidate";
 const origin="https://"+worker+".znect699.workers.dev",requestPath=".github/znect-cloudflare-request.json";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -18,7 +19,7 @@ function requireAllocation(list,id,old,next){
  need(d?.id===id&&Array.isArray(v)&&v.length===(next?2:1)&&v.filter(x=>x.version_id===old&&x.percentage===100).length===1&&(!next||v.filter(x=>x.version_id===next&&x.percentage===0).length===1),"allocation_unconfirmed");
 }
 function grant(raw){
- const q=parseRequest(raw);need(q.operation==="public_preview","preview_grant_required");return q;
+ const q=parseRequest(raw);need(["public_preview","public_storage"].includes(q.operation),"preview_grant_required");return q;
 }
 export function publicCloud(credentials,fetcher=fetch){
  need(/^[a-f0-9]{32}$/i.test(credentials.account||"")&&typeof credentials.token==="string"&&credentials.token.trim(),"cloud_credentials_missing");
@@ -82,12 +83,27 @@ async function checkBaseline(q){
 async function main(){
  const head=current(),q=grant(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
  git(["merge-base","--is-ancestor",q.source_sha,head]);
- need(git(["diff","--name-only",q.source_sha,head])===requestPath&&git(["diff","--name-only","HEAD^",head])===requestPath,"request_only_diff_required");
+ const storage=q.operation==="public_storage",parent=git(["rev-parse","HEAD^"]);
+ need(git(["diff","--name-only",parent,head])===requestPath,"request_only_diff_required");
+ const changed=git(["diff","--name-only",q.source_sha,head]).split("\n");
+ const base="plugins/znect-ci-bridge/";
+ const allowed=new Set([requestPath,".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",...["deploy/public/github-control.mjs","deploy/public/public-preview.mjs","scripts/public-storage-acceptance.mjs","test/public-storage-acceptance.node.mjs","test/cloudflare-control.node.mjs"].map(x=>base+x)]);
+ need(storage?changed.every(x=>allowed.has(x)):changed.length===1&&changed[0]===requestPath,"uploaded_runtime_changed");
  const creds={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},get=publicCloud(creds),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&/^[!-~]{8,512}$/.test(pat||""),"acceptance_keys_missing");
  requireUploadBaseline(await inspectHosted(creds),{kind:"upload",sha:q.source_sha,deployment:q.baseline_deployment,version:q.baseline_version});
- const result=await previewPublicVersion(q,{get,current,verify:()=>verifyChecks(q.source_sha,reader),validateMetadata,before:checkBaseline,after:checkBaseline,preview:()=>hostedAuthAcceptance({expectedSha:q.source_sha,expectedVersion:"2.0.0",overrideVersion:q.uploaded_version,pat,legacyWeb:web,legacyMcp:mcp}),pause:()=>new Promise(r=>setTimeout(r,7000))});
- console.log(JSON.stringify({public_preview:result}));if(!result.preview_passed||!result.restored_verified)process.exitCode=1;
+ const verify=async()=>{await verifyChecks(q.source_sha,reader);if(storage)await verifyChecks(parent,reader);};
+ const probe=storage?createStorageAcceptance(q,pat):null;
+ let result=null,cleanup=null;
+ try{
+  result=await previewPublicVersion(q,{get,current,verify,validateMetadata,before:storage?async()=>{await checkBaseline(q);await probe.before();}:checkBaseline,after:storage?async()=>{await checkBaseline(q);await probe.after();}:checkBaseline,preview:storage?()=>probe.preview():()=>hostedAuthAcceptance({expectedSha:q.source_sha,expectedVersion:"2.0.0",overrideVersion:q.uploaded_version,pat,legacyWeb:web,legacyMcp:mcp}),pause:()=>new Promise(r=>setTimeout(r,7000))});
+ }finally{
+  if(probe){cleanup=await probe.cleanup();console.log(JSON.stringify({storage_cleanup:cleanup}));}
+ }
+ if(storage){
+  const compatible=result.preview_passed&&result.restored_verified&&cleanup?.confirmed===true;
+  console.log(JSON.stringify({public_storage:{...result,storage_compatibility_verified:compatible,cleanup}}));if(!compatible)process.exitCode=1;
+ }else{console.log(JSON.stringify({public_preview:result}));if(!result.preview_passed||!result.restored_verified)process.exitCode=1;}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("PUBLIC PREVIEW FAILED: "+code(e));process.exitCode=1;});
