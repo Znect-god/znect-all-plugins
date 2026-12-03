@@ -9,8 +9,8 @@ const product={id:"bridge",repository:"Example/Bridge",source_ref:"current",sour
 const policyRaw=JSON.stringify({version:1,destination:{repository:"Example/Private",branch:"reports"},routes:[{id:"central-main",project_id:"build",connection_id:"circleci",recipe_repository:"Example/Build",targets:["acceptance"],branch_prefixes:[],branches:["main"],mode:"observed",recipe_bindings:[{recipe_sha:recipe,source_sha:source,target:"acceptance",product}]}]});
 const request={version:1,request_id:"trial-acceptance",route_id:"central-main",target:"acceptance",recipe_sha:recipe,recipe_branch:"main",source_sha:source,product_id:product.id,source_repository:product.repository,source_ref:product.source_ref,source_path:product.source_path,run_id:run,expires_at:end,not_before:start};
 const pin={requestId:request.request_id,routeId:request.route_id,requestHash:hash(JSON.stringify(request)),runHash:hash(run),notBefore:start,expires:end};
-test("sealed handoff only accepts the exact read-only grant",()=>{
- assert.equal(parseRequest(handoffGrant),handoffGrant);
+test("consumed one-shot handoff grant is retired and cannot be replayed",()=>{
+ assert.throws(()=>parseRequest(handoffGrant));
  assert.throws(()=>parseRequest({...handoffGrant,public_key:"foreign"}));
  assert.throws(()=>parseRequest({...handoffGrant,request_id:"other"}));
 });

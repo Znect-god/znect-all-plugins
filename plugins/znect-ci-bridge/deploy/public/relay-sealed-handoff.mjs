@@ -1,7 +1,8 @@
 // One-shot confidential handoff of the exact previously verified relay request.
 // This is NOT a credential export, private policy export, build, deployment or
 // inbox write. Only a pinned, independently verified non-secret request may be sealed.
-// The private recipient key exists outside GitHub; never put it in this repository.
+// Consumed on 2026-12-03. No live caller remains. Retain only for reproducible
+// cryptographic tests and historical source audit; the grant is denied by parseRequest.
 import {createPublicKey,createHash,randomBytes,createCipheriv,publicEncrypt,constants} from "node:crypto";
 import {verifyTrialInbox,trialPin} from "./relay-trial-evidence.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
