@@ -1,4 +1,4 @@
 {
-  "operation": "relay_sealed_handoff",
-  "request_id": "cibridge-relay-sealed-handoff-20261203"
+  "operation": "cron_trial_preflight",
+  "request_id": "original-cron-trial-preflight-20261203"
 }
