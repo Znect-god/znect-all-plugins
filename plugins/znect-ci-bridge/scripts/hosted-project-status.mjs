@@ -1,3 +1,4 @@
+import {executorMeasurement} from "./openmw-executor-report.mjs";
 // Operator-only bounded, read-only status check. Never print provider payloads or credentials.
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
@@ -126,10 +127,37 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
   const a=await read("/api/v1/jobs/"+jid),b=await mrpc("get_job_details",{job_id:jid});
   if(a.job?.id!==jid||b.job?.id!==jid||a.job.workflowId!==b.job.workflowId)throw Error("job_identity");
   report.job_status=cleanStatus(a.job.status);report.job_modes_match=a.job.status===b.job.status;
+  if (jid === "e4d74396-99a9-4917-b99d-21213ab975d5" &&
+      id === "5a0962c1-735d-4c70-9448-0eb1c7261ad9" &&
+      a.job.workflowId === "4224e3ac-5f49-460d-b613-c0850becb6c1" && report.job_modes_match) {
+    const measure = text => executorMeasurement(text, "openmw-executor-20261203-085928", "888e37954626543178453cfa9fdacddb485f7afe");
+    report.openmw = {artifact:"unavailable"};
+    try {
+      const list = await read("/api/v1/jobs/"+jid+"/artifacts");
+      const hits = (list.artifacts||[]).filter(x=>x.path==="openmw-probe-report/executor.json" || x.path==="executor.json");
+      if (hits.length===1) {
+        const item=hits[0], args={artifact_path:item.path,max_chars:4000};
+        if(Number.isSafeInteger(item.execution)) args.execution=item.execution;
+        const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
+        const m=d.job_id===jid && d.artifact_path===item.path && !d.truncated && typeof d.content==="string" && measure(d.content);
+        if(m) report.openmw = {artifact:"verified",measurement:m};
+      }
+    } catch { report.openmw.artifact="read_failed"; }
+  }
   const actions=(a.job.steps||[]).flatMap(s=>(s.actions||[]).map(x=>({...x,execution:s.execution}))).filter(x=>(x.status==="failed"||x.outcome==="failed"||(Number.isInteger(x.exitCode)&&x.exitCode!==0))&&x.isInsignificant!==true&&Number.isSafeInteger(x.stepNumber)&&Number.isSafeInteger(x.execution)).slice(0,3);
   for(const step of actions){
    const rec={name:knownSteps.has(step.name)?step.name:"other",step:step.stepNumber,execution:step.execution,exit:Number.isSafeInteger(step.exitCode)?step.exitCode:null,streams:{}};
-   for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:40000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
+   for(const stream of ["stdout","stderr"]){try{const p={step_num:step.stepNumber,execution:step.execution,stream,max_chars:40000};const d=await read("/api/v1/jobs/"+jid+"/logs",p);if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");classify(d.output);
+    if(report.openmw && !report.openmw.measurement) {
+      for (const line of d.output.split("\n")) {
+        const m=executorMeasurement(line.trim(),"openmw-executor-20261203-085928","888e37954626543178453cfa9fdacddb485f7afe");
+        if(m){report.openmw.measurement=m;report.openmw.measurement_source="job_log";break;}
+      }
+      for(const [key,re] of [["gate_closed",/^central execution gate closed$/m],["expired",/^expired probe$/m],["bad_request",/^invalid OpenMW executor request$/m]]) {
+        if(re.test(d.output)) report.openmw[key]=true;
+      }
+    }
+    rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
    report.steps.push(rec);
   }
 
