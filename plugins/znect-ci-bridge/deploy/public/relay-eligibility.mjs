@@ -1,6 +1,8 @@
 // Read-only eligibility for the already accepted central run. Never export its UUID or create an inbox.
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {handoffGrant,sealPreparedRequest} from "./relay-sealed-handoff.mjs";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {client} from "./legacy-update.mjs";
 import {deriveAcceptancePolicy} from "./original-policy-upload.mjs";
@@ -12,9 +14,9 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const need=(v,code)=>{if(!v)throw Error(code);};
 export function parseEligibilityGrant(q){
- need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).length===2&&q.operation===eligibilityGrant.operation&&q.request_id===eligibilityGrant.request_id,"eligibility_grant_denied");return q;
+ need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).length===2&&[eligibilityGrant,handoffGrant].some(g=>q.operation===g.operation&&q.request_id===g.request_id),"eligibility_grant_denied");return q;
 }
-export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipeline,readValues,expectedRunHash=runHash}){
+export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipeline,readValues,expectedRunHash=runHash,seal}){
  const policy=parseRelayPolicy(policyRaw),route=policy.routes.find(r=>r.id==="central-main");
  need(route?.recipe_bindings?.length===1&&route.project_id===scope.project_id&&route.connection_id===scope.connection_id,"eligibility_scope_mismatch");
  const pin=route.recipe_bindings[0],p=pin.product;
@@ -32,8 +34,9 @@ export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipe
  const intent={request_id:"cibridge-relay-live-20261203",route_id:route.id,target:pin.target,recipe_sha:pin.recipe_sha,recipe_branch:"main",source_sha:pin.source_sha,product_id:p.id,source_repository:p.repository,source_ref:p.source_ref,...(p.source_path?{source_path:p.source_path}:{}),run_id:run.id,expires_at:new Date(expires).toISOString()};
  const receipt={project:rows.project,connection:{id:scope.connection_id},project_slug:slug,run,pipeline,...(values?{values}:{})};
  const request=await prepareRelayRequest(policyRaw,JSON.stringify(intent),JSON.stringify(receipt),now);
- // No private provider identifier or request contents leave this runner.
- return {eligible:true,catalog_count:rows.runs.length,run_fingerprint:sha(run.id),not_before:request.not_before,expires_at:request.expires_at,request_sha256:sha(JSON.stringify(request)),prepared_only:true,mutated:false};
+ // Only the read-only one-shot grant may seal the independently pinned request.
+ const sealed=seal?seal(request):undefined;
+ return {eligible:true,catalog_count:rows.runs.length,run_fingerprint:sha(run.id),not_before:request.not_before,expires_at:request.expires_at,request_sha256:sha(JSON.stringify(request)),prepared_only:true,mutated:false,...(sealed?{sealed}:{})};
 }
 async function provider(token,id,values=false){
  need(uuid.test(id||""),"eligibility_run_invalid");
@@ -44,13 +47,19 @@ async function provider(token,id,values=false){
 async function main(){
  const q=parseEligibilityGrant(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8")));
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push","eligibility_context_denied");
+ if(q.operation===handoffGrant.operation){
+  const git=args=>execFileSync("git",args,{env:{PATH:process.env.PATH,HOME:process.env.HOME,LANG:"C.UTF-8",GIT_TERMINAL_PROMPT:"0"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000}).trim();
+  const head=git(["rev-parse","HEAD"]);
+  need(process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"eligibility_stale");
+ }
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"eligibility_credentials_missing");
  const policyRaw=deriveAcceptancePolicy(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE);
  const c=client(origin,web,mcp),scope=c.select(await c.call("/api/v1/projects",web));
  const rows=await c.call("/api/v1/runs?"+new URLSearchParams({...scope,limit:"30"}),web);
  const slug=(await c.call("/api/v1/event-correlations?"+new URLSearchParams({...scope,event_limit:"1",run_limit:"1"}),web))?.connection?.project_slug;
- const result=await inspectEligibility({policyRaw,now:Date.now(),scope,rows,slug,readPipeline:id=>provider(token,id),readValues:id=>provider(token,id,true)});
+ const now=Date.now();
+ const result=await inspectEligibility({policyRaw,now,scope,rows,slug,readPipeline:id=>provider(token,id),readValues:id=>provider(token,id,true),...(q.operation===handoffGrant.operation?{seal:request=>sealPreparedRequest({policyRaw,request,now})}:{})});
  console.log(JSON.stringify({relay_eligibility:result}));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RELAY ELIGIBILITY FAILED: "+(/^eligibility_[a-z0-9_]+$/.test(e?.message||"")?e.message:"preparation_rejected"));process.exitCode=1;});

@@ -1,4 +1,4 @@
 {
-  "operation": "relay_eligibility",
-  "request_id": "cibridge-relay-eligibility-20261203"
+  "operation": "relay_sealed_handoff",
+  "request_id": "cibridge-relay-sealed-handoff-20261203"
 }

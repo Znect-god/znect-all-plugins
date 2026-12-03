@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Validate control logic without credentials
-        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs plugins/znect-ci-bridge/test/legacy-update.node.mjs plugins/znect-ci-bridge/test/original-upload.node.mjs plugins/znect-ci-bridge/test/original-preview.node.mjs plugins/znect-ci-bridge/test/public-preview.node.mjs plugins/znect-ci-bridge/test/public-storage-acceptance.node.mjs plugins/znect-ci-bridge/test/original-policy-upload.node.mjs plugins/znect-ci-bridge/test/original-policy-inspect.node.mjs plugins/znect-ci-bridge/test/original-policy-restore.node.mjs plugins/znect-ci-bridge/test/relay-eligibility.node.mjs plugins/znect-ci-bridge/test/relay-trial-evidence.node.mjs
+        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs plugins/znect-ci-bridge/test/legacy-update.node.mjs plugins/znect-ci-bridge/test/original-upload.node.mjs plugins/znect-ci-bridge/test/original-preview.node.mjs plugins/znect-ci-bridge/test/public-preview.node.mjs plugins/znect-ci-bridge/test/public-storage-acceptance.node.mjs plugins/znect-ci-bridge/test/original-policy-upload.node.mjs plugins/znect-ci-bridge/test/original-policy-inspect.node.mjs plugins/znect-ci-bridge/test/original-policy-restore.node.mjs plugins/znect-ci-bridge/test/relay-eligibility.node.mjs plugins/znect-ci-bridge/test/relay-trial-evidence.node.mjs plugins/znect-ci-bridge/test/relay-sealed-handoff.node.mjs
       - name: Read validated request type
         id: request
         run: |
@@ -37,7 +37,7 @@ jobs:
             npm ci
           fi
       - name: Execute scoped request
-        if: steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
+        if: steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'relay_sealed_handoff' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -102,7 +102,7 @@ jobs:
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/original-policy-restore.mjs
       - name: Check exact accepted relay run eligibility (read-only)
-        if: steps.request.outputs.operation == 'relay_eligibility'
+        if: steps.request.outputs.operation == 'relay_eligibility' || steps.request.outputs.operation == 'relay_sealed_handoff'
         env:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
