@@ -13,12 +13,12 @@ import {verifyChecks,githubReader} from "./build.mjs";
 const need=(v,c)=>{if(!v)throw Error(c);};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,hash=/^[a-f0-9]{64}$/;
 export const candidate=refreshPreview.uploaded_version;
-export const liveMarker="cibridge-cron-live-retry-20261203";
+export const liveMarker="cibridge-cron-live-retry2-20261203";
 export const restoreMarker=liveMarker+"-restore";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
 export function parseLiveTrial(q){
  const keys=["expires_at","inbox_commit_fingerprint","inbox_hash","operation","request_id"];
- need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).sort().join(",")===keys.join(",")&&q.operation==="cron_live_trial"&&q.request_id==="original-cron-live-retry-20261203"&&hash.test(q.inbox_hash||"")&&hash.test(q.inbox_commit_fingerprint||"")&&typeof q.expires_at==="string"&&Number.isFinite(Date.parse(q.expires_at))&&new Date(Date.parse(q.expires_at)).toISOString()===q.expires_at&&Date.parse(q.expires_at)<Date.parse(trialPin.expires),"live_grant_denied");
+ need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).sort().join(",")===keys.join(",")&&q.operation==="cron_live_trial"&&q.request_id==="original-cron-live-retry2-20261203"&&hash.test(q.inbox_hash||"")&&hash.test(q.inbox_commit_fingerprint||"")&&typeof q.expires_at==="string"&&Number.isFinite(Date.parse(q.expires_at))&&new Date(Date.parse(q.expires_at)).toISOString()===q.expires_at&&Date.parse(q.expires_at)<Date.parse(trialPin.expires),"live_grant_denied");
  return q;
 }
 function sole(d,id,version,message){
@@ -55,6 +55,15 @@ export async function waitForHandler(read,expected,pause){
  need([401,404].includes(expected),"live_handler_expected");
  for(let i=0;i<8;i++){const observed=await read();need([401,404].includes(observed?.http),"live_handler_unexpected");if(observed.http===expected)return i+1;if(i<7)await pause(5000);}
  throw Error(expected===401?"live_candidate_not_propagated":"live_old_not_propagated");
+}
+// The existing comparison helper intentionally denies an unpinned version.
+// Unoverridden handler and scope reads establish active behavior; the separate
+// explicitly version-pinned policy comparison preserves its existing boundary.
+export async function verifyCandidateLive({handler,scope,reference,web,mcp,pause}){
+ await waitForHandler(handler,401,pause);
+ const pinned=client(origin,web,mcp,candidate);
+ const [a,b]=await Promise.all([scope(),pinned.call("/internal/relay-policy-status",web,undefined,[200],refreshDigest)]);
+ need(JSON.stringify(a)===JSON.stringify(reference)&&b.policy_matches===true,"live_policy_or_scope_mismatch");
 }
 export async function recoverTrial({history,verifyMetadata,restore,oldProbe,pause=async()=>{}}){
  let state=classifyTrial(await history());
@@ -123,11 +132,8 @@ async function main(){
  const pause=ms=>new Promise(r=>setTimeout(r,ms??7000));
  const handler=()=>c.call(path,null,undefined,[401,404]);
  const oldProbe=async()=>{await waitForHandler(handler,404,pause);return scope();};
- const candidateProbe=async reference=>{
-  await waitForHandler(handler,401,pause);
-  const [a,b]=await Promise.all([scope(),c.call(path,web,undefined,[200],refreshDigest)]);need(JSON.stringify(a)===JSON.stringify(reference)&&b.policy_matches===true,"live_policy_or_scope_mismatch");
- };
- const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:expires=>readLiveEligibility(expires,"cibridge-relay-live-retry-20261203"),observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
+ const candidateProbe=reference=>verifyCandidateLive({handler,scope,reference,web,mcp,pause});
+ const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:expires=>readLiveEligibility(expires,"cibridge-relay-live-retry2-20261203"),observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
  const result=mode==="recover"?await recoverTrial(deps):await executeTrial(q,deps);
  const {restoredScope:omitted,...sanitized}=result;
  console.log(JSON.stringify(mode==="recover"?{cron_independent_recovery:sanitized}:{cron_live_trial:sanitized}));

@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseLiveTrial,classifyTrial,createTrialClient,executeTrial,recoverTrial,waitForHandler,candidate,liveMarker,restoreMarker} from "../deploy/public/cron-live-trial.mjs";
+import {parseLiveTrial,classifyTrial,createTrialClient,executeTrial,recoverTrial,waitForHandler,verifyCandidateLive,candidate,liveMarker,restoreMarker} from "../deploy/public/cron-live-trial.mjs";
 import {oldLease} from "../deploy/public/cron-trial-preflight.mjs";
 import {trialPin} from "../deploy/public/relay-trial-evidence.mjs";
 import {parseRequest} from "../deploy/public/github-control.mjs";
-const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",time=Date.parse("2026-12-03T20:00:00.000Z"),q={operation:"cron_live_trial",request_id:"original-cron-live-retry-20261203",inbox_hash:"a".repeat(64),inbox_commit_fingerprint:"b".repeat(64),expires_at:new Date(time+600000).toISOString()};
+const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",time=Date.parse("2026-12-03T20:00:00.000Z"),q={operation:"cron_live_trial",request_id:"original-cron-live-retry2-20261203",inbox_hash:"a".repeat(64),inbox_commit_fingerprint:"b".repeat(64),expires_at:new Date(time+600000).toISOString()};
 const row=(id,version,message)=>({id,versions:[{version_id:version,percentage:100}],annotations:{"workers/message":message}});
 const old=row(oldLease.deployment,oldLease.version,"old"),live=row(stage,candidate,liveMarker),back=row(restored,oldLease.version,restoreMarker);
 const wrap=(...deployments)=>({deployments});
-test("live trial accepts only fixed operation and shortened expiry; no arbitrary target",()=>{assert.equal(parseRequest(q),q);assert.equal(parseLiveTrial(q),q);assert.throws(()=>parseLiveTrial({...q,request_id:"original-cron-live-trial-20261203"}));for(const patch of [{version:"foreign"},{request_id:"other"},{inbox_hash:"wrong"},{expires_at:trialPin.expires}])assert.throws(()=>parseLiveTrial({...q,...patch}));});
+test("live trial accepts only fixed operation and shortened expiry; no arbitrary target",()=>{assert.equal(parseRequest(q),q);assert.equal(parseLiveTrial(q),q);for(const retired of ["original-cron-live-trial-20261203","original-cron-live-retry-20261203"])assert.throws(()=>parseLiveTrial({...q,request_id:retired}));for(const patch of [{version:"foreign"},{request_id:"other"},{inbox_hash:"wrong"},{expires_at:trialPin.expires}])assert.throws(()=>parseLiveTrial({...q,...patch}));});
 test("only exact annotated live stage with known predecessor is owned",()=>{assert.equal(classifyTrial(wrap(old)).state,"baseline");assert.equal(classifyTrial(wrap(live,old)).state,"owned_live");assert.equal(classifyTrial(wrap(back,live,old)).state,"restored");for(const h of [wrap({...live,annotations:{}} ,old),wrap(live,{...old,id:restored}),wrap(back,old),wrap({...live,versions:[{version_id:candidate,percentage:50},{version_id:oldLease.version,percentage:50}]},old)])assert.equal(classifyTrial(h).state,"foreign");});
 function fixture(p={}){
  let h=wrap(old),now=time,activations=0,restores=[],probes=0;const deps={history:async()=>h,verifyMetadata:async()=>{},current:async()=>{},eligible:async()=>({eligible:true,request_sha256:p.badHash?"wrong":q.inbox_hash,expires_at:q.expires_at,run_fingerprint:trialPin.runHash}),oldProbe:async()=>{probes++;return {id:"build"};},candidateProbe:async()=>{if(p.badProbe)throw Error("live_probe_failed");},clock:()=>now,pause:async ms=>{now+=ms??7000;},observe:async()=>({scheduled_publication_observed:!p.noMarker}),activate:async()=>{activations++;h=wrap(live,old);if(p.ambiguous)throw Error("live_outcome_unknown");return {id:stage};},restore:async force=>{restores.push(force);if(!force&&!p.standard){if(p.drift)h=wrap({...live,annotations:{}},old);return {policy_rejection:true};}h=wrap(back,live,old);if(p.restoreUnknown)throw Error("live_outcome_unknown");return {id:restored};}};
@@ -20,3 +20,15 @@ test("independent recovery is idempotent and never forces a foreign lease",async
 test("API client writes exact versions and tags; no activation force",async()=>{const calls=[];const a=createTrialClient({account:"a".repeat(32),token:"fixture"},async(url,o)=>{calls.push({url,method:o.method,body:o.body?JSON.parse(o.body):null});return Response.json({success:true,result:o.method==="GET"?wrap(old):{id:stage}});});await a.history();await a.activate();await a.restore(true);assert.equal(calls[0].method,"GET");assert.equal(calls[1].body.versions[0].version_id,candidate);assert.ok(!calls[1].url.includes("force"));assert.equal(calls[2].body.versions[0].version_id,oldLease.version);assert.ok(calls[2].url.endsWith("?force=true"));});
 
 test("bounded propagation waits only for the expected old or new runtime",async()=>{let n=0,delays=[];assert.equal(await waitForHandler(async()=>({http:++n<3?404:401}),401,async ms=>delays.push(ms)),3);assert.deepEqual(delays,[5000,5000]);n=0;await assert.rejects(waitForHandler(async()=>({http:(n++,404)}),401,async()=>{}),/live_candidate_not_propagated/);assert.equal(n,8);await assert.rejects(waitForHandler(async()=>({http:500}),401,async()=>{}),/live_handler_unexpected/);assert.equal(await waitForHandler(async()=>({http:404}),404,async()=>{}),1);});
+
+import {refreshDigest} from "../deploy/public/original-policy-upload.mjs";
+test("actual legacy client contract: unoverridden active identity plus pinned candidate digest",async()=>{
+ const originalFetch=globalThis.fetch,web="a".repeat(64),mcp="b".repeat(64),reference={project_id:"build",connection_id:"ci"};let reads=0,probes=0,matched=true;
+ globalThis.fetch=async(url,o)=>{reads++;assert.equal(url,"https://znect-ci-bridge.znect699.workers.dev/internal/relay-policy-status");assert.equal(o.method,"GET");assert.equal(o.headers.Authorization,"Bearer "+web);assert.equal(o.headers["Cloudflare-Workers-Version-Overrides"],'znect-ci-bridge="'+candidate+'"');assert.equal(o.headers["x-znect-expected-policy-sha256"],refreshDigest);return Response.json({policy_matches:matched});};
+ try{
+  const args={handler:async()=>({http:++probes===1?404:401}),scope:async()=>reference,reference,web,mcp,pause:async()=>{}};
+  await verifyCandidateLive(args);assert.equal(reads,1);assert.equal(probes,2);
+  matched=false;await assert.rejects(verifyCandidateLive(args),/live_policy_or_scope_mismatch/);
+  matched=true;await assert.rejects(verifyCandidateLive({...args,scope:async()=>({project_id:"foreign"})}),/live_policy_or_scope_mismatch/);
+ }finally{globalThis.fetch=originalFetch;}
+});
