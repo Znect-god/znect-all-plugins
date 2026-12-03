@@ -122,7 +122,7 @@ export function requireUploadBaseline(report,grant){
  const must=["durable_objects","rate_limits","session_secret_present","known_bindings_only","compatibility","migration","cron_disabled","preview_urls_disabled"];
  if(grant.kind!=="upload"||report.status!=="metadata_differs"||report.deployment_id!==grant.deployment||report.active_version_id!==grant.version||report.checks?.workers_dev_disabled!==false||!must.every(k=>report.checks?.[k]===true))throw Error("Hosted baseline differs; no upload");
 }
-function fingerprint(version){
+export function fingerprint(version){
  const bindings=versionBindings(version.resources?.bindings);
  if(!bindings)throw Error("Version bindings unavailable");
  const legacy=bindings.filter(b=>b.name===legacyName);if(legacy.length>1||!legacy.every(legacyValid))throw Error("Unexpected legacy service");
@@ -150,14 +150,19 @@ export async function prepareUpload(credentials,grant,fetcher=fetch){
  if(current?.id!==grant.deployment||current.version!==grant.version)throw Error("Deployment changed; no upload");
  return bindingFingerprint;
 }
+export function validatePublicUploadedVersion(version,grant,bindingFingerprint,newId){
+ const bindings=versionBindings(version.resources?.bindings);
+ const marker=bindings?.filter(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA");
+ const runtime=version.resources?.script_runtime;
+ if(version.id!==newId||fingerprint(version)!==bindingFingerprint||bindings?.filter(legacyValid).length!==1||marker?.length!==1||marker[0].type!=="plain_text"||marker[0].text!==grant.sha||runtime?.migration_tag!=="public-v2"||!/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(runtime?.compatibility_date||"")||runtime?.compatibility_flags?.length!==1||runtime.compatibility_flags[0]!=="nodejs_compat")throw Error("Uploaded version metadata not verified; do not activate");
+ return true;
+}
 export async function confirmUpload(credentials,grant,bindingFingerprint,fetcher=fetch){
  requireUploadBaseline(await inspectHosted(credentials,fetcher),grant);
  const get=cloudReader(credentials,fetcher),newId=latestVersion(await get("/versions?per_page=1"));
  if(newId===grant.version)throw Error("New version not observed");
- const version=await get("/versions/"+newId),bindings=versionBindings(version.resources?.bindings);
- const marker=bindings?.filter(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA");
- const runtime=version.resources?.script_runtime;
- if(version.id!==newId||fingerprint(version)!==bindingFingerprint||bindings?.filter(legacyValid).length!==1||marker?.length!==1||marker[0].type!=="plain_text"||marker[0].text!==grant.sha||runtime?.migration_tag!=="public-v2"||!/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(runtime?.compatibility_date||"")||runtime?.compatibility_flags?.length!==1||runtime.compatibility_flags[0]!=="nodejs_compat")throw Error("Uploaded version metadata not verified; do not activate");
+ const version=await get("/versions/"+newId);
+ validatePublicUploadedVersion(version,grant,bindingFingerprint,newId);
  const current=singleDeployment(await get("/deployments?per_page=1"));
  if(current?.id!==grant.deployment||current.version!==grant.version||latestVersion(await get("/versions?per_page=1"))!==newId)throw Error("Version or deployment changed; do not activate");
  return {uploaded_version_id:newId,active_version_id:grant.version,deployment_id:grant.deployment,bindings_preserved:true,source_sha:grant.sha,activated:false,activation_approved:false};

@@ -12,6 +12,9 @@ test("strict request allowlist",()=>{
  const q={operation:"public_upload",request_id:"public-2-0-upload-20261203-120000",source_sha:sha,baseline_deployment:d,baseline_version:v};
  assert.equal(parseRequest(q).operation,"public_upload");
  for(const bad of [{...q,request_id:"old"},{...q,baseline_version:null},{...q,percentage:100},{...q,baseline_deployment:"auto"}])assert.throws(()=>parseRequest(bad));
+ const preview={...q,operation:"public_preview",request_id:"public-2-0-preview-20261203-120001",baseline_source:"b".repeat(40),uploaded_version:u};
+ assert.equal(parseRequest(preview).operation,"public_preview");
+ for(const bad of [{...preview,uploaded_version:v},{...preview,baseline_source:sha},{...preview,activate:true}])assert.throws(()=>parseRequest(bad));
  assert.equal(parseRequest({operation:"acceptance",request_id:"test",source_sha:sha}).operation,"acceptance");
  assert.equal(parseRequest({operation:"original_upload",request_id:"original-2-0-0-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}).operation,"original_upload");
  assert.throws(()=>parseRequest({operation:"original_upload",request_id:"original-policy-comparison-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}));

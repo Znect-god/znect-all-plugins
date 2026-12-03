@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Validate control logic without credentials
-        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs plugins/znect-ci-bridge/test/legacy-update.node.mjs plugins/znect-ci-bridge/test/original-upload.node.mjs plugins/znect-ci-bridge/test/original-preview.node.mjs
+        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs plugins/znect-ci-bridge/test/legacy-update.node.mjs plugins/znect-ci-bridge/test/original-upload.node.mjs plugins/znect-ci-bridge/test/original-preview.node.mjs plugins/znect-ci-bridge/test/public-preview.node.mjs
       - name: Read validated request type
         id: request
         run: |
@@ -37,7 +37,7 @@ jobs:
             npm ci
           fi
       - name: Execute scoped request
-        if: steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts'
+        if: steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -69,6 +69,16 @@ jobs:
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/receipt-fixtures.mjs
+      - name: Preview isolated public Worker at zero traffic and restore (explicit grant only)
+        if: steps.request.outputs.operation == 'public_preview'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/deploy/public/public-preview.mjs
       - name: Observe fixed Worker health without credentials
         if: always()
         run: |

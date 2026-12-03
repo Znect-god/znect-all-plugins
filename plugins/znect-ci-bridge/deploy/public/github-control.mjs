@@ -17,6 +17,7 @@ export function parseRequest(value){
  if(value.operation==="original_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&value.request_id==="original-2-0-0-upload-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||""))return value;
  if(value.operation==="acceptance"&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
  if(value.operation==="public_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&/^public-2-0-upload-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.baseline_version||""))return value;
+ if(value.operation==="public_preview"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,request_id,source_sha,uploaded_version"&&/^public-2-0-preview-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&shaPattern.test(value.baseline_source||"")&&value.source_sha!==value.baseline_source&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.uploaded_version||"")&&value.baseline_version!==value.uploaded_version)return value;
  throw Error("Invalid control operation");
 }
 export function makeGrant(report,raw){
@@ -39,7 +40,7 @@ function current(){
 async function main(){
  const head=current();
  const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
- if(["original_upload","original_preview","original_receipts"].includes(request.operation))throw Error("Use isolated original Worker controller");
+ if(["original_upload","original_preview","original_receipts","public_preview"].includes(request.operation))throw Error("Use isolated original Worker controller");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
  const report=await inspectHosted(credentials);
  console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));
