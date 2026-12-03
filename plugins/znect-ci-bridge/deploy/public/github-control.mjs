@@ -10,6 +10,7 @@ import {restoreGrant} from "./original-policy-restore.mjs";
 import {parseEligibilityGrant} from "./relay-eligibility.mjs";
 import {parseCronPreflight} from "./cron-trial-preflight.mjs";
 import {parseLiveTrial} from "./cron-live-trial.mjs";
+import {parseHttpAudit} from "./cron-http-audit.mjs";
 const repo="Znect-god/znect-all-plugins", branch="ci-bridge-2.0";
 const requestPath=".github/znect-cloudflare-request.json";
 const shaPattern=/^[a-f0-9]{40}$/;
@@ -32,6 +33,7 @@ export function parseRequest(value){
   const approved={"operation":"public_storage","request_id":"public-2-0-storage-refresh-20261203","source_sha":"31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b","baseline_source":"16e293eab69e6522392627084ba4090f30ac4dc9","baseline_deployment":"70bc0d11-c97a-46da-acc8-9ef0caa10b38","baseline_version":"dbcf1693-628f-4ffd-b8ec-33242fccc2d8","uploaded_version":"38ebb07e-45c8-4986-bea7-a657a89ab1af"};
   if(Object.keys(approved).every(k=>value[k]===approved[k]))return value;
  }
+ if(value.operation==="cron_http_audit")return parseHttpAudit(value);
  if(value.operation==="cron_live_trial")return parseLiveTrial(value);
  if(value.operation==="cron_trial_preflight")return parseCronPreflight(value);
  if(value.operation==="relay_eligibility")return parseEligibilityGrant(value);
@@ -63,7 +65,7 @@ function current(){
 async function main(){
  const head=current();
  const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
- if(["cron_live_trial","cron_trial_preflight","relay_eligibility","original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_refresh","original_policy_refresh_preview","original_policy_preview","original_policy_inspect","original_policy_restore"].includes(request.operation))throw Error("Use isolated original Worker controller");
+ if(["cron_http_audit","cron_live_trial","cron_trial_preflight","relay_eligibility","original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_refresh","original_policy_refresh_preview","original_policy_preview","original_policy_inspect","original_policy_restore"].includes(request.operation))throw Error("Use isolated original Worker controller");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
  const report=await inspectHosted(credentials);
  console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));

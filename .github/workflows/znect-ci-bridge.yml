@@ -63,7 +63,7 @@ jobs:
 
       - name: Validate original upload-only controller and exact v1 bundle without credentials
         run: |
-          node --test test/original-upload.node.mjs test/original-preview.node.mjs test/legacy-update.node.mjs test/cloudflare-control.node.mjs test/public-preview.node.mjs test/hosted-auth-acceptance.node.mjs test/public-storage-acceptance.node.mjs test/original-policy-upload.node.mjs test/original-policy-inspect.node.mjs test/original-policy-restore.node.mjs test/relay-eligibility.node.mjs test/relay-trial-evidence.node.mjs test/relay-sealed-handoff.node.mjs test/cron-trial-preflight.node.mjs test/cron-live-trial.node.mjs
+          node --test test/original-upload.node.mjs test/original-preview.node.mjs test/legacy-update.node.mjs test/cloudflare-control.node.mjs test/public-preview.node.mjs test/hosted-auth-acceptance.node.mjs test/public-storage-acceptance.node.mjs test/original-policy-upload.node.mjs test/original-policy-inspect.node.mjs test/original-policy-restore.node.mjs test/relay-eligibility.node.mjs test/relay-trial-evidence.node.mjs test/relay-sealed-handoff.node.mjs test/cron-trial-preflight.node.mjs test/cron-live-trial.node.mjs test/cron-http-audit.node.mjs
           node deploy/public/original-upload.mjs --dry-run-only
       - name: Validate smoke-test script syntax
         run: node --check scripts/preview-smoke-test.mjs
