@@ -1,5 +1,8 @@
 # Znect CI Bridge — 2.0.0 (engineering candidate)
 
+**Разработка расширенной 2.0 (04.12.2026):** [утверждённая дорожная карта E1–E9](documentation/EXPANSION_2_0.md) · [дизайн Light/Dark/Necromantis](documentation/DESIGN_2_0.md). Запланировано, ещё не реализовано: интеллектуальная диагностика, сравнение сборок, экономный AI-контекст, центр проектов и безопасности, GitHub Actions наряду с CircleCI. Рабочий 1.0 сохраняется. Единая итоговая приёмка после всего функционала.
+
+
 **Cibridge 2.0.0 — кандидат исходного кода, не опубликованный релиз.** Действующая размещённая версия 1.0.0 и её ключи не изменены. [Критерии выпуска 2.0.0](documentation/RELEASE_2_0_0.md).
 
 **Настройка через ИИ / AI setup:** [Полная универсальная инструкция Cibridge 2.0 / Complete AI guide](README_FOR_AI.md) · [Optional Znect AI Template](templates/znect-ai/README.md). Передайте инструкцию своему ИИ. Используйте собственные разрешённые проекты и CI; инфраструктура автора и шаблон не обязательны. / Give these instructions to your AI assistant; configure your own secure connection.

@@ -1,4 +1,7 @@
 # UI acceptance — unified product
+
+**Расширенная 2.0:** [DESIGN_2_0](DESIGN_2_0.md) — обязательная рабочая спецификация, Light/Dark/Necromantis + Auto, центр проектов, диагностика, сравнение, AI-отчёты, подключения, оба провайдера. Проверить новые сценарии, адаптивность, RU/EN, контраст, восстановление/экспорт темы и сохранение действующих подключений в единой E8; прежние пункты ниже сохраняются как регрессия. Промежуточные проверки только при серьёзной технической необходимости.
+
 Source candidate: shared EN/RU control labels and messages; default from browser language; explicit EN/RU selector. System/light/dark themes and reduced-motion/focus styles. UI preferences live only in the current tab, never store token or logs. Provider names, identifiers, raw CI output and upstream error text remain original. Some composed status messages refresh on subsequent operations, not all are retranslatable live.
  
 Manual acceptance on Android and desktop:
