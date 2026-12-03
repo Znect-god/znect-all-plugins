@@ -1,4 +1,7 @@
-## Unreleased
+## Unreleased — target 2.0.0 (not released)
+
+- Separate provider scope from requested product identity; exact product-bound routes and reviewed immutable shared-branch recipe pins. No unverified execution-provenance claim.
+- Verified zero-traffic Worker compatibility, exact archived policy equality and rollback on 03.12.2026. Policy migration and final release gates remain open; see documentation/RELEASE_2_0_0.md.
 
 - ZNCL-1.1 adds section 3.1: cosmetic forks remain redistributable with conspicuous unofficial-modification labeling; new standalone product identity requires demonstrable substantive improvements. Earlier license grants remain unchanged. Corrected Cloudflare template inventory verifier to require SUPPORT.md after the ZNCL-1.0 packaging CI failure.
 

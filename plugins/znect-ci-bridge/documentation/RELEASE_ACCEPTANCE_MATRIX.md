@@ -121,3 +121,7 @@ Maintainer explicitly approved replacement of ZBL-1.0 for current original CI Br
 ## 30.11.2026 — ZNCL-1.1 derivative identity checkpoint
 
 Maintainer approved section 3.1 of [ZNCL-1.1](../LICENSE.md). Minor cosmetic forks must be identified as unofficial modifications; new standalone product identity requires documented, demonstrable substantial improvements under section 3.1. Original attribution and support remain mandatory. Non-commercial redistribution of minor changes remains permitted. ZNCL-1.0 remains at immutable revision a94ea3e2d4554bdffe5a14f5f7711e0bd5c1f36e; grants are not retroactively changed. Previous [engineering CI 46407731383](https://github.com/Znect-god/znect-all-plugins/actions/runs/46407731383) passed 3/4 jobs; unified candidate failed because check-cloudflare-template.mjs expected 18 root entries instead of 19 including SUPPORT.md. The checker now requires that file without weakening the exact inventory gate. New exact-revision CI and legal/third-party acceptance remain pending; no deployment or stable release is claimed.
+
+## 03.12.2026 — следующий крупный релиз
+
+Актуальная проверка [47064087179](https://github.com/Znect-god/znect-all-plugins/actions/runs/47064087179) PASS: новая ревизия, равенство политики и проверенный rollback. Применение продуктовых привязок, подтверждение идентичности общих API-рецептов, совместимость отправителей и финальный versioned release остаются открытыми. [Критерии 2.0.0](RELEASE_2_0_0.md) имеют приоритет для нового релиза; исторические результаты не удаляются.
