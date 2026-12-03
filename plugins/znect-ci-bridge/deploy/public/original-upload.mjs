@@ -8,8 +8,8 @@ import {config,cloud,deployment,fingerprint,requireBaseline,requireUnchangedReso
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
-export const originalBaseline=Object.freeze({deployment:"8740a8e8-1f2a-4c1d-9df0-ae7343e8179e",version:"7002604c-3354-435b-b4a7-7700ef69b5c1"});
-export const previousCandidate=Object.freeze({version:"d432a201-867b-4742-9531-fa6810d9b6e3",source:"b8e21a242ee0159f3fd9702b6fc98f4a752d201b"});
+export const originalBaseline=Object.freeze({deployment:"9430531f-fbb5-452e-ae79-a2f76b267265",version:"7002604c-3354-435b-b4a7-7700ef69b5c1"});
+export const previousCandidate=Object.freeze({version:"b58f4438-91e5-4c9e-9548-2f6f436ceae9",source:"f9bcd931fb1f1a42dab71eaeb891c4ef133fbf38"});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function originalGrant(raw){

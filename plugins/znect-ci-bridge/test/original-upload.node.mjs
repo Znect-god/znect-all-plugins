@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {originalBaseline,previousCandidate,originalGrant,originalUploadArgs,uploadOriginalVersion} from "../deploy/public/original-upload.mjs";
 import {secretNames} from "../deploy/public/legacy-update.mjs";
 const source="a".repeat(40),next="11111111-1111-4111-8111-111111111111";
-const q={operation:"original_upload",request_id:"original-policy-comparison-upload-20261203",source_sha:source,baseline_deployment:originalBaseline.deployment,baseline_version:originalBaseline.version};
+const q={operation:"original_upload",request_id:"original-2-0-0-upload-20261203",source_sha:source,baseline_deployment:originalBaseline.deployment,baseline_version:originalBaseline.version};
 const meta=id=>({id,annotations:{"workers/tag":id===next?source:id===previousCandidate.version?previousCandidate.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
 function fixture(change={}){
  let latest=previousCandidate.version,real=0,dry=0,checks=0;
@@ -19,7 +19,7 @@ function fixture(change={}){
 }
 test("strict original grant and upload-only args",()=>{
  assert.equal(originalGrant(q),q);
- for(const patch of [{operation:"deploy"},{request_id:"old"},{baseline_version:next},{baseline_deployment:next},{source_sha:"main"},{worker:"other"}])assert.throws(()=>originalGrant({...q,...patch}));
+ for(const patch of [{operation:"deploy"},{request_id:"old"},{request_id:"original-policy-comparison-upload-20261203"},{baseline_version:next},{baseline_deployment:next},{source_sha:"main"},{worker:"other"}])assert.throws(()=>originalGrant({...q,...patch}));
  assert.deepEqual(originalUploadArgs("/tmp/config.toml",source,false),["versions","upload","--config","/tmp/config.toml","--keep-vars","--strict","--tag",source]);
  assert.ok(originalUploadArgs("/tmp/config.toml",source,true).includes("--dry-run"));
 });

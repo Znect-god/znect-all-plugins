@@ -127,6 +127,19 @@ describe("redactKnownSecrets", () => {
     expect(redacted).toContain("[REDACTED]");
   });
 
+  it("redacts complete quoted values, prefixed environment credentials and truncated values", () => {
+    const value = 'alpha beta "quoted" \\ tail';
+    const raw = JSON.stringify({CIRCLECI_TOKEN:value, password:"first second",normal:"visible"});
+    expect(JSON.parse(redactKnownSecrets(raw,{}))).toEqual({CIRCLECI_TOKEN:"[REDACTED]",password:"[REDACTED]",normal:"visible"});
+    expect(redactKnownSecrets("DEPLOY_PASSWORD='two words' normal=visible",{})).toBe("DEPLOY_PASSWORD='[REDACTED]' normal=visible");
+    expect(redactKnownSecrets('PASSWORD="first second',{})).toBe('PASSWORD="[REDACTED]');
+    expect(redactKnownSecrets("GITHUB_TOKEN=opaque-fixture normal=visible",{})).toBe("GITHUB_TOKEN=[REDACTED] normal=visible");
+    expect(redactKnownSecrets("Cookie: a=private; b=another\nnormal=visible",{})).toBe("Cookie: [REDACTED]\nnormal=visible");
+    expect(redactKnownSecrets("-----BEGIN PRIVATE KEY-----\ntruncated-material",{})).toBe("[REDACTED PRIVATE KEY]");
+  });
+  it("does not leave a suffix when configured secrets overlap", () => {
+    expect(redactKnownSecrets("output common-private-tail", {CIRCLECI_TOKEN:"common",WEB_ACCESS_TOKEN:"common-private-tail"})).toBe("output [REDACTED]");
+  });
   it("leaves unrelated text unchanged when secrets are absent", () => {
     expect(redactKnownSecrets("ordinary output", {})).toBe("ordinary output");
   });
@@ -295,6 +308,10 @@ describe("structured output redaction",()=>{
     const result=redactJsonData(input,{MCP_INTROSPECTION_CLIENT_SECRET:secret});
     expect(JSON.parse(JSON.stringify(result))).toEqual({output:"before [REDACTED] after",nested:{password:"[REDACTED]",authorization:"[REDACTED]",normal:"ok"},array:["[REDACTED]",3,true,null]});
     expect(JSON.stringify(result)).not.toContain("multi word secret");
+  });
+  it("masks complete prefixed credential fields without touching ordinary metadata",async()=>{
+    const {redactJsonData}=await import("../src/security");
+    expect(JSON.parse(JSON.stringify(redactJsonData({CIRCLECI_TOKEN:"two words",DEPLOY_PASSWORD:["one","two"],token_count:2,project_id:"safe"},{})))).toEqual({CIRCLECI_TOKEN:"[REDACTED]",DEPLOY_PASSWORD:"[REDACTED]",token_count:2,project_id:"safe"});
   });
   it("does not turn hostile JSON keys into prototype mutation",async()=>{
     const {redactJsonData}=await import("../src/security");

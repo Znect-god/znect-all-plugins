@@ -12,7 +12,8 @@ import {readVerifiedReceipts,requireVerifiedHistory} from "./receipt-fixtures.mj
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
-export const previewBaseline=Object.freeze({...originalBaseline});
+// Historical preview grant is consumed. Never inherit a fresh upload lease.
+export const previewBaseline=Object.freeze({deployment:"8740a8e8-1f2a-4c1d-9df0-ae7343e8179e",version:originalBaseline.version});
 export const uploaded=Object.freeze({version:"b58f4438-91e5-4c9e-9548-2f6f436ceae9",source:"f9bcd931fb1f1a42dab71eaeb891c4ef133fbf38"});
 // SHA-256 of the reviewed archived policy, not an exported live secret.
 const expectedPolicyDigest="cb97cd5c26b73efd450197908699ad06051c00bd36da3374cd17b3df432f5019";
