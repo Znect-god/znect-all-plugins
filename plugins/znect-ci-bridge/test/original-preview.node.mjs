@@ -92,3 +92,21 @@ test("pinned historical resolution matches exact digests and rejects foreign sco
  const detail=async path=>path.includes("/v2/workflow/")&&!path.endsWith("/job")?{id:w,pipeline_id:r,project_slug:slug,status:"failed"}:path.endsWith("/job")?{items:[{id:j,project_slug:slug,status:"success"}],next_page_token:null}:path.includes("/v2/pipeline/")?{id:r,project_slug:slug}:{data:{id:r,references:{project:{id:p}},attributes:{phase:"ended",current_outcome:"failed"}}};
  const wrong=await inspectExactReceipts({slug,projectId:p,get:detail,checkRun:async()=>true,workflowIds:[w],expected:new Map([[w,result.matches[0]]])});assert.equal(wrong.rows[0].code,"receipt_pinned_job_status");assert.equal(wrong.failed_run,false);
 });
+
+test("missing legacy cursors retain only exact observed evidence; bad cursors or parity still fail",async()=>{
+ const ids=Array.from({length:4},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+ const [p,r,w,j]=ids,slug="gh/Example/Build",sha="a".repeat(40),hash=v=>createHash("sha256").update(v).digest("hex");
+ const pin={label:"failed",run:hash(r),recipe:hash(sha),workflow:hash(w),job:hash(j),status:"failed"};
+ const pipeline={items:[{id:r,project_slug:slug,vcs:{revision:sha}}],next_page_token:null};
+ for(const cursor of [undefined,"",null,42]){
+  const wf={items:[{id:w,pipeline_id:r}],...(cursor===undefined?{}:{next_page_token:cursor})};
+  const found=await resolvePinnedWorkflows({slug,pins:[pin],get:async path=>path.includes("/project/")?pipeline:wf});
+  assert.equal(found.matches.length,cursor===42?0:1);assert.equal(found.reports[0].cursor_unconfirmed,cursor===undefined||cursor==="");
+  const detail=async path=>path.endsWith("/job")?{items:[{id:j,project_slug:slug,status:"failed"}],...(cursor===undefined?{}:{next_page_token:cursor})}:path.includes("/v2/workflow/")?{id:w,pipeline_id:r,project_slug:slug,status:"failed"}:path.includes("/v2/pipeline/")?{id:r,project_slug:slug}:{data:{id:r,references:{project:{id:p}},attributes:{phase:"ended",current_outcome:"failed"}}};
+  let checked=0;
+  const good=await inspectExactReceipts({slug,projectId:p,get:detail,workflowIds:[w],expected:new Map([[w,{id:w,runId:r,jobHash:hash(j),status:"failed"}]]),checkRun:async(_r,_w,_s,jobs)=>{checked++;return jobs.size===1&&jobs.get(j)==="failed";}});
+  assert.equal(good.failed_run,cursor!==42);assert.equal(checked,cursor===42?0:1);
+  const mismatch=await inspectExactReceipts({slug,projectId:p,get:detail,workflowIds:[w],checkRun:async()=>false});
+  assert.equal(mismatch.failed_run,false);
+ }
+});

@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {client,probe} from "./legacy-update.mjs";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
-export const receiptRequest="original-receipt-pair-20261203";
+export const receiptRequest="original-receipt-cursor-20261203";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slugRE=/^(?:gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const validSlug=v=>typeof v==="string"&&slugRE.test(v)&&!v.split("/").some(x=>x==="."||x==="..");
@@ -45,7 +45,7 @@ export async function resolvePinnedWorkflows({slug,get,pins=historicalPins}){
  }
  const matches=[],reports=[];
  for(const p of pins){
-  const found=[];let code=null;
+  const found=[];let code=null,cursorUnconfirmed=false;
   try{
    for(const runId of candidates.get(p)){
     let next=null;const workflows=new Set(),tokens=new Set();
@@ -58,13 +58,18 @@ export async function resolvePinnedWorkflows({slug,get,pins=historicalPins}){
       if(digest(w.id)===p.workflow)found.push({id:w.id,runId,jobHash:p.job,status:p.status});
      }
      if(body.next_page_token===null)break;
+     // A missing/empty cursor cannot prove enumeration completeness. An exact
+     // fingerprint already observed can be independently re-read by UUID.
+     if(body.next_page_token===undefined||body.next_page_token===""){
+      cursorUnconfirmed=true;break;
+     }
      need(typeof body.next_page_token==="string"&&body.next_page_token.length>0&&body.next_page_token.length<=4096&&!tokens.has(body.next_page_token)&&page<2,"receipt_workflow_cursor");next=body.next_page_token;tokens.add(next);
     }
    }
    need(found.length===1,"receipt_pin_not_unique");
    matches.push(found[0]);
   }catch(e){code=safeCode(e);}
-  reports.push({label:p.label,candidates:candidates.get(p).length,matched:code===null,code});
+  reports.push({label:p.label,candidates:candidates.get(p).length,matched:code===null,cursor_unconfirmed:cursorUnconfirmed,code});
  }
  return {matches,reports};
 }
@@ -75,7 +80,7 @@ export async function inspectExactReceipts({slug,projectId,get,checkRun,workflow
  need(Array.isArray(workflowIds)&&workflowIds.length>0&&workflowIds.length<=6&&new Set(workflowIds).size===workflowIds.length&&workflowIds.every(x=>uuid.test(x)),"receipt_pins_invalid");
  const rows=[],runs=new Map();
  for(const [index,id] of workflowIds.entries()){
-  const row={reference:index+1,workflow:"other",run:"other",jobs:{success:0,failed:0,other:0},owned:false,bridge_parity:false,code:null};
+  const row={reference:index+1,workflow:"other",run:"other",jobs:{success:0,failed:0,other:0},owned:false,bridge_parity:false,job_cursor_unconfirmed:false,code:null};
   try{
    const w=await get("/api/v2/workflow/"+id);
    need(w?.id===id&&uuid.test(w.pipeline_id||"")&&validSlug(w.project_slug)&&normalize(w.project_slug)===normalize(slug),"receipt_workflow_identity");
@@ -97,8 +102,12 @@ export async function inspectExactReceipts({slug,projectId,get,checkRun,workflow
      jobs.set(j.id,outcome(j.status));
     }
     if(body.next_page_token===null)break;
+    // Do not infer completion. Accept observed jobs only after exact equality
+    // with BOTH scoped Bridge job sets below. Empty sets are not fixtures.
+    if(body.next_page_token===undefined||body.next_page_token===""){row.job_cursor_unconfirmed=true;break;}
     cursor=body.next_page_token;need(typeof cursor==="string"&&cursor.length>0&&cursor.length<=4096&&!cursors.has(cursor)&&page<3,"receipt_job_pagination");cursors.add(cursor);
    }
+   need(jobs.size>0,"receipt_jobs_empty");
    if(pin)need(row.run===pin.status&&[...jobs].some(([jid,status])=>digest(jid)===pin.jobHash&&status===pin.status),"receipt_pinned_job_status");
    for(const status of jobs.values())row.jobs[status]++;
    const evidence=await checkRun(v.id,id,row.run,jobs);
@@ -134,9 +143,9 @@ async function main(){
  const checkRun=async(runId,workflowId,status,jobs)=>{
   const a=await c.call("/api/v1/runs/"+runId+"?"+new URLSearchParams(w),web),b=await c.rpc("get_run_details",{...m,run_id:runId});
   for(const x of [a,b]){
-   need(x.run?.id===runId&&x.run.projectId===w.project_id&&(status==="other"||outcome(x.run.status)===status)&&Array.isArray(x.workflows),"receipt_bridge_run");
+   need(x.response_truncated!==true&&x.run?.id===runId&&x.run.projectId===w.project_id&&(status==="other"||outcome(x.run.status)===status)&&Array.isArray(x.workflows),"receipt_bridge_run");
    const entry=x.workflows.find(y=>y.workflow?.id===workflowId);
-   need(Array.isArray(entry?.jobs)&&entry.jobs.length===jobs.size&&new Set(entry.jobs.map(j=>j.id)).size===jobs.size&&entry.jobs.every(j=>jobs.has(j.id)&&outcome(j.status)===jobs.get(j.id)),"receipt_bridge_jobs");
+   need(entry?.response_truncated!==true&&Array.isArray(entry?.jobs)&&entry.jobs.length===jobs.size&&new Set(entry.jobs.map(j=>j.id)).size===jobs.size&&entry.jobs.every(j=>jobs.has(j.id)&&outcome(j.status)===jobs.get(j.id)),"receipt_bridge_jobs");
   }
   return true;
  };
