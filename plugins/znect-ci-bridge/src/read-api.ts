@@ -746,12 +746,19 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         }),...(observed!==undefined?{workflows_total:null,workflows_observed:observed.length,workflows_truncated:null,jobs_truncated:null,incomplete:true}: {})},
         limits: { max_workflows: 5, max_jobs_per_workflow: 40, max_failed_jobs_per_run: 3, max_failed_actions_with_logs_per_run: 3, max_report_artifacts_per_job: MAX_REPORT_ARTIFACTS_PER_JOB, max_report_bytes_per_job: MAX_REPORT_BYTES_PER_JOB }
       };
-      const enriched = analysisEnabled ? {...payload, intelligent_diagnostics: {
+      if (!analysisEnabled) return boundedJson(redactedBoundedJson(payload, env, 120_000), 120_000);
+      const enriched = {...payload, intelligent_diagnostics: {
+        status: "available",
         ...analyzeDiagnosticExcerpts(analysisExcerpts,payload.diagnostics_summary.incomplete ||
           (failedJobsInspected>0 && analysisExcerpts.length===0)),
         scope: "observed_failed_step_log_excerpts_only"
-      }} : payload;
-      return boundedJson(redactedBoundedJson(enriched, env, 120_000), 120_000);
+      }};
+      // Do not silently shorten evidence identifiers or point at lines removed by the response budget.
+      const serialized=JSON.stringify(redactJsonData(enriched,env),null,2);
+      if(serialized.length<=120_000)return boundedJson(serialized,120_000);
+      return boundedJson(redactedBoundedJson({...payload,intelligent_diagnostics:{
+        analysis_version:1,status:"unavailable",reason:"response_size_limit"
+      }},env,120_000),120_000);
     }
     if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "runs") {
       const runId = segments[4];
