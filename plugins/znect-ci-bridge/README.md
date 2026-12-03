@@ -85,7 +85,7 @@ Project discovery (candidate): in hosted setup or project management, use the Ci
 
 ## Project maintenance / Разработка
 
-[Three-branch policy and consolidation](documentation/BRANCH_POLICY.md). The development candidate is not a production release.
+[Single canonical 2.0 branch and verified history consolidation](documentation/BRANCH_POLICY.md). All current Cibridge development is on ci-bridge-dev; legacy refs are retained only until safe retirement. The development candidate is not a production release.
 
 [Voluntary support / Добровольная поддержка](SUPPORT.md).
 
