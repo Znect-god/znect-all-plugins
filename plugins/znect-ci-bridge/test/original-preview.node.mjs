@@ -194,3 +194,38 @@ test("Cibridge terminal receipt rejects missing exact provider match before read
  const p={...receiptPin,workflow:"b".repeat(64),job:"c".repeat(64)};
  await assert.rejects(inspectCibridgeAcceptance({slug:"gh/Example/Repo",projectId:"11111111-1111-4111-8111-111111111111",get:async()=>({items:[],next_page_token:null}),checkRun:()=>{throw Error("unexpected");},read:()=>{throw Error("unexpected");},rpc:()=>{throw Error("unexpected");},pin:p,source:receiptSource}),/receipt_cibridge_not_found/);
 });
+
+import {refreshPreview,refreshPreviewGrant,refreshGrant} from "../deploy/public/original-policy-upload.mjs";
+test("refreshed preview grant binds exact upload and known restoration lease",()=>{
+ assert.equal(refreshPreviewGrant(refreshPreview),refreshPreview);
+ for(const k of Object.keys(refreshPreview))assert.throws(()=>refreshPreviewGrant({...refreshPreview,[k]:"wrong"}));
+ assert.throws(()=>refreshPreviewGrant({...refreshPreview,force:true}));
+});
+function refreshedFixture(patch={}){
+ const q=refreshPreview,old=originalBaseline.version;let id=q.baseline_deployment,versions=[{version_id:old,percentage:100}],stageWrites=0,restores=[];
+ const get=async(path,body)=>{
+  if(path==="/deployments?per_page=1")return {deployments:[{id,versions}]};
+  if(path==="/versions?per_page=1")return {items:[{id:q.uploaded_version}]};
+  if(path==="/deployments"){stageWrites++;id=stage;versions=body.versions;return {id};}
+  if(path.startsWith("/versions/")){
+   const k=path.slice(10),v=meta(k);
+   if(k!==old)v.annotations["workers/tag"]=q.source_sha;
+   if(k===q.uploaded_version)v.annotations["workers/message"]=refreshGrant.request_id;
+   if(k===refreshGrant.uploaded_version)v.annotations["workers/message"]=patch.priorDrift?"wrong":policyUpload.request_id;
+   v.resources.script={etag:patch.codeDrift&&k===q.uploaded_version?"b".repeat(64):"a".repeat(64)};return v;
+  }
+  return fixture().options.get(path,body);
+ };
+ const restore=async force=>{restores.push(force);if(patch.unknown)throw Error("restore_outcome_unknown");if(!force&&!patch.standard){if(patch.foreign)id=foreign;return {id:null,expected_secret_change:true};}id=restored;versions=[{version_id:old,percentage:100}];return {id,expected_secret_change:false};};
+ const options={get,restore,current:()=>{},verify:async()=>{},before:async()=>({}),after:async()=>{},preview:async(_,e)=>{const s={...policy,route_count:6,registered_route_count:6,bound_route_count:6,shared_main_route_count:patch.badCount?0:1};e.policy(s);e.comparison({policy_matches:!patch.badDigest});return {policy:validatePolicySummary(s),reads:{web_mcp_scope_parity:true}};}};
+ return {options,restores,stageWrites:()=>stageWrites};
+}
+test("refreshed preview verifies six routes, restores after known single secret change",async()=>{
+ const f=refreshedFixture(),r=await previewOriginalVersion(refreshPreview,f.options);assert.equal(r.preview_passed,true);assert.equal(r.restored_verified,true);assert.equal(r.force_used,true);assert.equal(r.activated,false);assert.deepEqual(f.restores,[false,true]);assert.equal(f.stageWrites(),1);
+ const g=refreshedFixture({standard:true});assert.equal((await previewOriginalVersion(refreshPreview,g.options)).restored_verified,true);assert.deepEqual(g.restores,[false]);
+});
+test("refresh preview fails closed on digest/count, code/lineage drift, and ambiguous restore",async()=>{
+ for(const patch of [{priorDrift:true},{codeDrift:true}]){const f=refreshedFixture(patch);await assert.rejects(previewOriginalVersion(refreshPreview,f.options));assert.equal(f.stageWrites(),0);assert.equal(f.restores.length,0);}
+ for(const patch of [{badCount:true},{badDigest:true}]){const f=refreshedFixture(patch),r=await previewOriginalVersion(refreshPreview,f.options);assert.equal(r.preview_passed,false);assert.equal(r.restored_verified,true);}
+ for(const patch of [{foreign:true},{unknown:true}]){const f=refreshedFixture(patch),r=await previewOriginalVersion(refreshPreview,f.options);assert.equal(r.restored_verified,false);assert.equal(r.manual_inspection_required,true);assert.deepEqual(f.restores,[false]);}
+});

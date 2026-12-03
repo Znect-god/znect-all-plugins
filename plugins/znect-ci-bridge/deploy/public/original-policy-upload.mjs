@@ -51,6 +51,10 @@ export function deriveAcceptancePolicy(raw){
  let parsed;try{parsed=parseRelayPolicy(canonical(next));}catch{throw Error("policy_refresh_invalid");}
  need(digest(parsed)===refreshDigest,"policy_refresh_digest_mismatch");return canonical(parsed);
 }
+export const refreshPreview=Object.freeze({operation:"original_policy_refresh_preview",request_id:"original-2-0-policy-refresh-preview-20261203",source_sha:refreshGrant.source_sha,baseline_deployment:refreshGrant.baseline_deployment,baseline_version:refreshGrant.baseline_version,uploaded_version:"9670efde-ecad-452f-8b06-6023130a9201",policy_sha256:refreshDigest});
+export function refreshPreviewGrant(value){
+ need(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===Object.keys(refreshPreview).length&&Object.keys(refreshPreview).every(k=>Object.hasOwn(value,k)&&value[k]===refreshPreview[k]),"policy_refresh_preview_grant_denied");return value;
+}
 function requireSelected(selected){need(selected===grant||selected===refreshGrant,"policy_grant_denied");}
 export function policyArgs(config,selected=grant){
  requireSelected(selected);
@@ -119,8 +123,9 @@ const refreshReceipts=[
  {id:47099648304,sha:"d696fefea6bb4224e9c2fefabc3f54ddda12fdb5",branch,path:".github/workflows/znect-cloudflare-control.yml",jobs:null},
  {id:47111069124,sha:"86ee8458a0fc9e67beef4201ddbce5e6fbfdb8cd",branch,path:".github/workflows/znect-cloudflare-control.yml",jobs:null}
 ];
-export async function verifyHistory(get,includePolicy=false,includeRefresh=false){
- for(const pin of includeRefresh?[...history,policyReceipt,...refreshReceipts]:includePolicy?[...history,policyReceipt]:history){
+const refreshUploadReceipt={id:47183579138,sha:"5af06d07b3c0a6192346946184aff90a459ca870",branch,path:".github/workflows/znect-cloudflare-control.yml",jobs:null};
+export async function verifyHistory(get,includePolicy=false,includeRefresh=false,includeRefreshUpload=false){
+ for(const pin of includeRefreshUpload?[...history,policyReceipt,...refreshReceipts,refreshUploadReceipt]:includeRefresh?[...history,policyReceipt,...refreshReceipts]:includePolicy?[...history,policyReceipt]:history){
   const r=await get("runs/"+pin.id);
   need(r.id===pin.id&&r.head_sha===pin.sha&&r.head_branch===pin.branch&&r.event==="push"&&r.head_repository?.full_name===repo&&r.path===pin.path&&r.status==="completed"&&r.conclusion==="success","historical_ci_identity_mismatch");
   const jobs=await get("runs/"+pin.id+"/jobs?filter=latest&per_page=100");
@@ -130,7 +135,7 @@ export async function verifyHistory(get,includePolicy=false,includeRefresh=false
 export function historyReader(token){
  need(typeof token==="string"&&token.length>0&&!/[\r\n]/.test(token),"ci_read_token_missing");
  return async path=>{
-  need([...history,policyReceipt,...refreshReceipts].some(p=>path==="runs/"+p.id||path==="runs/"+p.id+"/jobs?filter=latest&per_page=100"),"history_path_denied");
+  need([...history,policyReceipt,...refreshReceipts,refreshUploadReceipt].some(p=>path==="runs/"+p.id||path==="runs/"+p.id+"/jobs?filter=latest&per_page=100"),"history_path_denied");
   const r=await fetch("https://api.github.com/repos/"+repo+"/actions/"+path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","User-Agent":"Znect-Policy-Controller"},redirect:"error",signal:AbortSignal.timeout(20000)});
   need(r.ok,"history_read_failed");return r.json();
  };

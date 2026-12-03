@@ -8,8 +8,9 @@ import {cloud,deployment,fingerprint,requireBaseline,requireUnchangedResources,c
 import {originalBaseline} from "./original-upload.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
-import {policyPreviewGrant,policyPreview,grant as policyUpload,verifyHistory,historyReader} from "./original-policy-upload.mjs";
+import {policyPreviewGrant,policyPreview,grant as policyUpload,verifyHistory,historyReader,refreshGrant,refreshPreviewGrant,candidateDigest} from "./original-policy-upload.mjs";
 import {readVerifiedReceipts,requireVerifiedHistory} from "./receipt-fixtures.mjs";
+import {createRestoreClient} from "./original-policy-restore.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
@@ -50,9 +51,10 @@ function zeroStage(list,stage,target=uploaded.version){
  need(d?.id===stage&&d.versions?.length===2&&d.versions.some(x=>x.version_id===originalBaseline.version&&x.percentage===100)&&d.versions.some(x=>x.version_id===target&&x.percentage===0),"zero_stage_unconfirmed");
 }
 const code=e=>e instanceof Error&&/^[a-z0-9_]{1,120}$/.test(e.message)?e.message:"probe_failed";
-export async function previewOriginalVersion(raw,{get,verify,current,before,preview,after,pause=async()=>{}}){
- const policyMode=raw?.operation==="original_policy_preview";
- const q=policyMode?policyPreviewGrant(raw):previewGrant(raw);
+export async function previewOriginalVersion(raw,{get,verify,current,before,preview,after,pause=async()=>{},restore}){
+ const refresh=raw?.operation==="original_policy_refresh_preview",policyMode=refresh||raw?.operation==="original_policy_preview";
+ const q=refresh?refreshPreviewGrant(raw):policyMode?policyPreviewGrant(raw):previewGrant(raw);
+ need(!refresh||typeof restore==="function","scoped_restore_required");
  const target=q.uploaded_version,baseline={deployment:q.baseline_deployment,version:q.baseline_version};
  current();await verify();
  requireBaseline(await active(get),baseline);
@@ -64,9 +66,10 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
   if(!policyMode)return;
   const base=await get("/versions/"+policyUpload.uploaded_version);
   requireUnchangedResources(base,fp);requireUnchangedResources(v,fp);
-  need(base.id===policyUpload.uploaded_version&&base.annotations?.["workers/tag"]===q.source_sha&&v.id===target&&v.annotations?.["workers/tag"]===q.source_sha&&v.annotations?.["workers/message"]===policyUpload.request_id,"policy_clone_identity_mismatch");
+  need(base.id===policyUpload.uploaded_version&&base.annotations?.["workers/tag"]===q.source_sha&&v.id===target&&v.annotations?.["workers/tag"]===q.source_sha&&v.annotations?.["workers/message"]===(refresh?refreshGrant.request_id:policyUpload.request_id),"policy_clone_identity_mismatch");
   const a=base.resources?.script?.etag,b=v.resources?.script?.etag;
   need(typeof a==="string"&&/^[a-f0-9]{64}$/i.test(a)&&a===b,"policy_clone_code_changed");
+  if(refresh){const prior=await get("/versions/"+refreshGrant.uploaded_version);requireUnchangedResources(prior,fp);need(prior.id===refreshGrant.uploaded_version&&prior.annotations?.["workers/tag"]===q.source_sha&&prior.annotations?.["workers/message"]===policyUpload.request_id&&prior.resources?.script?.etag===a,"policy_refresh_lineage_mismatch");}
  };
  await assertClone(next);
  const reference=await before();
@@ -74,7 +77,7 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
  await assertClone(await get("/versions/"+target));requireUnchangedResources(await get("/versions/"+target),fp);
  // There is no 100% candidate deployment in this controller.
  // An ambiguous POST is not retried. Only a confirmed deployment ID permits restoration.
- let stage=null,restored=null,result=null,failure=null,restoreFailure=null,policyEvidence=null,readEvidence=null,comparisonEvidence=null;
+ let stage=null,restored=null,result=null,failure=null,restoreFailure=null,policyEvidence=null,readEvidence=null,comparisonEvidence=null,forceUsed=false;
  const evidence={policy:value=>{policyEvidence=validatePolicySummary(value);},reads:value=>{readEvidence={...value};},comparison:value=>{comparisonEvidence=validatePolicyComparison(value);}};
  try{
   const d=await get("/deployments",{strategy:"percentage",versions:[{version_id:originalBaseline.version,percentage:100},{version_id:target,percentage:0}]});
@@ -83,7 +86,7 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
   result=await preview(reference,evidence);
   need(comparisonEvidence===true,"archived_policy_mismatch");
   need(result?.policy?.policy_ready===true,"relay_policy_not_ready");
-  if(policyMode)need(result.policy.route_count===5&&result.policy.bound_route_count===5&&result.policy.registered_route_count===5&&result.policy.shared_main_route_count===0,"product_binding_coverage_mismatch");
+  if(policyMode){const count=refresh?6:5;need(result.policy.route_count===count&&result.policy.bound_route_count===count&&result.policy.registered_route_count===count&&result.policy.shared_main_route_count===(refresh?1:0),"product_binding_coverage_mismatch");}
   zeroStage(await get("/deployments?per_page=1"),stage,target);
   need(await latest(get)===target,"uploaded_version_changed");
   await assertClone(await get("/versions/"+target));requireUnchangedResources(await get("/versions/"+target),fp);await routing(get);
@@ -94,14 +97,24 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
     const observed=(await get("/deployments?per_page=1")).deployments?.[0];
     need(observed?.id===stage,"deployment_changed_before_restore");
     zeroStage({deployments:[observed]},stage,target);
-    const r=await get("/deployments",{strategy:"percentage",versions:[{version_id:originalBaseline.version,percentage:100}]});
-    need(uuid.test(r.id||""),"restore_response_invalid");restored=r.id;
+    let r;
+    if(refresh){
+     const confirmOwned=async()=>{zeroStage(await get("/deployments?per_page=1"),stage,target);need(await latest(get)===target,"uploaded_version_changed");await assertClone(await get("/versions/"+target));requireUnchangedResources(await get("/versions/"+originalBaseline.version),fp);await routing(get);zeroStage(await get("/deployments?per_page=1"),stage,target);};
+     await confirmOwned();r=await restore(false);
+     if(r?.expected_secret_change===true){
+      need(r.id===null,"restore_receipt_invalid");await confirmOwned();
+      r=await restore(true);forceUsed=true;
+     }
+     need(r?.expected_secret_change===false,"restore_receipt_invalid");
+    }else r=await get("/deployments",{strategy:"percentage",versions:[{version_id:originalBaseline.version,percentage:100}]});
+    need(uuid.test(r?.id||""),"restore_response_invalid");restored=r.id;
     requireBaseline(await active(get),{deployment:restored,version:originalBaseline.version});
     requireUnchangedResources(await get("/versions/"+originalBaseline.version),fp);await routing(get);await pause();await after(reference);
+    if(refresh){requireBaseline(await active(get),{deployment:restored,version:originalBaseline.version});need(await latest(get)===target,"uploaded_version_changed");await assertClone(await get("/versions/"+target));}
    }catch(e){restoreFailure=code(e);}
   }
  }
- return {stage_deployment:stage,restored_deployment:restored,previous_version:originalBaseline.version,uploaded_version:target,activated:false,preview_passed:!failure&&!!result,restored_verified:!!restored&&!restoreFailure,policy:result?.policy??policyEvidence,read_evidence:result?.reads??readEvidence,...(policyMode?{candidate_policy_matches:comparisonEvidence,policy_input_sha256:q.policy_sha256,script_content_hash_preserved:true}:{archive_policy_matches:comparisonEvidence}),failure,restore_failure:restoreFailure,manual_inspection_required:!stage||!!restoreFailure};
+ return {stage_deployment:stage,restored_deployment:restored,previous_version:originalBaseline.version,uploaded_version:target,activated:false,preview_passed:!failure&&!!result,restored_verified:!!restored&&!restoreFailure,policy:result?.policy??policyEvidence,read_evidence:result?.reads??readEvidence,...(policyMode?{candidate_policy_matches:comparisonEvidence,policy_input_sha256:q.policy_sha256,script_content_hash_preserved:true}:{archive_policy_matches:comparisonEvidence}),...(refresh?{force_used:forceUsed}:{}),failure,restore_failure:restoreFailure,manual_inspection_required:!stage||!!restoreFailure};
 }
 const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"../..");
 function git(args){
@@ -114,16 +127,46 @@ function current(){
 }
 async function main(){
  const head=current(),parent=git(["rev-parse","HEAD^"]),raw=JSON.parse(readFileSync(join(top,requestPath),"utf8"));
- const policyMode=raw.operation==="original_policy_preview",q=policyMode?policyPreviewGrant(raw):previewGrant(raw);
+ const refresh=raw.operation==="original_policy_refresh_preview",policyMode=refresh||raw.operation==="original_policy_preview",q=refresh?refreshPreviewGrant(raw):policyMode?policyPreviewGrant(raw):previewGrant(raw);
  const target=q.uploaded_version,digest=policyMode?q.policy_sha256:expectedPolicyDigest;
  need(git(["diff","--name-only",parent,head])===requestPath,"request_only_diff_required");
  git(["merge-base","--is-ancestor",uploaded.source,parent]);
  const base="plugins/znect-ci-bridge/";
- need(git(["diff","--name-only",uploaded.source,parent,"--",base+"src",base+"package.json",base+"package-lock.json",base+"tsconfig.json",base+"wrangler.toml",...(!policyMode?[base+"scripts"]:[])])==="","uploaded_runtime_changed");
+ const runtimeDiff=git(["diff","--name-only",uploaded.source,parent,"--",base+"src",base+"package.json",base+"package-lock.json",base+"tsconfig.json",base+"wrangler.toml",...(!policyMode?[base+"scripts"]:[])]);
+ need(refresh?runtimeDiff===base+"src/ai-tutor.ts":runtimeDiff==="","uploaded_runtime_changed");
+ if(refresh)need(git(["diff","--name-only",uploaded.source,parent,"--",...["scripts/configured-relay.mjs","scripts/configured-relay.d.mts","scripts/relay-product-identity.mjs","scripts/private-report-relay.mjs","scripts/private-report-relay.d.mts"].map(x=>base+x)])==="","uploaded_relay_changed");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp,"acceptance_keys_missing");
- const read=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
+ const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},read=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),get=cloud(credentials);
  const path="/internal/relay-policy-status";
+ const scope=async c=>{
+  const h=await c.call("/health",null);need(h.service==="znect-ci-bridge"&&h.status==="ok"&&h.mode==="read-only","health_failed");
+  const w=c.select(await c.call("/api/v1/projects",web)),m=c.select(await c.rpc("list_projects",{}));
+  need(w.project_id===m.project_id&&w.connection_id===m.connection_id,"auth_scope_mismatch");return w;
+ };
+ if(refresh){
+  // The executable has already passed detailed live reads. Recheck only the
+  // changed policy, actual scoped auth and owned rollback, no old receipt replay.
+  const before=async()=>{const c=client(original,web,mcp);await c.call(path,null,undefined,[404]);return scope(c);};
+  const preview=async(reference,evidence)=>{
+   const c=client(original,web,mcp,target);
+   let matched=false;
+   for(let i=0;i<8;i++){const x=await c.call(path,null,undefined,[401,404]);if(x.http===401){matched=true;break;}if(i<7)await new Promise(r=>setTimeout(r,5000));}
+   need(matched,"preview_not_propagated");
+   const summary=await c.call(path,web),policy=validatePolicySummary(summary);evidence.policy(summary);
+   need(policy.policy_ready&&policy.route_count===6&&policy.bound_route_count===6&&policy.registered_route_count===6&&policy.shared_main_route_count===1,"product_binding_coverage_mismatch");
+   await c.call(path,mcp,undefined,[401],digest);
+   const comparison=await c.call(path,web,undefined,[200],digest);evidence.comparison(comparison);
+   need(validatePolicyComparison(comparison),"archived_policy_mismatch");
+   need(!validatePolicyComparison(await c.call(path,web,undefined,[200],"0".repeat(64))),"comparison_negative_control_failed");
+   need(!validatePolicyComparison(await c.call(path,web,undefined,[200],candidateDigest)),"old_policy_still_present");
+   const actual=await scope(c);need(JSON.stringify(actual)===JSON.stringify(reference),"auth_scope_mismatch");
+   const reads={web_mcp_scope_parity:true,unchanged_scope:true,policy_digest_verified:true};evidence.reads(reads);return {policy,reads};
+  };
+  const after=async reference=>{const c=client(original,web,mcp);await c.call(path,null,undefined,[404]);need(JSON.stringify(await scope(c))===JSON.stringify(reference),"restored_auth_scope_changed");};
+  const result=await previewOriginalVersion(q,{get,current,verify:async()=>{await verifyHistory(historyReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN),true,true,true);await verifyChecks(parent,read);},before,preview,after,restore:createRestoreClient(credentials),pause:()=>new Promise(r=>setTimeout(r,7000))});
+  console.log(JSON.stringify({original_policy_refresh_preview:result}));if(!result.preview_passed||!result.restored_verified)process.exitCode=1;return;
+ }
  const before=async()=>{
   const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);
   const receipts=await readVerifiedReceipts(web,mcp,process.env.CIRCLECI_ACCEPTANCE_TOKEN);
