@@ -14,7 +14,7 @@ const need=(v,code)=>{if(!v)throw Error(code);};
 export function parseEligibilityGrant(q){
  need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).length===2&&q.operation===eligibilityGrant.operation&&q.request_id===eligibilityGrant.request_id,"eligibility_grant_denied");return q;
 }
-export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipeline,readValues,expectedRunHash=runHash}){
+export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipeline,readValues,expectedRunHash=runHash,expiresAt}){
  const policy=parseRelayPolicy(policyRaw),route=policy.routes.find(r=>r.id==="central-main");
  need(route?.recipe_bindings?.length===1&&route.project_id===scope.project_id&&route.connection_id===scope.connection_id,"eligibility_scope_mismatch");
  const pin=route.recipe_bindings[0],p=pin.product;
@@ -22,7 +22,8 @@ export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipe
  need(rows.runs.every(r=>uuid.test(r?.id||""))&&new Set(rows.runs.map(r=>r.id)).size===rows.runs.length,"eligibility_catalog_invalid");
  const match=rows.runs.filter(r=>sha(r.id)===expectedRunHash);
  if(match.length!==1)return {eligible:false,reason:"not_in_bounded_catalog",catalog_count:rows.runs.length};
- const run=match[0],created=Date.parse(run.createdAt),expires=created+86400000;
+ const run=match[0],created=Date.parse(run.createdAt),maxExpiry=created+86400000,expires=expiresAt===undefined?maxExpiry:Date.parse(expiresAt);
+ need(Number.isFinite(expires)&&expires<=maxExpiry&&expires>created&&(expiresAt===undefined||new Date(expires).toISOString()===expiresAt),"eligibility_expiry_invalid");
  need(Number.isFinite(now)&&Number.isFinite(created)&&created<=now,"eligibility_time_invalid");
  if(expires<=now+120000)return {eligible:false,reason:"insufficient_remaining_window",catalog_count:rows.runs.length};
  need(run.status==="success"&&run.providerPhase==="ended"&&run.projectId===route.project_id&&run.branch==="main","eligibility_terminal_mismatch");
@@ -41,17 +42,20 @@ async function provider(token,id,values=false){
  need(r.ok,"eligibility_provider_http_"+r.status);
  const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;need(n<=65536,"eligibility_provider_limit");chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
-async function main(){
- const q=parseEligibilityGrant(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8")));
- need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push","eligibility_context_denied");
-
+export async function readLiveEligibility(expiresAt){
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"eligibility_credentials_missing");
  const policyRaw=deriveAcceptancePolicy(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE);
  const c=client(origin,web,mcp),scope=c.select(await c.call("/api/v1/projects",web));
  const rows=await c.call("/api/v1/runs?"+new URLSearchParams({...scope,limit:"30"}),web);
  const slug=(await c.call("/api/v1/event-correlations?"+new URLSearchParams({...scope,event_limit:"1",run_limit:"1"}),web))?.connection?.project_slug;
- const result=await inspectEligibility({policyRaw,now:Date.now(),scope,rows,slug,readPipeline:id=>provider(token,id),readValues:id=>provider(token,id,true)});
+ return inspectEligibility({policyRaw,now:Date.now(),scope,rows,slug,readPipeline:id=>provider(token,id),readValues:id=>provider(token,id,true),expiresAt});
+}
+async function main(){
+ const q=parseEligibilityGrant(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8")));
+ need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push","eligibility_context_denied");
+
+ const result=await readLiveEligibility();
  console.log(JSON.stringify({relay_eligibility:result}));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RELAY ELIGIBILITY FAILED: "+(/^eligibility_[a-z0-9_]+$/.test(e?.message||"")?e.message:"preparation_rejected"));process.exitCode=1;});
