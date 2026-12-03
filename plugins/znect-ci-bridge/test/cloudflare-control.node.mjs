@@ -9,7 +9,7 @@ test("strict request allowlist",()=>{
  assert.throws(()=>parseRequest({operation:"original_receipts",request_id:"original-receipt-cursor-20261203",source_sha:sha}));
  assert.equal(parseRequest({operation:"deploy",request_id:"next",source_sha:sha}).source_sha,sha);
  assert.equal(parseRequest({operation:"acceptance",request_id:"test",source_sha:sha}).operation,"acceptance");
- assert.equal(parseRequest({operation:"original_upload",request_id:"original-routing-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}).operation,"original_upload");
+ assert.equal(parseRequest({operation:"original_upload",request_id:"original-policy-comparison-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}).operation,"original_upload");
  assert.throws(()=>parseRequest({operation:"original_upload",request_id:"other",source_sha:sha,baseline_deployment:d,baseline_version:v}));
  assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}));
  assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-evidence-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}));

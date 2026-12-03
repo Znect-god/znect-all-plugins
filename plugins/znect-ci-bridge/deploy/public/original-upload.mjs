@@ -8,7 +8,8 @@ import {config,cloud,deployment,fingerprint,requireBaseline,requireUnchangedReso
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
-export const originalBaseline=Object.freeze({deployment:"eb92de35-70d8-4766-bc92-edd323e0fbd5",version:"7002604c-3354-435b-b4a7-7700ef69b5c1"});
+export const originalBaseline=Object.freeze({deployment:"8740a8e8-1f2a-4c1d-9df0-ae7343e8179e",version:"7002604c-3354-435b-b4a7-7700ef69b5c1"});
+export const previousCandidate=Object.freeze({version:"d432a201-867b-4742-9531-fa6810d9b6e3",source:"b8e21a242ee0159f3fd9702b6fc98f4a752d201b"});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function originalGrant(raw){
@@ -28,14 +29,17 @@ const latest=async get=>{const id=(await get("/versions?per_page=1")).items?.[0]
 const active=async get=>deployment(await get("/deployments?per_page=1"));
 export async function inspectOriginalUploadBaseline(get){
  requireBaseline(await active(get),originalBaseline);
- need(await latest(get)===originalBaseline.version,"pending_upload");
+ need(await latest(get)===previousCandidate.version,"pending_upload");
  await routing(get);
  const v=await get("/versions/"+originalBaseline.version);
  need(v.id===originalBaseline.version,"version_mismatch");
  need(Object.entries(v.annotations||{}).some(([k,x])=>k==="workers/tag"&&x==="f4c5af29b3acff735896c6674560b8fecb4126d1"),"baseline_tag_mismatch");
  const fp=fingerprint(v);
+ const prior=await get("/versions/"+previousCandidate.version);
+ need(prior.id===previousCandidate.version&&prior.annotations?.["workers/tag"]===previousCandidate.source,"previous_candidate_mismatch");
+ requireUnchangedResources(prior,fp);
  requireBaseline(await active(get),originalBaseline);
- need(await latest(get)===originalBaseline.version,"pending_upload");
+ need(await latest(get)===previousCandidate.version,"pending_upload");
  return fp;
 }
 export async function uploadOriginalVersion(raw,{get,verify,current,run}){
@@ -49,7 +53,7 @@ export async function uploadOriginalVersion(raw,{get,verify,current,run}){
  // A failed call may still have uploaded a version. Never retry automatically.
  await run(q.source_sha,false);
  const id=await latest(get);
- need(id!==originalBaseline.version,"new_version_missing");
+ need(id!==originalBaseline.version&&id!==previousCandidate.version,"new_version_missing");
  const v=await get("/versions/"+id);
  need(v.id===id&&Object.entries(v.annotations||{}).some(([k,x])=>k==="workers/tag"&&x===q.source_sha),"uploaded_source_unconfirmed");
  requireUnchangedResources(v,fp);await routing(get);
