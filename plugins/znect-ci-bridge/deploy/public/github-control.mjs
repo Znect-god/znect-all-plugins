@@ -19,6 +19,10 @@ export function parseRequest(value){
  if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&value.request_id==="original-2-0-0-preview-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
  if(value.operation==="original_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&value.request_id==="original-2-0-0-upload-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||""))return value;
  if(value.operation==="acceptance"&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
+ // Exact supersession of the already verified inactive public candidate. The
+ // active version remains 100%; old candidate is retained, no deletion/force.
+ if(value.operation==="public_upload"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,prior_source,prior_version,request_id,source_sha"&&/^public-2-0-refresh-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&
+ value.baseline_deployment==="50ea77ed-b827-479a-97a6-c10881159324"&&value.baseline_version==="dbcf1693-628f-4ffd-b8ec-33242fccc2d8"&&value.baseline_source==="16e293eab69e6522392627084ba4090f30ac4dc9"&&value.prior_version==="a4e4a051-7dcc-4f96-b293-37653a337133"&&value.prior_source==="f0649cb2791872bb20cdce168ba9843c9d2347f0"&&value.source_sha!==value.prior_source&&value.source_sha!==value.baseline_source)return value;
  if(value.operation==="public_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&/^public-2-0-upload-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.baseline_version||""))return value;
  if(value.operation==="public_preview"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,request_id,source_sha,uploaded_version"&&/^public-2-0-preview-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&shaPattern.test(value.baseline_source||"")&&value.source_sha!==value.baseline_source&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.uploaded_version||"")&&value.baseline_version!==value.uploaded_version)return value;
  if(value.operation==="public_storage"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,request_id,source_sha,uploaded_version"){
@@ -34,7 +38,7 @@ export function parseRequest(value){
 export function makeGrant(report,raw){
  const q=parseRequest(raw);
  if(q.operation!=="public_upload")throw Error("Explicit upload request required");
- const grant={kind:"upload",sha:q.source_sha,deployment:q.baseline_deployment,version:q.baseline_version};
+ const grant={kind:"upload",sha:q.source_sha,deployment:q.baseline_deployment,version:q.baseline_version,...(q.prior_version?{prior:{version:q.prior_version,source:q.prior_source,baseline_source:q.baseline_source}}:{})};
  requireUploadBaseline(report,grant);
  return grant;
 }

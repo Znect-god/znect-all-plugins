@@ -42,3 +42,37 @@ test("baseline must preserve configuration",()=>{
 test("policy-comparison preview accepts only the new exact grant",()=>{const q={operation:"original_preview",request_id:"original-2-0-0-preview-20261203",source_sha:"a".repeat(40),baseline_deployment:"11111111-1111-4111-8111-111111111111",baseline_version:"22222222-2222-4222-8222-222222222222",uploaded_version:"33333333-3333-4333-8333-333333333333"};assert.equal(parseRequest(q).operation,"original_preview");assert.throws(()=>parseRequest({...q,request_id:"original-policy-comparison-preview-20261203"}));assert.throws(()=>parseRequest({...q,request_id:"original-routing-preview-receipts-20261203"}));});
 
 test("storage acceptance grant binds only the previously previewed version and restored lease",()=>{const q={"operation":"public_storage","request_id":"public-2-0-storage-20261203","source_sha":"f0649cb2791872bb20cdce168ba9843c9d2347f0","baseline_source":"16e293eab69e6522392627084ba4090f30ac4dc9","baseline_deployment":"5a4e9082-4522-4cef-b636-6fa60070fbac","baseline_version":"dbcf1693-628f-4ffd-b8ec-33242fccc2d8","uploaded_version":"a4e4a051-7dcc-4f96-b293-37653a337133"};assert.equal(parseRequest(q).operation,"public_storage");for(const k of Object.keys(q))assert.throws(()=>parseRequest({...q,[k]:"wrong"}));assert.throws(()=>parseRequest({...q,activate:true}));});
+
+import {validatePriorPublicUpload} from "../deploy/public/build.mjs";
+const refresh={operation:"public_upload",request_id:"public-2-0-refresh-20261203-130000",source_sha:"c".repeat(40),
+ baseline_deployment:"50ea77ed-b827-479a-97a6-c10881159324",baseline_version:"dbcf1693-628f-4ffd-b8ec-33242fccc2d8",
+ baseline_source:"16e293eab69e6522392627084ba4090f30ac4dc9",prior_version:"a4e4a051-7dcc-4f96-b293-37653a337133",prior_source:"f0649cb2791872bb20cdce168ba9843c9d2347f0"};
+test("public refresh grant pins the existing inactive candidate and live baseline",()=>{
+ assert.equal(parseRequest(refresh),refresh);
+ for(const k of ["baseline_deployment","baseline_version","baseline_source","prior_version","prior_source"]){
+  assert.throws(()=>parseRequest({...refresh,[k]:"wrong"}));
+ }
+ assert.throws(()=>parseRequest({...refresh,source_sha:refresh.prior_source}));
+ assert.throws(()=>parseRequest({...refresh,activate:true}));
+});
+const refreshMeta=(id,source)=>({id,annotations:{"workers/tag":source},resources:{bindings:[
+ {name:"PUBLIC_SESSION_STORE",type:"durable_object_namespace",class_name:"PublicSessionStore",namespace_id:"a".repeat(32)},
+ {name:"PUBLIC_QUOTA_STORE",type:"durable_object_namespace",class_name:"PublicQuotaStore",namespace_id:"b".repeat(32)},
+ {name:"PUBLIC_ADMISSION_LIMITER",type:"ratelimit",namespace_id:"2026112701",simple:{limit:60,period:60}},
+ {name:"PUBLIC_READ_LIMITER",type:"ratelimit",namespace_id:"2026112702",simple:{limit:60,period:60}},
+ {name:"PUBLIC_SESSION_KEY",type:"secret_text"},
+ {name:"LEGACY_BRIDGE",type:"service",service:"znect-ci-bridge"},
+ {name:"ZNECT_PUBLIC_SOURCE_SHA",type:"plain_text",text:source}
+ ],script_runtime:{migration_tag:"public-v2",compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"]}}});
+test("public refresh requires both exact source tags and matching bindings",()=>{
+ const grant={kind:"upload",sha:refresh.source_sha,deployment:refresh.baseline_deployment,version:refresh.baseline_version,
+ prior:{version:refresh.prior_version,source:refresh.prior_source,baseline_source:refresh.baseline_source}};
+ const active=refreshMeta(refresh.baseline_version,refresh.baseline_source),prior=refreshMeta(refresh.prior_version,refresh.prior_source);
+ assert.match(validatePriorPublicUpload(active,prior,grant),/^[a-f0-9]{64}$/);
+ assert.throws(()=>validatePriorPublicUpload(active,{...prior,id:active.id},grant));
+ assert.throws(()=>validatePriorPublicUpload(active,{...prior,annotations:{"workers/tag":"d".repeat(40)}},grant));
+ const altered=structuredClone(prior);altered.resources.bindings[0].namespace_id="e".repeat(32);
+ assert.throws(()=>validatePriorPublicUpload(active,altered,grant));
+ const missing=structuredClone(prior);missing.resources.bindings=missing.resources.bindings.filter(x=>x.name!=="LEGACY_BRIDGE");
+ assert.throws(()=>validatePriorPublicUpload(active,missing,grant));
+});

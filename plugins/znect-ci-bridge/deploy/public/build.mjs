@@ -139,15 +139,31 @@ function latestVersion(list){
  if(!uuid.test(id||""))throw Error("Latest uploaded version unavailable");
  return id;
 }
+// A separately reviewed inactive candidate can be superseded without deleting or
+// activating it. The original active-only grant remains strict by default.
+export function validatePriorPublicUpload(active,prior,grant){
+ if(!grant.prior||!uuid.test(grant.prior.version||"")||grant.prior.version===grant.version||
+    !validSha(grant.prior.source)||!validSha(grant.prior.baseline_source)||
+    grant.prior.source===grant.sha||grant.prior.baseline_source===grant.sha||
+    active.id!==grant.version||prior.id!==grant.prior.version||
+    active.annotations?.["workers/tag"]!==grant.prior.baseline_source||
+    prior.annotations?.["workers/tag"]!==grant.prior.source)
+   throw Error("Prior inactive candidate not verified; no upload");
+ const fp=fingerprint(active);
+ validatePublicUploadedVersion(active,{sha:grant.prior.baseline_source},fp,grant.version);
+ validatePublicUploadedVersion(prior,{sha:grant.prior.source},fp,grant.prior.version);
+ return fp;
+}
 export async function prepareUpload(credentials,grant,fetcher=fetch){
  requireUploadBaseline(await inspectHosted(credentials,fetcher),grant);
  const get=cloudReader(credentials,fetcher);
- if(latestVersion(await get("/versions?per_page=1"))!==grant.version)throw Error("Latest upload is not active baseline; no upload");
+ const expectedLatest=grant.prior?.version??grant.version;
+ if(latestVersion(await get("/versions?per_page=1"))!==expectedLatest)throw Error("Latest upload is not reviewed baseline; no upload");
  const version=await get("/versions/"+grant.version);
  if(version.id!==grant.version)throw Error("Baseline version changed; no upload");
- const bindingFingerprint=fingerprint(version);
+ const bindingFingerprint=grant.prior?validatePriorPublicUpload(version,await get("/versions/"+grant.prior.version),grant):fingerprint(version);
  const current=singleDeployment(await get("/deployments?per_page=1"));
- if(current?.id!==grant.deployment||current.version!==grant.version)throw Error("Deployment changed; no upload");
+ if(current?.id!==grant.deployment||current.version!==grant.version||latestVersion(await get("/versions?per_page=1"))!==expectedLatest)throw Error("Deployment changed; no upload");
  return bindingFingerprint;
 }
 export function validatePublicUploadedVersion(version,grant,bindingFingerprint,newId){
@@ -160,9 +176,12 @@ export function validatePublicUploadedVersion(version,grant,bindingFingerprint,n
 export async function confirmUpload(credentials,grant,bindingFingerprint,fetcher=fetch){
  requireUploadBaseline(await inspectHosted(credentials,fetcher),grant);
  const get=cloudReader(credentials,fetcher),newId=latestVersion(await get("/versions?per_page=1"));
- if(newId===grant.version)throw Error("New version not observed");
+ if(newId===grant.version||newId===grant.prior?.version)throw Error("New version not observed");
  const version=await get("/versions/"+newId);
  validatePublicUploadedVersion(version,grant,bindingFingerprint,newId);
+ if(grant.prior){
+  if(version.annotations?.["workers/tag"]!==grant.sha||validatePriorPublicUpload(await get("/versions/"+grant.version),await get("/versions/"+grant.prior.version),grant)!==bindingFingerprint)throw Error("Prior candidate or new tag changed; do not activate");
+ }
  const current=singleDeployment(await get("/deployments?per_page=1"));
  if(current?.id!==grant.deployment||current.version!==grant.version||latestVersion(await get("/versions?per_page=1"))!==newId)throw Error("Version or deployment changed; do not activate");
  return {uploaded_version_id:newId,active_version_id:grant.version,deployment_id:grant.deployment,bindings_preserved:true,source_sha:grant.sha,activated:false,activation_approved:false};
