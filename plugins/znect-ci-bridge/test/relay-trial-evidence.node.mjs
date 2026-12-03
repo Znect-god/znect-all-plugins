@@ -27,7 +27,8 @@ test("mismatched report, false provenance, raw data or wrong workflow fail",()=>
  for(const patch of [{run_id:workflow},{requested_product_id:"other"},{recipe_sha:source},{source_sha_verified:true},{provenance_verified:true},{raw_logs_included:true},{status:"failed"},{raw_log:"secret"},{workflows:[{...d.workflows[0],id:run}]},{workflows:[{...d.workflows[0],failed_jobs:[{}]}]}])assert.throws(()=>verify({...d,...patch}));
 });
 test("partial and unavailable diagnostics never become complete",()=>{
- assert.equal(verify({...d,diagnostics_status:"unavailable",diagnostics_error:"provider_unavailable",workflows:[]}).diagnostics_status,"unavailable");
+ for(const code of ["provider_unavailable","diagnostics_legacy_workflows_pagination","diagnostics_network_budget"])assert.equal(verify({...d,diagnostics_status:"unavailable",diagnostics_error:code,workflows:[]}).diagnostics_status,"unavailable");
+ assert.equal(verify({...d,workflows:[{...d.workflows[0],status:"succeeded"}]}).report_identity_verified,true);
  assert.throws(()=>verify({...d,diagnostics_status:"unavailable",diagnostics_error:"provider_unavailable"}));
  assert.throws(()=>verify({...d,diagnostics_status:"available",diagnostics_partial:false,workflows:[]}));
  assert.throws(()=>verify({...d,diagnostics_error:"provider_unavailable"}));

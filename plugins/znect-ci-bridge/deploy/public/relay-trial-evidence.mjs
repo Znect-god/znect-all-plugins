@@ -2,7 +2,7 @@
 // No provider calls, activation, inbox write, credential access, or report publication.
 // A valid report is NOT itself proof of a real Cron invocation.
 import {createHash} from "node:crypto";
-import {parseRelayPolicy,parseRelayRequest} from "../../scripts/configured-relay.mjs";
+import {parseRelayPolicy,parseRelayRequest,ConfiguredDiagnosticUnavailable} from "../../scripts/configured-relay.mjs";
 import {matchesProductReceipt} from "../../scripts/relay-product-identity.mjs";
 const hash=s=>createHash("sha256").update(s).digest("hex");
 const sha=/^[a-f0-9]{40}$/,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -44,7 +44,7 @@ export function assertExpiredInbox(raw,now){
  return true;
 }
 const fields=["schema_version","kind","request_id","route_id","target","project_id","connection_id","requested_product_id","requested_source_repository","requested_source_ref","product_binding_kind","recipe_repository","recipe_sha","recipe_branch","requested_source_sha","run_id","status","provider_phase","data_trust","source_sha_verified","provenance_verified","raw_logs_included","read_only_circleci","diagnostics_status","diagnostics_partial","workflows"];
-const allowedErrors=new Set(["network_failed","rate_limited","access_denied","resource_unavailable","response_limit","provider_unavailable","legacy_workflows_pagination","workflows_pagination","legacy_run_identity_mismatch","legacy_identity_conflicting_revision","missing_recipe_revision"]);
+const allowedError=code=>typeof code==="string"&&new ConfiguredDiagnosticUnavailable(code).code===code;
 export function verifyTrialReport({policyRaw,inboxRaw,reportRaw,observedAt,pin=trialPin}){
  const {ctx}=verifyTrialInbox(policyRaw,inboxRaw,observedAt,pin),q=ctx.request,r=ctx.route;
  const d=parse(reportRaw,65536);
@@ -52,11 +52,11 @@ export function verifyTrialReport({policyRaw,inboxRaw,reportRaw,observedAt,pin=t
  need(d.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.report_destination_id===r.destination_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&d.requested_source_sha===q.source_sha&&d.run_id===q.run_id&&matchesProductReceipt(d,r,q)&&d.product_binding_kind==="operator_recipe_pin","trial_report_identity");
  need(d.status==="success"&&d.provider_phase==="ended"&&d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true,"trial_report_boundary");
  need(["available","partial","unavailable"].includes(d.diagnostics_status)&&d.diagnostics_partial===(d.diagnostics_status!=="available")&&Array.isArray(d.workflows)&&d.workflows.length<=1,"trial_report_diagnostics");
- if(d.diagnostics_status==="unavailable")need(d.workflows.length===0&&allowedErrors.has(d.diagnostics_error),"trial_report_unavailable");
+ if(d.diagnostics_status==="unavailable")need(d.workflows.length===0&&allowedError(d.diagnostics_error),"trial_report_unavailable");
  else{
   need(!own(d,"diagnostics_error"),"trial_report_diagnostics");
   if(d.diagnostics_status==="available")need(d.workflows.length===1,"trial_report_missing_workflow");
-  for(const w of d.workflows)need(exact(w,["id","status","jobs_observed","failed_jobs"])&&uuid.test(w.id||"")&&hash(w.id)===pin.workflowHash&&w.status==="success"&&Number.isSafeInteger(w.jobs_observed)&&w.jobs_observed>=0&&w.jobs_observed<=1&&Array.isArray(w.failed_jobs)&&w.failed_jobs.length===0,"trial_report_workflow");
+  for(const w of d.workflows)need(exact(w,["id","status","jobs_observed","failed_jobs"])&&uuid.test(w.id||"")&&hash(w.id)===pin.workflowHash&&["success","succeeded"].includes(w.status)&&Number.isSafeInteger(w.jobs_observed)&&w.jobs_observed>=0&&w.jobs_observed<=1&&Array.isArray(w.failed_jobs)&&w.failed_jobs.length===0,"trial_report_workflow");
  }
  return {report_identity_verified:true,report_sha256:hash(reportRaw),run_fingerprint:pin.runHash,diagnostics_status:d.diagnostics_status,source_provenance_verified:false,scheduled_delivery_verified:false};
 }
