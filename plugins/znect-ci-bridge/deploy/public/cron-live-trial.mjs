@@ -6,19 +6,19 @@ import {execFileSync} from "node:child_process";
 import {cloud,client} from "./legacy-update.mjs";
 import {refreshPreview,refreshDigest} from "./original-policy-upload.mjs";
 import {expectedSecretRejection} from "./original-policy-restore.mjs";
-import {inspectTrialMetadata,queryCron,oldLease} from "./cron-trial-preflight.mjs";
+import {inspectTrialMetadata,queryCron,preflightLease as oldLease} from "./cron-trial-preflight.mjs";
 import {readLiveEligibility} from "./relay-eligibility.mjs";
 import {trialPin} from "./relay-trial-evidence.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 const need=(v,c)=>{if(!v)throw Error(c);};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,hash=/^[a-f0-9]{64}$/;
 export const candidate=refreshPreview.uploaded_version;
-export const liveMarker="cibridge-cron-live-retry2-20261203";
+export const liveMarker="cibridge-cron-live-retry3-20261203";
 export const restoreMarker=liveMarker+"-restore";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
 export function parseLiveTrial(q){
  const keys=["expires_at","inbox_commit_fingerprint","inbox_hash","operation","request_id"];
- need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).sort().join(",")===keys.join(",")&&q.operation==="cron_live_trial"&&q.request_id==="original-cron-live-retry2-20261203"&&hash.test(q.inbox_hash||"")&&hash.test(q.inbox_commit_fingerprint||"")&&typeof q.expires_at==="string"&&Number.isFinite(Date.parse(q.expires_at))&&new Date(Date.parse(q.expires_at)).toISOString()===q.expires_at&&Date.parse(q.expires_at)<Date.parse(trialPin.expires),"live_grant_denied");
+ need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).sort().join(",")===keys.join(",")&&q.operation==="cron_live_trial"&&q.request_id==="original-cron-live-retry3-20261203"&&hash.test(q.inbox_hash||"")&&hash.test(q.inbox_commit_fingerprint||"")&&typeof q.expires_at==="string"&&Number.isFinite(Date.parse(q.expires_at))&&new Date(Date.parse(q.expires_at)).toISOString()===q.expires_at&&Date.parse(q.expires_at)<Date.parse(trialPin.expires),"live_grant_denied");
  return q;
 }
 function sole(d,id,version,message){
@@ -116,6 +116,7 @@ export async function executeTrial(q,deps){
  const now=clock(),end=Date.parse(q.expires_at);need(end-now>=240000&&end-now<=900000,"live_expiry_window");
  await current();await verifyMetadata(oldLease);
  need(classifyTrial(await history()).state==="baseline","live_baseline_not_current");
+ need(end-clock()>=240000,"live_expiry_window");
  let stage=null,started=clock(),finished=null,failure=null,recovery=null,evidence=null,attempted=false;
  try{
   attempted=true;const x=await activate();stage=x.id;const s=classifyTrial(await history());need(s.state==="owned_live"&&s.id===stage,"live_activation_unconfirmed");
@@ -156,7 +157,7 @@ async function main(){
  const handler=()=>c.call(path,null,undefined,[401,404]);
  const oldProbe=async()=>{await waitForHandler(handler,404,pause);return scope();};
  const candidateProbe=reference=>verifyCandidateLive({handler,scope,reference,web,pause});
- const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:expires=>readLiveEligibility(expires,"cibridge-relay-live-retry2-20261203"),observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
+ const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:expires=>readLiveEligibility(expires,"cibridge-relay-live-retry3-20261203"),observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
  const result=mode==="recover"?await recoverTrial(deps):await executeTrial(q,deps);
  const {restoredScope:omitted,...sanitized}=result;
  console.log(JSON.stringify(mode==="recover"?{cron_independent_recovery:sanitized}:{cron_live_trial:sanitized}));

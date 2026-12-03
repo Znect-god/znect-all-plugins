@@ -30,7 +30,7 @@ export async function inspectEligibility({policyRaw,now,scope,rows,slug,readPipe
  need(typeof slug==="string"&&/^(?:gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug),"eligibility_slug_invalid");
  const pipeline=await readPipeline(run.id);
  const named=/^(?:gh|github)\//i.test(slug),values=!named||!pipeline?.vcs?.branch||!pipeline?.vcs?.revision?await readValues(run.id):undefined;
- need(["cibridge-relay-live-20261203","cibridge-relay-live-retry-20261203","cibridge-relay-live-retry2-20261203"].includes(requestId),"eligibility_request_id");
+ need(["cibridge-relay-live-20261203","cibridge-relay-live-retry-20261203","cibridge-relay-live-retry2-20261203","cibridge-relay-live-retry3-20261203"].includes(requestId),"eligibility_request_id");
  const intent={request_id:requestId,route_id:route.id,target:pin.target,recipe_sha:pin.recipe_sha,recipe_branch:"main",source_sha:pin.source_sha,product_id:p.id,source_repository:p.repository,source_ref:p.source_ref,...(p.source_path?{source_path:p.source_path}:{}),run_id:run.id,expires_at:new Date(expires).toISOString()};
  const receipt={project:rows.project,connection:{id:scope.connection_id},project_slug:slug,run,pipeline,...(values?{values}:{})};
  const request=await prepareRelayRequest(policyRaw,JSON.stringify(intent),JSON.stringify(receipt),now);
