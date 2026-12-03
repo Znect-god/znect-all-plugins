@@ -25,8 +25,8 @@ export function parseRequest(value){
  if(value.operation==="acceptance"&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
  // Exact supersession of the already verified inactive public candidate. The
  // active version remains 100%; old candidate is retained, no deletion/force.
- if(value.operation==="public_upload"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,prior_source,prior_version,request_id,source_sha"&&/^public-2-0-refresh-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&
- value.baseline_deployment==="50ea77ed-b827-479a-97a6-c10881159324"&&value.baseline_version==="dbcf1693-628f-4ffd-b8ec-33242fccc2d8"&&value.baseline_source==="16e293eab69e6522392627084ba4090f30ac4dc9"&&value.prior_version==="a4e4a051-7dcc-4f96-b293-37653a337133"&&value.prior_source==="f0649cb2791872bb20cdce168ba9843c9d2347f0"&&value.source_sha!==value.prior_source&&value.source_sha!==value.baseline_source)return value;
+ if(value.operation==="public_upload"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,prior_source,prior_version,request_id,source_sha"&&value.request_id==="public-2-0-refresh-20261203-211100"&&shaPattern.test(value.source_sha||"")&&
+ value.baseline_deployment==="28445f89-9d5e-4397-b0a3-0c9ec4a0c058"&&value.baseline_version==="dbcf1693-628f-4ffd-b8ec-33242fccc2d8"&&value.baseline_source==="16e293eab69e6522392627084ba4090f30ac4dc9"&&value.prior_version==="38ebb07e-45c8-4986-bea7-a657a89ab1af"&&value.prior_source==="31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b"&&value.source_sha!==value.prior_source&&value.source_sha!==value.baseline_source)return value;
  if(value.operation==="public_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&/^public-2-0-upload-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.baseline_version||""))return value;
  if(value.operation==="public_preview"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,request_id,source_sha,uploaded_version"&&/^public-2-0-preview-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&shaPattern.test(value.source_sha||"")&&shaPattern.test(value.baseline_source||"")&&value.source_sha!==value.baseline_source&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.uploaded_version||"")&&value.baseline_version!==value.uploaded_version)return value;
  if(value.operation==="public_storage"&&keys==="baseline_deployment,baseline_source,baseline_version,operation,request_id,source_sha,uploaded_version"){
@@ -71,6 +71,7 @@ async function main(){
  console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));
  if(report.status==="unavailable")throw Error("Cloudflare inspection unavailable: "+report.reason);
  if(request.operation==="inspect"||request.operation==="acceptance")return;
+ if(process.env.GITHUB_RUN_ATTEMPT!=="1")throw Error("Upload retry denied; inspect before issuing a fresh grant");
  // A request-only commit may refer to a verified ancestor; no other source changes are allowed.
  git(["merge-base","--is-ancestor",request.source_sha,head]);
  if(git(["diff","--name-only",request.source_sha,head])!==requestPath)throw Error("Request must change only the control file after verified source");

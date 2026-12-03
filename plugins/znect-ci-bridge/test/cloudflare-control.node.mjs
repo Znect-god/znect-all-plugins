@@ -45,9 +45,9 @@ test("policy-comparison preview accepts only the new exact grant",()=>{const q={
 test("storage acceptance grant binds only the previously previewed version and restored lease",()=>{const q={"operation":"public_storage","request_id":"public-2-0-storage-refresh-20261203","source_sha":"31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b","baseline_source":"16e293eab69e6522392627084ba4090f30ac4dc9","baseline_deployment":"70bc0d11-c97a-46da-acc8-9ef0caa10b38","baseline_version":"dbcf1693-628f-4ffd-b8ec-33242fccc2d8","uploaded_version":"38ebb07e-45c8-4986-bea7-a657a89ab1af"};assert.equal(parseRequest(q).operation,"public_storage");assert.throws(()=>parseRequest({"operation":"public_storage","request_id":"public-2-0-storage-20261203","source_sha":"f0649cb2791872bb20cdce168ba9843c9d2347f0","baseline_source":"16e293eab69e6522392627084ba4090f30ac4dc9","baseline_deployment":"5a4e9082-4522-4cef-b636-6fa60070fbac","baseline_version":"dbcf1693-628f-4ffd-b8ec-33242fccc2d8","uploaded_version":"a4e4a051-7dcc-4f96-b293-37653a337133"}));for(const k of Object.keys(q))assert.throws(()=>parseRequest({...q,[k]:"wrong"}));assert.throws(()=>parseRequest({...q,activate:true}));});
 
 import {validatePriorPublicUpload} from "../deploy/public/build.mjs";
-const refresh={operation:"public_upload",request_id:"public-2-0-refresh-20261203-130000",source_sha:"c".repeat(40),
- baseline_deployment:"50ea77ed-b827-479a-97a6-c10881159324",baseline_version:"dbcf1693-628f-4ffd-b8ec-33242fccc2d8",
- baseline_source:"16e293eab69e6522392627084ba4090f30ac4dc9",prior_version:"a4e4a051-7dcc-4f96-b293-37653a337133",prior_source:"f0649cb2791872bb20cdce168ba9843c9d2347f0"};
+const refresh={operation:"public_upload",request_id:"public-2-0-refresh-20261203-211100",source_sha:"c".repeat(40),
+ baseline_deployment:"28445f89-9d5e-4397-b0a3-0c9ec4a0c058",baseline_version:"dbcf1693-628f-4ffd-b8ec-33242fccc2d8",
+ baseline_source:"16e293eab69e6522392627084ba4090f30ac4dc9",prior_version:"38ebb07e-45c8-4986-bea7-a657a89ab1af",prior_source:"31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b"};
 test("public refresh grant pins the existing inactive candidate and live baseline",()=>{
  assert.equal(parseRequest(refresh),refresh);
  for(const k of ["baseline_deployment","baseline_version","baseline_source","prior_version","prior_source"]){
@@ -55,6 +55,8 @@ test("public refresh grant pins the existing inactive candidate and live baselin
  }
  assert.throws(()=>parseRequest({...refresh,source_sha:refresh.prior_source}));
  assert.throws(()=>parseRequest({...refresh,activate:true}));
+ assert.throws(()=>parseRequest({...refresh,request_id:"public-2-0-refresh-20261203-130000"}));
+ assert.throws(()=>parseRequest({...refresh,baseline_deployment:"50ea77ed-b827-479a-97a6-c10881159324"}));
 });
 const refreshMeta=(id,source)=>({id,annotations:{"workers/tag":source},resources:{bindings:[
  {name:"PUBLIC_SESSION_STORE",type:"durable_object_namespace",class_name:"PublicSessionStore",namespace_id:"a".repeat(32)},
