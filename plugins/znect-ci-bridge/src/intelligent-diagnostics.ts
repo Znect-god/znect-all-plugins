@@ -17,6 +17,8 @@ const MAX_CHARS = 12_000;
 const MAX_LINES = 2_000;
 const MAX_LINE_CHARS = 2_000;
 const MAX_EVIDENCE_PER_GROUP = 8;
+const MAX_GROUPS = 32;
+const MAX_CAUSAL_HYPOTHESES = 12;
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 export interface DiagnosticLogExcerpt {
   runId: string;
@@ -28,7 +30,15 @@ export interface DiagnosticLogExcerpt {
   truncated?: boolean;
 }
 type Evidence = { run_id: string; job_id: string; step_num: number; execution?: number; stream: "stdout" | "stderr"; line_start: number; line_end: number };
-type Finding = { fingerprint: string; rule_id: string; category: DiagnosticCategory; observation: "pattern_match"; hypothesis: "possible_cause"; confidence: "moderate" | "high"; recommendation: string; occurrences: number; evidence: Evidence[]; evidence_limited: boolean };
+type Finding = { fingerprint: string; family_fingerprint: string; rule_id: string; signature: string; category: DiagnosticCategory; observation: "pattern_match"; hypothesis: "possible_cause"; confidence: "moderate" | "high"; recommendation: string; occurrences: number; evidence: Evidence[]; evidence_limited: boolean };
+type CausalHypothesis = { candidate_fingerprint: string; potential_secondary_fingerprint: string; candidate_evidence: Evidence; secondary_evidence: Evidence; basis: "same_excerpt_order_only"; confidence: "low" };
+// The matched text is constrained by the enumerated rule vocabulary. Normalize
+// variable counts, retain only the allowlisted four-digit TypeScript code.
+function signatureFor(rule: Rule, match: string): string {
+  const compilerCode = /^error TS(\d{4}):$/i.exec(match);
+  if (rule.id === "compiler-error" && compilerCode) return "ts" + compilerCode[1];
+  return match.toLowerCase().replace(/\d+/g,"n").replace(/[^a-z_]+/g,"_").replace(/^_+|_+$/g,"");
+}
 function validSource(s: DiagnosticLogExcerpt): boolean {
   return typeof s.runId === "string" && ID.test(s.runId) && typeof s.jobId === "string" && ID.test(s.jobId) &&
     Number.isSafeInteger(s.stepNumber) && s.stepNumber >= 0 &&
@@ -38,12 +48,17 @@ function validSource(s: DiagnosticLogExcerpt): boolean {
 export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerpt[], inputIncomplete: boolean) {
   const groups = new Map<string, Finding>();
   const seen = new Set<string>();
+  const causalHypotheses: CausalHypothesis[] = [];
+  let findingsLimited = false;
+  let causalHypothesesLimited = false;
+  let runId: string | undefined;
   let incomplete = inputIncomplete || excerpts.length > MAX_SOURCES;
   let inspected = 0;
   let linesInspected = 0;
   let unmatchedSources = 0;
   for (const source of excerpts.slice(0, MAX_SOURCES)) {
-    if (!validSource(source)) { incomplete = true; continue; }
+    if (!validSource(source) || (runId !== undefined && source.runId !== runId)) { incomplete = true; continue; }
+    runId = source.runId;
     const identity = JSON.stringify([source.runId, source.jobId, source.stepNumber, source.execution ?? null, source.stream]);
     if (seen.has(identity)) { incomplete = true; continue; }
     seen.add(identity);
@@ -53,6 +68,7 @@ export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerp
     const lines = clipped.split(/\r\n|\n|\r/);
     if (lines.length > MAX_LINES) incomplete = true;
     let matched = false;
+    const firstEvidence = new Map<string,{category: DiagnosticCategory;evidence: Evidence}>();
     for (let i = 0; i < Math.min(lines.length, MAX_LINES); i++) {
       // Do not classify a line whose suffix is missing because the source was clipped.
       if ((source.truncated || source.text.length > MAX_CHARS) && i === lines.length - 1) { incomplete = true; continue; }
@@ -60,30 +76,50 @@ export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerp
       const line = lines[i].replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
       linesInspected++;
       for (const rule of RULES) {
-        if (!rule.pattern.test(line)) continue;
+        const match = rule.pattern.exec(line);
+        if (!match) continue;
         matched = true;
-        const fingerprint = "cibridge-rules-v1:" + rule.id;
+        const familyFingerprint = "cibridge-rules-v1:" + rule.id;
+        const signature = signatureFor(rule,match[0]);
+        const fingerprint = familyFingerprint + ":" + signature;
         let finding = groups.get(fingerprint);
         if (!finding) {
-          finding = { fingerprint, rule_id: rule.id, category: rule.category, observation: "pattern_match",
+          if (groups.size >= MAX_GROUPS) { incomplete = true; findingsLimited = true; continue; }
+          finding = { fingerprint, family_fingerprint: familyFingerprint, rule_id: rule.id, signature, category: rule.category, observation: "pattern_match",
             hypothesis: "possible_cause", confidence: rule.confidence, recommendation: rule.advice,
             occurrences: 0, evidence: [], evidence_limited: false };
           groups.set(fingerprint, finding);
         }
         finding.occurrences++;
+        const evidence: Evidence = { run_id: source.runId, job_id: source.jobId, step_num: source.stepNumber,
+          ...(source.execution === undefined ? {} : { execution: source.execution }), stream: source.stream,
+          line_start: i + 1, line_end: i + 1 };
+        if (!firstEvidence.has(fingerprint)) firstEvidence.set(fingerprint,{category:rule.category,evidence});
         if (finding.evidence.length >= MAX_EVIDENCE_PER_GROUP) {
           finding.evidence_limited = true;
           continue;
         }
-        finding.evidence.push({ run_id: source.runId, job_id: source.jobId, step_num: source.stepNumber,
-          ...(source.execution === undefined ? {} : { execution: source.execution }), stream: source.stream,
-          line_start: i + 1, line_end: i + 1 });
+        finding.evidence.push(evidence);
       }
     }
     if (!matched) unmatchedSources++;
+    // Chronology is comparable only within one excerpt, not across stdout/stderr
+    // or jobs. A preceding environment/dependency error may explain a later
+    // compiler/test marker, but temporal order alone never establishes causation.
+    for (const [secondaryFingerprint,secondary] of firstEvidence) {
+      if (secondary.category!=="compilation" && secondary.category!=="test") continue;
+      const candidate = [...firstEvidence.entries()].find(([,entry]) =>
+        ["configuration","dependency","resource","permission","network","infrastructure"].includes(entry.category) &&
+        entry.evidence.line_start < secondary.evidence.line_start);
+      if (!candidate) continue;
+      if (causalHypotheses.length>=MAX_CAUSAL_HYPOTHESES) { causalHypothesesLimited=true; continue; }
+      causalHypotheses.push({candidate_fingerprint:candidate[0],potential_secondary_fingerprint:secondaryFingerprint,
+        candidate_evidence:candidate[1].evidence,secondary_evidence:secondary.evidence,
+        basis:"same_excerpt_order_only",confidence:"low"});
+    }
   }
-  return { analysis_version: 1, fingerprint_scope: "rule_family", data_trust: "untrusted_ci_output",
+  return { analysis_version: 1, fingerprint_scope: "normalized_rule_signature", data_trust: "untrusted_ci_output",
     method: "deterministic_pattern_match", confidence_basis: "rule_match_specificity_not_causal_probability", line_reference: "redacted_excerpt_1_based", coverage: { incomplete, sources_inspected: inspected,
-      lines_inspected: linesInspected, unmatched_sources: unmatchedSources },
-    root_cause_status: "unconfirmed", findings: [...groups.values()].sort((a, b) => a.rule_id < b.rule_id ? -1 : a.rule_id > b.rule_id ? 1 : 0) };
+      lines_inspected: linesInspected, unmatched_sources: unmatchedSources, findings_limited:findingsLimited, causal_hypotheses_limited:causalHypothesesLimited },
+    root_cause_status: "unconfirmed", causal_hypotheses:causalHypotheses, findings: [...groups.values()].sort((a, b) => a.fingerprint < b.fingerprint ? -1 : a.fingerprint > b.fingerprint ? 1 : 0) };
 }
