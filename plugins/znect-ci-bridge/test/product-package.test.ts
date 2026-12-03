@@ -51,6 +51,12 @@ describe("unified source distribution",()=>{
         for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
       }
       expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZNCL-1.1");
+      // All distributed copies must resolve attribution after retirement of the old working ref.
+      for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])for(const name of ["LICENSE.md","AUTHORS.md","SUPPORT.md"]){
+        const body=readFileSync(join(folder,name),"utf8");
+        expect(body).toContain("https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge");
+        expect(body).not.toContain("https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge");
+      }
       const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
       expect(sums.length).toBeGreaterThan(20);
       for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}

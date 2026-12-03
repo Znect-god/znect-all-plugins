@@ -1,5 +1,9 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Support the original author": "Поддержать первоначального автора",
+  "Original project": "Оригинальный проект",
+  "Third-party notices": "Уведомления о сторонних компонентах",
+  "License": "Лицензия",
   "Read-only CircleCI dashboard · registered Znect projects": "Панель CircleCI · только чтение · зарегистрированные проекты",
   "FREE WEB ACCESS": "ВЕБ-ДОСТУП",
   "Secure access": "Защищённый доступ",

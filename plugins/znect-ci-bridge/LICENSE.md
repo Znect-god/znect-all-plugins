@@ -3,7 +3,7 @@
 License identifier: LicenseRef-ZNCL-1.1  
 Copyright © 2026 the respective copyright holders of the original Znect CI Bridge materials.  
 Original project creator and attribution: Znect / Жнец ([Znect-god](https://github.com/Znect-god)).  
-Original project: https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge  
+Original project: https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge  
 Permanent author-support page: https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md
 
 ## 1. Scope and grant
@@ -61,7 +61,7 @@ The grant applies to the specific material made available under this license. No
 ## 8. Attribution and voluntary support
 
 Original project creator: Znect / Жнец (Znect-god).  
-Original project: https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge  
+Original project: https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge  
 Support the original author: https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md
 
 Contributions are entirely voluntary. They grant no additional license, commercial rights, features, priority or support obligation. The canonical page provides current payment options; recipients must verify the payment recipient and amount before confirming. Project attribution is not a declaration of sole legal authorship, ownership of third-party material, or registration of a legal entity. Contact the relevant rights holder for commercial permission through the original project.

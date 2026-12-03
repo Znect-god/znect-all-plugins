@@ -2,7 +2,7 @@
 
 **Первоначальный автор Znect CI Bridge — Znect / Жнец ([Znect-god](https://github.com/Znect-god)).**
 
-[Оригинальный проект / Original project](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge)
+[Оригинальный проект / Original project](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge)
 
 [♥ Поддержать первоначального автора / Support the original author](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md)
 

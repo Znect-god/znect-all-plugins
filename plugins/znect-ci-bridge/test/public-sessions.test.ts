@@ -664,6 +664,12 @@ it("renders one collapsed localized author support disclosure on every public pa
   expect(page.match(/id="public-author-support"/g)).toHaveLength(1);
   expect(page).toContain('<footer id="public-author-support"><details><summary>');
   expect(page).toContain('data-ui-text="Support the author"');
+  expect(page).toContain('href="https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge"');
+  expect(page).not.toContain('https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-dev/plugins/znect-ci-bridge');
+  expect(page).toContain('href="https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/LICENSE.md"');
+  expect(page).toContain('href="https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/THIRD_PARTY_NOTICES.md"');
+  expect(page).toContain('href="https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md"');
+  expect(page).toContain('data-ui-text="Third-party notices"');
   expect(page).toContain('--author-accent:#500e20');
   expect(page).toContain('--author-accent:#e7c77f');
   expect(page).toContain('href="https://finance.ozon.ru/apps/sbp/ozonbankpay/01a2196f-a34c-7551-bd02-a4ca200d0e0b"');
