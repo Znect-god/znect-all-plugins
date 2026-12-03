@@ -1,9 +1,9 @@
 {
-  "operation": "public_storage",
-  "request_id": "public-2-0-storage-refresh-20261203",
-  "source_sha": "31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b",
-  "baseline_source": "16e293eab69e6522392627084ba4090f30ac4dc9",
-  "baseline_deployment": "70bc0d11-c97a-46da-acc8-9ef0caa10b38",
-  "baseline_version": "dbcf1693-628f-4ffd-b8ec-33242fccc2d8",
-  "uploaded_version": "38ebb07e-45c8-4986-bea7-a657a89ab1af"
+  "operation": "original_policy_refresh",
+  "request_id": "original-2-0-policy-refresh-20261203",
+  "source_sha": "b6990ee0bca46826a2a1dc6eaa1d076055cb562e",
+  "baseline_deployment": "68e34662-691a-404d-9ef2-d0d1b71015d9",
+  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
+  "uploaded_version": "3feb6a8f-5d74-4367-b288-700925c59b04",
+  "policy_sha256": "d17b3bbcf86cfbc22ae11d996f0d0c73ef42bd49504705e2d81d1033abbc682a"
 }
