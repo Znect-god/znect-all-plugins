@@ -47,7 +47,7 @@ jobs:
       - name: Test model evidence parser (no dependencies, credentials or network)
         run: |
           node --check scripts/hosted-project-status.mjs
-          node --test test/synthetic-model-evidence.node.mjs test/openmw-executor-report.node.mjs
+          node --test test/synthetic-model-evidence.node.mjs test/openmw-executor-report.node.mjs test/central-acceptance.node.mjs
 
       - name: Install locked dependencies
         run: npm ci
