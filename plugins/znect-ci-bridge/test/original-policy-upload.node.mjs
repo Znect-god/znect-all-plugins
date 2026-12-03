@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {grant,policyUploadGrant,validatePolicy,policyArgs,uploadPolicyVersion,verifyHistory} from "../deploy/public/original-policy-upload.mjs";
+import {grant,policyUploadGrant,validatePolicy,policyArgs,uploadPolicyVersion,executePolicyClone,parseVersionReceipt,verifyHistory} from "../deploy/public/original-policy-upload.mjs";
 import {parseRequest} from "../deploy/public/github-control.mjs";
 const canonical=v=>Array.isArray(v)?"["+v.map(canonical).join(",")+"]":v!==null&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}":JSON.stringify(v);
 const digest=v=>createHash("sha256").update(canonical(v)).digest("hex");
@@ -31,4 +31,35 @@ test("missing or substituted private policy cannot read provider or write",async
 });
 test("historical receipt from wrong branch is denied even when reported successful",async()=>{
  await assert.rejects(verifyHistory(async()=>({id:47078888418,head_sha:grant.source_sha,head_branch:"ci-bridge-2.0",event:"push",status:"completed",conclusion:"success",path:".github/workflows/znect-ci-bridge.yml",head_repository:{full_name:"Znect-god/znect-all-plugins"}})),/historical_ci_identity_mismatch/);
+});
+
+import {secretNames} from "../deploy/public/legacy-update.mjs";
+const next="abcd1111-1111-4111-8111-111111111111",foreign="abcd2222-2222-4222-8222-222222222222";
+const oldSource="f4c5af29b3acff735896c6674560b8fecb4126d1";
+function fixture({drift=false,unknown=false,wrongReceipt=false,changedCode=false,wrongMessage=false,missingEtag=false}={}){
+ let latest=grant.uploaded_version,calls=0,reads=0;
+ const metadata=id=>({id,annotations:{"workers/tag":id===grant.baseline_version?oldSource:grant.source_sha,...(id===next?{"workers/message":wrongMessage?"wrong":grant.request_id}:{})},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"},script:missingEtag?{}:{etag:id===next&&changedCode?"f".repeat(64):"e".repeat(64)}}});
+ const get=async path=>{
+  if(path==="/deployments?per_page=1")return {deployments:[{id:grant.baseline_deployment,versions:[{version_id:grant.baseline_version,percentage:100}]}]};
+  if(path==="/versions?per_page=1")return {items:[{id:latest}]};
+  if(path==="/schedules")return {schedules:[{cron:"* * * * *"}]};
+  if(path==="/subdomain")return {enabled:true,previews_enabled:true};
+  if(path.startsWith("/versions/"))return metadata(path.slice(10));
+  throw Error("unexpected_path");
+ };
+ return {deps:{get,current:()=>{},verify:async()=>{},prepare:async()=>{if(drift)latest=foreign;},write:async()=>{calls++;latest=next;if(unknown)throw Error("unknown");return wrongReceipt?foreign:next;}},calls:()=>calls};
+}
+test("single inactive clone preserves content hash and binding metadata and matches CLI receipt",async()=>{
+ const f=fixture(),r=await executePolicyClone("validated fixture",f.deps);
+ assert.equal(f.calls(),1);assert.equal(r.uploaded_version_id,next);assert.equal(r.activated,false);assert.equal(r.script_content_hash_preserved,true);assert.equal(r.policy_runtime_verified,false);
+});
+test("latest drift or missing code hash prevents mutation",async()=>{
+ for(const patch of [{drift:true},{missingEtag:true}]){const f=fixture(patch);await assert.rejects(executePolicyClone("fixture",f.deps));assert.equal(f.calls(),0);}
+});
+test("unknown write, mismatched receipt, changed code or wrong message never retries",async()=>{
+ for(const patch of [{unknown:true},{wrongReceipt:true},{changedCode:true},{wrongMessage:true}]){const f=fixture(patch);await assert.rejects(executePolicyClone("fixture",f.deps));assert.equal(f.calls(),1);}
+});
+test("receipt parser requires exactly one actual version id",()=>{
+ const line="Success! Created version "+next+" with secret ZNECT_RELAY_POLICY.";
+ assert.equal(parseVersionReceipt(line),next);for(const output of ["",line+"\n"+line,"Created version "+next,"Success! Created version "+next+" with secret OTHER."])assert.throws(()=>parseVersionReceipt(output));
 });

@@ -43,22 +43,30 @@ async function inspect(get,latestId,expectedMessage){
  if(expectedMessage)need(next.annotations?.["workers/message"]===expectedMessage,"policy_version_message_mismatch");
  const fp=fingerprint(old);requireUnchangedResources(next,fp);
  requireBaseline(deployment(await get("/deployments?per_page=1")),baseline);
- need((await get("/versions?per_page=1")).items?.[0]?.id===latestId,"latest_version_changed");return fp;
+ need((await get("/versions?per_page=1")).items?.[0]?.id===latestId,"latest_version_changed");
+ const etag=next.resources?.script?.etag;
+ need(typeof etag==="string"&&/^[a-f0-9]{64}$/i.test(etag),"script_content_identity_unavailable");
+ return fp+":"+etag.toLowerCase();
 }
 export async function uploadPolicyVersion(raw,policyRaw,{get,current,verify,prepare,write}){
  policyUploadGrant(raw);
  const policy=validatePolicy(policyRaw);
+ return executePolicyClone(policy,{get,current,verify,prepare,write});
+}
+// This internal operation has no independent CLI entrypoint; only the validated
+// wrapper above can reach it from the protected job. Exported for isolated tests.
+export async function executePolicyClone(policy,{get,current,verify,prepare,write}){
  current();await verify();const fp=await inspect(get,grant.uploaded_version);
  await prepare();current();await verify();
  need(await inspect(get,grant.uploaded_version)===fp,"resource_metadata_changed");
  current();
  // Exactly one call. CLI transport/response errors have unknown outcome; never retry.
- await write(policy);
+ const receiptId=await write(policy);
  const id=(await get("/versions?per_page=1")).items?.[0]?.id;
- need(uuid.test(id||"")&&id!==grant.uploaded_version&&id!==grant.baseline_version,"new_policy_version_missing");
+ need(uuid.test(id||"")&&id===receiptId&&id!==grant.uploaded_version&&id!==grant.baseline_version,"new_policy_version_missing_or_unconfirmed");
  need(await inspect(get,id,grant.request_id)===fp,"resource_metadata_changed");
  current();
- return {source_sha:grant.source_sha,base_version:grant.uploaded_version,uploaded_version_id:id,previous_version:grant.baseline_version,deployment_id:grant.baseline_deployment,policy_input_sha256:candidateDigest,binding_metadata_preserved:true,policy_runtime_verified:false,secret_values_verified:false,activated:false};
+ return {source_sha:grant.source_sha,base_version:grant.uploaded_version,uploaded_version_id:id,previous_version:grant.baseline_version,deployment_id:grant.baseline_deployment,policy_input_sha256:candidateDigest,binding_metadata_preserved:true,script_content_hash_preserved:true,policy_runtime_verified:false,secret_values_verified:false,activated:false};
 }
 const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"../..");
 function git(args){return execFileSync("git",args,{cwd:top,env:{PATH:process.env.PATH,HOME:process.env.HOME,LANG:"C.UTF-8",GIT_TERMINAL_PROMPT:"0"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000}).trim();}
@@ -89,12 +97,16 @@ function historyReader(token){
   need(r.ok,"history_read_failed");return r.json();
  };
 }
+export function parseVersionReceipt(output){
+ const rows=typeof output==="string"?[...output.matchAll(/Success! Created version ([a-f0-9-]{36}) with secret ZNECT_RELAY_POLICY\./gi)]:[];
+ need(rows.length===1&&uuid.test(rows[0][1]),"version_receipt_unconfirmed");return rows[0][1].toLowerCase();
+}
 function cli(){
  const home=mkdtempSync(join(tmpdir(),"znect-policy-")),config=join(home,"wrangler.toml"),bin=join(root,"node_modules/.bin/wrangler");
  writeFileSync(config,'name = "znect-ci-bridge"\n',{flag:"wx",mode:0o600});
  const env={PATH:process.env.PATH,HOME:home,CI:"true",WRANGLER_SEND_METRICS:"false",WRANGLER_LOG_PATH:join(home,"wrangler.log"),LANG:"C.UTF-8"};
  const run=(args,options={})=>execFileSync(bin,args,{cwd:home,env,stdio:["pipe","pipe","pipe"],encoding:"utf8",timeout:60000,maxBuffer:1000000,...options});
- return {prepare:()=>{try{need(run(["--version"]).trim()==="4.160.0","wrangler_version_mismatch");const h=run(["versions","secret","put","--help"]);need(h.includes("--tag")&&h.includes("--message")&&h.includes("--name"),"version_secret_command_unavailable");}catch{throw Error("wrangler_preflight_failed");}},write:policy=>{try{run(policyArgs(config),{input:policy,env:{...env,CLOUDFLARE_ACCOUNT_ID:process.env.CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_API_TOKEN:process.env.CLOUDFLARE_API_TOKEN},timeout:120000});}catch{throw Error("policy_upload_outcome_unknown_inspect_before_retry");}},cleanup:()=>rmSync(home,{recursive:true,force:true})};
+ return {prepare:()=>{try{need(run(["--version"]).trim()==="4.160.0","wrangler_version_mismatch");const h=run(["versions","secret","put","--help"]);need(h.includes("--tag")&&h.includes("--message")&&h.includes("--name"),"version_secret_command_unavailable");}catch{throw Error("wrangler_preflight_failed");}},write:policy=>{try{return parseVersionReceipt(run(policyArgs(config),{input:policy,env:{...env,CLOUDFLARE_ACCOUNT_ID:process.env.CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_API_TOKEN:process.env.CLOUDFLARE_API_TOKEN},timeout:120000}));}catch{throw Error("policy_upload_outcome_unknown_inspect_before_retry");}},cleanup:()=>rmSync(home,{recursive:true,force:true})};
 }
 async function main(){
  const head=current(),parent=git(["rev-parse","HEAD^"]),q=policyUploadGrant(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
