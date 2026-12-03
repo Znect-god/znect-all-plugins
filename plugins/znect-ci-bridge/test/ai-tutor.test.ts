@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
 import {runInNewContext} from "node:vm";
 import {AI_TUTOR_PANEL,AI_TUTOR_PROMPTS,AI_TUTOR_SCRIPT} from "../src/ai-tutor";
@@ -41,33 +42,21 @@ describe("static AI tutor footer",()=>{
  });
 });
 
-describe("autonomous developer workflow",()=>{
- it("copies persistent authorized dispatch and Cibridge diagnostics in both languages",()=>{
+
+describe("universal 2.0 AI instructions",()=>{
+ it("copies both complete canonical languages and excludes maintainer-only settings",()=>{
+  const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const guide=AI_TUTOR_PROMPTS.en+"\n\n---\n\n"+AI_TUTOR_PROMPTS.ru+"\n";
+  expect(read("documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md")).toBe(guide);
+  expect(read("README_FOR_AI.md")).toBe(guide);
+  expect(read("templates/znect-ai/README_FOR_AI.md").endsWith(guide)).toBe(true);
   for(const prompt of Object.values(AI_TUTOR_PROMPTS)){
-   for(const marker of ["AGENTS.md","list_projects","check_connection","project_id/connection_id","/pipeline/run","request_id","get_job_logs","get_job_artifact","exact-subject","API-only"]) expect(prompt).toContain(marker);
+   for(const marker of ["Cibridge 2.0","AGENTS.md","list_projects","check_connection","get_status","list_recent_runs","list_runs","get_run_details","get_run","get_job_logs","get_job_test_results","get_job_artifact","project_id/connection_id","/api/v1/projects","/pipeline/run","request_id","exact-subject","API-only","OAuth","/mcp/oauth","/connect/web","/connect/mcp","prepare-relay-request.mjs","build_request_id","DNS","401/403","429","Delete session","PASS","FAIL","NOT RUN"]) expect(prompt).toContain(marker);
+   for(const marker of ["Znect-god/","znect699.workers.dev","Znect Build","Znect AI Core","ci-bridge-dev","znect-build/connection_id","ci-bridge-2.0"]) expect(prompt).not.toContain(marker);
   }
-  expect(AI_TUTOR_PROMPTS.ru).toContain("в каждой актуальной дорожной карте");
-  expect(AI_TUTOR_PROMPTS.en).toContain("every active roadmap");
- });
-});
-
-
-describe("user-owned connection discovery",()=>{
- it("checks existing routes before onboarding without author-specific infrastructure",()=>{
-  const en=AI_TUTOR_PROMPTS.en,ru=AI_TUTOR_PROMPTS.ru;
-  for(const prompt of [en,ru]){
-   expect(prompt).not.toContain("Znect-god/");
-   expect(prompt).not.toContain("znect699.workers.dev");
-   expect(prompt).toContain("DNS");expect(prompt).toContain("CI/runner/relay");
-   expect(prompt).toContain("401/403");expect(prompt).toContain("429");
-   expect(prompt).toContain("project_id/connection_id");expect(prompt).toContain("exact-subject");
-  }
-  expect(en.indexOf("Discover the user's capabilities")).toBeLessThan(en.indexOf("INITIAL SETUP ONLY"));
-  expect(ru.indexOf("Сначала самостоятельно обнаружь")).toBeLessThan(ru.indexOf("ТОЛЬКО ДЛЯ ПЕРВИЧНОЙ НАСТРОЙКИ"));
-  expect(en).toContain("manual handoff is not an automatic connection");
-  expect(ru).toContain("не называй ручной перенос автоматическим подключением");
-  expect(en).toContain("only if none is available");expect(ru).toContain("только если его нет");
-  expect(en).not.toContain("Start by asking which step I am on");
-  expect(ru).not.toContain("Начни с вопроса, на каком этапе");
+  expect(AI_TUTOR_PROMPTS.en.indexOf("Discover the user's capabilities")).toBeLessThan(AI_TUTOR_PROMPTS.en.indexOf("INITIAL SETUP ONLY"));
+  expect(AI_TUTOR_PROMPTS.ru.indexOf("Сначала самостоятельно обнаружь")).toBeLessThan(AI_TUTOR_PROMPTS.ru.indexOf("ТОЛЬКО ДЛЯ ПЕРВИЧНОЙ НАСТРОЙКИ"));
+  expect(AI_TUTOR_PROMPTS.en).toContain("Manual handoff is not an automatic connection");
+  expect(AI_TUTOR_PROMPTS.ru).toContain("Не называй ручной перенос автоматическим подключением");
  });
 });
