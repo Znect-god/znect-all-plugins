@@ -37,4 +37,4 @@ test("activation uses only confirmed candidate and never force",async()=>{
  await assert.rejects(activate(creds,grant,result,async()=>new Response("",{status:403})),/HTTP 403/);
 });
 
-test("verified-receipt preview has a new exact grant",()=>{const q={operation:"original_preview",request_id:"original-routing-preview-receipts-20261203",source_sha:"a".repeat(40),baseline_deployment:"11111111-1111-4111-8111-111111111111",baseline_version:"22222222-2222-4222-8222-222222222222",uploaded_version:"33333333-3333-4333-8333-333333333333"};assert.equal(parseRequest(q).operation,"original_preview");});
+test("policy-comparison preview accepts only the new exact grant",()=>{const q={operation:"original_preview",request_id:"original-policy-comparison-preview-20261203",source_sha:"a".repeat(40),baseline_deployment:"11111111-1111-4111-8111-111111111111",baseline_version:"22222222-2222-4222-8222-222222222222",uploaded_version:"33333333-3333-4333-8333-333333333333"};assert.equal(parseRequest(q).operation,"original_preview");assert.throws(()=>parseRequest({...q,request_id:"original-routing-preview-receipts-20261203"}));});
