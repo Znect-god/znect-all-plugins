@@ -13,7 +13,7 @@ export function parseRequest(value){
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
  if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-receipt-cursor-20261203")return value;
- if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&["original-routing-preview-receipts-20261203"].includes(value.request_id)&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
+ if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&["original-policy-comparison-preview-20261203"].includes(value.request_id)&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
  if(value.operation==="original_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&value.request_id==="original-policy-comparison-upload-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||""))return value;
  if(["deploy","acceptance"].includes(value.operation)&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
  throw Error("Invalid control operation");

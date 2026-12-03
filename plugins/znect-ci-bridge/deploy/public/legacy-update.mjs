@@ -68,9 +68,10 @@ function safeCode(e){return e instanceof Error&&/^[a-z0-9_]{1,100}$/.test(e.mess
 export function client(origin,web,mcp,overrideVersion){
  assert(allowedOrigin(origin)&&(!overrideVersion||origin===original&&uuid.test(overrideVersion)),"destination_denied");
  const forbidden=[web,mcp];
- async function call(path,token,body,expected=[200]){
+ async function call(path,token,body,expected=[200],policyDigest){
+  assert(policyDigest===undefined||(!body&&overrideVersion&&path==="/internal/relay-policy-status"&&typeof policyDigest==="string"&&policyDigest.length===64&&/^[a-f0-9]{64}$/.test(policyDigest)),"comparison_denied");
   assert(path.startsWith("/")&&!path.startsWith("//")&&new URL(path,origin).origin===origin,"path_denied");
-  const res=await fetch(origin+path,{method:body?"POST":"GET",headers:{Accept:"application/json, text/event-stream",...(overrideVersion?{"Cloudflare-Workers-Version-Overrides":worker+'="'+overrideVersion+'"'}:{}),...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(45000)});
+  const res=await fetch(origin+path,{method:body?"POST":"GET",headers:{Accept:"application/json, text/event-stream",...(overrideVersion?{"Cloudflare-Workers-Version-Overrides":worker+'="'+overrideVersion+'"'}:{}),...(token?{Authorization:"Bearer "+token}:{}),...(policyDigest===undefined?{}:{"x-znect-expected-policy-sha256":policyDigest}),...(body?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(45000)});
   if(!expected.includes(res.status)){await res.body?.cancel();throw Error("bridge_http_"+res.status);}
   if(res.status!==200){await res.body?.cancel();return {http:res.status};}
   const chunks=[];let n=0;for await(const chunk of res.body){n+=chunk.length;assert(n<=1000000,"response_limit");chunks.push(chunk);}

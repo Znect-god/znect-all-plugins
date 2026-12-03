@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {originalBaseline} from "../deploy/public/original-upload.mjs";
-import {uploaded,previewBaseline,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
+import {uploaded,previewBaseline,previewGrant,validatePolicySummary,validatePolicyComparison,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
 import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
 import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fixtures.mjs";
 import {inspectExactReceipts,resolvePinnedWorkflows,requireVerifiedHistory} from "../deploy/public/receipt-fixtures.mjs";
 import {createHash} from "node:crypto";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
-const q={operation:"original_preview",request_id:"original-routing-preview-receipts-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
+const q={operation:"original_preview",request_id:"original-policy-comparison-preview-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
 const policy={schema_version:1,policy_state:"valid",route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:true};
 function fixture(change={}){
@@ -20,7 +20,7 @@ function fixture(change={}){
   if(path.startsWith("/versions/"))return meta(path.slice(10));
   if(path==="/deployments"){writes.push(body);versions=body.versions;id=writes.length===1?stage:restored;if(change.unknown&&writes.length===1)throw Error("unknown");return {id};}
   throw Error("unexpected");
- },current:()=>{},verify:async()=>{},before:async()=>({}),preview:async(_reference,evidence)=>{if(change.partial){evidence.policy(policy);evidence.reads({runs:30,empty:1,nonempty:0,downloaded:0,log_chars:50});throw Error("artifact_or_log_fixture_unavailable");}if(change.foreign){id=foreign;throw Error("probe_failed");}if(change.fail)throw Error("probe_failed");return {policy:validatePolicySummary(policy),reads:{runs:2}};},after:async()=>{after++;}};
+ },current:()=>{},verify:async()=>{},before:async()=>({}),preview:async(_reference,evidence)=>{if(change.partial){evidence.policy(policy);evidence.reads({runs:30,empty:1,nonempty:0,downloaded:0,log_chars:50});throw Error("artifact_or_log_fixture_unavailable");}if(change.foreign){id=foreign;throw Error("probe_failed");}if(change.fail)throw Error("probe_failed");evidence.comparison({policy_matches:!change.mismatch});return {policy:validatePolicySummary(policy),reads:{runs:2}};},after:async()=>{after++;}};
  return {options,writes,after:()=>after};
 }
 test("exact grant and closed policy summary",()=>{
@@ -116,4 +116,11 @@ test("preview requires independently verified historical success and failure cla
  assert.deepEqual(requireVerifiedHistory(valid),valid.historyRuns);
  for(const patch of [{failed_run:false},{failed_job:false},{historyRuns:[]},{historyRuns:[{id:stage,status:"success"},{id:stage,status:"failed"}]},{historyRuns:[{id:stage,status:"success"},{id:restored,status:"success"}]}])assert.throws(()=>requireVerifiedHistory({...valid,...patch}),/receipt_classes_missing/);
  assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-history-20261203"}));
+});
+
+test("policy comparison discloses boolean only and preserves old deployment on mismatch",async()=>{
+ for(const v of [null,{}, {policy_matches:"true"},{policy_matches:true,digest:"secret"}])assert.throws(()=>validatePolicyComparison(v));
+ const f=fixture({mismatch:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.archive_policy_matches,false);assert.equal(r.restored_verified,true);assert.equal(r.activated,false);
+ const g=fixture(),ok=await previewOriginalVersion(q,g.options);assert.equal(ok.archive_policy_matches,true);
+ assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-receipts-20261203"}));
 });

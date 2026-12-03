@@ -11,6 +11,8 @@ test("strict request allowlist",()=>{
  assert.equal(parseRequest({operation:"acceptance",request_id:"test",source_sha:sha}).operation,"acceptance");
  assert.equal(parseRequest({operation:"original_upload",request_id:"original-policy-comparison-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}).operation,"original_upload");
  assert.throws(()=>parseRequest({operation:"original_upload",request_id:"other",source_sha:sha,baseline_deployment:d,baseline_version:v}));
+ assert.equal(parseRequest({operation:"original_preview",request_id:"original-policy-comparison-preview-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}).operation,"original_preview");
+ assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-receipts-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}));
  assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}));
  assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-evidence-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}));
  assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-history-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}));

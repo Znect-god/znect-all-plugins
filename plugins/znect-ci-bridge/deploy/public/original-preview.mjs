@@ -12,13 +12,15 @@ import {readVerifiedReceipts,requireVerifiedHistory} from "./receipt-fixtures.mj
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
-export const previewBaseline=Object.freeze({...originalBaseline,deployment:"3f30fa81-9fab-476f-a9a7-e10d8fbad2c3"});
-export const uploaded=Object.freeze({version:"d432a201-867b-4742-9531-fa6810d9b6e3",source:"b8e21a242ee0159f3fd9702b6fc98f4a752d201b"});
+export const previewBaseline=Object.freeze({...originalBaseline});
+export const uploaded=Object.freeze({version:"b58f4438-91e5-4c9e-9548-2f6f436ceae9",source:"f9bcd931fb1f1a42dab71eaeb891c4ef133fbf38"});
+// SHA-256 of the reviewed archived policy, not an exported live secret.
+const expectedPolicyDigest="cb97cd5c26b73efd450197908699ad06051c00bd36da3374cd17b3df432f5019";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function previewGrant(raw){
  const q=parseRequest(raw);
- need(q.operation==="original_preview"&&q.request_id==="original-routing-preview-receipts-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
+ need(q.operation==="original_preview"&&q.request_id==="original-policy-comparison-preview-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
  return q;
 }
 export function validatePolicySummary(value){
@@ -30,6 +32,10 @@ export function validatePolicySummary(value){
  need(value.policy_state==="valid"?(value.route_count>0):(value.route_count===0),"policy_summary_count");
  // Invalid/unregistered routes are an operational blocker, not a reason to leak policy.
  return {...value,policy_ready:value.policy_state==="valid"&&value.route_count===value.registered_route_count,all_routes_product_bound:value.route_count>0&&value.route_count===value.bound_route_count};
+}
+export function validatePolicyComparison(value){
+ need(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).join(",")==="policy_matches"&&typeof value.policy_matches==="boolean","policy_comparison_shape");
+ return value.policy_matches;
 }
 async function routing(get){
  const [s,h]=await Promise.all([get("/schedules"),get("/subdomain")]);
@@ -54,8 +60,8 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
  requireUnchangedResources(await get("/versions/"+uploaded.version),fp);
  // There is no 100% candidate deployment in this controller.
  // An ambiguous POST is not retried. Only a confirmed deployment ID permits restoration.
- let stage=null,restored=null,result=null,failure=null,restoreFailure=null,policyEvidence=null,readEvidence=null;
- const evidence={policy:value=>{policyEvidence=validatePolicySummary(value);},reads:value=>{readEvidence={...value};}};
+ let stage=null,restored=null,result=null,failure=null,restoreFailure=null,policyEvidence=null,readEvidence=null,comparisonEvidence=null;
+ const evidence={policy:value=>{policyEvidence=validatePolicySummary(value);},reads:value=>{readEvidence={...value};},comparison:value=>{comparisonEvidence=validatePolicyComparison(value);}};
  try{
   const d=await get("/deployments",{strategy:"percentage",versions:[{version_id:originalBaseline.version,percentage:100},{version_id:uploaded.version,percentage:0}]});
   need(uuid.test(d.id||""),"stage_response_invalid");stage=d.id;
@@ -77,7 +83,7 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
    }catch(e){restoreFailure=code(e);}
   }
  }
- return {stage_deployment:stage,restored_deployment:restored,previous_version:originalBaseline.version,uploaded_version:uploaded.version,activated:false,preview_passed:!failure&&!!result,restored_verified:!!restored&&!restoreFailure,policy:result?.policy??policyEvidence,read_evidence:result?.reads??readEvidence,failure,restore_failure:restoreFailure,manual_inspection_required:!stage||!!restoreFailure};
+ return {stage_deployment:stage,restored_deployment:restored,previous_version:originalBaseline.version,uploaded_version:uploaded.version,activated:false,preview_passed:!failure&&!!result,restored_verified:!!restored&&!restoreFailure,policy:result?.policy??policyEvidence,read_evidence:result?.reads??readEvidence,archive_policy_matches:comparisonEvidence,failure,restore_failure:restoreFailure,manual_inspection_required:!stage||!!restoreFailure};
 }
 const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"../..");
 function git(args){
@@ -115,6 +121,12 @@ async function main(){
   await c.call(path,null,undefined,[401]);await c.call(path,mcp,undefined,[401]);
   const summary=await c.call(path,web);
   const policy=validatePolicySummary(summary);evidence.policy(summary);
+  await c.call(path,null,undefined,[401],expectedPolicyDigest);
+  await c.call(path,mcp,undefined,[401],expectedPolicyDigest);
+  const comparison=await c.call(path,web,undefined,[200],expectedPolicyDigest);
+  evidence.comparison(comparison);
+  const negative=await c.call(path,web,undefined,[200],"0".repeat(64));
+  need(validatePolicyComparison(negative)===false,"comparison_negative_control_failed");
   const reads=(await probe(original,web,mcp,true,reference,uploaded.version,{expandFixtures:true,historyRuns:reference.historyRuns,pinnedJobs:reference.jobFixtures,onEvidence:evidence.reads})).report;
   return {policy,reads};
  };
