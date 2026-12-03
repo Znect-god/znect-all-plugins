@@ -485,13 +485,13 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "diagnose_run",
     {
-      description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Read-only; does not rerun or modify pipelines.",
+      description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Optional analysis=rules-v1 adds bounded rule-family hypotheses, not proven root causes. Read-only; does not rerun or modify pipelines.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
-      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional() }
+      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional(), analysis: z.literal("rules-v1").optional() }
     },
-    async ({ project_id, connection_id, run_id, mode }) => {
-      return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode},data=>{
+    async ({ project_id, connection_id, run_id, mode, analysis }) => {
+      return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode,analysis},data=>{
         // Preserve existing combined-client field aliases while using the common
         // strict ownership, partial-result, rate-limit and network-budget rules.
         const workflows=Array.isArray(data.workflows)?data.workflows.map(entry=>{
