@@ -33,12 +33,13 @@ type Evidence = { run_id: string; job_id: string; step_num: number; execution?: 
 type Finding = { fingerprint: string; family_fingerprint: string; rule_id: string; signature: string; category: DiagnosticCategory; observation: "pattern_match"; hypothesis: "possible_cause"; confidence: "moderate" | "high"; recommendation: string; occurrences: number; evidence: Evidence[]; evidence_limited: boolean };
 type CausalHypothesis = { candidate_fingerprint: string; potential_secondary_fingerprint: string; candidate_evidence: Evidence; secondary_evidence: Evidence; basis: "same_excerpt_order_only"; confidence: "low" };
 // The matched text is constrained by the enumerated rule vocabulary. Normalize
-// variable counts, retain only the allowlisted four-digit TypeScript code.
+// variable counts, retain only allowlisted TypeScript and HTTP codes.
 function signatureFor(rule: Rule, match: string): string {
   const compilerCode = /^error TS(\d{4}):$/i.exec(match);
   if (rule.id === "compiler-error" && compilerCode) return "ts" + compilerCode[1];
   const httpStatus=/^HTTP (401|403)$/i.exec(match);
   if(rule.id==="access-denied" && httpStatus)return "http"+httpStatus[1];
+  if(rule.id==="test-failure" && /^[1-9]\d* (?:tests? failed|failed tests?)$/i.test(match))return "failed_test_count";
   return match.toLowerCase().replace(/\d+/g,"n").replace(/[^a-z_]+/g,"_").replace(/^_+|_+$/g,"");
 }
 function validSource(s: DiagnosticLogExcerpt): boolean {
@@ -121,7 +122,7 @@ export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerp
     }
   }
   return { analysis_version: 1, fingerprint_scope: "normalized_rule_signature", data_trust: "untrusted_ci_output",
-    method: "deterministic_pattern_match", confidence_basis: "rule_match_specificity_not_causal_probability", line_reference: "redacted_excerpt_1_based", coverage: { incomplete, sources_inspected: inspected,
+    method: "deterministic_pattern_match", count_scope: "first_match_per_rule_per_line", confidence_basis: "rule_match_specificity_not_causal_probability", line_reference: "redacted_excerpt_1_based", coverage: { incomplete, sources_inspected: inspected,
       lines_inspected: linesInspected, unmatched_sources: unmatchedSources, findings_limited:findingsLimited, causal_hypotheses_limited:causalHypothesesLimited },
     root_cause_status: "unconfirmed", causal_hypotheses:causalHypotheses, findings: [...groups.values()].sort((a, b) => a.fingerprint < b.fingerprint ? -1 : a.fingerprint > b.fingerprint ? 1 : 0) };
 }
