@@ -12,16 +12,16 @@ import {readVerifiedReceipts,requireVerifiedHistory} from "./receipt-fixtures.mj
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
-// Historical preview grant is consumed. Never inherit a fresh upload lease.
-export const previewBaseline=Object.freeze({deployment:"8740a8e8-1f2a-4c1d-9df0-ae7343e8179e",version:originalBaseline.version});
-export const uploaded=Object.freeze({version:"b58f4438-91e5-4c9e-9548-2f6f436ceae9",source:"f9bcd931fb1f1a42dab71eaeb891c4ef133fbf38"});
+// Fresh lease confirmed by upload-only run 47079468374; old grant retired.
+export const previewBaseline=Object.freeze({deployment:"9430531f-fbb5-452e-ae79-a2f76b267265",version:originalBaseline.version});
+export const uploaded=Object.freeze({version:"3bbd88c3-5a65-4339-a6f5-4810a6d6e1d4",source:"b6990ee0bca46826a2a1dc6eaa1d076055cb562e"});
 // SHA-256 of the reviewed archived policy, not an exported live secret.
 const expectedPolicyDigest="cb97cd5c26b73efd450197908699ad06051c00bd36da3374cd17b3df432f5019";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function previewGrant(raw){
  const q=parseRequest(raw);
- need(q.operation==="original_preview"&&q.request_id==="original-policy-comparison-preview-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
+ need(q.operation==="original_preview"&&q.request_id==="original-2-0-0-preview-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
  return q;
 }
 export function validatePolicySummary(value){
@@ -68,6 +68,8 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
   need(uuid.test(d.id||""),"stage_response_invalid");stage=d.id;
   zeroStage(await get("/deployments?per_page=1"),stage);await pause();
   result=await preview(reference,evidence);
+  need(comparisonEvidence===true,"archived_policy_mismatch");
+  need(result?.policy?.policy_ready===true,"relay_policy_not_ready");
   zeroStage(await get("/deployments?per_page=1"),stage);
   need(await latest(get)===uploaded.version,"uploaded_version_changed");
   requireUnchangedResources(await get("/versions/"+uploaded.version),fp);await routing(get);
@@ -77,6 +79,7 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
    try{
     const observed=(await get("/deployments?per_page=1")).deployments?.[0];
     need(observed?.id===stage,"deployment_changed_before_restore");
+    zeroStage({deployments:[observed]},stage);
     const r=await get("/deployments",{strategy:"percentage",versions:[{version_id:originalBaseline.version,percentage:100}]});
     need(uuid.test(r.id||""),"restore_response_invalid");restored=r.id;
     requireBaseline(await active(get),{deployment:restored,version:originalBaseline.version});
@@ -122,10 +125,12 @@ async function main(){
   await c.call(path,null,undefined,[401]);await c.call(path,mcp,undefined,[401]);
   const summary=await c.call(path,web);
   const policy=validatePolicySummary(summary);evidence.policy(summary);
+  need(policy.policy_ready===true&&policy.route_count===5&&policy.bound_route_count===0&&policy.shared_main_route_count===0,"baseline_policy_shape_changed");
   await c.call(path,null,undefined,[401],expectedPolicyDigest);
   await c.call(path,mcp,undefined,[401],expectedPolicyDigest);
   const comparison=await c.call(path,web,undefined,[200],expectedPolicyDigest);
   evidence.comparison(comparison);
+  need(validatePolicyComparison(comparison)===true,"archived_policy_mismatch");
   const negative=await c.call(path,web,undefined,[200],"0".repeat(64));
   need(validatePolicyComparison(negative)===false,"comparison_negative_control_failed");
   const reads=(await probe(original,web,mcp,true,reference,uploaded.version,{expandFixtures:true,historyRuns:reference.historyRuns,pinnedJobs:reference.jobFixtures,onEvidence:evidence.reads})).report;

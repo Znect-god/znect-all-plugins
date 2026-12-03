@@ -7,7 +7,7 @@ import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fix
 import {inspectExactReceipts,resolvePinnedWorkflows,requireVerifiedHistory,inspectApiParameterAvailability} from "../deploy/public/receipt-fixtures.mjs";
 import {createHash} from "node:crypto";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
-const q={operation:"original_preview",request_id:"original-policy-comparison-preview-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
+const q={operation:"original_preview",request_id:"original-2-0-0-preview-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
 const policy={schema_version:1,policy_state:"valid",route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:true};
 function fixture(change={}){
@@ -24,7 +24,7 @@ function fixture(change={}){
  return {options,writes,after:()=>after};
 }
 test("exact grant and closed policy summary",()=>{
- assert.equal(previewGrant(q),q);assert.throws(()=>previewGrant({...q,uploaded_version:foreign}));assert.throws(()=>previewGrant({...q,percentage:100}));
+ assert.equal(previewGrant(q),q);assert.throws(()=>previewGrant({...q,request_id:"original-policy-comparison-preview-20261203"}));assert.throws(()=>previewGrant({...q,uploaded_version:foreign}));assert.throws(()=>previewGrant({...q,percentage:100}));
  assert.equal(validatePolicySummary(policy).policy_ready,true);assert.equal(validatePolicySummary(policy).all_routes_product_bound,false);
  for(const patch of [{route_count:201},{bound_route_count:6},{source_attribution:"verified"},{policy:"secret"},{relay_enabled:false}])assert.throws(()=>validatePolicySummary({...policy,...patch}));
 });
@@ -120,7 +120,7 @@ test("preview requires independently verified historical success and failure cla
 
 test("policy comparison discloses boolean only and preserves old deployment on mismatch",async()=>{
  for(const v of [null,{}, {policy_matches:"true"},{policy_matches:true,digest:"secret"}])assert.throws(()=>validatePolicyComparison(v));
- const f=fixture({mismatch:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.archive_policy_matches,false);assert.equal(r.restored_verified,true);assert.equal(r.activated,false);
+ const f=fixture({mismatch:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.archive_policy_matches,false);assert.equal(r.preview_passed,false);assert.equal(r.failure,"archived_policy_mismatch");assert.equal(r.restored_verified,true);assert.equal(r.activated,false);
  const g=fixture(),ok=await previewOriginalVersion(q,g.options);assert.equal(ok.archive_policy_matches,true);
  assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-receipts-20261203"}));
 });
