@@ -1,7 +1,4 @@
 {
-  "operation": "cron_live_trial",
-  "request_id": "original-cron-live-retry3-20261203",
-  "inbox_hash": "450d371f47f297c996c0a38f4e6354e038db3072c7e149c574413ea690ff24f3",
-  "inbox_commit_fingerprint": "74cd4e4e4a9be4f3802db94558709d57328173eb0b70980bcbc1681e228d6e9d",
-  "expires_at": "2026-12-03T20:53:00.000Z"
+  "operation": "inspect",
+  "request_id": "post-cron-acceptance-read-only-20261203"
 }
