@@ -20,7 +20,7 @@ describe("unified source distribution",()=>{
     try{
       execFileSync(process.execPath,[resolve("scripts/stage-product.mjs"),dest],{stdio:"pipe"});
       const manifest=JSON.parse(readFileSync(join(dest,"PRODUCT.json"),"utf8"));
-      expect(manifest).toMatchObject({product_id:"znect-ci-bridge",status:"source_candidate_not_released",simultaneous_supported:true,live_verified:false,modes:{standard:{requires_mcp:false},mcp:{requires_worker:false}}});
+      expect(manifest).toMatchObject({product_id:"znect-ci-bridge",product_version:"2.0.0",release_target:"2.0.0",status:"source_candidate_not_released",simultaneous_supported:true,live_verified:false,modes:{standard:{requires_mcp:false},mcp:{requires_worker:false}}});
       for(const mode of ["standard","mcp"])expect(JSON.parse(readFileSync(join(dest,mode,"package.json"),"utf8")).version).toBe(manifest.product_version);
       expect(existsSync(join(dest,"standard","editions","mcp"))).toBe(false);
       expect(existsSync(join(dest,"mcp","wrangler.toml"))).toBe(false);
@@ -57,6 +57,11 @@ describe("unified source distribution",()=>{
       const verify=()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
       expect(JSON.parse(verify())).toMatchObject({integrity:"passed",authenticity_verified:false,live_verified:false});
       const file=join(dest,"README.md"),original=readFileSync(file);
+      // Version mismatch must fail even with a recomputed checksum inventory.
+      const productPath=join(dest,"PRODUCT.json"),productOriginal=readFileSync(productPath),sumPath=join(dest,"SHA256SUMS"),sumOriginal=readFileSync(sumPath,"utf8");
+      writeFileSync(productPath,JSON.stringify({...manifest,release_target:"1.0.0"},null,2)+"\n");
+      writeFileSync(sumPath,sumOriginal.split("\n").map(line=>line.endsWith("  PRODUCT.json")?createHash("sha256").update(readFileSync(productPath)).digest("hex")+"  PRODUCT.json":line).join("\n"));
+      expect(verify).toThrow();writeFileSync(productPath,productOriginal);writeFileSync(sumPath,sumOriginal);
       writeFileSync(file,"tampered");expect(verify).toThrow();writeFileSync(file,original);
       // A regenerated checksum inventory must not permit removing the license.
       const checksumPath=join(dest,"SHA256SUMS"),originalSums=readFileSync(checksumPath,"utf8");

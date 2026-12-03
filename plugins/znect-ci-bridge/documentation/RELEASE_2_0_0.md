@@ -1,6 +1,6 @@
 # Cibridge — критерии следующего крупного релиза
 
-03.12.2026. Целевая версия 2.0.0, только при выполнении критериев. Текущий код и загруженный кандидат имеют версию 1.0.0. Номер сам по себе не подтверждает релиз.
+03.12.2026. Исходный инженерный кандидат имеет синхронизированную версию 2.0.0; размещённый ранее Worker остаётся 1.0.0. Публикация и активация только после выполнения критериев. Номер сам по себе не подтверждает релиз.
 
 ## Обоснование
 
@@ -33,3 +33,7 @@
 ### 03.12.2026 — API capability checkpoint
 
 [47069093174](https://github.com/Znect-god/znect-all-plugins/actions/runs/47069093174) — 4/4 PASS for the exact API-binding implementation d5280b95. Reuse the existing isolated read-only receipt controller with a fresh grant original-api-parameters-20261203; inspect at most 12 recent pipeline IDs from the exact scoped provider project, re-read exact revision, confirm terminal API run via v3 ownership and both Bridge modes. Report only counts of field presence/types, never raw values, IDs or secrets. No product build, policy mutation, traffic or deployment. Missing data or no verified API run is not proof of attribution. Old receipt grant rejected. Actual hosted measurement still pending.
+
+### 03.12.2026 — единый инженерный кандидат 2.0.0
+
+Подготовлена синхронизация версии исходников до окончательной миграции политики: root, Standard, MCP, корни lockfiles, runtime identity, plugin manifest, staging target и offline verification. Версии зависимостей, лицензия, протоколы, полномочия и активный Worker не изменены. Пакет остаётся source_candidate_not_released. Добавлены проверки совпадения версии и отказа при подменённом release_target даже с пересчитанным checksum. Точный CI новой ревизии, реальная миграция и финальная приёмка остаются открытыми.

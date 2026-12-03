@@ -88,4 +88,4 @@ describe("long press on mode navigation",()=>{
 });
 
 // A single product version must be reflected in the common runtime metadata.
-it("advertises the selected 1.0.0 product version",()=>{expect(bridgeInfo("standard","worker-rest").product_version).toBe("1.0.0");expect(bridgeInfo("mcp","stdio").product_version).toBe("1.0.0");});
+it("advertises the selected 2.0.0 product version",()=>{expect(bridgeInfo("standard","worker-rest").product_version).toBe("2.0.0");expect(bridgeInfo("mcp","stdio").product_version).toBe("2.0.0");});

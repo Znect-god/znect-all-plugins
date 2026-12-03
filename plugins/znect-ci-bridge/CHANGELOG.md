@@ -1,4 +1,7 @@
-## Unreleased — target 2.0.0 (not released)
+## Unreleased — 2.0.0 engineering candidate (not released)
+
+- Unified 2.0.0 identity across root, Standard, MCP, lockfile roots, shared runtime, staging and verification. Dependency versions and protocol versions unchanged. Hosted 1.0.0 remains active; final migration and exact candidate acceptance pending.
+- Added strict API request parameter binding, offline request preparation, and read-only bounded provider capability diagnostics; no provider write or build dispatch permissions.
 
 - Separate provider scope from requested product identity; exact product-bound routes and reviewed immutable shared-branch recipe pins. No unverified execution-provenance claim.
 - Verified zero-traffic Worker compatibility, exact archived policy equality and rollback on 03.12.2026. Policy migration and final release gates remain open; see documentation/RELEASE_2_0_0.md.

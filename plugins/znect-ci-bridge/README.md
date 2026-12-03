@@ -1,4 +1,6 @@
-# Znect CI Bridge — 1.0.0
+# Znect CI Bridge — 2.0.0 (engineering candidate)
+
+**Cibridge 2.0.0 — кандидат исходного кода, не опубликованный релиз.** Действующая размещённая версия 1.0.0 и её ключи не изменены. [Критерии выпуска 2.0.0](documentation/RELEASE_2_0_0.md).
 
 **Настройка через ИИ / AI setup:** [Znect AI Template](templates/znect-ai/README.md) · [README FOR AI](templates/znect-ai/README_FOR_AI.md). Передайте инструкцию своему ИИ; он адаптирует шаблон под ваш клиент и разрешённые проекты. / Give these instructions to your AI assistant; configure your own secure connection.
 
