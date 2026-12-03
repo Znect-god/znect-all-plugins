@@ -1,9 +1,9 @@
 {
-  "operation": "original_policy_refresh",
-  "request_id": "original-2-0-policy-refresh-20261203",
+  "operation": "original_policy_refresh_preview",
+  "request_id": "original-2-0-policy-refresh-preview-20261203",
   "source_sha": "b6990ee0bca46826a2a1dc6eaa1d076055cb562e",
   "baseline_deployment": "68e34662-691a-404d-9ef2-d0d1b71015d9",
   "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
-  "uploaded_version": "3feb6a8f-5d74-4367-b288-700925c59b04",
+  "uploaded_version": "9670efde-ecad-452f-8b06-6023130a9201",
   "policy_sha256": "d17b3bbcf86cfbc22ae11d996f0d0c73ef42bd49504705e2d81d1033abbc682a"
 }
