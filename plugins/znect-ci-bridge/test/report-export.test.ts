@@ -41,6 +41,13 @@ describe("reviewed handoff export",()=>{
     expect(read.mock.calls.every(([path])=>path.startsWith("/api/v1/")&&path.includes("connection_id=circle"))).toBe(true);
     expect(read.mock.calls.slice(1).every(([path])=>path.includes("mode=observed"))).toBe(true);
   });
+  it("requests rules only for the explicit intelligent export and reports unavailable analysis",async()=>{
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?base():detail(path.includes(id)?id:id2));
+    const result=await prepare(read,"forge","circle","intelligent",()=>true);
+    expect(read.mock.calls.slice(1).every(([path])=>path.includes("analysis=rules-v1"))).toBe(true);
+    expect(result.complete).toBe(false);
+    expect(JSON.parse(result.serialized).completeness.diagnostics_partial).toBe(true);
+  });
   it("stops further reads after 429 and retains partial metadata",async()=>{
     const read=vi.fn(async(path:string)=>{if(path.includes("/report?"))return base();throw Object.assign(new Error("limited"),{status:429});});
     const result=await prepare(read,"forge","circle","diagnostic",()=>true);
