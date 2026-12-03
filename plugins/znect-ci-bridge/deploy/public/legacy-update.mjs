@@ -82,7 +82,17 @@ export function client(origin,web,mcp,overrideVersion){
  const select=d=>{const p=d.projects?.find(p=>p.id==="znect-build"||p.name?.toLowerCase().replace(/ /g,"-")==="znect-build");const c=p?.connections?.find(x=>x.provider==="circleci");assert(p?.id&&c?.id,"project_missing");return {project_id:p.id,connection_id:c.id};};
  return {call,rpc,select,web,mcp};
 }
-export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVersion){
+// Bounded, diverse historical fixtures: no additional CircleCI jobs are launched.
+export function selectPreviewRuns(rows){
+ const groups=["failed","success"].map(status=>rows.filter(x=>x.status===status&&uuid.test(x.id||"")).slice(0,3));
+ assert(groups.every(x=>x.length>0),"run_fixture_missing");
+ const out=[];for(let i=0;i<3;i++)for(const g of groups)if(g[i])out.push(g[i]);return out;
+}
+export function spreadPreviewJobs(groups){
+ const out=[],seen=new Set();for(let i=0;i<8;i++)for(const g of groups){const id=g[i];if(uuid.test(id||"")&&!seen.has(id)){seen.add(id);out.push(id);if(out.length===8)return out;}}
+ return out;
+}
+export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVersion,options={}){
  const c=client(origin,web,mcp,overrideVersion),h=await c.call("/health");
  assert(h.status==="ok","health_failed");
  await c.call("/api/v1/projects",null,undefined,[401]);await c.call("/api/v1/projects",mcp,undefined,[401]);
@@ -95,38 +105,53 @@ export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVe
  assert(Array.isArray(a.runs)&&a.runs.length>0&&Array.isArray(b.runs),"run_list_missing");
  assert(a.runs.length===b.runs.length&&a.runs.every((x,i)=>x.id===b.runs[i].id&&x.status===b.runs[i].status),"run_parity_failed");
  const report={runs:a.runs.length,empty:0,nonempty:0,downloaded:0,log_chars:0},jobIds=new Set(),jobFixtures=[];
- for(const status of ["failed","success"]){
-  const run=a.runs.find(x=>x.status===status&&uuid.test(x.id||""));
+ const expanded=options.expandFixtures===true;
+ const candidates=expanded?selectPreviewRuns(a.runs):["failed","success"].map(status=>a.runs.find(x=>x.status===status&&uuid.test(x.id||"")));
+ const groups=[];
+ const observe=()=>{if(typeof options.onEvidence==="function")options.onEvidence({...report});};
+ observe();
+ for(const run of candidates){
   assert(run,"run_fixture_missing");
   const d=await read("/api/v1/runs/"+run.id),e=await rpc("get_run_details",{run_id:run.id});
   assert(d.run?.id===run.id&&e.run?.id===run.id&&Array.isArray(d.workflows)&&Array.isArray(e.workflows),"run_detail_mismatch");
   assert(d.workflows.map(w=>w.workflow?.id).sort().join(",")===e.workflows.map(w=>w.workflow?.id).sort().join(","),"workflow_parity_failed");
-  for(const entry of d.workflows)for(const job of entry.jobs||[])if(uuid.test(job.id||"")&&!jobIds.has(job.id)&&jobIds.size<4){jobIds.add(job.id);jobFixtures.push(job.id);}
+  const group=[];
+  if(expanded){
+   const identities=x=>x.workflows.flatMap(w=>(w.jobs||[]).map(j=>w.workflow?.id+":"+j.id)).sort().join(",");
+   assert(identities(d)===identities(e),"job_parity_failed");
+  }
+  for(const entry of d.workflows)for(const job of entry.jobs||[])if(uuid.test(job.id||"")&&!jobIds.has(job.id)&&(expanded||jobIds.size<4)){jobIds.add(job.id);group.push(job.id);}
+  groups.push(group);
  }
+ jobFixtures.push(...(expanded?spreadPreviewJobs(groups):groups.flat()));
+ if(expanded){report.fixture_candidates=jobFixtures.length;report.fixtures_read=0;report.export_checked=false;observe();}
  assert(jobFixtures.length>0,"job_fixture_missing");
  if(!requireArtifacts)return {catalog,report,jobFixtures};
- for(const jid of (reference?.jobFixtures||jobFixtures)){
+ for(const jid of (expanded?jobFixtures:(reference?.jobFixtures||jobFixtures))){
   const path="/api/v1/jobs/"+jid;
   const x=await read(path+"/artifacts"),y=await rpc("list_job_artifacts",{job_id:jid});
   assert(x.job_id===jid&&y.job_id===jid&&Array.isArray(x.artifacts)&&Array.isArray(y.artifacts),"artifact_identity_failed");
   assert(x.artifacts.map(a=>a.path).sort().join("\n")===y.artifacts.map(a=>a.path).sort().join("\n"),"artifact_parity_failed");
   assert(![...x.artifacts,...y.artifacts].some(a=>a.url||a.download_url),"artifact_url_exposed");
   if(x.artifacts.length===0)report.empty++;else report.nonempty++;
+  if(expanded)report.fixtures_read++;observe();
   const item=x.artifacts.find(x=>typeof x.path==="string"&&/\.(xml|json|jsonl|txt|log)$/i.test(x.path)&&!/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(x.path));
   if(item&&!report.downloaded){
    const params={artifact_path:item.path,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{}),max_chars:4000};
    const a=await read(path+"/artifact",params),b=await rpc("get_job_artifact",{job_id:jid,...params});
-   assert(typeof a.content==="string"&&a.content.length>0&&a.content===b.content&&a.artifact_path===item.path&&b.artifact_path===item.path,"artifact_content_failed");report.downloaded++;
+   assert(typeof a.content==="string"&&a.content.length>0&&a.content===b.content&&a.artifact_path===item.path&&b.artifact_path===item.path,"artifact_content_failed");report.downloaded++;observe();
   }
   if(!report.log_chars){
    const a=await read(path),actions=(a.job?.steps||[]).flatMap(s=>(s.actions||[]).map(x=>({...x,execution:s.execution}))).filter(x=>Number.isSafeInteger(x.stepNumber)&&Number.isSafeInteger(x.execution));
    if(actions.length){const step=actions.find(x=>x.exitCode!==undefined&&x.exitCode!==0)||actions[0],params={step_num:step.stepNumber,execution:step.execution,stream:"stdout",max_chars:4000};
-    const l=await read(path+"/logs",params),r=await rpc("get_job_logs",{job_id:jid,...params});assert(typeof l.output==="string"&&l.output===r.output,"log_parity_failed");report.log_chars=l.output.length;}
+    const l=await read(path+"/logs",params),r=await rpc("get_job_logs",{job_id:jid,...params});assert(typeof l.output==="string"&&l.output===r.output,"log_parity_failed");report.log_chars=l.output.length;observe();}
   }
+  if(expanded&&report.empty>0&&report.nonempty>0&&report.downloaded===1&&report.log_chars>0)break;
  }
  assert(report.empty>0&&report.nonempty>0&&report.downloaded===1&&report.log_chars>0,"artifact_or_log_fixture_unavailable");
  const ai=await read("/api/v1/report",{run_limit:10,event_limit:20,after:0});
  assert(ai.service==="znect-ci-bridge"&&ai.read_only===true&&ai.assistant_handoff?.bearer_token_included===false,"report_invalid");
+ if(expanded)report.export_checked=true;observe();
  return {catalog,report,jobFixtures};
 }
 

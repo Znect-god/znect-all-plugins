@@ -9,6 +9,7 @@ test("strict request allowlist",()=>{
  assert.equal(parseRequest({operation:"original_upload",request_id:"original-routing-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}).operation,"original_upload");
  assert.throws(()=>parseRequest({operation:"original_upload",request_id:"other",source_sha:sha,baseline_deployment:d,baseline_version:v}));
  assert.equal(parseRequest({operation:"original_preview",request_id:"original-routing-preview-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}).operation,"original_preview");
+ assert.equal(parseRequest({operation:"original_preview",request_id:"original-routing-preview-evidence-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u}).operation,"original_preview");
  assert.throws(()=>parseRequest({operation:"original_preview",request_id:"original-routing-preview-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v,uploaded_version:u,percentage:100}));
  for(const value of [null,{}, {operation:"shell",request_id:"x"},{operation:"legacy_update",request_id:"retired",source_sha:sha},{operation:"inspect",request_id:"x",worker:"other"},{operation:"deploy",request_id:"x",source_sha:"main"}])assert.throws(()=>parseRequest(value));
 });

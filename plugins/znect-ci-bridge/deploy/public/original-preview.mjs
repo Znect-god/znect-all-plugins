@@ -10,12 +10,14 @@ import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
+// Only the confirmed restored lease is eligible for the new, distinct retry grant.
+export const previewBaseline=Object.freeze({...originalBaseline,deployment:"3f30fa81-9fab-476f-a9a7-e10d8fbad2c3"});
 export const uploaded=Object.freeze({version:"d432a201-867b-4742-9531-fa6810d9b6e3",source:"b8e21a242ee0159f3fd9702b6fc98f4a752d201b"});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function previewGrant(raw){
  const q=parseRequest(raw);
- need(q.operation==="original_preview"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===originalBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
+ need(q.operation==="original_preview"&&q.request_id==="original-routing-preview-evidence-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
  return q;
 }
 export function validatePolicySummary(value){
@@ -41,22 +43,23 @@ function zeroStage(list,stage){
 const code=e=>e instanceof Error&&/^[a-z0-9_]{1,120}$/.test(e.message)?e.message:"probe_failed";
 export async function previewOriginalVersion(raw,{get,verify,current,before,preview,after,pause=async()=>{}}){
  previewGrant(raw);current();await verify();
- requireBaseline(await active(get),originalBaseline);
+ requireBaseline(await active(get),previewBaseline);
  need(await latest(get)===uploaded.version,"uploaded_version_changed");await routing(get);
  const old=await get("/versions/"+originalBaseline.version),next=await get("/versions/"+uploaded.version);
  need(old.id===originalBaseline.version&&next.id===uploaded.version&&old.annotations?.["workers/tag"]==="f4c5af29b3acff735896c6674560b8fecb4126d1"&&next.annotations?.["workers/tag"]===uploaded.source,"source_tag_mismatch");
  const fp=fingerprint(old);requireUnchangedResources(next,fp);
  const reference=await before();
- current();await verify();requireBaseline(await active(get),originalBaseline);need(await latest(get)===uploaded.version,"uploaded_version_changed");await routing(get);
+ current();await verify();requireBaseline(await active(get),previewBaseline);need(await latest(get)===uploaded.version,"uploaded_version_changed");await routing(get);
  requireUnchangedResources(await get("/versions/"+uploaded.version),fp);
  // There is no 100% candidate deployment in this controller.
  // An ambiguous POST is not retried. Only a confirmed deployment ID permits restoration.
- let stage=null,restored=null,result=null,failure=null,restoreFailure=null;
+ let stage=null,restored=null,result=null,failure=null,restoreFailure=null,policyEvidence=null,readEvidence=null;
+ const evidence={policy:value=>{policyEvidence=validatePolicySummary(value);},reads:value=>{readEvidence={...value};}};
  try{
   const d=await get("/deployments",{strategy:"percentage",versions:[{version_id:originalBaseline.version,percentage:100},{version_id:uploaded.version,percentage:0}]});
   need(uuid.test(d.id||""),"stage_response_invalid");stage=d.id;
   zeroStage(await get("/deployments?per_page=1"),stage);await pause();
-  result=await preview(reference);
+  result=await preview(reference,evidence);
   zeroStage(await get("/deployments?per_page=1"),stage);
   need(await latest(get)===uploaded.version,"uploaded_version_changed");
   requireUnchangedResources(await get("/versions/"+uploaded.version),fp);await routing(get);
@@ -73,7 +76,7 @@ export async function previewOriginalVersion(raw,{get,verify,current,before,prev
    }catch(e){restoreFailure=code(e);}
   }
  }
- return {stage_deployment:stage,restored_deployment:restored,previous_version:originalBaseline.version,uploaded_version:uploaded.version,activated:false,preview_passed:!failure&&!!result,restored_verified:!!restored&&!restoreFailure,policy:result?.policy??null,read_evidence:result?.reads??null,failure,restore_failure:restoreFailure,manual_inspection_required:!stage||!!restoreFailure};
+ return {stage_deployment:stage,restored_deployment:restored,previous_version:originalBaseline.version,uploaded_version:uploaded.version,activated:false,preview_passed:!failure&&!!result,restored_verified:!!restored&&!restoreFailure,policy:result?.policy??policyEvidence,read_evidence:result?.reads??readEvidence,failure,restore_failure:restoreFailure,manual_inspection_required:!stage||!!restoreFailure};
 }
 const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"../..");
 function git(args){
@@ -95,11 +98,12 @@ async function main(){
  const read=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
  const path="/internal/relay-policy-status";
  const before=async()=>{const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);return probe(original,web,mcp,false);};
- const preview=async reference=>{
+ const preview=async (reference,evidence)=>{
   const c=client(original,web,mcp,uploaded.version);
   await c.call(path,null,undefined,[401]);await c.call(path,mcp,undefined,[401]);
-  const policy=validatePolicySummary(await c.call(path,web));
-  const reads=(await probe(original,web,mcp,true,reference,uploaded.version)).report;
+  const summary=await c.call(path,web);
+  const policy=validatePolicySummary(summary);evidence.policy(summary);
+  const reads=(await probe(original,web,mcp,true,reference,uploaded.version,{expandFixtures:true,onEvidence:evidence.reads})).report;
   return {policy,reads};
  };
  const after=async reference=>{const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);await probe(original,web,mcp,false,reference);};

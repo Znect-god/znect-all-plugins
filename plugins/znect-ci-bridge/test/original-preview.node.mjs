@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {originalBaseline} from "../deploy/public/original-upload.mjs";
-import {uploaded,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
-import {secretNames} from "../deploy/public/legacy-update.mjs";
+import {uploaded,previewBaseline,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
+import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
-const q={operation:"original_preview",request_id:"original-routing-preview-20261203",source_sha:uploaded.source,baseline_deployment:originalBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
+const q={operation:"original_preview",request_id:"original-routing-preview-evidence-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
 const policy={schema_version:1,policy_state:"valid",route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:true};
 function fixture(change={}){
- let id=originalBaseline.deployment,versions=[{version_id:originalBaseline.version,percentage:100}],writes=[],after=0;
+ let id=previewBaseline.deployment,versions=[{version_id:originalBaseline.version,percentage:100}],writes=[],after=0;
  const options={get:async(path,body)=>{
   if(path==="/deployments?per_page=1")return {deployments:[{id,versions}]};
   if(path==="/versions?per_page=1")return {items:[{id:change.latest?originalBaseline.version:uploaded.version}]};
@@ -17,7 +17,7 @@ function fixture(change={}){
   if(path.startsWith("/versions/"))return meta(path.slice(10));
   if(path==="/deployments"){writes.push(body);versions=body.versions;id=writes.length===1?stage:restored;if(change.unknown&&writes.length===1)throw Error("unknown");return {id};}
   throw Error("unexpected");
- },current:()=>{},verify:async()=>{},before:async()=>({}),preview:async()=>{if(change.foreign){id=foreign;throw Error("probe_failed");}if(change.fail)throw Error("probe_failed");return {policy:validatePolicySummary(policy),reads:{runs:2}};},after:async()=>{after++;}};
+ },current:()=>{},verify:async()=>{},before:async()=>({}),preview:async(_reference,evidence)=>{if(change.partial){evidence.policy(policy);evidence.reads({runs:30,empty:1,nonempty:0,downloaded:0,log_chars:50});throw Error("artifact_or_log_fixture_unavailable");}if(change.foreign){id=foreign;throw Error("probe_failed");}if(change.fail)throw Error("probe_failed");return {policy:validatePolicySummary(policy),reads:{runs:2}};},after:async()=>{after++;}};
  return {options,writes,after:()=>after};
 }
 test("exact grant and closed policy summary",()=>{
@@ -32,3 +32,6 @@ test("zero candidate traffic, then old-only restoration",async()=>{
 test("probe failure still restores original",async()=>{const f=fixture({fail:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.preview_passed,false);assert.equal(r.restored_verified,true);assert.equal(f.writes.length,2);});
 test("unknown stage or foreign deployment never retries or overwrites",async()=>{for(const patch of [{unknown:true},{foreign:true}]){const f=fixture(patch),r=await previewOriginalVersion(q,f.options);assert.equal(r.manual_inspection_required,true);assert.equal(r.restored_verified,false);assert.equal(f.writes.length,1);}});
 test("unexpected latest upload prevents any mutation",async()=>{const f=fixture({latest:true});await assert.rejects(previewOriginalVersion(q,f.options));assert.equal(f.writes.length,0);});
+
+test("failed fixture coverage retains validated policy and bounded counts, never passes preview",async()=>{const f=fixture({partial:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.preview_passed,false);assert.equal(r.restored_verified,true);assert.equal(r.policy.route_count,5);assert.equal(r.read_evidence.downloaded,0);assert.equal(r.failure,"artifact_or_log_fixture_unavailable");});
+test("diverse fixtures are bounded and prioritize both outcomes and distinct runs",()=>{const ids=Array.from({length:12},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));const rows=ids.map((id,i)=>({id,status:i<6?"failed":"success"}));assert.deepEqual(selectPreviewRuns(rows).map(x=>x.id),[ids[0],ids[6],ids[1],ids[7],ids[2],ids[8]]);assert.deepEqual(spreadPreviewJobs([ids.slice(0,6),ids.slice(6)]),[ids[0],ids[6],ids[1],ids[7],ids[2],ids[8],ids[3],ids[9]]);assert.throws(()=>selectPreviewRuns(rows.slice(0,6)));assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-20261203"}));});
