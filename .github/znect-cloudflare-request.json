@@ -1,9 +1,9 @@
 {
-  "operation": "original_policy_upload",
-  "request_id": "original-2-0-policy-upload-20261203",
+  "operation": "original_policy_preview",
+  "request_id": "original-2-0-policy-preview-20261203",
   "source_sha": "b6990ee0bca46826a2a1dc6eaa1d076055cb562e",
   "baseline_deployment": "6ca95d01-134d-4cc7-ae93-c93453e33c60",
   "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
-  "uploaded_version": "3bbd88c3-5a65-4339-a6f5-4810a6d6e1d4",
+  "uploaded_version": "3feb6a8f-5d74-4367-b288-700925c59b04",
   "policy_sha256": "eeaa89b87079678f9597110a320637a3e99717c7407e2aa480010371551f4abc"
 }
