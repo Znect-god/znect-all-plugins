@@ -401,6 +401,29 @@ describe("Read-only browser API run details", () => {
       expect.objectContaining({ path: "test-results/results-b.xml", error: "Unable to retrieve this report artifact." })
     ]));
     expect(fetchMock).toHaveBeenCalledTimes(12);
+    expect(payload.intelligent_diagnostics).toBeUndefined();
+    fetchMock.mockClear();
+    const analyze = await worker.fetch(new Request(
+      `https://bridge.example/api/v1/diagnostics/${runId}?project_id=znect-forge&analysis=rules-v1`,
+      {headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    expect(analyze.status).toBe(200);
+    const analysisBody=await analyze.text();
+    expect(analysisBody).not.toContain("web-test-token");
+    expect(JSON.parse(analysisBody).intelligent_diagnostics).toMatchObject({
+      status:"available",analysis_version:1,root_cause_status:"unconfirmed",
+      coverage:{incomplete:true},findings:expect.arrayContaining([
+        expect.objectContaining({category:"test",evidence:expect.arrayContaining([
+          expect.objectContaining({run_id:runId,job_id:jobId,step_num:0,stream:"stdout",line_start:2})
+        ])})
+      ])
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+    fetchMock.mockClear();
+    const invalid=await worker.fetch(new Request(
+      `https://bridge.example/api/v1/diagnostics/${runId}?project_id=znect-forge&analysis=unknown`,
+      {headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    expect(invalid.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 for unknown API paths without contacting CircleCI", async () => {
