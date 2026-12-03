@@ -1,10 +1,9 @@
 {
-  "operation": "public_upload",
-  "request_id": "public-2-0-refresh-20261203-211100",
+  "operation": "public_preview",
+  "request_id": "public-2-0-preview-20261203-211520",
   "source_sha": "0771880f5f680637e7e7d4f2f1ff28ee695624ce",
   "baseline_source": "16e293eab69e6522392627084ba4090f30ac4dc9",
   "baseline_deployment": "28445f89-9d5e-4397-b0a3-0c9ec4a0c058",
   "baseline_version": "dbcf1693-628f-4ffd-b8ec-33242fccc2d8",
-  "prior_version": "38ebb07e-45c8-4986-bea7-a657a89ab1af",
-  "prior_source": "31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b"
+  "uploaded_version": "078cb9d9-08c7-4b60-bc3e-db3ecb320a58"
 }
