@@ -37,7 +37,7 @@ jobs:
             npm ci
           fi
       - name: Execute scoped request
-        if: steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview'
+        if: steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -62,6 +62,13 @@ jobs:
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
+      - name: Audit exact historical receipts (read-only, no Cloudflare credentials)
+        if: steps.request.outputs.operation == 'original_receipts'
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/deploy/public/receipt-fixtures.mjs
       - name: Observe fixed Worker health without credentials
         if: always()
         run: |

@@ -4,6 +4,7 @@ import {originalBaseline} from "../deploy/public/original-upload.mjs";
 import {uploaded,previewBaseline,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
 import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
 import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fixtures.mjs";
+import {inspectExactReceipts} from "../deploy/public/receipt-fixtures.mjs";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
 const q={operation:"original_preview",request_id:"original-routing-preview-history-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
@@ -56,4 +57,24 @@ test("historical lookup does not accept a mismatched registered project",async()
 test("failed full baseline preflight cannot stage or restore a deployment",async()=>{
  const f=fixture();f.options.before=async()=>{throw Error("historical_run_fixture_missing");};
  await assert.rejects(previewOriginalVersion(q,f.options),/historical_run_fixture_missing/);assert.equal(f.writes.length,0);
+});
+
+test("exact workflow receipts distinguish job success from terminal run success",async()=>{
+ const ids=Array.from({length:6},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+ const [p,w1,w2,r1,r2,j]=ids,slug="gh/Example/Build",calls=[];
+ const get=async path=>{
+  calls.push(path);
+  if(path==="/api/v2/workflow/"+w1)return {id:w1,pipeline_id:r1,project_slug:slug,status:"success"};
+  if(path==="/api/v2/workflow/"+w2)return {id:w2,pipeline_id:r2,project_slug:slug,status:"failed"};
+  if(path.startsWith("/api/v2/pipeline/"))return {id:path.split("/").at(-1),project_slug:slug};
+  if(path.startsWith("/api/v3/runs/"))return {data:{id:path.split("/").at(-1),references:{project:{id:p}},attributes:{phase:"ended",current_outcome:"failed"}}};
+  if(path.endsWith("/job"))return {items:[{id:j,project_slug:slug,status:path.includes(w1)?"success":"failed"}],next_page_token:null};
+  throw Error("unexpected");
+ };
+ const result=await inspectExactReceipts({slug,projectId:p,get,checkRun:async()=>true,workflowIds:[w1,w2]});
+ assert.equal(result.successful_job,true);assert.equal(result.failed_job,true);assert.equal(result.success_run,false);assert.equal(result.failed_run,true);assert.equal(calls.length,8);
+ const bad=await inspectExactReceipts({slug,projectId:p,get:async path=>path.startsWith("/api/v3/")?{data:{id:r1,references:{project:{id:r2}}}}:get(path),checkRun:async()=>{throw Error("must_not_read");},workflowIds:[w1]});
+ assert.equal(bad.rows[0].code,"receipt_run_identity");assert.equal(bad.rows[0].owned,false);assert.equal(bad.historyRuns.length,0);
+ const denied=await inspectExactReceipts({slug,projectId:p,get,checkRun:async()=>false,workflowIds:[w1]});
+ assert.equal(denied.rows[0].code,"receipt_bridge_parity");assert.equal(denied.successful_job,false);assert.equal(denied.historyRuns.length,0);
 });
