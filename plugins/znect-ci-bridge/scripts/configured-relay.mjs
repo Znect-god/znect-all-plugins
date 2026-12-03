@@ -112,6 +112,27 @@ export async function selectConfiguredRun(ctx,now,data,resolveRevision){
  const run=exactRuns[0];
  return run.providerPhase==="ended"&&TERMINAL.has(run.status)?{status:"ready",run}:{status:"awaiting_terminal"};
 }
+/** Offline preparation only. Inputs must come from the trusted operator and authenticated provider reads.
+ * Re-checks their mutual consistency, not their authenticity; scheduler independently re-reads the run.
+ * Does not authorize a build, publish an inbox, discover a product, or verify executed source code.
+ */
+export async function prepareRelayRequest(policyRaw,intentRaw,receiptRaw,now){
+ const policy=parseRelayPolicy(policyRaw),intent=parse(intentRaw,4096),receipt=parse(receiptRaw,65536);
+ if(!Number.isFinite(now)||!exact(intent,["request_id","route_id","target","recipe_sha","recipe_branch","run_id","expires_at"],["source_sha","product_id","source_repository","source_ref","source_path"])||
+    !matches(UUID,intent.run_id)||!exact(receipt,["project","connection","project_slug","run","pipeline"],["values"]))fail();
+ const route=policy.routes.find(x=>x.id===intent.route_id);
+ if(!route||!scopeOK(receipt,route)||receipt.connection?.id!==route.connection_id||
+    receipt.run?.id!==intent.run_id||receipt.run?.projectId!==route.project_id||receipt.run?.branch!==intent.recipe_branch||
+    typeof receipt.run.createdAt!=="string")fail();
+ const created=Date.parse(receipt.run.createdAt);
+ if(!Number.isFinite(created)||created>now)fail();
+ const request={version:1,...intent,not_before:new Date(created).toISOString()};
+ const ctx=parseRelayRequest(JSON.stringify(request),policy,now);
+ if(!ctx)throw Error("Configured relay request outside window.");
+ const selected=await selectConfiguredRun(ctx,now,{project:receipt.project,runs:[receipt.run]},(run,r)=>verifyConfiguredRevision({run,pipeline:receipt.pipeline,values:receipt.values,route:r,projectSlug:receipt.project_slug}));
+ if(selected.status!=="ready")throw Error("Configured relay receipt not ready.");
+ return request;
+}
 const FIXED_CODES=new Map([
  ["PRO_BUILD_ENVIRONMENT_REJECTED","environment_rejected"],
  ["PRO_CLAIM_REJECTED","claim_rejected"],

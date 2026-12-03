@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRelayPolicy,parseRelayRequest,selectConfiguredRun,buildConfiguredReport} from '../scripts/configured-relay.mjs';
+import {parseRelayPolicy,parseRelayRequest,selectConfiguredRun,buildConfiguredReport,prepareRelayRequest} from '../scripts/configured-relay.mjs';
 const common={project_id:'znect-build',connection_id:'circleci-main',recipe_repository:'Znect-god/znect-build',targets:['android-debug'],mode:'observed'};
 const forge={...common,id:'forge-android',branch_prefixes:['requests/forge/'],product:{id:'znect-forge',repository:'Znect-god/znect-forge',source_ref:'work/forge'}};
 const clock={...common,id:'clockwork-android',branch_prefixes:['requests/clockwork/'],product:{id:'znect-clockwork',repository:'Znect-god/znect-clockwork',source_ref:'work/clockwork'}};
@@ -44,4 +44,42 @@ test('shared recipe pins need an exact provider run and independent full revisio
  assert.equal(report.requested_product_id,clock.product.id);
  assert.equal(report.source_sha_verified,false);
  assert.equal(report.provenance_verified,false);
+});
+
+const intentFrom=r=>Object.fromEntries(Object.entries(r).filter(([k])=>!["version","not_before"].includes(k)));
+const receiptFor=(r,route)=>({project:{id:route.project_id,provider:"circleci"},connection:{id:route.connection_id},project_slug:"gh/"+route.recipe_repository,run:{id:r.run_id,projectId:route.project_id,branch:r.recipe_branch,commitSha:r.recipe_sha.slice(0,7),createdAt:"2026-12-02T11:30:00.000Z",status:"failed",providerPhase:"ended"},pipeline:{id:r.run_id,project_slug:"gh/"+route.recipe_repository,vcs:{branch:r.recipe_branch,revision:r.recipe_sha}}});
+const prepare=(p,i,r,t=now)=>prepareRelayRequest(JSON.stringify(p),JSON.stringify(i),JSON.stringify(r),t);
+test("prepare exact bound or shared request without a product default",async()=>{
+ for(const [request,route,routes] of [[q,clock,[forge,clock]],[sharedQ,shared,[forge,clock,shared]]]){
+  const p=policy(routes),receipt=receiptFor(request,route),result=await prepare(p,intentFrom(request),receipt);
+  assert.deepEqual(result,{...request,not_before:receipt.run.createdAt});
+  assert.equal(parse(result,p).route.id,route.id);
+  for(const key of ["route_id","run_id","product_id","source_repository","source_ref","source_sha","recipe_sha","expires_at"]){
+   const intent=intentFrom(request);delete intent[key];await assert.rejects(prepare(p,intent,receipt),key);
+  }
+  for(const patch of [{product_id:forge.product.id},{source_repository:forge.product.repository},{source_ref:"main"},{source_path:"other"},{recipe_sha:"f".repeat(40)},{recipe_branch:"wrong"},{target:"other"},{destination:"forbidden"},{not_before:request.not_before}]){
+   await assert.rejects(prepare(p,{...intentFrom(request),...patch},receipt));
+  }
+ }
+});
+test("producer reuses legacy contract only when explicitly selected; never guesses a product",async()=>{
+ const {product,...legacy}=clock,p=policy([legacy]);
+ const {product_id,source_repository,source_ref,...request}=q;
+ assert.deepEqual(await prepare(p,intentFrom(request),receiptFor(request,legacy)),{...request,not_before:"2026-12-02T11:30:00.000Z"});
+ await assert.rejects(prepare(p,intentFrom(q),receiptFor(q,legacy)));
+});
+test("producer rejects foreign, nonterminal, future, stale and inconsistent observations",async()=>{
+ const p=policy([clock]),intent=intentFrom(q);
+ for(const change of [r=>r.project.id="other",r=>r.project.provider="other",r=>r.connection.id="other",r=>r.project_slug="gh/other/repo",r=>r.run.id="123e4567-e89b-42d3-a456-426614174002",r=>r.run.branch="other",r=>r.run.projectId="other",r=>r.run.createdAt="2026-12-02T13:00:00.000Z",r=>r.run.createdAt="2026-11-30T12:00:00.000Z",r=>r.run.status="running",r=>r.run.providerPhase="started",r=>r.pipeline.id="123e4567-e89b-42d3-a456-426614174002",r=>r.pipeline.vcs.revision="f".repeat(40),r=>r.pipeline.project_slug="gh/other/repo",r=>r.extra=true]){
+  const r=receiptFor(q,clock);change(r);await assert.rejects(prepare(p,intent,r));
+ }
+ await assert.rejects(prepare(p,intent,receiptFor(q,clock),Date.parse(q.expires_at)));
+ await assert.rejects(prepare(p,{...intent,expires_at:"2026-12-04T12:00:00.000Z"},receiptFor(q,clock)));
+});
+test("opaque provider requires corroborating repository values, not name or artifact labels",async()=>{
+ const p=policy([clock]),r=receiptFor(q,clock);r.project_slug=r.pipeline.project_slug="circleci/org-id/project-id";
+ const intent=intentFrom(q);await assert.rejects(prepare(p,intent,r));
+ r.values={"pipeline.id":q.run_id,"pipeline.git.repo_owner":"Znect-god","pipeline.git.repo_name":"znect-build","pipeline.git.branch":q.recipe_branch,"pipeline.git.revision":q.recipe_sha};
+ assert.equal((await prepare(p,intent,r)).run_id,q.run_id);
+ r.values["pipeline.git.repo_name"]="znect-forge";await assert.rejects(prepare(p,intent,r));
 });

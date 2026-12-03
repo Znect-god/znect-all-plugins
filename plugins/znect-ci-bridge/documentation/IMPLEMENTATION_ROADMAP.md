@@ -495,3 +495,7 @@ Rather than repeating the historical preview, add a separate read-only operation
 
 
 Критерии выпуска, миграции отправителей, API-mode provenance и синхронизации версий: [RELEASE_2_0_0.md](RELEASE_2_0_0.md). Не активировать неподтверждённую конфигурацию; тестирование точной архивной политики завершено, повторять его без изменения конфигурации не требуется.
+
+### 03.12.2026 — совместимый подготовщик диагностических запросов
+
+В существующем configured-relay добавлен offline prepareRelayRequest и короткий CLI prepare-relay-request.mjs (root/Standard). Повторно используются точные parseRelayPolicy, parseRelayRequest, verifyConfiguredRevision, selectConfiguredRun. Требуются явные route/product identity, run UUID, scoped receipt, terminal state, immutable recipe revision; начало окна берётся из createdAt, срок до 24 ч, просроченные отклоняются. Legacy поддерживается только явным выбором unbound route; неизвестный продукт не определяется по имени ветки. Входные сведения не являются доказательством подлинности или фактического исполнения; scheduler повторно проверяет провайдера. CLI не пишет inbox, не вызывает сеть, не запускает сборки; stdout содержит только подготовленный запрос, ошибки не раскрывают вход. Документация AI дополнена. Новые тесты включены в существующую relay suite. Внешние/ручные отправители и live migration ещё не подтверждены. CI этой ревизии ожидается.
