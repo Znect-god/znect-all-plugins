@@ -1,5 +1,5 @@
 // Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
-import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
+import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
@@ -30,7 +30,7 @@ export function summarizeConfiguredRelay(env:ConfiguredRelayEnv){
   const registry=loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
   let registered=0;
   for(const route of policy.routes){try{routeConnection(registry,route);registered++;}catch{/* only count; never emit errors */}}
-  return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined||r.recipe_bindings!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
+  return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined||r.recipe_bindings!==undefined||r.api_bindings!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
  }catch{return {...empty,policy_state:"invalid"};}
 }
 /** Compare a trusted expected canonical policy digest without returning the actual digest or policy. */
@@ -94,14 +94,14 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       if(!response.ok){await discardResponseBody(response);throw Error("Configured relay revision lookup unavailable.");}
       return readBoundedJson<unknown>(response,65536,providerBudget);
     };
-    const resolveRevision=async(run:ConfiguredRun,route:ConfiguredRoute)=>{
+    const resolveRevision=async(run:ConfiguredRun,route:ConfiguredRoute,request:ConfiguredRequest)=>{
       const projectSlug=getConnection(route).projectSlug!;
       const pipeline=await legacy(run.id);
       // Opaque slugs and absent VCS fields need full independent repository/branch identity.
       const vcs=(pipeline as {vcs?:{branch?:string;revision?:string}}|null)?.vcs;
       const needsValues=!/^(?:gh|github)\//i.test(projectSlug)||!vcs?.branch||!vcs?.revision;
       const values=needsValues?await legacy(run.id,true):undefined;
-      return verifyConfiguredRevision({run,pipeline,values,route,projectSlug});
+      return verifyConfiguredRevision({run,pipeline,values,route,projectSlug,request});
     };
     const result=await runConfiguredRelay({enabled:true,policyRaw:readConfigText(env,"ZNECT_RELAY_POLICY"),now,githubToken:token,
       validateRoute:route=>{getConnection(route);},

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRelayPolicy,parseRelayRequest,selectConfiguredRun,buildConfiguredReport,prepareRelayRequest} from '../scripts/configured-relay.mjs';
+import {parseRelayPolicy,parseRelayRequest,selectConfiguredRun,buildConfiguredReport,prepareRelayRequest,verifyConfiguredRevision} from '../scripts/configured-relay.mjs';
 const common={project_id:'znect-build',connection_id:'circleci-main',recipe_repository:'Znect-god/znect-build',targets:['android-debug'],mode:'observed'};
 const forge={...common,id:'forge-android',branch_prefixes:['requests/forge/'],product:{id:'znect-forge',repository:'Znect-god/znect-forge',source_ref:'work/forge'}};
 const clock={...common,id:'clockwork-android',branch_prefixes:['requests/clockwork/'],product:{id:'znect-clockwork',repository:'Znect-god/znect-clockwork',source_ref:'work/clockwork'}};
@@ -82,4 +82,39 @@ test("opaque provider requires corroborating repository values, not name or arti
  r.values={"pipeline.id":q.run_id,"pipeline.git.repo_owner":"Znect-god","pipeline.git.repo_name":"znect-build","pipeline.git.branch":q.recipe_branch,"pipeline.git.revision":q.recipe_sha};
  assert.equal((await prepare(p,intent,r)).run_id,q.run_id);
  r.values["pipeline.git.repo_name"]="znect-forge";await assert.rejects(prepare(p,intent,r));
+});
+
+const apiRoute={...shared,recipe_bindings:shared.recipe_bindings,api_bindings:[{recipe_sha:'e'.repeat(40),target:'android-debug',build_profile:'debug',products:[clock.product,forge.product]}]};
+const apiQ={...sharedQ,recipe_sha:'e'.repeat(40),build_request_id:'actual-build-001'};
+const apiReceipt=(request=apiQ)=>{const r=receiptFor(request,apiRoute);r.pipeline.trigger={type:'api'};r.pipeline.trigger_parameters={request_id:request.build_request_id,project_id:request.product_id,source_repository:request.source_repository,source_ref:request.source_ref,source_sha:request.source_sha,build_target:request.target,build_profile:'debug',run_central_build:'true'};return r;};
+test('shared API recipe requires exact explicit provider parameters for each product',async()=>{
+ const p=policy([forge,clock,apiRoute]);
+ for(const request of [apiQ,{...apiQ,product_id:forge.product.id,source_repository:forge.product.repository,source_ref:forge.product.source_ref,source_sha:'f'.repeat(40),build_request_id:'actual-build-002'}]){
+  const receipt=apiReceipt(request),ctx=parse(request,p);
+  assert.equal((await prepare(p,intentFrom(request),receipt)).product_id,request.product_id);
+  const resolve=(run,route,q)=>verifyConfiguredRevision({run,route,request:q,pipeline:receipt.pipeline,projectSlug:receipt.project_slug});
+  const data={project:receipt.project,runs:[receipt.run]};
+  await assert.rejects(selectConfiguredRun(ctx,now,data,async()=>request.recipe_sha));
+  const result=await selectConfiguredRun(ctx,now,data,resolve);assert.equal(result.status,'ready');assert.equal(result.run.api_request_verified,true);
+  const diag={project:receipt.project,connection:receipt.connection,run:result.run,data_trust:'untrusted_ci_output',diagnostics_summary:{incomplete:true},workflows:[]};
+  const report=buildConfiguredReport(ctx,result.run,diag);assert.equal(report.api_request_verified,true);assert.equal(report.product_binding_kind,'provider_api_parameters');assert.equal(report.requested_build_request_id,request.build_request_id);assert.equal(report.provenance_verified,false);assert.equal(report.source_sha_verified,false);
+  assert.throws(()=>buildConfiguredReport(ctx,{...result.run,api_request_verified:false},diag));
+ }
+});
+test('API route blocks absent, mismatched and non-API parameter evidence',async()=>{
+ const p=policy([apiRoute]),i=intentFrom(apiQ);
+ for(const key of Object.keys(apiReceipt().pipeline.trigger_parameters)){
+  const r=apiReceipt();delete r.pipeline.trigger_parameters[key];await assert.rejects(prepare(p,i,r),key);
+  const wrong=apiReceipt();wrong.pipeline.trigger_parameters[key]='other';await assert.rejects(prepare(p,i,wrong),key);
+ }
+ for(const change of [r=>delete r.pipeline.trigger_parameters,r=>r.pipeline.trigger.type='push',r=>delete r.pipeline.trigger,r=>r.pipeline.trigger_parameters.source_path='subtree',r=>r.pipeline.id='123e4567-e89b-42d3-a456-426614174002']){
+  const r=apiReceipt();change(r);await assert.rejects(prepare(p,i,r));
+ }
+ for(const patch of [{build_request_id:undefined},{build_request_id:'../bad'},{product_id:'other-product'},{recipe_sha:'f'.repeat(40)}])assert.throws(()=>parse({...apiQ,...patch},p));
+});
+test('API policy pins reviewed recipes without conflicting or subtree bindings',()=>{
+ const api=apiRoute.api_bindings[0];
+ for(const patch of [{api_bindings:[{...api,recipe_sha:shared.recipe_bindings[0].recipe_sha}]},{api_bindings:[{...api,products:[clock.product,clock.product]}]},{api_bindings:[{...api,products:[{...clock.product,source_path:'app'}]}]},{api_bindings:[]},{api_bindings:[{...api,build_profile:'../bad'}]}])assert.throws(()=>policy([{...apiRoute,...patch}]));
+ assert.throws(()=>policy([apiRoute,{...forge,branch_prefixes:[],branches:['main']}]));
+ assert.throws(()=>parse({...sharedQ,build_request_id:'not-api'},policy([apiRoute])));
 });

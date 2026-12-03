@@ -1,5 +1,5 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
-import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt} from "./relay-product-identity.mjs";
+import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
 const SHA=/^[a-f0-9]{40}$/;
@@ -36,7 +36,7 @@ export function parseRelayPolicy(raw){
  }
  const seen=new Set();
  for(const x of p.routes){
-  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id","product","recipe_bindings"])||!validProductBinding(x)||
+  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id","product","recipe_bindings","api_bindings"])||!validProductBinding(x)||
      !matches(ID,x.id)||!matches(ID,x.project_id)||!matches(ID,x.connection_id)||!repo(x.recipe_repository)||seen.has(x.id)||
      !Array.isArray(x.targets)||x.targets.length<1||x.targets.length>20||x.targets.some(t=>!matches(ID,t))||new Set(x.targets).size!==x.targets.length||
      !Array.isArray(x.branch_prefixes)||x.branch_prefixes.length>20||x.branch_prefixes.some(t=>!prefix(t))||
@@ -56,7 +56,7 @@ export function parseRelayPolicy(raw){
 }
 export function parseRelayRequest(raw,policy,now){
  const q=parse(raw,4096);
- if(!Number.isFinite(now)||!exact(q,["version","request_id","route_id","target","recipe_sha","recipe_branch","not_before","expires_at"],["run_id","source_sha","product_id","source_repository","source_ref","source_path"])||
+ if(!Number.isFinite(now)||!exact(q,["version","request_id","route_id","target","recipe_sha","recipe_branch","not_before","expires_at"],["run_id","source_sha","product_id","source_repository","source_ref","source_path","build_request_id"])||
    q.version!==1||!matches(REQ,q.request_id)||!matches(ID,q.route_id)||!matches(ID,q.target)||!matches(SHA,q.recipe_sha)||!branch(q.recipe_branch)||
    (q.run_id!==undefined&&!matches(UUID,q.run_id))||(q.source_sha!==undefined&&!matches(SHA,q.source_sha)))fail();
  const route=policy.routes.find(x=>x.id===q.route_id);
@@ -69,7 +69,7 @@ export function parseRelayRequest(raw,policy,now){
 function scopeOK(d,r){return rec(d)&&d.project?.id===r.project_id&&d.project?.provider==="circleci"&&d.response_truncated!==true;}
 function inWindow(run,ctx,now){const t=Date.parse(run?.createdAt);return Number.isFinite(t)&&t>=ctx.start&&t<ctx.end&&t<=now;}
 function corroborates(value,full){return value===undefined||value===null||value===""||(typeof value==="string"&&/^[a-f0-9]{7,40}$/i.test(value)&&full.startsWith(value.toLowerCase()));}
-export function verifyConfiguredRevision({run,pipeline,values,route,projectSlug}){
+export function verifyConfiguredRevision({run,pipeline,values,route,projectSlug,request}){
  if(!matches(UUID,run?.id)||run.projectId!==route.project_id||pipeline?.id!==run.id||
     typeof pipeline.project_slug!=="string"||typeof projectSlug!=="string")throw Error("Configured relay provider identity mismatch.");
  const named=/^(?:gh|github)\//i.test(projectSlug);
@@ -89,24 +89,30 @@ export function verifyConfiguredRevision({run,pipeline,values,route,projectSlug}
   full=observed;
  }
  if(!full||!corroborates(run.commitSha,full))throw Error("Configured relay provider identity mismatch.");
+ if(request&&apiBindingFor(route,request)){
+  if(full!==request.recipe_sha||!verifyApiRequestParameters(route,request,pipeline))throw Error("Configured relay API parameters unverified.");
+  return {revision:full,api_request_verified:true};
+ }
  return full;
 }
 export async function selectConfiguredRun(ctx,now,data,resolveRevision){
  const {request:q,route:r}=ctx;
  if(!scopeOK(data,r)||!Array.isArray(data.runs)||data.runs.length>30)throw Error("Configured relay run list invalid.");
  // Shared-branch pins require independent provider revision resolution, not a catalog hint.
- if(r.recipe_bindings!==undefined&&typeof resolveRevision!=="function")return {status:"missing_revision"};
+ if((r.recipe_bindings!==undefined||r.api_bindings!==undefined)&&typeof resolveRevision!=="function")return {status:"missing_revision"};
  const candidates=data.runs.filter(run=>rec(run)&&run.projectId===r.project_id&&run.branch===q.recipe_branch&&inWindow(run,ctx,now)&&(!q.run_id||q.run_id===run.id));
  if(candidates.length>3||new Set(candidates.map(x=>x.id)).size!==candidates.length||candidates.some(x=>!matches(UUID,x.id)))return {status:"ambiguous_run"};
  const exactRuns=[];
  for(const run of candidates){
   let revision=typeof run.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(run.commitSha)?run.commitSha.toLowerCase():null;
   if(typeof resolveRevision==="function"){
-   const resolved=await resolveRevision(run,r);
+   const observed=await resolveRevision(run,r,q);
+   const api=apiBindingFor(r,q);
+   const resolved=api&&exact(observed,["revision","api_request_verified"])&&observed.api_request_verified===true?observed.revision:!api?observed:null;
    if(!matches(SHA,resolved)||!corroborates(run.commitSha,resolved)||(revision&&revision!==resolved))throw Error("Configured relay provider identity mismatch.");
    revision=resolved;
   }else if(!revision)return {status:"missing_revision"};
-  if(revision===q.recipe_sha)exactRuns.push({...run,commitSha:revision});
+  if(revision===q.recipe_sha)exactRuns.push({...run,commitSha:revision,...(apiBindingFor(r,q)?{api_request_verified:true}:{})});
  }
  if(exactRuns.length!==1)return {status:exactRuns.length?"ambiguous_run":candidates.length?"revision_mismatch":"awaiting_run"};
  const run=exactRuns[0];
@@ -118,7 +124,7 @@ export async function selectConfiguredRun(ctx,now,data,resolveRevision){
  */
 export async function prepareRelayRequest(policyRaw,intentRaw,receiptRaw,now){
  const policy=parseRelayPolicy(policyRaw),intent=parse(intentRaw,4096),receipt=parse(receiptRaw,65536);
- if(!Number.isFinite(now)||!exact(intent,["request_id","route_id","target","recipe_sha","recipe_branch","run_id","expires_at"],["source_sha","product_id","source_repository","source_ref","source_path"])||
+ if(!Number.isFinite(now)||!exact(intent,["request_id","route_id","target","recipe_sha","recipe_branch","run_id","expires_at"],["source_sha","product_id","source_repository","source_ref","source_path","build_request_id"])||
     !matches(UUID,intent.run_id)||!exact(receipt,["project","connection","project_slug","run","pipeline"],["values"]))fail();
  const route=policy.routes.find(x=>x.id===intent.route_id);
  if(!route||!scopeOK(receipt,route)||receipt.connection?.id!==route.connection_id||
@@ -129,7 +135,7 @@ export async function prepareRelayRequest(policyRaw,intentRaw,receiptRaw,now){
  const request={version:1,...intent,not_before:new Date(created).toISOString()};
  const ctx=parseRelayRequest(JSON.stringify(request),policy,now);
  if(!ctx)throw Error("Configured relay request outside window.");
- const selected=await selectConfiguredRun(ctx,now,{project:receipt.project,runs:[receipt.run]},(run,r)=>verifyConfiguredRevision({run,pipeline:receipt.pipeline,values:receipt.values,route:r,projectSlug:receipt.project_slug}));
+ const selected=await selectConfiguredRun(ctx,now,{project:receipt.project,runs:[receipt.run]},(run,r,request)=>verifyConfiguredRevision({run,pipeline:receipt.pipeline,values:receipt.values,route:r,projectSlug:receipt.project_slug,request}));
  if(selected.status!=="ready")throw Error("Configured relay receipt not ready.");
  return request;
 }
@@ -214,9 +220,11 @@ function reportIdentity(ctx,run){
  const {request:q,route:r}=ctx;
  if(!matches(UUID,run?.id)||run.projectId!==r.project_id||run.commitSha!==q.recipe_sha||run.branch!==q.recipe_branch||run.providerPhase!=="ended"||!TERMINAL.has(run.status)||q.run_id&&q.run_id!==run.id)
    throw Error("Configured relay diagnostic identity mismatch.");
+ if(apiBindingFor(r,q)&&run.api_request_verified!==true)throw Error("Configured relay API parameters unverified.");
  return {schema_version:2,kind:"configured_ci_diagnostic",request_id:q.request_id,route_id:r.id,target:q.target,project_id:r.project_id,connection_id:r.connection_id,
   ...(r.destination_id===undefined?{}:{report_destination_id:r.destination_id}),
   ...productReceipt(r,q),
+  ...(apiBindingFor(r,q)?{api_request_verified:true}:{}),
   recipe_repository:r.recipe_repository,recipe_sha:q.recipe_sha,recipe_branch:q.recipe_branch,requested_source_sha:q.source_sha??null,
   run_id:run.id,status:status(run.status),provider_phase:"ended",data_trust:"untrusted_ci_output",source_sha_verified:false,provenance_verified:false,raw_logs_included:false,read_only_circleci:true};
 }
@@ -276,7 +284,7 @@ function existingMatches(d,ctx){
  const {request:q,route:r}=ctx;
  return d?.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&
  d.report_destination_id===r.destination_id&&d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&
- matchesProductReceipt(d,r,q)&&d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
+ (apiBindingFor(r,q)?d.api_request_verified===true:!Object.hasOwn(d,'api_request_verified'))&&matchesProductReceipt(d,r,q)&&d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
