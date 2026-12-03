@@ -522,7 +522,43 @@ async function cacheFailureDiagnostic({jobKey,workflowKey,recipeKey,received}){
   return await targetedDiagnostic([matches[0],jobKey.slice(0,16)]);
  }catch(e){report.errors.discovery=/^http_[0-9]{3}$/.test(e?.message||"")?e.message:"read_failed";return report;}
 }
-if(Object.hasOwn(cacheDiagnosticPins,request.request_id)){
+async function isolatedOpenmwEvidence() {
+ const jid="ea76b330-e34b-4e6f-bcad-dca283d462c6", workflow="45054fd1-c757-4f27-b5db-641f7316d208";
+ const sha="114595fd0e3ab2c0496aef90dfe5d22e18c51b18", req="openmw-executor-20261203-152559";
+ const ws=select(await call("/api/v1/projects",web)), ms=select(await rpc("list_projects",{}));
+ if(ws.project_id!==ms.project_id||ws.connection_id!==ms.connection_id)throw Error("scope");
+ const read=(route,params={})=>call(route+"?"+new URLSearchParams({...ws,...params}),web);
+ const w=await read("/api/v1/runs",{limit:30}),m=await rpc("list_recent_runs",{...ms,limit:30});
+ const candidates=w.runs.filter(r=>uuid.test(r.id)&&m.runs.some(v=>v.id===r.id)&&r.branch==="main"&&
+  (r.commitSha===sha||Math.abs(Date.parse(r.createdAt)-Date.parse("2026-12-03T15:26:11Z"))<=300000)).slice(0,5);
+ for(const r of candidates){
+  const pair=await Promise.all([read("/api/v1/runs/"+r.id),rpc("get_run_details",{...ms,run_id:r.id})]);
+  if(!pair.every(v=>v.run?.id===r.id&&v.workflows?.some(f=>f.jobs?.some(j=>j.id===jid))))continue;
+  const jobs=await Promise.all([read("/api/v1/jobs/"+jid),rpc("get_job_details",{...ms,job_id:jid})]);
+  if(!jobs.every(v=>v.job?.id===jid&&v.job.workflowId===workflow&&["success","succeeded"].includes(v.job.status)))throw Error("job_identity");
+  const list=await read("/api/v1/jobs/"+jid+"/artifacts");
+  const hits=list.artifacts?.filter(v=>["executor.json","openmw-probe-report/executor.json"].includes(v.path));
+  if(hits?.length!==1)throw Error("artifact_identity");
+  const item=hits[0],args={artifact_path:item.path,max_chars:4000};
+  if(Number.isSafeInteger(item.execution))args.execution=item.execution;
+  const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
+  if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated||typeof d.content!=="string")throw Error("artifact_read");
+  const e=JSON.parse(d.content);
+  const gates=["transfer_verified","source_tree_verified","lock_verified","linux_x86_64","uid_verified","capabilities_dropped","no_new_privileges","seccomp_filter","root_read_only","offline","boundary_verified"];
+  if(e.project!=="znect-openmw-se"||e.request_id!==req||e.recipe_sha!==sha||e.source_sha!=="051d9ab03fc2eb306a7fcc414abffe17950cca95"||
+     e.source_tree!=="06870096f5317a4d7969457e931994e6677056cc"||e.boundary!=="offline-docker-volume-v1"||
+     e.image!=="python@sha256:9dd21fafb95870b99f9faa703a947d08feeb673048ad556e92ce503d0c086a95"||e.build_filesystem!=="/var/tmp/workspace"||
+     !gates.every(k=>e[k]===true)||e.sensitive_env_detected!==false||e.native_build_started!==false||e.provider_policy_verified!==false||
+     e.required_free_bytes!==21474836480||!Number.isSafeInteger(e.free_bytes)||e.free_bytes<e.required_free_bytes)throw Error("measurement");
+  return {project_id:"znect-openmw-se",request_id:req,pipeline:r.id,workflow,job:jid,recipe_sha:sha,
+    source_tree:e.source_tree,free_bytes:e.free_bytes,required_free_bytes:e.required_free_bytes,
+    boundary_verified:true,provider_policy_verified:false,native_build_started:false};
+ }
+ throw Error("run_identity");
+}
+if(request.request_id==="cibridge-status-read-20261203-152559"){
+ const result=await isolatedOpenmwEvidence();console.log(JSON.stringify({bridge_openmw_isolation:result}));
+}else if(Object.hasOwn(cacheDiagnosticPins,request.request_id)){
  const result=await cacheFailureDiagnostic(cacheDiagnosticPins[request.request_id]);console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
 }else if(request.request_id==="cibridge-status-read-20261201-195903"){
  const result=await runtimePublicEvidence(gitProbePins,true);console.log(JSON.stringify({bridge_git_probe_evidence:result}));if(result.status!=="passed")process.exitCode=1;
