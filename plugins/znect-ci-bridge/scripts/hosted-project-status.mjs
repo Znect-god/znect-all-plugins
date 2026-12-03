@@ -556,7 +556,55 @@ async function isolatedOpenmwEvidence() {
  }
  throw Error("run_identity");
 }
-if(request.request_id==="cibridge-status-read-20261203-152559"){
+const openmwBuildRuns = {
+ "cibridge-status-read-20261203-224505": ["d969332af4ba8d5b6b52216ea4befd723ac77540", "5ed667e1-de5d-4050-bf9f-32ecf1a54304", "748f3353-60c7-4351-9888-a4828eb58a70","2026-12-03T22:45:05Z"]
+};
+async function readOpenmwBuild([sha,workflow,jid,issued]){
+ const ws=select(await call("/api/v1/projects",web)),ms=select(await rpc("list_projects",{}));
+ if(ws.project_id!==ms.project_id||ws.connection_id!==ms.connection_id)throw Error("scope");
+ const read=(route,params={})=>call(route+"?"+new URLSearchParams({...ws,...params}),web);
+ const w=await read("/api/v1/runs",{limit:30}),m=await rpc("list_recent_runs",{...ms,limit:30});
+ for(const r of w.runs.filter(r=>uuid.test(r.id)&&m.runs.some(v=>v.id===r.id)&&r.branch==="main"&&
+     (r.commitSha===sha||Math.abs(Date.parse(r.createdAt)-Date.parse(issued))<=300000)).slice(0,6)){
+  const modes=await Promise.all([read("/api/v1/runs/"+r.id),rpc("get_run_details",{...ms,run_id:r.id})]);
+  if(!modes.every(v=>v.run?.id===r.id&&v.workflows?.some(f=>f.jobs?.some(j=>j.id===jid))))continue;
+  const jobs=await Promise.all([read("/api/v1/jobs/"+jid),rpc("get_job_details",{...ms,job_id:jid})]);
+  if(!jobs.every(v=>v.job?.id===jid&&v.job.workflowId===workflow&&v.job.status===jobs[0].job.status))throw Error("job_identity");
+  const job=jobs[0].job, result={project_id:"znect-openmw-se",pipeline:r.id,workflow,job:jid,recipe_sha:sha,
+    status:["failed","succeeded","success","running","started","canceled","cancelled","ended","queued"].includes(job.status)?job.status:"unknown",
+    causes:[],phases:[]};
+  const known={apt_transport:/Failed to fetch|Could not connect to snapshot|Unable to connect to snapshot/i,
+    apt_index:/does not have a Release file|repository .* is not signed/i,apt_package:/Unable to locate package/,
+    image_pull:/failed to resolve source metadata|pull access denied/i,python_version:/has no attribute 'file_digest'/,
+    source_fetch:/git.*fetch.*returned non-zero|unable to access|early EOF/i,source_check:/SOURCE_[A-Z_]+MISMATCH/,
+    archive:/download unavailable or archive hash mismatch/,missing_tool:/OPENMW_HOST_TOOL_MISSING/,
+    source_tests:/FAILED \((errors|failures)=|test suite failed/i,integrity:/Gradle.*verification failed|dependency verification failed/i,
+    build_context:/failed to compute cache key|no source files were specified/i,capacity:/no space left on device/i,
+    compiler:/fatal error:|undefined reference to/,permission:/permission denied/i};
+  const failed=(job.steps||[]).flatMap(s=>(s.actions||[]).map(a=>({...a,execution:s.execution}))).filter(a=>a.isInsignificant!==true&&Number.isSafeInteger(a.stepNumber)&&Number.isSafeInteger(a.execution)&&(a.status==="failed"||a.outcome==="failed"||a.exitCode>0)).slice(0,3);
+  for(const a of failed)for(const stream of ["stdout","stderr"]){
+    const d=await read("/api/v1/jobs/"+jid+"/logs",{step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000});
+    if(d.job_id!==jid||typeof d.output!=="string")throw Error("log_identity");
+    for(const [cause,re] of Object.entries(known))if(re.test(d.output)&&!result.causes.includes(cause))result.causes.push(cause);
+    for(const hit of d.output.matchAll(/^(?:E: Unable to locate package ([a-z0-9+.-]{1,48})|failed (downloads\/[a-zA-Z0-9_.-]{1,100}) download unavailable)/gm)){
+     result.input=hit[1]||hit[2];
+    }
+  }
+  const artifacts=await read("/api/v1/jobs/"+jid+"/artifacts");for(const name of ["phase.txt","exit-code.txt"]){
+    const hits=(artifacts.artifacts||[]).filter(x=>x.path===name||x.path==="openmw-build-report/"+name);
+    if(hits.length!==1)continue;
+    const item=hits[0],args={artifact_path:item.path,max_chars:128,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{})};
+    const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
+    if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated)throw Error("artifact_identity");
+    const v=(d.content||"").trim();if(/^(image|transfer|prepare|native|package|complete|[0-9]{1,3})$/.test(v))result.phases.push(v);
+  }
+  return result;
+ }
+ throw Error("run_identity");
+}
+if(Object.hasOwn(openmwBuildRuns,request.request_id)){
+ console.log(JSON.stringify({bridge_openmw_build:await readOpenmwBuild(openmwBuildRuns[request.request_id])}));
+}else if(request.request_id==="cibridge-status-read-20261203-152559"){
  const result=await isolatedOpenmwEvidence();console.log(JSON.stringify({bridge_openmw_isolation:result}));
 }else if(Object.hasOwn(cacheDiagnosticPins,request.request_id)){
  const result=await cacheFailureDiagnostic(cacheDiagnosticPins[request.request_id]);console.log(JSON.stringify({bridge_cache_failure:result}));if(!result.run_match||!result.job_match)process.exitCode=1;
