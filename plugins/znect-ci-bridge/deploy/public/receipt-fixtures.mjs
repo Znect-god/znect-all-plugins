@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {client,probe} from "./legacy-update.mjs";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
-export const receiptRequest="original-cibridge-acceptance-receipt-20261203";
+export const receiptRequest="original-api-capability-after-cron-20261203";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slugRE=/^(?:gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const validSlug=v=>typeof v==="string"&&slugRE.test(v)&&!v.split("/").some(x=>x==="."||x==="..");
@@ -261,11 +261,11 @@ export function requireVerifiedHistory(result){
 }
 async function main(){
  const q=JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8"));
- need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&q.operation==="original_receipts"&&q.request_id===receiptRequest&&Object.keys(q).sort().join(",")==="operation,request_id","receipt_grant_invalid");
+ need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&q.operation==="original_receipts"&&q.request_id===receiptRequest&&Object.keys(q).sort().join(",")==="operation,request_id","receipt_grant_invalid");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
- const result=await readVerifiedReceipts(web,mcp,token,{cibridgeOnly:true});
- console.log(JSON.stringify({cibridge_acceptance_receipt:result,mutated:false}));
+ const result=await readVerifiedReceipts(web,mcp,token,{apiOnly:true});
+ console.log(JSON.stringify({api_capability_after_cron:result,mutated:false}));
 
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RECEIPT AUDIT FAILED: "+safeCode(e));process.exitCode=1;});
