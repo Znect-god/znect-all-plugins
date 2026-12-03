@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseLiveTrial,classifyTrial,createTrialClient,executeTrial,recoverTrial,waitForHandler,verifyCandidateLive,candidate,liveMarker,restoreMarker} from "../deploy/public/cron-live-trial.mjs";
+import {parseLiveTrial,classifyTrial,createTrialClient,executeTrial,recoverTrial,waitForHandler,verifyCandidateLive,readActivePolicy,candidate,liveMarker,restoreMarker} from "../deploy/public/cron-live-trial.mjs";
 import {oldLease} from "../deploy/public/cron-trial-preflight.mjs";
 import {trialPin} from "../deploy/public/relay-trial-evidence.mjs";
 import {parseRequest} from "../deploy/public/github-control.mjs";
@@ -22,13 +22,24 @@ test("API client writes exact versions and tags; no activation force",async()=>{
 test("bounded propagation waits only for the expected old or new runtime",async()=>{let n=0,delays=[];assert.equal(await waitForHandler(async()=>({http:++n<3?404:401}),401,async ms=>delays.push(ms)),3);assert.deepEqual(delays,[5000,5000]);n=0;await assert.rejects(waitForHandler(async()=>({http:(n++,404)}),401,async()=>{}),/live_candidate_not_propagated/);assert.equal(n,8);await assert.rejects(waitForHandler(async()=>({http:500}),401,async()=>{}),/live_handler_unexpected/);assert.equal(await waitForHandler(async()=>({http:404}),404,async()=>{}),1);});
 
 import {refreshDigest} from "../deploy/public/original-policy-upload.mjs";
-test("actual legacy client contract: unoverridden active identity plus pinned candidate digest",async()=>{
- const originalFetch=globalThis.fetch,web="a".repeat(64),mcp="b".repeat(64),reference={project_id:"build",connection_id:"ci"};let reads=0,probes=0,matched=true;
- globalThis.fetch=async(url,o)=>{reads++;assert.equal(url,"https://znect-ci-bridge.znect699.workers.dev/internal/relay-policy-status");assert.equal(o.method,"GET");assert.equal(o.headers.Authorization,"Bearer "+web);assert.equal(o.headers["Cloudflare-Workers-Version-Overrides"],'znect-ci-bridge="'+candidate+'"');assert.equal(o.headers["x-znect-expected-policy-sha256"],refreshDigest);return Response.json({policy_matches:matched});};
- try{
-  const args={handler:async()=>({http:++probes===1?404:401}),scope:async()=>reference,reference,web,mcp,pause:async()=>{}};
-  await verifyCandidateLive(args);assert.equal(reads,1);assert.equal(probes,2);
-  matched=false;await assert.rejects(verifyCandidateLive(args),/live_policy_or_scope_mismatch/);
-  matched=true;await assert.rejects(verifyCandidateLive({...args,scope:async()=>({project_id:"foreign"})}),/live_policy_or_scope_mismatch/);
- }finally{globalThis.fetch=originalFetch;}
+test("live policy reads the active route only, with fixed digest and no preview override",async()=>{
+ const web="a".repeat(64),reference={project_id:"build",connection_id:"ci"};let reads=0,probes=0,matched=true,scope=reference;const delays=[];
+ const reader=token=>readActivePolicy(token,async(url,o)=>{
+  reads++;assert.equal(url,"https://znect-ci-bridge.znect699.workers.dev/internal/relay-policy-status");assert.equal(o.method,"GET");assert.equal(o.headers.Authorization,"Bearer "+web);assert.equal(o.headers["Cloudflare-Workers-Version-Overrides"],undefined);assert.equal(o.headers["x-znect-expected-policy-sha256"],refreshDigest);assert.equal(o.redirect,"error");
+  if(reads===1)return new Response(null,{status:404});return Response.json({policy_matches:matched});
+ });
+ const args={handler:async()=>({http:++probes===1?404:401}),scope:async()=>scope,reference,web,pause:async ms=>delays.push(ms),readPolicy:reader};
+ await verifyCandidateLive(args);assert.equal(reads,2);assert.equal(probes,2);assert.deepEqual(delays,[5000,5000]);
+ matched=false;await assert.rejects(verifyCandidateLive(args),/live_policy_or_scope_mismatch/);
+ matched=true;scope={project_id:"foreign"};await assert.rejects(verifyCandidateLive(args),/live_policy_or_scope_mismatch/);
+});
+test("active policy propagation is bounded and fails closed on other errors",async()=>{
+ const web="a".repeat(64);let reads=0,scopes=0,delays=0;
+ const args={handler:async()=>({http:401}),scope:async()=>{scopes++;return {};},reference:{},web,pause:async()=>{delays++;},readPolicy:async()=>{reads++;return {http:404};}};
+ await assert.rejects(verifyCandidateLive(args),/live_policy_not_propagated/);assert.equal(reads,3);assert.equal(delays,2);assert.equal(scopes,0);
+ for(const status of [401,403,429,500])await assert.rejects(readActivePolicy(web,async()=>new Response(null,{status})),new RegExp("live_policy_http_"+status));
+ await assert.rejects(readActivePolicy("bad",async()=>{throw Error("unexpected");}),/live_policy_credentials/);
+ for(const data of [{policy_matches:true,unexpected:"x"},{policy_matches:"true"},null])await assert.rejects(readActivePolicy(web,async()=>Response.json(data)),/live_policy_response_invalid/);
+ await assert.rejects(readActivePolicy(web,async()=>new Response("x".repeat(1025))),/live_policy_response_limit/);
+ await assert.rejects(readActivePolicy(web,async()=>{throw Error("private diagnostic");}),/live_policy_transport/);
 });

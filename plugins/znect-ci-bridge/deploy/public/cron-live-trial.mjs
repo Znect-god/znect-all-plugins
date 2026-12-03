@@ -56,14 +56,33 @@ export async function waitForHandler(read,expected,pause){
  for(let i=0;i<8;i++){const observed=await read();need([401,404].includes(observed?.http),"live_handler_unexpected");if(observed.http===expected)return i+1;if(i<7)await pause(5000);}
  throw Error(expected===401?"live_candidate_not_propagated":"live_old_not_propagated");
 }
-// The existing comparison helper intentionally denies an unpinned version.
-// Unoverridden handler and scope reads establish active behavior; the separate
-// explicitly version-pinned policy comparison preserves its existing boundary.
-export async function verifyCandidateLive({handler,scope,reference,web,mcp,pause}){
+// Live-only comparison: the deployed candidate must answer on the normal route.
+// Do not use the preview override, which is not an active-deployment proof.
+// Keep the shared preview client restriction intact. Only this fixed origin,
+// path, digest and Web credential are permitted; never return a raw response.
+export async function readActivePolicy(web,fetcher=fetch){
+ need(typeof web==="string"&&/^[a-f0-9]{64}$/.test(web),"live_policy_credentials");
+ let r;
+ try{r=await fetcher(origin+"/internal/relay-policy-status",{method:"GET",headers:{Accept:"application/json",Authorization:"Bearer "+web,"x-znect-expected-policy-sha256":refreshDigest},redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(8000)});}
+ catch{throw Error("live_policy_transport");}
+ if(r.status===404){await r.body?.cancel();return {http:404};}
+ if(r.status!==200){await r.body?.cancel();throw Error("live_policy_http_"+r.status);}
+ let n=0;const chunks=[];for await(const chunk of r.body??[]){n+=chunk.length;need(n<=1024,"live_policy_response_limit");chunks.push(chunk);}
+ let d;try{d=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("live_policy_response_invalid");}
+ need(d&&typeof d==="object"&&!Array.isArray(d)&&Object.keys(d).length===1&&typeof d.policy_matches==="boolean","live_policy_response_invalid");
+ return {policy_matches:d.policy_matches};
+}
+export async function verifyCandidateLive({handler,scope,reference,web,pause,readPolicy=readActivePolicy}){
  await waitForHandler(handler,401,pause);
- const pinned=client(origin,web,mcp,candidate);
- const [a,b]=await Promise.all([scope(),pinned.call("/internal/relay-policy-status",web,undefined,[200],refreshDigest)]);
- need(JSON.stringify(a)===JSON.stringify(reference)&&b.policy_matches===true,"live_policy_or_scope_mismatch");
+ // A normal request can still reach the previous version during propagation.
+ // Retry only 404, never an auth failure, mismatch, or unexpected response.
+ for(let i=0;i<3;i++){
+  const b=await readPolicy(web);
+  if(b?.http===404){if(i<2){await pause(5000);continue;}throw Error("live_policy_not_propagated");}
+  need(b?.policy_matches===true,"live_policy_or_scope_mismatch");
+  const a=await scope();need(JSON.stringify(a)===JSON.stringify(reference),"live_policy_or_scope_mismatch");
+  return;
+ }
 }
 export async function recoverTrial({history,verifyMetadata,restore,oldProbe,pause=async()=>{}}){
  let state=classifyTrial(await history());
@@ -100,7 +119,11 @@ export async function executeTrial(q,deps){
  let stage=null,started=clock(),finished=null,failure=null,recovery=null,evidence=null,attempted=false;
  try{
   attempted=true;const x=await activate();stage=x.id;const s=classifyTrial(await history());need(s.state==="owned_live"&&s.id===stage,"live_activation_unconfirmed");
-  await candidateProbe(reference);const deadline=started+145000;
+  await verifyMetadata({deployment:stage,version:candidate});
+  await candidateProbe(reference);
+  const confirmed=classifyTrial(await history());need(confirmed.state==="owned_live"&&confirmed.id===stage,"live_activation_lease_changed");
+  await verifyMetadata({deployment:stage,version:candidate});
+  const deadline=started+145000;
   do{
    const t=clock();if(t>=deadline)break;
    const observed=await observe(started,t);if(observed.scheduled_publication_observed){evidence=observed;break;}
@@ -132,7 +155,7 @@ async function main(){
  const pause=ms=>new Promise(r=>setTimeout(r,ms??7000));
  const handler=()=>c.call(path,null,undefined,[401,404]);
  const oldProbe=async()=>{await waitForHandler(handler,404,pause);return scope();};
- const candidateProbe=reference=>verifyCandidateLive({handler,scope,reference,web,mcp,pause});
+ const candidateProbe=reference=>verifyCandidateLive({handler,scope,reference,web,pause});
  const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:expires=>readLiveEligibility(expires,"cibridge-relay-live-retry2-20261203"),observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
  const result=mode==="recover"?await recoverTrial(deps):await executeTrial(q,deps);
  const {restoredScope:omitted,...sanitized}=result;
