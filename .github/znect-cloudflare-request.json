@@ -1,4 +1,4 @@
 {
-  "operation": "cron_http_audit",
-  "request_id": "original-cron-http-audit-20261203"
+  "operation": "cron_trial_preflight",
+  "request_id": "original-cron-restored-preflight-20261203"
 }
