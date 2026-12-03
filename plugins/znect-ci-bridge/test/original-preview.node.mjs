@@ -4,7 +4,7 @@ import {originalBaseline} from "../deploy/public/original-upload.mjs";
 import {uploaded,previewBaseline,previewGrant,validatePolicySummary,validatePolicyComparison,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
 import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
 import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fixtures.mjs";
-import {inspectExactReceipts,resolvePinnedWorkflows,requireVerifiedHistory} from "../deploy/public/receipt-fixtures.mjs";
+import {inspectExactReceipts,resolvePinnedWorkflows,requireVerifiedHistory,inspectApiParameterAvailability} from "../deploy/public/receipt-fixtures.mjs";
 import {createHash} from "node:crypto";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
 const q={operation:"original_preview",request_id:"original-policy-comparison-preview-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
@@ -123,4 +123,19 @@ test("policy comparison discloses boolean only and preserves old deployment on m
  const f=fixture({mismatch:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.archive_policy_matches,false);assert.equal(r.restored_verified,true);assert.equal(r.activated,false);
  const g=fixture(),ok=await previewOriginalVersion(q,g.options);assert.equal(ok.archive_policy_matches,true);
  assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-receipts-20261203"}));
+});
+
+test("API capability measurement is scoped, bounded and never exports values",async()=>{
+ const slug="gh/Example/Build",projectId="11111111-1111-4111-8111-111111111111",run="22222222-2222-4222-8222-222222222222",rev="a".repeat(40);
+ const item={id:run,project_slug:slug,vcs:{revision:rev}};
+ const params={request_id:"private",project_id:"private",source_repository:"private",source_ref:"private",source_sha:"private",build_target:"private",build_profile:"private",run_central_build:true};
+ const read=(patch={})=>async path=>path.endsWith("/pipeline")?{items:[item]}:path.includes("/api/v3/")?{data:{id:run,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}}}:{...item,trigger:{type:"api"},trigger_parameters:params,...patch};
+ const checkIdentity=async(id,status)=>id===run&&status==="failed";
+ const good=await inspectApiParameterAvailability({slug,projectId,get:read(),checkIdentity});
+ assert.equal(good.all_required_types,1);assert.equal(good.verified_terminal_api,1);assert.equal(good.source_provenance_verified,false);assert.ok(!JSON.stringify(good).includes("private"));assert.ok(!JSON.stringify(good).includes(run));
+ const missing=await inspectApiParameterAvailability({slug,projectId,get:read({trigger_parameters:undefined}),checkIdentity});assert.equal(missing.missing,1);assert.equal(missing.all_required_types,0);
+ const wrong=await inspectApiParameterAvailability({slug,projectId,get:read({trigger_parameters:{...params,run_central_build:1}}),checkIdentity});assert.equal(wrong.invalid,1);
+ const push=await inspectApiParameterAvailability({slug,projectId,get:read({trigger:{type:"webhook"}}),checkIdentity});assert.equal(push.api,0);
+ await assert.rejects(inspectApiParameterAvailability({slug,projectId,get:read({project_slug:"gh/Example/Other"}),checkIdentity}),/receipt_pipeline_identity/);
+ await assert.rejects(inspectApiParameterAvailability({slug,projectId,get:read(),checkIdentity:async()=>false}),/receipt_bridge_parity/);
 });

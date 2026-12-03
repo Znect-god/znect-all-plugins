@@ -29,3 +29,7 @@
 ### Общий API-рецепт
 
 Добавлен opt-in api_bindings с точным подтверждением параметров запуска по существующему scoped pipeline GET. При отсутствии полей публикация отклоняется. Это подтверждает параметры запроса, не исполнение исходников. Реальная доступность параметров, источник исполнения, отправители и миграция политики остаются открытыми; CI ожидается.
+
+### 03.12.2026 — API capability checkpoint
+
+[47069093174](https://github.com/Znect-god/znect-all-plugins/actions/runs/47069093174) — 4/4 PASS for the exact API-binding implementation d5280b95. Reuse the existing isolated read-only receipt controller with a fresh grant original-api-parameters-20261203; inspect at most 12 recent pipeline IDs from the exact scoped provider project, re-read exact revision, confirm terminal API run via v3 ownership and both Bridge modes. Report only counts of field presence/types, never raw values, IDs or secrets. No product build, policy mutation, traffic or deployment. Missing data or no verified API run is not proof of attribution. Old receipt grant rejected. Actual hosted measurement still pending.

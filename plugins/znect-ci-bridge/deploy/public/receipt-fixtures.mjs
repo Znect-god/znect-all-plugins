@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {client,probe} from "./legacy-update.mjs";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
-export const receiptRequest="original-receipt-cursor-20261203";
+export const receiptRequest="original-api-parameters-20261203";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slugRE=/^(?:gh|github|circleci)\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const validSlug=v=>typeof v==="string"&&slugRE.test(v)&&!v.split("/").some(x=>x==="."||x==="..");
@@ -128,9 +128,41 @@ async function provider(token,path,v3,fetcher=fetch){
  const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;need(size<=1000000,"receipt_response_limit");chunks.push(chunk);}
  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("receipt_response_invalid");}
 }
+// Capability measurement only: a field's presence is not source provenance.
+const apiParameterKeys=Object.freeze(["request_id","project_id","source_repository","source_ref","source_sha","build_target","build_profile","run_central_build"]);
+export async function inspectApiParameterAvailability({slug,projectId,get,checkIdentity}){
+ need(validSlug(slug)&&uuid.test(projectId),"receipt_scope_invalid");
+ const page=await get("/api/v2/project/"+slug.split("/").map(encodeURIComponent).join("/")+"/pipeline");
+ need(Array.isArray(page?.items)&&page.items.length<=100,"receipt_pipeline_page_invalid");
+ const sampled=page.items.slice(0,12),seen=new Set(),counts={inspected:0,api:0,verified_terminal_api:0,parameters_object:0,all_required_types:0,missing:0,invalid:0,source_provenance_verified:false};
+ for(const item of sampled){
+  need(uuid.test(item?.id||"")&&validSlug(item.project_slug)&&normalize(item.project_slug)===normalize(slug)&&!seen.has(item.id),"receipt_pipeline_identity");seen.add(item.id);
+  const p=await get("/api/v2/pipeline/"+item.id);
+  need(p?.id===item.id&&validSlug(p.project_slug)&&normalize(p.project_slug)===normalize(slug)&&typeof item.vcs?.revision==="string"&&/^[a-f0-9]{40}$/i.test(item.vcs.revision)&&p.vcs?.revision===item.vcs.revision,"receipt_pipeline_identity");
+  counts.inspected++;
+  if(p.trigger?.type!=="api")continue;
+  counts.api++;
+  const v=(await get("/api/v3/runs/"+item.id,true))?.data;
+  need(v?.id===item.id&&v.references?.project?.id===projectId,"receipt_run_identity");
+  const status=v.attributes?.phase==="ended"?outcome(v.attributes?.current_outcome):"other";
+  if(status==="other")continue;
+  need(await checkIdentity(item.id,status)===true,"receipt_bridge_parity");
+  counts.verified_terminal_api++;
+  const params=p.trigger_parameters;
+  if(params===undefined||params===null){counts.missing++;continue;}
+  if(typeof params!=="object"||Array.isArray(params)){counts.invalid++;continue;}
+  counts.parameters_object++;
+  const has=k=>Object.hasOwn(params,k);
+  if(!apiParameterKeys.every(has)){counts.missing++;continue;}
+  if(apiParameterKeys.slice(0,-1).every(k=>typeof params[k]==="string"&&params[k].length>0)&&[true,false,"true","false"].includes(params.run_central_build))counts.all_required_types++;
+  else counts.invalid++;
+ }
+ return counts;
+}
+
 // Shared read-only receipt finder. The same verified evidence is reused by
 // the baseline preflight; no second search implementation or raw ID export.
-export async function readVerifiedReceipts(web,mcp,token){
+export async function readVerifiedReceipts(web,mcp,token,{apiOnly=false}={}){
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
  const c=client(origin,web,mcp),w=c.select(await c.call("/api/v1/projects",web)),m=c.select(await c.rpc("list_projects",{}));
  need(w.project_id===m.project_id&&w.connection_id===m.connection_id,"receipt_bridge_scope");
@@ -139,6 +171,12 @@ export async function readVerifiedReceipts(web,mcp,token){
  const get=(path,v3=false)=>provider(token,path,v3);
  const p=await get("/api/v2/project/"+slug.split("/").map(encodeURIComponent).join("/"));
  need(uuid.test(p?.id||"")&&validSlug(p.slug)&&normalize(p.slug)===normalize(slug),"receipt_project_identity");
+ if(apiOnly){
+  return inspectApiParameterAvailability({slug,projectId:p.id,get,checkIdentity:async(runId,status)=>{
+   const a=await c.call("/api/v1/runs/"+runId+"?"+new URLSearchParams(w),web),b=await c.rpc("get_run_details",{...m,run_id:runId});
+   return [a,b].every(x=>x.response_truncated!==true&&x.run?.id===runId&&x.run.projectId===w.project_id&&outcome(x.run.status)===status);
+  }});
+ }
  const checkRun=async(runId,workflowId,status,jobs)=>{
   const a=await c.call("/api/v1/runs/"+runId+"?"+new URLSearchParams(w),web),b=await c.rpc("get_run_details",{...m,run_id:runId});
   for(const x of [a,b]){
@@ -164,15 +202,9 @@ async function main(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-dev"&&process.env.GITHUB_EVENT_NAME==="push"&&q.operation==="original_receipts"&&q.request_id===receiptRequest&&Object.keys(q).sort().join(",")==="operation,request_id","receipt_grant_invalid");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
- const result=await readVerifiedReceipts(web,mcp,token);
- let fixture=null;
- if(result.success_run&&result.failed_run){
-  let counts=null;
-  try{const x=await probe(origin,web,mcp,true,undefined,undefined,{expandFixtures:true,historyRuns:result.historyRuns,onEvidence:value=>{counts=value;}});fixture={passed:true,counts:x.report};}
-  catch(e){fixture={passed:false,counts,code:safeCode(e)};}
- }
- const {historyRuns,...safe}=result;
- console.log(JSON.stringify({receipt_audit:{...safe,fixture,mutated:false}}));
- if(!fixture?.passed)process.exitCode=1;
+ const result=await readVerifiedReceipts(web,mcp,token,{apiOnly:true});
+ console.log(JSON.stringify({api_parameter_capability:result,mutated:false}));
+ // Zero verified API runs is an inconclusive observation, not a PASS of attribution.
+
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RECEIPT AUDIT FAILED: "+safeCode(e));process.exitCode=1;});
