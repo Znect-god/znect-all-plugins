@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync,rmSync} from "node:fs";
 import {dirname,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {inspectHosted,prepareUpload,confirmUpload,requireUploadBaseline,uploadConfig,uploadArgs,verifyChecks,githubReader} from "./build.mjs";
-import {policyUploadGrant} from "./original-policy-upload.mjs";
+import {policyUploadGrant,policyPreviewGrant} from "./original-policy-upload.mjs";
 const repo="Znect-god/znect-all-plugins", branch="ci-bridge-2.0";
 const requestPath=".github/znect-cloudflare-request.json";
 const shaPattern=/^[a-f0-9]{40}$/;
@@ -24,6 +24,7 @@ export function parseRequest(value){
   if(Object.keys(approved).every(k=>value[k]===approved[k]))return value;
  }
  if(value.operation==="original_policy_upload")return policyUploadGrant(value);
+ if(value.operation==="original_policy_preview")return policyPreviewGrant(value);
  throw Error("Invalid control operation");
 }
 export function makeGrant(report,raw){
@@ -46,7 +47,7 @@ function current(){
 async function main(){
  const head=current();
  const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
- if(["original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload"].includes(request.operation))throw Error("Use isolated original Worker controller");
+ if(["original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_preview"].includes(request.operation))throw Error("Use isolated original Worker controller");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
  const report=await inspectHosted(credentials);
  console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));

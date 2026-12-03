@@ -139,3 +139,34 @@ test("API capability measurement is scoped, bounded and never exports values",as
  await assert.rejects(inspectApiParameterAvailability({slug,projectId,get:read({project_slug:"gh/Example/Other"}),checkIdentity}),/receipt_pipeline_identity/);
  await assert.rejects(inspectApiParameterAvailability({slug,projectId,get:read(),checkIdentity:async()=>false}),/receipt_bridge_parity/);
 });
+
+import {policyPreview,policyPreviewGrant,grant as policyUpload} from "../deploy/public/original-policy-upload.mjs";
+test("policy clone grant is fixed and distinct from historical preview",()=>{
+ assert.equal(policyPreviewGrant(policyPreview),policyPreview);
+ for(const k of Object.keys(policyPreview))assert.throws(()=>policyPreviewGrant({...policyPreview,[k]:"wrong"}));
+ assert.throws(()=>policyPreviewGrant({...policyPreview,activate:true}));
+ assert.throws(()=>previewGrant(policyPreview));
+});
+function policyFixture(patch={}){
+ const q=policyPreview,base=fixture();let id=q.baseline_deployment,versions=[{version_id:q.baseline_version,percentage:100}],writes=[];
+ const get=async(path,body)=>{
+  if(path==="/deployments?per_page=1")return {deployments:[{id,versions}]};
+  if(path==="/versions?per_page=1")return {items:[{id:q.uploaded_version}]};
+  if(path==="/deployments"){writes.push(body);id=writes.length===1?stage:restored;versions=body.versions;return {id};}
+  if(path.startsWith("/versions/")){
+   const k=path.slice(10),v=meta(k);
+   if(k!==q.baseline_version)v.annotations["workers/tag"]=q.source_sha;
+   if(k===q.uploaded_version)v.annotations["workers/message"]=policyUpload.request_id;
+   v.resources.script={etag:patch.changedCode&&k===q.uploaded_version?"b".repeat(64):"a".repeat(64)};return v;
+  }
+  return base.options.get(path,body);
+ };
+ return {writes,options:{...base.options,get,preview:async(_,e)=>{const s={...policy,bound_route_count:patch.unbound?0:5};e.comparison({policy_matches:!patch.badDigest});e.policy(s);return {policy:validatePolicySummary(s),reads:{runs:2}};}}};
+}
+test("exact bound policy clone preview restores old-only lease",async()=>{
+ const f=policyFixture(),r=await previewOriginalVersion(policyPreview,f.options);assert.equal(r.preview_passed,true);assert.equal(r.restored_verified,true);assert.equal(r.candidate_policy_matches,true);assert.equal(r.policy.bound_route_count,5);assert.equal(r.activated,false);assert.deepEqual(f.writes.map(x=>x.versions),[[{version_id:policyPreview.baseline_version,percentage:100},{version_id:policyPreview.uploaded_version,percentage:0}],[{version_id:policyPreview.baseline_version,percentage:100}]]);
+});
+test("policy clone denies changed executable before mutation; wrong digest or unbound routes restore",async()=>{
+ const bad=policyFixture({changedCode:true});await assert.rejects(previewOriginalVersion(policyPreview,bad.options),/policy_clone_code_changed/);assert.equal(bad.writes.length,0);
+ for(const patch of [{badDigest:true},{unbound:true}]){const f=policyFixture(patch),r=await previewOriginalVersion(policyPreview,f.options);assert.equal(r.preview_passed,false);assert.equal(r.restored_verified,true);assert.equal(f.writes.length,2);}
+});

@@ -21,6 +21,10 @@ const digest=v=>createHash("sha256").update(canonical(v)).digest("hex");
 export function policyUploadGrant(value){
  need(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===Object.keys(grant).length&&Object.keys(grant).every(k=>Object.hasOwn(value,k)&&value[k]===grant[k]),"policy_grant_denied");return value;
 }
+export const policyPreview=Object.freeze({"operation":"original_policy_preview","request_id":"original-2-0-policy-preview-20261203","source_sha":"b6990ee0bca46826a2a1dc6eaa1d076055cb562e","baseline_deployment":"6ca95d01-134d-4cc7-ae93-c93453e33c60","baseline_version":"7002604c-3354-435b-b4a7-7700ef69b5c1","uploaded_version":"3feb6a8f-5d74-4367-b288-700925c59b04","policy_sha256":"eeaa89b87079678f9597110a320637a3e99717c7407e2aa480010371551f4abc"});
+export function policyPreviewGrant(value){
+ need(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===Object.keys(policyPreview).length&&Object.keys(policyPreview).every(k=>Object.hasOwn(value,k)&&value[k]===policyPreview[k]),"policy_preview_grant_denied");return value;
+}
 export function validatePolicy(raw,{candidate=candidateDigest,archive=archiveDigest}={}){
  need(typeof raw==="string"&&Buffer.byteLength(raw)>0&&Buffer.byteLength(raw)<=65536,"policy_payload_missing_or_oversize");
  let policy;try{policy=parseRelayPolicy(raw);}catch{throw Error("policy_payload_invalid");}
@@ -81,18 +85,19 @@ const history=[
  {id:47080612589,sha:"d38134fe9d3f1d16e7ac240b72bfc4b8bce619cb",branch:"ci-bridge-dev",path:".github/workflows/znect-cloudflare-control.yml",jobs:null},
  {id:47093942085,sha:"01c8ac34d9b175b29dc16e16ba663c08d066b170",branch, path:".github/workflows/znect-cloudflare-control.yml",jobs:null}
 ];
-export async function verifyHistory(get){
- for(const pin of history){
+const policyReceipt={id:47097410923,sha:"d8738f97f23351bba90177d9e670b552ab81941b",branch,path:".github/workflows/znect-cloudflare-control.yml",jobs:null};
+export async function verifyHistory(get,includePolicy=false){
+ for(const pin of includePolicy?[...history,policyReceipt]:history){
   const r=await get("runs/"+pin.id);
   need(r.id===pin.id&&r.head_sha===pin.sha&&r.head_branch===pin.branch&&r.event==="push"&&r.head_repository?.full_name===repo&&r.path===pin.path&&r.status==="completed"&&r.conclusion==="success","historical_ci_identity_mismatch");
   const jobs=await get("runs/"+pin.id+"/jobs?filter=latest&per_page=100");
   need(Array.isArray(jobs.jobs)&&jobs.jobs.length===(pin.jobs?.length??1)&&jobs.jobs.every(j=>j.status==="completed"&&j.conclusion==="success")&&(!pin.jobs||pin.jobs.every(name=>jobs.jobs.filter(j=>j.name===name).length===1)),"historical_ci_jobs_invalid");
  }
 }
-function historyReader(token){
+export function historyReader(token){
  need(typeof token==="string"&&token.length>0&&!/[\r\n]/.test(token),"ci_read_token_missing");
  return async path=>{
-  need(history.some(p=>path==="runs/"+p.id||path==="runs/"+p.id+"/jobs?filter=latest&per_page=100"),"history_path_denied");
+  need([...history,policyReceipt].some(p=>path==="runs/"+p.id||path==="runs/"+p.id+"/jobs?filter=latest&per_page=100"),"history_path_denied");
   const r=await fetch("https://api.github.com/repos/"+repo+"/actions/"+path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","User-Agent":"Znect-Policy-Controller"},redirect:"error",signal:AbortSignal.timeout(20000)});
   need(r.ok,"history_read_failed");return r.json();
  };
