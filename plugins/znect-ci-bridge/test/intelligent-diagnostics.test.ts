@@ -44,6 +44,15 @@ describe("deterministic diagnostic rule families", () => {
     expect(analyzeDiagnosticExcerpts([log("0 tests failed\n0 failed tests")], false).findings).toEqual([]);
     expect(analyzeDiagnosticExcerpts([log("FAILURES!!!")], false).findings[0].category).toBe("test");
   });
+  it("bounds source count and very long lines", () => {
+    const report=analyzeDiagnosticExcerpts(Array.from({length:7},(_,i)=>log("x".repeat(2100)+"\nERESOLVE",{jobId:"job-"+i})),false);
+    expect(report.coverage).toMatchObject({incomplete:true,sources_inspected:6});
+    expect(report.findings[0].occurrences).toBe(6);
+  });
+  it("preserves line references for CRLF and ANSI formatting", () => {
+    const report=analyzeDiagnosticExcerpts([log("hello\r\n\x1b[31mERESOLVE\x1b[0m")],false);
+    expect(report.findings[0].evidence[0].line_start).toBe(2);
+  });
   it("does not match an incomplete final line", () => {
     const report = analyzeDiagnosticExcerpts([log("ERESOLVE",{truncated:true})], false);
     expect(report.findings).toEqual([]);
