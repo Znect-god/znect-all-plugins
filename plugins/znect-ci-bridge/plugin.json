@@ -3,7 +3,7 @@
   "name": "Znect CI Bridge",
   "version": "2.0.0",
   "status": "2.0.0-engineering-candidate-not-released",
-  "description": "One Znect CI Bridge product with independent REST and MCP connection modes, plus an isolated-session public hosting candidate.",
+  "description": "Standalone read-only CircleCI diagnostics bridge for any user's authorized projects, with independent REST and MCP connection modes and an isolated-session public hosting candidate.",
   "platforms": {
     "intended": [
       "Standard: Cloudflare Worker, dashboard and REST clients",
@@ -19,7 +19,7 @@
   "permissions": [
     "Read-only registered CircleCI project data over HTTPS GET",
     "Standard: authenticated GET-only API, signed webhook writes only to own event store",
-    "MCP: twelve read-only tools, no CircleCI mutations"
+    "Independent MCP: twelve read-only tools; Combined/Public tool catalog must be discovered from actual transport; no CircleCI mutations"
   ],
   "dependencies": [
     "Shared TypeScript diagnostic source",
@@ -109,17 +109,18 @@
   "license": "LicenseRef-ZNCL-1.1",
   "license_status": "Maintainer-approved ZNCL-1.1: non-commercial modification, redistribution and public hosting permitted subject to attribution, notices and permanent author-support link; commercial use requires prior written permission; rights and package acceptance pending Section 3.1 requires conspicuous unofficial-modification labeling for minor forks and documented substantial improvements for standalone product identity; prior grants unchanged.",
   "integration_architecture": {
-    "standard": "Private REST + dashboard + manual report + planned Forge integration",
+    "standard": "Private REST + dashboard + manual report; optional integrations use the user's own approved services",
     "mcp": "Standalone Node MCP server; no dependency on Standard or Cloudflare",
     "shared_core": "src/read-api.ts and provider/diagnostics modules",
     "assistant_permissions": "Read-only CircleCI, no mutation",
     "public": "Separate deployed candidate Worker; isolated temporary sessions and independently retained keys, manual reports and static Bearer MCP; stable release pending"
   },
   "ci_execution_policy": {
-    "authoritative_executor": "CircleCI via Znect Build exact-SHA recipe; separately authorized",
-    "auxiliary": "Existing branch-scoped GitHub Actions engineering smoke checks including isolated edition packages; no deployment",
+    "authoritative_executor": "The user's own separately authorized CircleCI execution route (API/CLI or verified VCS trigger); Cibridge reads evidence only.",
+    "auxiliary": "This product repository's engineering smoke checks, including independent edition packages; not a user requirement and not a deployment.",
     "provider_boundary": "CircleCI only; no trigger/retry/cancel/approve/settings operations",
-    "current_state": "2.0.0 source candidate; previous 1.0.0 hosted access remains active; final migration, acceptance and release gates open"
+    "current_state": "2.0.0 source candidate; previous 1.0.0 hosted access remains active; final migration, acceptance and release gates open",
+    "maintainer_release_validation": "Znect Build exact-SHA recipe is the maintainer's internal product acceptance environment only; not a user prerequisite."
   },
   "editions": {
     "standard": {
@@ -174,5 +175,17 @@
   },
   "original_creator": "Znect / Жнец (Znect-god)",
   "original_project": "https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge",
-  "author_support": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md"
+  "author_support": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md",
+  "ai_instructions": {
+    "version": "2.0.0",
+    "path": "README_FOR_AI.md",
+    "canonical": "documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md",
+    "languages": [
+      "en",
+      "ru"
+    ],
+    "user_owned_ci": true,
+    "requires_author_infrastructure": false,
+    "read_only_bridge": true
+  }
 }

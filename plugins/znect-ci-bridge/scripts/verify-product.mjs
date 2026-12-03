@@ -45,7 +45,11 @@ export function verifyProduct(directory,expectedSourceSha){
   for(const path of required)if(!files.has(path))fail("Missing required candidate file: "+path);
   const guide=hash(join(root,"README_FOR_AI.md"));
   for(const file of ["documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","standard/README_FOR_AI.md","mcp/README_FOR_AI.md","standard/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","mcp/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md"])if(hash(join(root,file))!==guide)fail("AI guide mismatch: "+file);
-  if(files.has("documentation/MAINTAINER_AI.md"))fail("Internal AI instructions are not a public package entry.");
+  for(const mode of ["standard","mcp"]){
+    for(const doc of ["DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md",...(mode==="mcp"?["MCP_REMOTE_ACCEPTANCE.md"]:["CONFIGURED_RELAY.md","SETUP_WIZARD.md","SAVED_CONNECTIONS.md","STANDARD_RUNTIME_ACCEPTANCE.md"])])if(!files.has(mode+"/documentation/"+doc))fail("Missing independent edition setup document: "+mode+"/"+doc);
+    if(!files.has(mode+"/README.md"))fail("Missing independent edition README: "+mode);
+  }
+  if([...files].some(p=>p.endsWith("/MAINTAINER_AI.md")))fail("Internal AI instructions are not a public package entry.");
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
   if(plugin.license!=="LicenseRef-ZNCL-1.1")fail("Unexpected non-commercial license.");

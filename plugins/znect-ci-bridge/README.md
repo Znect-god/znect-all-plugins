@@ -2,7 +2,7 @@
 
 **Cibridge 2.0.0 — кандидат исходного кода, не опубликованный релиз.** Действующая размещённая версия 1.0.0 и её ключи не изменены. [Критерии выпуска 2.0.0](documentation/RELEASE_2_0_0.md).
 
-**Настройка через ИИ / AI setup:** [Znect AI Template](templates/znect-ai/README.md) · [README FOR AI](templates/znect-ai/README_FOR_AI.md). Передайте инструкцию своему ИИ; он адаптирует шаблон под ваш клиент и разрешённые проекты. / Give these instructions to your AI assistant; configure your own secure connection.
+**Настройка через ИИ / AI setup:** [Полная универсальная инструкция Cibridge 2.0 / Complete AI guide](README_FOR_AI.md) · [Optional Znect AI Template](templates/znect-ai/README.md). Передайте инструкцию своему ИИ. Используйте собственные разрешённые проекты и CI; инфраструктура автора и шаблон не обязательны. / Give these instructions to your AI assistant; configure your own secure connection.
 
 **Мост между CircleCI и ИИ.** Просматривайте сборки, диагностируйте ошибки, получайте доступные логи и текстовые артефакты, готовьте отчёты для ИИ. Работает с вашими собственными проектами и не изменяет сборки.
 
@@ -51,7 +51,7 @@ Each self-hosted operator configures their own project registry, hosting and cre
 
 ## Install from a verified source
 
-From the plugin root with Node >=22.12, prepare the unified source candidate with `node scripts/stage-product.mjs /tmp/znect-bridge`. The output contains PRODUCT.json, both optional runtime packages, documentation, LICENSE.md and THIRD_PARTY_NOTICES.md, and checksums; no dependencies, credentials or automatic deployment.
+From the plugin root with Node 22.18+ (Node 22 series), prepare the unified source candidate with `node scripts/stage-product.mjs /tmp/znect-bridge`. The output contains PRODUCT.json, both optional runtime packages, documentation, LICENSE.md and THIRD_PARTY_NOTICES.md, and checksums; no dependencies, credentials or automatic deployment.
 
 To prepare only one mode:
 

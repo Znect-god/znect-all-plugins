@@ -50,6 +50,9 @@ describe("universal 2.0 AI instructions",()=>{
   expect(read("documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md")).toBe(guide);
   expect(read("README_FOR_AI.md")).toBe(guide);
   expect(read("templates/znect-ai/README_FOR_AI.md").endsWith(guide)).toBe(true);
+  const plugin=JSON.parse(read("plugin.json"));
+  expect(plugin.ai_instructions).toMatchObject({version:"2.0.0",path:"README_FOR_AI.md",user_owned_ci:true,requires_author_infrastructure:false,read_only_bridge:true});
+  expect(plugin.ci_execution_policy.authoritative_executor).not.toContain("Znect Build");
   for(const prompt of Object.values(AI_TUTOR_PROMPTS)){
    for(const marker of ["Cibridge 2.0","AGENTS.md","list_projects","check_connection","get_status","list_recent_runs","list_runs","get_run_details","get_run","get_job_logs","get_job_test_results","get_job_artifact","project_id/connection_id","/api/v1/projects","/pipeline/run","request_id","exact-subject","API-only","OAuth","/mcp/oauth","/connect/web","/connect/mcp","prepare-relay-request.mjs","build_request_id","DNS","401/403","429","Delete session","PASS","FAIL","NOT RUN"]) expect(prompt).toContain(marker);
    for(const marker of ["Znect-god/","znect699.workers.dev","Znect Build","Znect AI Core","ci-bridge-dev","znect-build/connection_id","ci-bridge-2.0"]) expect(prompt).not.toContain(marker);

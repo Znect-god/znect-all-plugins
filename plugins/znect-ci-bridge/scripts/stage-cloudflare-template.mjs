@@ -43,7 +43,7 @@ export function stageCloudflareTemplate(input,output,expectedSha,worker,rate,pre
     for(const name of ["COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])cpSync(join(source,name),join(dest,name));
     mkdirSync(join(dest,"documentation"));
     cpSync(join(source,"README_FOR_AI.md"),join(dest,"README_FOR_AI.md"));
-    for(const name of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","START_HERE.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md"])cpSync(join(source,"documentation",name),join(dest,"documentation",name));
+    for(const name of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","START_HERE.md","DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md"])cpSync(join(source,"documentation",name),join(dest,"documentation",name));
     writeFileSync(join(dest,"package.json"),JSON.stringify(packageJson,null,2)+"\n");
     writeFileSync(join(dest,"wrangler.toml"),wrangler);
     writeFileSync(join(dest,".dev.vars.example"),"ZNECT_SETUP_ADMIN_TOKEN=\n");
