@@ -37,3 +37,9 @@
 ### 03.12.2026 — единый инженерный кандидат 2.0.0
 
 Подготовлена синхронизация версии исходников до окончательной миграции политики: root, Standard, MCP, корни lockfiles, runtime identity, plugin manifest, staging target и offline verification. Версии зависимостей, лицензия, протоколы, полномочия и активный Worker не изменены. Пакет остаётся source_candidate_not_released. Добавлены проверки совпадения версии и отказа при подменённом release_target даже с пересчитанным checksum. Точный CI новой ревизии, реальная миграция и финальная приёмка остаются открытыми.
+
+### 03.12.2026 — актуальная проверка Cibridge 2.0.0 и регрессия OpenMW diagnostic
+
+[47077190665](https://github.com/Znect-god/znect-all-plugins/actions/runs/47077190665) SUCCESS, read-only provider capability measurement: inspected=12, api=0, verified_terminal_api=0, parameters_object=0, source_provenance_verified=false, mutated=false; all three health HTTP200. This is inconclusive for API parameter availability, not evidence that the provider never exposes fields. Do not replay this grant or launch a product to obtain fixtures. Future exact already-existing API run may be used, otherwise keep API attribution unavailable and fail closed. No policy change.
+
+[47077147332](https://github.com/Znect-god/znect-all-plugins/actions/runs/47077147332) 2/4 jobs PASS, core failed with 585 tests passed and one discovered file test/openmw-executor-report.test.mjs containing node:test rather than Vitest suite; unified staging skipped. Preserve the OpenMW diagnostic and move its test to .node.mjs, explicitly execute it in existing Node evidence parser CI step. No diagnostic behavior changes. New exact CI required. Source 2.0.0 candidate (42cd22b2) synchronized; previous hosted 1.0.0 unchanged. Final release blocked on migration and exact acceptance.
