@@ -15,3 +15,8 @@
 - 1.0.0 public: 6adb17cb81a5dfe54c488aa5fdd0147fd65d492b
 
 Полная уникальная история всех прежних пяти refs сохранена также в родителях консолидационного commit [1fe12ca5](https://github.com/Znect-god/znect-all-plugins/commit/1fe12ca5cafde221b390b6e7255ac5ba0eb4afb9), предке 2.0. Скачиваемые исходники исторической ревизии доступны через [0.1.0 ZIP](https://github.com/Znect-god/znect-all-plugins/archive/d954bda55614fbac248ddda3389e2d349cb4d86d.zip), [original 1.0.0 ZIP](https://github.com/Znect-god/znect-all-plugins/archive/f4c5af29b3acff735896c6674560b8fecb4126d1.zip) и [public 1.0.0 ZIP](https://github.com/Znect-god/znect-all-plugins/archive/16e293eab69e6522392627084ba4090f30ac4dc9.zip). Это исходники, не подписанные готовые пакеты.
+
+
+### Уточнение владельца 03.12.2026
+
+[ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0) — единственный актуальный исходник; [ci-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-experimental) — сохраняемая единственная экспериментальная ветка, синхронизировать с 2.0 перед следующим экспериментом, принятые изменения интегрировать обратно. Main — документы и архивы. Удаление разрешено по решению владельца только для ci-bridge, ci-bridge-dev, deploy/cibridge-pilot-verified, work/cibridge-setup-wizard после проверки внешних привязок; история сохранена, внешние привязки ещё не подтверждены. Не трогать экспериментальную ветку и refs остальных продуктов. Никаких изменений облака или удаления в этом коммите.
