@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRelayPolicy,parseRelayRequest} from '../scripts/configured-relay.mjs';
+import {parseRelayPolicy,parseRelayRequest,selectConfiguredRun,buildConfiguredReport} from '../scripts/configured-relay.mjs';
 const common={project_id:'znect-build',connection_id:'circleci-main',recipe_repository:'Znect-god/znect-build',targets:['android-debug'],mode:'observed'};
 const forge={...common,id:'forge-android',branch_prefixes:['requests/forge/'],product:{id:'znect-forge',repository:'Znect-god/znect-forge',source_ref:'work/forge'}};
 const clock={...common,id:'clockwork-android',branch_prefixes:['requests/clockwork/'],product:{id:'znect-clockwork',repository:'Znect-god/znect-clockwork',source_ref:'work/clockwork'}};
@@ -13,3 +13,35 @@ test('route spoofing and missing product identity fail closed',()=>{for(const pa
 test('overlapping provider branches cannot select different products even in same sink',()=>{assert.throws(()=>policy([{...forge,branch_prefixes:[],branches:['main']},{...clock,branch_prefixes:[],branches:['main']}]));assert.throws(()=>policy([forge,{...clock,branch_prefixes:['requests/forge/sub/']}]));});
 test('legacy policy preserved, bound product cannot fall back to unbound legacy route',()=>{const {product,...legacy}=clock;const p=policy([legacy]);const {product_id,source_repository,source_ref,...r}=q;assert.ok(parse(r,p));assert.throws(()=>parse(q,p));assert.throws(()=>policy([clock,{...legacy,id:'legacy-clockwork'}]));});
 test('expired request still returns null, never activates legacy',()=>{assert.equal(parse(q,policy([forge,clock]),Date.parse(q.expires_at)),null);});
+
+const shared={...common,id:'central-main',branches:['main'],branch_prefixes:[],recipe_bindings:[
+ {recipe_sha:'a'.repeat(40),source_sha:'b'.repeat(40),target:'android-debug',product:clock.product},
+ {recipe_sha:'c'.repeat(40),source_sha:'d'.repeat(40),target:'android-debug',product:forge.product}
+]};
+const sharedQ={...q,route_id:shared.id,recipe_branch:'main'};
+test('one shared branch permits only distinct operator-approved immutable recipe identities',()=>{
+ const p=policy([forge,clock,shared]);
+ assert.equal(parse(sharedQ,p).route.id,shared.id);
+ assert.equal(parse({...sharedQ,recipe_sha:'c'.repeat(40),source_sha:'d'.repeat(40),product_id:forge.product.id,source_repository:forge.product.repository,source_ref:forge.product.source_ref},p).route.id,shared.id);
+ for(const patch of [{recipe_sha:'e'.repeat(40)},{source_sha:'d'.repeat(40)},{product_id:forge.product.id},{source_repository:forge.product.repository},{source_ref:forge.product.source_ref},{source_path:'app'},{run_id:undefined},{recipe_branch:'requests/clockwork/test'},{target:'source-readonly'}])assert.throws(()=>parse({...sharedQ,...patch},p));
+});
+test('shared branch has no ambiguous recipe or legacy fallback',()=>{
+ for(const bad of [{...shared,product:forge.product},{...shared,recipe_bindings:[]},{...shared,branches:['main','other']},{...shared,branch_prefixes:['requests/']},{...shared,recipe_bindings:[...shared.recipe_bindings,{...shared.recipe_bindings[1],recipe_sha:'a'.repeat(40)}]},{...shared,recipe_bindings:[{...shared.recipe_bindings[0],target:'other-target'}]}])assert.throws(()=>policy([bad]));
+ const {recipe_bindings,...legacy}=shared;
+ assert.throws(()=>policy([shared,{...legacy,id:'legacy-main'}]));
+ assert.throws(()=>policy([shared,{...shared,id:'other-main'}]));
+ assert.throws(()=>policy([shared,{...forge,branches:['main'],branch_prefixes:[]}]));
+});
+test('shared recipe pins need an exact provider run and independent full revision lookup',async()=>{
+ const ctx=parse(sharedQ,policy([shared])),run={id:sharedQ.run_id,projectId:shared.project_id,branch:'main',commitSha:sharedQ.recipe_sha,createdAt:'2026-12-02T11:30:00.000Z',status:'failed',providerPhase:'ended'};
+ const data=rows=>({project:{id:shared.project_id,provider:'circleci'},runs:rows});
+ assert.equal((await selectConfiguredRun(ctx,now,data([run]))).status,'missing_revision');
+ assert.equal((await selectConfiguredRun(ctx,now,data([run]),async()=>run.commitSha)).status,'ready');
+ assert.equal((await selectConfiguredRun(ctx,now,data([{...run,id:'123e4567-e89b-42d3-a456-426614174002'}]),async()=>run.commitSha)).status,'awaiting_run');
+ await assert.rejects(selectConfiguredRun(ctx,now,data([run]),async()=> 'c'.repeat(40)));
+ const report=buildConfiguredReport(ctx,run,{project:{id:shared.project_id,provider:'circleci'},connection:{id:shared.connection_id},run,data_trust:'untrusted_ci_output',diagnostics_summary:{incomplete:true},workflows:[]});
+ assert.equal(report.product_binding_kind,'operator_recipe_pin');
+ assert.equal(report.requested_product_id,clock.product.id);
+ assert.equal(report.source_sha_verified,false);
+ assert.equal(report.provenance_verified,false);
+});

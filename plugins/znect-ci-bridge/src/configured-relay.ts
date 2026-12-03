@@ -30,7 +30,7 @@ export function summarizeConfiguredRelay(env:ConfiguredRelayEnv){
   const registry=loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
   let registered=0;
   for(const route of policy.routes){try{routeConnection(registry,route);registered++;}catch{/* only count; never emit errors */}}
-  return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
+  return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined||r.recipe_bindings!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
  }catch{return {...empty,policy_state:"invalid"};}
 }
 export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{

@@ -36,7 +36,7 @@ export function parseRelayPolicy(raw){
  }
  const seen=new Set();
  for(const x of p.routes){
-  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id","product"])||!validProductBinding(x)||
+  if(!exact(x,["id","project_id","connection_id","recipe_repository","targets","branch_prefixes"],["mode","branches","destination_id","product","recipe_bindings"])||!validProductBinding(x)||
      !matches(ID,x.id)||!matches(ID,x.project_id)||!matches(ID,x.connection_id)||!repo(x.recipe_repository)||seen.has(x.id)||
      !Array.isArray(x.targets)||x.targets.length<1||x.targets.length>20||x.targets.some(t=>!matches(ID,t))||new Set(x.targets).size!==x.targets.length||
      !Array.isArray(x.branch_prefixes)||x.branch_prefixes.length>20||x.branch_prefixes.some(t=>!prefix(t))||
@@ -94,6 +94,8 @@ export function verifyConfiguredRevision({run,pipeline,values,route,projectSlug}
 export async function selectConfiguredRun(ctx,now,data,resolveRevision){
  const {request:q,route:r}=ctx;
  if(!scopeOK(data,r)||!Array.isArray(data.runs)||data.runs.length>30)throw Error("Configured relay run list invalid.");
+ // Shared-branch pins require independent provider revision resolution, not a catalog hint.
+ if(r.recipe_bindings!==undefined&&typeof resolveRevision!=="function")return {status:"missing_revision"};
  const candidates=data.runs.filter(run=>rec(run)&&run.projectId===r.project_id&&run.branch===q.recipe_branch&&inWindow(run,ctx,now)&&(!q.run_id||q.run_id===run.id));
  if(candidates.length>3||new Set(candidates.map(x=>x.id)).size!==candidates.length||candidates.some(x=>!matches(UUID,x.id)))return {status:"ambiguous_run"};
  const exactRuns=[];

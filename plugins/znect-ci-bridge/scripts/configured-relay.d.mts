@@ -1,4 +1,6 @@
-export interface ConfiguredRoute {id:string;project_id:string;connection_id:string;recipe_repository:string;targets:string[];branch_prefixes:string[];branches?:string[];destination_id?:string;mode?:"strict"|"observed";product?:{id:string;repository:string;source_ref:string;source_path?:string}}
+export interface ConfiguredProduct {id:string;repository:string;source_ref:string;source_path?:string}
+export interface ConfiguredRecipeBinding {recipe_sha:string;source_sha:string;target:string;product:ConfiguredProduct}
+export interface ConfiguredRoute {id:string;project_id:string;connection_id:string;recipe_repository:string;targets:string[];branch_prefixes:string[];branches?:string[];destination_id?:string;mode?:"strict"|"observed";product?:ConfiguredProduct;recipe_bindings?:ConfiguredRecipeBinding[]}
 export function parseRelayPolicy(raw:string):{version:1;routes:ConfiguredRoute[]};
 export interface ConfiguredRun {id:string;projectId:string;branch:string;commitSha?:string;createdAt:string;status:string;providerPhase?:string}
 export function verifyConfiguredRevision(options:{run:ConfiguredRun;pipeline:unknown;values?:unknown;route:ConfiguredRoute;projectSlug:string}):string;

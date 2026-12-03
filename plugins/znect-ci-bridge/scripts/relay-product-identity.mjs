@@ -9,23 +9,45 @@ const path=/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$(?![\s\S])/;
 const sha=/^[a-f0-9]{40}$(?![\s\S])/;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$(?![\s\S])/i;
 const keys=['product_id','source_repository','source_ref','source_path'];
-const receiptKeys=['requested_product_id','requested_source_repository','requested_source_ref','requested_source_path'];
+const receiptKeys=['requested_product_id','requested_source_repository','requested_source_ref','requested_source_path','product_binding_kind'];
 const validRepo=v=>match(v,repository)&&v.length<=200&&v.split('/').every(s=>s!=='.'&&s!=='..');
 const validRef=v=>match(v,ref)&&!v.includes('..')&&!v.endsWith('.')&&v.split('/').every(s=>s&&!s.startsWith('.')&&!s.startsWith('-')&&!s.endsWith('.lock'));
+const validProduct=p=>record(p)&&['id','repository','source_ref'].every(k=>own(p,k))&&Object.keys(p).every(k=>['id','repository','source_ref','source_path'].includes(k))&&match(p.id,id)&&validRepo(p.repository)&&validRef(p.source_ref)&&(!own(p,'source_path')||match(p.source_path,path));
+const recipeBound=route=>own(route,'recipe_bindings');
 export function validProductBinding(route){
  if(!record(route))return false;
- if(!own(route,'product'))return true;
- const p=route.product;
- return record(p)&&['id','repository','source_ref'].every(k=>own(p,k))&&Object.keys(p).every(k=>['id','repository','source_ref','source_path'].includes(k))&&match(p.id,id)&&validRepo(p.repository)&&validRef(p.source_ref)&&(!own(p,'source_path')||match(p.source_path,path));
+ if(recipeBound(route)){
+  // One explicit provider branch, one private destination. Only operator-reviewed
+  // single-product immutable recipes may be pinned; common API recipes are not proof.
+  if(own(route,'product')||!Array.isArray(route.branches)||route.branches.length!==1||
+     !Array.isArray(route.branch_prefixes)||route.branch_prefixes.length!==0||
+     !Array.isArray(route.targets)||!Array.isArray(route.recipe_bindings)||
+     route.recipe_bindings.length<1||route.recipe_bindings.length>200)return false;
+  const seen=new Set();
+  for(const entry of route.recipe_bindings){
+   if(!record(entry)||Object.keys(entry).length!==4||!['recipe_sha','source_sha','target','product'].every(k=>own(entry,k))||
+      !match(entry.recipe_sha,sha)||!match(entry.source_sha,sha)||!match(entry.target,id)||!route.targets.includes(entry.target)||
+      !validProduct(entry.product)||seen.has(entry.recipe_sha))return false;
+   seen.add(entry.recipe_sha);
+  }
+  return true;
+ }
+ return !own(route,'product')||validProduct(route.product);
 }
+const matchesIdentity=(p,q)=>q.product_id===p.id&&q.source_repository===p.repository&&q.source_ref===p.source_ref&&own(q,'source_path')===own(p,'source_path')&&q.source_path===p.source_path&&match(q.source_sha,sha)&&match(q.run_id,uuid);
 export function validProductRequest(route,q){
  if(!validProductBinding(route)||!record(q))return false;
+ if(recipeBound(route)){
+  const pin=route.recipe_bindings.find(p=>p.recipe_sha===q.recipe_sha);
+  return !!pin&&q.recipe_branch===route.branches[0]&&q.target===pin.target&&q.source_sha===pin.source_sha&&matchesIdentity(pin.product,q);
+ }
  if(!own(route,'product'))return keys.every(k=>!own(q,k));
- const p=route.product;
- return q.product_id===p.id&&q.source_repository===p.repository&&q.source_ref===p.source_ref&&own(q,'source_path')===own(p,'source_path')&&q.source_path===p.source_path&&match(q.source_sha,sha)&&match(q.run_id,uuid);
+ return matchesIdentity(route.product,q);
 }
 // Even the same destination cannot make an overlapping branch identify two products.
 export function conflictingProductBindings(a,b){
+ // A recipe-bound branch must have one authoritative route, never a fallback.
+ if(recipeBound(a)||recipeBound(b))return true;
  if(!own(a,'product')&&!own(b,'product'))return false;
  if(!own(a,'product')||!own(b,'product'))return true;
  const x=a.product,y=b.product;
@@ -33,8 +55,8 @@ export function conflictingProductBindings(a,b){
 }
 export function productReceipt(route,q){
  if(!validProductRequest(route,q))throw Error('Product identity mismatch.');
- if(!own(route,'product'))return {};
- return {requested_product_id:q.product_id,requested_source_repository:q.source_repository,requested_source_ref:q.source_ref,...(own(q,'source_path')?{requested_source_path:q.source_path}:{})};
+ if(!own(route,'product')&&!recipeBound(route))return {};
+ return {requested_product_id:q.product_id,requested_source_repository:q.source_repository,requested_source_ref:q.source_ref,...(own(q,'source_path')?{requested_source_path:q.source_path}:{}),...(recipeBound(route)?{product_binding_kind:'operator_recipe_pin'}:{})};
 }
 export function matchesProductReceipt(report,route,q){
  if(!record(report)||!validProductRequest(route,q))return false;
