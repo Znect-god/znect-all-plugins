@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {grant,policyUploadGrant,validatePolicy,policyArgs,uploadPolicyVersion,executePolicyClone,parseVersionReceipt,verifyHistory} from "../deploy/public/original-policy-upload.mjs";
+import {grant,policyUploadGrant,validatePolicy,policyArgs,uploadPolicyVersion,executePolicyClone,parseVersionReceipt,verifyHistory,refreshGrant,policyRefreshGrant,deriveAcceptancePolicy,refreshDigest} from "../deploy/public/original-policy-upload.mjs";
 import {parseRequest} from "../deploy/public/github-control.mjs";
 const canonical=v=>Array.isArray(v)?"["+v.map(canonical).join(",")+"]":v!==null&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}":JSON.stringify(v);
 const digest=v=>createHash("sha256").update(canonical(v)).digest("hex");
@@ -62,4 +62,35 @@ test("unknown write, mismatched receipt, changed code or wrong message never ret
 test("receipt parser requires exactly one actual version id",()=>{
  const line="Success! Created version "+next+" with secret ZNECT_RELAY_POLICY.";
  assert.equal(parseVersionReceipt(line),next);for(const output of ["",line+"\n"+line,"Created version "+next,"Success! Created version "+next+" with secret OTHER."])assert.throws(()=>parseVersionReceipt(output));
+});
+
+test("refresh grant is exact and new policy input fails closed without protected base",()=>{
+ assert.equal(parseRequest(refreshGrant),refreshGrant);assert.equal(policyRefreshGrant(refreshGrant),refreshGrant);
+ for(const k of Object.keys(refreshGrant))assert.throws(()=>parseRequest({...refreshGrant,[k]:"wrong"}));
+ assert.throws(()=>parseRequest({...refreshGrant,activate:true}));
+ assert.throws(()=>deriveAcceptancePolicy(JSON.stringify(candidate)),/digest_mismatch/);
+ assert.throws(()=>deriveAcceptancePolicy(""),/policy_payload/);
+ assert.deepEqual(policyArgs("private.toml",refreshGrant).slice(-4),["--tag",grant.source_sha,"--message",refreshGrant.request_id]);
+ assert.equal(refreshGrant.policy_sha256,refreshDigest);
+ assert.throws(()=>policyArgs("private.toml",{...refreshGrant}),/policy_grant_denied/);
+});
+function refreshFixture({wrongPriorMessage=false,wrongBaseCode=false,wrongLatest=false}={}){
+ let latest=wrongLatest?foreign:refreshGrant.uploaded_version,writes=0;
+ const metadata=id=>({id,annotations:{"workers/tag":id===grant.baseline_version?oldSource:grant.source_sha,...(id===refreshGrant.uploaded_version?{"workers/message":wrongPriorMessage?"wrong":grant.request_id}:id===next?{"workers/message":refreshGrant.request_id}:{})},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"},script:{etag:wrongBaseCode&&id===grant.uploaded_version?"f".repeat(64):"e".repeat(64)}}});
+ const get=async path=>{
+ if(path==="/deployments?per_page=1")return {deployments:[{id:refreshGrant.baseline_deployment,versions:[{version_id:grant.baseline_version,percentage:100}]}]};
+ if(path==="/versions?per_page=1")return {items:[{id:latest}]};
+ if(path==="/schedules")return {schedules:[{cron:"* * * * *"}]};
+ if(path==="/subdomain")return {enabled:true,previews_enabled:true};
+ if(path.startsWith("/versions/"))return metadata(path.slice(10));
+ throw Error("unexpected_path");
+ };
+ return {deps:{get,current:()=>{},verify:async()=>{},prepare:async()=>{},write:async()=>{writes++;latest=next;return next;}},writes:()=>writes};
+}
+test("refresh clone keeps old allocation and prior code identity; drift denies any write",async()=>{
+ const good=refreshFixture(),r=await executePolicyClone("validated fixture",good.deps,refreshGrant);
+ assert.equal(good.writes(),1);assert.equal(r.activated,false);assert.equal(r.policy_input_sha256,refreshDigest);assert.equal(r.base_version,refreshGrant.uploaded_version);
+ for(const patch of [{wrongPriorMessage:true},{wrongBaseCode:true},{wrongLatest:true}]){
+ const f=refreshFixture(patch);await assert.rejects(executePolicyClone("fixture",f.deps,refreshGrant));assert.equal(f.writes(),0);
+ }
 });
