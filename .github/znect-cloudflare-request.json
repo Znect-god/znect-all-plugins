@@ -1,8 +1,7 @@
 {
-  "operation": "original_preview",
-  "request_id": "original-routing-preview-receipts-20261203",
-  "source_sha": "b8e21a242ee0159f3fd9702b6fc98f4a752d201b",
-  "baseline_deployment": "3f30fa81-9fab-476f-a9a7-e10d8fbad2c3",
-  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
-  "uploaded_version": "d432a201-867b-4742-9531-fa6810d9b6e3"
+  "operation": "original_upload",
+  "request_id": "original-policy-comparison-upload-20261203",
+  "source_sha": "f9bcd931fb1f1a42dab71eaeb891c4ef133fbf38",
+  "baseline_deployment": "8740a8e8-1f2a-4c1d-9df0-ae7343e8179e",
+  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1"
 }
