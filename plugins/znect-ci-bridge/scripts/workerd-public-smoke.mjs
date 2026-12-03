@@ -2,6 +2,7 @@
 // No production calls, real credentials or deployments.
 import assert from "node:assert/strict";
 import {resolve,dirname} from "node:path";
+import {readFileSync} from "node:fs";
 import miniflare from "miniflare";
 import {browserAcceptance} from "./browser-acceptance.mjs";
 import {probePublic} from "./public-live-probe.mjs";
@@ -69,7 +70,8 @@ try{
   }
   assert.equal((await call("/browser/mcp",{method:"POST",token:keys.mcpToken,site:"https://foreign.example",marker:true,payload:{}})).status,403);
  }
- const proof=await probePublic({origin,expectedSha:"b".repeat(40),scopes:[{name:"alpha",web:a.webToken,mcp:a.mcpToken},{name:"beta",web:b.webToken,mcp:b.mcpToken}]},(url,init)=>mf.dispatchFetch(url,init));
+ const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
+ const proof=await probePublic({origin,expectedSha:"b".repeat(40),expectedVersion,scopes:[{name:"alpha",web:a.webToken,mcp:a.mcpToken},{name:"beta",web:b.webToken,mcp:b.mcpToken}]},(url,init)=>mf.dispatchFetch(url,init));
  assert.equal(proof.cross_scope_run_denial,"passed");assert.equal(proof.deployment_proven,false);
  const raceKey="8".repeat(64),racePayload={circleToken:projects[0].secret,projects:[{name:"alpha",repository:"https://github.com/Example/alpha",circleProject:projects[0].slug}],accessToken:raceKey,retain:true};
  const race=await Promise.all(["web","mcp"].map(mode=>call("/public/connection/"+mode,{method:"POST",payload:racePayload})));

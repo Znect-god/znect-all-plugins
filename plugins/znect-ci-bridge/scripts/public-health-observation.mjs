@@ -27,9 +27,9 @@ export async function observePublic(expected,fetcher=fetch){
    if(!/^application\/json(?:\s*;|$)/i.test(r.headers.get("content-type")||"")){await r.body?.cancel();return {...result,http_status,state:"unexpected_content_type"};}
    let data;
    try{data=await boundedJSON(r);}catch{return {...result,http_status,state:"invalid_health_response"};}
-   if(data?.service!=="znect-ci-bridge-public"||data?.mode!=="isolated-sessions"||data?.status!=="ok"||data?.product_version!=="1.0.0")return {...result,http_status,state:"unexpected_health_identity"};
+   if(data?.service!=="znect-ci-bridge-public"||data?.mode!=="isolated-sessions"||data?.status!=="ok"||!["1.0.0","2.0.0"].includes(data?.product_version))return {...result,http_status,state:"unexpected_health_identity"};
    const marker=typeof data.configured_source_sha==="string"&&shaPattern.test(data.configured_source_sha)?data.configured_source_sha:null;
-   return {...result,http_status,state:marker===expected?"marker_matches":marker?"marker_differs":"marker_absent",configured_source_sha:marker};
+   return {...result,http_status,state:marker===expected?"marker_matches":marker?"marker_differs":"marker_absent",configured_source_sha:marker,observed_product_version:data.product_version};
   }catch{return {...result,state:"network_unavailable"};}
  }));
 }

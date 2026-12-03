@@ -5,7 +5,8 @@ const SHA=/^[a-f0-9]{40}$/,KEY=/^[a-f0-9]{64}(?:\.[a-f0-9]{64})?$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail=code=>{throw Error(code);};
 const protocol="2026-07-28";
-export async function probePublic({origin,expectedSha,scopes},fetcher=fetch){
+export async function probePublic({origin,expectedSha,expectedVersion="1.0.0",scopes},fetcher=fetch){
+ if(!["1.0.0","2.0.0"].includes(expectedVersion))fail("invalid_expected_version");
  let u;try{u=new URL(origin);}catch{fail("invalid_origin");}
  if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash)fail("invalid_origin");
  if(!SHA.test(expectedSha||""))fail("invalid_expected_sha");
@@ -36,7 +37,7 @@ export async function probePublic({origin,expectedSha,scopes},fetcher=fetch){
   try{return JSON.parse(rpc.result.content[0].text);}catch{fail("invalid_mcp_result");}
  }
  const health=await request("/health");
- if(health?.service!=="znect-ci-bridge-public"||health?.mode!=="isolated-sessions"||health?.status!=="ok"||health?.product_version!=="1.0.0")fail("wrong_runtime");
+ if(health?.service!=="znect-ci-bridge-public"||health?.mode!=="isolated-sessions"||health?.status!=="ok"||health?.product_version!==expectedVersion)fail("wrong_runtime");
  if(health.configured_source_sha!==expectedSha)fail("configured_source_mismatch");
  // Never send keys to a different origin or a runtime with a mismatched marker.
  await request("/api/v1/projects",{expected:401});
@@ -60,11 +61,11 @@ export async function probePublic({origin,expectedSha,scopes},fetcher=fetch){
   const result=await request("/api/v1/diagnostics/"+rows[1-i].run+"?project_id=project-1&connection_id=circleci&mode=observed",{token:rows[i].web,expected:502});
   if(result?.code!=="diagnostics_run_ownership")fail("cross_scope_denial_not_proven");
  }
- return {edition:"public",configured_source_sha:expectedSha,configured_sha_matches:true,deployment_proven:false,independent_connections:2,overlapping_registry_ids:true,web_and_external_mcp_protocol_reads:"passed",existing_scoped_runs:"passed",cross_scope_run_denial:"passed",wrong_mode_denial:"passed",private_setup_denial:"passed",physical_android_verified:false,external_ai_client_verified:false,live_circleci_token_discovery_verified:false,full_log_acceptance:false};
+ return {edition:"public",product_version:expectedVersion,configured_source_sha:expectedSha,configured_sha_matches:true,deployment_proven:false,independent_connections:2,overlapping_registry_ids:true,web_and_external_mcp_protocol_reads:"passed",existing_scoped_runs:"passed",cross_scope_run_denial:"passed",wrong_mode_denial:"passed",private_setup_denial:"passed",physical_android_verified:false,external_ai_client_verified:false,live_circleci_token_discovery_verified:false,full_log_acceptance:false};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const scopes=[1,2].map(n=>({name:process.env["PUBLIC_TEST_PROJECT_"+n],web:process.env["PUBLIC_TEST_WEB_"+n],mcp:process.env["PUBLIC_TEST_MCP_"+n]}));
-  console.log(JSON.stringify(await probePublic({origin:process.env.PUBLIC_ORIGIN,expectedSha:process.env.EXPECTED_SOURCE_SHA,scopes}),null,2));
+  console.log(JSON.stringify(await probePublic({origin:process.env.PUBLIC_ORIGIN,expectedSha:process.env.EXPECTED_SOURCE_SHA,expectedVersion:process.env.EXPECTED_PRODUCT_VERSION||"1.0.0",scopes}),null,2));
  }catch(e){const code=e instanceof Error?e.message:"probe_failed";console.error("FAIL: "+(/^(?:[a-z_]+|unexpected_http_[0-9]{3})$/.test(code)?code:"probe_failed"));process.exitCode=1;}
 }

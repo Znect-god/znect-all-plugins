@@ -15,6 +15,10 @@ describe("credential-free public health observation",()=>{
   expect(results.every((r:any)=>r.state==="marker_matches"&&!r.live_acceptance)).toBe(true);
   expect(JSON.stringify(results)).not.toContain("must-not-print");
  });
+ it("reports both supported hosted versions without claiming acceptance",async()=>{
+  let count=0;const r=await observePublic(sha,async()=>Response.json({...healthy,product_version:++count===1?"1.0.0":"2.0.0"}));
+  expect(r.map((v:any)=>v.observed_product_version)).toEqual(["1.0.0","2.0.0"]);expect(r.every((v:any)=>!v.live_acceptance)).toBe(true);
+ });
  it("separates a different or absent marker from a matching marker",async()=>{
   let count=0;
   const r=await observePublic(sha,async()=>Response.json({...healthy,configured_source_sha:++count===1?"b".repeat(40):undefined}));

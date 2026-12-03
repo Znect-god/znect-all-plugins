@@ -3,14 +3,14 @@ import {describe,it,expect} from "vitest";
 import {probePublic} from "../scripts/public-live-probe.mjs";
 const opts={origin:"https://bridge.example.invalid",expectedSha:"a".repeat(40),scopes:[{name:"alpha",web:"1".repeat(64),mcp:"2".repeat(64)},{name:"beta",web:"3".repeat(64),mcp:"4".repeat(64)}]};
 const ids=["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"];
-function fixture({wrongSha=false,wrongScope=false,wrongDenial=false,empty=false}={}){
+function fixture({wrongSha=false,wrongScope=false,wrongDenial=false,empty=false,version="1.0.0"}={}){
  const calls:string[]=[];
  const fetcher=async(input:string,init:RequestInit)=>{
   const u=new URL(input),auth=(init.headers as Record<string,string>).Authorization;
   expect(u.origin).toBe(opts.origin);expect(init.redirect).toBe("error");expect(init.credentials).toBe("omit");
   calls.push(u.pathname);
   const reply=(obj:unknown,status=200)=>Response.json(obj,{status});
-  if(u.pathname==="/health"){expect(auth).toBeUndefined();return reply({service:"znect-ci-bridge-public",product_version:"1.0.0",mode:"isolated-sessions",status:"ok",configured_source_sha:wrongSha?"b".repeat(40):opts.expectedSha});}
+  if(u.pathname==="/health"){expect(auth).toBeUndefined();return reply({service:"znect-ci-bridge-public",product_version:version,mode:"isolated-sessions",status:"ok",configured_source_sha:wrongSha?"b".repeat(40):opts.expectedSha});}
   if(u.pathname==="/setup")return reply({},404);
   const web=opts.scopes.findIndex(s=>auth==="Bearer "+s.web),mcp=opts.scopes.findIndex(s=>auth==="Bearer "+s.mcp);
   const data=(i:number)=>({projects:[{id:"project-1",name:opts.scopes[wrongScope?1-i:i].name,connections:[{id:"circleci",provider:"circleci"}]}]});
@@ -30,6 +30,11 @@ describe("public live operator probe (mock HTTP)",()=>{
   expect(JSON.stringify(proof)).not.toContain(opts.scopes[0].web);
  });
  it("does not send credentials to a mismatched deployment marker",async()=>{const f=fixture({wrongSha:true});await expect(probePublic(opts,f.fetcher)).rejects.toThrow("configured_source_mismatch");expect(f.calls).toEqual(["/health"]);});
+ it("checks explicitly selected 2.0.0 before sending credentials and rejects version mismatch",async()=>{
+  const good=fixture({version:"2.0.0"});expect(await probePublic({...opts,expectedVersion:"2.0.0"},good.fetcher)).toMatchObject({product_version:"2.0.0"});
+  const bad=fixture();await expect(probePublic({...opts,expectedVersion:"2.0.0"},bad.fetcher)).rejects.toThrow("wrong_runtime");expect(bad.calls).toEqual(["/health"]);
+  const invalid=fixture();await expect(probePublic({...opts,expectedVersion:"unknown"},invalid.fetcher)).rejects.toThrow("invalid_expected_version");expect(invalid.calls).toEqual([]);
+ });
  it("rejects another user's registered scope",async()=>{const f=fixture({wrongScope:true});await expect(probePublic(opts,f.fetcher)).rejects.toThrow("registry_scope_mismatch");});
  it("does not count an arbitrary upstream error as isolation",async()=>{const f=fixture({wrongDenial:true});await expect(probePublic(opts,f.fetcher)).rejects.toThrow("cross_scope_denial_not_proven");});
  it("does not treat an empty run list as provider acceptance",async()=>{const f=fixture({empty:true});await expect(probePublic(opts,f.fetcher)).rejects.toThrow("existing_scoped_run_required");});
