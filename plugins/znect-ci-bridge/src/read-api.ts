@@ -9,6 +9,7 @@ import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
 import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
 import { normalizeJobTestResults } from "./normalize-test-results";
+import { analyzeDiagnosticExcerpts, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
 import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
@@ -516,6 +517,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(modes.length>1||(modes.length===1&&(modes[0]!=="observed"||internalTarget!==undefined)))
         return json({error:"Invalid diagnostic mode."},400);
       const interactive=modes[0]==="observed";
+      const analysisModes=url.searchParams.getAll("analysis");
+      if(analysisModes.length>1||(analysisModes.length===1&&(analysisModes[0]!=="rules-v1"||internalTarget!==undefined)))
+        return json({error:"Invalid diagnostic analysis mode."},400);
+      const analysisEnabled=analysisModes[0]==="rules-v1";
+      const analysisExcerpts: DiagnosticLogExcerpt[]=[];
       const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
@@ -614,6 +620,13 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
                   });
                   const limitedOutput = limitText(redactKnownSecrets(result.text, env), 12_000, result.truncated);
                   output[stream] = limitedOutput.text;
+                  if (analysisEnabled) {
+                    const marker="\n[TRUNCATED: output budget reached]";
+                    const text=limitedOutput.truncated && limitedOutput.text.endsWith(marker)
+                      ? limitedOutput.text.slice(0,-marker.length) : limitedOutput.text;
+                    analysisExcerpts.push({runId:run.id,jobId:job.id,stepNumber:action.stepNumber,
+                      execution:step.execution,stream,text,truncated:limitedOutput.truncated});
+                  }
                   if (limitedOutput.truncated) {
                     reportDataIncomplete = true;
                     failedStepLogsIncomplete = true;
@@ -733,7 +746,12 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         }),...(observed!==undefined?{workflows_total:null,workflows_observed:observed.length,workflows_truncated:null,jobs_truncated:null,incomplete:true}: {})},
         limits: { max_workflows: 5, max_jobs_per_workflow: 40, max_failed_jobs_per_run: 3, max_failed_actions_with_logs_per_run: 3, max_report_artifacts_per_job: MAX_REPORT_ARTIFACTS_PER_JOB, max_report_bytes_per_job: MAX_REPORT_BYTES_PER_JOB }
       };
-      return boundedJson(redactedBoundedJson(payload, env, 120_000), 120_000);
+      const enriched = analysisEnabled ? {...payload, intelligent_diagnostics: {
+        ...analyzeDiagnosticExcerpts(analysisExcerpts,payload.diagnostics_summary.incomplete ||
+          (failedJobsInspected>0 && analysisExcerpts.length===0)),
+        scope: "observed_failed_step_log_excerpts_only"
+      }} : payload;
+      return boundedJson(redactedBoundedJson(enriched, env, 120_000), 120_000);
     }
     if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "runs") {
       const runId = segments[4];
