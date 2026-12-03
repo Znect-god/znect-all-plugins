@@ -6,6 +6,8 @@ test("strict request allowlist",()=>{
  assert.equal(parseRequest({operation:"inspect",request_id:"initial"}).operation,"inspect");
  assert.equal(parseRequest({operation:"deploy",request_id:"next",source_sha:sha}).source_sha,sha);
  assert.equal(parseRequest({operation:"acceptance",request_id:"test",source_sha:sha}).operation,"acceptance");
+ assert.equal(parseRequest({operation:"original_upload",request_id:"original-routing-upload-20261203",source_sha:sha,baseline_deployment:d,baseline_version:v}).operation,"original_upload");
+ assert.throws(()=>parseRequest({operation:"original_upload",request_id:"other",source_sha:sha,baseline_deployment:d,baseline_version:v}));
  for(const value of [null,{}, {operation:"shell",request_id:"x"},{operation:"legacy_update",request_id:"retired",source_sha:sha},{operation:"inspect",request_id:"x",worker:"other"},{operation:"deploy",request_id:"x",source_sha:"main"}])assert.throws(()=>parseRequest(value));
 });
 test("baseline must preserve configuration",()=>{

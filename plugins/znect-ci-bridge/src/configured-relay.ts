@@ -1,5 +1,5 @@
 // Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
-import {runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
+import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
@@ -10,6 +10,29 @@ export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?:string;
   ZNECT_RELAY_POLICY?:string;
 }
+function routeConnection(registry:ReturnType<typeof loadProjectRegistry>,route:ConfiguredRoute){
+      const project=findProject(registry,route.project_id);
+      if(!project||!project.repositories.some(x=>x.fullName.toLowerCase()===route.recipe_repository.toLowerCase()))throw Error("Configured relay route not registered.");
+      const c=selectProjectConnection(project,"circleci",route.connection_id);
+      if(!c.projectSlug)throw Error("Configured relay route not registered.");
+      if(/^(?:gh|github)\//i.test(c.projectSlug)&&c.projectSlug.toLowerCase().replace(/^github\//,"gh/")!=="gh/"+route.recipe_repository.toLowerCase())
+        throw Error("Configured relay route not registered.");
+      return c;
+}
+
+/** Operator-only bounded summary. No network, identifiers, configuration values or source claim. */
+export function summarizeConfiguredRelay(env:ConfiguredRelayEnv){
+ const empty={schema_version:1,policy_state:"absent",route_count:0,bound_route_count:0,registered_route_count:0,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true"};
+ try{
+  const raw=readConfigText(env,"ZNECT_RELAY_POLICY");
+  if(raw===undefined)return empty;
+  const policy=parseRelayPolicy(raw);
+  const registry=loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
+  let registered=0;
+  for(const route of policy.routes){try{routeConnection(registry,route);registered++;}catch{/* only count; never emit errors */}}
+  return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
+ }catch{return {...empty,policy_state:"invalid"};}
+}
 export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
   if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
   try{
@@ -18,15 +41,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       throw Error("Configured relay credential invalid.");
     const registryRaw=readConfigText(env,"ZNECT_PROJECT_REGISTRY");
     const registry=loadProjectRegistry(registryRaw);
-    const getConnection=(route:ConfiguredRoute)=>{
-      const project=findProject(registry,route.project_id);
-      if(!project||!project.repositories.some(x=>x.fullName.toLowerCase()===route.recipe_repository.toLowerCase()))throw Error("Configured relay route not registered.");
-      const c=selectProjectConnection(project,"circleci",route.connection_id);
-      if(!c.projectSlug)throw Error("Configured relay route not registered.");
-      if(/^(?:gh|github)\//i.test(c.projectSlug)&&c.projectSlug.toLowerCase().replace(/^github\//,"gh/")!=="gh/"+route.recipe_repository.toLowerCase())
-        throw Error("Configured relay route not registered.");
-      return c;
-    };
+    const getConnection=(route:ConfiguredRoute)=>routeConnection(registry,route);
     // One provider budget per scheduled request: 40 external CI reads total,
     // reserving up to seven GitHub reads/writes for inbox and selected sink.
     const providerBudget=new NetworkBudget();

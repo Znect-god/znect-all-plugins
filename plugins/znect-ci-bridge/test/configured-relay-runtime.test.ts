@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {runConfiguredRelayScheduled} from "../src/configured-relay";
+import {runConfiguredRelayScheduled,summarizeConfiguredRelay} from "../src/configured-relay";
 import {runPrivatePilotScheduled} from "../src/private-pilot";
 import {handleReadOnlyRequest} from "../src/read-api";
 vi.mock("../src/read-api",()=>({handleReadOnlyRequest:vi.fn()}));
@@ -109,5 +109,21 @@ describe("public installation has no implicit Znect Build routing",()=>{
   const network=vi.fn();vi.stubGlobal("fetch",network);
   await expect(runPrivatePilotScheduled({...env,ZNECT_RELAY_POLICY:"invalid",ZNECT_LEGACY_RELAY_ENABLED:"true"})).rejects.toThrow("Configured private relay failed.");
   expect(network).not.toHaveBeenCalled();expect(mocked).not.toHaveBeenCalled();
+ });
+});
+
+describe("private policy summary",()=>{
+ it("returns counts without exposing policy or touching provider",()=>{
+  const network=vi.fn();vi.stubGlobal("fetch",network);
+  const summary=summarizeConfiguredRelay(env);
+  expect(summary).toEqual({schema_version:1,policy_state:"valid",route_count:1,bound_route_count:0,registered_route_count:1,shared_main_route_count:1,source_attribution:"unverified",relay_enabled:true});
+  for(const value of [route.id,route.project_id,route.recipe_repository,policy.destination.repository,env.CIRCLECI_TOKEN,env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN])expect(JSON.stringify(summary)).not.toContain(value);
+  expect(network).not.toHaveBeenCalled();expect(mocked).not.toHaveBeenCalled();
+ });
+ it("reports invalid or absent policy without falling back; validates actual registry",()=>{
+  expect(summarizeConfiguredRelay({...env,ZNECT_RELAY_POLICY:"invalid"}).policy_state).toBe("invalid");
+  expect(summarizeConfiguredRelay({...env,ZNECT_RELAY_POLICY:undefined}).policy_state).toBe("absent");
+  expect(summarizeConfiguredRelay({...env,ZNECT_PROJECT_REGISTRY:'{"version":1,"projects":[]}'}).registered_route_count).toBe(0);
+  expect(summarizeConfiguredRelay({...env,ZNECT_RELAY_POLICY:JSON.stringify({...policy,routes:[{...route,product:{id:"ocean-app",repository:"ExampleOrg/Ocean",source_ref:"main"}}]})}).bound_route_count).toBe(1);
  });
 });

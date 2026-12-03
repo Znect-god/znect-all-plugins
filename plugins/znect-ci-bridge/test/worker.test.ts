@@ -966,3 +966,21 @@ describe("Worker HTTP boundary", () => {
   });
 
 });
+
+describe("operator-only relay policy summary",()=>{
+ it("requires the direct Web key and configured relay; never sends provider requests or returns policy values",async()=>{
+  const network=vi.fn();vi.stubGlobal("fetch",network);
+  const policy=JSON.stringify({version:1,destination:{repository:"PrivateOrg/Reports",branch:"reports"},routes:[{id:"forge-check",project_id:"znect-forge",connection_id:"forge-circleci",recipe_repository:"Znect-god/znect-forge",targets:["android-debug"],branch_prefixes:[],branches:["main"]}]});
+  const configured={...env,ZNECT_PRIVATE_RELAY_ENABLED:"true",ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:"publisher-key",ZNECT_RELAY_POLICY:policy};
+  const get=(token?:string,method="GET",suffix="",e=configured)=>worker.fetch(new Request("https://bridge.example/internal/relay-policy-status"+suffix,{method,headers:token?{authorization:"Bearer "+token}:{}}),e,ctx);
+  for(const token of [undefined,env.MCP_ACCESS_TOKEN,env.CIRCLECI_TOKEN,"publisher-key","wrong"])expect((await get(token)).status).toBe(401);
+  expect((await get(env.WEB_ACCESS_TOKEN,"POST")).status).toBe(405);
+  expect((await get(env.WEB_ACCESS_TOKEN,"GET","?x=1")).status).toBe(400);
+  expect((await get(env.WEB_ACCESS_TOKEN,"GET","",{...configured,ZNECT_PRIVATE_RELAY_ENABLED:"false"})).status).toBe(404);
+  const result=await get(env.WEB_ACCESS_TOKEN);
+  expect(result.status).toBe(200);expect(result.headers.get("cache-control")).toBe("no-store");
+  const raw=await result.text();expect(JSON.parse(raw)).toMatchObject({policy_state:"valid",route_count:1,registered_route_count:1,source_attribution:"unverified"});
+  for(const secret of ["PrivateOrg/Reports","forge-check","publisher-key",env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN])expect(raw).not.toContain(secret);
+  expect(network).not.toHaveBeenCalled();
+ });
+});

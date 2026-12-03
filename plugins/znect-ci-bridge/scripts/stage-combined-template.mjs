@@ -41,7 +41,11 @@ export function stageCombined(output,sha,worker,rate,previewRate){
    if(path==="src/index.ts"){
     const before=data;
     data=data.replace('import { runPrivatePilotScheduled } from "./private-pilot";\n',"").replace("resolveSetup,setupEnabled,SetupConfigurationStore","resolveSetup,SetupConfigurationStore").replace(/  async scheduled\(_controller: ScheduledController, env: Env, _ctx: ExecutionContext\): Promise<void> \{\n[\s\S]*?\n  \},\n/,"");
-    if(data===before||data.includes("runPrivatePilotScheduled")||data.includes("async scheduled("))throw Error("Cannot remove scheduled relay safely.");
+    const marker="    // PRIVATE_RELAY_STATUS_BEGIN\n",end="    // PRIVATE_RELAY_STATUS_END\n";
+    if(data.split(marker).length!==2||data.split(end).length!==2||data.indexOf(marker)>=data.indexOf(end))throw Error("Cannot remove private relay status safely.");
+    data=data.slice(0,data.indexOf(marker))+data.slice(data.indexOf(end)+end.length);
+    data=data.replace('import { summarizeConfiguredRelay } from "./configured-relay";\n',"");
+    if(data===before||data.includes("runPrivatePilotScheduled")||data.includes("async scheduled(")||data.includes("summarizeConfiguredRelay")||data.includes("/internal/relay-policy-status"))throw Error("Cannot remove scheduled relay safely.");
    }
    if(path==="src/events.ts"){
     const before=data;data=data.replace(/const DEFAULT_PROJECT_SLUGS = new Set\(\[[\s\S]*?\]\);/,"const DEFAULT_PROJECT_SLUGS = new Set<string>();");

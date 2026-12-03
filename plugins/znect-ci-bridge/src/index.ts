@@ -2,6 +2,7 @@ import { handleReadOnlyRequest } from "./read-api";
 import { BRIDGE_VERSION } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
+import { summarizeConfiguredRelay } from "./configured-relay";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
@@ -648,6 +649,18 @@ export default {
     if(!setupEnabled(env))await runPrivatePilotScheduled(env);
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // PRIVATE_RELAY_STATUS_BEGIN
+    if(new URL(request.url).pathname==="/internal/relay-policy-status"){
+      if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true"||!env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN||!env.WEB_ACCESS_TOKEN||setupEnabled(env))return json({error:"Not found"},404);
+      const supplied=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1]??"";
+      if(!supplied||!await safeEqual(supplied,env.WEB_ACCESS_TOKEN)){
+        const limited=await rateLimitFailedAuthentication(request,env);return limited??json({error:"Unauthorized"},401);
+      }
+      if(request.method!=="GET")return json({error:"Method not allowed"},405);
+      if(new URL(request.url).search)return json({error:"Unexpected parameters"},400);
+      return json(summarizeConfiguredRelay(env));
+    }
+    // PRIVATE_RELAY_STATUS_END
     const setup=await resolveSetup(request,env,true);
     if(setup.response)return setup.response;
     env=setup.env;
