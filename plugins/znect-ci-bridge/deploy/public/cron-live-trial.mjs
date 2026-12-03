@@ -13,12 +13,12 @@ import {verifyChecks,githubReader} from "./build.mjs";
 const need=(v,c)=>{if(!v)throw Error(c);};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,hash=/^[a-f0-9]{64}$/;
 export const candidate=refreshPreview.uploaded_version;
-export const liveMarker="cibridge-cron-live-trial-20261203";
+export const liveMarker="cibridge-cron-live-retry-20261203";
 export const restoreMarker=liveMarker+"-restore";
 const origin="https://znect-ci-bridge.znect699.workers.dev";
 export function parseLiveTrial(q){
  const keys=["expires_at","inbox_commit_fingerprint","inbox_hash","operation","request_id"];
- need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).sort().join(",")===keys.join(",")&&q.operation==="cron_live_trial"&&q.request_id==="original-cron-live-trial-20261203"&&hash.test(q.inbox_hash||"")&&hash.test(q.inbox_commit_fingerprint||"")&&typeof q.expires_at==="string"&&Number.isFinite(Date.parse(q.expires_at))&&new Date(Date.parse(q.expires_at)).toISOString()===q.expires_at&&Date.parse(q.expires_at)<Date.parse(trialPin.expires),"live_grant_denied");
+ need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).sort().join(",")===keys.join(",")&&q.operation==="cron_live_trial"&&q.request_id==="original-cron-live-retry-20261203"&&hash.test(q.inbox_hash||"")&&hash.test(q.inbox_commit_fingerprint||"")&&typeof q.expires_at==="string"&&Number.isFinite(Date.parse(q.expires_at))&&new Date(Date.parse(q.expires_at)).toISOString()===q.expires_at&&Date.parse(q.expires_at)<Date.parse(trialPin.expires),"live_grant_denied");
  return q;
 }
 function sole(d,id,version,message){
@@ -51,13 +51,18 @@ export function createTrialClient(credentials,fetcher=fetch){
  };
  return {history:async()=> (await call("GET","?per_page=3")).result,activate:()=>post(candidate,liveMarker),restore:force=>post(oldLease.version,restoreMarker,force)};
 }
+export async function waitForHandler(read,expected,pause){
+ need([401,404].includes(expected),"live_handler_expected");
+ for(let i=0;i<8;i++){const observed=await read();need([401,404].includes(observed?.http),"live_handler_unexpected");if(observed.http===expected)return i+1;if(i<7)await pause(5000);}
+ throw Error(expected===401?"live_candidate_not_propagated":"live_old_not_propagated");
+}
 export async function recoverTrial({history,verifyMetadata,restore,oldProbe,pause=async()=>{}}){
  let state=classifyTrial(await history());
  need(state.state!=="foreign","live_foreign_allocation");
  await verifyMetadata({deployment:state.id,version:state.version});
  if(state.state!=="owned_live"){
-  await oldProbe();const last=classifyTrial(await history());need(last.state===state.state&&last.id===state.id,"live_recovery_lease_changed");
-  return {restored_verified:true,restored_deployment:state.id,stage_deployment:state.stage??null,already_old:true,force_used:false};
+  const restoredScope=await oldProbe();const last=classifyTrial(await history());need(last.state===state.state&&last.id===state.id,"live_recovery_lease_changed");
+  return {restored_verified:true,restored_deployment:state.id,stage_deployment:state.stage??null,already_old:true,force_used:false,restoredScope};
  }
  const owned=state.id;
  const confirm=async()=>{const s=classifyTrial(await history());need(s.state==="owned_live"&&s.id===owned,"live_recovery_lease_changed");await verifyMetadata({deployment:s.id,version:s.version});const z=classifyTrial(await history());need(z.state==="owned_live"&&z.id===owned,"live_recovery_lease_changed");};
@@ -71,9 +76,9 @@ export async function recoverTrial({history,verifyMetadata,restore,oldProbe,paus
   receipt={id:observed.id};
  }
  state=classifyTrial(await history());need(state.state==="restored"&&state.stage===owned&&state.id===receipt.id,"live_restore_unconfirmed");
- await verifyMetadata({deployment:state.id,version:state.version});await pause();await oldProbe();
+ await verifyMetadata({deployment:state.id,version:state.version});await pause();const restoredScope=await oldProbe();
  const last=classifyTrial(await history());need(last.state==="restored"&&last.id===state.id&&last.stage===owned,"live_restore_unconfirmed");
- return {restored_verified:true,restored_deployment:state.id,stage_deployment:owned,already_old:false,force_used:forced};
+ return {restored_verified:true,restored_deployment:state.id,stage_deployment:owned,already_old:false,force_used:forced,restoredScope};
 }
 export async function executeTrial(q,deps){
  parseLiveTrial(q);const {history,verifyMetadata,activate,eligible,current,oldProbe,candidateProbe,observe,clock,pause}=deps;
@@ -95,13 +100,14 @@ export async function executeTrial(q,deps){
  }catch(e){failure=/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"live_trial_failed";}
  finally{
   finished=clock();
-  if(attempted)recovery=await recoverTrial(deps);
+  if(attempted){recovery=await recoverTrial(deps);need(JSON.stringify(recovery.restoredScope)===JSON.stringify(reference),"live_restored_scope_changed");}
  }
  // Restoration is complete before allowing ingestion delay. No further writes.
  if(!failure&&!evidence&&stage&&recovery?.restored_verified){
   for(let i=0;i<3;i++){evidence=await observe(started,finished);if(evidence.scheduled_publication_observed)break;if(i<2)await pause(10000);}
  }
- return {activation_attempted:attempted,stage_deployment:stage??recovery?.stage_deployment??null,started_at:new Date(started).toISOString(),ended_at:new Date(finished).toISOString(),...recovery,cron_evidence:evidence,failure,scheduled_marker_verified:evidence?.scheduled_publication_observed===true,private_report_verified:false,release_promoted:false};
+ const {restoredScope:omitted,...sanitizedRecovery}=recovery??{};
+ return {activation_attempted:attempted,stage_deployment:stage??recovery?.stage_deployment??null,started_at:new Date(started).toISOString(),ended_at:new Date(finished).toISOString(),...sanitizedRecovery,cron_evidence:evidence,failure,scheduled_marker_verified:evidence?.scheduled_publication_observed===true,private_report_verified:false,release_promoted:false};
 }
 async function main(){
  const q=parseLiveTrial(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8"))),mode=process.argv[2];
@@ -115,14 +121,16 @@ async function main(){
  const c=client(origin,web,mcp),path="/internal/relay-policy-status";
  const scope=async()=>{const [w,m,h]=await Promise.all([c.call("/api/v1/projects",web),c.rpc("list_projects",{}),c.call("/health",null)]);const a=c.select(w),b=c.select(m);need(JSON.stringify(a)===JSON.stringify(b)&&h.service==="znect-ci-bridge"&&h.status==="ok","live_scope_mismatch");return a;};
  const pause=ms=>new Promise(r=>setTimeout(r,ms??7000));
- const oldProbe=async()=>{await c.call(path,null,undefined,[404]);return scope();};
+ const handler=()=>c.call(path,null,undefined,[401,404]);
+ const oldProbe=async()=>{await waitForHandler(handler,404,pause);return scope();};
  const candidateProbe=async reference=>{
-  const x=await c.call(path,null,undefined,[401,404]);need(x.http===401,"live_candidate_not_propagated");
+  await waitForHandler(handler,401,pause);
   const [a,b]=await Promise.all([scope(),c.call(path,web,undefined,[200],refreshDigest)]);need(JSON.stringify(a)===JSON.stringify(reference)&&b.policy_matches===true,"live_policy_or_scope_mismatch");
  };
- const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:readLiveEligibility,observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
+ const deps={...api,verifyMetadata:lease=>inspectTrialMetadata(p=>get(p),lease),oldProbe,candidateProbe,pause,clock:Date.now,current,eligible:expires=>readLiveEligibility(expires,"cibridge-relay-live-retry-20261203"),observe:(from,to)=>queryCron(creds,{from,to,version:candidate,published:true})};
  const result=mode==="recover"?await recoverTrial(deps):await executeTrial(q,deps);
- console.log(JSON.stringify(mode==="recover"?{cron_independent_recovery:result}:{cron_live_trial:result}));
+ const {restoredScope:omitted,...sanitized}=result;
+ console.log(JSON.stringify(mode==="recover"?{cron_independent_recovery:sanitized}:{cron_live_trial:sanitized}));
  if(!result.restored_verified||(mode==="execute"&&(!result.scheduled_marker_verified||result.failure)))process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("CRON LIVE CONTROL FAILED: "+(/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"inspect_before_retry"));process.exitCode=1;});

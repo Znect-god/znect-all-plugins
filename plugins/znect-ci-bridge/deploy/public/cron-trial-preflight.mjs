@@ -4,7 +4,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {cloud,deployment,fingerprint,requireBaseline,client} from "./legacy-update.mjs";
 import {refreshPreview,refreshGrant,grant as originalUpload} from "./original-policy-upload.mjs";
 const need=(v,c)=>{if(!v)throw Error(c);};
-export const oldLease=Object.freeze({deployment:"7893d548-d8c5-432a-b7fa-71842ad1a566",version:refreshPreview.baseline_version});
+export const oldLease=Object.freeze({deployment:"d447e3d3-7ff0-422e-855b-aae410710630",version:refreshPreview.baseline_version});
 export const preflightGrant=Object.freeze({operation:"cron_trial_preflight",request_id:"original-cron-trial-preflight-20261203"});
 const name="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev";
 export function parseCronPreflight(q){
