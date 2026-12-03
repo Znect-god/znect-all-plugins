@@ -1,4 +1,7 @@
 {
-  "operation": "cron_trial_preflight",
-  "request_id": "original-cron-trial-preflight-20261203"
+  "operation": "cron_live_trial",
+  "request_id": "original-cron-live-trial-20261203",
+  "inbox_hash": "b15e11eb84bceb46859345dc6b31bd611822cabf0fbc7562991c02599462f3b5",
+  "inbox_commit_fingerprint": "c8c190e63a4797f2df0937ce9019c4891ee2d58d9f5b6db93c7b9160020b3cc0",
+  "expires_at": "2026-12-03T20:17:30.000Z"
 }
