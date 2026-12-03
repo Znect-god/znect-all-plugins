@@ -1,7 +1,8 @@
 {
-  "operation": "original_upload",
-  "request_id": "original-2-0-0-upload-20261203",
+  "operation": "original_preview",
+  "request_id": "original-2-0-0-preview-20261203",
   "source_sha": "b6990ee0bca46826a2a1dc6eaa1d076055cb562e",
   "baseline_deployment": "9430531f-fbb5-452e-ae79-a2f76b267265",
-  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1"
+  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
+  "uploaded_version": "3bbd88c3-5a65-4339-a6f5-4810a6d6e1d4"
 }
