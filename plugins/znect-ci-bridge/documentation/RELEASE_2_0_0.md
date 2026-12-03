@@ -164,3 +164,8 @@ Real candidate Cron, private create-only report, exact receipt and independently
 ### 03.12.2026 — final supported-mode technical checkpoint
 
 Fresh read-only API capability [47199905415](https://github.com/Znect-god/znect-all-plugins/actions/runs/47199905415) PASS (105/105 controls): zero API samples among 12 inspected pipelines. No live generic API attribution claim; fail closed, no extra build or replay. Exact recipe-pin scheduled delivery already PASS. Actual Chromium fixtures and independent package/notice hash checks recorded in [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md). Source candidate remains 2.0.0, active service remains 1.0.0. No final release certification; independent security/rights/hosting, external producer coverage and target device/client gates remain. Current canonical branch ci-bridge-2.0; older branch references above are historical.
+
+
+### 04.12.2026 — corrected 2.0 public candidate
+
+[Engineering 47203949520](https://github.com/Znect-god/znect-all-plugins/actions/runs/47203949520) 4/4, [upload-only 47204467455](https://github.com/Znect-god/znect-all-plugins/actions/runs/47204467455) and [zero-traffic acceptance 47204710316](https://github.com/Znect-god/znect-all-plugins/actions/runs/47204710316) SUCCESS. Exact public candidate 0771880 / 078cb9d9, 20/20 live auth, four temporary records removed, old 1.0 allocation restored, three health HTTP200. Corrected source/public archive checksums and attribution independently verified. Not permanently activated, no new storage migration claim, no release certification. Remaining independent rights/security/hosting, external producer evidence and actual target-client/device acceptance. See current IMPLEMENTATION_ROADMAP.md. Do not replay consumed grants.
