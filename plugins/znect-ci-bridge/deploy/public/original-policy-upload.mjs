@@ -1,0 +1,114 @@
+// One narrowly scoped version-only policy change. No deploy or provider mutation.
+// The private JSON is supplied by the existing protected GitHub environment.
+// No raw policy, credential, CLI output or provider response is logged.
+import {execFileSync} from "node:child_process";
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from "node:fs";
+import {dirname,join} from "node:path";
+import {tmpdir} from "node:os";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {createHash} from "node:crypto";
+import {parseRelayPolicy} from "../../scripts/configured-relay.mjs";
+import {cloud,deployment,fingerprint,requireBaseline,requireUnchangedResources} from "./legacy-update.mjs";
+import {verifyChecks,githubReader} from "./build.mjs";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",requestPath=".github/znect-cloudflare-request.json";
+export const archiveDigest="cb97cd5c26b73efd450197908699ad06051c00bd36da3374cd17b3df432f5019";
+export const candidateDigest="eeaa89b87079678f9597110a320637a3e99717c7407e2aa480010371551f4abc";
+export const grant=Object.freeze({operation:"original_policy_upload",request_id:"original-2-0-policy-upload-20261203",source_sha:"b6990ee0bca46826a2a1dc6eaa1d076055cb562e",baseline_deployment:"6ca95d01-134d-4cc7-ae93-c93453e33c60",baseline_version:"7002604c-3354-435b-b4a7-7700ef69b5c1",uploaded_version:"3bbd88c3-5a65-4339-a6f5-4810a6d6e1d4",policy_sha256:candidateDigest});
+const oldSource="f4c5af29b3acff735896c6674560b8fecb4126d1",uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const need=(ok,code)=>{if(!ok)throw Error(code);};
+const canonical=v=>Array.isArray(v)?"["+v.map(canonical).join(",")+"]":v!==null&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}":JSON.stringify(v);
+const digest=v=>createHash("sha256").update(canonical(v)).digest("hex");
+export function policyUploadGrant(value){
+ need(value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===Object.keys(grant).length&&Object.keys(grant).every(k=>Object.hasOwn(value,k)&&value[k]===grant[k]),"policy_grant_denied");return value;
+}
+export function validatePolicy(raw,{candidate=candidateDigest,archive=archiveDigest}={}){
+ need(typeof raw==="string"&&Buffer.byteLength(raw)>0&&Buffer.byteLength(raw)<=65536,"policy_payload_missing_or_oversize");
+ let policy;try{policy=parseRelayPolicy(raw);}catch{throw Error("policy_payload_invalid");}
+ need(digest(policy)===candidate,"policy_candidate_digest_mismatch");
+ need(policy.routes.length===5&&policy.routes.every(r=>r.product&&!r.api_bindings&&!r.recipe_bindings&&!(r.branches||[]).includes("main")&&!r.branch_prefixes.some(p=>"main".startsWith(p))),"policy_scope_mismatch");
+ const old=JSON.parse(JSON.stringify(policy));for(const r of old.routes)delete r.product;
+ need(digest(old)===archive,"policy_archive_digest_mismatch");
+ return canonical(policy);
+}
+export function policyArgs(config){
+ return ["versions","secret","put","ZNECT_RELAY_POLICY","--name","znect-ci-bridge","--config",config,"--tag",grant.source_sha,"--message",grant.request_id];
+}
+async function inspect(get,latestId,expectedMessage){
+ const baseline={deployment:grant.baseline_deployment,version:grant.baseline_version};
+ requireBaseline(deployment(await get("/deployments?per_page=1")),baseline);
+ const [latest,s,h,old,next]=await Promise.all([get("/versions?per_page=1"),get("/schedules"),get("/subdomain"),get("/versions/"+grant.baseline_version),get("/versions/"+latestId)]);
+ need(latest.items?.[0]?.id===latestId,"latest_version_changed");
+ need(s.schedules?.length===1&&s.schedules[0].cron==="* * * * *"&&h.enabled===true&&h.previews_enabled===true,"routing_changed");
+ need(old.id===grant.baseline_version&&next.id===latestId&&old.annotations?.["workers/tag"]===oldSource&&next.annotations?.["workers/tag"]===grant.source_sha,"source_tag_mismatch");
+ if(expectedMessage)need(next.annotations?.["workers/message"]===expectedMessage,"policy_version_message_mismatch");
+ const fp=fingerprint(old);requireUnchangedResources(next,fp);
+ requireBaseline(deployment(await get("/deployments?per_page=1")),baseline);
+ need((await get("/versions?per_page=1")).items?.[0]?.id===latestId,"latest_version_changed");return fp;
+}
+export async function uploadPolicyVersion(raw,policyRaw,{get,current,verify,prepare,write}){
+ policyUploadGrant(raw);
+ const policy=validatePolicy(policyRaw);
+ current();await verify();const fp=await inspect(get,grant.uploaded_version);
+ await prepare();current();await verify();
+ need(await inspect(get,grant.uploaded_version)===fp,"resource_metadata_changed");
+ current();
+ // Exactly one call. CLI transport/response errors have unknown outcome; never retry.
+ await write(policy);
+ const id=(await get("/versions?per_page=1")).items?.[0]?.id;
+ need(uuid.test(id||"")&&id!==grant.uploaded_version&&id!==grant.baseline_version,"new_policy_version_missing");
+ need(await inspect(get,id,grant.request_id)===fp,"resource_metadata_changed");
+ current();
+ return {source_sha:grant.source_sha,base_version:grant.uploaded_version,uploaded_version_id:id,previous_version:grant.baseline_version,deployment_id:grant.baseline_deployment,policy_input_sha256:candidateDigest,binding_metadata_preserved:true,policy_runtime_verified:false,secret_values_verified:false,activated:false};
+}
+const root=join(dirname(fileURLToPath(import.meta.url)),"../.."),top=join(root,"../..");
+function git(args){return execFileSync("git",args,{cwd:top,env:{PATH:process.env.PATH,HOME:process.env.HOME,LANG:"C.UTF-8",GIT_TERMINAL_PROMPT:"0"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000}).trim();}
+function current(){
+ const head=git(["rev-parse","HEAD"]);
+ need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"request_stale");
+ need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");return head;
+}
+const oldChecks=["TypeScript, tests, audit and Worker dry-run","Independent standard package","Independent mcp package","Unified verified source candidate (not release)"];
+const history=[
+ {id:47078888418,sha:grant.source_sha,branch:"ci-bridge-dev",path:".github/workflows/znect-ci-bridge.yml",jobs:oldChecks},
+ {id:47080612589,sha:"d38134fe9d3f1d16e7ac240b72bfc4b8bce619cb",branch:"ci-bridge-dev",path:".github/workflows/znect-cloudflare-control.yml",jobs:null},
+ {id:47093942085,sha:"01c8ac34d9b175b29dc16e16ba663c08d066b170",branch, path:".github/workflows/znect-cloudflare-control.yml",jobs:null}
+];
+export async function verifyHistory(get){
+ for(const pin of history){
+  const r=await get("runs/"+pin.id);
+  need(r.id===pin.id&&r.head_sha===pin.sha&&r.head_branch===pin.branch&&r.event==="push"&&r.head_repository?.full_name===repo&&r.path===pin.path&&r.status==="completed"&&r.conclusion==="success","historical_ci_identity_mismatch");
+  const jobs=await get("runs/"+pin.id+"/jobs?filter=latest&per_page=100");
+  need(Array.isArray(jobs.jobs)&&jobs.jobs.length===(pin.jobs?.length??1)&&jobs.jobs.every(j=>j.status==="completed"&&j.conclusion==="success")&&(!pin.jobs||pin.jobs.every(name=>jobs.jobs.filter(j=>j.name===name).length===1)),"historical_ci_jobs_invalid");
+ }
+}
+function historyReader(token){
+ need(typeof token==="string"&&token.length>0&&!/[\r\n]/.test(token),"ci_read_token_missing");
+ return async path=>{
+  need(history.some(p=>path==="runs/"+p.id||path==="runs/"+p.id+"/jobs?filter=latest&per_page=100"),"history_path_denied");
+  const r=await fetch("https://api.github.com/repos/"+repo+"/actions/"+path,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","User-Agent":"Znect-Policy-Controller"},redirect:"error",signal:AbortSignal.timeout(20000)});
+  need(r.ok,"history_read_failed");return r.json();
+ };
+}
+function cli(){
+ const home=mkdtempSync(join(tmpdir(),"znect-policy-")),config=join(home,"wrangler.toml"),bin=join(root,"node_modules/.bin/wrangler");
+ writeFileSync(config,'name = "znect-ci-bridge"\n',{flag:"wx",mode:0o600});
+ const env={PATH:process.env.PATH,HOME:home,CI:"true",WRANGLER_SEND_METRICS:"false",WRANGLER_LOG_PATH:join(home,"wrangler.log"),LANG:"C.UTF-8"};
+ const run=(args,options={})=>execFileSync(bin,args,{cwd:home,env,stdio:["pipe","pipe","pipe"],encoding:"utf8",timeout:60000,maxBuffer:1000000,...options});
+ return {prepare:()=>{try{need(run(["--version"]).trim()==="4.160.0","wrangler_version_mismatch");const h=run(["versions","secret","put","--help"]);need(h.includes("--tag")&&h.includes("--message")&&h.includes("--name"),"version_secret_command_unavailable");}catch{throw Error("wrangler_preflight_failed");}},write:policy=>{try{run(policyArgs(config),{input:policy,env:{...env,CLOUDFLARE_ACCOUNT_ID:process.env.CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_API_TOKEN:process.env.CLOUDFLARE_API_TOKEN},timeout:120000});}catch{throw Error("policy_upload_outcome_unknown_inspect_before_retry");}},cleanup:()=>rmSync(home,{recursive:true,force:true})};
+}
+async function main(){
+ const head=current(),parent=git(["rev-parse","HEAD^"]),q=policyUploadGrant(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
+ need(git(["diff","--name-only",parent,head])===requestPath,"request_only_diff_required");
+ git(["merge-base","--is-ancestor",grant.source_sha,parent]);
+ // Input validation precedes any provider operation. The original source itself
+ // was already uploaded/previewed; this operation must not rebuild it.
+ validatePolicy(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE);
+ const token=process.env.ZNECT_GITHUB_CI_READ_TOKEN,reader=githubReader(token),historical=historyReader(token);
+ const cf=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
+ const tool=cli();
+ try{
+  const result=await uploadPolicyVersion(q,process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE,{get:path=>cf(path),current,verify:async()=>{await verifyChecks(parent,reader);await verifyHistory(historical);},prepare:tool.prepare,write:tool.write});
+  console.log(JSON.stringify({original_policy_upload:result}));
+ }finally{tool.cleanup();}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("POLICY UPLOAD FAILED: "+(e instanceof Error&&/^[a-z0-9_]{1,120}$/.test(e.message)?e.message:"operation_failed_inspect_before_retry"));process.exitCode=1;});
