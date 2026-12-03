@@ -40,6 +40,10 @@ describe("deterministic diagnostic rule families", () => {
     expect(report.findings).toEqual([]);
     expect(report.root_cause_status).toBe("unconfirmed");
   });
+  it("does not interpret zero failed tests as a failure and recognizes explicit failure markers", () => {
+    expect(analyzeDiagnosticExcerpts([log("0 tests failed\n0 failed tests")], false).findings).toEqual([]);
+    expect(analyzeDiagnosticExcerpts([log("FAILURES!!!")], false).findings[0].category).toBe("test");
+  });
   it("does not match an incomplete final line", () => {
     const report = analyzeDiagnosticExcerpts([log("ERESOLVE",{truncated:true})], false);
     expect(report.findings).toEqual([]);
