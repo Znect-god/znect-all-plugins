@@ -557,6 +557,7 @@ async function isolatedOpenmwEvidence() {
  throw Error("run_identity");
 }
 const openmwBuildRuns = {
+ "cibridge-status-read-20261203-230200": ["d969332af4ba8d5b6b52216ea4befd723ac77540", "5ed667e1-de5d-4050-bf9f-32ecf1a54304", "748f3353-60c7-4351-9888-a4828eb58a70","2026-12-03T22:45:05Z"],
  "cibridge-status-read-20261203-225403": ["d969332af4ba8d5b6b52216ea4befd723ac77540", "5ed667e1-de5d-4050-bf9f-32ecf1a54304", "748f3353-60c7-4351-9888-a4828eb58a70","2026-12-03T22:45:05Z"],
  "cibridge-status-read-20261203-224505": ["d969332af4ba8d5b6b52216ea4befd723ac77540", "5ed667e1-de5d-4050-bf9f-32ecf1a54304", "748f3353-60c7-4351-9888-a4828eb58a70","2026-12-03T22:45:05Z"]
 };
@@ -592,7 +593,11 @@ async function readOpenmwBuild([sha,workflow,jid,issued]){
         const markers={image_base:/load metadata for|pulling from library\/python/i,apt_index:/Get:\d+.*InRelease/i,
          apt_install:/Setting up (?:cmake|llvm|git)|Unpacking (?:cmake|llvm|clang)/i,download_ready:/OPENMW_SOURCE_REPLAY_VERIFIED/,
          native_cache:/verified downloads\//,maven_ready:/Verified Maven files:/,native_start:/OPENMW_ARM64_BUILD_STARTED/,engine_link:/Linking .*libopenmw\.so/};
-        result.observed=Object.keys(markers).filter(k=>markers[k].test(data.output));result.bounded_log=true;
+        result.observed=Object.keys(markers).filter(k=>markers[k].test(data.output));result.bounded_log=true;result.log_chars=data.output.length;result.truncated=data.truncated===true;
+        result.docker_stages=[...new Set(Array.from(data.output.matchAll(/^#(\d{1,2})\s/gm),x=>Number(x[1])))].slice(-8);
+        result.apt_wait=/Ign:\d+|Connection (?:timed out|failed)|Could not connect|Temporary failure resolving/i.test(data.output);
+        result.apt_download=/Get:\d+|Fetched \d+|Reading package lists/i.test(data.output);
+        result.errors_seen=Object.keys(known).filter(k=>known[k].test(data.output));
       }
     }catch{result.bounded_log=false;}
   }
