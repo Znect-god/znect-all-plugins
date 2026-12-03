@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeDiagnosticExcerpts, type DiagnosticLogExcerpt } from "../src/intelligent-diagnostics";
 const log = (text: string, extra: Partial<DiagnosticLogExcerpt> = {}): DiagnosticLogExcerpt =>
   ({ runId: "run-1", jobId: "job-1", stepNumber: 3, execution: 0, stream: "stderr", text, ...extra });
-describe("deterministic diagnostic rule families", () => {
+describe("deterministic diagnostic signatures", () => {
   it("classifies all eight categories without returning arbitrary source text", () => {
     const report = analyzeDiagnosticExcerpts([log([
       "invalid configuration", "ERESOLVE", "error TS2322: private-value",
@@ -15,12 +15,14 @@ describe("deterministic diagnostic rule families", () => {
     expect(JSON.stringify(report)).not.toContain("private-value");
     expect(report.findings.find(f => f.category === "compilation")?.evidence[0]).toMatchObject({line_start:3,line_end:3,step_num:3,execution:0});
   });
-  it("groups repeated rule matches and keeps stable family fingerprints", () => {
+  it("groups repeated signatures and distinguishes different signatures within a family", () => {
     const a = analyzeDiagnosticExcerpts([log("ERESOLVE\nERESOLVE\n")], false);
     const b = analyzeDiagnosticExcerpts([log("cannot find module x", {jobId:"job-2"})], false);
     expect(a.findings[0].occurrences).toBe(2);
-    expect(a.findings[0].fingerprint).toBe(b.findings[0].fingerprint);
-    expect(a.fingerprint_scope).toBe("rule_family");
+    expect(a.findings[0].fingerprint).not.toBe(b.findings[0].fingerprint);
+    expect(a.findings[0].family_fingerprint).toBe(b.findings[0].family_fingerprint);
+    expect(a.findings[0].fingerprint).toBe(analyzeDiagnosticExcerpts([log("eresolve",{jobId:"job-3"})],false).findings[0].fingerprint);
+    expect(a.fingerprint_scope).toBe("normalized_rule_signature");
   });
   it("does not claim complete coverage for truncation, duplicate or invalid sources", () => {
     const report = analyzeDiagnosticExcerpts([log("permission denied\n", {truncated:true}),
@@ -52,6 +54,27 @@ describe("deterministic diagnostic rule families", () => {
   it("preserves line references for CRLF and ANSI formatting", () => {
     const report=analyzeDiagnosticExcerpts([log("hello\r\n\x1b[31mERESOLVE\x1b[0m")],false);
     expect(report.findings[0].evidence[0].line_start).toBe(2);
+  });
+  it("never infers causation from a different stream or reversed order", () => {
+    const report=analyzeDiagnosticExcerpts([log("ERESOLVE\ncompilation failed\nAssertionError")],false);
+    expect(report.causal_hypotheses).toHaveLength(2);
+    expect(report.causal_hypotheses[0]).toMatchObject({basis:"same_excerpt_order_only",confidence:"low",candidate_evidence:{line_start:1},secondary_evidence:{line_start:2}});
+    expect(report.root_cause_status).toBe("unconfirmed");
+    expect(analyzeDiagnosticExcerpts([log("ERESOLVE"),log("compilation failed",{stream:"stdout"})],false).causal_hypotheses).toEqual([]);
+    expect(analyzeDiagnosticExcerpts([log("compilation failed\nERESOLVE")],false).causal_hypotheses).toEqual([]);
+  });
+  it("caps unique signatures and refuses mixing runs", () => {
+    const report=analyzeDiagnosticExcerpts([log(Array.from({length:40},(_,i)=>"error TS"+(2000+i)+": hidden").join("\n")),log("OOMKilled",{runId:"other-run",jobId:"job-2"})],false);
+    expect(report.findings).toHaveLength(32);
+    expect(report.coverage).toMatchObject({incomplete:true,findings_limited:true,sources_inspected:1});
+    expect(JSON.stringify(report)).not.toContain("hidden");
+    expect(report.findings.some(f=>f.category==="resource")).toBe(false);
+  });
+  it("normalizes variable test counts while retaining specific allowlisted error codes",()=>{
+    const report=analyzeDiagnosticExcerpts([log("1 test failed\n3 tests failed\nerror TS2322: x\nerror TS2345: y\nHTTP 401\nHTTP 403")],false);
+    expect(report.findings.filter(f=>f.category==="compilation").map(f=>f.signature)).toEqual(["ts2322","ts2345"]);
+    expect(report.findings.filter(f=>f.category==="permission").map(f=>f.signature)).toEqual(["http401","http403"]);
+    expect(JSON.stringify(report)).not.toContain("2322: x");
   });
   it("does not match an incomplete final line", () => {
     const report = analyzeDiagnosticExcerpts([log("ERESOLVE",{truncated:true})], false);
