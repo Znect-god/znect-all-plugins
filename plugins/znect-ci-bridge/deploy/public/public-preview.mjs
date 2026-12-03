@@ -112,7 +112,7 @@ async function main(){
  need(git(["diff","--name-only",parent,head])===requestPath,"request_only_diff_required");
  const changed=git(["diff","--name-only",q.source_sha,head]).split("\n");
  const base="plugins/znect-ci-bridge/";
- const allowed=new Set([requestPath,".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",...["deploy/public/github-control.mjs","deploy/public/public-preview.mjs","scripts/public-storage-acceptance.mjs","test/public-storage-acceptance.node.mjs","test/cloudflare-control.node.mjs"].map(x=>base+x)]);
+ const allowed=new Set([requestPath,...["deploy/public/github-control.mjs","deploy/public/public-preview.mjs","test/cloudflare-control.node.mjs","test/public-preview.node.mjs"].map(x=>base+x)]);
  const retryAllowed=new Set([requestPath,base+"deploy/public/public-preview.mjs",base+"test/public-preview.node.mjs"]);
  need(storage?changed.every(x=>allowed.has(x)):propagation?changed.every(x=>retryAllowed.has(x)):changed.length===1&&changed[0]===requestPath,"uploaded_runtime_changed");
  const creds={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},get=publicCloud(creds),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
@@ -123,8 +123,9 @@ async function main(){
  const probe=storage?createStorageAcceptance(q,pat):null;
  let result=null,cleanup=null;
  try{
-  result=await previewPublicVersion(q,{get,current,verify,validateMetadata,before:storage?async()=>{await checkBaseline(q);await probe.before();}:checkBaseline,after:storage?async()=>{await checkBaseline(q);await probe.after();}:checkBaseline,preview:storage?()=>probe.preview():async()=>{
+  result=await previewPublicVersion(q,{get,current,verify,validateMetadata,before:storage?async()=>{await checkBaseline(q);await probe.before();}:checkBaseline,after:storage?async()=>{await checkBaseline(q);await probe.after();}:checkBaseline,preview:async()=>{
    const identity=await waitForPublicPreviewIdentity(q);console.log(JSON.stringify({public_preview_identity:identity}));
+   if(storage)return probe.preview();
    return hostedAuthAcceptance({expectedSha:q.source_sha,expectedVersion:"2.0.0",overrideVersion:q.uploaded_version,pat,legacyWeb:web,legacyMcp:mcp});
   },pause:()=>new Promise(r=>setTimeout(r,7000))});
  }finally{
