@@ -41,3 +41,21 @@ test("Cloudflare client denies other paths and nonzero candidate traffic",async(
  await assert.rejects(get("/secrets"),/cloud_path_denied/);
  await assert.rejects(get("/deployments",{strategy:"percentage",versions:[{version_id:v,percentage:99},{version_id:u,percentage:1}]}),/invalid_allocation/);assert.equal(called,0);
 });
+
+import {waitForPublicPreviewIdentity,isPropagationRetry} from "../deploy/public/public-preview.mjs";
+const health=(source,version)=>({service:"znect-ci-bridge-public",status:"ok",mode:"isolated-sessions",legacy_backend:"available",configured_source_sha:source,product_version:version});
+test("public preview waits for exact identity without credential exposure",async()=>{
+ let calls=0,waits=0;
+ const r=await waitForPublicPreviewIdentity(q,{attempts:3,sleep:async()=>{waits++;},fetcher:async(url,opts)=>{
+  assert.match(url,/\/health$/);assert.equal(opts.credentials,"omit");assert.equal(opts.headers.Authorization,undefined);assert.equal(opts.headers["Cloudflare-Workers-Version-Overrides"],'znect-ci-bridge-public-candidate="'+q.uploaded_version+'"');
+  return Response.json(++calls<3?health(q.baseline_source,"1.0.0"):health(q.source_sha,"2.0.0"));
+ }});
+ assert.deepEqual(r,{matched:true,attempts:3});assert.equal(waits,2);
+});
+test("public preview stops unknown runtime or wrong candidate version, bounds old-only propagation",async()=>{
+ const opts=(x)=>({attempts:2,sleep:async()=>{},fetcher:async()=>Response.json(x)});
+ await assert.rejects(waitForPublicPreviewIdentity(q,opts(health(q.source_sha,"1.0.0"))),/preview_candidate_version_mismatch/);
+ await assert.rejects(waitForPublicPreviewIdentity(q,opts(health("unknown","2.0.0"))),/preview_unexpected_runtime/);
+ await assert.rejects(waitForPublicPreviewIdentity(q,opts(health(q.baseline_source,"1.0.0"))),/preview_not_propagated/);
+ assert.equal(isPropagationRetry(q),false);
+});

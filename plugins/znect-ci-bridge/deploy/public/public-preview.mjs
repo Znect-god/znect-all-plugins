@@ -75,6 +75,31 @@ function validateMetadata(old,next,q){
  need(old.annotations?.["workers/tag"]===q.baseline_source&&next.annotations?.["workers/tag"]===q.source_sha,"source_tag_mismatch");
  validatePublicUploadedVersion(next,{sha:q.source_sha},fp,q.uploaded_version);return fp;
 }
+const propagationRetry=Object.freeze({
+ operation:"public_preview",request_id:"public-2-0-preview-20261203-131000",
+ source_sha:"31f1afcf86ffc82a334d3a0a7b8ac5e191a93c1b",
+ baseline_deployment:"34eff04e-2f89-4a0a-9f18-978d3261538a",
+ baseline_version:"dbcf1693-628f-4ffd-b8ec-33242fccc2d8",
+ baseline_source:"16e293eab69e6522392627084ba4090f30ac4dc9",
+ uploaded_version:"38ebb07e-45c8-4986-bea7-a657a89ab1af"
+});
+export function isPropagationRetry(q){return Object.keys(q).length===Object.keys(propagationRetry).length&&Object.entries(propagationRetry).every(([k,v])=>q[k]===v);}
+export async function waitForPublicPreviewIdentity(q,{fetcher=fetch,sleep=ms=>new Promise(r=>setTimeout(r,ms)),attempts=8}={}){
+ need(Number.isSafeInteger(attempts)&&attempts>=1&&attempts<=8,"preview_attempt_limit");
+ for(let i=0;i<attempts;i++){
+  const r=await fetcher(origin+"/health",{method:"GET",headers:{Accept:"application/json","Cloudflare-Workers-Version-Overrides":worker+'="'+q.uploaded_version+'"'},redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(10000)});
+  need(r.ok,"preview_health_http");
+  const x=await r.json();
+  need(x?.service==="znect-ci-bridge-public"&&x.status==="ok"&&x.mode==="isolated-sessions","preview_unexpected_runtime");
+  if(x.configured_source_sha===q.source_sha){
+   need(x.product_version==="2.0.0"&&x.legacy_backend==="available","preview_candidate_version_mismatch");
+   return {matched:true,attempts:i+1};
+  }
+  need(x.configured_source_sha===q.baseline_source&&x.product_version==="1.0.0"&&x.legacy_backend==="available","preview_unexpected_runtime");
+  if(i+1<attempts)await sleep(5000);
+ }
+ throw Error("preview_not_propagated");
+}
 async function checkBaseline(q){
  const r=await fetch(origin+"/health",{redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
  need(r.ok,"baseline_health_failed");const h=await r.json();
@@ -83,21 +108,25 @@ async function checkBaseline(q){
 async function main(){
  const head=current(),q=grant(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
  git(["merge-base","--is-ancestor",q.source_sha,head]);
- const storage=q.operation==="public_storage",parent=git(["rev-parse","HEAD^"]);
+ const storage=q.operation==="public_storage",propagation=isPropagationRetry(q),parent=git(["rev-parse","HEAD^"]);
  need(git(["diff","--name-only",parent,head])===requestPath,"request_only_diff_required");
  const changed=git(["diff","--name-only",q.source_sha,head]).split("\n");
  const base="plugins/znect-ci-bridge/";
  const allowed=new Set([requestPath,".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",...["deploy/public/github-control.mjs","deploy/public/public-preview.mjs","scripts/public-storage-acceptance.mjs","test/public-storage-acceptance.node.mjs","test/cloudflare-control.node.mjs"].map(x=>base+x)]);
- need(storage?changed.every(x=>allowed.has(x)):changed.length===1&&changed[0]===requestPath,"uploaded_runtime_changed");
+ const retryAllowed=new Set([requestPath,base+"deploy/public/public-preview.mjs",base+"test/public-preview.node.mjs"]);
+ need(storage?changed.every(x=>allowed.has(x)):propagation?changed.every(x=>retryAllowed.has(x)):changed.length===1&&changed[0]===requestPath,"uploaded_runtime_changed");
  const creds={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},get=publicCloud(creds),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&/^[!-~]{8,512}$/.test(pat||""),"acceptance_keys_missing");
  requireUploadBaseline(await inspectHosted(creds),{kind:"upload",sha:q.source_sha,deployment:q.baseline_deployment,version:q.baseline_version});
- const verify=async()=>{await verifyChecks(q.source_sha,reader);if(storage)await verifyChecks(parent,reader);};
+ const verify=async()=>{await verifyChecks(q.source_sha,reader);if(storage||propagation)await verifyChecks(parent,reader);};
  const probe=storage?createStorageAcceptance(q,pat):null;
  let result=null,cleanup=null;
  try{
-  result=await previewPublicVersion(q,{get,current,verify,validateMetadata,before:storage?async()=>{await checkBaseline(q);await probe.before();}:checkBaseline,after:storage?async()=>{await checkBaseline(q);await probe.after();}:checkBaseline,preview:storage?()=>probe.preview():()=>hostedAuthAcceptance({expectedSha:q.source_sha,expectedVersion:"2.0.0",overrideVersion:q.uploaded_version,pat,legacyWeb:web,legacyMcp:mcp}),pause:()=>new Promise(r=>setTimeout(r,7000))});
+  result=await previewPublicVersion(q,{get,current,verify,validateMetadata,before:storage?async()=>{await checkBaseline(q);await probe.before();}:checkBaseline,after:storage?async()=>{await checkBaseline(q);await probe.after();}:checkBaseline,preview:storage?()=>probe.preview():async()=>{
+   const identity=await waitForPublicPreviewIdentity(q);console.log(JSON.stringify({public_preview_identity:identity}));
+   return hostedAuthAcceptance({expectedSha:q.source_sha,expectedVersion:"2.0.0",overrideVersion:q.uploaded_version,pat,legacyWeb:web,legacyMcp:mcp});
+  },pause:()=>new Promise(r=>setTimeout(r,7000))});
  }finally{
   if(probe){cleanup=await probe.cleanup();console.log(JSON.stringify({storage_cleanup:cleanup}));}
  }
