@@ -1,5 +1,4 @@
 {
-  "operation": "acceptance",
-  "request_id": "cibridge-diag-292659b56ac65d291a9b5c87-ae00a822886218f5-091451",
-  "source_sha": "16e293eab69e6522392627084ba4090f30ac4dc9"
+  "operation": "original_receipts",
+  "request_id": "original-api-parameters-20261203"
 }
