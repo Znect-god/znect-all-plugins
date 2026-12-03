@@ -115,6 +115,28 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/cron-trial-preflight.mjs
+      - name: Recheck accepted provider run after restoration (read-only)
+        if: steps.request.outputs.operation == 'cron_trial_preflight'
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from "node:fs";
+          import {parseCronPreflight} from "./plugins/znect-ci-bridge/deploy/public/cron-trial-preflight.mjs";
+          import {readLiveEligibility} from "./plugins/znect-ci-bridge/deploy/public/relay-eligibility.mjs";
+          import {trialPin} from "./plugins/znect-ci-bridge/deploy/public/relay-trial-evidence.mjs";
+          parseCronPreflight(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
+          if(process.env.GITHUB_RUN_ATTEMPT!=="1"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push")throw Error("preflight_context_denied");
+          try{
+            const r=await readLiveEligibility();
+            const match=r.eligible===true&&r.request_sha256===trialPin.requestHash&&r.run_fingerprint===trialPin.runHash&&r.expires_at===trialPin.expires;
+            console.log(JSON.stringify({relay_restored_eligibility:{eligible:r.eligible===true,exact_draft_match:match,catalog_count:r.catalog_count,expires_at:r.expires_at??null,reason:r.eligible===false?r.reason:null,mutated:false}}));
+            if(!match)process.exitCode=1;
+          }catch{console.error("RESTORED ELIGIBILITY FAILED");process.exitCode=1;}
+          JS
       - name: Execute one authorized bounded original Cron trial
         if: steps.request.outputs.operation == 'cron_live_trial' && contains(github.event.head_commit.message, '[cron-live-trial]')
         timeout-minutes: 6

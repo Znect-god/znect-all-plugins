@@ -5,7 +5,9 @@ import {cloud,deployment,fingerprint,requireBaseline,client} from "./legacy-upda
 import {refreshPreview,refreshGrant,grant as originalUpload} from "./original-policy-upload.mjs";
 const need=(v,c)=>{if(!v)throw Error(c);};
 export const oldLease=Object.freeze({deployment:"0d68b29d-4ef2-4617-acd8-de2d37f0f2bf",version:refreshPreview.baseline_version});
-export const preflightGrant=Object.freeze({operation:"cron_trial_preflight",request_id:"original-cron-trial-preflight-20261203"});
+// Separate current read-only lease: historical trial/recovery pins remain untouched.
+export const preflightLease=Object.freeze({deployment:"776cacbe-ac0d-4264-8d15-faffc1795c45",version:oldLease.version});
+export const preflightGrant=Object.freeze({operation:"cron_trial_preflight",request_id:"original-cron-restored-preflight-20261203"});
 const name="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev";
 export function parseCronPreflight(q){
  need(q&&typeof q==="object"&&!Array.isArray(q)&&Object.keys(q).length===2&&q.operation===preflightGrant.operation&&q.request_id===preflightGrant.request_id,"cron_preflight_denied");return q;
@@ -45,9 +47,10 @@ async function main(){
  parseCronPreflight(JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8")));
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push","cron_context_denied");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},get=cloud(credentials);
- const metadata=await inspectTrialMetadata(path=>get(path));
- const now=Date.now(),telemetry=await queryCron(credentials,{from:now-600000,to:now,version:oldLease.version});
- console.log(JSON.stringify({cron_trial_preflight:{...metadata,...telemetry,mutated:false}}));
+ const metadata=await inspectTrialMetadata(path=>get(path),preflightLease);
+ const now=Date.now(),telemetry=await queryCron(credentials,{from:now-600000,to:now,version:preflightLease.version});
+ await inspectTrialMetadata(path=>get(path),preflightLease);
+ console.log(JSON.stringify({cron_trial_preflight:{...metadata,...telemetry,lease_rechecked:true,mutated:false}}));
  need(telemetry.version_confirmed,"cron_telemetry_no_versioned_event");
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("CRON PREFLIGHT FAILED: "+(/^cron_[a-z0-9_]+$/.test(e?.message||"")?e.message:"preflight_rejected"));process.exitCode=1;});

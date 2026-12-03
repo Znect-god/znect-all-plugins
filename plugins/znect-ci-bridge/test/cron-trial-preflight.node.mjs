@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {preflightGrant,parseCronPreflight,eventEvidence,queryCron,oldLease} from "../deploy/public/cron-trial-preflight.mjs";
+import {preflightGrant,parseCronPreflight,eventEvidence,queryCron,oldLease,preflightLease} from "../deploy/public/cron-trial-preflight.mjs";
 import {parseRequest} from "../deploy/public/github-control.mjs";
 const from=1000000,to=1100000,version=oldLease.version,opts={from,to,version};
 const event={timestamp:1050000,"$workers":{scriptName:"znect-ci-bridge",scriptVersion:{id:version},eventType:"cron"},"$metadata":{message:"configured-private-relay: published"}};
@@ -18,3 +18,5 @@ test("telemetry query is bounded, scoped and no raw response is returned",async(
  assert.equal(result.matched_events,1);assert.ok(!JSON.stringify(result).includes(version));
  await assert.rejects(queryCron(creds,{...opts,version:"other"},async()=>{throw Error("unexpected");}),/cron_query_scope/);
 });
+
+test("restored preflight uses a new read-only lease without changing historical recovery pins",()=>{assert.equal(preflightLease.version,oldLease.version);assert.notEqual(preflightLease.deployment,oldLease.deployment);assert.throws(()=>parseCronPreflight({operation:"cron_trial_preflight",request_id:"original-cron-trial-preflight-20261203"}));});
