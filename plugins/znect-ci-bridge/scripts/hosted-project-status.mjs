@@ -557,6 +557,7 @@ async function isolatedOpenmwEvidence() {
  throw Error("run_identity");
 }
 const openmwBuildRuns = {
+ "cibridge-status-read-20261203-225403": ["d969332af4ba8d5b6b52216ea4befd723ac77540", "5ed667e1-de5d-4050-bf9f-32ecf1a54304", "748f3353-60c7-4351-9888-a4828eb58a70","2026-12-03T22:45:05Z"],
  "cibridge-status-read-20261203-224505": ["d969332af4ba8d5b6b52216ea4befd723ac77540", "5ed667e1-de5d-4050-bf9f-32ecf1a54304", "748f3353-60c7-4351-9888-a4828eb58a70","2026-12-03T22:45:05Z"]
 };
 async function readOpenmwBuild([sha,workflow,jid,issued]){
@@ -581,6 +582,20 @@ async function readOpenmwBuild([sha,workflow,jid,issued]){
     source_tests:/FAILED \((errors|failures)=|test suite failed/i,integrity:/Gradle.*verification failed|dependency verification failed/i,
     build_context:/failed to compute cache key|no source files were specified/i,capacity:/no space left on device/i,
     compiler:/fatal error:|undefined reference to/,permission:/permission denied/i};
+  const steps=(job.steps||[]).flatMap(s=>(s.actions||[]).map(a=>({...a,execution:s.execution})));
+  const build=steps.find(a=>a.name==="Compile ARM64 and assemble mainlineDebug"&&Number.isSafeInteger(a.stepNumber)&&Number.isSafeInteger(a.execution));
+  if(build){
+    result.build_action=["running","started","success","succeeded","failed"].includes(build.status)?build.status:"unknown";
+    try{
+      const data=await read("/api/v1/jobs/"+jid+"/logs",{step_num:build.stepNumber,execution:build.execution,stream:"stdout",max_chars:40000});
+      if(data.job_id===jid&&typeof data.output==="string"){
+        const markers={image_base:/load metadata for|pulling from library\/python/i,apt_index:/Get:\d+.*InRelease/i,
+         apt_install:/Setting up (?:cmake|llvm|git)|Unpacking (?:cmake|llvm|clang)/i,download_ready:/OPENMW_SOURCE_REPLAY_VERIFIED/,
+         native_cache:/verified downloads\//,maven_ready:/Verified Maven files:/,native_start:/OPENMW_ARM64_BUILD_STARTED/,engine_link:/Linking .*libopenmw\.so/};
+        result.observed=Object.keys(markers).filter(k=>markers[k].test(data.output));result.bounded_log=true;
+      }
+    }catch{result.bounded_log=false;}
+  }
   const failed=(job.steps||[]).flatMap(s=>(s.actions||[]).map(a=>({...a,execution:s.execution}))).filter(a=>a.isInsignificant!==true&&Number.isSafeInteger(a.stepNumber)&&Number.isSafeInteger(a.execution)&&(a.status==="failed"||a.outcome==="failed"||a.exitCode>0)).slice(0,3);
   for(const a of failed)for(const stream of ["stdout","stderr"]){
     const d=await read("/api/v1/jobs/"+jid+"/logs",{step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000});
