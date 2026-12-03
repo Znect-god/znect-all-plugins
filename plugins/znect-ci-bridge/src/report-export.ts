@@ -6,7 +6,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   var scope="project_id="+encodeURIComponent(projectId)+"&connection_id="+encodeURIComponent(connectionId);
   var uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   var record=function(x){return x!==null&&typeof x==="object"&&!Array.isArray(x);};
-  if(profile!=="summary"&&profile!=="diagnostic")throw new Error("Unknown export profile.");
+  if(profile!=="summary"&&profile!=="diagnostic"&&profile!=="intelligent")throw new Error("Unknown export profile.");
   check();
   var report=await read("/api/v1/report?run_limit=10&event_limit=20&after=0&"+scope);
   check();
@@ -24,17 +24,19 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   var diagnostics=[];
   var stopped=false;
   var partial=false;
-  if(profile==="diagnostic"){
+  if(profile!=="summary"){
     for(var run of failed.slice(0,3)){
       check();
       if(stopped){diagnostics.push({run_id:run.id,error:"skipped_after_rate_limit"});partial=true;continue;}
       try{
-        var data=await read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope+"&mode=observed");
+        var data=await read("/api/v1/diagnostics/"+encodeURIComponent(run.id)+"?"+scope+"&mode=observed"+(profile==="intelligent"?"&analysis=rules-v1":""));
         check();
         if(!record(data)||data.project?.id!==projectId||data.connection?.id!==connectionId||
            data.run?.id!==run.id||data.run?.projectId!==projectId)throw new Error("Diagnostic identity mismatch.");
         diagnostics.push({run_id:run.id,report:data});
         if(data.response_truncated===true||data.diagnostics_summary?.incomplete!==false)partial=true;
+        if(profile==="intelligent"&&(data.intelligent_diagnostics?.analysis_version!==1||
+           data.intelligent_diagnostics?.status!=="available"||data.intelligent_diagnostics?.coverage?.incomplete!==false))partial=true;
         if(data.network_budget?.upstream_rate_limited===true){stopped=true;partial=true;}
       }catch(error){
         check();
@@ -73,7 +75,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   var encoder=new TextEncoder();
   // Keep the run list and as many whole diagnostic reports as fit. Never truncate JSON
   // or silently claim completeness. Omit the oldest fetched details first.
-  if(profile==="diagnostic"&&encoder.encode(serialized).length>600000){
+  if(profile!=="summary"&&encoder.encode(serialized).length>600000){
     var omitted=0;
     for(var i=diagnostics.length-1;i>=0&&encoder.encode(serialized).length>600000;i--){
       if(!diagnostics[i].report)continue;
