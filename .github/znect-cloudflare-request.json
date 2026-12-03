@@ -1,4 +1,7 @@
 {
-  "operation": "original_policy_inspect",
-  "request_id": "original-2-0-policy-restore-inspect-20261203"
+  "operation": "original_policy_restore",
+  "request_id": "original-2-0-policy-restore-20261203",
+  "stage_deployment": "6f1d35f2-a6fb-4b3d-94f0-ac988d1033d4",
+  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1",
+  "uploaded_version": "3feb6a8f-5d74-4367-b288-700925c59b04"
 }
