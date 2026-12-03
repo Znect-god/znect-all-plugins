@@ -4,10 +4,10 @@ import {originalBaseline} from "../deploy/public/original-upload.mjs";
 import {uploaded,previewBaseline,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
 import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
 import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fixtures.mjs";
-import {inspectExactReceipts,resolvePinnedWorkflows} from "../deploy/public/receipt-fixtures.mjs";
+import {inspectExactReceipts,resolvePinnedWorkflows,requireVerifiedHistory} from "../deploy/public/receipt-fixtures.mjs";
 import {createHash} from "node:crypto";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
-const q={operation:"original_preview",request_id:"original-routing-preview-history-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
+const q={operation:"original_preview",request_id:"original-routing-preview-receipts-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
 const policy={schema_version:1,policy_state:"valid",route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:true};
 function fixture(change={}){
@@ -109,4 +109,11 @@ test("missing legacy cursors retain only exact observed evidence; bad cursors or
   const mismatch=await inspectExactReceipts({slug,projectId:p,get:detail,workflowIds:[w],checkRun:async()=>false});
   assert.equal(mismatch.failed_run,false);
  }
+});
+
+test("preview requires independently verified historical success and failure classes",()=>{
+ const valid={success_run:true,failed_run:true,successful_job:true,failed_job:true,historyRuns:[{id:stage,status:"success"},{id:restored,status:"failed"}]};
+ assert.deepEqual(requireVerifiedHistory(valid),valid.historyRuns);
+ for(const patch of [{failed_run:false},{failed_job:false},{historyRuns:[]},{historyRuns:[{id:stage,status:"success"},{id:stage,status:"failed"}]},{historyRuns:[{id:stage,status:"success"},{id:restored,status:"success"}]}])assert.throws(()=>requireVerifiedHistory({...valid,...patch}),/receipt_classes_missing/);
+ assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-history-20261203"}));
 });

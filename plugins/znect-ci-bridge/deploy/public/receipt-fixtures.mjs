@@ -128,10 +128,9 @@ async function provider(token,path,v3,fetcher=fetch){
  const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;need(size<=1000000,"receipt_response_limit");chunks.push(chunk);}
  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("receipt_response_invalid");}
 }
-async function main(){
- const q=JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8"));
- need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-dev"&&process.env.GITHUB_EVENT_NAME==="push"&&q.operation==="original_receipts"&&q.request_id===receiptRequest&&Object.keys(q).sort().join(",")==="operation,request_id","receipt_grant_invalid");
- const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
+// Shared read-only receipt finder. The same verified evidence is reused by
+// the baseline preflight; no second search implementation or raw ID export.
+export async function readVerifiedReceipts(web,mcp,token){
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
  const c=client(origin,web,mcp),w=c.select(await c.call("/api/v1/projects",web)),m=c.select(await c.rpc("list_projects",{}));
  need(w.project_id===m.project_id&&w.connection_id===m.connection_id,"receipt_bridge_scope");
@@ -154,6 +153,18 @@ async function main(){
  const expected=new Map(pinned.matches.map(x=>[x.id,x]));
  const workflowIds=[...new Set([...knownWorkflows,...expected.keys()])];
  const result=await inspectExactReceipts({slug,projectId:p.id,get,checkRun,workflowIds,expected});
+ return {...result,pins:pinned.reports,discovery_error:discoveryError};
+}
+export function requireVerifiedHistory(result){
+ need(result?.success_run===true&&result?.failed_run===true&&result?.successful_job===true&&result?.failed_job===true&&Array.isArray(result.historyRuns)&&result.historyRuns.length>=2&&result.historyRuns.length<=6&&new Set(result.historyRuns.map(x=>x.id)).size===result.historyRuns.length&&result.historyRuns.every(x=>uuid.test(x.id||"")&&["success","failed"].includes(x.status))&&result.historyRuns.some(x=>x.status==="success")&&result.historyRuns.some(x=>x.status==="failed"),"receipt_classes_missing");
+ return result.historyRuns;
+}
+async function main(){
+ const q=JSON.parse(readFileSync(fileURLToPath(new URL("../../../../.github/znect-cloudflare-request.json",import.meta.url)),"utf8"));
+ need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-dev"&&process.env.GITHUB_EVENT_NAME==="push"&&q.operation==="original_receipts"&&q.request_id===receiptRequest&&Object.keys(q).sort().join(",")==="operation,request_id","receipt_grant_invalid");
+ const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
+ need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&typeof token==="string"&&token.length>0&&token!==web&&token!==mcp,"receipt_keys_missing");
+ const result=await readVerifiedReceipts(web,mcp,token);
  let fixture=null;
  if(result.success_run&&result.failed_run){
   let counts=null;
@@ -161,7 +172,7 @@ async function main(){
   catch(e){fixture={passed:false,counts,code:safeCode(e)};}
  }
  const {historyRuns,...safe}=result;
- console.log(JSON.stringify({receipt_audit:{...safe,pins:pinned.reports,discovery_error:discoveryError,fixture,mutated:false}}));
+ console.log(JSON.stringify({receipt_audit:{...safe,fixture,mutated:false}}));
  if(!fixture?.passed)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("RECEIPT AUDIT FAILED: "+safeCode(e));process.exitCode=1;});

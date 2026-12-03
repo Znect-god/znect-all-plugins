@@ -8,7 +8,7 @@ import {cloud,deployment,fingerprint,requireBaseline,requireUnchangedResources,c
 import {originalBaseline} from "./original-upload.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
-import {readHistoricalRuns} from "./historical-fixtures.mjs";
+import {readVerifiedReceipts,requireVerifiedHistory} from "./receipt-fixtures.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
@@ -18,7 +18,7 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function previewGrant(raw){
  const q=parseRequest(raw);
- need(q.operation==="original_preview"&&q.request_id==="original-routing-preview-history-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
+ need(q.operation==="original_preview"&&q.request_id==="original-routing-preview-receipts-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
  return q;
 }
 export function validatePolicySummary(value){
@@ -100,7 +100,9 @@ async function main(){
  const path="/internal/relay-policy-status";
  const before=async()=>{
   const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);
-  const historyRuns=await readHistoricalRuns(c,process.env.CIRCLECI_ACCEPTANCE_TOKEN);
+  const receipts=await readVerifiedReceipts(web,mcp,process.env.CIRCLECI_ACCEPTANCE_TOKEN);
+  const historyRuns=requireVerifiedHistory(receipts);
+  console.log(JSON.stringify({receipt_preflight:{success_run:receipts.success_run,failed_run:receipts.failed_run,successful_job:receipts.successful_job,failed_job:receipts.failed_job,verified_run_count:historyRuns.length}}));
   let counts=null;
   try{
    const reference=await probe(original,web,mcp,true,undefined,undefined,{expandFixtures:true,historyRuns,onEvidence:value=>{counts=value;}});
