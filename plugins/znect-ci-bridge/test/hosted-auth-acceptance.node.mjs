@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import {hostedAuthAcceptance} from "../scripts/hosted-auth-acceptance.mjs";
 const sha="a".repeat(40),pat="fixture-pat",legacyWeb="7".repeat(64),legacyMcp="8".repeat(64),org="123e4567-e89b-42d3-a456-426614174030",project="123e4567-e89b-42d3-a456-426614174031";
 const tempWeb="1".repeat(64)+"."+"2".repeat(64),tempMcp="1".repeat(64)+"."+"3".repeat(64);
-function fixture({wrongSha=false,discoveryFailure=false}={}){
+function fixture({wrongSha=false,discoveryFailure=false,productVersion="2.0.0"}={}){
  const calls=[],keys=new Map();let temp=false,alias;
  const list=name=>({projects:[{id:"project-1",name,connections:[{id:"circleci",provider:"circleci"}]}]});
  const fetcher=async(raw,init)=>{
   const u=new URL(raw),h=new Headers(init.headers),token=h.get("authorization")?.slice(7),body=init.body?JSON.parse(init.body):null;
   assert.ok(["https://znect-ci-bridge-public-candidate.znect699.workers.dev","https://znect-ci-bridge.znect699.workers.dev"].includes(u.origin));assert.equal(init.redirect,"error");
-  calls.push({path:u.pathname,method:init.method,token});
+  calls.push({origin:u.origin,path:u.pathname,method:init.method,token,override:h.get("Cloudflare-Workers-Version-Overrides")});
   const p=u.pathname,m=init.method;
   const out=(d,status=200)=>Response.json(d,{status}),no=(status=401)=>new Response(null,{status});
-  if(p==="/health")return out({service:"znect-ci-bridge-public",status:"ok",configured_source_sha:wrongSha?"b".repeat(40):sha});
+  if(p==="/health")return out({service:"znect-ci-bridge-public",status:"ok",configured_source_sha:wrongSha?"b".repeat(40):sha,product_version:productVersion});
   if(p==="/setup")return no(404);
   if(p==="/public/discover"){assert.equal(body.circleToken,pat);if(discoveryFailure)return out({error:"circleci_token_invalid",stage:"organizations",upstream_status:401,secret:pat},422);
    return body.orgId?out({projects:[{id:project,name:"znect-build",repository:"https://github.com/Znect-god/znect-build",circleProject:"gh/Znect-god/znect-build"}],complete:true}):out({organizations:[{id:org,name:"Znect-god",slug:"gh/Znect-god"}]});
@@ -49,4 +49,14 @@ test("missing credentials and provider failure are distinguished without logging
  const b=fixture({discoveryFailure:true}),r=await hostedAuthAcceptance({expectedSha:sha,pat},b.fetcher);
  assert.deepEqual(r.checks.api_organizations,{status:"failed",code:"unexpected_http",http:422,provider:{code:"circleci_token_invalid",stage:"organizations",upstream_http:401}});
  assert.ok(!JSON.stringify(r).includes(pat));assert.equal(b.keys.size,0);
+});
+
+test("preview binds exact product and override to candidate only",async()=>{
+ const v="123e4567-e89b-42d3-a456-426614174030",f=fixture(),r=await hostedAuthAcceptance({expectedSha:sha,expectedVersion:"2.0.0",overrideVersion:v,pat,legacyWeb,legacyMcp},f.fetcher);
+ assert.equal(r.live_complete,true);
+ assert.ok(f.calls.filter(c=>c.origin.includes("public-candidate")).every(c=>c.override==='znect-ci-bridge-public-candidate="'+v+'"'));
+ assert.ok(f.calls.filter(c=>!c.origin.includes("public-candidate")).every(c=>c.override===null));
+ const b=fixture({productVersion:"1.0.0"}),bad=await hostedAuthAcceptance({expectedSha:sha,expectedVersion:"2.0.0",overrideVersion:v,pat},b.fetcher);
+ assert.equal(bad.live_complete,false);assert.equal(b.calls.length,1);assert.equal(b.calls[0].token,undefined);
+ await assert.rejects(hostedAuthAcceptance({expectedSha:sha,overrideVersion:v},f.fetcher));
 });

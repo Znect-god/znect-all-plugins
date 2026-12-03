@@ -20,14 +20,16 @@ async function bounded(r){
  if(!raw)return null;
  try{if((r.headers.get("content-type")||"").includes("text/event-stream")){for(const block of raw.split(/\r?\n\r?\n/)){const data=block.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trimStart()).join("\n");if(data){const message=JSON.parse(data);if(message.id===1)return message;}}return null;}return JSON.parse(raw);}catch{return null;}
 }
-export async function hostedAuthAcceptance({expectedSha,pat,legacyWeb,legacyMcp},fetcher=fetch){
+export async function hostedAuthAcceptance({expectedSha,expectedVersion,overrideVersion,pat,legacyWeb,legacyMcp},fetcher=fetch){
  requireThat(sha.test(expectedSha||""),"invalid_source_sha");
+ requireThat(expectedVersion===undefined||["1.0.0","2.0.0"].includes(expectedVersion),"invalid_product_version");
+ requireThat(overrideVersion===undefined||(uuid.test(overrideVersion)&&expectedVersion==="2.0.0"),"invalid_preview_version");
  const report={source_sha:expectedSha,checks:{},cleanup:{},live_complete:false};
  const result=async(name,fn)=>{try{const data=await fn();report.checks[name]={status:"passed"};return data===undefined?true:data;}catch(e){report.checks[name]={status:"failed",code:e instanceof AcceptanceError?e.code:"unexpected_error",...(e instanceof AcceptanceError&&e.status!==null?{http:e.status}:{}),...(e instanceof AcceptanceError&&e.detail?{provider:e.detail}:{})};return null;}};
  const skip=(name,code)=>{report.checks[name]={status:"not_run",code};};
  async function request(origin,path,{method="GET",token,payload,expected=[200],extra={}}={}){
-  requireThat([candidate,original].includes(origin)&&path.startsWith("/")&&!path.startsWith("//"),"invalid_destination");
-  let r;try{r=await fetcher(origin+path,{method,headers:{...(path==="/mcp"?{}:{Origin:origin}),Accept:"application/json, text/event-stream",...(token?{Authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{}),redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});}catch{throw new AcceptanceError("network_failure");}
+  requireThat([candidate,original].includes(origin)&&path.startsWith("/")&&!path.startsWith("//")&&new URL(path,origin).origin===origin,"invalid_destination");
+  let r;try{r=await fetcher(origin+path,{method,headers:{...(path==="/mcp"?{}:{Origin:origin}),Accept:"application/json, text/event-stream",...(token?{Authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra,...(overrideVersion&&origin===candidate?{"Cloudflare-Workers-Version-Overrides":'znect-ci-bridge-public-candidate="'+overrideVersion+'"'}:{})},...(payload?{body:JSON.stringify(payload)}:{}),redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(60000)});}catch{throw new AcceptanceError("network_failure");}
   if(!expected.includes(r.status)){
    let data=null;try{data=await bounded(r);}catch{}
    const detail=data&&codes.has(data.error)?{code:data.error,...(["organizations","projects","project","runs"].includes(data.stage)?{stage:data.stage}:{}),...(Number.isInteger(data.upstream_status)?{upstream_http:data.upstream_status}:{}),...(Number.isInteger(data.project_number)?{project_number:data.project_number}:{})}:null;
@@ -44,7 +46,7 @@ export async function hostedAuthAcceptance({expectedSha,pat,legacyWeb,legacyMcp}
   try{return JSON.parse(data.result.content[0].text);}catch{throw new AcceptanceError("invalid_mcp_payload");}
  };
  const assertProjects=(data,name)=>{requireThat(Array.isArray(data?.projects)&&data.projects.length>0&&(!name||data.projects.some(p=>p.name===name)),"project_missing");};
- const health=await result("candidate_health",async()=>{const r=await req("/health");requireThat(r?.service==="znect-ci-bridge-public"&&r.status==="ok"&&r.configured_source_sha===expectedSha,"wrong_runtime");return r;});
+ const health=await result("candidate_health",async()=>{const r=await req("/health");requireThat(r?.service==="znect-ci-bridge-public"&&r.status==="ok"&&r.configured_source_sha===expectedSha&&(expectedVersion===undefined||r.product_version===expectedVersion),"wrong_runtime");return r;});
  if(!health)return report; // never send any secret to an unverified revision
  await result("anonymous_denied",async()=>{await req("/api/v1/projects",{expected:[401]});await req("/setup",{expected:[404]});});
  const havePat=typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat);
