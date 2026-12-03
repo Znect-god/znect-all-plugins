@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import {originalBaseline} from "../deploy/public/original-upload.mjs";
 import {uploaded,previewBaseline,previewGrant,validatePolicySummary,previewOriginalVersion} from "../deploy/public/original-preview.mjs";
 import {secretNames,selectPreviewRuns,spreadPreviewJobs} from "../deploy/public/legacy-update.mjs";
+import {collectHistory,readHistoricalRuns} from "../deploy/public/historical-fixtures.mjs";
 const stage="11111111-1111-4111-8111-111111111111",restored="22222222-2222-4222-8222-222222222222",foreign="33333333-3333-4333-8333-333333333333";
-const q={operation:"original_preview",request_id:"original-routing-preview-evidence-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
+const q={operation:"original_preview",request_id:"original-routing-preview-history-20261203",source_sha:uploaded.source,baseline_deployment:previewBaseline.deployment,baseline_version:originalBaseline.version,uploaded_version:uploaded.version};
 const meta=id=>({id,annotations:{"workers/tag":id===uploaded.version?uploaded.source:"f4c5af29b3acff735896c6674560b8fecb4126d1"},resources:{bindings:[...secretNames.map(name=>({name,type:"secret_text"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],script_runtime:{compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1"}}});
 const policy={schema_version:1,policy_state:"valid",route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:true};
 function fixture(change={}){
@@ -35,3 +36,24 @@ test("unexpected latest upload prevents any mutation",async()=>{const f=fixture(
 
 test("failed fixture coverage retains validated policy and bounded counts, never passes preview",async()=>{const f=fixture({partial:true}),r=await previewOriginalVersion(q,f.options);assert.equal(r.preview_passed,false);assert.equal(r.restored_verified,true);assert.equal(r.policy.route_count,5);assert.equal(r.read_evidence.downloaded,0);assert.equal(r.failure,"artifact_or_log_fixture_unavailable");});
 test("diverse fixtures are bounded and prioritize both outcomes and distinct runs",()=>{const ids=Array.from({length:12},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));const rows=ids.map((id,i)=>({id,status:i<6?"failed":"success"}));assert.deepEqual(selectPreviewRuns(rows).map(x=>x.id),[ids[0],ids[6],ids[1],ids[7],ids[2],ids[8]]);assert.deepEqual(spreadPreviewJobs([ids.slice(0,6),ids.slice(6)]),[ids[0],ids[6],ids[1],ids[7],ids[2],ids[8],ids[3],ids[9]]);assert.throws(()=>selectPreviewRuns(rows.slice(0,6)));assert.throws(()=>previewGrant({...q,request_id:"original-routing-preview-20261203"}));});
+
+test("historical search scopes pages, preserves both outcomes and caps reads",async()=>{
+ const p="11111111-1111-4111-8111-111111111111",f="22222222-2222-4222-8222-222222222222",s="33333333-3333-4333-8333-333333333333";
+ const row=(id,status,project=p)=>({id,references:{project:{id:project}},attributes:{phase:"ended",current_outcome:status}});
+ const pages=[{data:[row(f,"failed")],page:{next:"next"}},{data:[row(s,"succeeded")],page:{next:null}}];
+ const calls=[];const rows=await collectHistory(p,async path=>{calls.push(path);return pages.shift();});
+ assert.deepEqual(rows,[{id:f,status:"failed"},{id:s,status:"success"}]);assert.ok(calls.every(path=>new URL(path,"https://circleci.com").searchParams.get("filter[project_id]")===p));
+ await assert.rejects(collectHistory(p,async()=>({data:[row(f,"failed",s)],page:{next:null}})),/history_identity_invalid/);
+ await assert.rejects(collectHistory(p,async()=>({data:[row(f,"failed")],page:{next:null}})),/historical_run_fixture_missing/);
+ let n=0;await assert.rejects(collectHistory(p,async()=>({data:[],page:{next:String(++n)}})),/historical_run_fixture_missing/);assert.equal(n,5);
+});
+test("historical lookup does not accept a mismatched registered project",async()=>{
+ const c={web:"web",mcp:"mcp",select:()=>({project_id:"build",connection_id:"ci"}),call:async path=>path==="/api/v1/projects"?{}:{connection:{project_slug:"gh/Example/Build"}}};
+ let calls=0;
+ await assert.rejects(readHistoricalRuns(c,"provider",async(url,init)=>{calls++;assert.equal(url,"https://circleci.com/api/v2/project/gh/Example/Build");assert.equal(init.method,"GET");return Response.json({id:"11111111-1111-4111-8111-111111111111",slug:"gh/Example/Other"});}),/history_project_mismatch/);
+ assert.equal(calls,1);
+});
+test("failed full baseline preflight cannot stage or restore a deployment",async()=>{
+ const f=fixture();f.options.before=async()=>{throw Error("historical_run_fixture_missing");};
+ await assert.rejects(previewOriginalVersion(q,f.options),/historical_run_fixture_missing/);assert.equal(f.writes.length,0);
+});

@@ -60,6 +60,7 @@ jobs:
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
       - name: Observe fixed Worker health without credentials
         if: always()

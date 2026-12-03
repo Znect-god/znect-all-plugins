@@ -106,7 +106,7 @@ export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVe
  assert(a.runs.length===b.runs.length&&a.runs.every((x,i)=>x.id===b.runs[i].id&&x.status===b.runs[i].status),"run_parity_failed");
  const report={runs:a.runs.length,empty:0,nonempty:0,downloaded:0,log_chars:0},jobIds=new Set(),jobFixtures=[];
  const expanded=options.expandFixtures===true;
- const candidates=expanded?selectPreviewRuns(a.runs):["failed","success"].map(status=>a.runs.find(x=>x.status===status&&uuid.test(x.id||"")));
+ const candidates=expanded?selectPreviewRuns(options.historyRuns??a.runs):["failed","success"].map(status=>a.runs.find(x=>x.status===status&&uuid.test(x.id||"")));
  const groups=[];
  const observe=()=>{if(typeof options.onEvidence==="function")options.onEvidence({...report});};
  observe();
@@ -114,6 +114,7 @@ export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVe
   assert(run,"run_fixture_missing");
   const d=await read("/api/v1/runs/"+run.id),e=await rpc("get_run_details",{run_id:run.id});
   assert(d.run?.id===run.id&&e.run?.id===run.id&&Array.isArray(d.workflows)&&Array.isArray(e.workflows),"run_detail_mismatch");
+  if(options.historyRuns)assert(d.run.projectId===w.project_id&&e.run.projectId===m.project_id&&d.run.status===run.status&&e.run.status===run.status,"historical_run_identity_failed");
   assert(d.workflows.map(w=>w.workflow?.id).sort().join(",")===e.workflows.map(w=>w.workflow?.id).sort().join(","),"workflow_parity_failed");
   const group=[];
   if(expanded){
@@ -127,7 +128,9 @@ export async function probe(origin,web,mcp,requireArtifacts,reference,overrideVe
  if(expanded){report.fixture_candidates=jobFixtures.length;report.fixtures_read=0;report.export_checked=false;observe();}
  assert(jobFixtures.length>0,"job_fixture_missing");
  if(!requireArtifacts)return {catalog,report,jobFixtures};
- for(const jid of (expanded?jobFixtures:(reference?.jobFixtures||jobFixtures))){
+ const selectedJobs=options.pinnedJobs??(expanded?jobFixtures:(reference?.jobFixtures||jobFixtures));
+ if(options.pinnedJobs)assert(options.pinnedJobs.length<=8&&options.pinnedJobs.length>0&&new Set(options.pinnedJobs).size===options.pinnedJobs.length&&options.pinnedJobs.every(j=>jobFixtures.includes(j)),"historical_job_identity_failed");
+ for(const jid of selectedJobs){
   const path="/api/v1/jobs/"+jid;
   const x=await read(path+"/artifacts"),y=await rpc("list_job_artifacts",{job_id:jid});
   assert(x.job_id===jid&&y.job_id===jid&&Array.isArray(x.artifacts)&&Array.isArray(y.artifacts),"artifact_identity_failed");

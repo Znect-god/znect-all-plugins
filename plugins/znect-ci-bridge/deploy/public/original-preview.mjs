@@ -8,6 +8,7 @@ import {cloud,deployment,fingerprint,requireBaseline,requireUnchangedResources,c
 import {originalBaseline} from "./original-upload.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {parseRequest} from "./github-control.mjs";
+import {readHistoricalRuns} from "./historical-fixtures.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-dev",requestPath=".github/znect-cloudflare-request.json";
 const original="https://znect-ci-bridge.znect699.workers.dev";
 // Only the confirmed restored lease is eligible for the new, distinct retry grant.
@@ -17,7 +18,7 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 export function previewGrant(raw){
  const q=parseRequest(raw);
- need(q.operation==="original_preview"&&q.request_id==="original-routing-preview-evidence-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
+ need(q.operation==="original_preview"&&q.request_id==="original-routing-preview-history-20261203"&&q.source_sha===uploaded.source&&q.uploaded_version===uploaded.version&&q.baseline_deployment===previewBaseline.deployment&&q.baseline_version===originalBaseline.version,"preview_grant_mismatch");
  return q;
 }
 export function validatePolicySummary(value){
@@ -97,16 +98,25 @@ async function main(){
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp,"acceptance_keys_missing");
  const read=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
  const path="/internal/relay-policy-status";
- const before=async()=>{const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);return probe(original,web,mcp,false);};
+ const before=async()=>{
+  const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);
+  const historyRuns=await readHistoricalRuns(c,process.env.CIRCLECI_ACCEPTANCE_TOKEN);
+  let counts=null;
+  try{
+   const reference=await probe(original,web,mcp,true,undefined,undefined,{expandFixtures:true,historyRuns,onEvidence:value=>{counts=value;}});
+   console.log(JSON.stringify({history_preflight:{passed:true,counts:reference.report}}));
+   return {...reference,historyRuns};
+  }catch(e){console.log(JSON.stringify({history_preflight:{passed:false,counts,code:code(e)}}));throw e;}
+ };
  const preview=async (reference,evidence)=>{
   const c=client(original,web,mcp,uploaded.version);
   await c.call(path,null,undefined,[401]);await c.call(path,mcp,undefined,[401]);
   const summary=await c.call(path,web);
   const policy=validatePolicySummary(summary);evidence.policy(summary);
-  const reads=(await probe(original,web,mcp,true,reference,uploaded.version,{expandFixtures:true,onEvidence:evidence.reads})).report;
+  const reads=(await probe(original,web,mcp,true,reference,uploaded.version,{expandFixtures:true,historyRuns:reference.historyRuns,pinnedJobs:reference.jobFixtures,onEvidence:evidence.reads})).report;
   return {policy,reads};
  };
- const after=async reference=>{const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);await probe(original,web,mcp,false,reference);};
+ const after=async reference=>{const c=client(original,web,mcp);await c.call(path,web,undefined,[404]);await probe(original,web,mcp,false,reference,undefined,{expandFixtures:true,historyRuns:reference.historyRuns});};
  const result=await previewOriginalVersion(q,{get,verify:async()=>{await verifyChecks(uploaded.source,read);await verifyChecks(parent,read);},current,before,preview,after,pause:()=>new Promise(r=>setTimeout(r,7000))});
  console.log(JSON.stringify({original_preview:result}));
  if(!result.preview_passed||!result.restored_verified)process.exitCode=1;
