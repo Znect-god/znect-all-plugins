@@ -1,5 +1,7 @@
 {
-  "operation": "acceptance",
-  "request_id": "cibridge-status-read-20261202-204700",
-  "source_sha": "16e293eab69e6522392627084ba4090f30ac4dc9"
+  "operation": "original_upload",
+  "request_id": "original-routing-upload-20261203",
+  "source_sha": "b8e21a242ee0159f3fd9702b6fc98f4a752d201b",
+  "baseline_deployment": "eb92de35-70d8-4766-bc92-edd323e0fbd5",
+  "baseline_version": "7002604c-3354-435b-b4a7-7700ef69b5c1"
 }
