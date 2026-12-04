@@ -12,7 +12,8 @@ export const stagingOrigin="https://"+stagingWorker+".znect699.workers.dev";
 export const stagingRateIds=["2026120521","2026120522"];
 const hex=/^[a-f0-9]{32}$/i,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export function isStagingCreate(value){
- return value&&Object.keys(value).sort().join(",")==="operation,request_id,source_sha"&&value.operation==="oauth_staging_create"&&value.request_id===createRequestId&&value.source_sha===stagingSource;
+ // Grant consumed successfully in CI 47445527042; no further create authorized.
+ return false;
 }
 export function stagingConfig(main){
  if(typeof main!=="string"||!main.startsWith("/")||!main.endsWith("/src/public-worker.ts"))throw Error("Invalid staging source path");
