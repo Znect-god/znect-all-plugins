@@ -74,3 +74,5 @@ Owner requested practical large-log support for existing OpenMW SE diagnosis bef
 
 ## 04.12.2026 — urgent 1.0 maintenance live
 Both exact 1.0 Workers activated and verified in Cloudflare (original 47304461628, public 47305847840). Large-log module shared with 2.0, tested exact 1.0 snapshots and live historical OpenMW SE provider response. No 2.0 promotion; E2/E3 and E8 still require their own acceptance. Detailed source pins, receipts, limitations and final Work-reader gate in PUBLIC_1_0_LOG_MAINTENANCE.md.
+
+**Open follow-up — 04.12.2026:** actionable diagnostic delivery to authorized AI clients is not yet complete; see [OPEN defect and acceptance criteria](PUBLIC_1_0_LOG_MAINTENANCE.md#04122026--open-actionable-diagnostics-delivery-to-authorized-ai-clients-10--20-e1-e3). Existing large-log reader PASS remains valid; E1/E3/E6/E8 track private-client delivery. No new build or deployment by this note.
