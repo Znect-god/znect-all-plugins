@@ -659,4 +659,50 @@ describe("opt-in comparison/history transport gates",()=>{
     expect(await response.json()).toMatchObject({observed_runs:2,history_complete:false,counts:{success:1,failed:1,other:0},baseline_candidate:{run_id:oldId}});
     expect(mock).toHaveBeenCalledTimes(2);
   });
+
+  it.each([false,true])("compares two scoped runs and refuses a changed job owner (mismatch=%s)",async(mismatch)=>{
+    const providerId="123e4567-e89b-42d3-a456-426614174000";
+    const oldWorkflow="123e4567-e89b-42d3-a456-426614174012";
+    const oldJob="123e4567-e89b-42d3-a456-426614174013";
+    const rows=[{run:runId,wf:workflowId,job:jobId,day:"04",end:"12"},{run:oldId,wf:oldWorkflow,job:oldJob,day:"03",end:"10"}];
+    const makeJob=(row:typeof rows[number],detail=false)=>({id:row.job,
+      references:{project:{id:providerId},workflow:{id:detail&&mismatch&&row.job===jobId?oldWorkflow:row.wf}},
+      attributes:{name:"compile",outcome:"success",started_at:"2026-12-"+row.day+"T10:00:00Z",ended_at:"2026-12-"+row.day+"T10:00:"+row.end+"Z"}});
+    const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const url=new URL(String(input)),p=url.pathname;
+      if(p==="/api/v3/projects")return Response.json({data:[{id:providerId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      for(const row of rows){
+        if(p==="/api/v3/runs/"+row.run)return Response.json({data:{id:row.run,
+          references:{project:{id:providerId},event:{attributes:{vcs:{branch:"main"}}}},
+          attributes:{phase:"ended",current_outcome:"succeeded",created_at:"2026-12-"+row.day+"T10:00:00Z"}}});
+        if(p==="/api/v3/workflows"&&url.searchParams.get("filter[run_id]")===row.run)
+          return Response.json({data:[{id:row.wf,references:{run:{id:row.run}},attributes:{name:"build",outcome:"success"}}],page:{next:null}});
+        if(p==="/api/v3/jobs"&&url.searchParams.get("filter[workflow_id]")===row.wf)
+          return Response.json({data:[makeJob(row)]});
+        if(p==="/api/v3/jobs/"+row.job)return Response.json({data:makeJob(row,true)});
+        if(p==="/api/v3/jobs/"+row.job+"/tests"){
+          if(mismatch&&row.job===jobId)throw Error("unverified workflow must not be read");
+          return new Response(JSON.stringify({name:"synthetic circle-test-token",result:"success"})+"\n");
+        }
+      }
+      throw Error("unexpected provider call");
+    });
+    vi.stubGlobal("fetch",mock);
+    const response=await call("/api/v1/comparison?"+scopeQuery+"&baseline_run_id="+oldId+"&current_run_id="+runId);
+    expect(response.status).toBe(200);
+    const raw=await response.text(),body=JSON.parse(raw);
+    expect(raw).not.toContain("circle-test-token");
+    expect(raw).not.toContain("synthetic");
+    expect(body).toMatchObject({comparison_version:1,baseline_run_id:oldId,current_run_id:runId,branch_relation:"same",resolution_verified:false,
+      scope:{project_id:"znect-forge",connection_id:"forge-circleci",provider:"circleci"},
+      job_comparison:{pairs:[{baseline_job_id:oldJob,current_job_id:jobId,delta_duration_ms:2000,
+        observed_test_records:mismatch?null:{baseline:{total:1,passed:1},current:{total:1,passed:1},delta_failed:0,delta_total:0}}]}});
+    const paths=mock.mock.calls.map(([input])=>new URL(String(input)).pathname);
+    expect(paths.includes("/api/v3/jobs/"+jobId+"/tests")).toBe(!mismatch);
+    expect(paths.filter(p=>p.endsWith("/tests"))).toHaveLength(mismatch?1:2);
+    expect(paths.some(p=>/\/(artifacts|stdout|stderr)$/.test(p))).toBe(false);
+    expect(body.network_budget.requests_used).toBeLessThanOrEqual(40);
+    if(mismatch)expect(body.job_comparison.incomplete).toBe(true);
+  });
 });
