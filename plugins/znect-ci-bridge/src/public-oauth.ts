@@ -115,6 +115,7 @@ export async function fetchPublicOAuth(request:Request,env:PublicOAuthEnv,ctx:Ex
    issuer:cfg.origin,resources:[cfg.resource],defaultResource:cfg.resource,authorizeEndpoint:AUTHORIZE,tokenEndpoint:TOKEN,
    scopesSupported:[READ,OFFLINE],clientIdMetadataDocumentEnabled:true,clientIdMetadataDocumentFallback:false,
    accessTokenTTL:900,refreshTokenTTL:604800,
+   onError:()=>{/* Never emit token, client assertion, redirect or upstream diagnostics. */},
    tokenExchangeCallback:async options=>{
     if(!cfg.clients.has(options.clientId)||options.resource!==cfg.resource||!exactScope(options.requestedScope)||!validGrant(options.props)||await subject(options.props,env)!==options.userId)throw new OAuthError("invalid_grant",{description:"The authorized MCP connection is no longer available."});
     const verified=await proof(dispatch,cfg.origin,options.props.key,options.props.revision);

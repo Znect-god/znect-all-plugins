@@ -242,13 +242,19 @@ try{
  const codeA=await consent(a.mcpToken),codeB=await consent(projects[1].manualMcp);
  const tokenA=await exchange(codeA),tokenB=await exchange(codeB);assert.equal(tokenA.status,200);assert.equal(tokenB.status,200);
  const grantA=await tokenA.json(),grantB=await tokenB.json();assert.ok(grantA.access_token&&grantB.access_token&&grantA.refresh_token);
- assert.notEqual((await exchange(codeA)).status,200);
  for(const [grant,p] of [[grantA,projects[0]],[grantB,projects[1]]]){
   const catalog=await mcpData(await mcpCall(grant.access_token,"list_projects",{},false,true));assert.equal(catalog.projects.length,1);assert.equal(catalog.projects[0].name,p.name);
   const identity=await mcpData(await mcpCall(grant.access_token,"get_bridge_info",{},false,true));assert.equal(identity.transport,"oauth-https");
   assert.equal((await mcpCall(grant.access_token,"list_projects",{},false)).status,401);
   assert.equal((await call("/api/v1/projects",{token:grant.access_token})).status,401);
  }
+ // Replaying a real consumed code revokes its entire grant (RFC 6749 10.5).
+ // Use a separate grant so the parent-revocation test below still exercises a valid token.
+ const replayCode=await consent(a.mcpToken),replayExchange=await exchange(replayCode);assert.equal(replayExchange.status,200);
+ const replayGrant=await replayExchange.json();assert.equal((await mcpData(await mcpCall(replayGrant.access_token,"list_projects",{},false,true))).projects[0].name,"alpha");
+ assert.equal((await exchange(replayCode)).status,400);
+ assert.equal((await mcpCall(replayGrant.access_token,"list_projects",{},false,true)).status,401);
+ assert.equal((await mcpData(await mcpCall(grantA.access_token,"list_projects",{},false,true))).projects[0].name,"alpha");
  assert.equal(calls.length+githubCalls.length,beforeOAuthIO);
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
  const beforeCircleSecurity=calls.length;
@@ -273,7 +279,7 @@ try{
  assert.equal((await mcpCall(grantA.access_token,"list_projects",{},false,true)).status,401);
  assert.equal((await oauthFetch("/oauth/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",client_id:oauthClient,refresh_token:grantA.refresh_token,resource:oauthResource})})).status,400);
  assert.equal((await mcpData(await mcpCall(grantB.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
- console.log(JSON.stringify({e6_public_oauth_workerd:true,library:"1.4.0",pkce:true,explicit_consent:true,parent_revocation:true,independent_clients:true,external_client_verified:false}));
+ console.log(JSON.stringify({e6_public_oauth_workerd:true,library:"1.4.0",pkce:true,explicit_consent:true,parent_revocation:true,code_replay_revokes_grant:true,independent_clients:true,external_client_verified:false}));
  assert.equal((await call("/api/v1/projects",{token:projects[0].manualWeb})).status,401);
  assert.equal((await mcpCall(projects[0].manualMcp,"list_projects")).status,401);
  assert.equal((await call("/api/v1/projects",{token:b.webToken})).status,200);

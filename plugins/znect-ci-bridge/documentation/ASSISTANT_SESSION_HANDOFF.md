@@ -199,3 +199,5 @@ E6 exact 5d080e27 CI 47431035512 4/4 PASS, 738 Vitest/86 Node, audit 0; actual W
 E6: exact 5cb4e154 CI 47432229220 4/4 PASS. Owner approved optional public OAuth; implemented pinned 1.4.0 library source and existing managed MCP capability consent, exact record revision checks, bounded replay/quotas, CIMD-only allowlist and real local fixture. No live namespace/worker/config change. Continue exact engineering CI and fix findings; actual hosted Work still NOT RUN. See MCP_REMOTE_ACCEPTANCE.md. E6 remains open.
 
 OAuth 438569cc CI 47434082523 found OAuthError API signature mismatch at TypeScript. Fixed constructor descriptions, transient Retry-After. New exact CI required, public OAuth remains disabled and unverified hosted.
+
+E6 OAuth f0b468d2 CI 47434283335: 739/739 Vitest, audit and independent editions PASS; local Worker OAuth code replay intentionally revoked the grant the fixture then attempted to read. Corrected fixture order and separate grant, explicitly assert replay revokes only that grant; disabled default library error logging. New exact CI required, continue full local and hosted client acceptance.
