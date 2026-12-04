@@ -60,7 +60,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex")}){
   for(const [id,wid] of [...jobs].slice(0,4)){
    const path="/api/v1/jobs/"+id;stage="job_identity";const d=await read(path);
    check(d.job_id===id&&d.job?.id===id&&d.job?.workflowId===wid&&d.project_id===scope.project_id&&d.connection_id===scope.connection_id&&d.read_only===true,"identity_mismatch");
-   if(!report.evidence.logs.length){
+   if(!report.evidence.logs.some(x=>x.chars>0)){
     stage="logs";const actions=(d.job.steps||[]).flatMap(s=>(s.actions||[]).map(a=>({...a,execution:s.execution}))).filter(a=>Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&Number.isSafeInteger(a.execution)&&a.execution>=0);
     const a=actions.find(a=>a.status==="failed"||Number.isInteger(a.exitCode)&&a.exitCode!==0)||actions[0];
     if(a)for(const stream of ["stdout","stderr"]){
@@ -70,7 +70,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex")}){
      }catch(e){if(e.message==="http_429"||e.message==="secret_leak"||e.message==="identity_mismatch")throw e;report.evidence.log_error=safeCode(e);}
     }
    }
-   if(!report.evidence.artifacts.length){
+   if(!report.evidence.artifacts.some(x=>x.chars>0)){
     stage="artifacts";const x=await read(path+"/artifacts");check(x.job_id===id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&Array.isArray(x.artifacts),"identity_mismatch");
     const allowed=["diagnostics.json","assistant-summary.json","phase.txt","exit-code.txt","build.log"];
     const row=x.artifacts.find(a=>typeof a.path==="string"&&a.path.length<=512&&allowed.includes(a.path.split("/").pop())&&!a.path.split("/").some(y=>!y||y==="."||y==="..")&&!/\\|[\u0000-\u001f\u007f]|(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(a.path));
