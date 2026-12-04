@@ -293,7 +293,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         (currentId!==undefined&&!isCircleCiUuid(currentId)))return json({error:"Explicit project, connection and limit 1–30 required; current_run_id must be a UUID."},400);
       const {project,connection,adapter,scope,budget}=getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,false,sharedBudget);
       const runs=await adapter.listRuns(scope,limit);
-      return boundedJson(redactedBoundedJson({...summarizeRunHistory(runs,currentId,limit,project.id),
+      // Compare only branch names that survive redaction; two hidden values
+      // must not be interpreted as a known shared branch.
+      const historyRuns=runs.map(r=>r.branch?{...r,branch:redactKnownSecrets(r.branch,env)}:r);
+      return boundedJson(redactedBoundedJson({...summarizeRunHistory(historyRuns,currentId,limit,project.id),
         project_id:project.id,connection_id:connection.id,provider:adapter.provider,read_only:true,
         data_trust:"untrusted_ci_output",network_budget:budget.snapshot()},env,60_000),60_000);
     }
@@ -851,6 +854,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const enriched = {...payload, intelligent_diagnostics: {
         status: "available",
         ...analyzeDiagnosticExcerpts(analysisExcerpts,payload.diagnostics_summary.incomplete ||
+          (comparisonProjection&&run.providerPhase!=="ended") ||
           (failedJobsInspected>0 && analysisExcerpts.length===0)),
         scope: "observed_failed_step_log_excerpts_only"
       }};
