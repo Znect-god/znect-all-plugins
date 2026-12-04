@@ -237,48 +237,13 @@ async function get(path,params){
  for await(const part of res.body){n+=part.length;if(n>1024*1024)throw Error("response_limit");chunks.push(part);}
  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
 }
-
-// One bounded operator comparison; independent known OpenMW job IDs from GitHub
-// commit statuses. No raw payloads, logs, credentials or mutable operations.
-const probeId="cibridge-web-read-20261204-153002";
-async function compareOtherJobs(q,read){
- requestShape(q);
- if(q.request_id!==probeId)throw Error("invalid_request");
- const health=await read("/health",null);
- if(health?.status!=="ok"||health?.configured_source_sha!==RUNTIME)throw Error("wrong_runtime");
- const catalog=await read("/api/v1/projects");
- const ps=(catalog?.projects??[]).filter(p=>p.id==="znect-build"),cs=ps.length===1?(ps[0].connections??[]).filter(c=>c.id==="circleci-main"&&c.provider==="circleci"):[];
- if(ps.length!==1||cs.length!==1)throw Error("scope_denied");
- const scope={project_id:"znect-build",connection_id:"circleci-main"};
- const report={health:true,catalog:true,checks:[]};
- for(const [label,path,params,job,workflow] of [
- ["run_list_1","/api/v1/runs",{limit:1}],
- ["other_job_success","/api/v1/jobs/c0ecb0a6-9f91-4dea-8d65-cbad2831ae16",{},"c0ecb0a6-9f91-4dea-8d65-cbad2831ae16","6475537f-d325-4f79-b2ad-84009c0dec7a"],
- ["other_job_earlier","/api/v1/jobs/68d6b11e-d7ad-4105-8493-4e27b5b6c57f",{},"68d6b11e-d7ad-4105-8493-4e27b5b6c57f","47de5071-a992-47f7-903b-ea312fffc7cb"],
- ["other_job_failed","/api/v1/jobs/b51207ce-8c8a-43fd-b378-7727d49d58fc",{},"b51207ce-8c8a-43fd-b378-7727d49d58fc","4162ed4f-47dc-4da3-a462-8ccbdd8a3362"]]){
-  try{
-   const v=await read(path,{...scope,...params});
-   if(job){if(v?.job_id!==job||v?.job?.id!==job||v?.job?.workflowId!==workflow||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.read_only!==true)throw Error("job_identity");
-    report.checks.push({label,read:true,status:["success","succeeded","failed","failure","running","queued","error","ended","canceled","cancelled","not_run","blocked","on_hold","started"].includes(v.job.status)?v.job.status:"unknown"});
-   }else{if(!Array.isArray(v?.runs)||v.runs.length>1)throw Error("catalog_invalid");report.checks.push({label,read:true,count:v.runs.length});}
-  }catch(e){const code=safeCode(e);report.checks.push({label,read:false,error:code});if(code==="http_429")break;}
- }
- return report;
-}
-async function compareFixture(){
- const q={operation:"web_job_read",request_id:probeId,source_sha:RUNTIME,recipe_sha256:"1".repeat(64),workflow_sha256:"2".repeat(64),job_sha256:"3".repeat(64),not_before:"2026-12-04T15:00:00Z",not_after:"2026-12-04T15:30:00Z"};
- const fake=async(path,p)=>{if(path==="/health")return{status:"ok",configured_source_sha:RUNTIME};if(path==="/api/v1/projects")return{projects:[{id:"znect-build",connections:[{id:"circleci-main",provider:"circleci"}]}]};if(path==="/api/v1/runs")throw Error("http_503");if(!p||p.project_id!=="znect-build"||p.connection_id!=="circleci-main")throw Error("scope_denied");if(path.endsWith("c0ecb0a6-9f91-4dea-8d65-cbad2831ae16"))return {job_id:path.split("/").pop(),job:{id:path.split("/").pop(),workflowId:"6475537f-d325-4f79-b2ad-84009c0dec7a",status:"success",raw:"DO_NOT_PRINT"},project_id:p.project_id,connection_id:p.connection_id,read_only:true};return {job_id:"mismatch"};};
- const r=await compareOtherJobs(q,fake);if(r.checks.length!==4||r.checks[0].error!=="http_503"||r.checks[1].status!=="success"||r.checks[2].error!=="job_identity"||r.checks[3].error!=="job_identity"||JSON.stringify(r).includes("DO_NOT_PRINT"))throw Error("self_test_failed");
-}
-
 try{
- if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/15 PASS");await compareFixture();console.log("Independent direct-job comparison fixture: PASS");}
+ if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/15 PASS");}
  else{
   if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{64}$/.test(process.env.LEGACY_WEB_ACCEPTANCE_TOKEN??""))throw Error("invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
-  if(q.request_id===probeId){const report=await compareOtherJobs(q,get);console.log("CIBRIDGE_OTHER_JOBS "+JSON.stringify(report));if(!report.checks.some(x=>x.label.startsWith("other_job")&&x.read))process.exitCode=1;}else{
   const result=await inspect(q,get,v=>createHash("sha256").update(v).digest("hex"));
   console.log("CIBRIDGE_WEB_RECEIPT "+JSON.stringify(result));
-  if(!result.log_reads&&!result.artifact_reads)process.exitCode=1;}
+  if(!result.log_reads&&!result.artifact_reads)process.exitCode=1;
  }
 }catch(e){console.error("CIBRIDGE_WEB_READ_FAILED "+safeCode(e)+" stage="+lastStage);process.exitCode=1;}
