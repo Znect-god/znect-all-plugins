@@ -91,7 +91,7 @@ async function outboundService(request){
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],bindings:{PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],bindings:{PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
  durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},
  ratelimits:{PUBLIC_ADMISSION_LIMITER:{namespace_id:"1234567",simple:{limit:60,period:60}},PUBLIC_READ_LIMITER:{namespace_id:"1234568",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(convertV4MiniflareOptions(options));
@@ -131,7 +131,11 @@ try{
    assert.equal(value.result.items[0].id,"gha-run:"+p.run+":2");assert.equal((await mcpCall(web,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"},browser)).status,401);
   }
   assert.equal((await call(ghRuns+ghScope,{token:mcp})).status,401);
-  assert.equal((await call("/api/v1/github-actions/artifacts/gha-artifact:"+p.run+":"+p.artifact+"/download"+ghScope,{token:web})).status,401);
+  const binaryPath="/api/v1/github-actions/artifacts/gha-artifact:"+p.run+":"+p.artifact+"/download"+ghScope;
+  assert.equal((await call(binaryPath,{token:mcp})).status,401);
+  const binary=await call(binaryPath,{token:web});assert.equal(binary.status,200,await (binary.status===200?Promise.resolve(""):binary.clone().text()));
+  assert.equal(binary.headers.get("accept-ranges"),"none");assert.equal(binary.headers.get("etag"),null);
+  const actual=new Uint8Array(await binary.arrayBuffer());assert.deepEqual(actual,new Uint8Array(githubZip));
   for(const token of [web,mcp]){
    const saved=await ghNs.get(ghNs.idFromName(token.slice(8).split(".")[0])).fetch("https://public-session/session");assert.equal(saved.status,200);
    const ciphertext=await saved.text();assert.ok(!ciphertext.includes(token)&&!ciphertext.includes(p.token));
@@ -162,7 +166,7 @@ try{
  await mcpData(await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1}));
  assert.equal((await call("/public/github-actions/mcp/connection",{method:"DELETE",token:savedMcp})).status,204);
  assert.equal((await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"})).status,401);
- console.log(JSON.stringify({e5_github_public_workerd:true,saved_connections:true,sqlite:true,web_and_mcp_separate:true,scoped_repos:2,redacted_combined_log:true,deflated_zip_summary:true,mode_mismatch_denied:true,revocation:true,cross_repository_denied:true,provider_fixture_calls:githubCalls.length,external_network:false}));
+ console.log(JSON.stringify({e5_github_public_workerd:true,saved_connections:true,public_binary_exact:true,sqlite:true,web_and_mcp_separate:true,scoped_repos:2,redacted_combined_log:true,deflated_zip_summary:true,mode_mismatch_denied:true,revocation:true,cross_repository_denied:true,provider_fixture_calls:githubCalls.length,external_network:false}));
  // Direct provider tokens must work before any Bridge session or key exists.
  for(const [own,other] of [[projects[0],projects[1]],[projects[1],projects[0]]]){
   const web="circleci-web:"+own.secret,mcp="circleci-mcp:"+own.secret;

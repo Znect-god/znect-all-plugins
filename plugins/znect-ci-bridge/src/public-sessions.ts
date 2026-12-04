@@ -20,6 +20,7 @@ export interface PublicSessionEnv {
  PUBLIC_GITHUB_ACTIONS_ENABLED?:string;
  PUBLIC_GITHUB_ACTIONS_MCP_ENABLED?:string;
  PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED?:string;
+ PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS?:string;
  // Only the owner-hosted candidate has this service binding. No secrets copied.
  LEGACY_BRIDGE?:{fetch(request:Request):Promise<Response>};
 }
@@ -206,17 +207,19 @@ function githubSessionConfig(value:PublicGithubInput,accessToken:string,mode:"we
  if(redactKnownSecrets(value.repository,{ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials,WEB_ACCESS_TOKEN:accessToken})!==value.repository)throw Error("unsafe_repository_label");
  return {CIRCLECI_TOKEN:"",WEB_ACCESS_TOKEN:mode==="web"?accessToken:"",...(mode==="mcp"?{MCP_ACCESS_TOKEN:accessToken}:{}),ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials};
 }
-async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch:Dispatch,supplied:string):Promise<Response>{
+async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch:Dispatch,supplied:string,keepCleanup?:(task:Promise<void>)=>void):Promise<Response>{
  const url=new URL(request.url),path=url.pathname,sessionPath=path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH,connectionPath=path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH,management=sessionPath||connectionPath,create=management&&request.method==="POST",revoke=management&&request.method==="DELETE";
  const persistent=connectionPath||!management&&supplied.startsWith("gha-saved-");
  const mode=path===GITHUB_MCP_SESSION_PATH||path===GITHUB_MCP_SAVED_PATH||!management&&(supplied.startsWith("gha-mcp:")||supplied.startsWith("gha-saved-mcp:"))?"mcp":"web";
  const domain=(persistent?"saved-":"")+mode;
+ const binary=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/download$/.test(path);
+ const binaryEnabled=env.PUBLIC_ARTIFACT_DOWNLOADS==="true"&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true";
  if(management&&!create&&!revoke)return json({error:"method_not_allowed"},405);
  const browserMcp=path==="/browser/mcp"&&request.method==="POST";
  const mcpRoute=(path==="/mcp"&&["GET","POST","DELETE"].includes(request.method)||browserMcp)&&!url.search;
  // Disable creation/read via deployment flag; revocation remains available.
  if(!revoke&&(env.PUBLIC_GITHUB_ACTIONS_ENABLED!=="true"||mode==="mcp"&&env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED!=="true"||persistent&&env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED!=="true"))return json({error:"github_actions_not_enabled"},404);
- if(!create&&!revoke&&(mode==="web"?(request.method!=="GET"||!publicGithubReadPath(path)):!mcpRoute))return denied();
+ if(!create&&!revoke&&(mode==="web"?(request.method!=="GET"||!publicGithubReadPath(path)&&!(binary&&binaryEnabled)):!mcpRoute))return denied();
  if(browserMcp&&(!secureOrigin(request,url)||request.headers.get("x-znect-browser")!=="1"))return json({error:"invalid_request"},403);
  if(mode==="mcp"&&mcpRoute&&request.headers.has("origin")&&!secureOrigin(request,url))return json({error:"invalid_request"},403);
  if((create||revoke)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
@@ -264,8 +267,8 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
   if(!saved.ok)return json({error:"session_store_unavailable"},503);
   const stored=await saved.json<Stored>();
   if(!persistent&&(!Number.isSafeInteger(stored.expires)||stored.expires<=Date.now()||stored.expires>Date.now()+SHORT))return denied();
-  let config:Config;
-  try{config=githubSessionConfig(await unsealGithubSession(stored.envelope,key(env,id),mode,persistent),supplied,mode);}catch{return denied();}
+  let config:Config,value:PublicGithubInput;
+  try{value=await unsealGithubSession(stored.envelope,key(env,id),mode,persistent);config=githubSessionConfig(value,supplied,mode);}catch{return denied();}
   if(revoke){const result=await object.fetch(storagePath,{method:"DELETE",...(persistent?{body:JSON.stringify({expectedIv:stored.envelope.iv})}:{})});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):result.status===409?json({error:"connection_changed"},409):denied();}
   const blocked=await quota(env,"read");if(blocked)return blocked;
   // Bound each MCP POST to a single JSON-RPC object, no batch amplification.
@@ -278,7 +281,20 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
    headers.delete("content-length");headers.delete("transfer-encoding");
    request=new Request(target,{method:"POST",headers,body:JSON.stringify(message),signal:request.signal});
   }
-  // No binary admission, saved alias, OAuth, or legacy delegation.
+  // Binary admission exists only for this exact authenticated Web route.
+  // Never create a second owner/quota by hashing a Bridge session capability.
+  // Keep the existing provider-credential HMAC and shared global quota.
+  if(binary&&mode==="web"&&binaryEnabled){
+   const verify=async()=>{
+    if(env.PUBLIC_GITHUB_ACTIONS_ENABLED!=="true"||env.PUBLIC_ARTIFACT_DOWNLOADS!=="true"||env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS!=="true"||persistent&&env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED!=="true")return false;
+    const current=await object.fetch(storagePath);
+    if(!current.ok)return false;
+    const record=await current.json<Stored>();
+    return (persistent||record.expires===stored.expires&&record.expires>Date.now())&&record.envelope.iv===stored.envelope.iv&&record.envelope.data===stored.envelope.data;
+   };
+   return await dispatch(request,config,createArtifactAdmission(env.PUBLIC_QUOTA_STORE,env.PUBLIC_SESSION_KEY,value.token,verify,persistent?undefined:stored.expires,keepCleanup));
+  }
+  // No binary admission for MCP, legacy or other read routes.
   return await dispatch(request,config);
  }catch{return json({error:"session_unavailable"},503);}
 }
@@ -288,7 +304,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
  const githubSupplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"";
- if(path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH||path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH||githubSupplied.startsWith("gha-web:")||githubSupplied.startsWith("gha-mcp:")||githubSupplied.startsWith("gha-saved-web:")||githubSupplied.startsWith("gha-saved-mcp:"))return githubPublicSession(request,env,dispatch,githubSupplied);
+ if(path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH||path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH||githubSupplied.startsWith("gha-web:")||githubSupplied.startsWith("gha-mcp:")||githubSupplied.startsWith("gha-saved-web:")||githubSupplied.startsWith("gha-saved-mcp:"))return githubPublicSession(request,env,dispatch,githubSupplied,keepCleanup);
  if(path.startsWith("/api/v1/github-actions/"))return denied();
  const checkMode=path==="/public/connection/web/check"?"web":path==="/public/connection/mcp/check"?"mcp":null;
  const verifyMode=path==="/public/connection/web/verify"?"web":path==="/public/connection/mcp/verify"?"mcp":null;

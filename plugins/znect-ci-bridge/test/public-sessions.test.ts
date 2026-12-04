@@ -1,4 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
+import {createHash} from "node:crypto";
 import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,type PublicSessionEnv} from "../src/public-sessions";
 import publicWorker from "../src/public-worker";
 import {handleNativeArtifact} from "../src/native-artifact";
@@ -1078,5 +1079,61 @@ describe("explicit public GitHub saved connections",()=>{
   await expect(unsealGithubSession(envelope,"fixture-locator","web")).rejects.toThrow();
   await expect(unsealGithubSession(envelope,"fixture-locator","mcp",true)).rejects.toThrow();
   expect(await unsealGithubSession(envelope,"fixture-locator","web",true)).toEqual(repo);
+ });
+});
+
+describe("public GitHub binary artifact admission",()=>{
+ const repo={repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only"};
+ const route="/api/v1/github-actions/artifacts/gha-artifact:100:300/download?project_id=project-1&connection_id=github-actions";
+ const bytes=Uint8Array.from({length:64},(_,i)=>(i*31)&255);
+ const digest="sha256:"+createHash("sha256").update(bytes).digest("hex");
+ function binary(){
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"false"};
+  const trace:string[]=[],storageCancel=vi.fn();let checksum=digest;
+  const run={id:100,run_attempt:2,workflow_id:5,repository:{id:123,full_name:"Example/Forge"},status:"completed",conclusion:"success"};
+  const provider=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input)),h=new Headers(init?.headers);trace.push(u.pathname);
+   expect(init?.redirect).toBe("manual");
+   if(u.hostname==="productionresultssa1.blob.core.windows.net"){
+    expect(h.has("authorization")).toBe(false);expect(h.has("cookie")).toBe(false);expect(h.has("range")).toBe(false);
+    let at=0;return new Response(new ReadableStream<Uint8Array>({pull(c){if(at===bytes.length)c.close();else{c.enqueue(bytes.slice(at,at+16));at+=16;}},cancel:storageCancel},{highWaterMark:0}),{headers:{"content-length":String(bytes.length),"content-type":"application/zip","accept-ranges":"bytes",etag:'"opaque"',"x-private-header":"private"}});
+   }
+   expect(u.origin).toBe("https://api.github.com");expect(h.get("authorization")).toBe("Bearer "+repo.token);
+   if(u.pathname.endsWith("/zip"))return new Response(null,{status:302,headers:{location:"https://productionresultssa1.blob.core.windows.net/report.zip?sig=fixture-private"}});
+   return Response.json(u.pathname.endsWith("/artifacts/300")?{id:300,workflow_run:{id:100,repository_id:123},size_in_bytes:bytes.length,expired:false,digest:checksum}:u.pathname.endsWith("/runs/100")?run:u.pathname.endsWith("/actions/runs")?{total_count:1,workflow_runs:[run]}:{id:123,full_name:"Example/Forge"});
+  });vi.stubGlobal("fetch",provider);
+  const call=(path:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const create=async(mode:"web"|"mcp",saved=false)=>{const path=saved?"/public/github-actions/"+mode+"/connection":"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session";const r=await call(path,"POST",undefined,{...repo,...(saved?{retain:true}:{})});expect(r.status).toBe(201);const data=await r.json() as any;return mode==="web"?data.webToken as string:data.mcpToken as string;};
+  return {env,call,create,trace,provider,storageCancel,counters:f.counters,setChecksum:(value:string)=>{checksum=value;}};
+ }
+ it("requires both opt-ins, rejects wrong mode and range without provider reads, streams exact bytes",async()=>{
+  const f=binary(),web=await f.create("web"),mcp=await f.create("mcp");f.trace.length=0;
+  expect((await f.call(route,"GET",web)).status).toBe(401);
+  f.env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS="true";f.env.PUBLIC_ARTIFACT_DOWNLOADS="false";
+  expect((await f.call(route,"GET",web)).status).toBe(401);
+  f.env.PUBLIC_ARTIFACT_DOWNLOADS="true";
+  expect((await f.call(route,"GET",mcp)).status).toBe(401);expect((await f.call(route)).status).toBe(401);
+  expect((await f.call(route,"GET",web,undefined,{Range:"bytes=1-"})).status).toBe(409);expect(f.trace).toEqual([]);
+  const r=await f.call(route,"GET",web);expect(r.status).toBe(200);
+  expect(r.headers.get("accept-ranges")).toBe("none");expect(r.headers.get("etag")).toBeNull();expect(r.headers.get("x-private-header")).toBeNull();
+  expect(r.headers.get("content-disposition")).toBe('attachment; filename="github-actions-100-300.zip"');
+  expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
+  expect(f.trace).toEqual(["/repos/Example/Forge","/repos/Example/Forge/actions/runs/100","/repos/Example/Forge/actions/artifacts/300","/repos/Example/Forge/actions/artifacts/300/zip","/report.zip"]);
+ });
+ it("shares owner concurrency between retained and temporary keys, revokes active transfer at recheck",async()=>{
+  const f=binary(),web=await f.create("web"),saved=await f.create("web",true);f.env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS="true";
+  const first=await f.call(route,"GET",web);expect(first.status).toBe(200);const n=f.trace.length;
+  expect((await f.call(route,"GET",saved)).status).toBe(429);expect(f.trace.length).toBe(n);
+  const reader=first.body!.getReader();expect((await reader.read()).value).toEqual(bytes.slice(0,16));
+  expect((await f.call("/public/github-actions/session","DELETE",web)).status).toBe(204);
+  const now=Date.now();vi.spyOn(Date,"now").mockReturnValue(now+31000);
+  await expect(reader.read()).rejects.toThrow();await reader.cancel().catch(()=>{});
+  vi.restoreAllMocks();await vi.waitFor(()=>{expect(f.storageCancel).toHaveBeenCalledTimes(1);expect((f.counters.get("artifact-quota-v1") as {leases:unknown[]}).leases).toHaveLength(0);});expect((await f.call(route,"GET",web)).status).toBe(401);
+  const second=await f.call(route,"GET",saved);expect(second.status).toBe(200);expect(new Uint8Array(await second.arrayBuffer())).toEqual(bytes);
+ });
+ it("withholds final bytes on digest mismatch and releases the transfer slot",async()=>{
+  const f=binary(),web=await f.create("web");f.env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS="true";f.setChecksum("sha256:"+"0".repeat(64));
+  const corrupt=await f.call(route,"GET",web);expect(corrupt.status).toBe(200);await expect(corrupt.arrayBuffer()).rejects.toThrow();
+  await vi.waitFor(()=>expect((f.counters.get("artifact-quota-v1") as {leases:unknown[]}).leases).toHaveLength(0));f.setChecksum(digest);const again=await f.call(route,"GET",web);expect(again.status).toBe(200);expect(new Uint8Array(await again.arrayBuffer())).toEqual(bytes);
  });
 });
