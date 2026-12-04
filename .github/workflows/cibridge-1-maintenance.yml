@@ -10,6 +10,45 @@ concurrency:
   group: cibridge-1-maintenance-validation
   cancel-in-progress: false
 jobs:
+  original-preview-activate:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-original]') && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: znect-cloudflare-public-candidate
+      cancel-in-progress: false
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate exact maintenance operation
+        run: node --check .github/scripts/cibridge-1-original-activate.mjs
+      - uses: actions/checkout@v4
+        with:
+          ref: ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa
+          path: maintenance-original
+          persist-credentials: false
+      - name: Reproduce already uploaded exact bundle without credentials
+        working-directory: maintenance-original/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"
+          npm ci
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
+          echo "8ed7e457342e3ec63518e1482a381be265380ff9f91f62b7204cbdcf7124d4f8  $RUNNER_TEMP/maintenance-original/index.js" | sha256sum -c
+      - name: Stage at zero traffic, verify historical log, activate or rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+        run: node .github/scripts/cibridge-1-original-activate.mjs
   upload-inactive-1-0:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-upload]') && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
     runs-on: ubuntu-latest
