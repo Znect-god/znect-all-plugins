@@ -672,10 +672,15 @@ describe("opt-in comparison/history transport gates",()=>{
       expect(init?.method).toBe("GET");
       const url=new URL(String(input)),p=url.pathname;
       if(p==="/api/v3/projects")return Response.json({data:[{id:providerId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      const makeRun=(row:typeof rows[number])=>({id:row.run,
+        references:{project:{id:providerId},event:{attributes:{vcs:{branch:"main"}}}},
+        attributes:{phase:"ended",current_outcome:"succeeded",created_at:"2026-12-"+row.day+"T10:00:00Z"}});
+      if(p==="/api/v3/runs"){
+        expect(url.searchParams.get("filter[project_id]")).toBe(providerId);
+        return Response.json({data:rows.map(makeRun),page:{next:null}});
+      }
       for(const row of rows){
-        if(p==="/api/v3/runs/"+row.run)return Response.json({data:{id:row.run,
-          references:{project:{id:providerId},event:{attributes:{vcs:{branch:"main"}}}},
-          attributes:{phase:"ended",current_outcome:"succeeded",created_at:"2026-12-"+row.day+"T10:00:00Z"}}});
+        if(p==="/api/v3/runs/"+row.run)return Response.json({data:makeRun(row)});
         if(p==="/api/v3/workflows"&&url.searchParams.get("filter[run_id]")===row.run)
           return Response.json({data:[{id:row.wf,references:{run:{id:row.run}},attributes:{name:"build",outcome:"success"}}],page:{next:null}});
         if(p==="/api/v3/jobs"&&url.searchParams.get("filter[workflow_id]")===row.wf)
