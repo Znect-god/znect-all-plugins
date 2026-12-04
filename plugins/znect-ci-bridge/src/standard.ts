@@ -252,7 +252,8 @@ export default {
         const match=/^Bearer\\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"");
         return safeEqual(match?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
       };
-      env={...env,artifactAdmission:createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify)};
+      const admit=createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
+      env={...env,artifactAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
     }
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {

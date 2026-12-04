@@ -78,7 +78,7 @@ async function outboundService(request){
  }
  unexpected.push("unexpected provider path");return out({},403);
 }
-const common=bundle=>({modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],outboundService,cf:false});
+const common=bundle=>({modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],outboundService,cf:false});
 const rate=namespace_id=>({namespace_id,simple:{limit:60,period:60}});
 const config={workers:[
  {...common(publicBundle),name:"candidate",serviceBindings:{LEGACY_BRIDGE:"original"},bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40),PUBLIC_ARTIFACT_DOWNLOADS:"true"},durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},ratelimits:{PUBLIC_ADMISSION_LIMITER:rate("1234501"),PUBLIC_READ_LIMITER:rate("1234502")}},
@@ -87,7 +87,7 @@ const config={workers:[
 let mf;
 // Miniflare v5 uses a single explicit resource persistence root, not v4 per-resource options.
 const start=()=>new Miniflare({...convertV4MiniflareOptions(config),resourcePersistencePath:directory});
-const req=(path,token,method="GET",payload,extra={})=>mf.dispatchFetch(origin+path,{method,headers:{...(path==="/mcp"?{}:{origin}), ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
+const req=(path,token,method="GET",payload,extra={},signal)=>mf.dispatchFetch(origin+path,{method,...(signal?{signal}:{}),headers:{...(path==="/mcp"?{}:{origin}), ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
 async function web(token,name){const r=await req("/api/v1/projects",token);assert.equal(r.status,200,await r.clone().text());assert.deepEqual((await r.json()).projects.map(p=>p.name),[name]);}
 async function rpc(token,name,mode="external",expected=200,args={},selectedTool){
  const tool=selectedTool??(Object.keys(args).length?"list_recent_runs":"list_projects"),path=mode==="browser"?"/browser/mcp":"/mcp";
@@ -172,14 +172,16 @@ try{
  // cancelled pipe's durable lease release is still in flight.
  const resumeSize=25*1024*1024,offset=1_048_579;
  binarySizes.set("Independent",resumeSize);
- const initial=await req(binaryRoute,savedWeb);
+ const interrupt=new AbortController();
+ const initial=await req(binaryRoute,savedWeb,"GET",undefined,{},interrupt.signal);
  assert.equal(initial.status,200);assert.equal(initial.headers.get("content-length"),String(resumeSize));
  const validator=initial.headers.get("etag");assert.match(validator??"",/^"zb1-[a-f0-9]{64}"$/);
  assert.equal(initial.headers.get("accept-ranges"),"bytes");
  const reader=initial.body.getReader(),resumeHash=createHash("sha256");
  let retained=0;
  while(retained<offset){const chunk=await reader.read();assert.equal(chunk.done,false);const n=Math.min(chunk.value.length,offset-retained);resumeHash.update(chunk.value.subarray(0,n));retained+=n;}
- await reader.cancel();
+ interrupt.abort();
+ await reader.cancel().catch(()=>{});
  const resumeHeaders={Range:"bytes="+offset+"-","If-Range":validator};
  async function resumedRequest(){
   for(let i=0;i<15;i++){

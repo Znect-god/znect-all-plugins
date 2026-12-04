@@ -2,7 +2,7 @@
 import {seal,unseal,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual,type ArtifactTransferAdmission} from "./security";
-import {PUBLIC_DAILY_QUOTA,PublicQuotaStore,createArtifactAdmission,artifactTransferRoute,boundedQuotaJson as body,type QuotaKind} from "./artifact-admission";
+import {createArtifactAdmission,artifactTransferRoute,boundedQuotaJson as body,type QuotaKind} from "./artifact-admission";
 export {PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,PublicQuotaStore} from "./artifact-admission";
 import {directCredential,isDirectCredential,directRegistry,DirectProviderError} from "./public-direct";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
@@ -145,9 +145,9 @@ type Dispatch=(request:Request,config:Config,artifactAdmission?:ArtifactTransfer
 // Optional and disabled by default. Only verified session/config reaches this
 // closure. HMAC by actual provider credential prevents one PAT from multiplying
 // bandwidth via additional local sessions, without storing a PAT or raw hash.
-function artifactAdmissionFor(request:Request,env:PublicSessionEnv,config:Config,verify:()=>Promise<boolean>,expires?:number):ArtifactTransferAdmission|undefined{
+function artifactAdmissionFor(request:Request,env:PublicSessionEnv,config:Config,verify:()=>Promise<boolean>,expires?:number,keepCleanup?:(task:Promise<void>)=>void):ArtifactTransferAdmission|undefined{
  if(env.PUBLIC_ARTIFACT_DOWNLOADS!=="true"||!artifactTransferRoute(request))return undefined;
- return createArtifactAdmission(env.PUBLIC_QUOTA_STORE,env.PUBLIC_SESSION_KEY,config.CIRCLECI_TOKEN,verify,expires);
+ return createArtifactAdmission(env.PUBLIC_QUOTA_STORE,env.PUBLIC_SESSION_KEY,config.CIRCLECI_TOKEN,verify,expires,keepCleanup);
 }
 // No cookies, URL credentials, setup-admin routes, OAuth or event-store fallback.
 // Explicitly scoped delegation: the original bridge, not CircleCI, validates
@@ -186,7 +186,7 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
 }
 
 // Only the exact authenticated session config reaches an existing read-only handler.
-export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch):Promise<Response>{
+export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch,keepCleanup?:(task:Promise<void>)=>void):Promise<Response>{
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
@@ -306,7 +306,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    const verifiedRequest=new Request(request,{headers});
    // The direct PAT was freshly authenticated against CircleCI for this
    // request. No promise of instantaneous upstream PAT revocation in flight.
-   return await dispatch(verifiedRequest,config,artifactAdmissionFor(verifiedRequest,env,config,async()=>true));
+   return await dispatch(verifiedRequest,config,artifactAdmissionFor(verifiedRequest,env,config,async()=>true,undefined,keepCleanup));
   }
   if((deleteConnection||verifyConnection)&&!hex.test(supplied))return denied();
   if(match){id=match[1];if(!await safeEqual(supplied,await capability(env,id,mode)))return denied();}
@@ -333,7 +333,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
       if(!current.ok)return false;
       const record=await current.json<SavedConnection>();return record.envelope.iv===saved.envelope.iv;
     };
-    return await dispatch(verifiedRequest,config,artifactAdmissionFor(verifiedRequest,env,config,verify));
+    return await dispatch(verifiedRequest,config,artifactAdmissionFor(verifiedRequest,env,config,verify,undefined,keepCleanup));
    }
    if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
    if(deleteConnection||verifyConnection)return denied();
@@ -365,6 +365,6 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    if(!current.ok)return false;
    const record=await current.json<Stored>();return record.expires>Date.now()&&record.envelope.iv===stored.envelope.iv;
   };
-  return await dispatch(request,config,artifactAdmissionFor(request,env,config,verify,stored.expires));
+  return await dispatch(request,config,artifactAdmissionFor(request,env,config,verify,stored.expires,keepCleanup));
  }catch{return json({error:"session_unavailable"},503);}
 }

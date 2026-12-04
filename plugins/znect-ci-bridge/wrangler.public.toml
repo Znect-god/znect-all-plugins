@@ -2,7 +2,7 @@
 name = "znect-ci-bridge-public-candidate"
 main = "src/public-worker.ts"
 compatibility_date = "2026-11-11"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "enable_request_signal"]
 workers_dev = false
 preview_urls = false
 [observability]

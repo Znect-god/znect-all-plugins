@@ -95,7 +95,7 @@ export function artifactTransferRoute(request:Request):boolean{
  return request.method==="GET"&&(path==="/api/v1/bridge"||/^\/api\/v1\/jobs\/[^/]+\/artifact-download$/.test(path));
 }
 // The caller must first authenticate and choose a trusted deployment secret.
-export function createArtifactAdmission(namespace:DurableObjectNamespace,secret:string,providerToken:string,verify:()=>Promise<boolean>,expires?:number):ArtifactTransferAdmission{
+export function createArtifactAdmission(namespace:DurableObjectNamespace,secret:string,providerToken:string,verify:()=>Promise<boolean>,expires?:number,keepCleanup?:(task:Promise<void>)=>void):ArtifactTransferAdmission{
  return async signal=>{
   const check=async()=>{try{return !signal.aborted&&(expires===undefined||expires>Date.now())&&await verify();}catch{return false;}};
   if(!await check())throw new ArtifactTransferError(401);
@@ -109,16 +109,29 @@ export function createArtifactAdmission(namespace:DurableObjectNamespace,secret:
    if(r.status===429){const retry=r.headers.get("retry-after");throw new ArtifactTransferError(429,retry&&/^\d{1,8}$/.test(retry)?Number(retry):60);}
    throw new ArtifactTransferError(503);
   };
-  let released=false,owned=false;
-  const release=async()=>{if(released||!owned)return;released=true;try{await invoke("release");}catch{/* lease expiry */}};
+  let owned=false,releaseTask:Promise<void>|undefined,stop:AbortSignal|undefined;
+  const release=()=>{
+   if(releaseTask)return releaseTask;
+   if(!owned)return Promise.resolve();
+   stop?.removeEventListener("abort",onAbort);
+   releaseTask=(async()=>{try{await invoke("release");}catch{/* durable lease expiry */}})();
+   // Only the small lease cleanup is retained, not a long binary transfer.
+   // A client disconnect may terminate the invocation before an unretained
+   // Durable Object subrequest completes.
+   try{keepCleanup?.(releaseTask);}catch{/* expiry remains the fail-safe */}
+   return releaseTask;
+  };
+  const onAbort=()=>{void release();};
   try{
    const acquired=await invoke("acquire");ensure(acquired,201);owned=true;
    const v=await acquired.json<{expires:number}>();
    const remaining=Math.min(ARTIFACT_TRANSFER_MAX_MS,v.expires-Date.now(),expires===undefined?Infinity:expires-Date.now());
    if(!Number.isSafeInteger(remaining)||remaining<=0||signal.aborted)throw new ArtifactTransferError(401);
-   const stop=AbortSignal.any([signal,AbortSignal.timeout(remaining)]);
-   const stillAuthorized=async()=>!stop.aborted&&await check();
-   return {signal:stop,check:stillAuthorized,release,reserve:async size=>{
+   const activeStop=AbortSignal.any([signal,AbortSignal.timeout(remaining)]);stop=activeStop;
+   activeStop.addEventListener("abort",onAbort,{once:true});
+   if(activeStop.aborted){void release();throw new ArtifactTransferError(401);}
+   const stillAuthorized=async()=>!activeStop.aborted&&await check();
+   return {signal:activeStop,check:stillAuthorized,release,reserve:async size=>{
     if(!await stillAuthorized())throw new ArtifactTransferError(401);
     ensure(await invoke("reserve",size),204);
    }};
