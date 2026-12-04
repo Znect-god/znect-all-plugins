@@ -54,7 +54,7 @@ if (edition === "standard") {
   copy("test/configured-relay-runtime.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.
-  for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {
+  for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts","large-log-transport.test.ts"]) {
     const content=readFileSync(join(root,"test",file),"utf8").replaceAll('"../src/index"','"../src/standard"').replaceAll("MCP_RATE_LIMITER","API_RATE_LIMITER");
     writeFileSync(join(dest,"test",file),content);
   }

@@ -4,12 +4,12 @@ import {STREAM_LOG_MAX_BYTES} from "./network-budget";
 // Opt-in bounded inspection of authorized provider output. No storage or raw export.
 export const LARGE_LOG_MAX_BYTES=7*1024*1024;
 const MAX_VIEW_UNITS=8*1024*1024;
-export type LargeLogOptions={view:"scan"|"tail"|"range";maxChars:number;offset?:number;startLine?:number;snapshot?:string;search?:string};
+export type LargeLogOptions={version?:2;view:"scan"|"tail"|"range";maxChars:number;offset?:number;startLine?:number;snapshot?:string;search?:string};
 export class LargeLogError extends Error {
   constructor(message:string,readonly status:400|409|413|416){super(message);}
 }
 export function parseLargeLogOptions(params:URLSearchParams,maxChars:number):LargeLogOptions|null{
-  const keys=["view","offset","start_line","snapshot","search"];
+  const keys=["view","offset","start_line","snapshot","search","log_version"];
   if(keys.some(k=>params.getAll(k).length>1))throw new LargeLogError("Duplicate log view parameter.",400);
   const view=params.get("view");
   if(view===null){
@@ -17,9 +17,12 @@ export function parseLargeLogOptions(params:URLSearchParams,maxChars:number):Lar
     return null;
   }
   if(view!=="scan"&&view!=="tail"&&view!=="range")throw new LargeLogError("Invalid log view.",400);
+  const version=params.get("log_version");
+  if(version!==null&&version!=="2")throw new LargeLogError("Unsupported log view version.",400);
+  const coordinateLimit=version==="2"?STREAM_LOG_MAX_UNITS:MAX_VIEW_UNITS;
   const integer=(key:string,min:number)=>{
     const raw=params.get(key);if(raw===null)return undefined;
-    if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))||Number(raw)<min||Number(raw)>MAX_VIEW_UNITS)
+    if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))||Number(raw)<min||Number(raw)>coordinateLimit)
       throw new LargeLogError("Invalid log coordinate.",400);
     return Number(raw);
   };
@@ -31,7 +34,7 @@ export function parseLargeLogOptions(params:URLSearchParams,maxChars:number):Lar
     (search!==undefined&&(view!=="scan"||search.length<1||search.length>128||/[\x00-\x1f\x7f]/.test(search))))
     throw new LargeLogError("Invalid log view options; continuation requires snapshot.",400);
   if(!Number.isSafeInteger(maxChars)||maxChars<256)throw new LargeLogError("Advanced log views require max_chars >= 256.",400);
-  return {view,maxChars:Math.min(maxChars,30000),offset,startLine,snapshot,search};
+  return {view,maxChars:Math.min(maxChars,30000),offset,startLine,snapshot,search,...(version==="2"?{version:2 as const}:{})};
 }
 // Coordinates belong to normalized, redacted data, never the original bytes.
 export function normalizeLargeLog(raw:string,upstreamTruncated:boolean,redact:(text:string)=>string):string {

@@ -45,3 +45,50 @@ describe("large log opt-in transport",()=>{
     expect(await response.text()).not.toContain("private response");expect(limited).toHaveBeenCalledTimes(3);
   });
 });
+
+
+describe("E3 explicit v2 transport",()=>{
+  function provider(body:()=>Response,foreign=false){
+    return vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      expect(init?.method).toBe("GET");
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/example/fixture"}}]});
+      if(url.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:foreign?"123e4567-e89b-42d3-a456-426614174999":projectId},workflow:{id:workflowId}},attributes:{name:"build",outcome:"failed"}}});
+      if(url.pathname==="/api/v3/jobs/"+jobId+"/stdout")return body();
+      throw Error("unexpected provider call");
+    });
+  }
+  it("streams a full 25 MiB synthetic response through authenticated REST, preserves v1 default",async()=>{
+    const cap=25*1024*1024,enc=new TextEncoder(),block=enc.encode(("progress "+"x".repeat(118)+"\n").repeat(256)),last=enc.encode("\ncontext deadline exceeded\n");
+    const mock=provider(()=>{let n=0,finished=false;return new Response(new ReadableStream<Uint8Array>({pull(c){
+      if(n+block.length+last.length<=cap){n+=block.length;c.enqueue(block);}
+      else if(!finished){finished=true;c.enqueue(enc.encode("x".repeat(cap-n-last.length)+"\ncontext deadline exceeded\n"));}
+      else c.close();
+    }},{highWaterMark:0}));});
+    vi.stubGlobal("fetch",mock);
+    const r=await call("view=scan&log_version=2&max_chars=12000");expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({log_view_version:2,source_bytes_read:cap,source_byte_cap:cap,source_truncated:false,diagnostic_matches:{timeout:{count:1}},network_budget:{max_buffered_bytes:27*1024*1024,requests_used:3}});
+    expect(mock).toHaveBeenCalledTimes(3);
+    const legacy=await call("view=scan&max_chars=1000");expect(legacy.status).toBe(200);expect(await legacy.json()).toMatchObject({log_view_version:1,source_byte_cap:7*1024*1024,source_truncated:true});
+  },30000);
+  it("requires explicit version and keeps v1 coordinates bounded before any provider call",async()=>{
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    for(const q of ["log_version=2","view=scan&log_version=1","view=scan&log_version=2&log_version=2","view=range&start_line=9000000","view=range&log_version=2&offset=2"]){expect((await call(q)).status).toBe(400);}
+    expect((await call("view=scan&log_version=2",null)).status).toBe(401);expect(mock).not.toHaveBeenCalled();
+  });
+  it("returns fixed safe 413 for overlong lines and denies foreign scope",async()=>{
+    const mock=provider(()=>new Response("x".repeat(65537)));vi.stubGlobal("fetch",mock);
+    const r=await call("view=scan&log_version=2");expect(r.status).toBe(413);expect(await r.json()).toMatchObject({error:expect.stringContaining("overlong line")});
+    const foreign=provider(()=>new Response("PRIVATE BODY"),true);vi.stubGlobal("fetch",foreign);
+    expect((await call("view=scan&log_version=2")).status).toBe(502);expect(foreign).toHaveBeenCalledTimes(2);
+  });
+  it("preserves typed rate limiting and explicit snapshot continuation",async()=>{
+    const mock=provider(()=>new Response("first\n😀second\n"+"x".repeat(300)));vi.stubGlobal("fetch",mock);
+    const a=await (await call("view=range&log_version=2&max_chars=256")).json();
+    const b=await (await call("view=range&log_version=2&max_chars=256&offset="+a.next_offset+"&snapshot="+a.snapshot)).json();
+    expect(a.output+b.output).toBe("first\n😀second\n"+"x".repeat(300));
+    const wrong=await call("view=range&log_version=2&snapshot="+"0".repeat(64));expect(wrong.status).toBe(409);
+    vi.stubGlobal("fetch",provider(()=>new Response("PRIVATE",{status:429,headers:{"retry-after":"17"}})));
+    const limited=await call("view=scan&log_version=2");expect(limited.status).toBe(429);expect(limited.headers.get("retry-after")).toBe("17");expect(await limited.text()).not.toContain("PRIVATE");
+  });
+});

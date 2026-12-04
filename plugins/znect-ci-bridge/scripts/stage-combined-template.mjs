@@ -36,7 +36,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
  try{
   for(const path of files){
    if(exclusions.has(path))continue;
-   if(!/^src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path))throw Error("Unexpected runtime path.");
+   if(path!=="src/native-digest.d.ts"&&!/^src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path))throw Error("Unexpected runtime path.");
    let data=read(path);
    if(path==="src/index.ts"){
     const before=data;

@@ -1,5 +1,5 @@
-import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog } from "./large-log";
-import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
+import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
+import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
@@ -540,7 +540,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(operation==="logs"){
         try{logView=parseLargeLogOptions(url.searchParams,maxChars);}
         catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
-      }else if(["view","offset","start_line","snapshot","search"].some(k=>url.searchParams.has(k)))return json({error:"Log view parameters require logs operation."},400);
+      }else if(["view","offset","start_line","snapshot","search","log_version"].some(k=>url.searchParams.has(k)))return json({error:"Log view parameters require logs operation."},400);
       const path = url.searchParams.get("artifact_path");
       // Text-only diagnostics. Never accept a caller-supplied URL or arbitrary binary/credential file.
       if (operation === "artifact" && (!path || path.length > 512 || !/\.(?:xml|json|jsonl|txt|log)$/i.test(path) ||
@@ -549,11 +549,21 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         return json({error:"Only an exact listed diagnostic text artifact path is accepted."},400);
       }
       jobOperation=true;
-      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true);
+      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true,logView?.version===2?createStreamLogBudget():undefined);
       const base = {job_id:jobId, project_id:scope.projectId, connection_id:scope.connectionId, data_trust:"untrusted_ci_output", read_only:true};
       let payload: Record<string,unknown>;
       if (operation === "details") {
         payload = {...base, job:await adapter.getJob(scope,jobId)};
+      } else if (operation === "logs" && logView?.version===2) {
+        try {
+          const projection=createStreamLogProjection(logView,JSON.stringify([scope.projectId,scope.connectionId,jobId,step,execution??0,stream]),env);
+          let projectionError:LargeLogError|undefined;
+          const result=await adapter.consumeJobLog(scope,jobId,{step,execution:execution??0,stream:stream as "stdout"|"stderr"},chunk=>{
+            try{projection.accept(chunk);}catch(error){if(error instanceof LargeLogError)projectionError=error;throw error;}
+          }).catch(error=>{throw projectionError??error;});
+          const data=projection.finish(result.truncated);
+          payload={...base,step_num:step,execution:execution??0,stream,...data,source_bytes_read:result.bytesRead};
+        }catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
       } else if (operation === "logs") {
         const result = await adapter.getJobLogs(scope,jobId,{step,execution:execution ?? 0,stream:stream as "stdout"|"stderr",maxBytes:logView?LARGE_LOG_MAX_BYTES:maxChars*4});
         if(logView){
