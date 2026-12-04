@@ -31,23 +31,56 @@ async function inspect(q,get,hash){
  const read=(p,more={})=>get(p,{...scope,...more});
  const listing=await read("/api/v1/runs",{limit:30});
  if(!Array.isArray(listing?.runs)||listing.runs.length>30)throw Error("catalog_invalid");
- const candidates=listing.runs.filter(r=>UUID.test(r?.id??"")&&Date.parse(r.createdAt)>=Date.parse(q.not_before)&&Date.parse(r.createdAt)<=Date.parse(q.not_after)&&(!r.commitSha||(/^[a-f0-9]{40}$/i.test(r.commitSha)&&hash(r.commitSha.toLowerCase())===q.recipe_sha256)));
+ const exactRecipe=r=>typeof r?.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)&&hash(r.commitSha.toLowerCase())===q.recipe_sha256;
+ const within=r=>Date.parse(r?.createdAt)>=Date.parse(q.not_before)&&Date.parse(r?.createdAt)<=Date.parse(q.not_after);
+ // A provider can omit its VCS revision, or expose a different revision field.
+ // Exact workflow/job pins from the independent private GitHub status remain
+ // mandatory. A timestamp is only a bounded discovery hint, never provenance.
+ const candidates=listing.runs.filter(r=>UUID.test(r?.id??"")&&(exactRecipe(r)||(within(r)&&(r.branch===undefined||r.branch==="main"))));
  if(candidates.length>5)throw Error("candidate_limit");
+ const discovery={catalog_count:listing.runs.length,candidate_count:candidates.length,recipe_matches:candidates.filter(exactRecipe).length,window_matches:candidates.filter(within).length,run_details:0,workflows:0,jobs:0,workflow_matches:0,job_hash_matches:0,observed_fallback:false};
  const matches=[];
  for(const r of candidates){
   const d=await read("/api/v1/runs/"+r.id);
   if(d?.run?.id!==r.id||!Array.isArray(d.workflows))continue;
-  if(d.run.commitSha&&hash(String(d.run.commitSha).toLowerCase())!==q.recipe_sha256)continue;
-  for(const w of d.workflows)if(UUID.test(w?.workflow?.id??"")&&hash(w.workflow.id.toLowerCase())===q.workflow_sha256){
-   for(const j of w.jobs??[])if(UUID.test(j?.id??"")&&hash(j.id.toLowerCase())===q.job_sha256)matches.push({id:j.id,workflow:w.workflow.id,recipe_verified:!!(d.run.commitSha||r.commitSha)});
+  discovery.run_details++;discovery.workflows+=d.workflows.length;
+  const recipe_verified=exactRecipe(d.run)||exactRecipe(r);
+  for(const w of d.workflows){
+   const wid=w?.workflow?.id;
+   if(UUID.test(wid??"")&&hash(wid.toLowerCase())===q.workflow_sha256)discovery.workflow_matches++;
+   for(const j of Array.isArray(w.jobs)?w.jobs:[]){
+    discovery.jobs++;
+    if(!UUID.test(j?.id??"")||hash(j.id.toLowerCase())!==q.job_sha256)continue;
+    discovery.job_hash_matches++;
+    // Verify the exact workflow on the independently scoped job endpoint below.
+    if(wid&&(!UUID.test(wid)||hash(wid.toLowerCase())!==q.workflow_sha256))continue;
+    matches.push({id:j.id,workflow:wid??null,recipe_verified});
+   }
   }
  }
- if(matches.length!==1)throw Error(matches.length?"job_ambiguous":"job_not_found");
- const m=matches[0],jobPath="/api/v1/jobs/"+m.id;
+ if(!matches.length&&candidates.length===1&&exactRecipe(candidates[0])){
+  // Only for the uniquely recipe-verified run. The observed endpoint can
+  // recover jobs when CircleCI's workflow pagination envelope is incomplete.
+  discovery.observed_fallback=true;
+  const r=candidates[0],d=await read("/api/v1/diagnostics/"+r.id,{mode:"observed"});
+  if(d?.run?.id===r.id&&Array.isArray(d.workflows)){
+   for(const w of d.workflows){
+    const wid=w?.workflow?.id;
+    if(!UUID.test(wid??"")||hash(wid.toLowerCase())!==q.workflow_sha256)continue;
+    for(const entry of Array.isArray(w.failed_jobs)?w.failed_jobs:[]){
+     const j=entry?.job;
+     if(UUID.test(j?.id??"")&&hash(j.id.toLowerCase())===q.job_sha256)matches.push({id:j.id,workflow:wid,recipe_verified:true});
+    }
+   }
+  }
+ }
+ const unique=[...new Map(matches.map(m=>[m.id,m])).values()];
+ if(unique.length!==1)return {version:1,request_id:q.request_id,runtime:"1.0.0",transport:"web-rest",project:"znect-build",job_match:false,error:unique.length?"job_ambiguous":"job_not_found",discovery,log_reads:0,artifact_reads:0,partial:true};
+ const m=unique[0],jobPath="/api/v1/jobs/"+m.id;
  const d=await read(jobPath);
- if(d?.job_id!==m.id||d.project_id!==scope.project_id||d.connection_id!==scope.connection_id||d.read_only!==true||d.job?.id!==m.id||d.job?.workflowId!==m.workflow)throw Error("job_identity");
+ if(d?.job_id!==m.id||d.project_id!==scope.project_id||d.connection_id!==scope.connection_id||d.read_only!==true||d.job?.id!==m.id||!UUID.test(d.job?.workflowId??"")||hash(d.job.workflowId.toLowerCase())!==q.workflow_sha256||(m.workflow&&d.job.workflowId!==m.workflow))throw Error("job_identity");
  const status=["failed","success","succeeded","started","running","queued","canceled","cancelled","ended","not_run","blocked","on_hold","error"].includes(d.job.status)?d.job.status:"unknown";
- const result={version:1,request_id:q.request_id,runtime:"1.0.0",transport:"web-rest",project:"znect-build",job_match:true,workflow_match:true,recipe_verified:m.recipe_verified,job_status:status,catalog_count:listing.runs.length,candidate_count:candidates.length,steps:[],artifacts:[],observed:[],partial:true};
+ const result={version:1,request_id:q.request_id,runtime:"1.0.0",transport:"web-rest",project:"znect-build",job_match:true,workflow_match:true,recipe_verified:m.recipe_verified,job_status:status,discovery,steps:[],artifacts:[],observed:[],partial:true};
  const observed=new Set();
  const note=(s)=>{for(const c of causes(s))observed.add(c);};
  const actions=(Array.isArray(d.job.steps)?d.job.steps:[]).flatMap(s=>(Array.isArray(s.actions)?s.actions:[]).map(a=>({...a,execution:s.execution}))).filter(a=>Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000&&Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000&&a.isInsignificant!==true);
@@ -135,10 +168,21 @@ async function selfTest(){
  await reject(()=>inspect(q,(p,x)=>p.endsWith("/logs")?Promise.reject(Error("http_429")):fixture(p,x),hash),"http_429");
  const partial=await inspect(q,async(p,x)=>p.endsWith("/logs")?{...await fixture(p,x),step_num:999}:fixture(p,x),hash);
  assert(partial.log_reads===0&&partial.artifact_reads===1&&partial.partial);
- return 9;
+ const hintOnly=await inspect(q,async(p,x)=>{
+   const v=await fixture(p,x);
+   if(p==="/api/v1/runs")return {runs:v.runs.map(r=>({...r,branch:"main",commitSha:"e".repeat(40)}))};
+   if(p==="/api/v1/runs/"+a)return {...v,run:{id:a,commitSha:"e".repeat(40)}};
+   return v;
+ },hash);
+ assert(hintOnly.job_match&&!hintOnly.recipe_verified&&hintOnly.log_reads===2);
+ const omittedWorkflow=await inspect(q,async(p,x)=>p==="/api/v1/runs/"+a?{run:{id:a,commitSha:recipe},workflows:[{jobs:[{id:c}]}]}:fixture(p,x),hash);
+ assert(omittedWorkflow.job_match&&omittedWorkflow.workflow_match);
+ const missing=await inspect(q,async(p,x)=>p==="/api/v1/runs"?{runs:[]}:fixture(p,x),hash);
+ assert(missing.job_match===false&&missing.error==="job_not_found"&&missing.discovery.candidate_count===0);
+ return 12;
 }
 async function get(path,params){
- if(!/^\/(?:health|api\/v1\/(?:projects|runs(?:\/[0-9a-f-]{36})?|jobs\/[0-9a-f-]{36}(?:\/(?:logs|artifacts|artifact))?))$/i.test(path))throw Error("invalid_request");
+ if(!/^\/(?:health|api\/v1\/(?:projects|runs(?:\/[0-9a-f-]{36})?|diagnostics\/[0-9a-f-]{36}|jobs\/[0-9a-f-]{36}(?:\/(?:logs|artifacts|artifact))?))$/i.test(path))throw Error("invalid_request");
  const token=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN;
  const url=new URL(path,ORIGIN);
  if(params)url.search=new URLSearchParams(params).toString();
@@ -150,7 +194,7 @@ async function get(path,params){
  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
 }
 try{
- if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/9 PASS");}
+ if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/12 PASS");}
  else{
   if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{64}$/.test(process.env.LEGACY_WEB_ACCEPTANCE_TOKEN??""))throw Error("invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
