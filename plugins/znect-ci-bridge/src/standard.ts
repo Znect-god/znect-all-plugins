@@ -249,7 +249,7 @@ export default {
           fresh.env.ZNECT_PROJECT_REGISTRY!==snapshot.ZNECT_PROJECT_REGISTRY)return false;
         const authorized=await resolveBrowserSession(originalRequest,fresh.env,false);
         if(authorized.response)return false;
-        const match=/^Bearer\\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"");
+        const match=/^Bearer\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"");
         return safeEqual(match?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
       };
       const admit=createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
