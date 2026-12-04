@@ -4,7 +4,7 @@ import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
-import { isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
+import { CircleCiV3HttpError, isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
 import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
@@ -51,6 +51,19 @@ function json(data: unknown, status = 200): Response {
       "referrer-policy": "no-referrer"
     }
   });
+}
+
+// A typed HTTP error from a fixed CircleCI endpoint is the only evidence
+// accepted for attributing an outage. Other transport/schema failures remain unknown.
+function providerOutage(error:unknown): {provider_error:"circleci_upstream_error";upstream_http:number;retryable:true}|null {
+  if(!(error instanceof CircleCiV3HttpError)||!Number.isInteger(error.status)||error.status<500||error.status>599)return null;
+  return {provider_error:"circleci_upstream_error",upstream_http:error.status,retryable:true};
+}
+function providerUnavailable(error:unknown, fallback:string):Response {
+  const outage=providerOutage(error);
+  const response=json({error:outage?"CircleCI API is temporarily unavailable.":fallback,...outage},502);
+  if(outage)response.headers.set("x-znect-upstream-http",String(outage.upstream_http));
+  return response;
 }
 
 function boundedJson(serialized: string, maxChars: number): Response {
@@ -296,7 +309,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         runs = await selected.adapter.listRuns(selected.scope, runLimit);
       } catch (error) {
         if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
-        return json({ error: "CircleCI run data is temporarily unavailable or the selected connection is invalid." }, 502);
+        return providerUnavailable(error,"CircleCI run data is temporarily unavailable or the selected connection is invalid.");
       }
       const events = Array.isArray(page.events) ? page.events as Record<string, unknown>[] : [];
       const payload = {
@@ -338,7 +351,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           project: { id: project.id, name: project.name, status: "registered" },
           connection: { id: connection.id, status: "configured" },
           provider_availability: "unavailable",
-          error: "Provider read probe failed; check provider credentials and connectivity."
+          error: providerOutage(error)?"CircleCI API is temporarily unavailable.":"Provider read probe failed; check provider credentials and connectivity.",
+          ...providerOutage(error)
         });
       }
     }
@@ -363,7 +377,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         runs = await adapter.listRuns(scope, runLimit);
       } catch (error) {
         if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
-        return json({ error: "CircleCI report could not retrieve recent runs for the selected project connection." }, 502);
+        return providerUnavailable(error,"CircleCI report could not retrieve recent runs for the selected project connection.");
       }
 
       let events: Record<string, unknown>[] = [];
@@ -827,8 +841,14 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   } catch (error) {
     if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
     const message = error instanceof Error ? error.message : "CI provider request failed.";
-    return json({ error: limitText(redactKnownSecrets(message, env), 500).text,
+    // Only the typed provider error establishes upstream HTTP provenance.
+    const outage = providerOutage(error);
+    const response = json({ error: outage ? "CircleCI API is temporarily unavailable." : limitText(redactKnownSecrets(message, env), 500).text,
+      ...outage,
       ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}),
       ...(jobOperation?{code:classifyJobDetailFailure(error),...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{})}:{}) }, 502);
+    // Fixed internal service marker, never copied from a provider response.
+    if(outage)response.headers.set("x-znect-upstream-http",String(outage.upstream_http));
+    return response;
   }
 }

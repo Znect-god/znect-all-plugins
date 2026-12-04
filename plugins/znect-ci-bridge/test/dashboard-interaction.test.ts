@@ -27,7 +27,7 @@ describe("emitted dashboard interaction",()=>{
     const win={matchMedia:()=>media};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
-    let holdLog=false,holdRuns=false,partialRun=false;
+    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false;
     let releaseRuns:((value:Response)=>void)|undefined;
     const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
     const fetcher=async(path:string,init:RequestInit)=>{
@@ -36,6 +36,7 @@ describe("emitted dashboard interaction",()=>{
       if(url.pathname==="/api/v1/projects")return Response.json({projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]},{id:"other",name:"Other",connections:[{id:"other-ci",provider:"circleci"}]}]});
       if(url.pathname==="/api/v1/status")return Response.json({provider_availability:"available",project:{name:url.searchParams.get("project_id")},connection:{id:url.searchParams.get("connection_id")}});
       if(url.pathname==="/api/v1/runs"){
+        if(providerDown)return Response.json({provider_error:"circleci_upstream_error",upstream_http:500,retryable:true},{status:503});
         if(holdRuns)return new Promise<Response>(resolve=>{releaseRuns=resolve;});
         return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"}]:[]});
       }
@@ -67,6 +68,12 @@ describe("emitted dashboard interaction",()=>{
     expect(calls.map(call=>new URL(call.path,"https://bridge.example").pathname)).toEqual(["/api/v1/projects","/api/v1/runs"]);
     expect(get("runs-panel").hidden).toBe(false);
     expect(get("message").textContent).toContain("Read-only access confirmed.");
+    providerDown=true;get("refresh").click();await settle();
+    expect(get("message").textContent).toBe("CircleCI API unavailable. Retry without changing your keys.");
+    expect(get("runs-panel").hidden).toBe(false);expect(get("refresh").disabled).toBe(false);
+    providerDown=false;get("refresh").click();await settle();
+    expect(get("message").textContent).toContain("Read-only access confirmed.");
+    expect(calls.at(-1)!.auth).toBe("Bearer web-test-token");
     get("refresh-events").click();await settle();
     expect(calls.at(-1)!.path).toContain("/api/v1/event-correlations?");
     const run=get("runs").children[0];

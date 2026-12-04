@@ -71,7 +71,7 @@ ${connectionFilePanel("web")}
   function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
   function uiFormat(node,render){if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(node,render);else node.textContent=render(uiT);return node;}
   function formatted(tag,className,render){return uiFormat(element(tag,className),render);}
-  function errorKey(error){var key=error?.message;return ["Access denied. Check the Bridge token.","No registered project has a CircleCI connection.","Invalid run history response.","Export cancelled because the connection changed.","Unknown export profile.","Unexpected report version or project identity.","Invalid or duplicate run identity.","Diagnostic identity mismatch.","The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.","Rate limited. Wait before requesting again."].includes(key)?key:"Request failed.";}
+  function errorKey(error){var key=error?.message;return ["Access denied. Check the Bridge token.","No registered project has a CircleCI connection.","Invalid run history response.","Export cancelled because the connection changed.","Unknown export profile.","Unexpected report version or project identity.","Invalid or duplicate run identity.","Diagnostic identity mismatch.","The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.","Rate limited. Wait before requesting again.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(key)?key:"Request failed.";}
   var token="";
   var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
   function accessToken(){return verifiedAccess?token:"";}
@@ -114,7 +114,7 @@ ${connectionFilePanel("web")}
   function request(path){
     return fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
-      return response.json().then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
+      return ([502,503].includes(response.status)?response.json().catch(function(){return null;}):response.json()).then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":([502,503].includes(response.status)&&data?.provider_error==="circleci_upstream_error")?"CircleCI API unavailable. Retry without changing your keys.":[502,503].includes(response.status)?"Bridge or provider temporarily unavailable. Retry without changing your keys.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
     });
   }
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
@@ -173,6 +173,7 @@ ${connectionFilePanel("web")}
       loadRuns();return true;
     }).catch(function(error){
       if(version!==sessionVersion)return false;
+      if([502,503].includes(error?.status)){verifiedAccess=false;setMessage(errorKey(error),"error");return false;}
       sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");return false;
     });
   }
@@ -380,7 +381,7 @@ ${connectionFilePanel("web")}
   document.getElementById("job-artifacts").addEventListener("click",function(){loadJob("artifacts");});
   document.getElementById("job-read-log").addEventListener("click",function(){var item=stepChoices[Number(jobSteps.value)];if(item)loadJob("logs",Object.assign({},item,{stream:document.getElementById("job-stream").value}));});
   document.getElementById("job-read-artifact").addEventListener("click",function(){var item=artifactChoices[Number(jobArtifacts.value)];if(item)loadJob("artifact",item);});
-  document.getElementById("connect").addEventListener("click",function(event){lastConnectAttempt=connect(event);});
+  document.getElementById("connect").addEventListener("click",function(event){lastConnectAttempt=connect(sessionActive&&!tokenInput.value.trim()?true:event);});
   document.getElementById("refresh").addEventListener("click",loadRuns);
   document.getElementById("export-report").addEventListener("click",exportAssistantReport);
   document.getElementById("export-save").addEventListener("click",saveReviewedReport);
