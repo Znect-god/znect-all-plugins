@@ -120,3 +120,12 @@ test("E6 create grant is fixed new staging only, SQLite and no existing bindings
  const fake=async(url,init)=>{assert.equal(init.method,"GET");const path=new URL(url).pathname;return Response.json({success:true,result:path.endsWith("/workers/subdomain")?{subdomain:"znect699"}:[{id:config.name}]});};
  await assert.rejects(inspectNewTarget({account:"a".repeat(32),token:"fixture"},fake),/already exists/);
 });
+
+
+import {stagingCliDiagnostic} from "../deploy/public/oauth-staging-create.mjs";
+test("staging CLI diagnostics report only fixed categories and numeric error codes",()=>{
+ const d=stagingCliDiagnostic({status:1,stderr:"Cloudflare API request failed: Authentication error [code: 10000] HTTP 403\nAuthorization: Bearer fixture-secret\nsecret=private"});
+ assert.deepEqual(d,{exit_status:1,codes:[10000],http:[403],categories:["authorization","api_request"]});
+ assert.doesNotMatch(JSON.stringify(d),/fixture-secret|Bearer|private/);
+ assert.equal(stagingCliDiagnostic({}).exit_status,null);
+});

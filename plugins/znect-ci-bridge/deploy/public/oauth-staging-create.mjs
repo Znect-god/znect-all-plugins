@@ -7,7 +7,7 @@ import {tmpdir} from "node:os";
 import {randomBytes} from "node:crypto";
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 export const stagingSource="3efe10b6123f9c83d7c579e4885e019237963602";
-export const createRequestId="e6-oauth-sqlite-staging-create-20261205";
+export const createRequestId="e6-oauth-sqlite-staging-retry-20261205";
 export const stagingOrigin="https://"+stagingWorker+".znect699.workers.dev";
 export const stagingRateIds=["2026120521","2026120522"];
 const hex=/^[a-f0-9]{32}$/i,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -87,6 +87,27 @@ export async function probeStaging(fetcher=fetch){
  if(health.configured_source_sha!==stagingSource||health.legacy_backend!=="not_configured"||meta.issuer!==stagingOrigin||meta.token_endpoint!==stagingOrigin+"/oauth/token"||meta.authorization_response_iss_parameter_supported!==true||resource.resource!==stagingOrigin+"/mcp/oauth"||!resource.authorization_servers?.includes(stagingOrigin)||!challenge.includes(stagingOrigin+"/.well-known/oauth-protected-resource/mcp/oauth"))throw Error("Staging live discovery mismatch");
  return {health:true,source_verified:true,issuer:true,resource:true,unauthenticated_denied:true,actual_client_verified:false};
 }
+// Do not retain or print CLI text. Extract only documented numeric error
+// codes and fixed diagnostic categories from the ephemeral child output.
+export function stagingCliDiagnostic(error){
+ const raw=String(error?.stderr??"").slice(-65536)+"\n"+String(error?.stdout??"").slice(-65536);
+ const clean=raw.replace(/\x1b\[[0-9;]*m/g,"");
+ const codes=[...new Set([...clean.matchAll(/\bcode\s*[:=]\s*([0-9]{3,8})\b/gi)].map(m=>Number(m[1])))].slice(0,8);
+ const http=[...new Set([...clean.matchAll(/\bHTTP(?:\/[0-9.]+)?\s+([45][0-9]{2})\b/gi)].map(m=>Number(m[1])))].slice(0,5);
+ const categories=[
+ ["authorization",/authentication error|not authorized|unauthori[sz]ed|permission denied|access denied|insufficient permissions|forbidden/i],
+ ["worker_size",/worker.{0,60}(?:size limit|too large)|script.{0,60}(?:size limit|too large)|maximum (?:compressed )?(?:script|worker) size/i],
+ ["plan_limit",/upgrade.{0,80}(?:plan|paid)|free plan|workers paid|subscription|account limit/i],
+ ["durable_objects",/durable object|new_sqlite_classes|migration/i],
+ ["secret_configuration",/secrets-file|secret binding|required secret/i],
+ ["subdomain",/workers\.dev|subdomain/i],
+ ["configuration",/invalid configuration|invalid binding|invalid argument|invalid compatibility|invalid flag/i],
+ ["build",/build failed|could not resolve|esbuild/i],
+ ["api_request",/request to (?:the )?cloudflare api|api request failed/i],
+ ["network",/fetch failed|network error|ETIMEDOUT|ECONNRESET|ENOTFOUND/i]
+ ].filter(([,pattern])=>pattern.test(clean)).map(([category])=>category);
+ return {exit_status:Number.isInteger(error?.status)?error.status:null,codes,http,categories};
+}
 export async function createOAuthStaging({credentials,root,guard,verify,fetcher=fetch,run=execFileSync}){
  await verify();guard();
  const before=await inspectNewTarget(credentials,fetcher);console.log(JSON.stringify({e6_staging_preflight:before}));
@@ -96,7 +117,7 @@ export async function createOAuthStaging({credentials,root,guard,verify,fetcher=
   writeFileSync(config,JSON.stringify(stagingConfig(resolve(root,"src/public-worker.ts"))),{mode:0o600,flag:"wx"});
   writeFileSync(secrets,JSON.stringify({PUBLIC_SESSION_KEY:randomBytes(32).toString("hex")}),{mode:0o600,flag:"wx"});
   const env={PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",CLOUDFLARE_ACCOUNT_ID:credentials.account,CLOUDFLARE_API_TOKEN:credentials.token,WRANGLER_SEND_METRICS:"false"};
-  const deploy=dry=>{try{run(cli,["deploy","--config",config,"--secrets-file",secrets,...(dry?["--dry-run"]:[])],{cwd:root,env,stdio:"pipe",timeout:600000,maxBuffer:8*1024*1024});}catch(e){console.log(JSON.stringify({e6_staging_cli_failed:dry?"dry_run":"create",exit_status:typeof e?.status==="number"?e.status:null}));throw Error(dry?"Staging dry run failed":"Staging create failed; inspect before retry");}};
+  const deploy=dry=>{try{run(cli,["deploy","--config",config,"--secrets-file",secrets,...(dry?["--dry-run"]:[])],{cwd:root,env,stdio:"pipe",timeout:600000,maxBuffer:8*1024*1024});}catch(e){console.log(JSON.stringify({e6_staging_cli_failed:dry?"dry_run":"create",...stagingCliDiagnostic(e)}));throw Error(dry?"Staging dry run failed":"Staging create failed; inspect before retry");}};
   deploy(true);await verify();guard();await inspectNewTarget(credentials,fetcher);guard();
   deploy(false);
   // A failed post-check must not retry/overwrite or delete a new Worker.
