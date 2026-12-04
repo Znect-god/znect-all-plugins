@@ -67,7 +67,7 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
   if(!response.body||!/application\/json/i.test(response.headers.get("content-type")||""))throw Error("response");
   const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});let size=0,text="";
   try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>8192){await reader.cancel();throw Error("limit");}text+=decoder.decode(part.value,{stream:true});}return JSON.parse(text+decoder.decode());}
-  finally{reader.releaseLock();}
+  finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
  }
  function validate(x,p){
   if(!x||x.schema!=="public-security-v1"||x.service!=="znect-ci-bridge-public"||x.mode!==mode||x.provider!==p||x.permissions!=="read-only"||x.bridge_authentication!=="verified_for_this_request"||x.provider_connectivity!=="not_checked"||x.external_client_connection!=="not_checked"||x.provider_expiry_verified!==false)return false;
@@ -85,7 +85,7 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
  function still(s,n){const now=selected();return n===epoch&&now?.provider===s.provider&&now?.key===s.key;}
  check.onclick=async()=>{
   reset();const s=selected();if(!s){say(message,"Enter a managed Bridge key for this mode, not a provider token.");return;}
-  const n=epoch,c=controller=new AbortController();controls();say(message,"Checking security status…");
+  const n=epoch,c=controller=new AbortController(),timer=setTimeout(()=>c.abort(),15000);controls();say(message,"Checking security status…");
   try{
    const r=await request(route,"GET",s.key,c.signal);
    if(!still(s,n)){await r.body?.cancel();return;}
@@ -93,13 +93,13 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
    const x=await bounded(r);if(!still(s,n))return;if(!validate(x,s.provider))throw Error("identity");
    verified=x;verifiedKey=s.key;render(x);say(message,"Security status checked");
   }catch{if(still(s,n))say(message,"Security status could not be verified.");}
-  finally{if(n===epoch){controller=null;controls();}}
+  finally{clearTimeout(timer);if(n===epoch){controller=null;controls();}}
  };
  confirm.onchange=controls;
  revoke.onclick=async()=>{
   if(!verified||controller||!confirm.checked)return;
   const s=selected(),x=verified;if(!s||s.key!==verifiedKey||s.provider!==x.provider){reset();return;}if(x.provider==="circleci"&&x.retention==="temporary"&&mode==="mcp")return;
-  const n=epoch,c=controller=new AbortController();verified=null;verifiedKey="";confirm.checked=false;controls();result.hidden=true;warning.hidden=true;say(message,"Revoking connection…");
+  const n=epoch,c=controller=new AbortController(),timer=setTimeout(()=>c.abort(),20000);verified=null;verifiedKey="";confirm.checked=false;controls();result.hidden=true;warning.hidden=true;say(message,"Revoking connection…");
   const path=x.provider==="github-actions"?(x.retention==="until_deleted"?"/public/github-actions/"+mode+"/connection":"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session"):(x.retention==="until_deleted"?"/public/connection/"+mode:"/public/session");
   let deleted=false;
   try{
@@ -114,7 +114,7 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
    if(disconnect)disconnect.click();else s.node.value="";
    say(message,denied?"Revocation confirmed; the old key is denied.":"Deletion acknowledged; follow-up denial not verified.");
   }catch{if(still(s,n))say(message,deleted?"Deletion acknowledged; follow-up denial not verified.":"Revocation not confirmed. Check the connection again.");}
-  finally{if(n===epoch){controller=null;controls();}}
+  finally{clearTimeout(timer);if(n===epoch){controller=null;controls();}}
  };
  for(const node of [circle,github,direct,provider].filter(Boolean)){node.addEventListener("input",reset);node.addEventListener("change",reset);}
  for(const id of ["connect","disconnect","mcp-connect","mcp-disconnect","gha-connect","gha-disconnect","gha-create","gha-revoke"]){get(id)?.addEventListener("click",reset,true);}

@@ -1,5 +1,12 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+"Check Bridge authorization":"Проверить авторизацию моста",
+"Private connection security":"Безопасность приватного подключения",
+"Check the current credential without requesting CI logs or project data.":"Проверить текущие учётные данные без запроса журналов CI и данных проектов.",
+"Static access keys are rotated by the server administrator. Remembered device access is managed separately.":"Статические ключи меняет администратор сервера. Запомненный доступ устройства управляется отдельно.",
+"No current Bridge credential to check.":"Нет текущих учётных данных моста для проверки.",
+"Bridge authorization not verified.":"Авторизация моста не подтверждена.",
+"Bridge authorization check timed out.":"Истекло время проверки авторизации моста.",
 "Security center":"Центр безопасности",
 "Check only the key entered in this tab. The provider and external AI client require separate checks.":"Проверяется только ключ, введённый в этой вкладке. Провайдер и внешний ИИ проверяются отдельно.",
 "Connection provider":"Провайдер подключения",
@@ -880,6 +887,36 @@ const browser=String.raw`
 export const UI_PREFERENCES_SCRIPT=browser.replace("DICTIONARY",JSON.stringify(UI_TRANSLATIONS));
 
 // UI-only interpretation of fixed, verified observation codes. Never display provider error text.
+// The same on-demand status UI is enabled only on the private Worker pages.
+export const PRIVATE_SECURITY_STATUS_PANEL="<details class=\"panel\" id=\"private-security\" data-enabled=\"false\" hidden><summary>Private connection security</summary><p>Check the current credential without requesting CI logs or project data.</p><button id=\"private-security-check\" type=\"button\">Check Bridge authorization</button><p id=\"private-security-message\" role=\"status\" aria-live=\"polite\">Security status not checked</p><p id=\"private-security-result\" hidden></p><p class=\"small\">Static access keys are rotated by the server administrator. Remembered device access is managed separately.</p></details>";
+export function enablePrivateSecurityStatus(html:string):string{return html.replace('id="private-security" data-enabled="false" hidden','id="private-security" data-enabled="true"');}
+export const PRIVATE_SECURITY_STATUS_HELPER=String.raw`
+function mountPrivateSecurityStatus(mode,context,read){
+ const get=id=>document.getElementById(id),root=get("private-security");
+ if(root?.dataset?.enabled!=="true")return {reset:()=>{}};
+ const button=get("private-security-check"),message=get("private-security-message"),result=get("private-security-result");
+ let generation=0,controller=null;
+ const say=(node,key)=>window.bridgeSetUiText?window.bridgeSetUiText(node,key):node.textContent=key;
+ function reset(){
+  generation++;if(controller)controller.abort();controller=null;button.disabled=false;
+  result.hidden=true;result.textContent="";say(message,"Security status not checked");
+ }
+ function same(s,n){const current=context();return n===generation&&!!current&&s.key===current.key&&s.session===current.session&&s.generation===current.generation;}
+ button.addEventListener("click",async()=>{
+  reset();const s=context();if(!s||!s.session&&!s.key){say(message,"No current Bridge credential to check.");return;}
+  const n=generation,c=controller=new AbortController();button.disabled=true;say(message,"Checking security status…");
+  const timer=setTimeout(()=>c.abort(),15000);
+  try{
+   const info=await read(s,c.signal);
+   if(!same(s,n)||c.signal.aborted)return;
+   if(!info||info.service!=="znect-ci-bridge"||info.active_mode!==mode||info.permissions!=="read-only"||info.client_authentication!=="verified_for_this_request"||info.provider_connectivity!=="not_checked"||info.ai_client_connection!=="not_checked")throw Error("identity");
+   if(mode==="standard"&&info.transport!=="worker-rest"||mode==="mcp"&&!["bearer-https","oauth-https"].includes(info.transport))throw Error("transport");
+   result.hidden=false;say(result,"Provider and external AI client not checked.");say(message,"Bridge authorization verified for this request.");
+  }catch{if(same(s,n))say(message,c.signal.aborted?"Bridge authorization check timed out.":"Bridge authorization not verified.");}
+  finally{clearTimeout(timer);if(n===generation){controller=null;button.disabled=false;if(c.signal.aborted&&same(s,n))say(message,"Bridge authorization check timed out.");}}
+ });
+ root.hidden=false;return {reset};
+}`;
 export const PIPELINE_OBSERVATION_HELPER=String.raw`
 function pipelineObservation(value){
   if(!value||typeof value!=="object")return null;

@@ -2,7 +2,7 @@ import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { PIPELINE_OBSERVATION_HELPER, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
+import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
 export const MCP_PANEL_HTML=`
@@ -20,6 +20,7 @@ ${BROWSER_SESSION_PANEL}
 <details><summary>AI connections</summary><h3>Option B — let a compatible AI read CI data</h3><p>Open the MCP settings in your AI client, add a remote HTTP MCP server, paste the endpoint shown on this page and configure Authorization: Bearer with your separate MCP token if the client supports it. Save the connection and ask the AI to list projects.</p><p>ChatGPT may require a separate OAuth connection and an eligible account. A static token does not complete that setup. Direct ChatGPT access has not been verified yet. Until then, use the JSON report.</p><p><a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt" target="_blank" rel="noopener noreferrer">ChatGPT custom MCP setup</a></p><p>The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.</p><p>For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client.</p><p id="oauth-setup-info">External OAuth not configured.</p><p>Without MCP: use the Standard tab to export a reviewed JSON report and attach it to your AI chat.</p></details>
 </section>
 ${connectionFilePanel("mcp")}
+${PRIVATE_SECURITY_STATUS_PANEL}
 <section class="panel" id="mcp-runs-panel" hidden>
 <h2 style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>
 <div class="actions"><label for="mcp-project" style="margin:0">Project</label><select id="mcp-project" aria-label="Select Znect project"></select><label for="mcp-connection" style="margin:0">CI connection</label><select id="mcp-connection" aria-label="Select CircleCI connection"></select><button id="mcp-refresh" type="button">Refresh</button></div>
@@ -58,6 +59,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   ${BROWSER_SESSION_SCRIPT}
   ${PIPELINE_OBSERVATION_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
+  ${PRIVATE_SECURITY_STATUS_HELPER}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
   var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
@@ -96,7 +98,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
   function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
 
-  function disconnect(){invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
+  function disconnect(){privateSecurity.reset();invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
     connection.replaceChildren();
@@ -109,11 +111,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
     try{while(true){var part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>1500000)throw Error("MCP response exceeds the size limit.");text+=decoder.decode(part.value,{stream:true});}return text+decoder.decode();}
     finally{await reader.cancel().catch(function(){});reader.releaseLock();}
   }
-  async function call(name,args,signal){
-    if(!["list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact","github_actions_list_runs","github_actions_get_run","github_actions_list_jobs","github_actions_list_artifacts","github_actions_get_job_logs","github_actions_test_summary","github_actions_read_text_artifact","github_actions_diagnose_run","github_actions_compare_runs"].includes(name))throw Error("Unsupported MCP tool.");
+  async function call(name,args,signal,explicit){
+    if(!["get_bridge_info","list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact","github_actions_list_runs","github_actions_get_run","github_actions_list_jobs","github_actions_list_artifacts","github_actions_get_job_logs","github_actions_test_summary","github_actions_read_text_artifact","github_actions_diagnose_run","github_actions_compare_runs"].includes(name))throw Error("Unsupported MCP tool.");
     var id=++sequence,protocol="2026-07-28";
-    var browserRoute=location.protocol==="https:";
-    var response=await fetch(browserRoute?"/browser/mcp":"/mcp",{method:"POST",headers:{...(browserRoute?{"X-Znect-Browser":"1"}:{}),...(!sessionActive?{Authorization:"Bearer "+token}:{}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:sessionActive?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:browserRoute?"same-origin":"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
+    var browserRoute=location.protocol==="https:",remembered=explicit?explicit.session:sessionActive,credential=explicit?explicit.key:token;
+    var response=await fetch(browserRoute?"/browser/mcp":"/mcp",{method:"POST",headers:{...(browserRoute?{"X-Znect-Browser":"1"}:{}),...(!remembered?{Authorization:"Bearer "+credential}:{}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:remembered?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:browserRoute?"same-origin":"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
     if(response.status===401)throw Error("MCP access denied.");
     if(response.status===429)throw Error("Rate limited. Wait before requesting again.");
     if(response.status===502||response.status===503){var unavailable=await readBounded(response).then(JSON.parse).catch(()=>null);throw Error(unavailable?.provider_error==="circleci_upstream_error"?"CircleCI API unavailable. Retry without changing your keys.":"Bridge or provider temporarily unavailable. Retry without changing your keys.");}if(!response.ok)throw Error("MCP request failed.");
@@ -128,6 +130,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(!Array.isArray(item)||item.length!==1||item[0].type!=="text"||typeof item[0].text!=="string")throw Error("Invalid MCP response.");
     return JSON.parse(item[0].text);
   }
+  var privateSecurity=mountPrivateSecurityStatus("mcp",function(){var key=input.value.trim()||(verifiedAccess?token:"");return {key,session:sessionActive&&!input.value.trim(),generation:epoch};},function(s,signal){return call("get_bridge_info",{},signal,s);});
+  if(document.getElementById("private-security")?.dataset?.enabled==="true")input.addEventListener("input",privateSecurity.reset);
   function controllerMessage(error,signal){return signal.aborted?"MCP request timed out.":(["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.");}
   async function perform(work,statusId){
     invalidate();var version=epoch,controller=new AbortController();active=controller;controls(true);

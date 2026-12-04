@@ -180,3 +180,5 @@ Exact source 23d07316d00500c4052e3380bad771e406b74e6d, engineering run 474242566
 E6 continuation: exact dc8200cb run 47425438835 4/4 PASS, 728/728 Vitest; public Security Center UI source added after receipt, using existing mode/provider key fields and existing revocation routes. Pending exact new tests. Resume independent editions status, provider probe and scoped external-client authorization design/actual acceptance. Do not treat status page as Work authentication or change live 1.0.
 
 E6: combined get_bridge_info parity added for all configured providers; local actual Worker checks for both provider session status and mode/revocation denial, zero upstream calls. Continue independent UI/status and external-client acceptance. Previous CI 47426762283 not final at observation; new exact source tests pending. No new branch/deploy.
+
+E6: 1523923d exact CI 47426762283 4/4 PASS. Private Web/MCP status UI added, plus bounded public Security Center operations; combined get_bridge_info parity included in next exact engineering run. Remaining real external-client authorization gate; see current E6 roadmap. No deployment.

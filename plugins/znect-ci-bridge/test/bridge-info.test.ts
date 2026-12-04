@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 import { MODE_HINT_SCRIPT } from "../src/connection-panel";
 import { bridgeInfo,bridgeHealth,healthCors,peerOrigin } from "../src/bridge-info";
 import { connectionPanel,connectionCsp } from "../src/connection-panel";
+import { PRIVATE_SECURITY_STATUS_HELPER,PRIVATE_SECURITY_STATUS_PANEL,enablePrivateSecurityStatus } from "../src/ui-preferences";
 describe("one product / two independent modes",()=>{
  it("distinguishes health, request authentication, provider and client state",()=>{
    const a=bridgeHealth("standard","worker-rest"),b=bridgeInfo("mcp","oauth-https",true);
@@ -92,3 +93,26 @@ describe("long press on mode navigation",()=>{
 
 // A single product version must be reflected in the common runtime metadata.
 it("advertises the selected 2.0.0 product version",()=>{expect(bridgeInfo("standard","worker-rest").product_version).toBe("2.0.0");expect(bridgeInfo("mcp","stdio").product_version).toBe("2.0.0");});
+
+describe("E6 private status UI boundary",()=>{
+ it("is opt-in only for private templates, never changes public pages or sends a request automatically",()=>{
+  expect(PRIVATE_SECURITY_STATUS_PANEL).toContain('data-enabled="false" hidden');
+  expect(enablePrivateSecurityStatus(PRIVATE_SECURITY_STATUS_PANEL)).toContain('data-enabled="true"');
+  const inactive=runInNewContext(PRIVATE_SECURITY_STATUS_HELPER+';mountPrivateSecurityStatus("standard",()=>{throw Error("unexpected");},()=>{throw Error("unexpected");})',{document:{getElementById:()=>({dataset:{enabled:"false"}})}});
+  expect(()=>inactive.reset()).not.toThrow();
+ });
+ it("shows only verified request authorization, suppresses stale credential and does not infer provider/client access",async()=>{
+  const nodes=new Map<string,any>(),get=(id:string)=>{if(!nodes.has(id))nodes.set(id,{dataset:{enabled:"true"},hidden:true,disabled:false,textContent:"",addEventListener(_type:string,handler:()=>void){this.click=handler;}});return nodes.get(id);};
+  const context={key:"fixture",session:false,generation:1};let calls=0,finish!:(value:unknown)=>void;
+  const read=()=>{calls++;return new Promise(resolve=>{finish=resolve;});};
+  const control=runInNewContext(PRIVATE_SECURITY_STATUS_HELPER+';mountPrivateSecurityStatus("standard",context,read)',{document:{getElementById:get},window:{},context:()=>({...context}),read,AbortController,setTimeout,clearTimeout});
+  expect(calls).toBe(0);
+  const first=get("private-security-check").click();context.key="different";finish(bridgeInfo("standard","worker-rest",true));await first;
+  expect(get("private-security-result").hidden).toBe(true);
+  control.reset();const second=get("private-security-check").click();finish(bridgeInfo("standard","worker-rest",true));await second;
+  expect(get("private-security-message").textContent).toBe("Bridge authorization verified for this request.");
+  expect(get("private-security-result").textContent).toBe("Provider and external AI client not checked.");
+  const third=get("private-security-check").click();finish({...bridgeInfo("standard","worker-rest",true),ai_client_connection:"verified"});await third;
+  expect(get("private-security-result").hidden).toBe(true);expect(get("private-security-message").textContent).toBe("Bridge authorization not verified.");
+ });
+});

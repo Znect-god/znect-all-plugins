@@ -1,3 +1,4 @@
+import {enablePrivateSecurityStatus} from "./ui-preferences";
 import {attachPrivateGithubPanel} from "./github-actions-ui";
 // Standard edition: no MCP server, SDK, transport or MCP credential.
 import { DASHBOARD_HTML } from "./ui";
@@ -275,6 +276,7 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
     }
     if (url.pathname === "/" && request.method === "GET") {
       let html=DASHBOARD_HTML.replace("</style>",CONNECTION_PANEL_CSS+"</style>").replace("</header>","</header>"+connectionPanel("standard","worker-rest",env.MCP_PEER_ORIGIN));
+      html=enablePrivateSecurityStatus(html);
       if(env.ZNECT_GITHUB_ACTIONS_ENABLED==="true")html=attachPrivateGithubPanel(html,"web",native&&env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true");
       if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage" data-ui-text="Settings">Settings</a></p>');
       return new Response(html, {

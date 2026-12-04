@@ -1,3 +1,4 @@
+import {enablePrivateSecurityStatus} from "./ui-preferences";
 import {attachPrivateGithubPanel} from "./github-actions-ui";
 import {githubActionsMcpConfigured,registerGithubActionsTools} from "./github-actions-mcp";
 import { handleReadOnlyRequest } from "./read-api";
@@ -734,6 +735,7 @@ export default {
     if ((url.pathname === "/" || url.pathname === "/connect/mcp") && request.method === "GET") {
       let html = url.pathname === "/connect/mcp" ? hybridMcpLanding((()=>{try{return !!workerOAuthConfiguration(env,url.origin)&&!!env.CIRCLECI_TOKEN;}catch{return false;}})()) :
         DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp"));
+      html=enablePrivateSecurityStatus(html);
       if(env.ZNECT_GITHUB_ACTIONS_ENABLED==="true")html=attachPrivateGithubPanel(html,url.pathname==="/connect/mcp"?"mcp":"web");
       if(setup.managed)html=html.replace("</header>",'</header><p><a href="/setup/manage" data-ui-text="Settings">Settings</a></p>');
       return new Response(html, {

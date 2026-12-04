@@ -1214,7 +1214,7 @@ describe("E6 browser security center",()=>{
   get("public-security").dataset.mode=mode;get("security-provider").value="circleci";get(mode==="web"?"token":"mcp-token").value=key;
   const request=vi.fn(async(_path:string,_init:RequestInit)=>Response.json({...valid,mode}));
   const win={addEventListener:()=>{},bridgeSetUiText:(n:Node,k:string)=>{n.textContent=k;}};
-  runInNewContext(PUBLIC_SECURITY_SCRIPT,{document:{getElementById:get},window:win,fetch:request,AbortController,TextDecoder,Date});
+  runInNewContext(PUBLIC_SECURITY_SCRIPT,{document:{getElementById:get},window:win,fetch:request,AbortController,TextDecoder,Date,setTimeout,clearTimeout});
   return {get,request,check:()=>get("security-check").onclick?.(),revoke:()=>get("security-revoke").onclick?.()};
  }
  it("checks explicitly, confirms paired Web revocation, then verifies old-key denial",async()=>{

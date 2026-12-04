@@ -1,7 +1,7 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
-import { PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -28,6 +28,7 @@ ${BROWSER_SESSION_PANEL}
 <p id="message" class="status" role="status" aria-live="polite">Your web token stays in this tab's memory and is not saved to browser storage.</p>
 </section>
 ${connectionFilePanel("web")}
+${PRIVATE_SECURITY_STATUS_PANEL}
 <section class="panel" id="runs-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
 <div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
@@ -83,6 +84,7 @@ ${connectionFilePanel("web")}
   ${PIPELINE_OBSERVATION_HELPER}
   ${PROJECT_CENTER_HELPER}
   ${RUN_ANALYSIS_HELPER}
+  ${PRIVATE_SECURITY_STATUS_HELPER}
   function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
   function uiSet(node,key){if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
@@ -135,12 +137,15 @@ ${connectionFilePanel("web")}
   var rawBox=document.getElementById("raw");
   function setMessage(text,kind){uiSet(message,text);message.className="status "+(kind||"");}
   function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
-  function request(path,signal){
-    return fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer",...(signal?{signal:signal}:{})}).then(function(response){
+  function request(path,signal,explicit){
+    var remembered=explicit?explicit.session:sessionActive,credential=explicit?explicit.key:token;
+    return fetch(remembered?"/browser"+path:path,{method:"GET",headers:remembered?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+credential,Accept:"application/json"},cache:"no-store",credentials:remembered?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer",...(signal?{signal:signal}:{})}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
       return ([502,503].includes(response.status)?response.json().catch(function(){return null;}):response.json()).then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":([502,503].includes(response.status)&&data?.provider_error==="circleci_upstream_error")?"CircleCI API unavailable. Retry without changing your keys.":[502,503].includes(response.status)?"Bridge or provider temporarily unavailable. Retry without changing your keys.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
     });
   }
+  var privateSecurity=mountPrivateSecurityStatus("standard",function(){var key=tokenInput.value.trim()||(verifiedAccess?token:"");return {key,session:sessionActive&&!tokenInput.value.trim(),generation:sessionVersion};},function(s,signal){return request("/api/v1/bridge",signal,s);});
+  if(document.getElementById("private-security")?.dataset?.enabled==="true")tokenInput.addEventListener("input",privateSecurity.reset);
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
   function selectProject(projectId){
     currentProject=projectId;
@@ -330,7 +335,7 @@ ${connectionFilePanel("web")}
   function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
 
   function connect(resume){
-    resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
+    privateSecurity.reset();resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
     if(sessionControl&&resume!==true)sessionControl.changed();
     sessionActive=resume===true;
     var version=++sessionVersion;
@@ -722,7 +727,7 @@ ${connectionFilePanel("web")}
     refreshSelectedScope();
   });
   function disconnect(revokeRemembered){
-    resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
+    privateSecurity.reset();resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
     var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
