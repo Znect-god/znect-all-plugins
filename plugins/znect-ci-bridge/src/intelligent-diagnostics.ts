@@ -126,3 +126,24 @@ export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerp
       lines_inspected: linesInspected, unmatched_sources: unmatchedSources, findings_limited:findingsLimited, causal_hypotheses_limited:causalHypothesesLimited },
     root_cause_status: "unconfirmed", causal_hypotheses:causalHypotheses, findings: [...groups.values()].sort((a, b) => a.fingerprint < b.fingerprint ? -1 : a.fingerprint > b.fingerprint ? 1 : 0) };
 }
+
+// Report-local coordinate references; not immutable log snapshots or cross-report cursors.
+export function compactDiagnosticAnalysis(analysis: ReturnType<typeof analyzeDiagnosticExcerpts>) {
+  const evidence: Evidence[] = [];
+  const ids = new Map<string, number>();
+  const reference = (item: Evidence): number => {
+    const key = JSON.stringify([item.run_id,item.job_id,item.step_num,item.execution ?? null,item.stream,item.line_start,item.line_end]);
+    const existing = ids.get(key);
+    if (existing !== undefined) return existing;
+    const id = evidence.length;
+    evidence.push(item);
+    ids.set(key,id);
+    return id;
+  };
+  const {findings,causal_hypotheses,...metadata} = analysis;
+  return {...metadata,evidence_reference_scope:"this_report_only",evidence,
+    findings: findings.map(({evidence:items,...finding})=>({...finding,evidence_ids:items.map(reference)})),
+    causal_hypotheses: causal_hypotheses.map(({candidate_evidence,secondary_evidence,...hypothesis})=>({
+      ...hypothesis,candidate_evidence_id:reference(candidate_evidence),secondary_evidence_id:reference(secondary_evidence)
+    }))};
+}

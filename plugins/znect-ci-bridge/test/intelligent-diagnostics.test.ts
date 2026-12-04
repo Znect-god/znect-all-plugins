@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeDiagnosticExcerpts, type DiagnosticLogExcerpt } from "../src/intelligent-diagnostics";
+import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, type DiagnosticLogExcerpt } from "../src/intelligent-diagnostics";
 const log = (text: string, extra: Partial<DiagnosticLogExcerpt> = {}): DiagnosticLogExcerpt =>
   ({ runId: "run-1", jobId: "job-1", stepNumber: 3, execution: 0, stream: "stderr", text, ...extra });
 describe("deterministic diagnostic signatures", () => {
@@ -81,5 +81,30 @@ describe("deterministic diagnostic signatures", () => {
     const report = analyzeDiagnosticExcerpts([log("ERESOLVE",{truncated:true})], false);
     expect(report.findings).toEqual([]);
     expect(report.coverage.incomplete).toBe(true);
+  });
+});
+
+describe("compact diagnostic evidence projection",()=>{
+  it("reconstructs every retained finding and hypothesis exactly",()=>{
+    const full=analyzeDiagnosticExcerpts([log("ERESOLVE\ncompilation failed\nAssertionError\nERESOLVE")],true);
+    const compact=compactDiagnosticAnalysis(full);
+    expect(compact.coverage).toEqual(full.coverage);
+    expect(compact.root_cause_status).toBe("unconfirmed");
+    expect(compact.evidence_reference_scope).toBe("this_report_only");
+    expect(compact.findings.map(({evidence_ids,...item})=>({...item,evidence:evidence_ids.map(id=>compact.evidence[id])}))).toEqual(full.findings);
+    expect(compact.causal_hypotheses.map(({candidate_evidence_id,secondary_evidence_id,...item})=>({
+      ...item,candidate_evidence:compact.evidence[candidate_evidence_id],secondary_evidence:compact.evidence[secondary_evidence_id]
+    }))).toEqual(full.causal_hypotheses);
+    expect(compact.evidence).toHaveLength(4);
+  });
+  it("does not merge separate execution or stream coordinates",()=>{
+    const full=analyzeDiagnosticExcerpts([log("ERESOLVE"),log("ERESOLVE",{execution:1}),log("ERESOLVE",{stream:"stdout"})],false);
+    expect(compactDiagnosticAnalysis(full).evidence).toHaveLength(3);
+  });
+  it("preserves empty partial coverage without invented evidence",()=>{
+    const compact=compactDiagnosticAnalysis(analyzeDiagnosticExcerpts([],true));
+    expect(compact.coverage.incomplete).toBe(true);
+    expect(compact.evidence).toEqual([]);
+    expect(compact.findings).toEqual([]);
   });
 });

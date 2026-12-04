@@ -10,7 +10,7 @@ import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
 import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
 import { normalizeJobTestResults } from "./normalize-test-results";
-import { analyzeDiagnosticExcerpts, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
+import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
 import { compareDiagnosticSnapshots, snapshotFromDiagnostic, jobMetric, observedTestCounts, summarizeRunHistory, type ComparisonMetrics } from "./diagnostic-comparison";
 import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
 
@@ -620,6 +620,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(analysisModes.length>1||(analysisModes.length===1&&(analysisModes[0]!=="rules-v1"||internalTarget!==undefined)))
         return json({error:"Invalid diagnostic analysis mode."},400);
       const analysisEnabled=analysisModes[0]==="rules-v1";
+      const formats=url.searchParams.getAll("report_format");
+      if(formats.length>1||(formats.length===1&&(formats[0]!=="compact-v1"||!analysisEnabled||internalTarget!==undefined||comparisonProjection)))
+        return json({error:"Invalid diagnostic report format; compact-v1 requires analysis=rules-v1."},400);
+      const compactReport=formats[0]==="compact-v1";
       const analysisExcerpts: DiagnosticLogExcerpt[]=[];
       const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
       const run = await adapter.getRun(scope, runId);
@@ -888,10 +892,29 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const enriched = {...payload, intelligent_diagnostics: {
         status: "available",
         ...analyzeDiagnosticExcerpts(analysisExcerpts,payload.diagnostics_summary.incomplete ||
-          (comparisonProjection&&run.providerPhase!=="ended") ||
+          ((comparisonProjection||compactReport)&&run.providerPhase!=="ended") ||
           (failedJobsInspected>0 && analysisExcerpts.length===0)),
         scope: "observed_failed_step_log_excerpts_only"
       }};
+      if(compactReport){
+        // No raw provider text, workflow names, artifact paths or logs in this envelope.
+        const projection={service:"znect-ci-bridge",diagnostic_report_version:1,report_format:"compact-v1",
+          data_trust:"untrusted_ci_output",read_only:true,project:{id:project.id,provider:adapter.provider},
+          connection:{id:connection.id,provider:adapter.provider},
+          run:{id:run.id,projectId:run.projectId,status:run.status},
+          diagnostics_summary:payload.diagnostics_summary,network_budget:networkBudget,limits:payload.limits,
+          intelligent_diagnostics:{status:"available",scope:enriched.intelligent_diagnostics.scope,
+            ...compactDiagnosticAnalysis(enriched.intelligent_diagnostics)},
+          completeness:{raw_details_omitted:true,full_report_requires_new_read:true,
+            immutable_log_snapshot:false,checkpoint_supported:false,
+            incomplete:enriched.intelligent_diagnostics.coverage.incomplete}};
+        const original=JSON.stringify(projection);
+        const serialized=JSON.stringify(redactJsonData(projection,env));
+        if(serialized!==original)return json({error:"Compact diagnostic projection failed privacy validation."},422);
+        if(new TextEncoder().encode(serialized).length>60000)
+          return json({error:"Compact diagnostic report exceeds its 60000 byte limit."},413);
+        return boundedJson(serialized,60000);
+      }
       if(comparisonProjection){
         const metrics:ComparisonMetrics={jobs:comparisonJobs,workflow_names_unique:comparisonUniqueNames,
           inventory_incomplete:comparisonInventoryConflict||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached,

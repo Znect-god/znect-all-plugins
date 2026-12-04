@@ -187,7 +187,7 @@ function createServer(env: Env, oauth=false) {
     });
     const data=await response.json() as Record<string,unknown>;
     const retry=response.status===429?{retry_after_seconds:response.headers.get("retry-after")===null?null:Number(response.headers.get("retry-after"))}:{};
-    return {content:[{type:"text" as const,text:stringifyBoundedJson(response.ok?(adapt?adapt(data):data):{...data,...retry},limit)}],...(response.ok?{}:{isError:true})};
+    return {content:[{type:"text" as const,text:response.ok&&params.report_format==="compact-v1"&&data.report_format==="compact-v1"?JSON.stringify(data):stringifyBoundedJson(response.ok?(adapt?adapt(data):data):{...data,...retry},limit)}],...(response.ok?{}:{isError:true})};
   }
 
   server.registerTool(
@@ -486,12 +486,13 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "diagnose_run",
     {
-      description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Optional analysis=rules-v1 adds bounded rule-signature hypotheses, not proven root causes. Read-only; does not rerun or modify pipelines.",
+      description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Optional analysis=rules-v1 adds bounded rule-signature hypotheses, not proven root causes; report_format=compact-v1 with that analysis omits raw details. Read-only; does not rerun or modify pipelines.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
-      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional(), analysis: z.literal("rules-v1").optional() }
+      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional(), analysis: z.literal("rules-v1").optional(), report_format: z.literal("compact-v1").optional() }
     },
-    async ({ project_id, connection_id, run_id, mode, analysis }) => {
+    async ({ project_id, connection_id, run_id, mode, analysis, report_format }) => {
+      if(report_format==="compact-v1")return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode,analysis,report_format});
       return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode,analysis},data=>{
         // Preserve existing combined-client field aliases while using the common
         // strict ownership, partial-result, rate-limit and network-budget rules.
