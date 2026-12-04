@@ -7,7 +7,7 @@ import {tmpdir} from "node:os";
 import {randomBytes} from "node:crypto";
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 export const stagingSource="3efe10b6123f9c83d7c579e4885e019237963602";
-export const createRequestId="e6-oauth-sqlite-staging-api-20261205";
+export const createRequestId="e6-oauth-staging-admin-token-20261205";
 export const stagingOrigin="https://"+stagingWorker+".znect699.workers.dev";
 export const stagingRateIds=["2026120521","2026120522"];
 const hex=/^[a-f0-9]{32}$/i,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
