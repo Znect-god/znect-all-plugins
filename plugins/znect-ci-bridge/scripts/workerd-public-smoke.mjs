@@ -94,7 +94,7 @@ async function outboundService(request){
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal","global_fetch_strictly_public"],kvNamespaces:["OAUTH_KV"],bindings:{PUBLIC_OAUTH_ENABLED:"true",PUBLIC_OAUTH_ORIGIN:origin,PUBLIC_OAUTH_CLIENT_IDS:JSON.stringify([oauthClient,signedClient]),PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal","global_fetch_strictly_public"],...(process.env.ZNECT_TEST_OAUTH_DO==="1"?{}:{kvNamespaces:["OAUTH_KV"]}),bindings:{...(process.env.ZNECT_TEST_OAUTH_DO==="1"?{PUBLIC_OAUTH_STORAGE:"durable-object"}:{}),PUBLIC_OAUTH_ENABLED:"true",PUBLIC_OAUTH_ORIGIN:origin,PUBLIC_OAUTH_CLIENT_IDS:JSON.stringify([oauthClient,signedClient]),PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
  durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},
  ratelimits:{PUBLIC_ADMISSION_LIMITER:{namespace_id:"1234567",simple:{limit:60,period:60}},PUBLIC_READ_LIMITER:{namespace_id:"1234568",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(convertV4MiniflareOptions(options));
@@ -300,7 +300,7 @@ try{
  const invalidSignature=await signedExchange(jwt("bad-signature",foreignKey));assert.ok([400,401].includes(invalidSignature.status));await invalidSignature.body?.cancel();
  const signedResponse=await signedExchange(jwt("fixture-valid-signature"));assert.equal(signedResponse.status,200);const signedGrant=await signedResponse.json();
  assert.equal((await mcpData(await mcpCall(signedGrant.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
- console.log(JSON.stringify({e6_cimd_signed_client:true,implicit_client_id:true,invalid_signature_denied:true,stable_issuer_callback:true,external_client_verified:false}));
+ console.log(JSON.stringify({e6_cimd_signed_client:true,storage:process.env.ZNECT_TEST_OAUTH_DO==="1"?"durable-object":"kv",implicit_client_id:true,invalid_signature_denied:true,stable_issuer_callback:true,external_client_verified:false}));
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
  const beforeCircleSecurity=calls.length;
  const circleIdentity=await mcpData(await mcpCall(a.mcpToken,"get_bridge_info",{},false));

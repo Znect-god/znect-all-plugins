@@ -1,5 +1,6 @@
 // Shared private Durable Object and artifact admission; no public/session
 // transport dependency. Separate deployment namespaces retain independent quotas.
+import {oauthStorageRequest} from "./oauth-do-storage";
 import {ARTIFACT_TRANSFER_MAX_BYTES,ARTIFACT_TRANSFER_MAX_MS,ArtifactTransferError,type ArtifactTransferAdmission} from "./security";
 const hex=/^[a-f0-9]{64}$/;
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
@@ -36,6 +37,7 @@ export class PublicQuotaStore {
  constructor(private state:DurableObjectState){}
  async fetch(request:Request):Promise<Response>{
   const kind=new URL(request.url).pathname.slice(1);
+  if(kind==="oauth-storage-v1")return oauthStorageRequest(this.state,request);
   if(kind==="native-ticket-consume"&&request.method==="POST")return this.consumeNativeTicket(request);
   if(["oauth-read","oauth-mutation","oauth-consent-claim","oauth-code-claim"].includes(kind)&&request.method==="POST")return this.oauthAdmission(request,kind);
   if(["artifact-acquire","artifact-reserve","artifact-release"].includes(kind)&&request.method==="POST")return this.artifact(request,kind);

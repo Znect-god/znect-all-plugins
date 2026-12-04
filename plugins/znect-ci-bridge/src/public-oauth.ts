@@ -1,11 +1,12 @@
 import {allowedOAuthClient} from "./oauth-client-policy";
+import {oauthDOStorage} from "./oauth-do-storage";
 // Optional isolated public OAuth resource. Cloudflare's reviewed protocol
 // library owns OAuth; Cibridge owns consent to one existing managed MCP key.
 // No account identity, provider PAT, external login, or static-key fallback.
 import {OAuthAuthorizationServer,OAuthResourceServer,OAuthError,insufficientScope,AuthorizationError,type ConsentDescription,type OAuthHelpers,type AuthRequest} from "@cloudflare/workers-oauth-provider";
 import type {PublicSessionEnv,PublicMcpDelegation} from "./public-sessions";
 export interface PublicOAuthEnv extends PublicSessionEnv {
- PUBLIC_OAUTH_ENABLED?:string;PUBLIC_OAUTH_ORIGIN?:string;PUBLIC_OAUTH_CLIENT_IDS?:string;OAUTH_KV?:KVNamespace;
+ PUBLIC_OAUTH_ENABLED?:string;PUBLIC_OAUTH_ORIGIN?:string;PUBLIC_OAUTH_CLIENT_IDS?:string;OAUTH_KV?:KVNamespace;PUBLIC_OAUTH_STORAGE?:string;
 }
 export const PUBLIC_OAUTH_PATH="/mcp/oauth";
 const AUTHORIZE="/oauth/authorize",TOKEN="/oauth/token",AS_META="/.well-known/oauth-authorization-server",RS_META="/.well-known/oauth-protected-resource"+PUBLIC_OAUTH_PATH;
@@ -18,7 +19,7 @@ type Grant={version:1;key:string;revision:string;provider:"circleci"|"github-act
 type Settings={origin:string;resource:string;clients:Set<string>};
 function settings(env:PublicOAuthEnv,url:URL):Settings|null{
  try{
-  if(env.PUBLIC_OAUTH_ENABLED!=="true"||!env.OAUTH_KV||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return null;
+  if(env.PUBLIC_OAUTH_ENABLED!=="true"||!env.OAUTH_KV&&env.PUBLIC_OAUTH_STORAGE!=="durable-object"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return null;
   const origin=new URL(env.PUBLIC_OAUTH_ORIGIN||"");
   if(origin.protocol!=="https:"||origin.href!==origin.origin+"/"||env.PUBLIC_OAUTH_ORIGIN!==origin.origin||url.origin!==origin.origin||url.protocol!=="https:")return null;
   if(typeof env.PUBLIC_OAUTH_CLIENT_IDS!=="string"||env.PUBLIC_OAUTH_CLIENT_IDS.length>4096)return null;
@@ -102,6 +103,7 @@ export async function fetchPublicOAuth(request:Request,env:PublicOAuthEnv,ctx:Ex
  const url=new URL(request.url),path=url.pathname;
  if(env.PUBLIC_OAUTH_ENABLED!=="true")return fail(404,"not_found");
  const cfg=settings(env,url);if(!cfg)return fail(503,"oauth_not_configured");
+ if(env.PUBLIC_OAUTH_STORAGE==="durable-object")env={...env,OAUTH_KV:oauthDOStorage(env.PUBLIC_QUOTA_STORE)};
  if(!isPublicOAuthPath(path)||url.hash||url.search&&path!==AUTHORIZE)return fail(404,"not_found");
  try{
   // Metadata has no KV writes. Other requests use their own global cap, plus
