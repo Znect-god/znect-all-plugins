@@ -14,6 +14,11 @@
 | Лицензия | [LICENSE](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/LICENSE.md) |
 | История | [Архивы](../../archives/cibridge/README.md) |
 
+## Команда «работай по CI Bridge 1.0» — 04.12.2026
+Использовать существующий авторизованный **Public Candidate 1.0.0**, origin https://znect-ci-bridge-public-candidate.znect699.workers.dev/. Последний проверенный активный исходник 16e293eab69e6522392627084ba4090f30ac4dc9. Управляющая ветка — только ci-bridge-2.0; это не номер live runtime. ci-bridge (0.1.0) и ci-bridge-dev исторические. Не изменять исходники моста для чтения логов, не запрашивать ключи в чате, не повторять CI. Для OpenMW SE и центральных Build jobs использовать [фактически проверенный узкий Web-reader через GitHub](https://github.com/Znect-god/morrowind-builds/blob/work/openmw-se-engine-integration/OpenMW-SE/docs/CONTINUE.md), если прямое авторизованное подключение отсутствует. Другие проекты — только их собственный разрешённый scope, не применять центральный reader к чужому проекту.
+
+Точный кандидат исправления больших логов 1.0 [d8fb8019](https://github.com/Znect-god/znect-all-plugins/commit/d8fb8019790795205420f887c222feaf1febf214) сохранён в истории ci-bridge-2.0, **не активирован**. [Состояние и инструкция](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_LOG_MAINTENANCE.md). До live подтверждения не подменять source_sha и не выдумывать scan/tail/range; после активации сверять фактический runtime и schema. Исторический лимит 40000 символов пока остаётся на работающем маршруте. Никаких дополнительных веток или grants.
+
 ## Статус
 
 2.0.0 — инженерный кандидат, прежний публичный 1.0.0 работает. Exact runtime b6990ee0: 590 тестов, 4/4 engineering CI, cloud upload и zero-traffic preview PASS, verified rollback. Новая ветка создана со всеми зависимостями и историей; проверка переноса [47086542346](https://github.com/Znect-god/znect-all-plugins/actions/runs/47086542346). Cloudflare control при создании ветки SKIPPED [47086542364](https://github.com/Znect-god/znect-all-plugins/actions/runs/47086542364). Для будущей облачной мутации необходима проверенная миграция внешней привязки, не обходить protected environment. До выполнения criteria не объявлять выпуск. Не переносить секреты и private Build inbox в main.
