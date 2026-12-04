@@ -411,7 +411,7 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "get_job_logs",
     {
-      description: "Read bounded stdout or stderr for a CircleCI API v3 job step. Requires a job UUID and step number. Read-only.",
+      description: "Read scoped stdout/stderr. Omit view for legacy head; scan summarizes up to 7 MiB, tail shows observed end, range uses start_line or offset and snapshot. Source may be partial; read-only.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {
@@ -420,11 +420,12 @@ function createServer(env: Env, oauth=false) {
         step_num: z.number().int().min(0).max(100000),
         execution: z.number().int().min(0).max(10000).default(0),
         stream: z.enum(["stdout", "stderr"]).default("stdout"),
-        max_chars: z.number().int().min(1).max(40_000).default(30_000)
+        max_chars: z.number().int().min(1).max(40_000).default(30_000),
+        view:z.enum(["scan","tail","range"]).optional(),offset:z.number().int().min(0).max(8388608).optional(),start_line:z.number().int().min(1).max(8388608).optional(),snapshot:z.string().regex(/^[a-f0-9]{64}$/).optional(),search:z.string().min(1).max(128).optional()
       }
     },
-    async ({ project_id, connection_id, job_id, step_num, execution, stream, max_chars }) => {
-      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/logs",{project_id,connection_id,step_num,execution,stream,max_chars},undefined,85000);
+    async ({ job_id, ...args }) => {
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/logs",args,undefined,85000);
     }
   );
 
