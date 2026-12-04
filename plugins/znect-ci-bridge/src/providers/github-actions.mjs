@@ -2,6 +2,8 @@
 // storage URLs, archive extraction, or implicit fallback to CircleCI.
 // A caller must supply a trusted repository mapping and a separate credential.
 import {NetworkBudget,STREAM_LOG_MAX_BYTES} from "../network-budget";
+import {createHash} from "node:crypto";
+import {MAX_GITHUB_REPORT_ARCHIVE_BYTES} from "../github-actions-zip.mjs";
 import {consumeBoundedBytes,retryAfterSeconds} from "../security";
 const ORIGIN="https://api.github.com";
 const MAX_JSON=2*1024*1024;
@@ -102,27 +104,28 @@ export class GithubActionsMetadataReader{
   }
   return boundedJson(response,this.#budget,signal);
  }
- async #logResponse(jobId){
+ async #downloadResponse(path,kind){
   if(this.#blocked)throw this.#blocked;
   const signal=this.#budget.begin(this.#signal);
   let response;
-  try{response=await this.#fetcher(ORIGIN+this.#root+"/actions/jobs/"+jobId+"/logs",{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION},redirect:"manual",cache:"no-store",credentials:"omit",signal,referrerPolicy:"no-referrer"});}
+  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION},redirect:"manual",cache:"no-store",credentials:"omit",signal,referrerPolicy:"no-referrer"});}
   catch{throw new GithubActionsReadError(signal.aborted?"cancelled":"network_unavailable");}
   if(signal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
   if(response.status!==302){
    const code=response.status,rate=code===429||code===403&&(response.headers.has("retry-after")||response.headers.get("x-ratelimit-remaining")==="0");
-   const failure=new GithubActionsReadError(rate?"rate_limited":"log_unavailable",code,rate?retryAfterSeconds(response.headers.get("retry-after")):null);
+   const failure=new GithubActionsReadError(rate?"rate_limited":kind+"_unavailable",code,rate?retryAfterSeconds(response.headers.get("retry-after")):null);
    await discard(response);this.#blocked=failure;throw failure;
   }
   const target=allowedGithubActionsLogUrl(response.headers.get("location"));await discard(response);
-  if(!target)throw new GithubActionsReadError("log_redirect_denied");
+  if(!target)throw new GithubActionsReadError(kind+"_redirect_denied");
   const storageSignal=this.#budget.begin(this.#signal);
   // Never propagate provider authorization, cookies, headers or signed URL to a client.
-  try{response=await this.#fetcher(target.toString(),{method:"GET",headers:{Accept:"text/plain, application/octet-stream"},redirect:"manual",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:storageSignal});}
-  catch{throw new GithubActionsReadError(storageSignal.aborted?"cancelled":"log_storage_unavailable");}
+  try{response=await this.#fetcher(target.toString(),{method:"GET",headers:{Accept:kind==="log"?"text/plain, application/octet-stream":"application/zip, application/octet-stream"},redirect:"manual",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:storageSignal});}
+  catch{throw new GithubActionsReadError(storageSignal.aborted?"cancelled":kind+"_storage_unavailable");}
   if(storageSignal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
-  if(response.status!==200||!response.body||!/^(?:text\/plain|application\/octet-stream)(?:\s*;|$)/i.test(response.headers.get("content-type")||"")||response.headers.has("content-range")){
-   await discard(response);throw new GithubActionsReadError("log_storage_response_denied");
+  const mime=kind==="log"?/^(?:text\/plain|application\/octet-stream)(?:\s*;|$)/i:/^(?:application\/zip|application\/x-zip-compressed|application\/octet-stream)(?:\s*;|$)/i;
+  if(response.status!==200||!response.body||!mime.test(response.headers.get("content-type")||"")||response.headers.has("content-range")||(kind==="artifact"&&response.headers.has("content-encoding")&&response.headers.get("content-encoding").toLowerCase()!=="identity")){
+   await discard(response);throw new GithubActionsReadError(kind+"_storage_response_denied");
   }
   return response;
  }
@@ -173,11 +176,31 @@ export class GithubActionsMetadataReader{
   if(job.id!==id||job.native.jobId!==n.jobId)throw invalid();
   // GitHub job-level plain-text logs are not CircleCI stdout/stderr coordinates.
   if(job.providerPhase!=="ended")throw new GithubActionsReadError("log_job_not_completed");
-  const response=await this.#logResponse(n.jobId);
+  const response=await this.#downloadResponse("/actions/jobs/"+n.jobId+"/logs","log");
   let result;
   try{result=await consumeBoundedBytes(response,maxBytes,this.#budget,consume,this.#signal);}
   catch{throw new GithubActionsReadError("log_stream_unavailable");}
   return {...result,jobId:id,runId:run.id,scope:"job_combined_log",stepLogsVerified:false};
+ }
+ async readDiagnosticArtifact(scope,runNativeId,artifactId){
+  this.#scope(scope);
+  if(!numeric(runNativeId)||!numeric(artifactId))throw new GithubActionsReadError("invalid_native_identity");
+  await this.#repo(scope);
+  // Current run metadata is used only for repository ownership; the artifact
+  // is never attributed to any particular attempt or job.
+  const run=this.#run(await this.#json("/actions/runs/"+runNativeId));
+  if(run.native.runId!==runNativeId)throw invalid();
+  const a=await this.#json("/actions/artifacts/"+artifactId);
+  if(!record(a)||a.id!==artifactId||!record(a.workflow_run)||a.workflow_run.id!==runNativeId||a.workflow_run.repository_id!==this.#repositoryId||a.expired!==false||!Number.isSafeInteger(a.size_in_bytes)||a.size_in_bytes<22||a.size_in_bytes>MAX_GITHUB_REPORT_ARCHIVE_BYTES||typeof a.digest!=="string"||!/^sha256:[a-f0-9]{64}$/.test(a.digest))
+   throw new GithubActionsReadError("artifact_identity_or_integrity_unavailable");
+  const response=await this.#downloadResponse("/actions/artifacts/"+artifactId+"/zip","artifact");
+  const length=response.headers.get("content-length");
+  if(length===null||!/^[1-9][0-9]*$/.test(length)||Number(length)!==a.size_in_bytes){await discard(response);throw new GithubActionsReadError("artifact_size_mismatch");}
+  const out=new Uint8Array(a.size_in_bytes),hash=createHash("sha256");let offset=0;
+  let receipt;
+  try{receipt=await consumeBoundedBytes(response,a.size_in_bytes,this.#budget,chunk=>{out.set(chunk,offset);offset+=chunk.byteLength;hash.update(chunk);},this.#signal);}catch{throw new GithubActionsReadError("artifact_stream_unavailable");}
+  if(receipt.truncated||receipt.bytesRead!==a.size_in_bytes||offset!==a.size_in_bytes||"sha256:"+hash.digest("hex")!==a.digest)throw new GithubActionsReadError("artifact_integrity_mismatch");
+  return {bytes:out,artifactId:"gha-artifact:"+runNativeId+":"+artifactId,runNativeId:String(runNativeId),attempt:null,jobId:null,sha256Verified:true,size:out.length};
  }
  async listRunArtifacts(scope,id,perPage=20,page=1){
   this.#scope(scope);this.#page(perPage,page);const run=await this.getRun(scope,id),n=run.native;
@@ -189,5 +212,5 @@ export class GithubActionsMetadataReader{
   });
   return {runNativeId:String(n.runId),artifactScope:"run_only_attempt_unverified",items:unique(items),observedTotal:sample.total,page,perPage,hasMore:sample.hasMore,inventoryComplete:false};
  }
- capabilities(){return {provider:"github-actions",metadata:"scoped-attempt-v1",runList:true,attemptJobs:true,runArtifactMetadata:true,jobLogs:true,stepLogs:false,testReports:false,artifactContent:false,binaryDownload:false,writeOperations:false};}
+ capabilities(){return {provider:"github-actions",metadata:"scoped-attempt-v1",runList:true,attemptJobs:true,runArtifactMetadata:true,jobLogs:true,stepLogs:false,testReports:false,artifactContent:false,diagnosticZipReports:true,binaryDownload:false,writeOperations:false};}
 }

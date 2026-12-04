@@ -1,4 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
+import {createHash} from "node:crypto";
+import {zipFixture} from "./github-actions-zip-fixture";
 import {handleReadOnlyRequest} from "../src/read-api";
 import {parseProjectRegistry,selectProjectConnection} from "../src/registry";
 import {parseGithubActionsCredentials,resolveGithubActionsConnection,githubActionsSecretValues} from "../src/github-actions-config.mjs";
@@ -112,6 +114,30 @@ describe("GitHub Actions combined job log projection",()=>{
    expect(response.status).toBe(200);
    const payload=await response.json();expect(payload).toMatchObject({provider:"github-actions",project_id:"forge",connection_id:"github-ci",result:{job_id:"gha-job:100:2:200",run_id:"gha-run:100:2",log_scope:"job_combined_log",step_logs_verified:false,log_view_version:2,coverage:"provider_response_eof",provider_full_log_verified:false}});
    expect(payload.result.output).toContain("error: test failed");expect(JSON.stringify(payload)).not.toContain(token);expect(JSON.stringify(payload)).not.toContain("private-location");expect(fetcher).toHaveBeenCalledTimes(5);
+  }finally{vi.unstubAllGlobals();}
+ });
+});
+
+describe("GitHub Actions run-scoped diagnostic ZIP summary",()=>{
+ it("verifies ownership, exact byte length and digest and returns only aggregate JUnit records",async()=>{
+  const env={CIRCLECI_TOKEN:"circle-fixture",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[project]}),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials([binding])};
+  const base="https://bridge.example/api/v1/github-actions/artifacts/gha-artifact:100:300/test-summary?project_id=forge&connection_id=github-ci";
+  const xml='<testsuite><testcase name="private-name"/><testcase name="bad"><failure/></testcase></testsuite>';
+  const bytes=zipFixture([{path:"TEST-unit.xml",content:xml,deflate:true}]),storage="https://productionresultssa1.blob.core.windows.net/artifacts/report.zip?sig=private-location";
+  const run={id:100,run_attempt:2,workflow_id:5,repository:{id:123,full_name:"example/forge"},status:"completed",conclusion:"failure"};
+  const artifact={id:300,workflow_run:{id:100,repository_id:123},size_in_bytes:bytes.length,expired:false,digest:"sha256:"+createHash("sha256").update(bytes).digest("hex")};
+  const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input)),h=new Headers(init?.headers);expect(init?.redirect).toBe("manual");
+   if(u.origin!=="https://api.github.com"){expect(h.get("authorization")).toBeNull();return new Response(bytes.slice(),{headers:{"content-type":"application/zip","content-length":String(bytes.length)}});}
+   expect(h.get("authorization")).toBe("Bearer "+token);
+   return u.pathname.endsWith("/zip")?new Response(null,{status:302,headers:{location:storage}}):u.pathname.endsWith("/artifacts/300")?Response.json(artifact):u.pathname.endsWith("/runs/100")?Response.json(run):Response.json({id:123,full_name:"example/forge"});
+  });vi.stubGlobal("fetch",fetcher);
+  try{
+   const response=await handleReadOnlyRequest(new Request(base),env);expect(response.status).toBe(200);
+   const payload=await response.json();expect(payload.result).toMatchObject({artifact_id:"gha-artifact:100:300",attempt:null,job_id:null,archive_sha256_verified:true,run_test_coverage_verified:false,summary:{total:2,passed:1,failed:1}});
+   expect(JSON.stringify(payload)).not.toContain("private-name");expect(JSON.stringify(payload)).not.toContain("private-location");expect(fetcher).toHaveBeenCalledTimes(5);
+   artifact.workflow_run.id=999;fetcher.mockClear();expect((await handleReadOnlyRequest(new Request(base),env)).status).toBe(502);expect(fetcher).toHaveBeenCalledTimes(3);
+   artifact.workflow_run.id=100;artifact.digest="sha256:"+"0".repeat(64);expect((await handleReadOnlyRequest(new Request(base),env)).status).toBe(502);
   }finally{vi.unstubAllGlobals();}
  });
 });

@@ -1,3 +1,4 @@
+import { readDiagnosticZip } from "./github-actions-zip.mjs";
 import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActionsRunId, parseGithubActionsJobId } from "./providers/github-actions.mjs";
 import { resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
@@ -264,7 +265,9 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   if(env.ZNECT_GITHUB_ACTIONS_ENABLED!=="true"||!env.ZNECT_GITHUB_ACTIONS_CREDENTIALS)return json({error:"github_actions_not_enabled"},404);
   const route=/^\/api\/v1\/github-actions\/(runs|runs\/(gha-run:[1-9][0-9]*:[1-9][0-9]*)(?:\/(jobs|artifacts))?)$/.exec(url.pathname);
   const logRoute=/^\/api\/v1\/github-actions\/jobs\/(gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*)\/logs$/.exec(url.pathname);
-  if(!route&&!logRoute)return json({error:"github_actions_route_not_found"},404);
+  const reportRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/test-summary$/.exec(url.pathname);
+  if(!route&&!logRoute&&!reportRoute)return json({error:"github_actions_route_not_found"},404);
+  if(reportRoute&&reportRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
   const list=!!route&&(!route[2]||!!route[3]);
   const fields=logRoute?["project_id","connection_id","view","log_version","max_chars","offset","start_line","snapshot","search"]:list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
   if([...url.searchParams.keys()].some(k=>!fields.includes(k))||fields.some(k=>url.searchParams.getAll(k).length>1))return json({error:"invalid_github_actions_query"},400);
@@ -291,7 +294,16 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   try{
     const reader=new GithubActionsMetadataReader(config,{budget,signal:request.signal}),scope={projectId,connectionId};
     let result:unknown;
-    if(logRoute&&logView){
+    if(reportRoute){
+      const receipt=await reader.readDiagnosticArtifact(scope,Number(reportRoute[1]),Number(reportRoute[2]));
+      let zip:ReturnType<typeof readDiagnosticZip>;
+      try{zip=readDiagnosticZip(receipt.bytes);}catch{return json({error:"github_actions_diagnostic_zip_unsupported"},422);}
+      // Report contents and paths remain internal. Never infer absence of tests
+      // or attach run-level JUnit records to a particular job/attempt.
+      const {reports,...inventory}=zip;
+      const summary=normalizeJobTestResults({junitArtifacts:reports,junitIncomplete:!zip.reportSelectionComplete||reports.length===0});
+      result={artifact_id:receipt.artifactId,run_native_id:receipt.runNativeId,attempt:null,job_id:null,artifact_scope:"run_only_attempt_unverified",archive_sha256_verified:receipt.sha256Verified,archive_bytes:receipt.size,inventory,summary,run_test_coverage_verified:false};
+    }else if(logRoute&&logView){
       const jobId=logRoute[1],projection=createStreamLogProjection(logView,JSON.stringify(["github-actions",projectId,connectionId,config.repositoryId,jobId,"job_combined_log"]),env);
       let projectionError:LargeLogError|undefined;
       const receipt=await reader.consumeJobLog(scope,jobId,chunk=>{try{projection.accept(chunk);}catch(error){if(error instanceof LargeLogError)projectionError=error;throw error;}}).catch(error=>{throw projectionError??error;});
