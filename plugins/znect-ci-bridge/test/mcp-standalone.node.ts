@@ -137,6 +137,7 @@ test("independent MCP compact and delta preserve identical structured/text outpu
  globalThis.fetch=async(input,init)=>{
   calls++;assert.equal(init?.method,"GET");const u=new URL(String(input));
   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+  if(u.pathname==="/api/v3/runs")return Response.json({data:[{id:rid,references:{project:{id:pid}}}],page:{next:null}});
   if(u.pathname==="/api/v3/runs/"+rid)return Response.json({data:{id:rid,references:{project:{id:pid}},attributes:{current_outcome:"success",phase:"ended"}}});
   if(u.pathname==="/api/v3/workflows")return Response.json({data:[],page:{next:null}});
   throw Error("unexpected provider path");

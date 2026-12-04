@@ -1,5 +1,9 @@
 # Znect CI Bridge — единая дорожная карта одного продукта
 
+## 04.12.2026 — E3 integration fixture correction (CI pending)
+
+[47380317118](https://github.com/Znect-god/znect-all-plugins/actions/runs/47380317118) exact checkpoint implementation passed TypeScript/Vitest and independent Standard/MCP jobs; remaining workflow cancelled on newer commit. [47380788532](https://github.com/Znect-god/znect-all-plugins/actions/runs/47380788532) source 2e4ba5e8: 662/663 Vitest, independent MCP new fixture failed. Both new fixtures omitted the required project-scoped run collection membership (Public returned empty; independent omitted endpoint), correctly failing closed before diagnostic read. Corrected fixture to include exact authorized run; external MCP fixture now omits browser Origin as real external transport does. No runtime permission, validation or tests weakened. Exact follow-up CI pending, E3 OPEN.
+
 ## 04.12.2026 — E3 compact protocol transport/guide checkpoint (CI pending)
 
 Added full/compact/delta positive Public isolated-session Web and MCP fixture, fresh read count, foreign-session and wrong-mode denial, changed findings replacement, byte and elapsed measurement for identical synthetic fixture. Added independent Node MCP full/delta text/structured parity and fresh read validation. Updated all four synchronized bilingual AI guide copies plus regression assertions: exact local checkpoint scope, whole-section replacement, no cross-report evidence ID mixing, fallback and limitations. No production mutation, provider dispatch, new dependencies or branches. Exact new CI is required; external AI/provider acceptance and real Cloudflare resource metrics remain open. E3 NOT COMPLETE.

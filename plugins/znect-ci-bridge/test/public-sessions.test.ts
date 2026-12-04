@@ -704,7 +704,7 @@ describe("public compact diagnostic continuation",()=>{
   const provider=vi.fn(async(input:RequestInfo|URL)=>{
    const u=new URL(String(input));
    if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:u.searchParams.get("filter[slug]")}}]});
-   if(u.pathname==="/api/v3/runs")return Response.json({data:[],page:{next:null}});
+   if(u.pathname==="/api/v3/runs")return Response.json({data:[{id:rid,references:{project:{id:pid}}}],page:{next:null}});
    if(u.pathname==="/api/v3/runs/"+rid)return Response.json({data:{id:rid,references:{project:{id:pid}},attributes:{current_outcome:"failed",phase:"ended"}}});
    if(u.pathname==="/api/v3/workflows")return Response.json({data:[{id:wid,references:{run:{id:rid}},attributes:{name:"build-and-test"}}],page:{next:null}});
    if(u.pathname==="/api/v3/jobs")return Response.json({data:[{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",phase:"completed",outcome:"failed"}}]});
@@ -714,7 +714,7 @@ describe("public compact diagnostic continuation",()=>{
    if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[]});
    throw Error("unexpected provider route");
   });vi.stubGlobal("fetch",provider);
-  const request=(path:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const request=(path:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+path,{method,headers:{...(path==="/mcp"?{}:{Origin:host}),...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
   const a=await (await request("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
   const b=await (await request("/public/session","POST",undefined,input("beta",circleB))).json() as any;
   expect(a.webToken).toBeTruthy();expect(b.webToken).toBeTruthy();
