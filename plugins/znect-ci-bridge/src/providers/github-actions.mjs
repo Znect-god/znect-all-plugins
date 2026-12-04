@@ -83,7 +83,9 @@ export class GithubActionsMetadataReader{
   // Prefix is only a format gate, not evidence that permissions are least privilege.
   if(typeof config.token!=="string"||config.token.length>512||! /^(?:github_pat_|ghs_)[A-Za-z0-9_]{8,500}$/.test(config.token))throw new GithubActionsReadError("github_credential_required");
   this.#token=config.token;this.#repository=config.repository.toLowerCase();this.#repositoryId=config.repositoryId;this.#projectId=config.projectId;this.#connectionId=config.connectionId;
-  this.#budget=options.budget??new NetworkBudget({requests:20,bytes:8*1024*1024,ms:60_000});this.#fetcher=options.fetcher??fetch;this.#signal=options.signal;
+  this.#budget=options.budget??new NetworkBudget({requests:20,bytes:8*1024*1024,ms:60_000});// Workerd native fetch requires its Worker-global receiver. Do not store it as
+  // an unbound class method (Node tolerates that, Workerd does not).
+  this.#fetcher=options.fetcher??globalThis.fetch.bind(globalThis);this.#signal=options.signal;
   this.#root="/repos/"+config.repository.split("/").map(encodeURIComponent).join("/");
  }
  #scope(scope){if(scope?.projectId!==this.#projectId||scope?.connectionId!==this.#connectionId)throw new GithubActionsReadError("scope_mismatch");}

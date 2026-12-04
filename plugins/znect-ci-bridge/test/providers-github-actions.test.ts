@@ -1,4 +1,4 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import {GithubActionsMetadataReader,githubActionsRunId,parseGithubActionsRunId,parseGithubActionsJobId,allowedGithubActionsLogUrl} from "../src/providers/github-actions.mjs";
 const scope={projectId:"forge",connectionId:"github-ci"};
 const config={...scope,repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only"};
@@ -90,5 +90,25 @@ describe("GitHub Actions scoped combined log streaming",()=>{
   for(const response of [new Response("html",{headers:{"content-type":"text/html"}}),new Response("abc",{status:206,headers:{"content-type":"text/plain","content-range":"bytes 0-2/9"}})]){
    await expect(logFixture({storageResponse:response}).reader.consumeJobLog(scope,id,()=>{})).rejects.toThrow("log_storage_response_denied");
   }
+ });
+});
+
+describe("native fetch receiver compatibility",()=>{
+ it("binds the default transport to globalThis rather than the provider instance",async()=>{
+  const paths:string[]=[];
+  vi.stubGlobal("fetch",async function(this:unknown,input:RequestInfo|URL,init?:RequestInit){
+   // A receiver-sensitive stub catches the bug that native Node fetch tolerates.
+   if(this!==globalThis)throw TypeError("Illegal invocation");
+   const u=new URL(String(input));paths.push(u.pathname);
+   expect(u.origin).toBe("https://api.github.com");
+   expect(init?.redirect).toBe("manual");
+   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+config.token);
+   return Response.json(u.pathname.endsWith("/actions/runs")?{total_count:1,workflow_runs:[run]}:{id:123,full_name:"Example/Forge"});
+  });
+  try{
+   const reader=new GithubActionsMetadataReader(config);
+   expect((await reader.listRuns(scope,1)).items[0].id).toBe("gha-run:100:2");
+   expect(paths).toEqual(["/repos/Example/Forge","/repos/Example/Forge/actions/runs"]);
+  }finally{vi.unstubAllGlobals();}
  });
 });
