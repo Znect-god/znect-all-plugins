@@ -91,6 +91,44 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   await call("Runtime.enable");await call("Page.enable");await call("Network.enable");
   await call("Network.setBlockedURLs",{urls:secure?["http://*"]:["https://*","http://localhost:*/*"]});
 
+  async function verifyBrowserBinary(select,click){
+   await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
+   // Exercise actual Chromium native download of the bounded fallback on a
+   // mobile-sized viewport. No claim of Android or native file-picker support.
+   assert.equal(await evaluate("(()=>{Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined});return typeof window.showSaveFilePicker==='undefined';})()"),true);
+   assert.equal(await click("#job-artifacts"),true);
+   await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
+   assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
+   await select("ui-language","ru");
+   assert.equal(await evaluate("document.getElementById('job-download').textContent"),"Сохранить артефакт");
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Artifact panel overflows mobile viewport");
+   await select("ui-language","en");
+   // The small file still exercises actual browser disk persistence. The
+   // separate large candidate uses native form POST without a Blob.
+   await select("job-download-choice","0");assert.equal(await click("#job-download"),true);
+   await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Artifact passed to browser downloads')"),"browser artifact download");
+   const downloaded=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.filename));return bytes.length===binaryFixture.bytes.length?bytes:null;}catch{return null;}},"actual on-disk artifact");
+   assert.deepEqual([...downloaded],binaryFixture.bytes);
+   await select("job-download-choice","1");
+   assert.equal(await click("#job-download"),true);
+   let large;
+   try{
+    await until(()=>evaluate("!document.getElementById('job-native-form').hidden&&!document.getElementById('job-native-confirm').disabled"),"native ticket prepared");
+    assert.equal(await evaluate("document.getElementById('job-native-ticket').value"),"");
+    assert.equal(await evaluate("document.getElementById('job-native-form').method"),"post");
+    assert.equal(nativeStatuses.filter(x=>x.route==="/artifact-transfer/redeem").length,0);
+    // Physical input, not a synthetic click, gives the navigation its own
+    // fresh user activation after asynchronous ticket preparation.
+    const point=await evaluate("(()=>{const b=document.getElementById('job-native-confirm');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+    await call("Input.dispatchMouseEvent",{type:"mousePressed",x:point.x,y:point.y,button:"left",clickCount:1});
+    await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:point.x,y:point.y,button:"left",clickCount:1});
+    await until(()=>nativeStatuses.some(x=>x.route==="/artifact-transfer/redeem"),"native POST reached Worker");
+    assert.deepEqual(nativeStatuses.map(x=>[x.route,x.status]),[["/artifact-transfer/ticket",201],["/artifact-transfer/redeem",200]]);
+    large=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.largeFilename));return bytes.length===binaryFixture.largeSize?bytes:null;}catch{return null;}},"actual native POST artifact",30000);
+   }catch(error){console.log(JSON.stringify({e3_native_browser_diagnostic:true,statuses:nativeStatuses,phase:error.message==="Browser acceptance timeout: native ticket prepared"?"prepare":error.message==="Browser acceptance timeout: native POST reached Worker"?"submit":"receive"}));throw error;}
+   assert.equal(createHash("sha256").update(large).digest("hex"),binaryFixture.largeHash);
+   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,native_post_disk_bytes:large.length,native_post_sha256_match:true,native_statuses:nativeStatuses,android_device_verified:false,external_network:false}));
+  }
   if(publicCase){
    await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
    await call("Browser.grantPermissions",{origin,permissions:["clipboardReadWrite","clipboardSanitizedWrite"]});
@@ -230,6 +268,16 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.ok(await evaluate("(async()=>{const v=await navigator.clipboard.readText();return v.length===64&&v===document.getElementById('public-manual-web').value;})()",true));
    await navigate("/connect/web","connect");await set("token",publicCase.browserWeb);await click("connect");
    await until(()=>evaluate("!document.getElementById('runs-panel').hidden&&!document.getElementById('refresh').disabled"),"saved Web without API session");
+   if(binaryFixture){
+    const select=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
+    const clickSelector=async selector=>evaluate("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");if(!n||n.disabled)return false;n.click();return true;})()",true);
+    await until(()=>evaluate("!!document.querySelector('#runs button')"),"Public artifact run");
+    assert.equal(await clickSelector("#runs button"),true);
+    await until(()=>evaluate("!!document.querySelector('#details .job button')"),"Public artifact job");
+    assert.equal(await clickSelector("#details .job button"),true);
+    await until(()=>evaluate("!document.getElementById('job-panel').hidden&&!document.getElementById('job-artifacts').disabled"),"Public artifact controls");
+    await verifyBrowserBinary(select,clickSelector);
+   }
    await portable("web","saved");
    await navigate("/connect/mcp","mcp-connect");await set("mcp-token",publicCase.browserMcp);await click("mcp-connect");
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled"),"saved MCP without API session");
@@ -479,44 +527,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('job-output').querySelectorAll('script,img').length"),0);
   assert.equal(await evaluate("Boolean(window.fixtureExecuted)"),false);
   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Connected dashboard overflows mobile viewport");
-  if(binaryFixture){
-   await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
-   // Exercise actual Chromium native download of the bounded fallback on a
-   // mobile-sized viewport. No claim of Android or native file-picker support.
-   assert.equal(await evaluate("(()=>{Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined});return typeof window.showSaveFilePicker==='undefined';})()"),true);
-   assert.equal(await click("#job-artifacts"),true);
-   await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
-   assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
-   await select("ui-language","ru");
-   assert.equal(await evaluate("document.getElementById('job-download').textContent"),"Сохранить артефакт");
-   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Artifact panel overflows mobile viewport");
-   await select("ui-language","en");
-   // The small file still exercises actual browser disk persistence. The
-   // separate large candidate uses native form POST without a Blob.
-   await select("job-download-choice","0");assert.equal(await click("#job-download"),true);
-   await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Artifact passed to browser downloads')"),"browser artifact download");
-   const downloaded=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.filename));return bytes.length===binaryFixture.bytes.length?bytes:null;}catch{return null;}},"actual on-disk artifact");
-   assert.deepEqual([...downloaded],binaryFixture.bytes);
-   await select("job-download-choice","1");
-   assert.equal(await click("#job-download"),true);
-   let large;
-   try{
-    await until(()=>evaluate("!document.getElementById('job-native-form').hidden&&!document.getElementById('job-native-confirm').disabled"),"native ticket prepared");
-    assert.equal(await evaluate("document.getElementById('job-native-ticket').value"),"");
-    assert.equal(await evaluate("document.getElementById('job-native-form').method"),"post");
-    assert.equal(nativeStatuses.filter(x=>x.route==="/artifact-transfer/redeem").length,0);
-    // Physical input, not a synthetic click, gives the navigation its own
-    // fresh user activation after asynchronous ticket preparation.
-    const point=await evaluate("(()=>{const b=document.getElementById('job-native-confirm');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
-    await call("Input.dispatchMouseEvent",{type:"mousePressed",x:point.x,y:point.y,button:"left",clickCount:1});
-    await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:point.x,y:point.y,button:"left",clickCount:1});
-    await until(()=>nativeStatuses.some(x=>x.route==="/artifact-transfer/redeem"),"native POST reached Worker");
-    assert.deepEqual(nativeStatuses.map(x=>[x.route,x.status]),[["/artifact-transfer/ticket",201],["/artifact-transfer/redeem",200]]);
-    large=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.largeFilename));return bytes.length===binaryFixture.largeSize?bytes:null;}catch{return null;}},"actual native POST artifact",30000);
-   }catch(error){console.log(JSON.stringify({e3_native_browser_diagnostic:true,statuses:nativeStatuses,phase:error.message==="Browser acceptance timeout: native ticket prepared"?"prepare":error.message==="Browser acceptance timeout: native POST reached Worker"?"submit":"receive"}));throw error;}
-   assert.equal(createHash("sha256").update(large).digest("hex"),binaryFixture.largeHash);
-   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,native_post_disk_bytes:large.length,native_post_sha256_match:true,native_statuses:nativeStatuses,android_device_verified:false,external_network:false}));
-  }
+  if(binaryFixture)await verifyBrowserBinary(select,click);
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
