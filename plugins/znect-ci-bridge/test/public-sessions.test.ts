@@ -1282,3 +1282,17 @@ describe("E6 OAuth atomic admission",()=>{
   expect((await invoke("oauth-mutation")).status).toBe(429);expect((await invoke("oauth-read")).status).toBe(204);expect((await invoke("read")).status).toBe(204);
  });
 });
+
+
+describe("E6 OAuth client allowlist hint",()=>{
+ it("selects only allowed exact client IDs and never permits conflicting assertion identities",async()=>{
+  const {allowedOAuthClient}=await import("../src/public-oauth");
+  const id="https://chatgpt.com/oauth/client.json",clients=new Set([id]),type="urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+  const token=(iss:string,sub=iss)=>Buffer.from('{"alg":"ES256"}').toString("base64url")+"."+Buffer.from(JSON.stringify({iss,sub})).toString("base64url")+".fake";
+  const values=(assertion:string,client?:string)=>new URLSearchParams({client_assertion:assertion,client_assertion_type:type,...(client===undefined?{}:{client_id:client})});
+  expect(allowedOAuthClient(new URLSearchParams({client_id:id}),clients)).toBe(id);
+  expect(allowedOAuthClient(values(token(id)),clients)).toBe(id);
+  expect(allowedOAuthClient(values(token(id),id),clients)).toBe(id);
+  for(const form of [values(token("https://foreign.example/client")),values(token(id,"other")),values(token(id),"https://foreign.example/client"),values("not-a-jwt"),new URLSearchParams("client_id="+encodeURIComponent(id)+"&client_id="+encodeURIComponent(id)),new URLSearchParams({client_id:id,client_secret:"fake"})])expect(allowedOAuthClient(form,clients)).toBeNull();
+ });
+});

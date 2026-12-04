@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {resolve,dirname} from "node:path";
 import {readFileSync} from "node:fs";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {deflateRawSync} from "node:zlib";
 import miniflare from "miniflare";
 import {browserAcceptance} from "./browser-acceptance.mjs";
@@ -12,6 +12,7 @@ const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const FixtureResponse=miniflare.Response??globalThis.Response;
 const bundle=process.argv[2];assert.ok(bundle,"Specify public Worker bundle");
 const origin="https://public.example",oauthClient="https://client.example/oauth-client",oauthRedirect="https://client.example/callback",oauthResource=origin+"/mcp/oauth";
+const signedClient="https://client.example/signed-client",signedKeys=generateKeyPairSync("ec",{namedCurve:"P-256"}),signedJwk={...signedKeys.publicKey.export({format:"jwk"}),kid:"fixture-signing",alg:"ES256",use:"sig"};
 const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const projects=["alpha","beta"].map((name,i)=>({name,secret:"fixture-circle-"+name,manualWeb:(i===0?"c":"e").repeat(64),manualMcp:(i===0?"d":"f").repeat(64),slug:"gh/Example/"+name,project:uuid(100+i),run:uuid(200+i)}));
 const unexpected=[],calls=[];
@@ -42,6 +43,7 @@ function out(status,value){return new FixtureResponse(JSON.stringify(value),{sta
 async function outboundService(request){
  const u=new URL(request.url);
  if(u.href===oauthClient&&request.method==="GET")return out(200,{client_id:oauthClient,client_name:"Fixture MCP",redirect_uris:[oauthRedirect],grant_types:["authorization_code","refresh_token"],response_types:["code"],token_endpoint_auth_method:"none"});
+ if(u.href===signedClient&&request.method==="GET")return out(200,{client_id:signedClient,client_name:"Fixture MCP",redirect_uris:[oauthRedirect],grant_types:["authorization_code","refresh_token"],response_types:["code"],token_endpoint_auth_method:"private_key_jwt",token_endpoint_auth_signing_alg:"ES256",jwks:{keys:[signedJwk]}});
  if(u.origin==="https://api.github.com"){
   const p=githubProjects.find(p=>request.headers.get("authorization")==="Bearer "+p.token);
   if(!p||request.method!=="GET"||!u.pathname.startsWith("/repos/"+p.repository)){unexpected.push("unexpected GitHub authorization or scope");return out(403,{});}
@@ -92,7 +94,7 @@ async function outboundService(request){
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal","global_fetch_strictly_public"],kvNamespaces:["OAUTH_KV"],bindings:{PUBLIC_OAUTH_ENABLED:"true",PUBLIC_OAUTH_ORIGIN:origin,PUBLIC_OAUTH_CLIENT_IDS:JSON.stringify([oauthClient]),PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal","global_fetch_strictly_public"],kvNamespaces:["OAUTH_KV"],bindings:{PUBLIC_OAUTH_ENABLED:"true",PUBLIC_OAUTH_ORIGIN:origin,PUBLIC_OAUTH_CLIENT_IDS:JSON.stringify([oauthClient,signedClient]),PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
  durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},
  ratelimits:{PUBLIC_ADMISSION_LIMITER:{namespace_id:"1234567",simple:{limit:60,period:60}},PUBLIC_READ_LIMITER:{namespace_id:"1234568",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(convertV4MiniflareOptions(options));
@@ -223,15 +225,15 @@ try{
  assert.equal((await oauthFetch("/mcp/oauth")).status,401);
  const verifier="fixture-code-verifier-"+"v".repeat(48),challenge=createHash("sha256").update(verifier).digest("base64url");
  const authQuery=client=>new URLSearchParams({response_type:"code",client_id:client,redirect_uri:oauthRedirect,resource:oauthResource,scope:"ci:read offline_access",state:"fixture-state",code_challenge:challenge,code_challenge_method:"S256"});
- async function consent(key,expectStatus=302){
-  const page=await oauthFetch("/oauth/authorize?"+authQuery(oauthClient));assert.equal(page.status,200,await page.clone().text());
+ async function consent(key,expectStatus=302,client=oauthClient){
+  const page=await oauthFetch("/oauth/authorize?"+authQuery(client));assert.equal(page.status,200,await page.clone().text());
   const html=await page.text(),handle=/name="handle" value="([^"]+)"/.exec(html)?.[1],cookie=page.headers.get("set-cookie")?.split(";")[0];
   assert.ok(handle&&cookie);assert.ok(html.includes("Fixture MCP")&&!html.includes(key));
   const body=new URLSearchParams({handle,decision:"approve",bridge_key:key});
   const post=()=>oauthFetch("/oauth/authorize",{method:"POST",redirect:"manual",headers:{origin,cookie,"content-type":"application/x-www-form-urlencoded"},body});
   const r=await post();assert.equal(r.status,expectStatus,await r.clone().text());
   if(expectStatus!==302)return null;
-  const to=new URL(r.headers.get("location"));assert.equal(to.origin,"https://client.example");assert.equal(to.searchParams.get("state"),"fixture-state");assert.ok(to.searchParams.get("code"));
+  const to=new URL(r.headers.get("location"));assert.equal(to.origin,"https://client.example");assert.equal(to.searchParams.get("state"),"fixture-state");assert.equal(to.searchParams.get("iss"),origin);assert.ok(to.searchParams.get("code"));
   assert.notEqual((await post()).status,302);
   return to.searchParams.get("code");
  }
@@ -286,6 +288,19 @@ try{
  assert.equal(exchanges.filter(r=>r.status===200).length,1);assert.equal(exchanges.filter(r=>r.status===400).length,1);
  for(const r of exchanges)await r.body?.cancel();
  console.log(JSON.stringify({e6_oauth_extended_workerd:true,refresh:true,wrong_pkce_denied:true,github:true,saved_generation_denial:true,concurrent_code_single_issue:true,external_client_verified:false}));
+ // Actual private_key_jwt CIMD client, with no explicit client_id field.
+ const signedCode=await consent(b.mcpToken,302,signedClient);
+ const jwt=(jti,key=signedKeys.privateKey)=>{
+  const now=Math.floor(Date.now()/1000),enc=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input=enc({alg:"ES256",kid:"fixture-signing",typ:"JWT"})+"."+enc({iss:signedClient,sub:signedClient,aud:origin,iat:now,exp:now+120,jti});
+  return input+"."+sign("sha256",Buffer.from(input),{key,dsaEncoding:"ieee-p1363"}).toString("base64url");
+ };
+ const signedExchange=assertion=>oauthFetch("/oauth/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"authorization_code",code:signedCode,redirect_uri:oauthRedirect,code_verifier:verifier,resource:oauthResource,client_assertion_type:"urn:ietf:params:oauth:client-assertion-type:jwt-bearer",client_assertion:assertion})});
+ const foreignKey=generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey;
+ const invalidSignature=await signedExchange(jwt("bad-signature",foreignKey));assert.ok([400,401].includes(invalidSignature.status));await invalidSignature.body?.cancel();
+ const signedResponse=await signedExchange(jwt("fixture-valid-signature"));assert.equal(signedResponse.status,200);const signedGrant=await signedResponse.json();
+ assert.equal((await mcpData(await mcpCall(signedGrant.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
+ console.log(JSON.stringify({e6_cimd_signed_client:true,implicit_client_id:true,invalid_signature_denied:true,stable_issuer_callback:true,external_client_verified:false}));
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
  const beforeCircleSecurity=calls.length;
  const circleIdentity=await mcpData(await mcpCall(a.mcpToken,"get_bridge_info",{},false));
