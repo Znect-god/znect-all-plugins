@@ -72,3 +72,53 @@ Exact 968207e7 CI 47434829790 all four jobs PASS, local Worker OAuth discovery/c
 
 ### Signed CIMD client profile
 OpenAI docs (https://developers.openai.com/plugins/build/auth) identify the stable client metadata document https://chatgpt.com/oauth/client.json for servers returning the authorization response issuer. Otherwise use the exact callback-specific ID reported by the client's management page. Configure only exact trusted IDs. Token endpoint now accepts an implicit client_id from a private_key_jwt issuer hint only to constrain the metadata lookup; the library still verifies signature, audience, issuer/subject, expiry and JTI, with PKCE and original parent checks. Local signed fixture tests a bad signature and genuine ES256 assertion with no explicit client_id, exact RFC 9207 issuer callback. Source pending exact CI; this is not evidence that Work can use the deployed plugin.
+
+## E6 engineering freeze and isolated hosted acceptance gate
+
+Exact engineering source: 1b7f225c1239bee995c733f6360a6cca5e51e825. Run https://github.com/Znect-god/znect-all-plugins/actions/runs/47437667786 completed 4/4 SUCCESS. 55 suites, 742/742 Vitest, 86 Node tests, npm audit 0. Actual bundled local Worker with SQLite DO and KV proved all previous E6 cases, plus valid ES256 private_key_jwt CIMD client without explicit client_id, invalid signature denial, RFC 9207 stable issuer callback; receipt explicitly external_client_verified=false. This accepts the engineering source, not a hosted deployment or actual ChatGPT connection. Do not start another source implementation cycle simply because external access is not available.
+
+### One-time isolated staging decision (not deployment authorization)
+
+Read-only Cloudflare control 47435783455 confirmed all existing public candidate/original/pilot endpoints HTTP 200. Active candidate source marker 32b18c7a is not the E6 source; existing binding inventory excludes OAuth. Existing controller operations authorize inspection and narrowly scoped existing-candidate uploads/previews only, not creation of a new OAuth staging Worker or KV namespace. Do not reuse the existing public 1.0 secret, namespace or live route; do not broaden controller credentials or print them. The next required decision is explicit approval of a temporary isolated OAuth staging environment within the existing free account, with a unique hostname/Worker, unique rate-limit IDs, distinct SQLite DO namespaces, distinct OAUTH_KV, new random PUBLIC_SESSION_KEY entered securely, no legacy backend binding, no production traffic or scheduled handlers, and rollback by closing only staging. Confirm actual free-plan capacity before provisioning; if any paid resource is required, stop. Cloudflare account-wide free limits are not guaranteed per Worker. No resource created by this documentation update.
+
+Use the existing stage-public-template.mjs from exact accepted source and unique staging Worker name; do not use the historical public candidate name. Verify SHA256SUMS, npm ci, build, dry-run, and known source provenance. Before authorizing the hosted staging setup, review config against isolated DO migration tags, explicit free KV binding and required runtime secret. Only the new staging origin may have OAuth enabled. Keep the canonical template and 1.0 unchanged. For example, the staging config overlay has these values (replace example placeholders with real operator-confirmed staging values; no secret values in TOML):
+
+```toml
+[vars]
+ZNECT_PUBLIC_SOURCE_SHA = "1b7f225c1239bee995c733f6360a6cca5e51e825"
+PUBLIC_OAUTH_ENABLED = "true"
+PUBLIC_OAUTH_ORIGIN = "https://bridge-staging.example.invalid"
+PUBLIC_OAUTH_CLIENT_IDS = '["https://chatgpt.com/oauth/client.json"]'
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "REPLACE_WITH_DISTINCT_STAGING_KV_ID"
+```
+
+Merge with the existing [vars] table; retain global_fetch_strictly_public, isolated rate-limit bindings, no cron. Confirm actual client management shows the exact allowlisted client ID (stable issuer callback or the exact callback-specific document); do not broaden to wildcard. Do not enable until the separate route and consent page can be reached safely by the authorized host. An external access gateway is not a substitute for MCP authorization; never disable a production gateway to make tests pass.
+
+Optional private test plugin manifest configuration (not a modification of Znect AI 0.2.1, not a registered plugin and not a live endpoint). Use the actual staging HTTPS URL after verification. The OpenAI MCP configuration reference supports the following auth shape, with issuer/resource discovery and CIMD preferred; no client credentials in the package. https://developers.openai.com/plugins/build/plugins#configure-mcp-authentication
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "cibridge-e6-staging": {
+      "type": "streamable-http",
+      "url": "https://bridge-staging.example.invalid/mcp/oauth",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": {"mode": "cimd"},
+            "baseScopes": ["ci:read"],
+            "defaultScopes": ["offline_access"]
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+For actual acceptance use a disposable managed MCP test connection with authorized CI data only, not a global PAT, working production key or owner connection. Inspect discovery and 401 challenge on the exact staging HTTPS resource without credentials first; then actual ChatGPT/Work authorization via its connection management, explicit consent, get_bridge_info, list_projects, exact existing run/job/log/artifact read, verify no build start; repeat after fresh Work session, revoke disposable original connection, assert denied resource and refresh. Check separate test tenant and Web key are not accepted; record only nonsecret IDs, coverage and statuses. Confirm actual free usage and cleanup; retain receipt and close staging when acceptance ends. No private plugin or production update until the owner approves separately. If client cannot reach isolated server or the staging/authorization capability is unavailable, report the exact blocker, keep E6 external gate OPEN, do not claim acceptance or repeat synthetic tests indefinitely.
