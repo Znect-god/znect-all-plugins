@@ -1,9 +1,11 @@
 // Read-only live acceptance of an isolated temporary user session.
 import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {runInNewContext} from "node:vm";
 const request=JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"));
-if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||request.operation!=="acceptance"||request.request_id!=="hosted-final-session-audit-20261130")throw Error("unauthorized");
+const recovery=request.request_id==="cibridge-1-recovery-final-20261204-171000";
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||request.operation!=="acceptance"||(!recovery&&request.request_id!=="hosted-final-session-audit-20261130")||(recovery&&(process.env.GITHUB_RUN_ATTEMPT!=="1"||request.source_sha!=="32b18c7ac1b18e43fbdd69fde8b4be2838c90745")))throw Error("unauthorized");
 const origin="https://znect-ci-bridge-public-candidate.znect699.workers.dev",pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
 const oldWeb=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,oldMcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
 if(typeof pat!=="string"||pat.length<8)throw Error("missing_acceptance_pat");
@@ -101,7 +103,9 @@ try{
  }
  assert(logged&&downloaded,"no_fixture");
  await probe("unsafe_artifact_path_denied",async()=>{await call("/api/v1/jobs/"+available[0].id+"/artifact?"+new URLSearchParams({...scope,artifact_path:"../credentials.txt"}),web,{expected:[400]});return {};});
- const source=readFileSync("plugins/znect-ci-bridge/src/report-export.ts","utf8");
+ // Recovery must test the actual deployed 1.0 browser export helper, not the
+ // developing 2.0 implementation. Exact immutable source is pinned above.
+ const source=recovery?execFileSync("git",["show","32b18c7ac1b18e43fbdd69fde8b4be2838c90745:plugins/znect-ci-bridge/src/report-export.ts"],{encoding:"utf8",maxBuffer:65536}):readFileSync("plugins/znect-ci-bridge/src/report-export.ts","utf8");
  const first=source.indexOf("String.raw"+String.fromCharCode(96))+11,last=source.lastIndexOf(String.fromCharCode(96));
  const helper=runInNewContext(source.slice(first,last)+"\nprepareAssistantExport",{TextEncoder,Date,JSON,Set,Error});
  for(const profile of ["summary","diagnostic"])await probe("export_"+profile,async()=>{

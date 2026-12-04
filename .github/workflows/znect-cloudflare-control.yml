@@ -259,7 +259,7 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
         run: |
-          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-final-session-audit-20261130"?0:1)'; then
+          if node -e 'process.exit(["hosted-final-session-audit-20261130","cibridge-1-recovery-final-20261204-171000"].includes(require("./.github/znect-cloudflare-request.json").request_id)?0:1)'; then
             node plugins/znect-ci-bridge/scripts/hosted-final-acceptance.mjs
           fi
 
