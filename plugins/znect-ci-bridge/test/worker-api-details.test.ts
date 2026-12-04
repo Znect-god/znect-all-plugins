@@ -696,8 +696,9 @@ describe("opt-in comparison/history transport gates",()=>{
     expect(raw).not.toContain("synthetic");
     expect(body).toMatchObject({comparison_version:1,baseline_run_id:oldId,current_run_id:runId,branch_relation:"same",resolution_verified:false,
       scope:{project_id:"znect-forge",connection_id:"forge-circleci",provider:"circleci"},
-      job_comparison:{pairs:[{baseline_job_id:oldJob,current_job_id:jobId,delta_duration_ms:2000,
-        observed_test_records:mismatch?null:{baseline:{total:1,passed:1},current:{total:1,passed:1},delta_failed:0,delta_total:0}}]}});
+      job_comparison:{pairs:mismatch?[]:[{baseline_job_id:oldJob,current_job_id:jobId,delta_duration_ms:2000,
+        observed_test_records:{baseline:{total:1,passed:1},current:{total:1,passed:1},delta_failed:0,delta_total:0}}]}});
+    if(mismatch)expect(body.job_comparison.pairs).toHaveLength(0);
     const paths=mock.mock.calls.map(([input])=>new URL(String(input)).pathname);
     expect(paths.includes("/api/v3/jobs/"+jobId+"/tests")).toBe(!mismatch);
     expect(paths.filter(p=>p.endsWith("/tests"))).toHaveLength(mismatch?1:2);
