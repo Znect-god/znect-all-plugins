@@ -147,7 +147,7 @@ export async function circleV3GetText(
         : response.status === 404
         ? "The requested CircleCI job output was not found or is not accessible."
         : `CircleCI API v3 returned HTTP ${response.status}.`;
-    throw new Error(safeMessage);
+    throw new CircleCiV3HttpError(response.status,safeMessage);
   }
 
   return readBoundedText(response, maxBytes, budget);

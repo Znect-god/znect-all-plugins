@@ -725,3 +725,10 @@ describe("typed upstream outage classification",()=>{
   const recovered=await call();expect(recovered.status).toBe(200);expect(await recovered.json()).toMatchObject({runs:[]});expect(recovered.headers.has("x-znect-upstream-http")).toBe(false);
  });
 });
+
+ it("retains the status contract and reports proven upstream failure for reports",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("private response",{status:503})));
+  const call=(path:string)=>worker.fetch(new Request("https://bridge.example"+path+"?project_id=znect-forge",{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+  const status=await call("/api/v1/status");expect(status.status).toBe(200);expect(await status.json()).toMatchObject({connected:false,provider_availability:"unavailable",provider_error:"circleci_upstream_error",upstream_http:503,retryable:true});
+  const report=await call("/api/v1/report");expect(report.status).toBe(502);expect(report.headers.get("x-znect-upstream-http")).toBe("503");expect(await report.json()).toMatchObject({provider_error:"circleci_upstream_error",upstream_http:503});
+ });
