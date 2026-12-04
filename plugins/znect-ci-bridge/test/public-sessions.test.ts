@@ -1036,3 +1036,47 @@ describe("public GitHub-only MCP isolation",()=>{
   expect((await f.call("/mcp","POST",a.mcpToken,message)).status).toBe(401);
  });
 });
+
+describe("explicit public GitHub saved connections",()=>{
+ it("requires opt-in and retention consent, separates modes and lifetime, revokes independently",async()=>{
+  const f=fixture(),repo={repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only"},webPath="/public/github-actions/web/connection",mcpPath="/public/github-actions/mcp/connection";
+  f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="true";f.env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED="true";
+  const provider=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://api.github.com");expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+repo.token);
+   return Response.json(u.pathname.endsWith("/actions/runs")?{total_count:0,workflow_runs:[]}:{id:123,full_name:"Example/Forge"});
+  });vi.stubGlobal("fetch",provider);
+  expect((await f.call(webPath,"POST",undefined,{...repo,retain:true})).status).toBe(404);
+  f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="true";
+  expect((await f.call(webPath,"POST",undefined,repo)).status).toBe(400);
+  expect((await f.call(webPath,"POST",undefined,{...repo,retain:true,token:"ghs_fixture_installation"})).status).toBe(400);
+  expect(provider).not.toHaveBeenCalled();
+  const wr=await f.call(webPath,"POST",undefined,{...repo,retain:true}),mr=await f.call(mcpPath,"POST",undefined,{...repo,retain:true});
+  expect(wr.status).toBe(201);expect(mr.status).toBe(201);
+  const w=await wr.json() as any,m=await mr.json() as any;
+  expect(w).toMatchObject({saved:true,retention:"until_deleted",provider_expiry_verified:false,mode:"web"});
+  expect(w.expiresAt).toBeUndefined();expect(w.mcpToken).toBeUndefined();expect(m.webToken).toBeUndefined();
+  expect(w.webToken).toMatch(/^gha-saved-web:[a-f0-9]{64}\.[a-f0-9]{64}$/);expect(m.mcpToken).toMatch(/^gha-saved-mcp:[a-f0-9]{64}\.[a-f0-9]{64}$/);
+  expect(JSON.stringify([...f.values.values()].map(map=>[...map.values()]))).not.toContain(repo.token);
+  const id=w.webToken.split(":")[1].split(".")[0];expect(f.values.get(id)!.has("connection")).toBe(true);expect(f.values.get(id)!.has("session")).toBe(false);
+  vi.spyOn(Date,"now").mockReturnValue(Date.now()+8*24*60*60*1000);
+  expect((await f.call("/api/v1/projects","GET",w.webToken)).status).toBe(200);
+  expect((await f.call("/api/v1/projects","GET",m.mcpToken)).status).toBe(401);
+  expect((await f.call("/public/github-actions/session","DELETE",w.webToken)).status).toBe(401);
+  const rpc={jsonrpc:"2.0",id:1,method:"tools/list"};
+  expect((await f.call("/mcp","POST",m.mcpToken,rpc)).status).toBe(200);
+  expect((await f.call("/mcp","POST",w.webToken,rpc)).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET",w.webToken.replace("gha-saved-web:","gha-web:"))).status).toBe(401);
+  f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="false";
+  expect((await f.call("/api/v1/projects","GET",w.webToken)).status).toBe(404);
+  expect((await f.call(webPath,"DELETE",w.webToken)).status).toBe(204);
+  f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="true";
+  expect((await f.call("/api/v1/projects","GET",w.webToken)).status).toBe(401);
+  expect((await f.call("/mcp","POST",m.mcpToken,rpc)).status).toBe(200);
+  expect((await f.call(mcpPath,"DELETE",m.mcpToken)).status).toBe(204);
+  expect((await f.call("/mcp","POST",m.mcpToken,rpc)).status).toBe(401);
+  const envelope=await sealGithubSession(repo,"fixture-locator","web",true);
+  await expect(unsealGithubSession(envelope,"fixture-locator","web")).rejects.toThrow();
+  await expect(unsealGithubSession(envelope,"fixture-locator","mcp",true)).rejects.toThrow();
+  expect(await unsealGithubSession(envelope,"fixture-locator","web",true)).toEqual(repo);
+ });
+});

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {resolve,dirname} from "node:path";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
+import {deflateRawSync} from "node:zlib";
 import miniflare from "miniflare";
 import {browserAcceptance} from "./browser-acceptance.mjs";
 import {probePublic} from "./public-live-probe.mjs";
@@ -14,6 +15,22 @@ const origin="https://public.example";
 const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const projects=["alpha","beta"].map((name,i)=>({name,secret:"fixture-circle-"+name,manualWeb:(i===0?"c":"e").repeat(64),manualMcp:(i===0?"d":"f").repeat(64),slug:"gh/Example/"+name,project:uuid(100+i),run:uuid(200+i)}));
 const unexpected=[],calls=[];
+const githubProjects=["alpha","beta"].map((name,i)=>({name,repository:"Example/gha-"+name,repositoryId:501+i,run:601+i,job:701+i,artifact:801+i,token:"github_pat_fixture_"+name+"_readonly"}));
+const githubCalls=[];
+function fixtureZip(){
+ const name=Buffer.from("TEST-unit.xml"),plain=Buffer.from('<testsuite><testcase name="private-name"/><testcase name="failed"><failure/></testcase></testsuite>'),body=deflateRawSync(plain);
+ let crc=0xffffffff;for(const b of plain){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}crc=(crc^0xffffffff)>>>0;
+ const local=Buffer.alloc(30+name.length+body.length),central=Buffer.alloc(46+name.length),eocd=Buffer.alloc(22);
+ local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt16LE(0x800,6);local.writeUInt16LE(8,8);local.writeUInt32LE(crc,14);local.writeUInt32LE(body.length,18);local.writeUInt32LE(plain.length,22);local.writeUInt16LE(name.length,26);name.copy(local,30);body.copy(local,30+name.length);
+ central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(0x314,4);central.writeUInt16LE(20,6);central.writeUInt16LE(0x800,8);central.writeUInt16LE(8,10);central.writeUInt32LE(crc,16);central.writeUInt32LE(body.length,20);central.writeUInt32LE(plain.length,24);central.writeUInt16LE(name.length,28);central.writeUInt32LE(0x81a40000,38);name.copy(central,46);
+ eocd.writeUInt32LE(0x06054b50,0);eocd.writeUInt16LE(1,8);eocd.writeUInt16LE(1,10);eocd.writeUInt32LE(central.length,12);eocd.writeUInt32LE(local.length,16);
+ return Buffer.concat([local,central,eocd]);
+}
+const githubZip=fixtureZip(),githubDigest="sha256:"+createHash("sha256").update(githubZip).digest("hex"),githubStorage="https://productionresultssa1.blob.core.windows.net";
+const githubRun=p=>({id:p.run,run_attempt:2,workflow_id:5,repository:{id:p.repositoryId,full_name:p.repository},status:"completed",conclusion:"failure",head_branch:"main"});
+const githubJob=p=>({id:p.job,run_id:p.run,run_attempt:2,status:"completed",conclusion:"failure",steps:[{number:1,name:"Unit tests",status:"completed",conclusion:"failure"}]});
+const githubArtifact=p=>({id:p.artifact,name:"test-results",workflow_run:{id:p.run,repository_id:p.repositoryId},size_in_bytes:githubZip.length,expired:false,digest:githubDigest});
+
 const smallBytes=new Uint8Array([0,255,1,128,42,19]),largeSize=9*1024*1024,block=new Uint8Array(64*1024);
 for(let i=0;i<block.length;i++)block[i]=(i*17+31)&255;
 const largeHash=()=>{const h=createHash("sha256");for(let i=0;i<largeSize;i+=block.length)h.update(block);return h.digest("hex");};
@@ -24,6 +41,33 @@ let binaryBrowserActive=false;
 function out(status,value){return new FixtureResponse(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
  const u=new URL(request.url);
+ if(u.origin==="https://api.github.com"){
+  const p=githubProjects.find(p=>request.headers.get("authorization")==="Bearer "+p.token);
+  if(!p||request.method!=="GET"||!u.pathname.startsWith("/repos/"+p.repository)){unexpected.push("unexpected GitHub authorization or scope");return out(403,{});}
+  const path=u.pathname.slice(("/repos/"+p.repository).length);githubCalls.push({provider:p.name,path});
+  if(path==="")return out(200,{id:p.repositoryId,full_name:p.repository});
+  if(path==="/actions/runs")return out(200,{total_count:1,workflow_runs:[githubRun(p)]});
+  if(path==="/actions/runs/"+p.run||path==="/actions/runs/"+p.run+"/attempts/2")return out(200,githubRun(p));
+  if(path==="/actions/runs/"+p.run+"/attempts/2/jobs")return out(200,{total_count:1,jobs:[githubJob(p)]});
+  if(path==="/actions/runs/"+p.run+"/artifacts")return out(200,{total_count:1,artifacts:[githubArtifact(p)]});
+  if(path==="/actions/jobs/"+p.job)return out(200,githubJob(p));
+  if(path==="/actions/artifacts/"+p.artifact)return out(200,githubArtifact(p));
+  if(path==="/actions/jobs/"+p.job+"/logs")return new FixtureResponse(null,{status:302,headers:{location:githubStorage+"/"+p.name+"/job.txt?sig=fixture-signed-log"}});
+  if(path==="/actions/artifacts/"+p.artifact+"/zip")return new FixtureResponse(null,{status:302,headers:{location:githubStorage+"/"+p.name+"/report.zip?sig=fixture-signed-artifact"}});
+  if(/^\/actions\/runs\/[0-9]+(?:\/attempts\/[0-9]+)?$/.test(path))return out(404,{});
+  unexpected.push("unexpected GitHub fixture path");return out(403,{});
+ }
+ if(u.origin===githubStorage){
+  const p=githubProjects.find(p=>u.pathname.startsWith("/"+p.name+"/"));
+  if(!p||request.method!=="GET"||request.headers.has("authorization")||request.headers.has("cookie")||request.headers.has("circle-token")){unexpected.push("unsafe GitHub storage request");return out(403,{});}
+  githubCalls.push({provider:p.name,path:u.pathname});
+  if(u.pathname==="/"+p.name+"/job.txt"&&u.search==="?sig=fixture-signed-log"){
+   const chunks=["error: fixture "+p.name+"\n"+p.token.slice(0,12),p.token.slice(12)+"\nwarning: complete\n"];
+   return new FixtureResponse(new ReadableStream({start(c){for(const x of chunks)c.enqueue(new TextEncoder().encode(x));c.close();}}),{headers:{"content-type":"text/plain"}});
+  }
+  if(u.pathname==="/"+p.name+"/report.zip"&&u.search==="?sig=fixture-signed-artifact")return new FixtureResponse(new Uint8Array(githubZip),{headers:{"content-type":"application/zip","content-length":String(githubZip.length)}});
+  unexpected.push("unexpected GitHub storage path");return out(403,{});
+ }
  if(binaryBrowserActive&&u.origin==="https://fixture.s3.amazonaws.com"&&request.method==="GET"&&!request.headers.has("authorization")&&!request.headers.has("circle-token")&&!u.search){
   if(u.pathname==="/small.bin")return new FixtureResponse(smallBytes,{headers:{"content-length":String(smallBytes.length),"content-type":"application/octet-stream"}});
   if(u.pathname==="/large.apk"){let n=0;return new FixtureResponse(new ReadableStream({pull(c){if(n===largeSize){c.close();return;}n+=block.length;c.enqueue(block.slice());}},{highWaterMark:0}),{headers:{"content-length":String(largeSize)}});}
@@ -47,14 +91,14 @@ async function outboundService(request){
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],bindings:{PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],bindings:{PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
  durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},
  ratelimits:{PUBLIC_ADMISSION_LIMITER:{namespace_id:"1234567",simple:{limit:60,period:60}},PUBLIC_READ_LIMITER:{namespace_id:"1234568",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(convertV4MiniflareOptions(options));
 try{
  // Reserved documentation IPs identify separate simulated users only. Keep the
  // real 60/minute limiter and all existing security assertions unchanged.
- const directIP=token=>token?.startsWith("circleci-")?{"cf-connecting-ip":token.endsWith(projects[0].secret)?"192.0.2.51":"192.0.2.52"}:{};
+ const directIP=token=>token?.startsWith("gha-saved-web:")?{"cf-connecting-ip":"192.0.2.64"}:token?.startsWith("gha-saved-mcp:")?{"cf-connecting-ip":"192.0.2.65"}:token?.startsWith("gha-web:")?{"cf-connecting-ip":"192.0.2.61"}:token?.startsWith("gha-mcp:")?{"cf-connecting-ip":"192.0.2.62"}:token?.startsWith("circleci-")?{"cf-connecting-ip":token.endsWith(projects[0].secret)?"192.0.2.51":"192.0.2.52"}:{};
  const call=(path,{method="GET",token,payload,site=origin,marker=false}={})=>mf.dispatchFetch(origin+path,{method,headers:{...directIP(token),origin:site,...(marker?{"x-znect-browser":"1"}:{}),...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
  assert.equal((await call("/health")).status,200);
  for(const path of ["/","/connect/web","/connect/mcp"]){const page=await call(path);assert.equal(page.status,200);assert.ok((await page.text()).includes('id="ai-tutor-panel"'));}
@@ -62,6 +106,63 @@ try{
  // Exercise the real MCP handler with only the copied MCP key, no Web key or tab state.
  const mcpCall=(token,name,args={},browser=true)=>mf.dispatchFetch(origin+(browser?"/browser/mcp":"/mcp"),{method:"POST",headers:{...directIP(token),...(browser?{origin,"x-znect-browser":"1"}:{}),authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":name},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
  async function mcpData(response){const text=await response.text();assert.equal(response.status,200,text);let rpc;if((response.headers.get("content-type")||"").includes("text/event-stream")){for(const block of text.split(/\r?\n\r?\n/)){const data=block.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trimStart()).join("\n");if(data){const item=JSON.parse(data);if(item.id===1){rpc=item;break;}}}}else rpc=JSON.parse(text);assert.ok(rpc&&!rpc.error&&!rpc.result?.isError,JSON.stringify(rpc));assert.equal(rpc.result.content[0].type,"text");return JSON.parse(rpc.result.content[0].text);}
+ // Real Worker/SQLite acceptance for independent GitHub Web and MCP sessions.
+ const ghCreate=async(p,mode)=>{
+  const response=await mf.dispatchFetch(origin+"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session",{method:"POST",headers:{origin,"cf-connecting-ip":"192.0.2.63","content-type":"application/json"},body:JSON.stringify({repository:p.repository,repositoryId:p.repositoryId,token:p.token})});
+  assert.equal(response.status,201,await response.clone().text());return response.json();
+ };
+ const ghScope="?project_id=project-1&connection_id=github-actions";
+ const ghRuns="/api/v1/github-actions/runs";
+ const ghSessions=[];
+ for(const p of githubProjects)ghSessions.push({p,web:(await ghCreate(p,"web")).webToken,mcp:(await ghCreate(p,"mcp")).mcpToken});
+ const ghNs=await mf.getDurableObjectNamespace("PUBLIC_SESSION_STORE");
+ for(const {p,web,mcp} of ghSessions){
+  const catalog=await call("/api/v1/projects",{token:web});assert.equal(catalog.status,200,await catalog.clone().text());
+  assert.equal((await catalog.json()).projects[0].name,p.repository);
+  const runs=await call(ghRuns+ghScope+"&limit=1",{token:web});assert.equal(runs.status,200,await runs.clone().text());
+  assert.equal((await runs.json()).result.items[0].id,"gha-run:"+p.run+":2");
+  const jobs=await call(ghRuns+"/gha-run:"+p.run+":2/jobs"+ghScope,{token:web});assert.equal(jobs.status,200,await jobs.clone().text());assert.equal((await jobs.json()).result.items[0].id,"gha-job:"+p.run+":2:"+p.job);
+  const log=await call("/api/v1/github-actions/jobs/gha-job:"+p.run+":2:"+p.job+"/logs"+ghScope+"&log_version=2&view=tail",{token:web});
+  assert.equal(log.status,200,await log.clone().text());const logData=await log.json();assert.match(logData.result.output,new RegExp("error: fixture "+p.name));assert.ok(!JSON.stringify(logData).includes(p.token));
+  const summary=await call("/api/v1/github-actions/artifacts/gha-artifact:"+p.run+":"+p.artifact+"/test-summary"+ghScope,{token:web});
+  assert.equal(summary.status,200,await summary.clone().text());const result=(await summary.json()).result;assert.equal(result.archive_sha256_verified,true);assert.equal(result.summary.total,2);assert.equal(result.summary.failed,1);assert.equal(result.attempt,null);assert.ok(!JSON.stringify(result).includes("private-name"));
+  for(const browser of [true,false]){
+   const value=await mcpData(await mcpCall(mcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1},browser));
+   assert.equal(value.result.items[0].id,"gha-run:"+p.run+":2");assert.equal((await mcpCall(web,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"},browser)).status,401);
+  }
+  assert.equal((await call(ghRuns+ghScope,{token:mcp})).status,401);
+  assert.equal((await call("/api/v1/github-actions/artifacts/gha-artifact:"+p.run+":"+p.artifact+"/download"+ghScope,{token:web})).status,401);
+  for(const token of [web,mcp]){
+   const saved=await ghNs.get(ghNs.idFromName(token.slice(8).split(".")[0])).fetch("https://public-session/session");assert.equal(saved.status,200);
+   const ciphertext=await saved.text();assert.ok(!ciphertext.includes(token)&&!ciphertext.includes(p.token));
+  }
+ }
+ const [ghA,ghB]=ghSessions;
+ const cross=await call(ghRuns+"/gha-run:"+ghB.p.run+":2"+ghScope,{token:ghA.web});assert.notEqual(cross.status,200);
+ assert.equal((await call("/public/github-actions/mcp/session",{method:"DELETE",token:ghA.web})).status,401);
+ assert.equal((await call("/public/github-actions/session",{method:"DELETE",token:ghA.web})).status,204);
+ assert.equal((await call(ghRuns+ghScope,{token:ghA.web})).status,401);
+ await mcpData(await mcpCall(ghA.mcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"}));
+ assert.equal((await call("/public/github-actions/mcp/session",{method:"DELETE",token:ghA.mcp})).status,204);
+ assert.equal((await mcpCall(ghA.mcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"})).status,401);
+ assert.equal((await call(ghRuns+ghScope,{token:ghB.web})).status,200);
+ const saveGh=async(p,mode)=>{
+  const response=await mf.dispatchFetch(origin+"/public/github-actions/"+mode+"/connection",{method:"POST",headers:{origin,"cf-connecting-ip":"192.0.2.63","content-type":"application/json"},body:JSON.stringify({repository:p.repository,repositoryId:p.repositoryId,token:p.token,retain:true})});
+  assert.equal(response.status,201,await response.clone().text());const data=await response.json();assert.equal(data.retention,"until_deleted");return data;
+ };
+ const savedWeb=(await saveGh(ghA.p,"web")).webToken,savedMcp=(await saveGh(ghA.p,"mcp")).mcpToken;
+ const savedCatalog=await call("/api/v1/projects",{token:savedWeb});assert.equal(savedCatalog.status,200,await savedCatalog.clone().text());assert.equal((await savedCatalog.json()).projects[0].name,ghA.p.repository);
+ await mcpData(await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1}));
+ for(const token of [savedWeb,savedMcp]){
+  const stored=await ghNs.get(ghNs.idFromName(token.split(":")[1].split(".")[0])).fetch("https://public-session/connection");assert.equal(stored.status,200);const ciphertext=await stored.text();assert.ok(!ciphertext.includes(token)&&!ciphertext.includes(ghA.p.token));
+ }
+ assert.equal((await call("/public/github-actions/session",{method:"DELETE",token:savedWeb})).status,401);
+ assert.equal((await call("/public/github-actions/web/connection",{method:"DELETE",token:savedWeb})).status,204);
+ assert.equal((await call("/api/v1/projects",{token:savedWeb})).status,401);
+ await mcpData(await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1}));
+ assert.equal((await call("/public/github-actions/mcp/connection",{method:"DELETE",token:savedMcp})).status,204);
+ assert.equal((await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"})).status,401);
+ console.log(JSON.stringify({e5_github_public_workerd:true,saved_connections:true,sqlite:true,web_and_mcp_separate:true,scoped_repos:2,redacted_combined_log:true,deflated_zip_summary:true,mode_mismatch_denied:true,revocation:true,cross_repository_denied:true,provider_fixture_calls:githubCalls.length,external_network:false}));
  // Direct provider tokens must work before any Bridge session or key exists.
  for(const [own,other] of [[projects[0],projects[1]],[projects[1],projects[0]]]){
   const web="circleci-web:"+own.secret,mcp="circleci-mcp:"+own.secret;
