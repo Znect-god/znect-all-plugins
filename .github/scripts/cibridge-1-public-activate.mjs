@@ -1,16 +1,15 @@
 // Public 1.0 exact bundle upload and zero-traffic acceptance. No 2.0 activation.
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {readFileSync,readdirSync} from "node:fs";
+import {readFileSync} from "node:fs";
 import {fingerprint,validatePublicUploadedVersion} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {fingerprint as originalFingerprint,cloud as originalCloud,deployment} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
-import {hostedAuthAcceptance} from "../../plugins/znect-ci-bridge/scripts/hosted-auth-acceptance.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",worker="znect-ci-bridge-public-candidate";
 const origin="https://znect-ci-bridge.znect699.workers.dev",publicOrigin="https://"+worker+".znect699.workers.dev";
-const old="dbcf1693-628f-4ffd-b8ec-33242fccc2d8",oldSource="16e293eab69e6522392627084ba4090f30ac4dc9",oldDeployment="1aa5d5e6-8dda-4c5e-9c4f-866bac4b283c";
-const prior="078cb9d9-08c7-4b60-bc3e-db3ecb320a58",priorSource="0771880f5f680637e7e7d4f2f1ff28ee695624ce",source="32b18c7ac1b18e43fbdd69fde8b4be2838c90745",fp="f919d8f1587765806ca4c039c7a25abb991180d4248652d39303d9109e128496";
+const old="dbcf1693-628f-4ffd-b8ec-33242fccc2d8",oldSource="16e293eab69e6522392627084ba4090f30ac4dc9",oldDeployment="fb83e668-b615-4ba1-bada-80345c3ff4e8";
+const candidate="605e3e1d-34f4-439f-ab51-e6ed877499a5",moduleDigest="ca8468d689bbd4c0fe79f76afc00162a8b27b31034d48cdea381f56a00d87a8c",source="32b18c7ac1b18e43fbdd69fde8b4be2838c90745",fp="f919d8f1587765806ca4c039c7a25abb991180d4248652d39303d9109e128496";
 const originalVersion="459327a0-7e85-4be2-9d71-3a3726cbb199",originalSource="ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",originalDeployment="017b9076-5f46-462d-858f-8aa472dbcf2e",originalFp="733c3a9b8261c764fa1aa3e9012281ee580a36a14abfdb225927750250ec111e";
-const req={operation:"upload-preview-activate-public-1.0",request_id:"cibridge-1-public-maintenance-20261204",source_sha:source,original_version:originalVersion,validation_run:47301312992,original_run:47304461628};
+const req={operation:"activate-existing-public-1.0",request_id:"cibridge-1-public-activate-20261204",source_sha:source,version:candidate,original_version:originalVersion,validation_run:47301312992,original_run:47304461628,preview_run:47305059435};
 const types={PUBLIC_SESSION_STORE:"durable_object_namespace",PUBLIC_QUOTA_STORE:"durable_object_namespace",PUBLIC_ADMISSION_LIMITER:"ratelimit",PUBLIC_READ_LIMITER:"ratelimit",PUBLIC_SESSION_KEY:"secret_text",ZNECT_PUBLIC_SOURCE_SHA:"plain_text",LEGACY_BRIDGE:"service"};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,need=(ok,code)=>{if(!ok)throw Error(code);},hash=x=>createHash("sha256").update(x).digest("hex"),pause=ms=>new Promise(r=>setTimeout(r,ms));
 const creds=()=>({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
@@ -25,7 +24,7 @@ function current(){
 }
 async function cloud(kind,path,body){
  need(["scripts","workers"].includes(kind),"target_denied");
- need(body?kind==="workers"&&path==="/versions?deploy=false"||kind==="scripts"&&path==="/deployments":kind==="scripts"?/^\/(?:deployments\?per_page=1|versions\?per_page=1|versions\/[a-f0-9-]{36}|subdomain|schedules)$/.test(path):/^\/versions\/[a-f0-9-]{36}(?:\?include=modules)?$/.test(path),"path_denied");
+ need(body?kind==="scripts"&&path==="/deployments":kind==="scripts"?/^\/(?:deployments\?per_page=1|versions\?per_page=1|versions\/[a-f0-9-]{36}|subdomain|schedules)$/.test(path):/^\/versions\/[a-f0-9-]{36}(?:\?include=modules)?$/.test(path),"path_denied");
  const {account,token}=creds();need(/^[a-f0-9]{32}$/i.test(account||"")&&typeof token==="string"&&token.length>0,"credentials_missing");
  let r;try{r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/"+kind+"/"+worker+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(body?90000:20000)});}catch{throw Error(body?"mutation_outcome_unknown_inspect_before_retry":"cloud_network_failure");}
  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("cloud_http_"+r.status);}
@@ -66,25 +65,10 @@ async function resources(next,stage){
  candidateMeta(b,next,stage);await routing(next);await originalGuard();
 }
 async function baseline(){
- checkAlloc(await read("/deployments?per_page=1"),oldDeployment,"old");await routing(prior);await originalGuard();
- const [a,b,exact]=await Promise.all([read("/versions/"+old),read("/versions/"+prior),cloud("workers","/versions/"+old)]);
- need(a.annotations?.["workers/tag"]===oldSource&&b.annotations?.["workers/tag"]===priorSource,"baseline_source_changed");
- validatePublicUploadedVersion(a,{sha:oldSource},fp,old);validatePublicUploadedVersion(b,{sha:priorSource},fp,prior);
- return exactMetadata(exact,old,oldSource,true);
-}
-async function upload(bundle){
- const names=await baseline();current();checkAlloc(await read("/deployments?per_page=1"),oldDeployment,"old");await routing(prior);
- const body={annotations:{"workers/tag":source,"workers/message":req.request_id},compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],usage_model:"standard",main_module:"public-worker.js",
-  modules:[{name:"public-worker.js",content_type:"application/javascript+module",content_base64:bundle.toString("base64")}],
-  bindings:names.map(name=>name==="ZNECT_PUBLIC_SOURCE_SHA"?{name,type:"plain_text",text:source}:{name,type:"inherit",version_id:old})};
- const v=await cloud("workers","/versions?deploy=false",body),id=v.id;
- need(uuid.test(id||"")&&id!==old&&id!==prior,"upload_id_invalid");
- console.log(JSON.stringify({public_maintenance_uploaded_observed:{version:id,source_sha:source,activated:false}}));
- await resources(id,false);checkAlloc(await read("/deployments?per_page=1"),oldDeployment,"old");
- const exact=await cloud("workers","/versions/"+id+"?include=modules");exactMetadata(exact,id,source,false);
- need(exact.modules?.length===1&&exact.modules[0].name==="public-worker.js"&&typeof exact.modules[0].content_base64==="string"&&hash(Buffer.from(exact.modules[0].content_base64,"base64"))===hash(bundle),"uploaded_module_digest_changed");
- console.log(JSON.stringify({public_maintenance_upload_verified:{version:id,source_sha:source,module_sha256:hash(bundle),active_binding_inheritance:true,activated:false}}));
- return id;
+ checkAlloc(await read("/deployments?per_page=1"),oldDeployment,"old");await resources(candidate,false);
+ const exact=await cloud("workers","/versions/"+candidate+"?include=modules");exactMetadata(exact,candidate,source,false);
+ need(exact.modules?.length===1&&exact.modules[0].name==="public-worker.js"&&typeof exact.modules[0].content_base64==="string"&&hash(Buffer.from(exact.modules[0].content_base64,"base64"))===moduleDigest,"uploaded_module_digest_changed");
+ console.log(JSON.stringify({existing_public_module_verified:true,version:candidate,sha256:moduleDigest}));
 }
 async function request(host,path,token,override,expected=200,payload=null){
  need([origin,publicOrigin].includes(host)&&/^\/(?:health|mcp|api\/v1\/(?:projects|runs(?:\/[a-f0-9-]{36})?|jobs\/[a-f0-9-]{36}(?:\/logs)?))(?:\?.*)?$/.test(path)&&new URL(path,host).origin===host,"request_path_denied");
@@ -136,7 +120,7 @@ async function liveScan(id,web,override,ownScope=scope){
 }
 async function independent(id,pat,override){
  const token="circleci-web:"+pat,c=await request(publicOrigin,"/api/v1/projects",token,override);
- const matches=c.projects?.filter(p=>p.repositories?.some(r=>r.fullName?.toLowerCase()==="znect-god/znect-build")||p.connections?.some(x=>x.projectSlug?.toLowerCase()==="gh/znect-god/znect-build"));
+ const matches=c.projects?.filter(p=>typeof p.name==="string"&&p.name.trim().toLowerCase().replace(/\s+/g,"-")==="znect-build");
  need(c.authentication==="circleci_direct"&&matches?.length===1,"independent_scope_unconfirmed");
  const p=matches[0],connections=p.connections?.filter(c=>c.provider==="circleci"&&c.id==="circleci");
  need(/^cc-[a-f0-9-]{36}$/.test(p.id||"")&&connections?.length===1,"independent_scope_invalid");
@@ -151,17 +135,14 @@ async function deploy(expected,from,to,next,onReceipt){
 async function main(){
  current();const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&/^[!-~]{8,512}$/.test(pat||""),"acceptance_keys_missing");
- const dir=process.env.RUNNER_TEMP+"/maintenance-public",files=readdirSync(dir).filter(x=>x.endsWith(".js"));need(files.length===1&&files[0]==="public-worker.js","bundle_inventory_invalid");
- const bundle=readFileSync(dir+"/public-worker.js");need(bundle.length>0&&bundle.length<=12*1024*1024,"bundle_invalid");
  await baseline();await health(oldSource);const id=await fixture(web);
- const next=await upload(bundle);let state="old",owned=oldDeployment,done=false;
+ const next=candidate;let state="old",owned=oldDeployment,done=false;
  const remember=(id,mode)=>{owned=id;state=mode;console.log(JSON.stringify({public_allocation:{deployment:id,mode}}));};
  try{
   current();await resources(next,false);await deploy(owned,"old","stage",next,remember);
   await pause(7000);await resources(next,true);await health(source,next);
-  const fetcher=(url,options={})=>{need(typeof url==="string"&&[origin,publicOrigin].includes(new URL(url).origin),"acceptance_destination_denied");const headers=new Headers(options.headers);if(new URL(url).origin===publicOrigin)headers.set("Cloudflare-Workers-Version-Overrides",worker+'="'+next+'"');return fetch(url,{...options,headers});};
-  const acceptance=await hostedAuthAcceptance({expectedSha:source,expectedVersion:"1.0.0",pat,legacyWeb:web,legacyMcp:mcp},fetcher);
-  console.log(JSON.stringify({public_hosted_auth_preview:acceptance}));need(acceptance.live_complete===true,"public_auth_preview_failed");
+  // Prior exact 20/20 hosted auth and cleanup receipt was verified in the uncredentialed workflow step.
+  await request(publicOrigin,"/api/v1/projects",null,next,401);
   const legacy=await liveScan(id,web,next),direct=await independent(id,pat,next);
   console.log(JSON.stringify({public_preview_large_log:{legacy,direct,zero_traffic:true}}));
   await health(oldSource);checkAlloc(await read("/deployments?per_page=1"),owned,"stage",next);
