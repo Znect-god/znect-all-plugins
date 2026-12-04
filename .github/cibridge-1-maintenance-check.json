@@ -1,8 +1,8 @@
 {
-  "operation": "preview-activate-original-1.0-health-corrected",
-  "version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
-  "source_sha": "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",
+  "operation": "upload-preview-activate-public-1.0",
+  "request_id": "cibridge-1-public-maintenance-20261204",
+  "source_sha": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
+  "original_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
   "validation_run": 47301312992,
-  "inspection_run": 47303258971,
-  "digest_run": 47304174444
+  "original_run": 47304461628
 }
