@@ -1,12 +1,13 @@
 // Read-only bounded maintenance preflight; no account enumeration, secrets, or writes.
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
 import {fingerprint as originalFingerprint,deployment} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
 import {fingerprint as publicFingerprint,validatePublicUploadedVersion} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const plans=[
- {kind:"original",worker:"znect-ci-bridge",activeSource:"f4c5af29b3acff735896c6674560b8fecb4126d1",activeVersion:"7002604c-3354-435b-b4a7-7700ef69b5c1",fingerprint:originalFingerprint},
- {kind:"public",worker:"znect-ci-bridge-public-candidate",activeSource:"16e293eab69e6522392627084ba4090f30ac4dc9",activeVersion:"dbcf1693-628f-4ffd-b8ec-33242fccc2d8",fingerprint:publicFingerprint}
+ {kind:"original",worker:"znect-ci-bridge",activeSource:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",activeVersion:"459327a0-7e85-4be2-9d71-3a3726cbb199",activeDeployment:"017b9076-5f46-462d-858f-8aa472dbcf2e",fingerprint:originalFingerprint},
+ {kind:"public",worker:"znect-ci-bridge-public-candidate",activeSource:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",activeVersion:"605e3e1d-34f4-439f-ab51-e6ed877499a5",activeDeployment:"3123e14c-520a-450b-8f89-61a3ebd7b92d",fingerprint:publicFingerprint}
 ];
 const need=(ok,code)=>{if(!ok)throw Error(code);};
 const hash=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
@@ -28,7 +29,7 @@ async function get(plan,kind,path){
 }
 async function inspect(p){
  const read=path=>get(p,"scripts",path),old=deployment(await read("/deployments?per_page=1"));
- need(old.version===p.activeVersion,"unexpected_active_version");
+ need(old.version===p.activeVersion&&old.deployment===p.activeDeployment,"unexpected_active_version");
  const latest=(await read("/versions?per_page=1")).items?.[0]?.id;need(uuid.test(latest||""),"latest_invalid");
  const [active,prior,schedules,subdomain]=await Promise.all([read("/versions/"+old.version),read("/versions/"+latest),read("/schedules"),read("/subdomain")]);
  need(active.id===old.version&&active.annotations?.["workers/tag"]===p.activeSource&&prior.id===latest&&sha.test(prior.annotations?.["workers/tag"]||""),"source_identity_mismatch");
@@ -49,26 +50,13 @@ async function inspect(p){
  const after=deployment(await read("/deployments?per_page=1"));need(after.deployment===old.deployment&&after.version===old.version&&(await read("/versions?per_page=1")).items?.[0]?.id===latest,"baseline_changed");
  return {worker:p.kind,active_deployment:old.deployment,active_version:old.version,active_source:p.activeSource,latest_version:latest,latest_source:prior.annotations["workers/tag"],binding_fingerprint:fingerprint,prior_metadata_matches:p.fingerprint(prior)===fingerprint,latest_is_active:latest===old.version,exact_api:exactApi,read_only:true,secret_values_verified:false};
 }
-const observedUpload=Object.freeze({id:"459327a0-7e85-4be2-9d71-3a3726cbb199",source:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",deployment:"b8802d0e-4142-4830-95e8-e1fd5908a6e1"});
-async function diagnoseOriginalUpload(){
- const p=plans[0],read=path=>get(p,"scripts",path),old=deployment(await read("/deployments?per_page=1"));
- need(old.deployment===observedUpload.deployment&&old.version===p.activeVersion,"unexpected_active_version");
- need((await read("/versions?per_page=1")).items?.[0]?.id===observedUpload.id,"unexpected_latest_version");
- const [active,candidate,exact,s,h]=await Promise.all([read("/versions/"+old.version),read("/versions/"+observedUpload.id),get(p,"workers","/versions/"+observedUpload.id+"?include=modules"),read("/schedules"),read("/subdomain")]);
- need(active.id===old.version&&active.annotations?.["workers/tag"]===p.activeSource&&candidate.id===observedUpload.id&&candidate.annotations?.["workers/tag"]===observedUpload.source&&exact.id===observedUpload.id&&exact.annotations?.["workers/tag"]===observedUpload.source,"source_identity_mismatch");
- const oldFp=p.fingerprint(active),a=active.resources?.script_runtime,c=candidate.resources?.script_runtime;
- const runtime=v=>({compatibility_date:v?.compatibility_date??null,compatibility_flags:v?.compatibility_flags??null,migration_tag:v?.migration_tag??null,usage_model:v?.usage_model??null});
- let bindingsMatch=false,otherRuntimeMatches=false;
- try{const adjusted={...candidate,resources:{...candidate.resources,script_runtime:{...c,migration_tag:a.migration_tag}}};bindingsMatch=p.fingerprint(adjusted)===oldFp;otherRuntimeMatches=true;}catch{}
- const rows=bindings(candidate.resources?.bindings),exactRows=bindings(exact.bindings??exact.env);
- const module=Array.isArray(exact.modules)&&exact.modules.length===1&&exact.modules[0].name==="index.js"&&typeof exact.modules[0].content_base64==="string"?exact.modules[0]:null;
- const after=deployment(await read("/deployments?per_page=1"));need(after.deployment===old.deployment&&after.version===old.version&&(await read("/versions?per_page=1")).items?.[0]?.id===observedUpload.id,"baseline_changed");
- console.log(JSON.stringify({maintenance_upload_diagnosis:{worker:"original",version:observedUpload.id,source:observedUpload.source,active_deployment:old.deployment,active_version:old.version,old_runtime:runtime(a),candidate_runtime:runtime(c),exact_runtime:runtime(exact),binding_names_match:JSON.stringify(names(rows))===JSON.stringify(names(exactRows)),binding_fingerprint_match_if_migration_ignored:bindingsMatch,other_runtime_matches:otherRuntimeMatches,migration_metadata_matches:c?.migration_tag===a?.migration_tag,old_fp:oldFp,exact_exports:Object.entries(exact.exports??{}).map(([name,v])=>({name,type:v.type,storage:v.storage??null,state:v.state??null})),main_module:exact.main_module??null,module_bytes:module?Buffer.from(module.content_base64,"base64").length:null,module_sha256:module?createHash("sha256").update(Buffer.from(module.content_base64,"base64")).digest("hex"):null,cron_unchanged:s.schedules?.length===1&&s.schedules[0].cron==="* * * * *",routing_unchanged:h.enabled===true&&h.previews_enabled===true,activated:false,read_only:true,secret_values_read:false}}));
-}
 try{
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1","context_denied");
  const q=JSON.parse(readFileSync(".github/cibridge-1-maintenance-check.json","utf8"));
- if(q.operation==="inspect-1.0-upload-result"){need(q.observed_version===observedUpload.id&&q.upload_run===47302558927,"request_mismatch");await diagnoseOriginalUpload();console.log(JSON.stringify({maintenance_baseline:await inspect(plans[1])}));}
- else for(const p of plans)console.log(JSON.stringify({maintenance_baseline:await inspect(p)}));
+ need(JSON.stringify(q)===JSON.stringify({"operation":"inspect-1.0-outage-maintenance-baseline","request_id":"cibridge-1-outage-preflight-20261204","public_source":"4b195f55957cc9f656465434eb3f9d419c8323c3","original_source":"101b1cb14fbacd2c07e56f21ab60e818534d1fd6","validation_run":47368377221}),"request_mismatch");
+ const git=args=>execFileSync("git",args,{env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_TERMINAL_PROMPT:"0"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000}).trim();
+ const head=git(["rev-parse","HEAD"]);
+ need(head===process.env.GITHUB_SHA&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0"&&git(["diff","--name-only","HEAD^","HEAD"])===".github/cibridge-1-maintenance-check.json","request_stale");
+ for(const p of plans){const v=await inspect(p);need(v.exact_api.available&&v.exact_api.bindings_match,"exact_api_unavailable");console.log(JSON.stringify({maintenance_baseline:v}));}
  console.log(JSON.stringify({maintenance_preflight:true,read_only:true,activated:false}));
 }catch(e){console.error("MAINTENANCE INSPECT FAILED: "+(/^[a-z0-9_]{1,120}$/.test(e?.message||"")?e.message:"inspection_failed"));process.exitCode=1;}

@@ -164,7 +164,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/cibridge-1-maintenance-check.json"
-          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"inspect-1.0-upload-result",observed_version:"459327a0-7e85-4be2-9d71-3a3726cbb199",upload_run:47302558927}))process.exit(1)'
+          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({"operation":"inspect-1.0-outage-maintenance-baseline","request_id":"cibridge-1-outage-preflight-20261204","public_source":"4b195f55957cc9f656465434eb3f9d419c8323c3","original_source":"101b1cb14fbacd2c07e56f21ab60e818534d1fd6","validation_run":47368377221}))process.exit(1)'
           node --check .github/scripts/cibridge-web-read.mjs
           node .github/scripts/cibridge-web-read.mjs --self-test
           node --check .github/scripts/cibridge-1-maintenance-inspect.mjs
