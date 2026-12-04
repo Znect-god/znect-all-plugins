@@ -1256,3 +1256,8 @@ it("preserves public session routing and catalog clearing after private security
  }
  expect(publicDashboard("mcp")).toContain('function disconnect(){privateSecurity.reset();var n=get("public-catalog-status");if(n){n.hidden=true;n.textContent="";}invalidate();');
 });
+
+
+it("keeps the Security Center same-origin gateway credential mode without treating cookies as Bridge auth",()=>{
+ expect(PUBLIC_SECURITY_SCRIPT).toContain('headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"');
+});

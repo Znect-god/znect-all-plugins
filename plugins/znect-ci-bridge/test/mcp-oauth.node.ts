@@ -98,7 +98,7 @@ test("issuer preflight verifies public discovery without any secrets and refuses
     return Response.json(meta);
   };
   const result=await checkIssuer(config.issuer,config.introspectionEndpoint,fetcher);
-  assert.equal(result.metadata_verified,true);assert.equal(result.live_oauth_verified,false);assert.equal(result.resource_bound_token_verified,false);assert.equal(calls,1);
+  assert.equal(result.metadata_verified,true);assert.deepEqual(result.chatgpt_registration_candidates,["cimd"]);assert.deepEqual(result.chatgpt_cimd_auth_methods,["none"]);assert.equal(result.callback_mode_candidate,"connection_specific");assert.equal(result.chatgpt_connection_verified,false);assert.equal(result.live_oauth_verified,false);assert.equal(result.resource_bound_token_verified,false);assert.equal(calls,1);
   for(const patch of [{issuer:"https://evil.example"},{code_challenge_methods_supported:["plain"]},{introspection_endpoint:"https://evil.example/introspect"},{response_types_supported:["token"]}]){
     await assert.rejects(checkIssuer(config.issuer,config.introspectionEndpoint,async()=>Response.json({...meta,...patch})));
   }
@@ -133,4 +133,27 @@ test("private subject grants pin provider identity, strip unrelated metadata and
  assert.throws(()=>oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:"{}"}));
  const parsed=JSON.parse(grants);parsed.grants[0].connections.push(parsed.grants[0].connections[0]);assert.throws(()=>oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:JSON.stringify(parsed)}));
  const legacy=oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:undefined});assert.equal(scopeOAuthEnvironment(legacy,"owner",e),e);
+});
+
+
+test("issuer preflight distinguishes CIMD, DCR, callback and missing capability evidence without credentials",async()=>{
+ const {checkIssuer}=await import("../editions/mcp/src/issuer-preflight");
+ const meta={issuer:config.issuer,authorization_endpoint:config.issuer+"/authorize",token_endpoint:config.issuer+"/token",introspection_endpoint:config.introspectionEndpoint,code_challenge_methods_supported:["S256"],response_types_supported:["code"],client_id_metadata_document_supported:true};
+ const check=(patch:Record<string,unknown>)=>checkIssuer(config.issuer,config.introspectionEndpoint,async(_url,init)=>{
+  assert.equal(new Headers(init?.headers).has("authorization"),false);
+  return Response.json({...meta,...patch});
+ });
+ const unsupported=await check({token_endpoint_auth_methods_supported:["client_secret_basic"]});
+ assert.deepEqual(unsupported.chatgpt_registration_candidates,[]);
+ assert.ok(unsupported.review_required.includes("no_advertised_chatgpt_cimd_auth_method"));
+ assert.ok(unsupported.review_required.includes("compatible_registration_not_established"));
+ const modern=await check({token_endpoint_auth_methods_supported:["private_key_jwt","none"],authorization_response_iss_parameter_supported:true,scopes_supported:["ci:read"]});
+ assert.deepEqual(modern.chatgpt_registration_candidates,["cimd"]);
+ assert.equal(modern.callback_mode_candidate,"stable_issuer_identification");
+ assert.deepEqual(modern.review_required,[]);
+ assert.equal(modern.chatgpt_connection_verified,false);
+ const dcr=await check({registration_endpoint:config.issuer+"/register",token_endpoint_auth_methods_supported:["client_secret_basic"]});
+ assert.deepEqual(dcr.chatgpt_registration_candidates,["dcr"]);
+ assert.equal(dcr.manual_registration_verified,false);
+ const missing=await check({});assert.deepEqual(missing.chatgpt_registration_candidates,[]);assert.ok(missing.review_required.includes("token_endpoint_auth_methods_not_advertised"));
 });

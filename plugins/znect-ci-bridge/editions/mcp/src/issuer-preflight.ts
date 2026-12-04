@@ -40,9 +40,27 @@ export async function checkIssuer(issuer:string,introspectionEndpoint:string,fet
   }
   const methods=strings(data.token_endpoint_auth_methods_supported);
   const cimd=data.client_id_metadata_document_supported===true;
+  // Metadata is evidence of advertised capabilities only. A CIMD client can
+  // select none or private_key_jwt, not a shared client secret. DCR and manually
+  // registered clients have separate configuration and acceptance requirements.
+  const cimdMethods=methods.filter(m=>m==="none"||m==="private_key_jwt");
+  const registrationCandidates:string[]=[];
+  if(cimd&&cimdMethods.length)registrationCandidates.push("cimd");
+  if(dynamicRegistration&&methods.some(m=>["none","client_secret_basic","client_secret_post","private_key_jwt"].includes(m)))registrationCandidates.push("dcr");
+  const stableCallback=data.authorization_response_iss_parameter_supported===true;
+  const scopeAdvertised=strings(data.scopes_supported).includes("ci:read");
+  const review:string[]=[];
+  if(!methods.length)review.push("token_endpoint_auth_methods_not_advertised");
+  if(cimd&&!cimdMethods.length)review.push("no_advertised_chatgpt_cimd_auth_method");
+  if(!registrationCandidates.length)review.push("compatible_registration_not_established");
+  if(!stableCallback)review.push("verify_connection_specific_callback");
+  if(!scopeAdvertised)review.push("ci_read_scope_not_advertised");
   return {metadata_verified:true,pkce_s256:true,authorization_code:true,introspection_endpoint_matches:true,
     client_id_metadata_document_supported:cimd,dynamic_registration_advertised:dynamicRegistration,
-    token_endpoint_auth_methods:methods,scope_ci_read_advertised:strings(data.scopes_supported).includes("ci:read"),
+    token_endpoint_auth_methods:methods,scope_ci_read_advertised:scopeAdvertised,
+    chatgpt_registration_candidates:registrationCandidates,chatgpt_cimd_auth_methods:cimdMethods,
+    authorization_response_issuer_advertised:stableCallback,callback_mode_candidate:stableCallback?"stable_issuer_identification":"connection_specific",
+    review_required:review,manual_registration_verified:false,chatgpt_connection_verified:false,
     resource_bound_token_verified:false,live_oauth_verified:false,
     next:"Verify real resource-bound access token, subject, scope, registration and revocation with the chosen client."};
 }

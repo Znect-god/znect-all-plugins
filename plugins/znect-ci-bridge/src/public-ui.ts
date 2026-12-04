@@ -62,7 +62,7 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
   return {provider:p,key,node};
  }
  const route="/public/security/"+mode;
- function request(path,method,key,signal){return fetch(path,{method,headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});}
+ function request(path,method,key,signal){return fetch(path,{method,headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer",signal});}
  async function bounded(response){
   if(!response.body||!/application\/json/i.test(response.headers.get("content-type")||""))throw Error("response");
   const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});let size=0,text="";
