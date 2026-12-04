@@ -51,6 +51,8 @@ export interface SecretEnv {
   ZNECT_GITHUB_ACTIONS_CREDENTIALS?: string;
   MCP_INTROSPECTION_CLIENT_SECRET?: string;
   MCP_REQUEST_ACCESS_TOKEN?: string;
+  /** Internal request-local redaction only, never provider authorization. */
+  redactionOnlySecrets?: readonly string[];
 }
 
 export async function safeEqual(a: string, b: string): Promise<boolean> {
@@ -73,7 +75,7 @@ const quotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]
 const unquotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)([^\"'\\s,;&}]+)", "gi");
 
 function secretValues(env:SecretEnv):(string|undefined)[] {
-  return [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN, ...githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS)];
+  return [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN, ...githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS), ...(env.redactionOnlySecrets??[])];
 }
 
 export function redactKnownSecrets(value:string,env:SecretEnv):string {

@@ -7,7 +7,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import type { ReadApiEnv } from "../../../src/read-api";
 import { buildServer, configuration } from "./server";
-import { authorize, challenge, oauthConfiguration, protectedResourceMetadata, type OAuthConfig } from "./oauth";
+import { authorize, challenge, oauthConfiguration, protectedResourceMetadata, scopeOAuthEnvironment, oauthIsKnownCredential, type OAuthConfig } from "./oauth";
 import { bridgeHealth, healthCors } from "../../../src/bridge-info";
 import { connectionCsp, mcpLanding } from "../../../src/connection-panel";
 
@@ -49,16 +49,20 @@ export function createRemoteServer(tls:ServerOptions,config:OAuthConfig,env:Read
       used++;active++;
       // Hold admission until handler finishes, even on client disconnect.
       try{
+        const supplied=/^Bearer (.+)$/i.exec(req.headers.authorization??"")?.[1];
+        if(supplied&&supplied.length<=8192&&await oauthIsKnownCredential(supplied,env,config.clientSecret))return reject(401,{"WWW-Authenticate":challenge(config,{ok:false,status:401,reason:"invalid_token"})});
         const auth=await authorize(req.headers.authorization,config,fetcher);
         if(!auth.ok){
           if(auth.status===503)return reject(503,{"Retry-After":"5"});
           return reject(auth.status,{"WWW-Authenticate":challenge(config,auth)});
         }
         if(req.destroyed||res.destroyed)return;
-        // Each approved subject sees the same configured registry; private single-operator edition.
-        // The incoming OAuth credential is never passed upstream to CircleCI.
+        // A configured subject policy is applied before tool registration.
+        // The incoming OAuth credential is redaction-only, never provider auth.
         const bearer=req.headers.authorization!.slice(7);
-        const handler=toNodeHandler(createMcpHandler(()=>buildServer({...env,MCP_ACCESS_TOKEN:bearer,MCP_INTROSPECTION_CLIENT_SECRET:config.clientSecret},true)));
+        const scoped=scopeOAuthEnvironment(config,auth.subject,{...env,MCP_REQUEST_ACCESS_TOKEN:bearer,MCP_INTROSPECTION_CLIENT_SECRET:config.clientSecret});
+        if(!scoped)return reject(403);
+        const handler=toNodeHandler(createMcpHandler(()=>buildServer(scoped,true)));
         await handler(req,res);
       }finally{active--;}
     }catch{if(!res.headersSent)reject(500);else res.destroy();}

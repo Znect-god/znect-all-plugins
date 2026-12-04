@@ -5,7 +5,7 @@ import { mkdtempSync,readFileSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { request } from "node:https";
-import { authorize,oauthConfiguration,protectedResourceMetadata,validateIntrospection,type OAuthConfig } from "../editions/mcp/src/oauth";
+import { authorize,oauthConfiguration,protectedResourceMetadata,validateIntrospection,scopeOAuthEnvironment,type OAuthConfig } from "../editions/mcp/src/oauth";
 import { createRemoteServer } from "../editions/mcp/src/remote";
 const config:OAuthConfig={resource:"https://bridge.example/mcp",issuer:"https://id.example",introspectionEndpoint:"https://id.example/introspect",clientId:"resource-client",clientSecret:"test-resource-secret-123",allowedSubjects:new Set(["operator"])};
 const claims={active:true,iss:config.issuer,aud:[config.resource],sub:"operator",scope:"ci:read",exp:Math.floor(Date.now()/1000)+600,token_type:"Bearer"};
@@ -106,4 +106,24 @@ test("issuer discovery uses RFC 8414 path then OIDC fallback on 404 only",async(
     return Response.json({issuer,authorization_endpoint:issuer+"/authorize",token_endpoint:issuer+"/token",introspection_endpoint:endpoint,code_challenge_methods_supported:["S256"],response_types_supported:["code"]});
   });
   assert.deepEqual(paths,["https://id.example/.well-known/oauth-authorization-server/tenant","https://id.example/tenant/.well-known/openid-configuration"]);
+});
+
+
+test("private subject grants pin provider identity, strip unrelated metadata and deny stale or revoked scopes",()=>{
+ const raw="{\"version\":1,\"projects\":[{\"id\":\"alpha\",\"name\":\"Alpha\",\"repositories\":[{\"fullName\":\"Example/Alpha\"},{\"fullName\":\"Example/Foreign\"}],\"components\":[{\"id\":\"foreign-component\",\"name\":\"Hidden component\",\"repository\":\"Example/Foreign\"}],\"connections\":[{\"id\":\"circle\",\"provider\":\"circleci\",\"projectSlug\":\"gh/Example/Alpha\"},{\"id\":\"github\",\"provider\":\"github-actions\",\"repository\":\"Example/Foreign\",\"repositoryId\":123}]},{\"id\":\"beta\",\"name\":\"Beta\",\"repositories\":[{\"fullName\":\"Example/Beta\"}],\"connections\":[{\"id\":\"github\",\"provider\":\"github-actions\",\"repository\":\"Example/Beta\",\"repositoryId\":456}]}]}",grants="{\"version\":1,\"grants\":[{\"subject\":\"owner\",\"connections\":[{\"projectId\":\"alpha\",\"connectionId\":\"circle\",\"provider\":\"circleci\",\"projectSlug\":\"gh/Example/Alpha\"}]},{\"subject\":\"other\",\"connections\":[{\"projectId\":\"beta\",\"connectionId\":\"github\",\"provider\":\"github-actions\",\"repository\":\"Example/Beta\",\"repositoryId\":456}]}]}",credentials="{\"version\":1,\"connections\":[{\"projectId\":\"alpha\",\"connectionId\":\"github\",\"token\":\"github_pat_fixture_foreign_123\"},{\"projectId\":\"beta\",\"connectionId\":\"github\",\"token\":\"github_pat_fixture_beta_123\"}]}";
+ const settings={MCP_RESOURCE_URL:config.resource,MCP_OAUTH_ISSUER:config.issuer,MCP_INTROSPECTION_URL:config.introspectionEndpoint,MCP_INTROSPECTION_CLIENT_ID:config.clientId,MCP_INTROSPECTION_CLIENT_SECRET:config.clientSecret,MCP_ALLOWED_SUBJECTS:'["owner","other","revoked"]',MCP_OAUTH_SUBJECT_GRANTS:grants};
+ const c=oauthConfiguration(settings),e={CIRCLECI_TOKEN:"fixture-circle",ZNECT_PROJECT_REGISTRY:raw,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials};
+ const a=scopeOAuthEnvironment(c,"owner",e),b=scopeOAuthEnvironment(c,"other",e);assert.ok(a&&b);
+ assert.equal(a.CIRCLECI_TOKEN,e.CIRCLECI_TOKEN);assert.equal(a.ZNECT_GITHUB_ACTIONS_CREDENTIALS,undefined);
+ assert.doesNotMatch(a.ZNECT_PROJECT_REGISTRY!,/Foreign|Beta|Hidden component/);
+ assert.equal(b.CIRCLECI_TOKEN,"");assert.match(b.ZNECT_GITHUB_ACTIONS_CREDENTIALS!,/fixture_beta/);assert.doesNotMatch(b.ZNECT_GITHUB_ACTIONS_CREDENTIALS!,/fixture_foreign/);
+ assert.doesNotMatch(b.ZNECT_PROJECT_REGISTRY!,/Alpha|Foreign/);
+ assert.ok(b.redactionOnlySecrets?.includes("fixture-circle"));
+ assert.equal(scopeOAuthEnvironment(c,"revoked",e),null);assert.equal(scopeOAuthEnvironment(c,"unknown",e),null);
+ assert.equal(scopeOAuthEnvironment(c,"owner",{...e,ZNECT_PROJECT_REGISTRY:raw.replace("gh/Example/Alpha","gh/Example/Changed")}),null);
+ assert.equal(scopeOAuthEnvironment(c,"other",{...e,ZNECT_PROJECT_REGISTRY:raw.replace('"repositoryId":456','"repositoryId":789')}),null);
+ assert.equal(scopeOAuthEnvironment(oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:'{"version":1,"grants":[]}'}),"owner",e),null);
+ assert.throws(()=>oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:"{}"}));
+ const parsed=JSON.parse(grants);parsed.grants[0].connections.push(parsed.grants[0].connections[0]);assert.throws(()=>oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:JSON.stringify(parsed)}));
+ const legacy=oauthConfiguration({...settings,MCP_OAUTH_SUBJECT_GRANTS:undefined});assert.equal(scopeOAuthEnvironment(legacy,"owner",e),e);
 });

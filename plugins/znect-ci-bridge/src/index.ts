@@ -11,6 +11,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
 import { DASHBOARD_HTML } from "./ui";
 import {resolveBrowserSession} from "./browser-session";
+import { scopeOAuthEnvironment } from "./oauth-resource";
 import { handleWorkerOAuth,workerOAuthConfiguration,OAUTH_PATH,METADATA_PATH,type WorkerOAuthEnv } from "./worker-oauth";
 import { resolveSetup,setupEnabled,SetupConfigurationStore,type SetupEnv } from "./managed-setup";
 export { SetupConfigurationStore };
@@ -36,6 +37,7 @@ import {
 interface Env extends SetupEnv, WorkerOAuthEnv {
   artifactAdmission?:ArtifactTransferAdmission;
   MCP_REQUEST_ACCESS_TOKEN?: string;
+  redactionOnlySecrets?: readonly string[];
   DIRECT_CATALOG_COMPLETE?: boolean;
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
   /** Explicit opt-in for the maintainer's historical pilot only. */
@@ -212,7 +214,7 @@ function createServer(env: Env, oauth=false) {
   }
   if(!env.CIRCLECI_TOKEN){
     if(githubEnabled){
-      server.registerTool("list_projects",{description:"List this authenticated GitHub Actions connection registry; availability not implied.",annotations:{readOnlyHint:true},inputSchema:z.object({})},async()=>read("/api/v1/projects",{}));
+      server.registerTool("list_projects",{description:"List this authenticated GitHub Actions connection registry; availability not implied.",annotations:{readOnlyHint:true},...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),inputSchema:z.object({})},async()=>read("/api/v1/projects",{}));
     }
     return server;
   }
@@ -733,7 +735,7 @@ export default {
       return response;
     }
     if ((url.pathname === "/" || url.pathname === "/connect/mcp") && request.method === "GET") {
-      let html = url.pathname === "/connect/mcp" ? hybridMcpLanding((()=>{try{return !!workerOAuthConfiguration(env,url.origin)&&!!env.CIRCLECI_TOKEN;}catch{return false;}})()) :
+      let html = url.pathname === "/connect/mcp" ? hybridMcpLanding((()=>{try{const cfg=workerOAuthConfiguration(env,url.origin);return !!cfg&&(!!env.CIRCLECI_TOKEN||!!cfg.subjectGrants&&githubActionsMcpConfigured(env));}catch{return false;}})()) :
         DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp"));
       html=enablePrivateSecurityStatus(html);
       if(env.ZNECT_GITHUB_ACTIONS_ENABLED==="true")html=attachPrivateGithubPanel(html,url.pathname==="/connect/mcp"?"mcp":"web");
@@ -752,7 +754,14 @@ export default {
     if (url.pathname === "/webhooks/circleci") return handleCircleCiWebhook(request, env);
     if (url.pathname.startsWith("/api/")) return handleReadOnlyApi(request, env);
     if ([OAUTH_PATH,METADATA_PATH,"/.well-known/oauth-protected-resource"].includes(url.pathname)) {
-      return handleWorkerOAuth(request,env,(verified,token)=>createMcpHandler(()=>createServer({...env,MCP_REQUEST_ACCESS_TOKEN:token},true),{route:OAUTH_PATH,corsOptions:false})(verified,env,ctx));
+      return handleWorkerOAuth(request,env,async(verified,token,subject,config)=>{
+        const scoped=scopeOAuthEnvironment(config,subject,{...env,MCP_REQUEST_ACCESS_TOKEN:token});
+        if(!scoped)return json({error:"oauth_connection_denied"},403);
+        // No project-wide event store, setup, artifact tickets or inherited
+        // registry fragments on a connection-granted request.
+        const requestEnv:Env=config.subjectGrants?{...scoped,WEB_ACCESS_TOKEN:"",MCP_ACCESS_TOKEN:"",CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,MCP_RATE_LIMITER:env.MCP_RATE_LIMITER}:{...env,MCP_REQUEST_ACCESS_TOKEN:token};
+        return createMcpHandler(()=>createServer(requestEnv,true),{route:OAUTH_PATH,corsOptions:false})(verified,requestEnv,ctx);
+      });
     }
     if (url.pathname !== "/mcp") return json({ error: "Not found" }, 404);
     if ((!env.CIRCLECI_TOKEN&&!githubActionsMcpConfigured(env)) || !env.MCP_ACCESS_TOKEN) return json({ error: "Worker secrets are not configured." }, 503);

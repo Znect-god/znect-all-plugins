@@ -75,3 +75,30 @@ describe("separate Worker OAuth MCP resource",()=>{
   expect(raw).not.toContain("oauth-token");
  });
 });
+
+
+describe("E6 private subject-specific OAuth grants",()=>{
+ const registry="{\"version\":1,\"projects\":[{\"id\":\"alpha\",\"name\":\"Alpha\",\"repositories\":[{\"fullName\":\"Example/Alpha\"},{\"fullName\":\"Example/Foreign\"}],\"components\":[{\"id\":\"foreign-component\",\"name\":\"Hidden component\",\"repository\":\"Example/Foreign\"}],\"connections\":[{\"id\":\"circle\",\"provider\":\"circleci\",\"projectSlug\":\"gh/Example/Alpha\"},{\"id\":\"github\",\"provider\":\"github-actions\",\"repository\":\"Example/Foreign\",\"repositoryId\":123}]},{\"id\":\"beta\",\"name\":\"Beta\",\"repositories\":[{\"fullName\":\"Example/Beta\"}],\"connections\":[{\"id\":\"github\",\"provider\":\"github-actions\",\"repository\":\"Example/Beta\",\"repositoryId\":456}]}]}",grants="{\"version\":1,\"grants\":[{\"subject\":\"owner\",\"connections\":[{\"projectId\":\"alpha\",\"connectionId\":\"circle\",\"provider\":\"circleci\",\"projectSlug\":\"gh/Example/Alpha\"}]},{\"subject\":\"other\",\"connections\":[{\"projectId\":\"beta\",\"connectionId\":\"github\",\"provider\":\"github-actions\",\"repository\":\"Example/Beta\",\"repositoryId\":456}]}]}",credentials="{\"version\":1,\"connections\":[{\"projectId\":\"alpha\",\"connectionId\":\"github\",\"token\":\"github_pat_fixture_foreign_123\"},{\"projectId\":\"beta\",\"connectionId\":\"github\",\"token\":\"github_pat_fixture_beta_123\"}]}";
+ const isolated={...env,MCP_ALLOWED_SUBJECTS:'["owner","other","revoked"]',MCP_OAUTH_SUBJECT_GRANTS:grants,ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials};
+ function rpc(name:string,args:Record<string,unknown>={},token="oauth-alpha"){
+  return new Request(origin+OAUTH_PATH,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":name},body:JSON.stringify({jsonrpc:"2.0",id:9,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
+ }
+ async function payload(r:Response){expect(r.status).toBe(200);const raw=await r.text(),line=raw.split(/\r?\n/).find(l=>l.startsWith("data:"));return JSON.parse(line?line.slice(5).trim():raw).result;}
+ it("isolates registered connections in actual Worker MCP requests; denies absent/revoked grants and registry drift",async()=>{
+  const io=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   expect(String(input)).toBe(issuer+"/introspect");
+   const token=new URLSearchParams(String(init?.body)).get("token");
+   return Response.json({...claims,sub:token==="oauth-beta"?"other":token==="oauth-revoked"?"revoked":"owner"});
+  });vi.stubGlobal("fetch",io);const ctx={} as ExecutionContext;
+  const a=await payload(await worker.fetch(rpc("list_projects"),isolated,ctx));expect(JSON.parse(a.content[0].text).projects).toMatchObject([{id:"alpha",connections:[{id:"circle",provider:"circleci"}]}]);expect(JSON.stringify(a)).not.toMatch(/Beta|Foreign|github_pat_/);
+  const b=await payload(await worker.fetch(rpc("list_projects",{},"oauth-beta"),isolated,ctx));expect(JSON.parse(b.content[0].text).projects).toMatchObject([{id:"beta",connections:[{id:"github",provider:"github-actions"}]}]);expect(JSON.stringify(b)).not.toMatch(/Alpha|Foreign|github_pat_/);
+  const foreign=await payload(await worker.fetch(rpc("check_connection",{project_id:"beta",connection_id:"github"}),isolated,ctx));expect(foreign.isError).toBe(true);
+  expect((await worker.fetch(rpc("list_projects",{},"oauth-revoked"),isolated,ctx)).status).toBe(403);
+  const drift=registry.replace("gh/Example/Alpha","gh/Example/Changed");
+  expect((await worker.fetch(rpc("list_projects"),{...isolated,ZNECT_PROJECT_REGISTRY:drift},ctx)).status).toBe(403);
+  expect((await worker.fetch(rpc("list_projects"),{...isolated,MCP_OAUTH_SUBJECT_GRANTS:'{"version":1,"grants":[]}'},ctx)).status).toBe(403);
+  expect(io).toHaveBeenCalledTimes(6);
+  expect((await worker.fetch(rpc("list_projects",{},"github_pat_fixture_beta_123"),isolated,ctx)).status).toBe(401);expect(io).toHaveBeenCalledTimes(6);
+  expect((await worker.fetch(rpc("list_projects"),{...isolated,MCP_OAUTH_SUBJECT_GRANTS:"invalid"},ctx)).status).toBe(503);
+ });
+});
