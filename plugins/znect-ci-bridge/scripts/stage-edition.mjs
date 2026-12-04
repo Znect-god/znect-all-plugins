@@ -60,6 +60,7 @@ if (edition === "standard") {
   }
 } else {
   copy("editions/mcp/tsconfig.json","tsconfig.json");
+  copy("src/github-actions-mcp.ts");
   for(const file of ["server.ts","http.ts","stdio.ts","oauth.ts","remote.ts","issuer-preflight.ts"]) copy("editions/mcp/src/"+file);
   copy("test/mcp-standalone.node.ts");
   copy("test/mcp-oauth.node.ts");

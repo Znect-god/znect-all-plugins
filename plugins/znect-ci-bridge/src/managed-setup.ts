@@ -143,13 +143,15 @@ export async function unseal(value:Encrypted,admin:string):Promise<Configuration
 }
 // Independent public GitHub Web payload. Legacy managed configuration cannot
 // decrypt this record, even given the same locator key; no fake CircleCI PAT.
-const GITHUB_SESSION_DOMAIN="znect-public-github-web-v1";
-export async function sealGithubSession(value:PublicGithubInput,admin:string):Promise<Encrypted>{
+const githubSessionDomain=(mode:"web"|"mcp")=>"znect-public-github-"+mode+"-v1";
+export async function sealGithubSession(value:PublicGithubInput,admin:string,mode:"web"|"mcp"="web"):Promise<Encrypted>{
+ const GITHUB_SESSION_DOMAIN=githubSessionDomain(mode);
  const config=parsePublicGithubInput(value),iv=crypto.getRandomValues(new Uint8Array(12));
  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(GITHUB_SESSION_DOMAIN)},await key(GITHUB_SESSION_DOMAIN+"\0"+admin),enc.encode(JSON.stringify(config)));
  return {iv:b64(iv),data:b64(new Uint8Array(data))};
 }
-export async function unsealGithubSession(value:Encrypted,admin:string):Promise<PublicGithubInput>{
+export async function unsealGithubSession(value:Encrypted,admin:string,mode:"web"|"mcp"="web"):Promise<PublicGithubInput>{
+ const GITHUB_SESSION_DOMAIN=githubSessionDomain(mode);
  const raw=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(value.iv),additionalData:enc.encode(GITHUB_SESSION_DOMAIN)},await key(GITHUB_SESSION_DOMAIN+"\0"+admin),bytes(value.data));
  return parsePublicGithubInput(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw)));
 }

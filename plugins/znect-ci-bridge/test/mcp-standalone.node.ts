@@ -6,9 +6,9 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { buildServer } from "../editions/mcp/src/server";
 const env={CIRCLECI_TOKEN:"test-circle-secret",MCP_ACCESS_TOKEN:"test-mcp-secret",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Znect-god/znect-forge"}],components:[],connections:[{id:"circle",provider:"circleci",projectSlug:"gh/Znect-god/znect-forge"}]}]})};
 const handler=createMcpHandler(()=>buildServer(env));
-async function rpc(method:string,params:Record<string,unknown>={}){
+async function rpc(method:string,params:Record<string,unknown>={},activeHandler=handler){
   const req=new Request("http://127.0.0.1:8788/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":method,...(typeof params.name==="string"?{"Mcp-Name":params.name}:{})},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params:{...params,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
-  const response=await handler.fetch(req);
+  const response=await activeHandler.fetch(req);
   assert.equal(response.status,200);
   const body=await response.text();
   return JSON.parse(body.split(/\r?\n/).find(x=>x.startsWith("data:"))?.slice(5).trim()??body);
@@ -184,4 +184,25 @@ test("standalone MCP returns a binary descriptor without HTTP download authority
   const rejected=await rpc("tools/call",{name:"list_job_artifacts",arguments:missing});
   assert.equal(rejected.result.isError,true);assert.equal(requests,3);
  }finally{globalThis.fetch=original;}
+});
+
+test("GitHub-only independent MCP exposes only read tools, never CircleCI or binary",async()=>{
+ const token="github_pat_fixture_read_only",ghEnv={CIRCLECI_TOKEN:"",MCP_ACCESS_TOKEN:"mcp-fixture-0123456789abcdef01234567",ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:JSON.stringify({version:1,connections:[{projectId:"forge",connectionId:"github-ci",token}]}),ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Example/Forge"}],connections:[{id:"github-ci",provider:"github-actions",repository:"Example/Forge",repositoryId:123}]}]})};
+ const ghHandler=createMcpHandler(()=>buildServer(ghEnv));
+ const listed=await rpc("tools/list",{},ghHandler);
+ assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["get_bridge_info","github_actions_get_job_logs","github_actions_get_run","github_actions_list_artifacts","github_actions_list_jobs","github_actions_list_runs","github_actions_test_summary","list_projects"]);
+ assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
+ const saved=globalThis.fetch;let calls=0;
+ globalThis.fetch=async(input,init)=>{
+  calls++;const url=new URL(String(input));assert.equal(url.origin,"https://api.github.com");assert.equal(init?.method,"GET");assert.equal(new Headers(init?.headers).get("authorization"),"Bearer "+token);
+  return Response.json(url.pathname.endsWith("/actions/runs")?{total_count:0,workflow_runs:[]}:{id:123,full_name:"Example/Forge"});
+ };
+ try{
+  const rejected=await rpc("tools/call",{name:"github_actions_list_runs",arguments:{project_id:"foreign",connection_id:"github-ci"}},ghHandler);
+  assert.equal(rejected.result.isError,true);assert.equal(calls,0);
+  const result=await rpc("tools/call",{name:"github_actions_list_runs",arguments:{project_id:"forge",connection_id:"github-ci",limit:1}},ghHandler);
+  assert.equal(result.result.isError??false,false);assert.equal(calls,2);
+  assert.deepEqual(result.result.structuredContent,JSON.parse(result.result.content[0].text));
+  assert.equal(result.result.structuredContent.provider,"github-actions");assert.ok(!JSON.stringify(result).includes(token));
+ }finally{globalThis.fetch=saved;}
 });

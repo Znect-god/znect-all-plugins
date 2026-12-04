@@ -1006,3 +1006,33 @@ describe("public isolated GitHub-only Web session",()=>{
   await expect(unseal(envelope,"fixture-locator")).rejects.toThrow();
  });
 });
+
+describe("public GitHub-only MCP isolation",()=>{
+ it("creates a separately encrypted MCP capability, rejects Web and mixed modes, and revokes",async()=>{
+  const f=fixture(),repo={repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only"},path="/public/github-actions/mcp/session";
+  f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="true";
+  const provider=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://api.github.com");expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+repo.token);
+   return Response.json(u.pathname.endsWith("/actions/runs")?{total_count:0,workflow_runs:[]}:{id:123,full_name:"Example/Forge"});
+  });vi.stubGlobal("fetch",provider);
+  expect((await f.call(path,"POST",undefined,repo)).status).toBe(404);expect(provider).not.toHaveBeenCalled();
+  f.env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED="true";
+  const response=await f.call(path,"POST",undefined,repo);expect(response.status).toBe(201);
+  const a=await response.json() as any;expect(a.webToken).toBeUndefined();expect(a.mcpToken).toMatch(/^gha-mcp:[a-f0-9]{64}\.[a-f0-9]{64}$/);
+  expect((await f.call("/api/v1/projects","GET",a.mcpToken)).status).toBe(401);
+  expect((await f.call("/public/github-actions/session","DELETE",a.mcpToken)).status).toBe(401);
+  expect((await f.call("/mcp","POST",a.mcpToken,[{jsonrpc:"2.0",method:"tools/list"}])).status).toBe(400);
+  const message={jsonrpc:"2.0",id:1,method:"tools/list"};
+  expect((await f.call("/mcp","POST",a.mcpToken,message)).status).toBe(200);
+  expect(f.dispatch.mock.calls.at(-1)![1]).toMatchObject({CIRCLECI_TOKEN:"",WEB_ACCESS_TOKEN:"",MCP_ACCESS_TOKEN:a.mcpToken,ZNECT_GITHUB_ACTIONS_ENABLED:"true"});
+  expect((await f.call("/mcp","POST","gha-web:"+a.mcpToken.slice(8),message)).status).toBe(401);
+  const encrypted=await sealGithubSession(repo,"fixture-locator","mcp");
+  await expect(unsealGithubSession(encrypted,"fixture-locator","web")).rejects.toThrow();
+  expect(await unsealGithubSession(encrypted,"fixture-locator","mcp")).toEqual(repo);
+  f.env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED="false";
+  expect((await f.call("/mcp","POST",a.mcpToken,message)).status).toBe(404);
+  expect((await f.call(path,"DELETE",a.mcpToken)).status).toBe(204);
+  f.env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED="true";
+  expect((await f.call("/mcp","POST",a.mcpToken,message)).status).toBe(401);
+ });
+});

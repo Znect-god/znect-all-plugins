@@ -1,3 +1,4 @@
+import {githubActionsMcpConfigured,registerGithubActionsTools} from "./github-actions-mcp";
 import { handleReadOnlyRequest } from "./read-api";
 import { BRIDGE_VERSION, bridgeInfo, artifactDownloadInfo } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
@@ -193,6 +194,14 @@ function createServer(env: Env, oauth=false) {
     return {content:[{type:"text" as const,text:response.ok&&params.report_format==="compact-v1"&&data.report_format==="compact-v1"?JSON.stringify(data):stringifyBoundedJson(response.ok?(adapt?adapt(data):data):{...data,...retry},limit)}],...(response.ok?{}:{isError:true})};
   }
 
+  const githubEnabled=registerGithubActionsTools(server,env,oauth);
+  if(!env.CIRCLECI_TOKEN){
+    if(githubEnabled){
+      server.registerTool("list_projects",{description:"List this authenticated GitHub Actions connection registry; availability not implied.",annotations:{readOnlyHint:true},inputSchema:z.object({})},async()=>read("/api/v1/projects",{}));
+      server.registerTool("get_bridge_info",{description:"Identify the GitHub-only read-only MCP session.",annotations:{readOnlyHint:true},inputSchema:z.object({})},async()=>{const info={service:"znect-ci-bridge",product_version:BRIDGE_VERSION,active_mode:"mcp",permissions:"read-only",provider:"github-actions",provider_connectivity:"not_checked",binary_transfer:false};return {content:[{type:"text" as const,text:JSON.stringify(info)}],structuredContent:info};});
+    }
+    return server;
+  }
   server.registerTool(
     "list_recent_builds",
     {
@@ -730,7 +739,7 @@ export default {
       return handleWorkerOAuth(request,env,(verified,token)=>createMcpHandler(()=>createServer({...env,MCP_REQUEST_ACCESS_TOKEN:token},true),{route:OAUTH_PATH,corsOptions:false})(verified,env,ctx));
     }
     if (url.pathname !== "/mcp") return json({ error: "Not found" }, 404);
-    if (!env.CIRCLECI_TOKEN || !env.MCP_ACCESS_TOKEN) return json({ error: "Worker secrets are not configured." }, 503);
+    if ((!env.CIRCLECI_TOKEN&&!githubActionsMcpConfigured(env)) || !env.MCP_ACCESS_TOKEN) return json({ error: "Worker secrets are not configured." }, 503);
 
     const authorization = request.headers.get("authorization") ?? "";
     const match = /^Bearer\s+(.+)$/i.exec(authorization);
