@@ -11,6 +11,7 @@ describe("one product / two independent modes",()=>{
    expect(a).toMatchObject({active_mode:"standard",worker_required:true,mcp_enabled:false,client_authentication:"not_checked",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
    expect(b).toMatchObject({active_mode:"mcp",worker_required:false,mcp_enabled:true,client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
    expect(bridgeInfo("mcp","stdio",true).client_authentication).toBe("local_process_trust");
+   expect(bridgeInfo("mcp","bearer-https",true)).toMatchObject({transport:"bearer-https",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
    expect(a).not.toHaveProperty("diagnostic_protocol");
    expect(b).toMatchObject({diagnostic_protocol:{analysis:["rules-v1"],report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2],provider_connectivity_implied:false}});
  });

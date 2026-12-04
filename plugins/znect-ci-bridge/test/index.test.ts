@@ -320,8 +320,8 @@ describe("MCP tool schemas and error boundary", () => {
         properties?: Record<string, { type?: string; maximum?: number; minimum?: number; enum?: string[] }>;
       };
     }>;
-    expect(tools.map(tool=>tool.name).sort()).toEqual(["check_connection","compare_runs","correlate_recent_events","diagnose_run","get_build_details","get_build_logs","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_run_details","get_run_history","list_job_artifacts","list_projects","list_recent_builds","list_recent_events","list_recent_runs"]);
-    expect(tools).toHaveLength(17);
+    expect(tools.map(tool=>tool.name).sort()).toEqual(["check_connection","compare_runs","correlate_recent_events","diagnose_run","get_bridge_info","get_build_details","get_build_logs","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_run_details","get_run_history","list_job_artifacts","list_projects","list_recent_builds","list_recent_events","list_recent_runs"]);
+    expect(tools).toHaveLength(18);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
     expect(tools.map((tool) => tool.name)).toContain("list_recent_events");
     expect(tools.map((tool) => tool.name)).toContain("correlate_recent_events");
@@ -768,4 +768,20 @@ describe("legacy CircleCI v1.1 compatibility tools", () => {
     expect(result.actions).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("E6 combined MCP request-level identity",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ it("advertises authenticated CircleCI identity without querying or exposing any provider",async()=>{
+  const upstream=vi.fn(async()=>{throw Error("unexpected provider request");});vi.stubGlobal("fetch",upstream);
+  const call=()=>rpcRequest(101,"tools/call",{name:"get_bridge_info",arguments:{}});
+  const response=await worker.fetch(call(),env,ctx);expect(response.status).toBe(200);
+  const payload=await parseRpc(response),info=JSON.parse(payload.result.content[0].text);
+  expect(info).toMatchObject({service:"znect-ci-bridge",product_version:"2.0.0",active_mode:"mcp",transport:"bearer-https",hosting:"combined-worker",worker_required:true,permissions:"read-only",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked",binary_transfer:false});
+  expect(payload.result.structuredContent).toEqual(info);
+  for(const secret of [MCP_TOKEN,CIRCLE_TOKEN,env.WEB_ACCESS_TOKEN,"Znect Forge"])expect(JSON.stringify(payload)).not.toContain(secret);
+  const wrong=call(),headers=new Headers(wrong.headers);headers.set("authorization","Bearer "+env.WEB_ACCESS_TOKEN);
+  expect((await worker.fetch(new Request(wrong,{headers}),env,ctx)).status).toBe(401);
+  expect(upstream).not.toHaveBeenCalled();
+ });
 });

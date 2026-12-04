@@ -149,10 +149,17 @@ try{
   }
  }
  const [ghA,ghB]=ghSessions;
+ const beforeSecurityCalls=githubCalls.length;
+ const identity=await mcpData(await mcpCall(ghA.mcp,"get_bridge_info",{},false));
+ assert.equal(identity.provider,"github-actions");assert.equal(identity.client_authentication,"verified_for_this_request");assert.equal(identity.ai_client_connection,"not_checked");assert.equal(identity.provider_connectivity,"not_checked");
+ const security=await call("/public/security/mcp",{token:ghA.mcp});assert.equal(security.status,200);const metadata=await security.json();assert.equal(metadata.provider,"github-actions");assert.equal(metadata.retention,"temporary");assert.equal(metadata.external_client_connection,"not_checked");
+ assert.equal((await call("/public/security/mcp",{token:ghA.web})).status,401);
+ assert.equal(githubCalls.length,beforeSecurityCalls);
  const cross=await call(ghRuns+"/gha-run:"+ghB.p.run+":2"+ghScope,{token:ghA.web});assert.notEqual(cross.status,200);
  assert.equal((await call("/public/github-actions/mcp/session",{method:"DELETE",token:ghA.web})).status,401);
  assert.equal((await call("/public/github-actions/session",{method:"DELETE",token:ghA.web})).status,204);
  assert.equal((await call(ghRuns+ghScope,{token:ghA.web})).status,401);
+ assert.equal((await call("/public/security/web",{token:ghA.web})).status,401);
  await mcpData(await mcpCall(ghA.mcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"}));
  assert.equal((await call("/public/github-actions/mcp/session",{method:"DELETE",token:ghA.mcp})).status,204);
  assert.equal((await mcpCall(ghA.mcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"})).status,401);
@@ -173,6 +180,7 @@ try{
  await mcpData(await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1}));
  assert.equal((await call("/public/github-actions/mcp/connection",{method:"DELETE",token:savedMcp})).status,204);
  assert.equal((await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"})).status,401);
+ assert.equal((await call("/public/security/mcp",{token:savedMcp})).status,401);
  console.log(JSON.stringify({e5_github_public_workerd:true,saved_connections:true,public_binary_exact:true,github_native_post_exact:true,sqlite:true,web_and_mcp_separate:true,scoped_repos:2,redacted_combined_log:true,deflated_zip_summary:true,mode_mismatch_denied:true,revocation:true,cross_repository_denied:true,provider_fixture_calls:githubCalls.length,external_network:false}));
  // Direct provider tokens must work before any Bridge session or key exists.
  for(const [own,other] of [[projects[0],projects[1]],[projects[1],projects[0]]]){
@@ -206,6 +214,12 @@ try{
   assert.equal((await call("/browser/mcp",{method:"POST",token:keys.mcpToken,site:"https://foreign.example",marker:true,payload:{}})).status,403);
  }
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
+ const beforeCircleSecurity=calls.length;
+ const circleIdentity=await mcpData(await mcpCall(a.mcpToken,"get_bridge_info",{},false));
+ assert.equal(circleIdentity.client_authentication,"verified_for_this_request");assert.equal(circleIdentity.provider_connectivity,"not_checked");assert.equal(circleIdentity.ai_client_connection,"not_checked");assert.equal(circleIdentity.transport,"bearer-https");
+ const circleSecurity=await call("/public/security/web",{token:a.webToken});assert.equal(circleSecurity.status,200);assert.equal((await circleSecurity.json()).revocation_scope,"paired_session");
+ assert.equal((await call("/public/security/web",{token:a.mcpToken})).status,401);assert.equal(calls.length,beforeCircleSecurity);
+ console.log(JSON.stringify({e6_local_workerd_security:true,github_and_circleci:true,mode_isolation:true,provider_probe_not_implied:true,external_client_verified:false,zero_provider_calls_for_status:true}));
  const proof=await probePublic({origin,expectedSha:"b".repeat(40),expectedVersion,scopes:[{name:"alpha",web:a.webToken,mcp:a.mcpToken},{name:"beta",web:b.webToken,mcp:b.mcpToken}]},(url,init)=>mf.dispatchFetch(url,init));
  assert.equal(proof.cross_scope_run_denial,"passed");assert.equal(proof.deployment_proven,false);
  const raceKey="8".repeat(64),racePayload={circleToken:projects[0].secret,projects:[{name:"alpha",repository:"https://github.com/Example/alpha",circleProject:projects[0].slug}],accessToken:raceKey,retain:true};

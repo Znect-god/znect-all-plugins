@@ -2,7 +2,7 @@
 export const BRIDGE_PRODUCT = "znect-ci-bridge";
 export const BRIDGE_VERSION = "2.0.0";
 export type BridgeMode = "standard"|"mcp";
-export type BridgeTransport = "worker-rest"|"stdio"|"loopback-http"|"oauth-https";
+export type BridgeTransport = "worker-rest"|"stdio"|"loopback-http"|"oauth-https"|"bearer-https";
 export function peerOrigin(raw?:string):string|undefined {
   if(!raw)return undefined;
   try {

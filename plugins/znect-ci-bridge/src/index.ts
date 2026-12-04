@@ -196,10 +196,22 @@ function createServer(env: Env, oauth=false) {
   }
 
   const githubEnabled=registerGithubActionsTools(server,env,oauth);
+  // All configured provider modes expose the same authenticated identity tool.
+  // This is an observation of the current transport only, not a provider probe,
+  // external client identification, or a claim that OAuth is usable publicly.
+  if(env.CIRCLECI_TOKEN||githubEnabled){
+    server.registerTool("get_bridge_info",{
+      description:"Identify the connected read-only Bridge and authentication of this MCP request; provider and external AI client connectivity are not implied.",
+      annotations:{readOnlyHint:true},...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),inputSchema:z.object({})
+    },async()=>{
+      const info={...bridgeInfo("mcp",oauth?"oauth-https":"bearer-https",true),worker_required:true,hosting:"combined-worker",
+        ...(env.CIRCLECI_TOKEN?{}:{provider:"github-actions"}),binary_transfer:false};
+      return {content:[{type:"text" as const,text:JSON.stringify(info)}],structuredContent:info};
+    });
+  }
   if(!env.CIRCLECI_TOKEN){
     if(githubEnabled){
       server.registerTool("list_projects",{description:"List this authenticated GitHub Actions connection registry; availability not implied.",annotations:{readOnlyHint:true},inputSchema:z.object({})},async()=>read("/api/v1/projects",{}));
-      server.registerTool("get_bridge_info",{description:"Identify the GitHub-only read-only MCP session.",annotations:{readOnlyHint:true},inputSchema:z.object({})},async()=>{const info={service:"znect-ci-bridge",product_version:BRIDGE_VERSION,active_mode:"mcp",permissions:"read-only",provider:"github-actions",provider_connectivity:"not_checked",binary_transfer:false};return {content:[{type:"text" as const,text:JSON.stringify(info)}],structuredContent:info};});
     }
     return server;
   }
