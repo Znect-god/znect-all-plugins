@@ -63,9 +63,17 @@ test("MCP forwards granular job logs through the common read-only API with redac
     assert.equal(data.output,"failure [REDACTED]");
     assert.equal(data.data_trust,"untrusted_ci_output");
     assert.equal(requests.length,3);
+    const streamed=await rpc("tools/call",{name:"get_job_logs",arguments:{project_id:"forge",job_id:jid,step_num:2,execution:1,stream:"stderr",view:"range",log_version:2,max_chars:256}});
+    assert.equal(streamed.result.isError??false,false);
+    const v2=JSON.parse(streamed.result.content[0].text);
+    assert.deepEqual(streamed.result.structuredContent,v2);
+    assert.equal(v2.log_view_version,2);
+    assert.equal(v2.source_byte_cap,25*1024*1024);
+    assert.equal(v2.output,data.output);
+    assert.equal(requests.length,6);
     const refused=await rpc("tools/call",{name:"get_job_artifact",arguments:{project_id:"forge",job_id:jid,artifact_path:"app-debug.apk"}});
     assert.equal(refused.result.isError,true);
-    assert.equal(requests.length,3);
+    assert.equal(requests.length,6);
   }finally{globalThis.fetch=original;}
 });
 const machineToken="local-machine-test-token-0123456789abcdef";

@@ -92,3 +92,19 @@ describe("E3 explicit v2 transport",()=>{
     const limited=await call("view=scan&log_version=2");expect(limited.status).toBe(429);expect(limited.headers.get("retry-after")).toBe("17");expect(await limited.text()).not.toContain("PRIVATE");
   });
 });
+
+
+it("refuses a v2 projection whose final privacy check changes normalized output instead of returning wrong coordinates",async()=>{
+  // The token is also a substring of the generated redaction marker.
+  // A second replacement would invalidate the snapshot/offset contract.
+  const env2={...env,CIRCLECI_TOKEN:"REDACTED"};
+  const mock=vi.fn(async(input:RequestInfo|URL)=>{
+    const u=new URL(String(input));
+    if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/example/fixture"}}]});
+    if(u.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",outcome:"failed"}}});
+    return new Response("REDACTED\n");
+  });
+  vi.stubGlobal("fetch",mock);
+  const r=await worker.fetch(new Request("https://bridge.example/api/v1/jobs/"+jobId+"/logs?project_id=fixture&connection_id=fixture-circleci&step_num=1&view=range&log_version=2",{headers:{authorization:"Bearer web-test-token"}}),env2,ctx);
+  expect(r.status).toBe(413);expect(await r.json()).toEqual({error:"Streaming projection cannot preserve safe coordinates."});
+});

@@ -588,7 +588,17 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
         payload = {...base,artifact_path:result.path,execution:result.execution,content:limited.text,truncated:limited.truncated};
       }
-      return boundedJson(redactedBoundedJson({...payload,network_budget:budget.snapshot()},env,85000),85000);
+      const responseData={...payload,network_budget:budget.snapshot()};
+      if(logView?.version===2){
+        // A second redaction or generic size truncation after coordinate and
+        // snapshot calculation could silently change the projected text.
+        // Fail closed rather than return a corrupt continuation contract.
+        const checked=redactJsonData(responseData,env);
+        const serialized=JSON.stringify(checked,null,2);
+        if(serialized!==JSON.stringify(responseData,null,2))return json({error:"Streaming projection cannot preserve safe coordinates."},413);
+        return boundedJson(serialized,85000);
+      }
+      return boundedJson(redactedBoundedJson(responseData,env,85000),85000);
     }
     if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "diagnostics") {
       diagnosticStage = "run";
