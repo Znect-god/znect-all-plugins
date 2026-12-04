@@ -108,24 +108,24 @@ function createKnownSecretRedactor(env:SecretEnv):(value:string)=>string {
   const ordered=[...variants].sort((a,b)=>b.length-a.length);
   return (value:string)=>{
     let redacted=value;
-  for (const secret of ordered) {
-    redacted = redacted.split(secret).join("[REDACTED]");
-  }
-  // Structured JSON can be serialized into an otherwise plain-text log.
-  // Consume the whole quoted value, including spaces, escaped quotes and
-  // a final unterminated value in a byte-truncated upstream response.
-  redacted = redacted.replace(quotedCredential, (_match, prefix:string, value:string) => {
-    const quote = value[0];
-    let trailingSlashes = 0;
-    for (let i=value.length-2; i>0 && value[i]==="\\"; i--) trailingSlashes++;
-    const closed = value.length > 1 && value.endsWith(quote) && trailingSlashes%2===0;
-    return prefix + quote + "[REDACTED]" + (closed ? quote : "");
-  });
+    for (const secret of ordered) {
+      redacted = redacted.split(secret).join("[REDACTED]");
+    }
+    // Structured JSON can be serialized into an otherwise plain-text log.
+    // Consume the whole quoted value, including spaces, escaped quotes and
+    // a final unterminated value in a byte-truncated upstream response.
+    redacted = redacted.replace(quotedCredential, (_match, prefix:string, value:string) => {
+      const quote = value[0];
+      let trailingSlashes = 0;
+      for (let i=value.length-2; i>0 && value[i]==="\\"; i--) trailingSlashes++;
+      const closed = value.length > 1 && value.endsWith(quote) && trailingSlashes%2===0;
+      return prefix + quote + "[REDACTED]" + (closed ? quote : "");
+    });
 
-  for (const [pattern, replacement] of patterns) {
-    redacted = redacted.replace(pattern, replacement);
-  }
-  return redacted;
+    for (const [pattern, replacement] of patterns) {
+      redacted = redacted.replace(pattern, replacement);
+    }
+    return redacted;
   };
 
 }
@@ -156,16 +156,16 @@ export function createStreamingLineRedactor(env:SecretEnv):(line:string)=>string
     const header=/^[ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:/i.test(line);
     const folded=foldedHeader&&/^[ \t]/.test(line);
     const continuation=authNext;
-    authNext=(continuation&&!line.trim())||/\b(?:Bearer|Basic)[ \t]*$/i.test(line)||/^[ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[ \t]*$/i.test(line);
+    authNext=(continuation&&!line.trim())||/\b(?:Bearer|Basic)\s*$/i.test(line)||/^[ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:\s*$/i.test(line);
     foldedHeader=header||folded;
-    if(privateLine)return "[REDACTED PRIVATE KEY]";
-    if(continuation||folded)return "[REDACTED]";
     quotes.lastIndex=0;
     for(const m of line.matchAll(quotes)){
       const v=m[2],q=v[0];let slashes=0;
       for(let i=v.length-2;i>0&&v[i]==="\\";i--)slashes++;
       if(v.length<=1||!v.endsWith(q)||slashes%2!==0)throw Error("Ambiguous multiline credential.");
     }
+    if(privateLine)return "[REDACTED PRIVATE KEY]";
+    if(continuation||folded)return "[REDACTED]";
     return redact(line);
   };
 }

@@ -69,11 +69,26 @@ describe("E3 internal v2 streaming normalization and projection",()=>{
     expect(a).toMatchObject({output:"x".repeat(255),next_offset:255,start_line:1,end_line:1});
     const b=project(raw,"range",7,{maxChars:256,offset:255,snapshot:a.snapshot});
     expect(a.output+b.output).toBe(raw);
-    expect(()=>project(raw,"range",9,{offset:256})).toThrow("Unicode");
+    expect(()=>project(raw,"range",9,{offset:256,snapshot:a.snapshot})).toThrow("Unicode");
     expect(()=>project(raw+"changed","range",7,{offset:255,snapshot:a.snapshot})).toThrow("snapshot changed");
     const foreign=createStreamLogProjection({view:"range",maxChars:256,snapshot:a.snapshot},"foreign",env);foreign.accept(enc.encode(raw));
     expect(()=>foreign.finish(false)).toThrow("snapshot changed");
     expect(project(raw,"range",9,{startLine:2}).output).toBe("second\nthird\n");
+  });
+  it("keeps the tail contiguous when truncation crosses a Unicode pair",()=>{
+    const raw="prefix\n"+"😀"+"x".repeat(255);
+    const out=project(raw,"tail",5,{maxChars:256});
+    expect(out).toMatchObject({output:"x".repeat(255),offset:raw.length-255,start_line:2,end_line:2});
+    expect(raw.slice(raw.length-255)).toBe(out.output);
+  });
+  it("rejects unsafe continuation options and masks Unicode whitespace after Bearer",()=>{
+    const raw="Bearer\u00a0\nopaque-secret\nnormal\n";
+    expect(project(raw,"tail").output).not.toContain("opaque-secret");
+    expect(()=>project(raw,"range",9,{offset:1})).toThrow("Invalid streaming view options");
+    expect(()=>project(raw,"scan",9,{search:"\n"})).toThrow("Invalid streaming view options");
+    const p=createStreamLogProjection({view:"tail",maxChars:256},scope,env);
+    expect(()=>p.accept(new Uint8Array(65537))).toThrow("byte limit");
+    expect(()=>p.finish(false)).toThrow("not active");
   });
   it("distinguishes capped prefix and drops partial UTF-8, terminal and credential fragments",()=>{
     const p=createStreamLogProjection({view:"tail",maxChars:256},scope,env);

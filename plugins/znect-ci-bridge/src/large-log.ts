@@ -139,11 +139,18 @@ type TailPart={text:string;line:number};
 export function createStreamLogProjection(options:LargeLogOptions,scopeKey:string,env:SecretEnv) {
   if(!Number.isSafeInteger(options.maxChars)||options.maxChars<256||options.maxChars>30000||
     !["scan","tail","range"].includes(options.view))throw new LargeLogError("Invalid streaming view.",400);
+  const coordinate=(n:number|undefined,min:number)=>n===undefined||Number.isSafeInteger(n)&&n>=min&&n<=STREAM_LOG_MAX_UNITS;
+  if(!coordinate(options.offset,0)||!coordinate(options.startLine,1)||
+    (options.offset!==undefined||options.startLine!==undefined)&&options.view!=="range"||
+    options.offset!==undefined&&options.startLine!==undefined||
+    (options.offset??0)>0&&!options.snapshot||
+    options.snapshot!==undefined&&!/^[a-f0-9]{64}$/.test(options.snapshot)||
+    options.search!==undefined&&(options.view!=="scan"||options.search.length<1||options.search.length>128||/[\x00-\x1f\x7f]/.test(options.search)))throw new LargeLogError("Invalid streaming view options.",400);
   const redact=createStreamingLineRedactor(env);
   const decoder=new TextDecoder("utf-8",{fatal:true});
   const digest=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(scopeKey)+"\0");
   let hashWindow="",lineBuffer="",terminal:"plain"|"escape"|"csi"|"osc"|"osc_escape"="plain";
-  let afterCR=false,failed=false,finished=false,total=0,lines=0,lastNewline=false;
+  let afterCR=false,failed=false,finished=false,total=0,lines=0,lastNewline=false,inputBytes=0;
   let rangeStart:number|null=null,rangeLine:number|null=null,rangeEndLine:number|null=null,range="";
   const findings:Record<string,StreamMatch>={},groups=new Map<string,StreamMatch>();
   const patterns:[string,RegExp][]=[
@@ -161,10 +168,11 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
     if(!tailCap||!text)return;
     const start=tailStart(text,tailCap);
     const part=text.slice(start);
+    if(start>0){tail=[];tailHead=0;tailUnits=0;}
     tail.push({text:part,line});tailUnits+=part.length;
     while(tailUnits>tailCap){
       const first=tail[tailHead],excess=tailUnits-tailCap;
-      if(first.text.length<=excess){tailUnits-=first.text.length;tailHead++;}
+      if(first.text.length<=excess){tailUnits-=first.text.length;first.text="";tailHead++;}
       else{
         const cut=tailStart(first.text,first.text.length-excess);
         first.text=first.text.slice(cut);tailUnits-=cut;
@@ -259,6 +267,8 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
   }
   function accept(bytes:Uint8Array){
     if(failed||finished)throw Error("Streaming projection is not active.");
+    if(bytes.byteLength>65536||bytes.byteLength>STREAM_LOG_MAX_BYTES-inputBytes)fail("Streaming byte limit exceeded.");
+    inputBytes+=bytes.byteLength;
     try{process(decoder.decode(bytes,{stream:true}));}
     catch(e){failed=true;if(e instanceof LargeLogError)throw e;throw new LargeLogError("Invalid UTF-8 streaming log.",413);}
   }
