@@ -1,4 +1,5 @@
 {
-  "operation": "oauth_staging_preflight",
-  "request_id": "e6-oauth-free-staging-preflight-20261205"
+  "operation": "oauth_staging_create",
+  "request_id": "e6-oauth-sqlite-staging-create-20261205",
+  "source_sha": "3efe10b6123f9c83d7c579e4885e019237963602"
 }
