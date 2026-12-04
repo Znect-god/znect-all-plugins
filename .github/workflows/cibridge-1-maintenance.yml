@@ -29,19 +29,14 @@ jobs:
           node-version: "22"
       - name: Validate exact maintenance operation
         run: node --check .github/scripts/cibridge-1-original-activate.mjs
-      - uses: actions/checkout@v4
-        with:
-          ref: ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa
-          path: maintenance-original
-          persist-credentials: false
-      - name: Reproduce already uploaded exact bundle without credentials
-        working-directory: maintenance-original/plugins/znect-ci-bridge
+      - name: Verify previous exact bundle digest check (no duplicate build)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"
-          npm ci
-          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
-          echo "8ed7e457342e3ec63518e1482a381be265380ff9f91f62b7204cbdcf7124d4f8  $RUNNER_TEMP/maintenance-original/index.js" | sha256sum -c
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47304174444 > "$RUNNER_TEMP/maintenance-digest-run.json"
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47304174444/jobs > "$RUNNER_TEMP/maintenance-digest-jobs.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/maintenance-digest-run.json"),j=require(process.env.RUNNER_TEMP+"/maintenance-digest-jobs.json");if(r.head_sha!=="2e9d92aad0aafd44ac298292bb19a39e468cf8a1"||r.run_attempt!==1||r.status!=="completed"||r.conclusion!=="failure"||!j.jobs.some(x=>x.name==="original-preview-activate"&&x.steps.some(s=>s.name==="Reproduce already uploaded exact bundle without credentials"&&s.conclusion==="success")))process.exit(1)'
       - name: Stage at zero traffic, verify historical log, activate or rollback
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

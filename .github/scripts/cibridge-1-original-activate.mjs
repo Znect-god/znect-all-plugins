@@ -7,7 +7,7 @@ const old="7002604c-3354-435b-b4a7-7700ef69b5c1",next="459327a0-7e85-4be2-9d71-3
 const oldSource="f4c5af29b3acff735896c6674560b8fecb4126d1",source="ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa";
 const fp="733c3a9b8261c764fa1aa3e9012281ee580a36a14abfdb225927750250ec111e",digest="8ed7e457342e3ec63518e1482a381be265380ff9f91f62b7204cbdcf7124d4f8";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",origin="https://znect-ci-bridge.znect699.workers.dev",publicOrigin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
-const req={operation:"preview-activate-original-1.0",version:next,source_sha:source,validation_run:47301312992,inspection_run:47303258971};
+const req={operation:"preview-activate-original-1.0-health-corrected",version:next,source_sha:source,validation_run:47301312992,inspection_run:47303258971,digest_run:47304174444};
 const need=(ok,code)=>{if(!ok)throw Error(code);},uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,hash=x=>createHash("sha256").update(x).digest("hex");
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 function current(){
@@ -80,7 +80,7 @@ function validateLog(v,id,advanced){
 async function scan(host,id,web,override,advanced){return validateLog(await request(host,withScope("/api/v1/jobs/"+id+"/logs",{step_num:104,execution:0,stream:"stdout",max_chars:40000,view:"scan"}),web,override),id,advanced);}
 async function auth(host,web,mcp,override){
  const h=await request(host,"/health",null,override);
- need(h.status==="ok"&&h.product_version==="1.0.0"&&(host===origin?h.service==="znect-ci-bridge":h.service==="znect-ci-bridge-public"&&h.legacy_backend==="available"),"health_invalid");
+ need(h.status==="ok"&&(host===origin?h.service==="znect-ci-bridge"&&h.mode==="read-only":h.product_version==="1.0.0"&&h.service==="znect-ci-bridge-public"&&h.legacy_backend==="available"),"health_invalid");
  await request(host,"/api/v1/projects",null,override,401);await request(host,"/api/v1/projects",mcp,override,401);
  const w=await request(host,"/api/v1/projects",web,override),rpc=await request(host,"/mcp",mcp,override,200,{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"list_projects",arguments:{},_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
  need(!rpc.error&&!rpc.result?.isError&&rpc.result?.content?.[0]?.type==="text","mcp_invalid");
@@ -97,7 +97,13 @@ async function deploy(read,expected,from,to){
 async function main(){
  current();const read=get(),web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp,"acceptance_keys_missing");
- need(hash(readFileSync(process.env.RUNNER_TEMP+"/maintenance-original/index.js"))===digest,"rebuilt_bundle_digest_mismatch");
+ const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
+ need(/^[a-f0-9]{32}$/i.test(account||"")&&typeof token==="string"&&token.length>0,"credentials_missing");
+ const exact=await fetch("https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/workers/znect-ci-bridge/versions/"+next+"?include=modules",{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000)});
+ need(exact.ok,"module_read_failed");const chunks=[];let bytes=0;
+ for await(const part of exact.body){bytes+=part.length;need(bytes<=32*1024*1024,"module_response_limit");chunks.push(part);}
+ const envelope=JSON.parse(Buffer.concat(chunks).toString("utf8")),v=envelope.result;
+ need(envelope.success===true&&v?.id===next&&v.annotations?.["workers/tag"]===source&&v.modules?.length===1&&v.modules[0].name==="index.js"&&typeof v.modules[0].content_base64==="string"&&hash(Buffer.from(v.modules[0].content_base64,"base64"))===digest,"uploaded_module_digest_changed");
  console.log(JSON.stringify({exact_original_bundle_digest_verified:true,sha256:digest}));
  checkAlloc(await read("/deployments?per_page=1"),oldDeployment,"old");await resources(read,false);
  await auth(origin,web,mcp);const id=await fixture(web);const before=await scan(origin,id,web,undefined,false);
