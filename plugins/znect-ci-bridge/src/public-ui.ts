@@ -41,7 +41,7 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
  const circle=get(mode==="mcp"?"mcp-token":"token"),github=get("gha-key"),direct=get("public-provider-token");
  const say=(node,key)=>window.bridgeSetUiText?window.bridgeSetUiText(node,key):node.textContent=key;
  const format=(node,render)=>window.bridgeSetUiFormat?window.bridgeSetUiFormat(node,render):node.textContent=render(x=>x);
- let epoch=0,controller=null,verified=null;
+ let epoch=0,controller=null,verified=null,verifiedKey="";
  function controls(){
   check.disabled=!!controller;
   const permitted=!!verified&&!(verified.provider==="circleci"&&verified.retention==="temporary"&&mode==="mcp");
@@ -49,7 +49,7 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
   revoke.disabled=!permitted||!!controller||!confirm.checked;
  }
  function reset(){
-  epoch++;if(controller)controller.abort();controller=null;verified=null;confirm.checked=false;
+  epoch++;if(controller)controller.abort();controller=null;verified=null;verifiedKey="";confirm.checked=false;
   result.hidden=true;warning.hidden=true;say(message,"Security status not checked");controls();
  }
  function selected(){
@@ -91,15 +91,15 @@ export const PUBLIC_SECURITY_SCRIPT=String.raw`
    if(!still(s,n)){await r.body?.cancel();return;}
    if(r.status!==200){await r.body?.cancel();if(still(s,n))say(message,errorKey(r.status));return;}
    const x=await bounded(r);if(!still(s,n))return;if(!validate(x,s.provider))throw Error("identity");
-   verified=x;render(x);say(message,"Security status checked");
+   verified=x;verifiedKey=s.key;render(x);say(message,"Security status checked");
   }catch{if(still(s,n))say(message,"Security status could not be verified.");}
   finally{if(n===epoch){controller=null;controls();}}
  };
  confirm.onchange=controls;
  revoke.onclick=async()=>{
   if(!verified||controller||!confirm.checked)return;
-  const s=selected(),x=verified;if(!s||s.provider!==x.provider||x.provider==="circleci"&&x.retention==="temporary"&&mode==="mcp")return;
-  const n=epoch,c=controller=new AbortController();verified=null;confirm.checked=false;controls();result.hidden=true;warning.hidden=true;say(message,"Revoking connection…");
+  const s=selected(),x=verified;if(!s||s.key!==verifiedKey||s.provider!==x.provider){reset();return;}if(x.provider==="circleci"&&x.retention==="temporary"&&mode==="mcp")return;
+  const n=epoch,c=controller=new AbortController();verified=null;verifiedKey="";confirm.checked=false;controls();result.hidden=true;warning.hidden=true;say(message,"Revoking connection…");
   const path=x.provider==="github-actions"?(x.retention==="until_deleted"?"/public/github-actions/"+mode+"/connection":"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session"):(x.retention==="until_deleted"?"/public/connection/"+mode:"/public/session");
   let deleted=false;
   try{

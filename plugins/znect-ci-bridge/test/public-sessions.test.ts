@@ -1236,6 +1236,11 @@ describe("E6 browser security center",()=>{
   const pending=h.check();h.get("mcp-token").value="4".repeat(64);h.get("mcp-token").emit("input");finish(Response.json({...valid,mode:"mcp"}));await pending;
   expect(h.get("security-result").hidden).toBe(true);expect(h.get("security-revoke").disabled).toBe(true);
  });
+ it("never revokes a different key assigned programmatically after verification",async()=>{
+  const h=harness();await h.check();h.get("security-confirm").checked=true;h.get("security-confirm").onchange?.();
+  h.get("token").value="5".repeat(64);await h.revoke();
+  expect(h.request).toHaveBeenCalledTimes(1);expect(h.get("security-result").hidden).toBe(true);expect(h.get("security-revoke").disabled).toBe(true);
+ });
  it("renders localized status controls in both pages without new credential input",()=>{
   for(const mode of ["web","mcp"] as const){
    const page=publicDashboard(mode,{saved:true});expect(page).toContain('id="public-security" data-mode="'+mode+'"');expect(page).toContain('data-ui-text="Security center"');expect(page).toContain('id="security-revoke" disabled');expect(page).toContain('value="github-actions"');
