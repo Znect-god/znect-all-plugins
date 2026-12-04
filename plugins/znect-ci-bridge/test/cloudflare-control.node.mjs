@@ -79,3 +79,26 @@ test("public refresh requires both exact source tags and matching bindings",()=>
  const missing=structuredClone(prior);missing.resources.bindings=missing.resources.bindings.filter(x=>x.name!=="LEGACY_BRIDGE");
  assert.throws(()=>validatePriorPublicUpload(active,missing,grant));
 });
+
+
+import {inspectOAuthStaging,stagingWorker,stagingKV,stagingRequestId} from "../deploy/public/oauth-staging-preflight.mjs";
+test("E6 staging preflight is exact read-only and never treats billing ambiguity as free capacity",async()=>{
+ const q={operation:"oauth_staging_preflight",request_id:stagingRequestId};assert.equal(parseRequest(q),q);
+ for(const bad of [{...q,worker:"production"},{...q,activate:true},{...q,request_id:"other"}])assert.throws(()=>parseRequest(bad));
+ const paths=[];
+ const fake=async(url,init)=>{
+  assert.equal(init.method,"GET");assert.equal(init.redirect,"error");assert.equal(new Headers(init.headers).get("authorization"),"Bearer fixture-token");
+  const path=new URL(url).pathname.split("/"+"a".repeat(32))[1];paths.push(path);
+  const responses={"/subscriptions":[], "/workers/account-settings":{default_usage_model:"bundled"},"/workers/scripts":[{id:"existing-private"}],"/storage/kv/namespaces":[{title:"existing-private-kv",id:"private-id"}]};
+  return Response.json({success:true,result:responses[path]});
+ };
+ const r=await inspectOAuthStaging({account:"a".repeat(32),token:"fixture-token"},fake);
+ assert.equal(paths.length,4);assert.equal(r.workers_plan,"unverified");assert.equal(r.free_capacity_verified,false);assert.equal(r.provisioned,false);assert.equal(r.resource_slots_observed,true);
+ assert.doesNotMatch(JSON.stringify(r),/fixture-token|existing-private|private-id/);
+ const missing=await inspectOAuthStaging({account:"a".repeat(32),token:"fixture-token"},async()=>new Response(null,{status:403}));assert.equal(missing.resource_slots_observed,false);assert.equal(missing.free_capacity_verified,false);assert.equal(missing.http.billing,403);
+ const collision=await inspectOAuthStaging({account:"a".repeat(32),token:"fixture-token"},async(url)=>{
+  const path=new URL(url).pathname;
+  return Response.json({success:true,result:path.endsWith("/subscriptions")?[{price:0,state:"Provisioned",rate_plan:{id:"WORKERS_FREE"}}]:path.endsWith("/workers/scripts")?[{id:stagingWorker}]:path.endsWith("/storage/kv/namespaces")?[{title:stagingKV}]:{default_usage_model:"free"}});
+ });
+ assert.equal(collision.workers_plan,"explicit_free_subscription");assert.equal(collision.resource_slots_observed,false);assert.equal(collision.free_capacity_verified,false);
+});

@@ -11,6 +11,7 @@ import {parseEligibilityGrant} from "./relay-eligibility.mjs";
 import {parseCronPreflight} from "./cron-trial-preflight.mjs";
 import {parseLiveTrial} from "./cron-live-trial.mjs";
 import {parseHttpAudit} from "./cron-http-audit.mjs";
+import {inspectOAuthStaging,stagingRequestId} from "./oauth-staging-preflight.mjs";
 const repo="Znect-god/znect-all-plugins", branch="ci-bridge-2.0";
 const requestPath=".github/znect-cloudflare-request.json";
 const shaPattern=/^[a-f0-9]{40}$/;
@@ -19,6 +20,7 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
+ if(value.operation==="oauth_staging_preflight"&&keys==="operation,request_id"&&value.request_id===stagingRequestId)return value;
  if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-api-capability-after-cron-20261203")return value;
  if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&value.request_id==="original-2-0-0-preview-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
  if(value.operation==="original_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&value.request_id==="original-2-0-0-upload-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||""))return value;
@@ -67,6 +69,11 @@ async function main(){
  const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
  if(["cron_http_audit","cron_live_trial","cron_trial_preflight","relay_eligibility","original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_refresh","original_policy_refresh_preview","original_policy_preview","original_policy_inspect","original_policy_restore"].includes(request.operation))throw Error("Use isolated original Worker controller");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
+ if(request.operation==="oauth_staging_preflight"){
+  const observation=await inspectOAuthStaging(credentials);
+  console.log(JSON.stringify({e6_oauth_staging_preflight:observation}));
+  return;
+ }
  const report=await inspectHosted(credentials);
  console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));
  if(report.status==="unavailable")throw Error("Cloudflare inspection unavailable: "+report.reason);
