@@ -243,10 +243,10 @@ function artifactAdmissionFor(request:Request,env:PublicSessionEnv,config:Config
    if(r.status===429){const retry=r.headers.get("retry-after");throw new ArtifactTransferError(429,retry&&/^\d{1,8}$/.test(retry)?Number(retry):60);}
    throw new ArtifactTransferError(503);
   };
-  let released=false;
-  const release=async()=>{if(released)return;released=true;try{await invoke("release");}catch{/* lease expiry */}};
+  let released=false,owned=false;
+  const release=async()=>{if(released||!owned)return;released=true;try{await invoke("release");}catch{/* lease expiry */}};
   try{
-   const acquired=await invoke("acquire");ensure(acquired,201);
+   const acquired=await invoke("acquire");ensure(acquired,201);owned=true;
    const v=await acquired.json<{expires:number}>();
    const remaining=Math.min(ARTIFACT_TRANSFER_MAX_MS,v.expires-Date.now(),expires===undefined?Infinity:expires-Date.now());
    if(!Number.isSafeInteger(remaining)||remaining<=0||signal.aborted)throw new ArtifactTransferError(401);

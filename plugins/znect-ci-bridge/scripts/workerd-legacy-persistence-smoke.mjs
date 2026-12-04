@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {resolve,dirname,join} from "node:path";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
+import {createHash} from "node:crypto";
 import miniflare from "miniflare";
 const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const R=miniflare.Response??Response;
@@ -21,6 +22,18 @@ const logBlock=encoder.encode(("progress "+"x".repeat(118)+"\n").repeat(256));
 const logSuffix="\nwarning: fixture\ncontext deadline exceeded\n";
 const jobId=p=>p.name==="Original"?uuid(21):uuid(22);
 const logSizes=new Map();
+const binaryPath="build/app.apk",binarySizes=new Map(),binaryBlock=new Uint8Array(64*1024);
+for(let i=0;i<binaryBlock.length;i++)binaryBlock[i]=(i*31+17)&255;
+function binaryBody(size){
+ let emitted=0;return new ReadableStream({pull(c){
+  if(emitted===size){c.close();return;}
+  const bytes=binaryBlock.subarray(0,Math.min(binaryBlock.length,size-emitted));
+  emitted+=bytes.length;c.enqueue(bytes);
+ }},{highWaterMark:0});
+}
+function expectedBinaryHash(size){
+ const hash=createHash("sha256");for(let i=0;i<size;i+=binaryBlock.length)hash.update(binaryBlock.subarray(0,Math.min(binaryBlock.length,size-i)));return hash.digest("hex");
+}
 function logBody(owner,size){
  let emitted=0,done=false;
  const prefix=encoder.encode("error: fixture start\n"+owner.token+"\n");
@@ -35,12 +48,24 @@ function logBody(owner,size){
 function out(data,status=200){return new R(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
  const u=new URL(request.url),owner=projects.find(p=>request.headers.get("authorization")==="Bearer "+p.token);
+ if(u.origin==="https://fixture.s3.amazonaws.com"){
+  const size=binarySizes.get("Independent");
+  if(request.method!=="GET"||u.pathname!=="/fixture/app.apk"||u.search!=="?signature=fixture"||!size||request.headers.has("authorization")||request.headers.has("circle-token")){
+   unexpected.push("unexpected binary storage request");return out({},403);
+  }
+  providerCalls.push("Independent");
+  return new R(binaryBody(size),{headers:{"content-length":String(size),"content-type":"text/html","set-cookie":"fixture=secret","x-private-header":"secret"}});
+ }
  if(u.origin!=="https://circleci.com"||request.method!=="GET"||!owner){unexpected.push("unexpected network");return out({},403);}
  providerCalls.push(owner.name);
  if(u.pathname==="/api/v3/orgs")return out({data:[{id:uuid(100),attributes:{name:"Example",slug:"gh/Example"}}],page:{next:null}});
  if(u.pathname==="/api/v3/projects"&&(u.searchParams.get("filter[slug]")===owner.slug||u.searchParams.get("filter[org_id]")===uuid(100)))return out({data:[{id:owner.id,attributes:{slug:owner.slug,name:owner.name}}],page:{next:null}});
  if(u.pathname==="/api/v3/runs"&&u.searchParams.get("filter[project_id]")===owner.id)return out({data:[{id:owner.run,references:{project:{id:owner.id},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-29T12:00:00Z"}}],page:{next:null}});
  if(u.pathname==="/api/v3/jobs/"+jobId(owner))return out({data:{id:jobId(owner),references:{project:{id:owner.id},workflow:{id:uuid(31)}},attributes:{name:"stream-test",outcome:"failed"}}});
+ if(u.pathname==="/api/v3/jobs/"+jobId(owner)+"/artifacts"&&owner.name==="Independent"){
+  const size=binarySizes.get(owner.name);if(!size){unexpected.push("missing binary fixture size");return out({},400);}
+  return out({data:[{id:"fixture-binary",attributes:{path:binaryPath,size,execution:0,url:"https://fixture.s3.amazonaws.com/fixture/app.apk?signature=fixture"}}]});
+ }
  if(u.pathname==="/api/v3/jobs/"+jobId(owner)+"/stdout"&&u.searchParams.get("filter[step_num]")==="1"&&u.searchParams.get("filter[execution]")==="0"){
   const size=logSizes.get(owner.name);if(!size){unexpected.push("missing fixture size");return out({},400);}
   return new R(logBody(owner,size),{headers:{"content-type":"text/plain"}});
@@ -50,7 +75,7 @@ async function outboundService(request){
 const common=bundle=>({modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],outboundService,cf:false});
 const rate=namespace_id=>({namespace_id,simple:{limit:60,period:60}});
 const config={workers:[
- {...common(publicBundle),name:"candidate",serviceBindings:{LEGACY_BRIDGE:"original"},bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},ratelimits:{PUBLIC_ADMISSION_LIMITER:rate("1234501"),PUBLIC_READ_LIMITER:rate("1234502")}},
+ {...common(publicBundle),name:"candidate",serviceBindings:{LEGACY_BRIDGE:"original"},bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40),PUBLIC_ARTIFACT_DOWNLOADS:"true"},durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},ratelimits:{PUBLIC_ADMISSION_LIMITER:rate("1234501"),PUBLIC_READ_LIMITER:rate("1234502")}},
  {...common(combinedBundle),name:"original",bindings:{CIRCLECI_TOKEN:oldPat,WEB_ACCESS_TOKEN:oldWeb,MCP_ACCESS_TOKEN:oldMcp,ZNECT_PROJECT_REGISTRY:registry},ratelimits:{MCP_RATE_LIMITER:rate("1234503")}}
 ]};
 let mf;
@@ -116,6 +141,26 @@ try{
  // These are elapsed timings in the local Worker runtime, not Cloudflare CPU
  // or isolate peak-memory measurements.
  console.log(JSON.stringify({e3_workerd_streaming:true,metrics:streamingMetrics,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
+ // Real local Worker HTTP streaming and persisted quota, with a deterministic
+ // synthetic payload. Only the consumer's running digest is kept in memory.
+ const binaryRoute="/api/v1/jobs/"+jobId(projects[1])+"/artifact-download?"+new URLSearchParams({project_id:independent.id,connection_id:connection,artifact_path:binaryPath,execution:"0"});
+ const capability=await req("/api/v1/bridge",savedWeb);assert.equal(capability.status,200);assert.equal((await capability.json()).artifact_download?.format,"opaque-binary-v1");
+ await denied(binaryRoute,oldWeb);await denied(binaryRoute,savedMcp);
+ const binaryMetrics=[];
+ for(const size of [1024*1024,100*1024*1024]){
+  binarySizes.set("Independent",size);
+  const started=performance.now(),calls=providerCalls.length,r=await req(binaryRoute,savedWeb);
+  if(r.status!==200)throw Error("Binary download HTTP "+r.status+": "+(await r.text()).slice(0,200));
+  assert.equal(r.headers.get("content-length"),String(size));assert.equal(r.headers.get("x-znect-artifact-size"),String(size));
+  assert.equal(r.headers.get("content-type"),"application/octet-stream");assert.equal(r.headers.get("content-disposition"),'attachment; filename="app.apk"');
+  assert.equal(r.headers.get("set-cookie"),null);assert.equal(r.headers.get("x-private-header"),null);
+  const digest=createHash("sha256");let bytes=0;
+  for await(const chunk of r.body){digest.update(chunk);bytes+=chunk.length;}
+  assert.equal(bytes,size);assert.equal(digest.digest("hex"),expectedBinaryHash(size));
+  assert.ok(providerCalls.slice(calls).every(x=>x==="Independent"));
+  binaryMetrics.push({bytes,elapsed_ms:Math.round(performance.now()-started),provider_requests:providerCalls.length-calls});
+ }
+ console.log(JSON.stringify({e3_workerd_binary:true,metrics:binaryMetrics,exact_sha256_match:true,fixed_content_length:true,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
  await mf.dispose();mf=undefined;
  // New runtime instance, same SQLite database. No browser/session memory retained.
  mf=start();

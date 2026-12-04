@@ -1,5 +1,9 @@
 # Znect CI Bridge — единая дорожная карта одного продукта
 
+## 04.12.2026 — E3 local bundled Worker binary acceptance fixture (CI pending)
+
+Exact preceding 284b8c47 independent Node MCP job PASS after FixedLengthStream compatibility correction; full workflow receipt still required. Extended existing workerd two-Worker/SQLite fixture with opt-in isolated Public binary route and synthetic 1 MiB / 100 MiB files. Incremental SHA-256 comparison, exact received bytes and HTTP Content-Length, attachment headers, no upstream private headers/credentials, legacy and wrong-mode denial, provider request count and elapsed measurement. No real network or deployment. Hardened lease cleanup: only release an explicitly acquired lease (failed/ambiguous acquisition relies on strict expiry), never release a conflicting lease. Next: verify actual fixture and all packages, implement strong validator Range/If-Range and remaining client/admission parity. E3 OPEN; 3 GB live, real Cloudflare CPU/memory, browser/AI clients, independent Standard admission and actual provider artifacts not yet accepted. No new dependencies/branches or 1.0 changes.
+
 ## 04.12.2026 — E3 independent package compatibility correction (CI pending)
 
 [47387218124](https://github.com/Znect-god/znect-all-plugins/actions/runs/47387218124) exact quota core 089a3bb7 SUCCESS all four jobs. [47387874427](https://github.com/Znect-god/znect-all-plugins/actions/runs/47387874427) source 45a92ab4: Worker TypeScript/Vitest passed; independent Node MCP typecheck failed TS2304 FixedLengthStream (Worker-only global absent from intentionally independent Node/DOM types). Corrected with a structural runtime constructor probe via globalThis; Node fallback unchanged. No added dependency or relaxed test. Exact engineering confirmation required. Actual Worker fixed-length body acceptance and resume, browser, other editions, real provider/client acceptance remain OPEN. No deployment, no change to 1.0.
