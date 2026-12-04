@@ -38,3 +38,12 @@ describe("opt-in large log inspection",()=>{
     expect(row.output).toBe("two\nthree");
   });
 });
+
+it("ranks common warning groups across the bounded inventory, not just first groups",async()=>{
+  const text=Array.from({length:40},(_,i)=>"warning: unique "+i+"\n").join("")+
+    ("warning: common "+"x".repeat(200)+"\n").repeat(100);
+  const r=await inspectLargeLog(text,false,{view:"scan",maxChars:12000},"scope",redact);
+  expect(r).toMatchObject({warning_groups_observed:41,ungrouped_warning_lines:0,omitted_warning_groups:17,omitted_group_warning_lines:17});
+  if(!("warning_groups" in r)||!r.warning_groups)throw Error("missing warning groups");
+  expect(r.warning_groups[0]).toMatchObject({count:100,message_excerpt:true});
+});

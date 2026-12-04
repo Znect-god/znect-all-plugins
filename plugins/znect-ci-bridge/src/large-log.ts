@@ -91,9 +91,9 @@ export async function inspectLargeLog(raw:string,upstreamTruncated:boolean,optio
     ["error",/\berror\s*:|\b(?:fatal error|cmake error|undefined reference|segmentation fault|build stopped|out of memory|no space left on device)\b/i],
     ["warning",/\bwarning\s*:/i]
   ];
-  const groupLimit=Math.min(24,Math.floor(options.maxChars/256)),groups=new Map<string,Match>();
+  const groupLimit=Math.min(24,Math.floor(options.maxChars/256)),groupCapacity=512,groups=new Map<string,Match>();
   let warningUngrouped=0,from=0,lineNo=0;
-  const needle=options.search?.toLowerCase();
+  const needle=options.search;
   const cap=Math.max(16,Math.min(320,Math.floor(options.maxChars/64)));
   const add=(prev:Match|undefined,line:string,at:number):Match=>({
     count:(prev?.count??0)+1,first_line:prev?.first_line??lineNo,last_line:lineNo,
@@ -106,17 +106,21 @@ export async function inspectLargeLog(raw:string,upstreamTruncated:boolean,optio
       findings[kind]=add(findings[kind],line,at);
       if(kind==="warning"){
         const message=line.slice(at).trim();
-        if(message.length>180||(!groups.has(message)&&groups.size>=groupLimit)){warningUngrouped++;continue;}
+        if(message.length>2048||(!groups.has(message)&&groups.size>=groupCapacity)){warningUngrouped++;continue;}
         groups.set(message,add(groups.get(message),line,at));
       }
     }
-    if(needle!==undefined){const at=line.toLowerCase().indexOf(needle);if(at>=0)findings.literal_search=add(findings.literal_search,line,at);}
+    if(needle!==undefined){const at=line.indexOf(needle);if(at>=0)findings.literal_search=add(findings.literal_search,line,at);}
     from=lf<0?text.length:lf+1;
   }
+  const ranked=[...groups.entries()].sort((a,b)=>b[1].count-a[1].count||a[1].first_line-b[1].first_line);
+  const selected=ranked.slice(0,groupLimit);
   const start=tailStart(text,Math.min(6000,Math.floor(options.maxChars/4)));
   return {...meta,truncated:upstreamTruncated||start>0,observed_end_reached:true,
     counts_are_matching_lines_not_confirmed_failures:true,diagnostic_matches:findings,
-    warning_groups:[...groups.entries()].map(([message,match])=>({message,...match})),
+    warning_groups:selected.map(([message,match])=>({message:message.slice(0,safeEnd(message,180)),message_excerpt:message.length>180,...match})),
+    warning_groups_observed:groups.size,warning_group_capacity:groupCapacity,
+    omitted_warning_groups:ranked.length-selected.length,omitted_group_warning_lines:ranked.slice(groupLimit).reduce((sum,[,m])=>sum+m.count,0),
     ungrouped_warning_lines:warningUngrouped,warning_group_limit:groupLimit,
     output:text.slice(start),tail_offset:start,tail_start_line:text.length?lineAt(text,start):null};
 }
