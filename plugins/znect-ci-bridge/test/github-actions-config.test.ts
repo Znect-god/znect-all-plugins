@@ -3,8 +3,9 @@ import {createHash} from "node:crypto";
 import {zipFixture} from "./github-actions-zip-fixture";
 import {handleReadOnlyRequest} from "../src/read-api";
 import {parseProjectRegistry,selectProjectConnection} from "../src/registry";
-import {parseGithubActionsCredentials,resolveGithubActionsConnection,githubActionsSecretValues} from "../src/github-actions-config.mjs";
-import {redactKnownSecrets} from "../src/security";
+import {parseGithubActionsCredentials,resolveGithubActionsConnection,githubActionsSecretValues,isGithubActionsToken,parsePublicGithubInput} from "../src/github-actions-config.mjs";
+import {redactKnownSecrets,createStreamingLineRedactor} from "../src/security";
+import {GithubActionsMetadataReader} from "../src/providers/github-actions.mjs";
 const token="github_pat_fixture_read_only";
 const project={id:"forge",name:"Forge",repositories:[{fullName:"Example/Forge"}],connections:[{id:"circleci",provider:"circleci",projectSlug:"gh/Example/Forge"},{id:"github-ci",provider:"github-actions",repository:"example/forge",repositoryId:123}]};
 const registry=()=>parseProjectRegistry(JSON.stringify({version:1,projects:[project]}));
@@ -171,5 +172,33 @@ describe("GitHub Actions private binary artifact stream",()=>{
    await expect(corrupt.arrayBuffer()).rejects.toThrow();expect(releases).toBe(2);
    denied=true;trace.length=0;expect((await handleReadOnlyRequest(new Request(url),env)).status).toBe(401);expect(trace).toEqual(["reserve"]);expect(releases).toBe(3);
   }finally{vi.unstubAllGlobals();}
+ });
+});
+
+describe("2026 stateless GitHub installation token compatibility",()=>{
+ const jwt="ghs_123456_"+"A-_".repeat(12)+"."+"b-_".repeat(130)+"."+"C-_".repeat(32);
+ const scope={repository:"example/forge",repositoryId:123};
+ it("accepts long stateless tokens without interpreting JWT claims, retaining legacy formats",()=>{
+  expect(jwt.length).toBeGreaterThan(512);
+  for(const key of [jwt,token,"ghs_legacy_fixture"]){
+   expect(isGithubActionsToken(key)).toBe(true);
+   expect(parsePublicGithubInput({...scope,token:key}).token).toBe(key);
+   expect(parseGithubActionsCredentials(credentials([{...binding,token:key}])).get(JSON.stringify(["forge","github-ci"]))).toBe(key);
+   expect(()=>new GithubActionsMetadataReader({...scope,...binding,token:key})).not.toThrow();
+  }
+  for(const key of [jwt+"\n",jwt+" ",jwt+"!",jwt+".extra","ghs_123_a..b","ghs_123_a.b."+ "x".repeat(2048),"ghp_classic_token",null]){
+   expect(isGithubActionsToken(key)).toBe(false);
+   expect(()=>parsePublicGithubInput({...scope,token:key})).toThrow();
+  }
+ });
+ it("redacts entire unknown and configured stateless credentials, including invalid config and truncated prefix",()=>{
+  const raw=credentials([{...binding,token:jwt},{...binding,token:jwt}]);
+  expect(githubActionsSecretValues(raw)).toEqual([jwt]);
+  expect(githubActionsSecretValues("invalid "+jwt)).toEqual([jwt]);
+  for(const env of [{},{ZNECT_GITHUB_ACTIONS_CREDENTIALS:raw}]){
+   expect(redactKnownSecrets("before "+jwt+" after",env)).toMatch(/^before \[REDACTED(?: GITHUB TOKEN)?\] after$/);
+   expect(createStreamingLineRedactor(env)("before "+jwt+" after")).toMatch(/^before \[REDACTED(?: GITHUB TOKEN)?\] after$/);
+  }
+  expect(redactKnownSecrets("before "+jwt.slice(0,120),{})).toBe("before [REDACTED GITHUB TOKEN]");
  });
 });

@@ -3,6 +3,7 @@
 // A caller must supply a trusted repository mapping and a separate credential.
 import {NetworkBudget,STREAM_LOG_MAX_BYTES} from "../network-budget";
 import {createHash} from "node:crypto";
+import {isGithubActionsToken} from "../github-actions-config.mjs";
 import {MAX_GITHUB_REPORT_ARCHIVE_BYTES} from "../github-actions-zip.mjs";
 import {consumeBoundedBytes,retryAfterSeconds,boundedArtifactStream,ARTIFACT_TRANSFER_MAX_BYTES,ArtifactTransferError} from "../security";
 const ORIGIN="https://api.github.com";
@@ -82,7 +83,7 @@ export class GithubActionsMetadataReader{
  constructor(config,options={}){
   if(!config||!slug(config.repository)||!numeric(config.repositoryId)||typeof config.projectId!=="string"||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(config.projectId)||typeof config.connectionId!=="string"||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(config.connectionId))throw new GithubActionsReadError("invalid_configuration");
   // Prefix is only a format gate, not evidence that permissions are least privilege.
-  if(typeof config.token!=="string"||config.token.length>512||! /^(?:github_pat_|ghs_)[A-Za-z0-9_]{8,500}$/.test(config.token))throw new GithubActionsReadError("github_credential_required");
+  if(!isGithubActionsToken(config.token))throw new GithubActionsReadError("github_credential_required");
   this.#token=config.token;this.#repository=config.repository.toLowerCase();this.#repositoryId=config.repositoryId;this.#projectId=config.projectId;this.#connectionId=config.connectionId;
   this.#budget=options.budget??new NetworkBudget({requests:20,bytes:8*1024*1024,ms:60_000});// Workerd native fetch requires its Worker-global receiver. Do not store it as
   // an unbound class method (Node tolerates that, Workerd does not).

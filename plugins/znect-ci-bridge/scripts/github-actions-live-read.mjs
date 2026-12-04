@@ -4,6 +4,7 @@
 import {createHash,randomBytes} from "node:crypto";
 import {resolve,dirname} from "node:path";
 import miniflare from "miniflare";
+import {isGithubActionsToken} from "../src/github-actions-config.mjs";
 const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const repository="Znect-god/znect-all-plugins",repositoryId=1454349357;
 const runId=47418652483,attempt=1,jobId=145341019989,artifactId=15885159879;
@@ -13,7 +14,8 @@ let stage="preflight",http=null,mf,key;
 function requireValue(value){if(!value)throw Error("live verification condition failed");}
 try{
  requireValue(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repository&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_RUN_ATTEMPT==="1");
- requireValue(bundle&&typeof token==="string"&&/^ghs_[A-Za-z0-9_]{8,500}$/.test(token));
+ stage="preflight_credential";requireValue(bundle&&isGithubActionsToken(token)&&token.startsWith("ghs_"));
+ stage="runtime_setup";
  const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],cf:false,
   bindings:{PUBLIC_SESSION_KEY:randomBytes(32).toString("hex"),PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true"},
   durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},

@@ -7,3 +7,7 @@ export function resolveGithubActionsConnection(registry:ProjectRegistry,raw:unkn
 export interface PublicGithubInput {repository:string;repositoryId:number;token:string}
 export function parsePublicGithubInput(value:unknown):PublicGithubInput;
 export function publicGithubReadPath(path:string):boolean;
+
+export const GITHUB_ACTIONS_TOKEN_MAX:number;
+export const GITHUB_ACTIONS_TOKEN_PATTERN:RegExp;
+export function isGithubActionsToken(value:unknown):value is string;

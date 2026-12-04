@@ -95,6 +95,9 @@ function createKnownSecretRedactor(env:SecretEnv):(value:string)=>string {
     [/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|$)/g, "[REDACTED PRIVATE KEY]"],
     [/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]"],
     [/\bBasic\s+[A-Za-z0-9+/=]{12,}/gi, "Basic [REDACTED]"],
+    // Mask the entire stateless installation token (also a truncated prefix),
+    // before generic GitHub/JWT patterns can mask only one segment.
+    [/\bghs_[0-9]+_[A-Za-z0-9_.-]+/g, "[REDACTED GITHUB TOKEN]"],
     [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "[REDACTED GITHUB TOKEN]"],
     [/\bglpat-[A-Za-z0-9_-]{20,}\b/g, "[REDACTED GITLAB TOKEN]"],
     [/\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, "[REDACTED STRIPE KEY]"],

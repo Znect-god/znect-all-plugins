@@ -1050,6 +1050,7 @@ describe("explicit public GitHub saved connections",()=>{
   f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="true";
   expect((await f.call(webPath,"POST",undefined,repo)).status).toBe(400);
   expect((await f.call(webPath,"POST",undefined,{...repo,retain:true,token:"ghs_fixture_installation"})).status).toBe(400);
+  expect((await f.call(webPath,"POST",undefined,{...repo,retain:true,token:"ghs_123_"+"a-".repeat(260)+".b-c.d-e"})).status).toBe(400);
   expect(provider).not.toHaveBeenCalled();
   const wr=await f.call(webPath,"POST",undefined,{...repo,retain:true}),mr=await f.call(mcpPath,"POST",undefined,{...repo,retain:true});
   expect(wr.status).toBe(201);expect(mr.status).toBe(201);
