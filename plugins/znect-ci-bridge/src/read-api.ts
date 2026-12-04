@@ -615,6 +615,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const comparisonNames=new Set<string>();
       let comparisonUniqueNames=true;
       let comparisonTestReads=0;
+      let comparisonInventoryConflict=false;
 
       for (const workflow of workflows.slice(0, 5)) {
         if(comparisonProjection){const n=workflow.name;if(!n||comparisonNames.has(n))comparisonUniqueNames=false;else comparisonNames.add(n);}
@@ -793,7 +794,17 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           if(comparisonTestReads>=3||state.limit_reached||state.requests_used>=state.max_requests-3)break;
           if(metric.tests||!["success","succeeded","passed"].includes(metric.status))continue;
           comparisonTestReads++;
-          try{const report=await adapter.getTestReport(scope,metric.job_id,200_000);
+          try{
+            // The test endpoint verifies project ownership but does not bind the
+            // job to the selected workflow. Recheck the detail before sampling.
+            // A contradictory identity cannot establish a comparable inventory.
+            const detail=await adapter.getJob(scope,metric.job_id);
+            if(detail.id!==metric.job_id||detail.projectId!==project.id||
+              detail.workflowId!==metric.workflow_id||(detail.runId!==undefined&&detail.runId!==run.id)){
+              comparisonInventoryConflict=true;
+              continue;
+            }
+            const report=await adapter.getTestReport(scope,metric.job_id,200_000);
             if(report.format==="jsonl")metric.tests=observedTestCounts(normalizeJobTestResults({jsonl:report.content,jsonlTruncated:report.truncated}));
           }catch(error){if(error instanceof CircleCiRateLimitError)return rateLimitResponse(error);}
         }
@@ -842,7 +853,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       }};
       if(comparisonProjection){
         const metrics:ComparisonMetrics={jobs:comparisonJobs,workflow_names_unique:comparisonUniqueNames,
-          inventory_incomplete:observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached,
+          inventory_incomplete:comparisonInventoryConflict||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached,
           test_source:"circleci_jsonl_only"};
         // Internal projection avoids transporting raw logs or truncating evidence
         // solely because the original full diagnostic report is large.
