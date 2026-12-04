@@ -65,10 +65,7 @@ export function snapshotFromDiagnostic(data: unknown, scope: Omit<ComparisonSnap
   const analysis = d.response_truncated !== true && raw?.status === "available" &&
     raw.scope === "observed_failed_step_log_excerpts_only" && raw.analysis_version === 1 &&
     raw.fingerprint_scope === "normalized_rule_signature" && typeof raw.coverage?.incomplete === "boolean" &&
-    Array.isArray(raw.findings) && raw.findings.length <= 32 &&
-    raw.findings.every(f => typeof f.fingerprint === "string" && f.fingerprint.startsWith("cibridge-rules-v1:") &&
-      Number.isSafeInteger(f.occurrences) && f.occurrences > 0 && Array.isArray(f.evidence) &&
-      f.evidence.length <= 8 && f.evidence.every(e => e.run_id === scope.runId)) ? raw : null;
+    validComparisonFindings(raw.findings,scope.runId) ? raw : null;
   return {projectId:scope.projectId,connectionId:scope.connectionId,provider:scope.provider,runId:scope.runId,analysis,
     runStatus:typeof run.status==="string"?run.status:undefined,
     branch:name(run.branch)??undefined,
@@ -92,6 +89,35 @@ function record(value:unknown):Record<string,unknown>|null {
 }
 function natural(value:unknown):value is number {
   return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0;
+}
+// Only bounded, unique rule signatures and exact coordinate records may cross
+// the internal projection boundary. Reject malformed or duplicate evidence
+// rather than silently dropping it and inferring that a defect disappeared.
+function validComparisonFindings(value:unknown,runId:string):boolean {
+  if(!Array.isArray(value)||value.length>32)return false;
+  const seen=new Set<string>();
+  const evidenceKeys=new Set(["run_id","job_id","step_num","execution","stream","line_start","line_end"]);
+  for(const entry of value){
+    const f=record(entry);
+    if(!f||typeof f.fingerprint!=="string"||f.fingerprint.length>160||
+      !/^cibridge-rules-v1:[a-z0-9-]+:[a-z0-9_]+$/.test(f.fingerprint)||seen.has(f.fingerprint)||
+      !natural(f.occurrences)||f.occurrences===0||!Array.isArray(f.evidence)||
+      f.evidence.length<1||f.evidence.length>8||f.evidence.length>f.occurrences)return false;
+    seen.add(f.fingerprint);
+    const coordinates=new Set<string>();
+    for(const entry of f.evidence){
+      const e=record(entry);
+      if(!e||Object.keys(e).some(key=>!evidenceKeys.has(key))||e.run_id!==runId||
+        typeof e.job_id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(e.job_id)||
+        !natural(e.step_num)||(e.execution!==undefined&&!natural(e.execution))||
+        (e.stream!=="stdout"&&e.stream!=="stderr")||
+        !natural(e.line_start)||!natural(e.line_end)||e.line_start<1||e.line_end<e.line_start||e.line_end>2000)return false;
+      const key=JSON.stringify([e.job_id,e.step_num,e.execution??null,e.stream,e.line_start,e.line_end]);
+      if(coordinates.has(key))return false;
+      coordinates.add(key);
+    }
+  }
+  return true;
 }
 function decodeCounts(value:unknown):Counts|null {
   const x=record(value);if(!x)return null;
@@ -175,7 +201,8 @@ export function summarizeRunHistory(runs:readonly CiRun[],currentId:string|undef
   const sample=runs.slice(0,limit);
   const current=sample.find(r=>r.id===currentId);
   const currentTime=millis(current?.createdAt);
-  const candidates=current?.branch&&currentTime!==null?sample.filter(r=>r.id!==current.id&&r.branch===current.branch&&
+  const currentBranch=name(current?.branch);
+  const candidates=current&&currentBranch&&currentTime!==null?sample.filter(r=>r.id!==current.id&&name(r.branch)===currentBranch&&
     r.status==="success"&&r.providerPhase==="ended"&&millis(r.createdAt)!==null&&millis(r.createdAt)!<currentTime):[];
   candidates.sort((a,b)=>millis(b.createdAt)!-millis(a.createdAt)!);
   const best=candidates[0], tied=best&&candidates.length>1&&millis(best.createdAt)===millis(candidates[1].createdAt);
@@ -188,6 +215,6 @@ export function summarizeRunHistory(runs:readonly CiRun[],currentId:string|undef
     observed_from:times.length?new Date(Math.min(...times)).toISOString():null,
     observed_to:times.length?new Date(Math.max(...times)).toISOString():null,
     current_run_id:currentId??null,baseline_candidate:best&&!tied?{run_id:best.id,created_at:best.createdAt,selection:"most_recent_observed_earlier_success_same_branch"}:null,
-    baseline_status:!currentId?"not_requested":!current?"current_not_in_window":!current.branch||currentTime===null?"current_metadata_missing":tied?"ambiguous_timestamp":best?"candidate":"no_eligible_observed_success",
+    baseline_status:!currentId?"not_requested":!current?"current_not_in_window":!currentBranch||currentTime===null?"current_metadata_missing":tied?"ambiguous_timestamp":best?"candidate":"no_eligible_observed_success",
     runs:sample.map(r=>({run_id:r.id,status:r.status,phase:r.providerPhase??null,branch:r.branch??null,created_at:r.createdAt??null}))};
 }
