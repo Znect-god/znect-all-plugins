@@ -30,6 +30,97 @@ const KEY_DIAGNOSTIC_SCRIPT=String.raw`
 `;
 const directChoice='<p><label class="public-provider-choice"><input id="public-provider-token" type="checkbox" autocomplete="off"><span>Treat the entered value as a CircleCI token (including 64-character tokens)</span></label></p><p id="public-catalog-status" role="status" hidden></p>';
 const notice='<section class="panel"><p>Paste a personal CircleCI API token for direct access without registration, or use a saved Bridge key. CircleCI personal tokens can have write permissions; this Bridge only reads CI data. Do not enter GitHub or Worker secrets in these CircleCI fields.</p><p id="public-tab-status" aria-live="off"></p><p id="public-key-diagnostic" role="status"></p><p>Use the CircleCI API token on the main page to create separate saved Web and MCP keys, or sign in with an existing key. This hosted bridge also accepts the original Znect Bridge keys. Keys from other installations must be registered with your own CircleCI access. A successful key login does not guarantee that CircleCI project data is available.</p><a class="public-api-link" href="/#public-access-keys">API — connect or restore existing keys</a></section>';
+// E6 local status: no provider calls, no extra key field or storage.
+const PUBLIC_SECURITY_PANEL="<details class=\"panel\" id=\"public-security\" data-mode=\"MODE\"><summary>Security center</summary><p>Check only the key entered in this tab. The provider and external AI client require separate checks.</p><label for=\"security-provider\">Connection provider</label><select id=\"security-provider\"><option value=\"circleci\">CircleCI</option>GITHUB</select><div class=\"actions\"><button type=\"button\" id=\"security-check\">Check connection security</button><button type=\"button\" id=\"security-revoke\" disabled>Revoke verified connection</button></div><p id=\"security-message\" role=\"status\" aria-live=\"polite\"></p><p id=\"security-result\" hidden></p><p id=\"security-warning\" hidden></p><label id=\"security-confirm-label\" hidden><input id=\"security-confirm\" type=\"checkbox\" autocomplete=\"off\"><span>I confirm revocation of this verified connection.</span></label><p class=\"small\">Only saved keys and temporary sessions on this server can be checked here. Direct provider tokens and legacy keys are not managed here.</p><a href=\"/#public-access-keys\">Manage or restore keys</a></details>";
+export const PUBLIC_SECURITY_SCRIPT=String.raw`
+(function(){
+ "use strict";
+ const get=id=>document.getElementById(id),root=get("public-security");
+ if(!root)return;
+ const mode=root.dataset.mode,provider=get("security-provider"),check=get("security-check"),revoke=get("security-revoke"),confirm=get("security-confirm"),label=get("security-confirm-label"),message=get("security-message"),result=get("security-result"),warning=get("security-warning");
+ const circle=get(mode==="mcp"?"mcp-token":"token"),github=get("gha-key"),direct=get("public-provider-token");
+ const say=(node,key)=>window.bridgeSetUiText?window.bridgeSetUiText(node,key):node.textContent=key;
+ const format=(node,render)=>window.bridgeSetUiFormat?window.bridgeSetUiFormat(node,render):node.textContent=render(x=>x);
+ let epoch=0,controller=null,verified=null;
+ function controls(){
+  check.disabled=!!controller;
+  const permitted=!!verified&&!(verified.provider==="circleci"&&verified.retention==="temporary"&&mode==="mcp");
+  label.hidden=!permitted;
+  revoke.disabled=!permitted||!!controller||!confirm.checked;
+ }
+ function reset(){
+  epoch++;if(controller)controller.abort();controller=null;verified=null;confirm.checked=false;
+  result.hidden=true;warning.hidden=true;say(message,"Security status not checked");controls();
+ }
+ function selected(){
+  const p=provider.value,node=p==="github-actions"?github:circle;
+  if(!node||p!=="github-actions"&&p!=="circleci")return null;
+  const key=node.value.trim();
+  if(p==="circleci"){
+   if(direct?.checked||!/^[a-f0-9]{64}(?:\.[a-f0-9]{64})?$/.test(key))return null;
+  }else if(!new RegExp("^gha-(?:saved-)?"+mode+":[a-f0-9]{64}\\.[a-f0-9]{64}$").test(key))return null;
+  return {provider:p,key,node};
+ }
+ const route="/public/security/"+mode;
+ function request(path,method,key,signal){return fetch(path,{method,headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});}
+ async function bounded(response){
+  if(!response.body||!/application\/json/i.test(response.headers.get("content-type")||""))throw Error("response");
+  const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});let size=0,text="";
+  try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>8192){await reader.cancel();throw Error("limit");}text+=decoder.decode(part.value,{stream:true});}return JSON.parse(text+decoder.decode());}
+  finally{reader.releaseLock();}
+ }
+ function validate(x,p){
+  if(!x||x.schema!=="public-security-v1"||x.service!=="znect-ci-bridge-public"||x.mode!==mode||x.provider!==p||x.permissions!=="read-only"||x.bridge_authentication!=="verified_for_this_request"||x.provider_connectivity!=="not_checked"||x.external_client_connection!=="not_checked"||x.provider_expiry_verified!==false)return false;
+  const saved=x.retention==="until_deleted";
+  if(!saved&&(x.retention!=="temporary"||typeof x.expires_at!=="string"||!Number.isFinite(Date.parse(x.expires_at))||Date.parse(x.expires_at)<=Date.now())||saved&&x.expires_at!==null)return false;
+  if(x.revocation_scope!==(p==="circleci"&&!saved?"paired_session":"this_connection"))return false;
+  const q=x.quota_policy;
+  return q?.scope==="shared_public_service"&&q.window==="utc_day"&&q.remaining==="not_disclosed"&&["setup","read","manual"].every(k=>Number.isSafeInteger(q.daily_limits?.[k])&&q.daily_limits[k]>0)&&["dailyStarts","dailyBytes","perOwnerDailyStarts","perOwnerDailyBytes","concurrent","perOwnerConcurrent"].every(k=>Number.isSafeInteger(q.artifact_limits?.[k])&&q.artifact_limits[k]>0);
+ }
+ function errorKey(status){return status===401?"Key is invalid, expired or not managed here.":status===429?"Security check rate limited.":status===404?"Connection feature is disabled or unavailable.":"Security status could not be verified.";}
+ function render(x){
+  result.hidden=false;format(result,t=>t("Bridge authorization verified for this request.")+" "+t("Provider and external AI client not checked.")+" "+(x.retention==="until_deleted"?t("Saved until deleted; provider expiry is not verified."):t("Temporary session expires (UTC):")+" "+x.expires_at)+" "+t("Shared daily read limit:")+" "+x.quota_policy.daily_limits.read+" · "+t("Shared daily artifact byte limit:")+" "+x.quota_policy.artifact_limits.dailyBytes+" · "+t("Remaining quota not disclosed."));
+  warning.hidden=false;say(warning,x.revocation_scope==="paired_session"?(mode==="mcp"?"Use the paired Web key to revoke this temporary session.":"Revoking this temporary session also revokes its paired MCP key."):"Only this connection will be revoked.");
+ }
+ function still(s,n){const now=selected();return n===epoch&&now?.provider===s.provider&&now?.key===s.key;}
+ check.onclick=async()=>{
+  reset();const s=selected();if(!s){say(message,"Enter a managed Bridge key for this mode, not a provider token.");return;}
+  const n=epoch,c=controller=new AbortController();controls();say(message,"Checking security status…");
+  try{
+   const r=await request(route,"GET",s.key,c.signal);
+   if(!still(s,n)){await r.body?.cancel();return;}
+   if(r.status!==200){await r.body?.cancel();if(still(s,n))say(message,errorKey(r.status));return;}
+   const x=await bounded(r);if(!still(s,n))return;if(!validate(x,s.provider))throw Error("identity");
+   verified=x;render(x);say(message,"Security status checked");
+  }catch{if(still(s,n))say(message,"Security status could not be verified.");}
+  finally{if(n===epoch){controller=null;controls();}}
+ };
+ confirm.onchange=controls;
+ revoke.onclick=async()=>{
+  if(!verified||controller||!confirm.checked)return;
+  const s=selected(),x=verified;if(!s||s.provider!==x.provider||x.provider==="circleci"&&x.retention==="temporary"&&mode==="mcp")return;
+  const n=epoch,c=controller=new AbortController();verified=null;confirm.checked=false;controls();result.hidden=true;warning.hidden=true;say(message,"Revoking connection…");
+  const path=x.provider==="github-actions"?(x.retention==="until_deleted"?"/public/github-actions/"+mode+"/connection":"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session"):(x.retention==="until_deleted"?"/public/connection/"+mode:"/public/session");
+  let deleted=false;
+  try{
+   const r=await request(path,"DELETE",s.key,c.signal);deleted=r.status===204;await r.body?.cancel();
+   if(!still(s,n))return;
+   if(!deleted){say(message,"Revocation not confirmed. Check the connection again.");return;}
+   const post=await request(route,"GET",s.key,c.signal);let denied=false;
+   if(post.status===401){const data=await bounded(post);denied=data?.error==="session_invalid_or_expired"||data?.error==="bridge_key_not_registered_or_expired";}else await post.body?.cancel();
+   if(!still(s,n))return;
+   // Clear only the same active field; never clear another key entered meanwhile.
+   const disconnect=get(s.provider==="github-actions"?"gha-disconnect":mode==="mcp"?"mcp-disconnect":"disconnect");
+   if(disconnect)disconnect.click();else s.node.value="";
+   say(message,denied?"Revocation confirmed; the old key is denied.":"Deletion acknowledged; follow-up denial not verified.");
+  }catch{if(still(s,n))say(message,deleted?"Deletion acknowledged; follow-up denial not verified.":"Revocation not confirmed. Check the connection again.");}
+  finally{if(n===epoch){controller=null;controls();}}
+ };
+ for(const node of [circle,github,direct,provider].filter(Boolean)){node.addEventListener("input",reset);node.addEventListener("change",reset);}
+ for(const id of ["connect","disconnect","mcp-connect","mcp-disconnect","gha-connect","gha-disconnect","gha-create","gha-revoke"]){get(id)?.addEventListener("click",reset,true);}
+ window.addEventListener("pagehide",reset);
+ reset();
+})();`;
 // Reuse existing panels, but never start the private browser-cookie flow.
 export function publicDashboard(mode:"web"|"mcp",github?:{saved:boolean;binary?:boolean}):string{
  let html=mode==="web"?DASHBOARD_HTML.replace("</style>",MODE_NAV_CSS+"</style>").replace("</header>","</header>"+modeNavigation("standard","/","/connect/mcp").replace('href="/"','href="/connect/web"')):hybridMcpLanding(false).replace('href="/"','href="/connect/web"');
@@ -62,6 +153,7 @@ export function publicDashboard(mode:"web"|"mcp",github?:{saved:boolean;binary?:
   .replace('id="token" type="password" autocomplete="off"','id="token" type="password" autocomplete="off" autocapitalize="none" translate="no"').replace('if(!token&&!sessionActive){setMessage("Enter the Bridge access token.","error");return;}','if(!token&&!sessionActive){setMessage("Enter the Bridge access token.","error");return;}var prefixed=token.startsWith("circleci-web:");var direct=prefixed||!!document.getElementById("public-provider-token")?.checked||/^[a-f0-9]{40}$/i.test(token);if(direct){if(!prefixed)token="circleci-web:"+token;}else if(!/^[a-f0-9]{64}(?:[.][a-f0-9]{64})?$/.test(token)){setMessage("Enter an existing registered Web key (64 characters) or an automatic session key (129 characters).","error");return;}');
  html=html.replaceAll("Connection files contain only this address, selected project and preferences. Encrypted access files contain the browser access token for this mode, not the CircleCI or setup key. Keep them private.","Configuration files contain no credentials. Encrypted access files can contain your full CircleCI personal token in direct mode or a Bridge access key in saved mode. Keep them private; never share them with an AI chat.").replaceAll("To revoke a copied access file, replace the corresponding access token in your Worker settings. A password is required every time the file is opened.","For direct access, revoke the token in CircleCI. For a saved Bridge connection, delete that connection on the personal session page. A password is required every time the encrypted file is opened.").replaceAll("For a compatible remote MCP client, copy the endpoint above and configure its own Bearer MCP access token in that client.","For direct CircleCI access in a compatible external MCP client, use Bearer circleci-mcp: followed immediately by your personal CircleCI token. Saved Bridge keys remain supported.").replaceAll("Web access token</label>","Web access token or CircleCI API token</label>").replaceAll("MCP access token</label>","MCP access token or CircleCI API token</label>");
  if(github)html=html.replace("</style>",GITHUB_ACTIONS_UI_CSS+"</style>").replace("</header>","</header>"+githubActionsPanel(mode,github.saved,github.binary===true)).replace("</body>","<script>"+GITHUB_ACTIONS_UI_SCRIPT+"</script></body>");
+ html=html.replace("</main>",PUBLIC_SECURITY_PANEL.replace("MODE",mode).replace("GITHUB",github?'<option value="github-actions">GitHub Actions</option>':'')+"</main>").replace("</body>","<script>"+PUBLIC_SECURITY_SCRIPT+"</script></body>");
  return localizeStaticMarkup(html.replace("</main>",AI_TUTOR_PANEL+AUTHOR_SUPPORT+"</main>").replace("</body>","<script>"+PUBLIC_TAB_SESSION_SCRIPT+"</script><script>"+KEY_DIAGNOSTIC_SCRIPT+"</script><script>"+DASHBOARD_TAB_SCRIPT+"</script><script>"+AI_TUTOR_SCRIPT+"</script></body>"));
 }
 const SCRIPT=String.raw`

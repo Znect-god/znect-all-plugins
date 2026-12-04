@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,type PublicSessionEnv} from "../src/public-sessions";
 import publicWorker from "../src/public-worker";
 import {handleNativeArtifact} from "../src/native-artifact";
-import {publicLanding,publicDashboard} from "../src/public-ui";
+import {publicLanding,publicDashboard,PUBLIC_SECURITY_SCRIPT} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
 import {seal,unseal,sealGithubSession,unsealGithubSession} from "../src/managed-setup";
 const host="https://public.example",circleA="fixture-circle-a",circleB="fixture-circle-b";
@@ -1201,5 +1201,44 @@ describe("E6 authenticated public security status",()=>{
   expect((await f.call(web,"GET",w.webToken)).status).toBe(401);
   expect((await f.call(mcp,"GET",m.mcpToken)).status).toBe(200);
   expect(provider).not.toHaveBeenCalled();expect(f.dispatch).not.toHaveBeenCalled();
+ });
+});
+
+describe("E6 browser security center",()=>{
+ const key="1".repeat(64)+"."+"2".repeat(64);
+ const valid={schema:"public-security-v1",service:"znect-ci-bridge-public",mode:"web",provider:"circleci",permissions:"read-only",bridge_authentication:"verified_for_this_request",provider_connectivity:"not_checked",external_client_connection:"not_checked",provider_expiry_verified:false,retention:"temporary",expires_at:new Date(Date.now()+60000).toISOString(),revocation_scope:"paired_session",quota_policy:{scope:"shared_public_service",window:"utc_day",remaining:"not_disclosed",daily_limits:{setup:100,read:3000,manual:3000},artifact_limits:{dailyStarts:100,dailyBytes:24000000000,perOwnerDailyStarts:20,perOwnerDailyBytes:6000000000,concurrent:4,perOwnerConcurrent:1}}};
+ function harness(mode="web"){
+  type Node={value:string;hidden:boolean;disabled:boolean;checked:boolean;textContent:string;dataset:Record<string,string>;onclick?:()=>unknown;onchange?:()=>unknown;addEventListener:(type:string,handler:()=>void)=>void;click:()=>void;emit:(type:string)=>void};
+  const nodes=new Map<string,Node>();
+  const get=(id:string)=>{if(!nodes.has(id)){const listeners=new Map<string,(()=>void)[]>();const n:Node={value:"",hidden:false,disabled:false,checked:false,textContent:"",dataset:{},addEventListener(type,handler){listeners.set(type,[...(listeners.get(type)||[]),handler]);},emit(type){for(const f of listeners.get(type)||[])f();},click(){n.emit("click");n.onclick?.();}};nodes.set(id,n);}return nodes.get(id)!;};
+  get("public-security").dataset.mode=mode;get("security-provider").value="circleci";get(mode==="web"?"token":"mcp-token").value=key;
+  const request=vi.fn(async(_path:string,_init:RequestInit)=>Response.json({...valid,mode}));
+  const win={addEventListener:()=>{},bridgeSetUiText:(n:Node,k:string)=>{n.textContent=k;}};
+  runInNewContext(PUBLIC_SECURITY_SCRIPT,{document:{getElementById:get},window:win,fetch:request,AbortController,TextDecoder,Date});
+  return {get,request,check:()=>get("security-check").onclick?.(),revoke:()=>get("security-revoke").onclick?.()};
+ }
+ it("checks explicitly, confirms paired Web revocation, then verifies old-key denial",async()=>{
+  const h=harness();expect(h.request).not.toHaveBeenCalled();await h.check();
+  expect(h.request).toHaveBeenCalledTimes(1);expect(h.get("security-result").textContent).toContain("Provider and external AI client not checked.");
+  expect(h.get("security-revoke").disabled).toBe(true);
+  h.get("security-confirm").checked=true;h.get("security-confirm").onchange?.();expect(h.get("security-revoke").disabled).toBe(false);
+  h.request.mockImplementationOnce(async()=>new Response(null,{status:204})).mockImplementationOnce(async()=>Response.json({error:"session_invalid_or_expired"},{status:401}));
+  await h.revoke();
+  expect(h.request.mock.calls.map(([path,init])=>[path,init.method])).toEqual([["/public/security/web","GET"],["/public/session","DELETE"],["/public/security/web","GET"]]);
+  expect(h.get("security-message").textContent).toBe("Revocation confirmed; the old key is denied.");
+  expect(h.get("security-result").textContent).not.toContain(key);
+ });
+ it("does not grant revocation for paired MCP or send direct PAT or stale authorization",async()=>{
+  const h=harness("mcp");await h.check();expect(h.get("security-confirm-label").hidden).toBe(true);
+  h.get("mcp-token").value="3".repeat(40);h.get("mcp-token").emit("input");await h.check();expect(h.request).toHaveBeenCalledTimes(1);
+  h.get("mcp-token").value=key;h.get("mcp-token").emit("input");
+  let finish!:(r:Response)=>void;h.request.mockImplementationOnce(()=>new Promise<Response>(resolve=>{finish=resolve;}));
+  const pending=h.check();h.get("mcp-token").value="4".repeat(64);h.get("mcp-token").emit("input");finish(Response.json({...valid,mode:"mcp"}));await pending;
+  expect(h.get("security-result").hidden).toBe(true);expect(h.get("security-revoke").disabled).toBe(true);
+ });
+ it("renders localized status controls in both pages without new credential input",()=>{
+  for(const mode of ["web","mcp"] as const){
+   const page=publicDashboard(mode,{saved:true});expect(page).toContain('id="public-security" data-mode="'+mode+'"');expect(page).toContain('data-ui-text="Security center"');expect(page).toContain('id="security-revoke" disabled');expect(page).toContain('value="github-actions"');
+  }
  });
 });
