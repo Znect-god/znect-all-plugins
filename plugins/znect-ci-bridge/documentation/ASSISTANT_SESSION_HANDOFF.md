@@ -186,3 +186,5 @@ E6: 1523923d exact CI 47426762283 4/4 PASS. Private Web/MCP status UI added, plu
 E6 follow-up: preserve public emitted script adaptations after private helper refactor (credentials same-origin for gateway only, notice cleared, private panel disabled); exact new CI required.
 
 E6: 2ec0c04d CI 47427893027 independent editions PASS, combined 734/736 with two emitted-JS literal assertions. Corrected declaration and test against actual credential selection, added behavioral MCP status test; exact new run required. Private Znect AI 0.2.1 manifests inspected read-only: api_key/bearer and existing public-candidate /mcp, no actual Work client tool exposed here. Do not infer live access or modify plugin/1.0. E6 external client gate OPEN.
+
+E6 external acceptance checklist consolidated in MCP_REMOTE_ACCEPTANCE.md and both AI guides. Source candidate b5835fb2 exact CI 47428360618, independent packages PASS; complete remaining exact run receipt and real external client test. Public OAuth remains disabled until safe subject-to-connection design and actual issuer/client proof; do not make a release claim. Docs-only checkpoint, no 1.0/plugin change.
