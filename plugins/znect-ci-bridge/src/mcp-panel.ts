@@ -92,7 +92,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
 
   var githubContext=null,githubListener=null,githubEpoch=0;
-  if(document.getElementById("gha-panel")?.dataset.private==="true")window.bridgeAttachGithub=function(listener){if(typeof listener==="function"){githubListener=listener;listener(githubContext);}};
+  if(document.getElementById("gha-panel")?.dataset?.private==="true")window.bridgeAttachGithub=function(listener){if(typeof listener==="function"){githubListener=listener;listener(githubContext);}};
   function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
   function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
 
