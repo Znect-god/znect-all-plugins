@@ -71,7 +71,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   let serial=0;const pending=new Map(),errors=[];
   socket.addEventListener("message",event=>{
    const m=JSON.parse(String(event.data));
-   if(m.id){const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);if(m.error)p.reject(Error("CDP command failed: "+p.method));else p.resolve(m.result);}
+   if(m.id){const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);if(m.error){const category=/object reference chain|couldn.t be returned by value|cannot return.*by value/i.test(m.error.message??"")?"serialization":/context.*destroyed|cannot find context/i.test(m.error.message??"")?"context_lost":"other";p.reject(Error("CDP command failed: "+p.method+" ["+String(m.error.code)+"/"+category+"]"));}else p.resolve(m.result);}
    else if(m.method==="Runtime.exceptionThrown")errors.push("uncaught_exception");
   });
   const call=(method,params={})=>new Promise((resolve,reject)=>{
@@ -478,7 +478,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
    // Exercise actual Chromium native download of the bounded fallback on a
    // mobile-sized viewport. No claim of Android or native file-picker support.
-   await evaluate("Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined})");
+   assert.equal(await evaluate("(()=>{Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined});return typeof window.showSaveFilePicker==='undefined';})()"),true);
    assert.equal(await click("#job-artifacts"),true);
    await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
    assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
