@@ -13,9 +13,9 @@ async function rpc(method:string,params:Record<string,unknown>={}){
   const body=await response.text();
   return JSON.parse(body.split(/\r?\n/).find(x=>x.startsWith("data:"))?.slice(5).trim()??body);
 }
-test("standalone MCP lists only the twelve read-only tools and configured projects",async()=>{
+test("standalone MCP lists only the thirteen read-only tools and configured projects",async()=>{
   const listed=await rpc("tools/list");
-  assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["diagnose_run","get_bridge_info","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
+  assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["compare_runs","diagnose_run","get_bridge_info","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_report","get_run","get_status","list_job_artifacts","list_projects","list_runs"]);
   assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
   const info=await rpc("tools/call",{name:"get_bridge_info",arguments:{}});
   assert.equal(info.result.structuredContent.active_mode,"mcp");assert.equal(info.result.structuredContent.provider_connectivity,"not_checked");assert.equal(info.result.structuredContent.client_authentication,"local_process_trust");
@@ -119,6 +119,6 @@ test("actual Node stdio process initializes and lists tools without HTTP", {time
   send({jsonrpc:"2.0",method:"notifications/initialized"});
   send({jsonrpc:"2.0",id:2,method:"tools/list",params:{}});
   const list=await response(2);
-  assert.equal(list.result.tools.length,12);
+  assert.equal(list.result.tools.length,13);
   child.stdin.end();
 });

@@ -10,6 +10,7 @@ import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYT
 import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
 import { normalizeJobTestResults } from "./normalize-test-results";
 import { analyzeDiagnosticExcerpts, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
+import { compareDiagnosticSnapshots, snapshotFromDiagnostic } from "./diagnostic-comparison";
 import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
@@ -246,6 +247,38 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
       return boundedJson(JSON.stringify({ projects,...(env.DIRECT_CATALOG_COMPLETE===undefined?{}:{authentication:"circleci_direct",catalog_complete:env.DIRECT_CATALOG_COMPLETE}) }), MAX_PROJECT_CATALOG_CHARS);
+    }
+
+    if (url.pathname === "/api/v1/comparison") {
+      // The outer Web/MCP transport already authenticated this caller. Reuse
+      // the same scoped adapter and one shared provider budget across both reads.
+      const fields = ["project_id", "connection_id", "baseline_run_id", "current_run_id"];
+      if (internalTarget || fields.some(k => url.searchParams.getAll(k).length !== 1) ||
+          [...url.searchParams.keys()].some(k => !fields.includes(k)))
+        return json({error:"Exactly one project, connection and two run IDs are required."},400);
+      const projectId = url.searchParams.get("project_id")!;
+      const connectionId = url.searchParams.get("connection_id")!;
+      const baselineId = url.searchParams.get("baseline_run_id")!.toLowerCase();
+      const currentId = url.searchParams.get("current_run_id")!.toLowerCase();
+      if (!projectId || !connectionId || !isCircleCiUuid(baselineId) ||
+          !isCircleCiUuid(currentId) || baselineId === currentId)
+        return json({error:"Two distinct valid run UUIDs in one project and connection are required."},400);
+      const {project,connection} = getCircleCiConnection(env,projectId,connectionId);
+      const budget = sharedBudget ?? new NetworkBudget();
+      const snapshots = [];
+      for (const runId of [baselineId,currentId]) {
+        const target = new URL("/api/v1/diagnostics/"+encodeURIComponent(runId),url.origin);
+        target.search = new URLSearchParams({project_id:project.id,connection_id:connection.id,
+          mode:"observed",analysis:"rules-v1"}).toString();
+        const response = await handleReadOnlyRequest(new Request(target),env,undefined,budget);
+        if (!response.ok) return response;
+        snapshots.push(snapshotFromDiagnostic(await response.json(),{
+          projectId:project.id,connectionId:connection.id,provider:"circleci",runId
+        }));
+      }
+      const comparison = compareDiagnosticSnapshots(snapshots[0],snapshots[1]);
+      return boundedJson(redactedBoundedJson({...comparison,read_only:true,data_trust:"untrusted_ci_output",
+        network_budget:budget.snapshot()},env,120_000),120_000);
     }
 
     if (url.pathname === "/api/v1/events") {

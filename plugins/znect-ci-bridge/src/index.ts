@@ -511,6 +511,18 @@ function createServer(env: Env, oauth=false) {
   );
 
   server.registerTool(
+    "compare_runs",
+    {
+      description: "Compare observed diagnostic rule signatures for two explicitly selected distinct runs in one registered connection. Absence of a signature is not proof of resolution; attempt identity is not available. Shared bounded read-only provider budget.",
+      annotations: { readOnlyHint: true },
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
+      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63),
+        baseline_run_id: z.string().uuid(), current_run_id: z.string().uuid() }
+    },
+    async args => read("/api/v1/comparison",args)
+  );
+
+  server.registerTool(
     "list_recent_events",
     {
       description: "Read signed CircleCI workflow/job completion events for one registered Znect project. Select project_id; the initial after=0 read returns the newest events first, and next_cursor can be passed as after to receive later events. Read-only.",
