@@ -88,6 +88,13 @@ export interface CiArtifact {
   contentType?: string;
 }
 
+/** Opaque stream; never serialize in JSON/MCP or expose an upstream URL. */
+export interface CiArtifactStream {
+  path:string;
+  execution?:number;
+  size:number;
+  body:ReadableStream<Uint8Array>;
+}
 export interface CiArtifactContent {
   path: string;
   content: string;
@@ -115,6 +122,8 @@ export interface ReadOnlyCiProviderAdapter {
   getTestReport(scope: CiProjectScope, jobId: string, maxBytes: number): Promise<CiTestReport>;
   listArtifacts(scope: CiProjectScope, jobId: string): Promise<CiArtifact[]>;
   getArtifact(scope: CiProjectScope, jobId: string, path: string, maxBytes: number, execution?: number): Promise<CiArtifactContent>;
+  /** Internal transfer primitive; exposing it requires transport admission and authorization. */
+  openArtifactStream?(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal):Promise<CiArtifactStream>;
   /** Run-level artifact metadata, when the provider does not associate artifacts with jobs. */
   listRunArtifacts?(scope: CiProjectScope, runId: string): Promise<CiArtifact[]>;
 }

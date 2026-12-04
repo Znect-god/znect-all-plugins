@@ -431,7 +431,8 @@ export async function fetchAllowedArtifact(
   initialUrl: URL,
   maxRedirects = 3,
   budget?: NetworkBudget,
-  artifactAuth?: {token:string;jobId:string}
+  artifactAuth?: {token:string;jobId:string},
+  streamSignal?:AbortSignal
 ): Promise<Response> {
   // Enforce the allowlist at the network boundary as well as at the current
   // caller. This prevents a future caller from turning this helper into an
@@ -450,12 +451,21 @@ export async function fetchAllowedArtifact(
     !allowedInitialUrl.search&& !allowedInitialUrl.hash
     ?{"Circle-Token":artifactAuth.token}:undefined;
   for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
-    const response = await fetchWithSafeErrors(currentUrl.toString(), {
-      method: "GET",
-      ...(redirectCount===0&&initialAuth?{headers:initialAuth}:{}),
-      redirect: "manual",
-      signal: AbortSignal.timeout(15_000)
-    }, "CircleCI artifact", budget);
+    // For opaque transfers the 15 s timeout covers headers, not the
+    // whole download. A separate caller-owned hard transfer deadline applies.
+    const headerDeadline=streamSignal?new AbortController():undefined;
+    const timer=headerDeadline?setTimeout(()=>headerDeadline.abort(),15_000):undefined;
+    let response:Response;
+    try {
+      response=await fetchWithSafeErrors(currentUrl.toString(),{
+        method:"GET",
+        ...(streamSignal?{headers:{...(redirectCount===0?initialAuth:{}),"Accept-Encoding":"identity"}}:
+          redirectCount===0&&initialAuth?{headers:initialAuth}:{}),
+        redirect:"manual",
+        signal:streamSignal&&headerDeadline?AbortSignal.any([streamSignal,headerDeadline.signal]):AbortSignal.timeout(15_000)
+      },"CircleCI artifact",budget);
+    }finally{if(timer!==undefined)clearTimeout(timer);}
+    if(streamSignal?.aborted){await discardResponseBody(response);throw Error("Artifact transfer cancelled.");}
     if(response.status===429){
       const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
       budget?.markRateLimit(error);await discardResponseBody(response);throw error;
@@ -490,4 +500,58 @@ export async function fetchAllowedArtifact(
     currentUrl = allowedUrl;
   }
   throw new Error("Artifact redirect limit exceeded.");
+}
+
+
+// Internal opaque binary transport. Not a publicly exposed download route.
+// The cap is decimal bytes, matching the documented CircleCI 3 GB limit.
+// Do not use the diagnostic NetworkBudget byte counter for streamed binaries.
+export const ARTIFACT_TRANSFER_MAX_BYTES=3_000_000_000;
+export const ARTIFACT_TRANSFER_MAX_MS=30*60_000;
+export type ArtifactByteStream={body:ReadableStream<Uint8Array>;size:number};
+export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal):Promise<ArtifactByteStream>{
+  const invalid=async(message:string):Promise<never>=>{await discardResponseBody(response);throw Error(message);};
+  if(signal.aborted)return invalid("Artifact transfer cancelled.");
+  if(response.status!==200)return invalid("Artifact transfer requires a full HTTP 200 response.");
+  const length=response.headers.get("content-length");
+  const encoding=response.headers.get("content-encoding");
+  if(encoding&&encoding.toLowerCase()!=="identity")return invalid("Encoded artifact transfers are not supported.");
+  if(response.headers.has("content-range"))return invalid("Partial artifact transfers are not supported.");
+  if(length===null||!/^(?:0|[1-9][0-9]{0,9})$/.test(length))return invalid("Artifact length is not verified.");
+  const size=Number(length);
+  if(!Number.isSafeInteger(size)||size>ARTIFACT_TRANSFER_MAX_BYTES)return invalid("Artifact exceeds the transfer limit.");
+  if(expectedSize!==undefined&&(!Number.isSafeInteger(expectedSize)||expectedSize<0||expectedSize!==size))return invalid("Artifact size mismatch.");
+  if(!response.body){
+    if(size!==0)return invalid("Artifact body is missing.");
+    return {size,body:new ReadableStream<Uint8Array>({start(controller){controller.close();}})};
+  }
+  const reader=response.body.getReader();
+  let total=0,finished=false;
+  let controller:ReadableStreamDefaultController<Uint8Array>;
+  const release=(cancel:boolean)=>{
+    if(finished)return;finished=true;signal.removeEventListener("abort",abort);
+    if(cancel){try{void reader.cancel().catch(()=>{});}catch{/* best effort */}}
+    try{reader.releaseLock();}catch{/* best effort */}
+  };
+  const fail=(message:string)=>{if(finished)return;release(true);controller.error(Error(message));};
+  const abort=()=>fail("Artifact transfer cancelled.");
+  const body=new ReadableStream<Uint8Array>({
+    start(c){controller=c;signal.addEventListener("abort",abort,{once:true});if(signal.aborted)abort();},
+    async pull(c){
+      if(finished)return;
+      try{
+        const {done,value}=await reader.read();
+        if(finished)return;
+        if(signal.aborted){abort();return;}
+        if(done){
+          if(total!==size){fail("Artifact transfer length mismatch.");return;}
+          release(false);c.close();return;
+        }
+        if(!(value instanceof Uint8Array)||value.byteLength>size-total){fail("Artifact transfer length mismatch.");return;}
+        total+=value.byteLength;c.enqueue(value);
+      }catch{fail("Artifact stream read failed.");}
+    },
+    cancel(){release(true);}
+  },{highWaterMark:0});
+  return {body,size};
 }

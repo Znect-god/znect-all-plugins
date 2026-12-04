@@ -4,6 +4,7 @@ import {
   assertCircleCiWorkflowOwnership,
   getCircleCiJob,
   getCircleCiJobArtifact,
+  openCircleCiJobArtifactStream,
   getCircleCiJobStepOutput,
   consumeCircleCiJobStepOutput,
   getCircleCiJobTests,
@@ -22,6 +23,7 @@ import {
 import type {
   CiArtifact,
   CiArtifactContent,
+  CiArtifactStream,
   CiJob,
   CiJobStep,
   CiLogOutput,
@@ -437,6 +439,14 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     const artifacts = await listCircleCiJobArtifacts(this.token, jobId, this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
     return artifacts.map((artifact) => mapArtifact(artifact, jobId))
       .filter((artifact): artifact is CiArtifact => artifact !== undefined);
+  }
+
+  async openArtifactStream(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal):Promise<CiArtifactStream>{
+    if(signal.aborted)throw Error("Artifact transfer cancelled.");
+    const job=await this.getJob(scope,jobId);
+    const project=await this.project(scope);
+    if(!job.workflowId)throw Error("Artifact workflow ownership not verified.");
+    return openCircleCiJobArtifactStream(this.token,jobId,path,execution,this.budget,{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId},signal);
   }
 
   async getArtifact(

@@ -11,6 +11,7 @@ import {
   getCircleCiJobStepOutput,
   getCircleCiJobTests,
   getCircleCiJobArtifact,
+  openCircleCiJobArtifactStream,
   listCircleCiJobArtifacts,
   isCircleCiUuid,
   listCircleCiJobs,
@@ -791,3 +792,50 @@ describe("verified legacy artifact fallback",()=>{
  });
 });
 
+
+
+describe("internal opaque artifact transfer",()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  const scope={projectId:PROJECT_ID,projectSlug:"gh/Znect-god/znect-forge",workflowId:WORKFLOW_ID};
+  const path="build/app.apk",url="https://output.circle-artifacts.com/output/job/"+JOB_ID+"/artifacts/"+path;
+  const catalog=(size?:number)=>Response.json({data:[{attributes:{path,url,execution:0,...(size===undefined?{}:{size})}}]});
+  it("streams a 100 MiB binary without an aggregate buffer, and never forwards token on redirect",async()=>{
+    const size=100*1024*1024,chunk=new Uint8Array(64*1024).fill(0xa5);let generated=0;
+    const body=new ReadableStream<Uint8Array>({pull(c){if(generated===size){c.close();return;}generated+=chunk.length;c.enqueue(chunk);}}, {highWaterMark:0});
+    const mock=vi.fn().mockResolvedValueOnce(catalog(size)).mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"https://fixture.s3.amazonaws.com/object?signature=private"}})).mockResolvedValueOnce(new Response(body,{headers:{"content-length":String(size)}}));
+    vi.stubGlobal("fetch",mock);
+    const {NetworkBudget}=await import("../src/network-budget");
+    const result=await openCircleCiJobArtifactStream("fixture-token",JOB_ID,path,0,new NetworkBudget(),scope,new AbortController().signal);
+    expect(result.size).toBe(size);expect(generated).toBe(0);
+    expect(new Headers(mock.mock.calls[1][1].headers).get("Circle-Token")).toBe("fixture-token");
+    expect(new Headers(mock.mock.calls[2][1].headers).has("Circle-Token")).toBe(false);
+    expect(Object.keys(result).sort()).toEqual(["body","execution","path","size"]);
+    let count=0;const reader=result.body.getReader();
+    for(;;){const r=await reader.read();if(r.done)break;expect(r.value[0]).toBe(0xa5);count+=r.value.length;}
+    expect(count).toBe(size);expect(mock).toHaveBeenCalledTimes(3);
+  });
+  it("rejects mismatched length, over-limit, forbidden paths and unauthorized redirects",async()=>{
+    const {NetworkBudget}=await import("../src/network-budget");
+    const open=(p=path)=>openCircleCiJobArtifactStream("fixture-token",JOB_ID,p,0,new NetworkBudget(),scope,new AbortController().signal);
+    let mock=vi.fn().mockResolvedValueOnce(catalog(4)).mockResolvedValueOnce(new Response(new Uint8Array(3),{headers:{"content-length":"3"}}));
+    vi.stubGlobal("fetch",mock);await expect(open()).rejects.toThrow("Artifact size mismatch");
+    mock=vi.fn().mockResolvedValueOnce(catalog(3_000_000_001));vi.stubGlobal("fetch",mock);await expect(open()).rejects.toThrow("transfer limit");expect(mock).toHaveBeenCalledTimes(1);
+    mock=vi.fn();vi.stubGlobal("fetch",mock);await expect(open("../credentials.txt")).rejects.toThrow("Invalid binary artifact identity");expect(mock).not.toHaveBeenCalled();
+    mock=vi.fn().mockResolvedValueOnce(catalog(4)).mockResolvedValueOnce(new Response(null,{status:302,headers:{location:"https://attacker.example/file"}}));vi.stubGlobal("fetch",mock);await expect(open()).rejects.toThrow("redirect target is not allowed");expect(mock).toHaveBeenCalledTimes(2);
+  });
+  it("fails a short or oversized body rather than returning successful EOF; propagates cancellation",async()=>{
+    const {boundedArtifactStream}=await import("../src/security");
+    for(const n of [2,4]){
+      const r=await boundedArtifactStream(new Response(new Uint8Array(n),{headers:{"content-length":"3"}}),3,new AbortController().signal);
+      const reader=r.body.getReader();
+      if(n===2)expect((await reader.read()).value?.length).toBe(2);
+      await expect(reader.read()).rejects.toThrow("length mismatch");
+    }
+    const cancel=vi.fn();const ac=new AbortController();
+    const upstream=new ReadableStream<Uint8Array>({pull(){return new Promise(()=>{});},cancel},{highWaterMark:0});
+    const r=await boundedArtifactStream(new Response(upstream,{headers:{"content-length":"3"}}),3,ac.signal);
+    const reader=r.body.getReader(),pending=reader.read();ac.abort();
+    await expect(pending).rejects.toThrow("cancelled");expect(cancel).toHaveBeenCalledTimes(1);
+    await expect(boundedArtifactStream(new Response("abc"),undefined,new AbortController().signal)).rejects.toThrow("length is not verified");
+  });
+});

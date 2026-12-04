@@ -1,6 +1,6 @@
 import { CircleCiRateLimitError, STREAM_LOG_MAX_BYTES, type NetworkBudget } from "./network-budget";
 import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
-import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds } from "./security";
+import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -817,19 +817,7 @@ export async function listCircleCiJobArtifacts(
 }
 
 
-/** Fetch one artifact by its exact listed path; caller cannot supply a URL. */
-export async function getCircleCiJobArtifact(
-  token: string,
-  jobId: string,
-  artifactPath: string,
-  maxBytes = MAX_TEXT_BYTES,
-  execution?: number,
-  budget?: NetworkBudget,
-  scope?:ArtifactScope
-): Promise<{ path: string; text: string; truncated: boolean; execution?: number }> {
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
-    throw new Error("maxBytes must be a non-negative safe integer.");
-  }
+async function selectCircleCiJobArtifact(token:string,jobId:string,artifactPath:string,execution?:number,budget?:NetworkBudget,scope?:ArtifactScope){
   if (execution !== undefined && (!Number.isInteger(execution) || execution < 0)) {
     throw new Error("Artifact execution must be a non-negative integer.");
   }
@@ -857,6 +845,23 @@ export async function getCircleCiJobArtifact(
   if (typeof rawUrl !== "string") throw new Error("CircleCI artifact does not include a download URL.");
   const url = allowedArtifactUrl(rawUrl);
   if (!url) throw new Error("CircleCI artifact URL is not on an allowed HTTPS host.");
+  return {selected,selectedExecution,url};
+}
+
+/** Fetch one artifact by its exact listed path; caller cannot supply a URL. */
+export async function getCircleCiJobArtifact(
+  token: string,
+  jobId: string,
+  artifactPath: string,
+  maxBytes = MAX_TEXT_BYTES,
+  execution?: number,
+  budget?: NetworkBudget,
+  scope?:ArtifactScope
+): Promise<{ path: string; text: string; truncated: boolean; execution?: number }> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    throw new Error("maxBytes must be a non-negative safe integer.");
+  }
+  const {selectedExecution,url}=await selectCircleCiJobArtifact(token,jobId,artifactPath,execution,budget,scope);
   const response = await fetchAllowedArtifact(url, 3, budget,{token,jobId});
   if (!response.ok) {
     await discardResponseBody(response);
@@ -868,4 +873,25 @@ export async function getCircleCiJobArtifact(
     ...(typeof selectedExecution === "number" ? { execution: selectedExecution } : {}),
     ...bounded
   };
+}
+
+
+/** Internal binary path. The adapter verifies job/project ownership first.
+ * No arbitrary URL, no partial success, no decompression or content processing.
+ * Metadata uses the normal network budget; transfer uses its own 4-hop
+ * request bound, exact length and hard deadline, independent of text limits.
+ */
+export async function openCircleCiJobArtifactStream(token:string,jobId:string,artifactPath:string,execution:number|undefined,budget:NetworkBudget,scope:ArtifactScope,signal:AbortSignal){
+  if(!artifactPath||artifactPath.length>512||artifactPath.split("/").some(part=>!part||part==="."||part==="..")||
+    /[\\\u0000-\u001f\u007f]/.test(artifactPath)||/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(artifactPath)||
+    (execution!==undefined&&(!Number.isSafeInteger(execution)||execution<0||execution>10000)))throw Error("Invalid binary artifact identity.");
+  const stop=AbortSignal.any([signal,AbortSignal.timeout(ARTIFACT_TRANSFER_MAX_MS)]);
+  if(stop.aborted)throw Error("Artifact transfer cancelled.");
+  const {selected,selectedExecution,url}=await selectCircleCiJobArtifact(token,jobId,artifactPath,execution,budget,scope);
+  const size=selected.attributes?.size;
+  if(size!==undefined&&(!Number.isSafeInteger(size)||size<0||size>ARTIFACT_TRANSFER_MAX_BYTES))throw Error("Artifact exceeds the transfer limit or has invalid size.");
+  if(stop.aborted)throw Error("Artifact transfer cancelled.");
+  const response=await fetchAllowedArtifact(url,3,undefined,{token,jobId},stop);
+  const transfer=await boundedArtifactStream(response,size,stop);
+  return {path:artifactPath,execution:selectedExecution,...transfer};
 }

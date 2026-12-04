@@ -1,5 +1,5 @@
 import { handleReadOnlyRequest } from "./read-api";
-import { BRIDGE_VERSION } from "./bridge-info";
+import { BRIDGE_VERSION, bridgeInfo } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
 import { summarizeConfiguredRelay, compareConfiguredRelayPolicy } from "./configured-relay";
@@ -592,6 +592,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
+  if(new URL(request.url).pathname==="/api/v1/bridge")return json(bridgeInfo("standard","worker-rest",true));
   return handleReadOnlyRequest(request, {
     ...env,
     readEvents: env.EVENT_STORE ? (projectId, after, limit) =>

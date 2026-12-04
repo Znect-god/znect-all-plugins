@@ -718,6 +718,13 @@ describe("public compact diagnostic continuation",()=>{
   const a=await (await request("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
   const b=await (await request("/public/session","POST",undefined,input("beta",circleB))).json() as any;
   expect(a.webToken).toBeTruthy();expect(b.webToken).toBeTruthy();
+  const beforeInfo=provider.mock.calls.length;
+  const metadata=await request("/api/v1/bridge","GET",a.webToken);
+  expect(metadata.status).toBe(200);
+  expect(await metadata.json()).toMatchObject({product_version:"2.0.0",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",diagnostic_protocol:{report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2]}});
+  expect((await request("/api/v1/bridge","GET",a.mcpToken)).status).toBe(401);
+  expect((await request("/api/v1/bridge")).status).toBe(401);
+  expect(provider.mock.calls.length).toBe(beforeInfo);
   const path="/api/v1/diagnostics/"+rid+"?project_id=project-1&connection_id=circleci&analysis=rules-v1";
   const compactPath=path+"&report_format=compact-v1";
   const measure=async(p:string,token:string)=>{
