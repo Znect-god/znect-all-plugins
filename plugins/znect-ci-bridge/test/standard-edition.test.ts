@@ -71,7 +71,7 @@ describe("compact report transport validation",()=>{
   it("rejects unsupported, ambiguous and unpaired report formats before upstream reads",async()=>{
     const f=vi.fn();vi.stubGlobal("fetch",f);
     const base="/api/v1/diagnostics/123e4567-e89b-42d3-a456-426614174010?project_id=forge&connection_id=circle";
-    for(const suffix of ["&report_format=compact-v1","&analysis=rules-v1&report_format=unknown","&analysis=rules-v1&report_format=compact-v1&report_format=compact-v1"])
+    for(const suffix of ["&report_format=compact-v1","&analysis=rules-v1&report_format=unknown","&analysis=rules-v1&report_format=compact-v1&report_format=compact-v1","&checkpoint=v1.invalid","&analysis=rules-v1&report_format=compact-v1&checkpoint=invalid"])
       expect((await worker.fetch(request(base+suffix),env,ctx)).status).toBe(400);
     expect(f).not.toHaveBeenCalled();
   });

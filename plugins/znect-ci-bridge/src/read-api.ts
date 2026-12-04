@@ -10,7 +10,7 @@ import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
 import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
 import { normalizeJobTestResults } from "./normalize-test-results";
-import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
+import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, compactDiagnosticDelivery, compactCheckpointScope, COMPACT_CHECKPOINT_PATTERN, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
 import { compareDiagnosticSnapshots, snapshotFromDiagnostic, jobMetric, observedTestCounts, summarizeRunHistory, type ComparisonMetrics } from "./diagnostic-comparison";
 import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
 
@@ -624,8 +624,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(formats.length>1||(formats.length===1&&(formats[0]!=="compact-v1"||!analysisEnabled||internalTarget!==undefined||comparisonProjection)))
         return json({error:"Invalid diagnostic report format; compact-v1 requires analysis=rules-v1."},400);
       const compactReport=formats[0]==="compact-v1";
+      const checkpoints=url.searchParams.getAll("checkpoint");
+      if(checkpoints.length>1||(checkpoints.length===1&&(!compactReport||!COMPACT_CHECKPOINT_PATTERN.test(checkpoints[0]))))
+        return json({error:"Invalid compact diagnostic checkpoint."},400);
+      const previousCheckpoint=checkpoints[0];
       const analysisExcerpts: DiagnosticLogExcerpt[]=[];
       const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
+      const checkpointScope=compactReport?compactCheckpointScope(project.id,connection.id,adapter.provider,connection.projectSlug!,runId,interactive):"";
+      if(previousCheckpoint!==undefined&&previousCheckpoint.split(".")[1]!==checkpointScope)
+        return json({error:"Compact diagnostic checkpoint scope mismatch."},409);
       const run = await adapter.getRun(scope, runId);
       diagnosticStage = "workflows";
       let workflows:Awaited<ReturnType<typeof adapter.listWorkflows>>;
@@ -906,10 +913,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           intelligent_diagnostics:{status:"available",scope:enriched.intelligent_diagnostics.scope,
             ...compactDiagnosticAnalysis(enriched.intelligent_diagnostics)},
           completeness:{raw_details_omitted:true,full_report_requires_new_read:true,
-            immutable_log_snapshot:false,checkpoint_supported:false,
+            immutable_log_snapshot:false,checkpoint_supported:true,
             incomplete:enriched.intelligent_diagnostics.coverage.incomplete}};
-        const original=JSON.stringify(projection);
-        const serialized=JSON.stringify(redactJsonData(projection,env));
+        // Validate the entire fresh report before hashing or omitting any section.
+        if(JSON.stringify(redactJsonData(projection,env))!==JSON.stringify(projection))
+          return json({error:"Compact diagnostic projection failed privacy validation."},422);
+        const {diagnostics_summary,intelligent_diagnostics,...envelope}=projection;
+        const delivered={...envelope,...compactDiagnosticDelivery(checkpointScope,diagnostics_summary,intelligent_diagnostics,previousCheckpoint)};
+        const original=JSON.stringify(delivered);
+        const serialized=JSON.stringify(redactJsonData(delivered,env));
         if(serialized!==original)return json({error:"Compact diagnostic projection failed privacy validation."},422);
         if(new TextEncoder().encode(serialized).length>60000)
           return json({error:"Compact diagnostic report exceeds its 60000 byte limit."},413);

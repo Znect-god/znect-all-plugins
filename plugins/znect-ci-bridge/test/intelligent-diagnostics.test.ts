@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, type DiagnosticLogExcerpt } from "../src/intelligent-diagnostics";
+import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, compactDiagnosticDelivery, compactCheckpointScope, type DiagnosticLogExcerpt } from "../src/intelligent-diagnostics";
 const log = (text: string, extra: Partial<DiagnosticLogExcerpt> = {}): DiagnosticLogExcerpt =>
   ({ runId: "run-1", jobId: "job-1", stepNumber: 3, execution: 0, stream: "stderr", text, ...extra });
 describe("deterministic diagnostic signatures", () => {
@@ -106,5 +106,31 @@ describe("compact diagnostic evidence projection",()=>{
     expect(compact.coverage.incomplete).toBe(true);
     expect(compact.evidence).toEqual([]);
     expect(compact.findings).toEqual([]);
+  });
+});
+
+describe("stateless compact report checkpoint",()=>{
+  const scope=compactCheckpointScope("p","c","circleci","gh/example/project","run-1",true);
+  it("omits only matching sections and replaces changed analysis atomically",()=>{
+    const summary={incomplete:true},analysis={evidence:[1],findings:[2]};
+    const first=compactDiagnosticDelivery(scope,summary,analysis);
+    expect(first).toMatchObject({delivery:"full",diagnostics_summary:summary,intelligent_diagnostics:analysis,unchanged_sections:[]});
+    const unchanged=compactDiagnosticDelivery(scope,summary,analysis,first.checkpoint);
+    expect(unchanged).toMatchObject({delivery:"delta",checkpoint:first.checkpoint,unchanged_sections:["diagnostics_summary","intelligent_diagnostics"]});
+    expect(unchanged).not.toHaveProperty("diagnostics_summary");expect(unchanged).not.toHaveProperty("intelligent_diagnostics");
+    const updated=compactDiagnosticDelivery(scope,summary,{evidence:[3],findings:[4]},first.checkpoint);
+    expect(updated).toMatchObject({delivery:"delta",unchanged_sections:["diagnostics_summary"],intelligent_diagnostics:{evidence:[3],findings:[4]}});
+    expect(updated.checkpoint).not.toBe(first.checkpoint);
+  });
+  it("rejects foreign run, project, connection, native project and mode checkpoints",()=>{
+    const checkpoint=compactDiagnosticDelivery(scope,{},{}).checkpoint;
+    for(const other of [
+      compactCheckpointScope("q","c","circleci","gh/example/project","run-1",true),
+      compactCheckpointScope("p","d","circleci","gh/example/project","run-1",true),
+      compactCheckpointScope("p","c","circleci","gh/example/other","run-1",true),
+      compactCheckpointScope("p","c","circleci","gh/example/project","run-2",true),
+      compactCheckpointScope("p","c","circleci","gh/example/project","run-1",false)
+    ])expect(()=>compactDiagnosticDelivery(other,{},{},checkpoint)).toThrow("Incompatible");
+    expect(()=>compactDiagnosticDelivery(scope,{},{},"forged")).toThrow("Incompatible");
   });
 });

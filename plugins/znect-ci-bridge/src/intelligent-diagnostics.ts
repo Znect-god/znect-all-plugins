@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Original Cibridge deterministic diagnostic rules. No network, commands, or AI provider.
 // Consume only scoped, already redacted CI log excerpts. Never echo log text.
 export type DiagnosticCategory = "configuration" | "dependency" | "compilation" | "test" | "network" | "resource" | "permission" | "infrastructure";
@@ -146,4 +147,28 @@ export function compactDiagnosticAnalysis(analysis: ReturnType<typeof analyzeDia
     causal_hypotheses: causal_hypotheses.map(({candidate_evidence,secondary_evidence,...hypothesis})=>({
       ...hypothesis,candidate_evidence_id:reference(candidate_evidence),secondary_evidence_id:reference(secondary_evidence)
     }))};
+}
+
+// A checkpoint is a client comparison hint, never a credential, signed receipt,
+// immutable provider snapshot, or permission to skip re-authentication or reads.
+export const COMPACT_CHECKPOINT_PATTERN = /^v1\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/;
+function compactHash(value:unknown):string {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+export function compactCheckpointScope(projectId:string,connectionId:string,provider:string,nativeProject:string,runId:string,observed:boolean):string {
+  return compactHash(["cibridge-compact-checkpoint-v1",projectId,connectionId,provider,nativeProject,runId,observed?"observed":"strict"]);
+}
+export function compactDiagnosticDelivery<TSummary,TAnalysis>(scope:string,summary:TSummary,analysis:TAnalysis,previous?:string) {
+  if(previous!==undefined&&(!COMPACT_CHECKPOINT_PATTERN.test(previous)||previous.split(".")[1]!==scope))
+    throw new Error("Incompatible compact checkpoint.");
+  const summaryHash=compactHash(summary),analysisHash=compactHash(analysis);
+  const old=previous?.split(".");
+  const unchanged:("diagnostics_summary"|"intelligent_diagnostics")[]=[];
+  if(old?.[2]===summaryHash)unchanged.push("diagnostics_summary");
+  if(old?.[3]===analysisHash)unchanged.push("intelligent_diagnostics");
+  return {checkpoint:"v1."+scope+"."+summaryHash+"."+analysisHash,
+    checkpoint_kind:"client_comparison_hint",delivery:previous===undefined?"full":"delta",
+    unchanged_sections:unchanged,
+    ...(unchanged.includes("diagnostics_summary")?{}:{diagnostics_summary:summary}),
+    ...(unchanged.includes("intelligent_diagnostics")?{}:{intelligent_diagnostics:analysis})};
 }

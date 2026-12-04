@@ -17,7 +17,8 @@ export function bridgeInfo(mode:BridgeMode,transport:BridgeTransport,authenticat
     client_authentication:authenticated?(transport==="stdio"?"local_process_trust":"verified_for_this_request"):"not_checked",
     provider_connectivity:"not_checked",ai_client_connection:"not_checked",
     worker_required:mode==="standard",mcp_enabled:mode==="mcp",
-    event_history:mode==="standard"?"configuration_required":"not_supported"};
+    event_history:mode==="standard"?"configuration_required":"not_supported",
+    ...(authenticated?{diagnostic_protocol:{analysis:["rules-v1"],report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2],provider_connectivity_implied:false}}:{})};
 }
 // Public identity only. A health check never establishes CircleCI or AI linking.
 export function bridgeHealth(mode:BridgeMode,transport:BridgeTransport){

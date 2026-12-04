@@ -451,6 +451,28 @@ describe("MCP tool schemas and error boundary", () => {
     });
     expect(logRequests).toHaveLength(2);
     expect(logRequests.every(([input]) => new URL(String(input)).searchParams.get("filter[execution]") === "1")).toBe(true);
+    const args={project_id:"znect-forge",connection_id:"forge-circleci",run_id:RUN_ID,analysis:"rules-v1",report_format:"compact-v1"};
+    const before=fetchMock.mock.calls.length;
+    const compact=await parseRpc(await worker.fetch(rpcRequest(32,"tools/call",{name:"diagnose_run",arguments:args}),env,ctx));
+    expect(compact.result?.isError).not.toBe(true);
+    const first=JSON.parse(compact.result.content[0].text);
+    expect(first).toMatchObject({report_format:"compact-v1",delivery:"full",completeness:{incomplete:true},intelligent_diagnostics:{coverage:{incomplete:true}}});
+    expect(first).not.toHaveProperty("workflows");
+    expect(JSON.stringify(first)).not.toContain("parallel worker output");
+    const freshRequests=fetchMock.mock.calls.length-before;
+    expect(freshRequests).toBeGreaterThan(0);
+    const url="https://bridge.example/api/v1/diagnostics/"+RUN_ID+"?project_id=znect-forge&connection_id=forge-circleci&analysis=rules-v1&report_format=compact-v1&checkpoint="+first.checkpoint;
+    const web=await worker.fetch(new Request(url,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    expect(web.status).toBe(200);
+    const delta=await web.json() as any;
+    expect(delta).toMatchObject({delivery:"delta",checkpoint:first.checkpoint,unchanged_sections:["diagnostics_summary","intelligent_diagnostics"],completeness:{incomplete:true}});
+    expect(delta).not.toHaveProperty("intelligent_diagnostics");
+    expect(fetchMock.mock.calls.length-before).toBe(2*freshRequests);
+    expect(JSON.stringify(delta).length).toBeLessThan(JSON.stringify(first).length);
+    const callCount=fetchMock.mock.calls.length;
+    const bad=await worker.fetch(new Request(url+"&mode=observed",{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+    expect(bad.status).toBe(409);
+    expect(fetchMock.mock.calls.length).toBe(callCount);
   });
 
   it("reports a safe MCP error when the event inbox Durable Object fails", async () => {

@@ -11,6 +11,8 @@ describe("one product / two independent modes",()=>{
    expect(a).toMatchObject({active_mode:"standard",worker_required:true,mcp_enabled:false,client_authentication:"not_checked",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
    expect(b).toMatchObject({active_mode:"mcp",worker_required:false,mcp_enabled:true,client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"});
    expect(bridgeInfo("mcp","stdio",true).client_authentication).toBe("local_process_trust");
+   expect(a).not.toHaveProperty("diagnostic_protocol");
+   expect(b).toMatchObject({diagnostic_protocol:{analysis:["rules-v1"],report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2],provider_connectivity_implied:false}});
  });
  it("only permits explicitly configured clean HTTPS origins for public health",()=>{
    for(const bad of ["http://bridge.example","https://user:pass@bridge.example","https://bridge.example/mcp","https://bridge.example/?token=x","javascript:alert(1)","https://evil.example;script-src","https://bad_name.example"])expect(peerOrigin(bad)).toBeUndefined();

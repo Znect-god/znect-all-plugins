@@ -486,13 +486,13 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "diagnose_run",
     {
-      description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Optional analysis=rules-v1 adds bounded rule-signature hypotheses, not proven root causes; report_format=compact-v1 with that analysis omits raw details. Read-only; does not rerun or modify pipelines.",
+      description: "Automatically inspect one run through the selected read-only CI provider adapter. Verifies project, run, workflow and job ownership before reading logs, tests, or artifacts. Optional mode=observed recovers individually verified data with explicit unknown totals; default is strict. Optional analysis=rules-v1 adds bounded rule-signature hypotheses, not proven root causes; report_format=compact-v1 with that analysis omits raw details; optional checkpoint from the same authorized run omits unchanged sections after fresh reads. Read-only; does not rerun or modify pipelines.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
-      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional(), analysis: z.literal("rules-v1").optional(), report_format: z.literal("compact-v1").optional() }
+      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), run_id: z.string().uuid(), mode: z.literal("observed").optional(), analysis: z.literal("rules-v1").optional(), report_format: z.literal("compact-v1").optional(), checkpoint: z.string().regex(/^v1\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/).optional() }
     },
-    async ({ project_id, connection_id, run_id, mode, analysis, report_format }) => {
-      if(report_format==="compact-v1")return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode,analysis,report_format});
+    async ({ project_id, connection_id, run_id, mode, analysis, report_format, checkpoint }) => {
+      if(report_format==="compact-v1"||checkpoint!==undefined)return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode,analysis,report_format,checkpoint});
       return read("/api/v1/diagnostics/"+encodeURIComponent(run_id),{project_id,connection_id,mode,analysis},data=>{
         // Preserve existing combined-client field aliases while using the common
         // strict ownership, partial-result, rate-limit and network-budget rules.
