@@ -41,3 +41,20 @@ export function resolveGithubActionsConnection(registry,raw,projectId,connection
  const token=bindings.get(JSON.stringify([projectId,connectionId]));if(!token)throw Error("GitHub Actions credential unavailable.");
  return {projectId,connectionId,repository:connection.repository,repositoryId:connection.repositoryId,token};
 }
+
+/** Explicit, single-repository, short-lived public Web authorization only. */
+export function parsePublicGithubInput(value){
+ if(!object(value)||Object.keys(value).length!==3||!keys(value,["repository","repositoryId","token"])||
+ typeof value.repository!=="string"||value.repository.length>160||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value.repository)||
+ value.repository.split("/").some(x=>x==="."||x==="..")||typeof value.repositoryId!=="number"||
+ !Number.isSafeInteger(value.repositoryId)||value.repositoryId<=0||typeof value.token!=="string"||
+ value.token.length>512||!TOKEN.test(value.token)||value.repository.includes(value.token))
+ throw Error("Invalid public GitHub Actions configuration.");
+ return {repository:value.repository,repositoryId:value.repositoryId,token:value.token};
+}
+export function publicGithubReadPath(path){
+ return path==="/api/v1/projects"||path==="/api/v1/bridge"||
+ /^\/api\/v1\/github-actions\/runs(?:\/gha-run:[1-9][0-9]*:[1-9][0-9]*(?:\/(?:jobs|artifacts))?)?$/.test(path)||
+ /^\/api\/v1\/github-actions\/jobs\/gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*\/logs$/.test(path)||
+ /^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/test-summary$/.test(path);
+}

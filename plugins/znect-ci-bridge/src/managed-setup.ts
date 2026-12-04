@@ -1,3 +1,4 @@
+import {parsePublicGithubInput,type PublicGithubInput} from "./github-actions-config.mjs";
 // Opt-in first-run setup for a NEW self-hosted Worker. No Cloudflare management API.
 import { parseProjectRegistry,isCircleCiProjectSlug } from "./registry";
 import { resolveCircleCiProject,listCircleCiRuns,CircleCiV3HttpError } from "./circleci-v3";
@@ -139,6 +140,18 @@ export async function unseal(value:Encrypted,admin:string):Promise<Configuration
  if(!secret(config.CIRCLECI_TOKEN,8)||!secret(config.WEB_ACCESS_TOKEN,32)||(config.MCP_ACCESS_TOKEN!==undefined&&!secret(config.MCP_ACCESS_TOKEN,32)))throw Error("invalid_stored_configuration");
  parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY);
  return config;
+}
+// Independent public GitHub Web payload. Legacy managed configuration cannot
+// decrypt this record, even given the same locator key; no fake CircleCI PAT.
+const GITHUB_SESSION_DOMAIN="znect-public-github-web-v1";
+export async function sealGithubSession(value:PublicGithubInput,admin:string):Promise<Encrypted>{
+ const config=parsePublicGithubInput(value),iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(GITHUB_SESSION_DOMAIN)},await key(GITHUB_SESSION_DOMAIN+"\0"+admin),enc.encode(JSON.stringify(config)));
+ return {iv:b64(iv),data:b64(new Uint8Array(data))};
+}
+export async function unsealGithubSession(value:Encrypted,admin:string):Promise<PublicGithubInput>{
+ const raw=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(value.iv),additionalData:enc.encode(GITHUB_SESSION_DOMAIN)},await key(GITHUB_SESSION_DOMAIN+"\0"+admin),bytes(value.data));
+ return parsePublicGithubInput(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw)));
 }
 // No public route forwards arbitrary requests to this object. Ciphertext only.
 export class SetupConfigurationStore {

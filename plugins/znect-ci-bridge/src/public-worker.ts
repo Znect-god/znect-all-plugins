@@ -30,7 +30,8 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    if(gate&&!await nativeArtifactGate(gate,config,env.PUBLIC_SESSION_KEY))return Response.json({error:"native_artifact_scope_changed"},{status:403,headers});
    return combined.fetch(verified,{
    CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN,
-   MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
+   MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN??"",ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
+   ...(config.ZNECT_GITHUB_ACTIONS_ENABLED==="true"&&env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"?{ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:config.ZNECT_GITHUB_ACTIONS_CREDENTIALS}:{}),
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
    MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined
   },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,!gate);

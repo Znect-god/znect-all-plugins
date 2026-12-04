@@ -4,7 +4,7 @@ import publicWorker from "../src/public-worker";
 import {handleNativeArtifact} from "../src/native-artifact";
 import {publicLanding,publicDashboard} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
-import {seal,unseal} from "../src/managed-setup";
+import {seal,unseal,sealGithubSession,unsealGithubSession} from "../src/managed-setup";
 const host="https://public.example",circleA="fixture-circle-a",circleB="fixture-circle-b";
 const input=(name:string,token:string,remember=false)=>({circleToken:token,remember,projects:[{name,repository:"https://github.com/example/"+name,circleProject:"gh/example/"+name}]});
 function fixture(){
@@ -946,5 +946,63 @@ describe("native artifact internal redirect contract",()=>{
   const redeemed=await handleNativeArtifact(new Request(host+"/artifact-transfer/redeem",{method:"POST",headers:{origin:host,"content-type":"application/x-www-form-urlencoded"},body:"ticket="+ticket}),options);
   expect(redeemed.status).toBe(502);expect(redeemed.headers.has("location")).toBe(false);expect(consume).toHaveBeenCalledTimes(1);expect(dispatch).toHaveBeenCalledTimes(3);
   expect(dispatch.mock.calls[2][1].expected).toBe("b".repeat(64));
+ });
+});
+
+describe("public isolated GitHub-only Web session",()=>{
+ const path="/public/github-actions/session",repo={repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only"};
+ function githubFixture(){
+  const f=fixture();f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="true";
+  const provider=vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw);expect(u.origin).toBe("https://api.github.com");expect(init?.method).toBe("GET");
+   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+repo.token);
+   return Response.json(u.pathname.endsWith("/actions/runs")?{total_count:0,workflow_runs:[]}:{id:123,full_name:"Example/Forge"});
+  });vi.stubGlobal("fetch",provider);return {...f,provider};
+ }
+ it("requires opt-in and explicit repository before network; no plaintext credential",async()=>{
+  const f=githubFixture();f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="false";
+  expect((await f.call(path,"POST",undefined,repo)).status).toBe(404);expect(f.provider).not.toHaveBeenCalled();
+  f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="true";
+  expect((await f.call(path,"POST",undefined,{...repo,repositoryId:0})).status).toBe(400);
+  expect((await f.call(path,"POST",undefined,repo,"https://foreign.example")).status).toBe(403);
+  expect(f.provider).not.toHaveBeenCalled();
+  const response=await f.call(path,"POST",undefined,repo);expect(response.status).toBe(201);
+  const data=await response.json() as any;expect(data).toMatchObject({provider:"github-actions",mode:"web"});
+  expect(data.mcpToken).toBeUndefined();expect(data.webToken).toMatch(/^gha-web:[a-f0-9]{64}\.[a-f0-9]{64}$/);expect(f.provider).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify([...f.values.values()].map(m=>[...m.values()]))).not.toContain(repo.token);
+  expect((await f.call("/api/v1/projects","GET",data.webToken)).status).toBe(200);
+  const config=f.dispatch.mock.calls.at(-1)![1];expect(config.CIRCLECI_TOKEN).toBe("");expect(config.MCP_ACCESS_TOKEN).toBeUndefined();
+  expect(config.ZNECT_GITHUB_ACTIONS_ENABLED).toBe("true");
+  for(const endpoint of ["/api/v1/runs","/api/v1/github-actions/artifacts/gha-artifact:100:300/download","/mcp","/public/connection/web","/public/session"]){
+   expect((await f.call(endpoint,"GET",data.webToken)).status).toBe(401);
+  }
+  expect((await f.call("/mcp","POST",data.webToken)).status).toBe(401);
+  expect((await f.call(path,"DELETE",data.webToken)).status).toBe(204);
+  expect((await f.call("/api/v1/projects","GET",data.webToken)).status).toBe(401);
+ });
+ it("rejects foreign repository ID and prevents cross-session/legacy credentials",async()=>{
+  const f=githubFixture();
+  expect((await f.call(path,"POST",undefined,{...repo,repositoryId:456})).status).toBe(422);
+  expect(f.values.size).toBe(0);
+  const a=await (await f.call(path,"POST",undefined,repo)).json() as any,b=await (await f.call(path,"POST",undefined,repo)).json() as any;
+  const forged=a.webToken.split(".")[0]+"."+b.webToken.split(".")[1];
+  expect((await f.call("/api/v1/projects","GET",forged)).status).toBe(401);
+  expect((await f.call("/api/v1/projects","GET",a.webToken.slice(8))).status).toBe(401);
+  expect((await f.call("/api/v1/github-actions/runs","GET","f".repeat(64))).status).toBe(401);
+  f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="false";
+  expect((await f.call("/api/v1/projects","GET",a.webToken)).status).toBe(404);
+  expect((await f.call(path,"DELETE",a.webToken)).status).toBe(204);
+  f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="true";
+  expect((await f.call("/api/v1/projects","GET",b.webToken)).status).toBe(200);
+  const id=b.webToken.slice(8).split(".")[0],stored=f.values.get(id)!.get("session") as any;
+  vi.spyOn(Date,"now").mockReturnValue(stored.expires+1);
+  expect((await f.call("/api/v1/projects","GET",b.webToken)).status).toBe(401);
+ });
+ it("uses a separate encryption domain, rejects wrong locator and legacy decoding",async()=>{
+  const envelope=await sealGithubSession(repo,"fixture-locator");
+  expect(JSON.stringify(envelope)).not.toContain(repo.token);
+  expect(await unsealGithubSession(envelope,"fixture-locator")).toEqual(repo);
+  await expect(unsealGithubSession(envelope,"other-locator")).rejects.toThrow();
+  await expect(unseal(envelope,"fixture-locator")).rejects.toThrow();
  });
 });

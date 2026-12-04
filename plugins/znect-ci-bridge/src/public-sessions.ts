@@ -1,12 +1,15 @@
+import {parsePublicGithubInput,publicGithubReadPath,type PublicGithubInput} from "./github-actions-config.mjs";
+import {GithubActionsMetadataReader,GithubActionsReadError} from "./providers/github-actions.mjs";
+import {NetworkBudget} from "./network-budget";
 // Public sessions remain isolated; optional owner-hosted legacy backend authenticates its own keys.
-import {seal,unseal,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
+import {seal,unseal,sealGithubSession,unsealGithubSession,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
-import {safeEqual,type ArtifactTransferAdmission} from "./security";
+import {safeEqual,redactKnownSecrets,type ArtifactTransferAdmission} from "./security";
 import {createArtifactAdmission,artifactTransferRoute,boundedQuotaJson as body,type QuotaKind} from "./artifact-admission";
 export {PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,PublicQuotaStore} from "./artifact-admission";
 import {directCredential,isDirectCredential,directRegistry,DirectProviderError} from "./public-direct";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
-type Config=ReturnType<typeof validateSetup>&{PUBLIC_MANUAL_WEB_ALIAS?:string;PUBLIC_MANUAL_MCP_ALIAS?:string;DIRECT_CATALOG_COMPLETE?:boolean};
+type Config=ReturnType<typeof validateSetup>&{PUBLIC_MANUAL_WEB_ALIAS?:string;PUBLIC_MANUAL_MCP_ALIAS?:string;DIRECT_CATALOG_COMPLETE?:boolean;ZNECT_GITHUB_ACTIONS_ENABLED?:"true";ZNECT_GITHUB_ACTIONS_CREDENTIALS?:string};
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface PublicSessionEnv {
  PUBLIC_SESSION_STORE:DurableObjectNamespace;
@@ -14,6 +17,7 @@ export interface PublicSessionEnv {
  PUBLIC_SESSION_KEY:string;
  PUBLIC_ADMISSION_LIMITER:Limiter;
  PUBLIC_ARTIFACT_DOWNLOADS?:string;
+ PUBLIC_GITHUB_ACTIONS_ENABLED?:string;
  // Only the owner-hosted candidate has this service binding. No secrets copied.
  LEGACY_BRIDGE?:{fetch(request:Request):Promise<Response>};
 }
@@ -31,7 +35,7 @@ function verificationFailure(error:unknown):Response{
 }
 // Authenticate the capability before creating a Durable Object lookup. An attacker
 // cannot manufacture arbitrary valid object locators without the deployment key.
-async function capability(env:PublicSessionEnv,id:string,mode:"web"|"mcp"){
+async function capability(env:PublicSessionEnv,id:string,mode:"web"|"mcp"|"github-web"){
  const enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(env.PUBLIC_SESSION_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const mac=await crypto.subtle.sign("HMAC",key,enc.encode("znect-public-cap-v1:"+mode+":"+id));
  return id+"."+Array.from(new Uint8Array(mac),x=>x.toString(16).padStart(2,"0")).join("");
@@ -185,11 +189,74 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
  }catch{return json({error:"legacy_bridge_unavailable"},503);}
 }
 
+// Separate Web-only short-lived capability. Reuse existing encrypted session
+// store, global quotas and limiter, but never accept legacy/manual/direct
+// credentials or forward the token into the CircleCI or MCP paths.
+const GITHUB_SESSION_PATH="/public/github-actions/session",githubWebPattern=/^gha-web:([a-f0-9]{64})\.([a-f0-9]{64})$/;
+const githubScope={projectId:"project-1",connectionId:"github-actions"};
+async function githubWebCapability(env:PublicSessionEnv,id:string){return "gha-web:"+await capability(env,id,"github-web");}
+function githubSessionConfig(value:PublicGithubInput,webToken:string):Config{
+ const registry=JSON.stringify({version:1,projects:[{id:githubScope.projectId,name:value.repository,repositories:[{fullName:value.repository}],components:[],connections:[{id:githubScope.connectionId,provider:"github-actions",repository:value.repository,repositoryId:value.repositoryId}]}]});
+ parseProjectRegistry(registry);
+ const credentials=JSON.stringify({version:1,connections:[{...githubScope,token:value.token}]});
+ if(redactKnownSecrets(value.repository,{ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials,WEB_ACCESS_TOKEN:webToken})!==value.repository)throw Error("unsafe_repository_label");
+ return {CIRCLECI_TOKEN:"",WEB_ACCESS_TOKEN:webToken,ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials};
+}
+async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch:Dispatch,supplied:string):Promise<Response>{
+ const url=new URL(request.url),path=url.pathname,create=path===GITHUB_SESSION_PATH&&request.method==="POST",revoke=path===GITHUB_SESSION_PATH&&request.method==="DELETE";
+ // Disable creation/read via deployment flag; revocation remains available.
+ if(!revoke&&env.PUBLIC_GITHUB_ACTIONS_ENABLED!=="true")return json({error:"github_actions_not_enabled"},404);
+ if(!create&&!revoke&&(request.method!=="GET"||!publicGithubReadPath(path)))return denied();
+ if((create||revoke)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
+ if(create&&(request.headers.has("authorization")||!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")))return json({error:"invalid_request"},403);
+ try{
+  const bucket=create?"create:":revoke?"revoke:":"access:";
+  if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash(bucket+(request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
+  if(create){
+   let value:PublicGithubInput;try{value=parsePublicGithubInput(await body(request,4096));if(value.token===env.PUBLIC_SESSION_KEY)throw Error("invalid");}catch{return json({error:"invalid_configuration"},400);}
+   const id=random(),web=await githubWebCapability(env,id);
+   // Validate registry and labels before any upstream or store allocation.
+   try{githubSessionConfig(value,web);}catch{return json({error:"invalid_configuration"},400);}
+   const blocked=await quota(env,"setup");if(blocked)return blocked;
+   try{
+    const reader=new GithubActionsMetadataReader({...value,...githubScope},{budget:new NetworkBudget({requests:3,bytes:2*1024*1024,ms:20000}),signal:request.signal});
+    await reader.listRuns(githubScope,1);
+   }catch(error){
+    if(error instanceof GithubActionsReadError&&error.code==="rate_limited"){
+     const response=json({error:"github_actions_rate_limited"},429);
+     if(error.retryAfterSeconds!==null&&Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=0)response.headers.set("retry-after",String(error.retryAfterSeconds));return response;
+    }
+    return json({error:"github_actions_access_not_verified"},422);
+   }
+   if(request.signal.aborted)return json({error:"session_unavailable"},503);
+   const expires=Date.now()+SHORT,envelope=await sealGithubSession(value,key(env,id));
+   const saved=await stub(env,id).fetch("https://public-session/session",{method:"POST",body:JSON.stringify({expires,envelope})});
+   if(saved.status!==201)return json({error:"session_store_unavailable"},503);
+   return json({provider:"github-actions",mode:"web",webToken:web,expiresAt:new Date(expires).toISOString()},201);
+  }
+  const match=githubWebPattern.exec(supplied);
+  if(!match||!await safeEqual(supplied,await githubWebCapability(env,match[1])))return denied();
+  const id=match[1],object=stub(env,id),saved=await object.fetch("https://public-session/session");
+  if(saved.status===401||saved.status===404)return denied();
+  if(!saved.ok)return json({error:"session_store_unavailable"},503);
+  const stored=await saved.json<Stored>();
+  if(!Number.isSafeInteger(stored.expires)||stored.expires<=Date.now()||stored.expires>Date.now()+SHORT)return denied();
+  let config:Config;
+  try{config=githubSessionConfig(await unsealGithubSession(stored.envelope,key(env,id)),supplied);}catch{return denied();}
+  if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
+  const blocked=await quota(env,"read");if(blocked)return blocked;
+  // No binary admission, aliases, MCP capability, OAuth, or legacy delegation.
+  return await dispatch(request,config);
+ }catch{return json({error:"session_unavailable"},503);}
+}
 // Only the exact authenticated session config reaches an existing read-only handler.
 export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch,keepCleanup?:(task:Promise<void>)=>void,allowLegacy=true):Promise<Response>{
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
+ const githubSupplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"";
+ if(path===GITHUB_SESSION_PATH||githubSupplied.startsWith("gha-web:"))return githubPublicSession(request,env,dispatch,githubSupplied);
+ if(path.startsWith("/api/v1/github-actions/"))return denied();
  const checkMode=path==="/public/connection/web/check"?"web":path==="/public/connection/mcp/check"?"mcp":null;
  const verifyMode=path==="/public/connection/web/verify"?"web":path==="/public/connection/mcp/verify"?"mcp":null;
  const connectionMode=path==="/public/connection/web"?"web":path==="/public/connection/mcp"?"mcp":null;
