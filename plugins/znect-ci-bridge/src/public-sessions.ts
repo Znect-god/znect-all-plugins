@@ -247,7 +247,9 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
      const response=json({error:"github_actions_rate_limited"},429);
      if(error.retryAfterSeconds!==null&&Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=0)response.headers.set("retry-after",String(error.retryAfterSeconds));return response;
     }
-    return json({error:"github_actions_access_not_verified"},422);
+    // A fixed diagnostic vocabulary, never upstream response text, URL or token.
+    const reason=error instanceof GithubActionsReadError&&["invalid_configuration","github_credential_required","scope_mismatch","repository_identity_mismatch","network_unavailable","cancelled","redirect_denied","access_unavailable","upstream_unavailable","response_limit","invalid_provider_response","invalid_pagination"].includes(error.code)?error.code:"verification_unavailable";
+    return json({error:"github_actions_access_not_verified",reason},422);
    }
    if(request.signal.aborted)return json({error:"session_unavailable"},503);
    const expires=Date.now()+SHORT,envelope=await sealGithubSession(value,key(env,id),mode,persistent);

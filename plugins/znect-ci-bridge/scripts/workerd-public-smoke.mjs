@@ -109,7 +109,7 @@ try{
  // Real Worker/SQLite acceptance for independent GitHub Web and MCP sessions.
  const ghCreate=async(p,mode)=>{
   const response=await mf.dispatchFetch(origin+"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session",{method:"POST",headers:{origin,"cf-connecting-ip":"192.0.2.63","content-type":"application/json"},body:JSON.stringify({repository:p.repository,repositoryId:p.repositoryId,token:p.token})});
-  assert.equal(response.status,201,await response.clone().text());return response.json();
+  assert.equal(response.status,201,JSON.stringify({result:await response.clone().json().catch(()=>({error:"non_json"})),provider_calls:githubCalls.length,fixture_rejections:unexpected.length}));return response.json();
  };
  const ghScope="?project_id=project-1&connection_id=github-actions";
  const ghRuns="/api/v1/github-actions/runs";

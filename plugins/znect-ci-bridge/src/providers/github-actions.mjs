@@ -91,7 +91,7 @@ export class GithubActionsMetadataReader{
  async #json(path){
   if(this.#blocked)throw this.#blocked;
   let signal=this.#budget.begin(this.#signal),response;
-  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION},redirect:"manual",cache:"no-store",credentials:"omit",signal});}
+  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION,"Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal});}
   catch{throw new GithubActionsReadError(signal.aborted?"cancelled":"network_unavailable");}
   if(signal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
   if(response.status!==200){
@@ -108,7 +108,7 @@ export class GithubActionsMetadataReader{
   if(this.#blocked)throw this.#blocked;
   const signal=this.#budget.begin(this.#signal);
   let response;
-  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION},redirect:"manual",cache:"no-store",credentials:"omit",signal,referrerPolicy:"no-referrer"});}
+  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION,"Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal});}
   catch{throw new GithubActionsReadError(signal.aborted?"cancelled":"network_unavailable");}
   if(signal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
   if(response.status!==302){
@@ -125,7 +125,7 @@ export class GithubActionsMetadataReader{
   const storageSignal=headerStop?AbortSignal.any([transferSignal,headerStop.signal]):countedSignal;
   const timer=headerStop?setTimeout(()=>headerStop.abort(),15000):undefined;
   // Never propagate provider authorization, cookies, headers or signed URL to a client.
-  try{response=await this.#fetcher(target.toString(),{method:"GET",headers:{Accept:kind==="log"?"text/plain, application/octet-stream":"application/zip, application/octet-stream"},redirect:"manual",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:storageSignal});}
+  try{response=await this.#fetcher(target.toString(),{method:"GET",headers:{Accept:kind==="log"?"text/plain, application/octet-stream":"application/zip, application/octet-stream","Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal:storageSignal});}
   catch{throw new GithubActionsReadError(storageSignal.aborted?"cancelled":kind+"_storage_unavailable");}
   finally{if(timer!==undefined)clearTimeout(timer);}
   if(storageSignal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}

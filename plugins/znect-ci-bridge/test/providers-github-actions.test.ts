@@ -9,7 +9,7 @@ function fixture(overrides:Record<string,unknown>={}){
  const calls:string[]=[];
  const fetcher:typeof fetch=async(input,init)=>{
   const u=new URL(String(input));calls.push(u.pathname+u.search);
-  expect(u.origin).toBe("https://api.github.com");expect(init?.method).toBe("GET");expect(init?.redirect).toBe("manual");
+  expect(u.origin).toBe("https://api.github.com");expect(init?.method).toBe("GET");expect(init?.redirect).toBe("manual");expect(new Headers(init?.headers).get("cache-control")).toBe("no-store");expect(init?.credentials).toBe("omit");
   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+config.token);
   const path=u.pathname.replace("/repos/Example/Forge","");
   const body=Object.hasOwn(overrides,path)?overrides[path]:path===""?{id:123,full_name:"Example/Forge"}:path==="/actions/runs"?{total_count:1,workflow_runs:[run]}:path==="/actions/runs/100/attempts/2"?run:path.endsWith("/jobs")?{total_count:1,jobs:[job]}:path.endsWith("/artifacts")?{total_count:1,artifacts:[artifact]}:null;
@@ -55,7 +55,7 @@ describe("GitHub Actions scoped combined log streaming",()=>{
   const calls:{url:string;authorization:string|null;cookie:string|null}[]=[];
   const fetcher:typeof fetch=async(input,init)=>{
    const u=new URL(String(input)),h=new Headers(init?.headers);calls.push({url:u.origin+u.pathname,authorization:h.get("authorization"),cookie:h.get("cookie")});
-   expect(init?.redirect).toBe("manual");expect(init?.method).toBe("GET");
+   expect(init?.redirect).toBe("manual");expect(new Headers(init?.headers).get("cache-control")).toBe("no-store");expect(init?.credentials).toBe("omit");expect(init?.method).toBe("GET");
    if(u.origin!=="https://api.github.com"){expect(h.get("authorization")).toBeNull();expect(h.get("cookie")).toBeNull();return options.storageResponse??new Response("first\nerror: test failed\nlast\n",{headers:{"content-type":"text/plain"}});}
    expect(h.get("authorization")).toBe("Bearer "+config.token);
    if(u.pathname.endsWith("/actions/jobs/200/logs"))return new Response(null,{status:options.logStatus??302,headers:{location:options.location??storage}});
