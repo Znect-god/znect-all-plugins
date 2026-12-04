@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import {
   allowedArtifactUrl,
   fetchAllowedArtifact,
@@ -9,6 +10,7 @@ import {
   readBoundedJson,
   readBoundedText,
   consumeBoundedBytes,
+  boundedArtifactStream,
   redactKnownSecrets,
   safeEqual
 } from "../src/security";
@@ -412,4 +414,33 @@ describe("E3 bounded internal stream transport",()=>{
     let now=0;const parent=new NetworkBudget({requests:8,bytes:100,ms:100},()=>now);const child=parent.forkHalf();now=50;
     expect(()=>child.bodySignal()).toThrow("deadline");expect(parent.snapshot().requests_used).toBe(0);
   });
+});
+
+describe("full binary transfer integrity fence",()=>{
+ const data=new TextEncoder().encode("abcDEF"),digest=createHash("sha256").update(data).digest("hex");
+ const options={resourceIdentity:"fixture",expectedSha256:digest};
+ const signal=()=>new AbortController().signal;
+ const response=(chunks:Uint8Array[],size=data.length,headers:Record<string,string>={})=>new Response(new ReadableStream<Uint8Array>({start(c){for(const x of chunks)c.enqueue(x);c.close();}}),{headers:{"content-length":String(size),...headers}});
+ it("verifies bytes and suppresses resume validator for full digest mode",async()=>{
+  const stream=await boundedArtifactStream(response([data.subarray(0,3),data.subarray(3)],data.length,{"accept-ranges":"bytes",etag:'"opaque"'}),data.length,signal(),options);
+  expect(stream.validator).toBeUndefined();expect(new Uint8Array(await new Response(stream.body).arrayBuffer())).toEqual(data);
+ });
+ it("withholds final chunk when digest differs, even if size matches",async()=>{
+  const stream=await boundedArtifactStream(response([data.subarray(0,3),data.subarray(3)]),data.length,signal(),{...options,expectedSha256:"0".repeat(64)});
+  const reader=stream.body.getReader();
+  expect((await reader.read()).value).toEqual(data.subarray(0,3));await expect(reader.read()).rejects.toThrow("Artifact transfer integrity mismatch.");
+ });
+ it("rejects short, overlong, invalid and partial digest transfers",async()=>{
+  for(const chunks of [[data.subarray(0,3)],[data,new Uint8Array([33])]]){
+   const stream=await boundedArtifactStream(response(chunks),data.length,signal(),options);
+   await expect(new Response(stream.body).arrayBuffer()).rejects.toThrow("Artifact transfer length mismatch.");
+  }
+  await expect(boundedArtifactStream(response([data]),data.length,signal(),{...options,expectedSha256:"invalid"})).rejects.toThrow();
+  await expect(boundedArtifactStream(response([data]),data.length,signal(),{...options,resume:{offset:1,validator:'"opaque"'}})).rejects.toThrow();
+ });
+ it("retains old transport behavior without provider digest",async()=>{
+  const stream=await boundedArtifactStream(response([data],data.length,{"accept-ranges":"bytes",etag:'"legacy"'}),data.length,signal(),{resourceIdentity:"legacy"});
+  expect(stream.validator).toMatch(/^"zb1-[a-f0-9]{64}"$/);
+  expect(new Uint8Array(await new Response(stream.body).arrayBuffer())).toEqual(data);
+ });
 });

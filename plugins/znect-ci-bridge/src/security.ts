@@ -1,5 +1,6 @@
 import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
 import { githubActionsSecretValues } from "./github-actions-config.mjs";
+import { createHash } from "node:crypto";
 /** Normalize network failures so runtime internals and request details never reach callers. */
 export async function fetchWithSafeErrors(
   url: string,
@@ -555,10 +556,11 @@ export async function releaseArtifactLease(lease:ArtifactTransferLease):Promise<
   try{await Promise.race([lease.release(),new Promise<void>(resolve=>{timer=setTimeout(resolve,3000);})]);}
   catch{/* expiry remains the fail-safe */}finally{if(timer!==undefined)clearTimeout(timer);}
 }
-export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal,options?:{resourceIdentity:string;resume?:ArtifactResume}):Promise<ArtifactByteStream>{
+export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal,options?:{resourceIdentity:string;resume?:ArtifactResume;expectedSha256?:string}):Promise<ArtifactByteStream>{
   const invalid=(message:string):never=>{void discardResponseBody(response);throw Error(message);};
   if(signal.aborted)return invalid("Artifact transfer cancelled.");
-  const resume=options?.resume;
+  const resume=options?.resume,expectedSha256=options?.expectedSha256;
+  if(expectedSha256!==undefined&&(!/^[a-f0-9]{64}$/.test(expectedSha256)||resume))return invalid("Artifact digest requires a full transfer.");
   const restart=():never=>{void discardResponseBody(response);throw new ArtifactResumeError();};
   if(resume&&(response.status===200||response.status===416||response.status===412))return restart();
   if(response.status!==(resume?206:200))return invalid("Artifact transfer requires the expected HTTP response.");
@@ -578,14 +580,18 @@ export async function boundedArtifactStream(response:Response,expectedSize:numbe
   if(expectedSize!==undefined&&(!Number.isSafeInteger(expectedSize)||expectedSize<0||expectedSize!==totalSize))return resume?restart():invalid("Artifact size mismatch.");
   let validator:string|undefined;
   try{
-    if(options&&(resume||response.headers.get("accept-ranges")?.toLowerCase()==="bytes")&&totalSize>0)
+    if(expectedSha256===undefined&&options&&(resume||response.headers.get("accept-ranges")?.toLowerCase()==="bytes")&&totalSize>0)
       validator=await artifactValidator(response.headers.get("etag"),options.resourceIdentity,totalSize);
   }catch{return invalid("Artifact validator could not be verified.");}
   if(resume&&(!validator||validator!==resume.validator))return restart();
   if(signal.aborted)return invalid("Artifact transfer cancelled.");
-  const metadata={...(validator?{validator}:{}),...(range?{range}:{})};
+  let integrity:ReturnType<typeof createHash>|undefined;
+  try{if(expectedSha256!==undefined)integrity=createHash("sha256");}catch{return invalid("Artifact integrity is unavailable.");}
+  const verified=()=>!integrity||integrity.digest("hex")===expectedSha256;
+  const metadata={...(validator&&expectedSha256===undefined?{validator}:{}),...(range?{range}:{})};
   if(!response.body){
     if(size!==0)return invalid("Artifact body is missing.");
+    if(!verified())return invalid("Artifact transfer integrity mismatch.");
     return {size,body:new ReadableStream<Uint8Array>({start(controller){controller.close();}})};
   }
   const reader=response.body.getReader();
@@ -608,10 +614,11 @@ export async function boundedArtifactStream(response:Response,expectedSize:numbe
         if(signal.aborted){abort();return;}
         if(done){
           if(total!==size){fail("Artifact transfer length mismatch.");return;}
+          if(!verified()){fail("Artifact transfer integrity mismatch.");return;}
           release(false);c.close();return;
         }
         if(!(value instanceof Uint8Array)||value.byteLength>size-total){fail("Artifact transfer length mismatch.");return;}
-        total+=value.byteLength;
+        total+=value.byteLength;integrity?.update(value);
         if(total===size){
           // Do not hand over the final bytes before observing clean upstream EOF.
           // A fixed-length HTTP response could otherwise appear successful to a
@@ -620,6 +627,7 @@ export async function boundedArtifactStream(response:Response,expectedSize:numbe
           if(finished)return;
           if(signal.aborted){abort();return;}
           if(!tail.done){fail("Artifact transfer length mismatch.");return;}
+          if(!verified()){fail("Artifact transfer integrity mismatch.");return;}
           release(false);c.enqueue(value);c.close();return;
         }
         c.enqueue(value);

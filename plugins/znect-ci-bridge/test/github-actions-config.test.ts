@@ -141,3 +141,35 @@ describe("GitHub Actions run-scoped diagnostic ZIP summary",()=>{
   }finally{vi.unstubAllGlobals();}
  });
 });
+
+describe("GitHub Actions private binary artifact stream",()=>{
+ it("reserves before download and withholds completion on corrupt digest",async()=>{
+  const bytes=zipFixture([{path:"TEST-unit.xml",content:'<testsuite><testcase name="ok"/></testsuite>'}]);
+  const run={id:100,run_attempt:2,workflow_id:5,repository:{id:123,full_name:"example/forge"},status:"completed",conclusion:"success"};
+  const artifact={id:300,workflow_run:{id:100,repository_id:123},size_in_bytes:bytes.length,expired:false,digest:"sha256:"+createHash("sha256").update(bytes).digest("hex")};
+  const trace:string[]=[];let releases=0;
+  let controller=new AbortController(),denied=false;
+  const lease={get signal(){return controller.signal;},check:async()=>!denied,reserve:async(size:number)=>{expect(size).toBe(bytes.length);trace.push("reserve");},release:async()=>{releases++;}};
+  const env={CIRCLECI_TOKEN:"circle-fixture",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[project]}),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials([binding]),artifactAdmission:async()=>lease};
+  const url="https://bridge.example/api/v1/github-actions/artifacts/gha-artifact:100:300/download?project_id=forge&connection_id=github-ci";
+  const storage="https://productionresultssa1.blob.core.windows.net/artifacts/file.zip?sig=private-location";
+  const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input)),h=new Headers(init?.headers);expect(init?.redirect).toBe("manual");
+   if(u.origin!=="https://api.github.com"){trace.push("storage");expect(h.get("authorization")).toBeNull();return new Response(bytes.slice(),{headers:{"content-type":"application/zip","content-length":String(bytes.length),"etag":'"private-etag"',"accept-ranges":"bytes"}});}
+   expect(h.get("authorization")).toBe("Bearer "+token);
+   if(u.pathname.endsWith("/zip")){trace.push("redirect");return new Response(null,{status:302,headers:{location:storage}});}
+   return u.pathname.endsWith("/artifacts/300")?Response.json(artifact):u.pathname.endsWith("/runs/100")?Response.json(run):Response.json({id:123,full_name:"example/forge"});
+  });vi.stubGlobal("fetch",fetcher);
+  try{
+   expect((await handleReadOnlyRequest(new Request(url),{...env,ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS:"false"})).status).toBe(404);
+   expect((await handleReadOnlyRequest(new Request(url,{headers:{range:"bytes=1-"}}),env)).status).toBe(409);
+   expect(fetcher).not.toHaveBeenCalled();
+   const response=await handleReadOnlyRequest(new Request(url),env);expect(response.status).toBe(200);
+   expect(response.headers.get("accept-ranges")).toBe("none");expect(response.headers.get("etag")).toBeNull();
+   expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);expect(trace).toEqual(["reserve","redirect","storage"]);expect(releases).toBe(1);
+   artifact.digest="sha256:"+"0".repeat(64);const corrupt=await handleReadOnlyRequest(new Request(url),env);
+   await expect(corrupt.arrayBuffer()).rejects.toThrow();expect(releases).toBe(2);
+   denied=true;trace.length=0;expect((await handleReadOnlyRequest(new Request(url),env)).status).toBe(401);expect(trace).toEqual(["reserve"]);expect(releases).toBe(3);
+  }finally{vi.unstubAllGlobals();}
+ });
+});

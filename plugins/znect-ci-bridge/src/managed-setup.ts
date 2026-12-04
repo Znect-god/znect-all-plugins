@@ -10,7 +10,7 @@ type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface SetupEnv {
  ZNECT_SETUP_ADMIN_TOKEN?:string; SETUP_STORE?:DurableObjectNamespace;
  ZNECT_PROJECT_REGISTRY?:string; CIRCLECI_TOKEN?:string; WEB_ACCESS_TOKEN?:string; MCP_ACCESS_TOKEN?:string;
- ZNECT_GITHUB_ACTIONS_ENABLED?:string; ZNECT_GITHUB_ACTIONS_CREDENTIALS?:string;
+ ZNECT_GITHUB_ACTIONS_ENABLED?:string; ZNECT_GITHUB_ACTIONS_CREDENTIALS?:string; ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS?:string;
  CIRCLECI_WEBHOOK_SECRET?:string; ZNECT_PRIVATE_RELAY_ENABLED?:string; ZNECT_RELAY_POLICY?:string; ZNECT_PRIVATE_RELAY_PILOT?:string;
  ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?:string; API_RATE_LIMITER?:Limiter; MCP_RATE_LIMITER?:Limiter;
 }
@@ -24,7 +24,7 @@ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&
 export function setupEnabled(env:SetupEnv){
  return typeof env.ZNECT_SETUP_ADMIN_TOKEN==="string"&&env.ZNECT_SETUP_ADMIN_TOKEN.length>0&&
  !env.CIRCLECI_TOKEN&&!env.WEB_ACCESS_TOKEN&&!env.MCP_ACCESS_TOKEN&&!env.CIRCLECI_WEBHOOK_SECRET&&
- env.ZNECT_GITHUB_ACTIONS_ENABLED===undefined&&env.ZNECT_GITHUB_ACTIONS_CREDENTIALS===undefined&&
+ env.ZNECT_GITHUB_ACTIONS_ENABLED===undefined&&env.ZNECT_GITHUB_ACTIONS_CREDENTIALS===undefined&&env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS===undefined&&
  env.ZNECT_PROJECT_REGISTRY===undefined&&!Object.keys(env).some(k=>k.startsWith("ZNECT_PROJECT_REGISTRY_PART_")||k.startsWith("ZNECT_RELAY_POLICY_PART_"))&&
  !env.ZNECT_RELAY_POLICY&&!env.ZNECT_PRIVATE_RELAY_PILOT&&!env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN&&
  (!env.ZNECT_PRIVATE_RELAY_ENABLED||env.ZNECT_PRIVATE_RELAY_ENABLED==="false");

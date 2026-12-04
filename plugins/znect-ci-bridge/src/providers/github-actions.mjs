@@ -4,7 +4,7 @@
 import {NetworkBudget,STREAM_LOG_MAX_BYTES} from "../network-budget";
 import {createHash} from "node:crypto";
 import {MAX_GITHUB_REPORT_ARCHIVE_BYTES} from "../github-actions-zip.mjs";
-import {consumeBoundedBytes,retryAfterSeconds} from "../security";
+import {consumeBoundedBytes,retryAfterSeconds,boundedArtifactStream,ARTIFACT_TRANSFER_MAX_BYTES,ArtifactTransferError} from "../security";
 const ORIGIN="https://api.github.com";
 const MAX_JSON=2*1024*1024;
 const API_VERSION="2022-11-28";
@@ -104,7 +104,7 @@ export class GithubActionsMetadataReader{
   }
   return boundedJson(response,this.#budget,signal);
  }
- async #downloadResponse(path,kind){
+ async #downloadResponse(path,kind,transferSignal){
   if(this.#blocked)throw this.#blocked;
   const signal=this.#budget.begin(this.#signal);
   let response;
@@ -118,10 +118,16 @@ export class GithubActionsMetadataReader{
   }
   const target=allowedGithubActionsLogUrl(response.headers.get("location"));await discard(response);
   if(!target)throw new GithubActionsReadError(kind+"_redirect_denied");
-  const storageSignal=this.#budget.begin(this.#signal);
+  const countedSignal=this.#budget.begin(this.#signal);
+  if(countedSignal.aborted)throw new GithubActionsReadError("cancelled");
+  // Count this request, but do not apply the metadata deadline to a leased body.
+  const headerStop=transferSignal?new AbortController():null;
+  const storageSignal=headerStop?AbortSignal.any([transferSignal,headerStop.signal]):countedSignal;
+  const timer=headerStop?setTimeout(()=>headerStop.abort(),15000):undefined;
   // Never propagate provider authorization, cookies, headers or signed URL to a client.
   try{response=await this.#fetcher(target.toString(),{method:"GET",headers:{Accept:kind==="log"?"text/plain, application/octet-stream":"application/zip, application/octet-stream"},redirect:"manual",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:storageSignal});}
   catch{throw new GithubActionsReadError(storageSignal.aborted?"cancelled":kind+"_storage_unavailable");}
+  finally{if(timer!==undefined)clearTimeout(timer);}
   if(storageSignal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
   const mime=kind==="log"?/^(?:text\/plain|application\/octet-stream)(?:\s*;|$)/i:/^(?:application\/zip|application\/x-zip-compressed|application\/octet-stream)(?:\s*;|$)/i;
   if(response.status!==200||!response.body||!mime.test(response.headers.get("content-type")||"")||response.headers.has("content-range")||(kind==="artifact"&&response.headers.has("content-encoding")&&response.headers.get("content-encoding").toLowerCase()!=="identity")){
@@ -182,17 +188,30 @@ export class GithubActionsMetadataReader{
   catch{throw new GithubActionsReadError("log_stream_unavailable");}
   return {...result,jobId:id,runId:run.id,scope:"job_combined_log",stepLogsVerified:false};
  }
- async readDiagnosticArtifact(scope,runNativeId,artifactId){
+ async #artifact(scope,runNativeId,artifactId,maxSize){
   this.#scope(scope);
   if(!numeric(runNativeId)||!numeric(artifactId))throw new GithubActionsReadError("invalid_native_identity");
   await this.#repo(scope);
-  // Current run metadata is used only for repository ownership; the artifact
-  // is never attributed to any particular attempt or job.
   const run=this.#run(await this.#json("/actions/runs/"+runNativeId));
   if(run.native.runId!==runNativeId)throw invalid();
   const a=await this.#json("/actions/artifacts/"+artifactId);
-  if(!record(a)||a.id!==artifactId||!record(a.workflow_run)||a.workflow_run.id!==runNativeId||a.workflow_run.repository_id!==this.#repositoryId||a.expired!==false||!Number.isSafeInteger(a.size_in_bytes)||a.size_in_bytes<22||a.size_in_bytes>MAX_GITHUB_REPORT_ARCHIVE_BYTES||typeof a.digest!=="string"||!/^sha256:[a-f0-9]{64}$/.test(a.digest))
+  if(!record(a)||a.id!==artifactId||!record(a.workflow_run)||a.workflow_run.id!==runNativeId||a.workflow_run.repository_id!==this.#repositoryId||a.expired!==false||!Number.isSafeInteger(a.size_in_bytes)||a.size_in_bytes<22||a.size_in_bytes>maxSize||typeof a.digest!=="string"||!/^sha256:[a-f0-9]{64}$/.test(a.digest))
    throw new GithubActionsReadError("artifact_identity_or_integrity_unavailable");
+  return {size:a.size_in_bytes,digest:a.digest,id:"gha-artifact:"+runNativeId+":"+artifactId};
+ }
+ async openArtifactStream(scope,runNativeId,artifactId,lease){
+  if(lease.signal.aborted)throw new ArtifactTransferError(401);
+  const a=await this.#artifact(scope,runNativeId,artifactId,ARTIFACT_TRANSFER_MAX_BYTES);
+  await lease.reserve(a.size);
+  if(lease.signal.aborted||!await lease.check())throw new ArtifactTransferError(401);
+  const response=await this.#downloadResponse("/actions/artifacts/"+artifactId+"/zip","artifact",lease.signal);
+  if(lease.signal.aborted){await discard(response);throw new ArtifactTransferError(401);}
+  const transfer=await boundedArtifactStream(response,a.size,lease.signal,{resourceIdentity:JSON.stringify(["github-actions",scope.projectId,scope.connectionId,this.#repositoryId,runNativeId,artifactId]),expectedSha256:a.digest.slice(7)});
+  return {...transfer,artifactId:a.id,runNativeId:String(runNativeId),attempt:null,jobId:null};
+ }
+ async readDiagnosticArtifact(scope,runNativeId,artifactId){
+  const metadata=await this.#artifact(scope,runNativeId,artifactId,MAX_GITHUB_REPORT_ARCHIVE_BYTES);
+  const a={size_in_bytes:metadata.size,digest:metadata.digest};
   const response=await this.#downloadResponse("/actions/artifacts/"+artifactId+"/zip","artifact");
   const length=response.headers.get("content-length");
   if(length===null||!/^[1-9][0-9]*$/.test(length)||Number(length)!==a.size_in_bytes){await discard(response);throw new GithubActionsReadError("artifact_size_mismatch");}

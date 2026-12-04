@@ -22,6 +22,8 @@ export interface ReadApiEnv extends SecretEnv {
   ZNECT_PROJECT_REGISTRY?: string;
   DIRECT_CATALOG_COMPLETE?: boolean;
   ZNECT_GITHUB_ACTIONS_ENABLED?: string;
+  ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS?: string;
+  ARTIFACT_QUOTA_KEY?: string;
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
   artifactAdmission?:ArtifactTransferAdmission;
@@ -266,7 +268,11 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   const route=/^\/api\/v1\/github-actions\/(runs|runs\/(gha-run:[1-9][0-9]*:[1-9][0-9]*)(?:\/(jobs|artifacts))?)$/.exec(url.pathname);
   const logRoute=/^\/api\/v1\/github-actions\/jobs\/(gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*)\/logs$/.exec(url.pathname);
   const reportRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/test-summary$/.exec(url.pathname);
-  if(!route&&!logRoute&&!reportRoute)return json({error:"github_actions_route_not_found"},404);
+  const binaryRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/download$/.exec(url.pathname);
+  if(!route&&!logRoute&&!reportRoute&&!binaryRoute)return json({error:"github_actions_route_not_found"},404);
+  if(binaryRoute&&(env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS!=="true"||!env.artifactAdmission))return json({error:"artifact_download_not_enabled"},404);
+  if(binaryRoute&&binaryRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
+  if(binaryRoute&&(request.headers.has("range")||request.headers.has("if-range")))return json({error:"artifact_restart_required",restart_required:true},409);
   if(reportRoute&&reportRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
   const list=!!route&&(!route[2]||!!route[3]);
   const fields=logRoute?["project_id","connection_id","view","log_version","max_chars","offset","start_line","snapshot","search"]:list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
@@ -288,8 +294,31 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   }
   let config;
   try{config=resolveGithubActionsConnection(getProjectRegistry(env),env.ZNECT_GITHUB_ACTIONS_CREDENTIALS,projectId,connectionId,
-    [env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET,env.ZNECT_BUILD_GITHUB_TOKEN,env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN,env.MCP_INTROSPECTION_CLIENT_SECRET,env.MCP_REQUEST_ACCESS_TOKEN]);}
+    [env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET,env.ZNECT_BUILD_GITHUB_TOKEN,env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN,env.MCP_INTROSPECTION_CLIENT_SECRET,env.MCP_REQUEST_ACCESS_TOKEN,env.ARTIFACT_QUOTA_KEY]);}
   catch{return json({error:"github_actions_connection_unavailable"},404);}
+  if(binaryRoute){
+    let lease:ArtifactTransferLease|undefined,transfer:Awaited<ReturnType<GithubActionsMetadataReader["openArtifactStream"]>>|undefined,handedOff=false;
+    try{
+      lease=await env.artifactAdmission!(request.signal);
+      const reader=new GithubActionsMetadataReader(config,{budget:new NetworkBudget(),signal:lease.signal});
+      const run=Number(binaryRoute[1]),artifact=Number(binaryRoute[2]);
+      transfer=await reader.openArtifactStream({projectId,connectionId},run,artifact,lease);
+      if(transfer.artifactId!=="gha-artifact:"+run+":"+artifact||transfer.runNativeId!==String(run)||transfer.attempt!==null||transfer.jobId!==null||transfer.range||transfer.validator)throw Error("Artifact identity mismatch.");
+      if(lease.signal.aborted||!await lease.check())throw new ArtifactTransferError(401);
+      const response=artifactDownloadResponse(transfer,lease,"github-actions-"+run+"-"+artifact+".zip");
+      handedOff=true;return response;
+    }catch(error){
+      if(error instanceof ArtifactTransferError){
+        const response=json({error:error.status===429?"artifact_quota_exhausted":error.status===401?"artifact_authorization_expired":"artifact_admission_unavailable"},error.status);
+        if(error.status===429&&error.retryAfterSeconds!==undefined)response.headers.set("retry-after",String(error.retryAfterSeconds));return response;
+      }
+      if(error instanceof GithubActionsReadError&&error.code==="rate_limited"){
+        const response=json({error:"github_actions_rate_limited",retryable:true},429);
+        if(error.retryAfterSeconds!==null&&Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=0)response.headers.set("retry-after",String(error.retryAfterSeconds));return response;
+      }
+      return json({error:"artifact_download_unavailable"},502);
+    }finally{if(!handedOff){if(transfer)void transfer.body.cancel().catch(()=>{});if(lease)await releaseArtifactLease(lease);}}
+  }
   const budget=logRoute?createStreamLogBudget():new NetworkBudget();
   try{
     const reader=new GithubActionsMetadataReader(config,{budget,signal:request.signal}),scope={projectId,connectionId};

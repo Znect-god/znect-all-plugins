@@ -3,7 +3,7 @@
 // No runtime polyfill or additional dependency is introduced.
 declare module "node:crypto" {
   interface CibridgeStreamHash {
-    update(data:string):CibridgeStreamHash;
+    update(data:string|Uint8Array):CibridgeStreamHash;
     digest(encoding:"hex"):string;
   }
   export function createHash(algorithm:"sha256"):CibridgeStreamHash;
