@@ -90,7 +90,13 @@ export const MCP_PANEL_SCRIPT=String.raw`
       if(observation.count!==null){var countLine=element("p"),label=element("span");countLine.className="meta";if(window.bridgeSetUiText)window.bridgeSetUiText(label,"Reported pipeline errors");else label.textContent="Reported pipeline errors";countLine.appendChild(label);countLine.appendChild(element("span",": "+observation.count));box.appendChild(countLine);}
     }
   }
-  function disconnect(){invalidate();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
+
+  var githubContext=null,githubListener=null,githubEpoch=0;
+  if(document.getElementById("gha-panel")?.dataset.private==="true")window.bridgeAttachGithub=function(listener){if(typeof listener==="function"){githubListener=listener;listener(githubContext);}};
+  function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
+  function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
+
+  function disconnect(){invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
     connection.replaceChildren();
@@ -104,7 +110,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     finally{await reader.cancel().catch(function(){});reader.releaseLock();}
   }
   async function call(name,args,signal){
-    if(!["list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact"].includes(name))throw Error("Unsupported MCP tool.");
+    if(!["list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact","github_actions_list_runs","github_actions_get_run","github_actions_list_jobs","github_actions_list_artifacts","github_actions_get_job_logs","github_actions_test_summary","github_actions_read_text_artifact","github_actions_diagnose_run","github_actions_compare_runs"].includes(name))throw Error("Unsupported MCP tool.");
     var id=++sequence,protocol="2026-07-28";
     var browserRoute=location.protocol==="https:";
     var response=await fetch(browserRoute?"/browser/mcp":"/mcp",{method:"POST",headers:{...(browserRoute?{"X-Znect-Browser":"1"}:{}),...(!sessionActive?{Authorization:"Bearer "+token}:{}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:sessionActive?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:browserRoute?"same-origin":"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
@@ -220,7 +226,12 @@ export const MCP_PANEL_SCRIPT=String.raw`
       var data=await call("list_projects",{},signal);if(!current())return;
       if(!Array.isArray(data.projects))throw Error("Invalid MCP response.");
       projects=data.projects.filter(function(p){return typeof p.id==="string"&&Array.isArray(p.connections)&&p.connections.some(function(c){return c.provider==="circleci";});});
-      if(!projects.length)throw Error("No registered project has a CircleCI connection.");
+      var githubCatalog=!!githubListener&&data.projects.some(p=>Array.isArray(p.connections)&&p.connections.some(c=>c.provider==="github-actions"));
+      if(githubCatalog){
+        verifiedAccess=true;var gv=githubEpoch;
+        publishGithubContext({projects:data.projects,read:function(path,tool,args,signal){if(!verifiedAccess||gv!==githubEpoch||!tool.startsWith("github_actions_"))throw Error("GitHub request failed.");return call(tool,args,signal);}});
+      }
+      if(!projects.length){if(githubCatalog){status("mcp-message","MCP access verified. Select a GitHub Actions connection.","good");return;}throw Error("No registered project has a CircleCI connection.");}
       projects.forEach(function(p){var option=element("option",p.name||p.id);option.value=p.id;project.appendChild(option);});if(preferredScope&&projects.some(p=>p.id===preferredScope.project))project.value=preferredScope.project;chooseConnections();if(preferredScope&&Array.from(connection.options||[]).some(o=>o.value===preferredScope.connection))connection.value=preferredScope.connection;preferredScope=null;verifiedAccess=true;
       get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
       try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}

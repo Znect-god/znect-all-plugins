@@ -77,6 +77,7 @@ async function boundedJson(response,budget,signal){
  }catch(e){if(e instanceof GithubActionsReadError)throw e;throw new GithubActionsReadError(signal.aborted?"cancelled":"invalid_provider_response");}
 }
 export class GithubActionsMetadataReader{
+ get provider(){return "github-actions";}
  #token;#repository;#repositoryId;#projectId;#connectionId;#budget;#fetcher;#signal;#root;#verified;#blocked;
  constructor(config,options={}){
   if(!config||!slug(config.repository)||!numeric(config.repositoryId)||typeof config.projectId!=="string"||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(config.projectId)||typeof config.connectionId!=="string"||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(config.connectionId))throw new GithubActionsReadError("invalid_configuration");
@@ -237,5 +238,5 @@ export class GithubActionsMetadataReader{
   });
   return {runNativeId:String(n.runId),artifactScope:"run_only_attempt_unverified",items:unique(items),observedTotal:sample.total,page,perPage,hasMore:sample.hasMore,inventoryComplete:false};
  }
- capabilities(){return {provider:"github-actions",metadata:"scoped-attempt-v1",runList:true,attemptJobs:true,runArtifactMetadata:true,jobLogs:true,stepLogs:false,testReports:false,artifactContent:false,diagnosticZipReports:true,binaryDownload:false,writeOperations:false};}
+ capabilities(){return {provider:"github-actions",metadata:"scoped-attempt-v1",runList:true,attemptJobs:true,runArtifactMetadata:true,jobLogs:true,stepLogs:false,testReports:false,artifactContent:false,diagnosticZipReports:true,diagnosticTextArtifacts:true,binaryDownload:false,writeOperations:false};}
 }

@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {readDiagnosticZip,diagnosticZipCrc32} from "../src/github-actions-zip.mjs";
+import {readDiagnosticZip,diagnosticZipCrc32,allowedGithubDiagnosticTextPath} from "../src/github-actions-zip.mjs";
 import {zipFixture} from "./github-actions-zip-fixture";
 const xml='<testsuite><testcase name="ok"/></testsuite>';
 describe("bounded GitHub Actions diagnostic ZIP",()=>{
@@ -21,5 +21,15 @@ describe("bounded GitHub Actions diagnostic ZIP",()=>{
   expect(data).toMatchObject({reportCandidates:6,reportsInspected:4,omittedReports:2,reportSelectionComplete:false});
   expect(readDiagnosticZip(zipFixture([{path:"junit.xml",content:"x".repeat(500001)}])).reportsInspected).toBe(0);
   expect(readDiagnosticZip(zipFixture([{path:"tokens/junit.xml",content:xml}])).reportCandidates).toBe(0);
+ });
+});
+
+describe("explicit diagnostic text selection",()=>{
+ it("selects only exact allowlisted path, rejects secrets and oversized files",()=>{
+  const bytes=zipFixture([{path:"logs/build.log",content:"build failed",deflate:true},{path:"ignored.txt",content:"hidden"},{path:"junit.xml",content:xml}]);
+  expect(readDiagnosticZip(bytes,"logs/build.log").reports).toEqual([{content:"build failed"}]);
+  expect(readDiagnosticZip(bytes,"build.log").reports).toEqual([]);
+  for(const path of ["../build.log","/build.log","secrets/build.log",".env/build.log","config/build.log","ignored.txt","logs\\build.log"])expect(allowedGithubDiagnosticTextPath(path)).toBe(false);
+  expect(readDiagnosticZip(zipFixture([{path:"build.log",content:"a".repeat(65537)}]),"build.log").reports).toEqual([]);
  });
 });

@@ -12,8 +12,8 @@ if (existsSync(dest)) throw new Error("Destination must not exist.");
 const parent = realpathSync(dirname(dest));
 const relativeToSource = relative(root, join(parent, dest.split(/[\\/]/).pop()));
 if (!relativeToSource.startsWith("..") || isAbsolute(relativeToSource)) throw new Error("Destination must be outside the source package.");
-const common = ["large-log.ts","native-digest.d.ts","bridge-info.ts","oauth-resource.ts","connection-panel.ts","ui-preferences.ts","network-budget.ts","circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","intelligent-diagnostics.ts","diagnostic-comparison.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts","providers/github-actions.mjs","providers/github-actions.d.mts","github-actions-config.mjs","github-actions-config.d.mts","github-actions-zip.mjs","github-actions-zip.d.mts"];
-const commonTests = ["large-log.test.ts","bridge-info.test.ts","network-budget.test.ts","circleci-v3.test.ts","correlation.test.ts","diagnostic-artifacts.test.ts","diagnostic-completeness.test.ts","intelligent-diagnostics.test.ts","diagnostic-comparison.test.ts","normalize-test-results.test.ts","provenance.test.ts","providers-circleci.test.ts","providers-github-actions.test.ts","github-actions-config.test.ts","github-actions-zip.test.ts","github-actions-zip-fixture.ts","registry.test.ts","security.test.ts"];
+const common = ["large-log.ts","native-digest.d.ts","bridge-info.ts","oauth-resource.ts","connection-panel.ts","ui-preferences.ts","network-budget.ts","circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","intelligent-diagnostics.ts","diagnostic-comparison.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts","providers/github-actions.mjs","providers/github-actions.d.mts","github-actions-config.mjs","github-actions-config.d.mts","github-actions-zip.mjs","github-actions-zip.d.mts","github-actions-diagnostics.ts"];
+const commonTests = ["large-log.test.ts","bridge-info.test.ts","network-budget.test.ts","circleci-v3.test.ts","correlation.test.ts","diagnostic-artifacts.test.ts","diagnostic-completeness.test.ts","intelligent-diagnostics.test.ts","diagnostic-comparison.test.ts","normalize-test-results.test.ts","provenance.test.ts","providers-circleci.test.ts","providers-github-actions.test.ts","github-actions-config.test.ts","github-actions-zip.test.ts","github-actions-zip-fixture.ts","github-actions-diagnostics.test.ts","registry.test.ts","security.test.ts"];
 function copy(source, target=source) {
   const file = join(dest,target);
   mkdirSync(dirname(file),{recursive:true});
@@ -34,7 +34,7 @@ writeFileSync(join(dest,"README.md"),"# Cibridge "+edition+" — independent pac
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for (const file of ["standard.ts","artifact-admission.ts","native-artifact.ts","events.ts","ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
+  for (const file of ["standard.ts","artifact-admission.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");

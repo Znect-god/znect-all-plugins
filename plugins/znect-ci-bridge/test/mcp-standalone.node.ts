@@ -190,7 +190,7 @@ test("GitHub-only independent MCP exposes only read tools, never CircleCI or bin
  const token="github_pat_fixture_read_only",ghEnv={CIRCLECI_TOKEN:"",MCP_ACCESS_TOKEN:"mcp-fixture-0123456789abcdef01234567",ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:JSON.stringify({version:1,connections:[{projectId:"forge",connectionId:"github-ci",token}]}),ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Example/Forge"}],connections:[{id:"github-ci",provider:"github-actions",repository:"Example/Forge",repositoryId:123}]}]})};
  const ghHandler=createMcpHandler(()=>buildServer(ghEnv));
  const listed=await rpc("tools/list",{},ghHandler);
- assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["get_bridge_info","github_actions_get_job_logs","github_actions_get_run","github_actions_list_artifacts","github_actions_list_jobs","github_actions_list_runs","github_actions_test_summary","list_projects"]);
+ assert.deepEqual(listed.result.tools.map((x:any)=>x.name).sort(),["get_bridge_info","github_actions_compare_runs","github_actions_diagnose_run","github_actions_get_job_logs","github_actions_get_run","github_actions_list_artifacts","github_actions_list_jobs","github_actions_list_runs","github_actions_read_text_artifact","github_actions_test_summary","list_projects"]);
  assert.ok(listed.result.tools.every((x:any)=>x.annotations?.readOnlyHint===true));
  const saved=globalThis.fetch;let calls=0;
  globalThis.fetch=async(input,init)=>{

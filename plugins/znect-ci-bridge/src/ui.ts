@@ -323,8 +323,14 @@ ${connectionFilePanel("web")}
   analysisNode("compare").addEventListener("click",()=>runAnalysis("compare"));
   analysisNode("cancel").addEventListener("click",function(){stopAnalysis();analysisControls();uiSet(analysisNode("message"),"Analysis cancelled.");});
 
+  
+  var githubContext=null,githubListener=null,githubEpoch=0;
+  if(document.getElementById("gha-panel")?.dataset.private==="true")window.bridgeAttachGithub=function(listener){if(typeof listener==="function"){githubListener=listener;listener(githubContext);}};
+  function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
+  function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
+
   function connect(resume){
-    clearAnalysis();observedRuns=[];resetCenter();
+    resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
     if(sessionControl&&resume!==true)sessionControl.changed();
     sessionActive=resume===true;
     var version=++sessionVersion;
@@ -347,7 +353,20 @@ ${connectionFilePanel("web")}
         option.value=project.id;
         projectSelect.appendChild(option);
       });
-      if(!registeredProjects.length)throw new Error("No registered project has a CircleCI connection.");
+      var githubCatalog=!!githubListener&&Array.isArray(data.projects)&&data.projects.some(p=>Array.isArray(p.connections)&&p.connections.some(c=>c.provider==="github-actions"));
+      if(githubCatalog){
+        verifiedAccess=true;var gv=githubEpoch;
+        publishGithubContext({projects:data.projects,read:function(path,tool,args,signal){
+          if(!verifiedAccess||gv!==githubEpoch||!path.startsWith("/api/v1/github-actions/"))throw Error("GitHub request failed.");
+          return request(path+"?"+new URLSearchParams(args),signal);
+        },issue:async function(selection,signal){
+          if(!verifiedAccess||gv!==githubEpoch)throw Error("GitHub request failed.");
+          const result=await fetch("/artifact-transfer/ticket",{method:"POST",headers:{...(sessionActive?{"X-Znect-Browser":"1"}:{Authorization:"Bearer "+token}),"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(selection),cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"same-origin",signal});
+          if(result.status!==201){void result.body?.cancel().catch(()=>{});throw Error(result.status===429?"Rate limited. Wait before requesting again.":"GitHub request failed.");}
+          return result.json();
+        }});
+      }
+      if(!registeredProjects.length){if(githubCatalog){setMessage("Web access verified. Select a GitHub Actions connection.","good");return true;}throw new Error("No registered project has a CircleCI connection.");}
       var firstProject=registeredProjects.some(p=>p.id===preferredScope?.project)?preferredScope.project:registeredProjects[0].id;
       selectProject(firstProject);
       projectSelect.value=currentProject;
@@ -360,7 +379,7 @@ ${connectionFilePanel("web")}
       loadRuns();return true;
     }).catch(function(error){
       if(version!==sessionVersion)return false;
-      if([502,503].includes(error?.status)){verifiedAccess=false;setMessage(errorKey(error),"error");return false;}
+      resetGithubContext();if([502,503].includes(error?.status)){verifiedAccess=false;setMessage(errorKey(error),"error");return false;}
       sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");return false;
     });
   }
@@ -703,7 +722,7 @@ ${connectionFilePanel("web")}
     refreshSelectedScope();
   });
   function disconnect(revokeRemembered){
-    clearAnalysis();observedRuns=[];resetCenter();
+    resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
     var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();

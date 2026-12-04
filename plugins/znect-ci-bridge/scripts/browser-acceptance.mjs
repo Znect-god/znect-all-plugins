@@ -15,12 +15,12 @@ async function until(fn,label,ms=12000){
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture}){
+export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture,mixedCase}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
  // bundled Worker; the fixture outbound allowlist remains active.
- const secure=Boolean(publicCase||managedPages&&managedWeb||binaryFixture);
+ const secure=Boolean(publicCase||managedPages&&managedWeb||binaryFixture||mixedCase);
  let tls,spki;
  if(secure){
   const key=join(dir,"test-key.pem"),cert=join(dir,"test-cert.pem");
@@ -393,6 +393,35 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
+   return;
+  }
+  if(mixedCase){
+   await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
+   const select=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
+   for(const mode of edition==="combined"?["web","mcp"]:["web"]){
+    await call("Page.navigate",{url:origin+(mode==="web"?"/":"/connect/mcp")});
+    await until(()=>evaluate("document.readyState==='complete'&&!!document.getElementById('gha-panel')"),"mixed provider page");
+    assert.ok(await evaluate("document.getElementById('gha-public-controls').hidden&&document.getElementById('gha-browser').hidden"));
+    await select("ui-language","en");
+    const id=mode==="web"?"token":"mcp-token",connect=mode==="web"?"connect":"mcp-connect",disconnect=mode==="web"?"disconnect":"mcp-disconnect";
+    await evaluate("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(mode==="web"?web:mixedCase.mcp)+";document.getElementById("+JSON.stringify(connect)+").click()");
+    await until(()=>evaluate("!document.getElementById('gha-browser').hidden"),"mixed authenticated catalog");
+    await evaluate("document.getElementById('gha-panel').open=true");
+    assert.equal(await evaluate("document.getElementById('gha-project').options.length"),2);
+    assert.equal(await evaluate("document.getElementById('gha-project').value"),mixedCase.firstProject);
+    await evaluate("document.getElementById('gha-refresh').click()");
+    await until(()=>evaluate("document.getElementById('gha-runs').textContent.includes('gha-run:920:1')&&!document.getElementById('gha-refresh').disabled"),"mixed first scope");
+    assert.equal(await select("gha-project",mixedCase.secondProject),mixedCase.secondProject);
+    assert.equal(await evaluate("document.getElementById('gha-runs').children.length"),0);
+    await evaluate("document.getElementById('gha-refresh').click()");
+    await until(()=>evaluate("document.getElementById('gha-runs').textContent.includes('gha-run:921:1')&&!document.getElementById('gha-refresh').disabled"),"mixed second scope");
+    assert.ok(await evaluate("!document.getElementById('gha-runs').textContent.includes('gha-run:920:1')"));
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"));
+    await evaluate("document.getElementById("+JSON.stringify(disconnect)+").click()");
+    assert.ok(await evaluate("document.getElementById('gha-browser').hidden&&document.getElementById('gha-runs').children.length===0"));
+    assert.ok(await evaluate("!Object.values(localStorage).concat(Object.values(sessionStorage)).some(v=>v.includes('fixture-mixed')||v.includes('fixture-mcp-only')||v.includes('fixture-web-access-only'))"));
+   }
+   assert.deepEqual(errors,[]);
    return;
   }
   if(managedPages){

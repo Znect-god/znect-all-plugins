@@ -224,3 +224,32 @@ try{
  assert.deepEqual(unexpected,[]);
  console.log(JSON.stringify({edition,managed_setup_workerd:true,encrypted_sqlite:true,first_write_wins:true,configuration_update:true,stale_update_denied:true,old_access_token_revoked:true,projects:2,anonymous_setup_denied:true,dashboard_available:true,external_network:false,live_verified:false}));
 }finally{await managed.dispose();}
+
+
+// Separate mixed static catalog: same authenticated Bridge key, two CI
+// providers on one project and another GitHub-only project.
+const mixedToken="github_pat_fixture_mixed_read_only",mixedToken2="github_pat_fixture_second_read_only";
+const mixedRegistry={version:1,projects:[{...registry.projects[0],connections:[...registry.projects[0].connections,{id:"github-north",provider:"github-actions",repository:registry.projects[0].repositories[0].fullName,repositoryId:910}]},{id:"github-only",name:"GitHub only",repositories:[{fullName:"SampleOrg/GitOnly"}],connections:[{id:"github-only-ci",provider:"github-actions",repository:"SampleOrg/GitOnly",repositoryId:911}]}]};
+const mixedCredentials=JSON.stringify({version:1,connections:[{projectId:mixedRegistry.projects[0].id,connectionId:"github-north",token:mixedToken},{projectId:"github-only",connectionId:"github-only-ci",token:mixedToken2}]});
+let mixedReads=0;
+const mixedOutbound=async request=>{
+ const u=new URL(request.url),owner=request.headers.get("authorization")==="Bearer "+mixedToken?0:request.headers.get("authorization")==="Bearer "+mixedToken2?1:-1;
+ if(u.origin==="https://api.github.com"&&owner>=0&&request.method==="GET"){
+  const repository=mixedRegistry.projects[owner].repositories[0].fullName,root="/repos/"+repository;
+  if(u.pathname!==root&&!u.pathname.startsWith(root+"/")){unexpected.push("mixed foreign repo");return new FixtureResponse("denied",{status:403});}
+  const repo={id:910+owner,full_name:repository},run={id:920+owner,run_attempt:1,workflow_id:5,repository:repo,status:"completed",conclusion:"success",head_branch:"main"};
+  mixedReads++;
+  if(u.pathname===root)return new FixtureResponse(JSON.stringify(repo),{headers});
+  if(u.pathname===root+"/actions/runs")return new FixtureResponse(JSON.stringify({total_count:1,workflow_runs:[run]}),{headers});
+  if(u.pathname===root+"/actions/runs/"+run.id+"/attempts/1")return new FixtureResponse(JSON.stringify(run),{headers});
+ }
+ return outboundService(request);
+};
+if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
+ const mixed=new Miniflare(convertV4MiniflareOptions({...options,bindings:{CIRCLECI_TOKEN:circle,WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",ZNECT_PROJECT_REGISTRY:JSON.stringify(mixedRegistry),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:mixedCredentials},outboundService:mixedOutbound}));
+ try{
+  await browserAcceptance(mixed,{edition,web,mixedCase:{firstProject:mixedRegistry.projects[0].id,secondProject:"github-only",mcp:"fixture-mcp-only"}});
+  assert.ok(mixedReads>=(edition==="combined"?8:4));assert.deepEqual(unexpected,[]);
+  console.log(JSON.stringify({e5_mixed_provider_chromium:true,edition,mixed_reads:mixedReads,external_network:false,android_device_verified:false}));
+ }finally{await mixed.dispose();}
+}

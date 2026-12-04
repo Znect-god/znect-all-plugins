@@ -30,7 +30,9 @@ export interface DiagnosticLogExcerpt {
   text: string;
   truncated?: boolean;
 }
-type Evidence = { run_id: string; job_id: string; step_num: number; execution?: number; stream: "stdout" | "stderr"; line_start: number; line_end: number };
+export interface GithubCombinedLogExcerpt {runId:string;jobId:string;stepNumber:null;execution?:never;stream:"combined";text:string;truncated?:boolean}
+type LogExcerpt=DiagnosticLogExcerpt|GithubCombinedLogExcerpt;
+type Evidence = { run_id: string; job_id: string; step_num: number|null; execution?: number; stream: "stdout" | "stderr"|"combined"; line_start: number; line_end: number };
 type Finding = { fingerprint: string; family_fingerprint: string; rule_id: string; signature: string; category: DiagnosticCategory; observation: "pattern_match"; hypothesis: "possible_cause"; confidence: "moderate" | "high"; recommendation: string; occurrences: number; evidence: Evidence[]; evidence_limited: boolean };
 type CausalHypothesis = { candidate_fingerprint: string; potential_secondary_fingerprint: string; candidate_evidence: Evidence; secondary_evidence: Evidence; basis: "same_excerpt_order_only"; confidence: "low" };
 // The matched text is constrained by the enumerated rule vocabulary. Normalize
@@ -43,13 +45,17 @@ function signatureFor(rule: Rule, match: string): string {
   if(rule.id==="test-failure" && /^[1-9]\d* (?:tests? failed|failed tests?)$/i.test(match))return "failed_test_count";
   return match.toLowerCase().replace(/\d+/g,"n").replace(/[^a-z_]+/g,"_").replace(/^_+|_+$/g,"");
 }
-function validSource(s: DiagnosticLogExcerpt): boolean {
+function validSource(s: LogExcerpt,combined:boolean): boolean {
+  if(combined)return s.stream==="combined"&&s.stepNumber===null&&s.execution===undefined&&/^gha-run:[1-9][0-9]*:[1-9][0-9]*$/.test(s.runId)&&s.jobId.startsWith(s.runId.replace("gha-run:","gha-job:")+":")&&/^gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*$/.test(s.jobId)&&ID.test(s.runId)&&ID.test(s.jobId)&&typeof s.text==="string";
+  if(s.stream==="combined")return false;
   return typeof s.runId === "string" && ID.test(s.runId) && typeof s.jobId === "string" && ID.test(s.jobId) &&
     Number.isSafeInteger(s.stepNumber) && s.stepNumber >= 0 &&
     (s.execution === undefined || (Number.isSafeInteger(s.execution) && s.execution >= 0)) &&
     (s.stream === "stdout" || s.stream === "stderr") && typeof s.text === "string";
 }
-export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerpt[], inputIncomplete: boolean) {
+export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerpt[], inputIncomplete: boolean) {return analyzeExcerpts(excerpts,inputIncomplete,false);}
+export function analyzeGithubCombinedExcerpts(excerpts:readonly GithubCombinedLogExcerpt[],inputIncomplete:boolean){return analyzeExcerpts(excerpts,inputIncomplete,true);}
+function analyzeExcerpts(excerpts:readonly LogExcerpt[],inputIncomplete:boolean,combined:boolean) {
   const groups = new Map<string, Finding>();
   const seen = new Set<string>();
   const causalHypotheses: CausalHypothesis[] = [];
@@ -61,7 +67,7 @@ export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerp
   let linesInspected = 0;
   let unmatchedSources = 0;
   for (const source of excerpts.slice(0, MAX_SOURCES)) {
-    if (!validSource(source) || (runId !== undefined && source.runId !== runId)) { incomplete = true; continue; }
+    if (!validSource(source,combined) || (runId !== undefined && source.runId !== runId)) { incomplete = true; continue; }
     runId = source.runId;
     const identity = JSON.stringify([source.runId, source.jobId, source.stepNumber, source.execution ?? null, source.stream]);
     if (seen.has(identity)) { incomplete = true; continue; }

@@ -53,8 +53,8 @@ export function parsePublicGithubInput(value){
  return {repository:value.repository,repositoryId:value.repositoryId,token:value.token};
 }
 export function publicGithubReadPath(path){
- return path==="/api/v1/projects"||path==="/api/v1/bridge"||
- /^\/api\/v1\/github-actions\/runs(?:\/gha-run:[1-9][0-9]*:[1-9][0-9]*(?:\/(?:jobs|artifacts))?)?$/.test(path)||
+ return path==="/api/v1/projects"||path==="/api/v1/bridge"||path==="/api/v1/github-actions/comparison"||
+ /^\/api\/v1\/github-actions\/runs(?:\/gha-run:[1-9][0-9]*:[1-9][0-9]*(?:\/(?:jobs|artifacts|diagnostics))?)?$/.test(path)||
  /^\/api\/v1\/github-actions\/jobs\/gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*\/logs$/.test(path)||
- /^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/test-summary$/.test(path);
+ /^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/(?:test-summary|text)$/.test(path);
 }

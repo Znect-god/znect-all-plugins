@@ -1,0 +1,39 @@
+import {describe,it,expect,vi} from "vitest";
+import {analyzeGithubCombinedExcerpts} from "../src/intelligent-diagnostics";
+import {handleReadOnlyRequest} from "../src/read-api";
+const scope={project_id:"forge",connection_id:"github-ci"},token="github_pat_fixture_read_only",registry=JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Example/Forge"}],connections:[{id:"github-ci",provider:"github-actions",repository:"Example/Forge",repositoryId:123}]}]});
+const env={CIRCLECI_TOKEN:"",ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:JSON.stringify({version:1,connections:[{projectId:"forge",connectionId:"github-ci",token}]})};
+describe("GitHub combined-job diagnostics and comparison",()=>{
+ it("uses common rule signatures without fictitious step, stream or raw text",()=>{
+  const data=analyzeGithubCombinedExcerpts([{runId:"gha-run:100:2",jobId:"gha-job:100:2:200",stepNumber:null,stream:"combined",text:"ERESOLVE private-value\nAssertionError"}],true);
+  expect(data.findings).toHaveLength(2);expect(data.findings[0].evidence[0]).toMatchObject({step_num:null,stream:"combined",run_id:"gha-run:100:2"});
+  expect(data.root_cause_status).toBe("unconfirmed");expect(JSON.stringify(data)).not.toContain("private-value");
+  expect(analyzeGithubCombinedExcerpts([{runId:"gha-run:100:2",jobId:"gha-job:100:1:200",stepNumber:null,stream:"combined",text:"ERESOLVE"}],false).findings).toEqual([]);
+ });
+ it("reads exact attempts, compares observed signatures and unique same-workflow jobs, denies cross scope and identical attempts",async()=>{
+  const calls:string[]=[];
+  vi.stubGlobal("fetch",async(raw:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(raw));calls.push(u.pathname);
+   const run=(a:number)=>({id:100,run_attempt:a,workflow_id:5,repository:{id:123,full_name:"Example/Forge"},status:"completed",conclusion:"failure",head_branch:"main"});
+   const job=(a:number)=>({id:200+a,run_id:100,run_attempt:a,status:"completed",conclusion:"failure",name:"Build",started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:00:0"+a+"Z",steps:[]});
+   if(u.hostname==="productionresultssa1.blob.core.windows.net"){expect(new Headers(init?.headers).get("authorization")).toBeNull();return new Response(u.pathname.endsWith("/1")?"ERESOLVE\npermission denied\n":"ERESOLVE\nAssertionError\n",{headers:{"content-type":"text/plain"}});}
+   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+token);
+   const attempt=/\/attempts\/([12])(?:\/jobs)?$/.exec(u.pathname);
+   if(attempt){const a=Number(attempt[1]);return Response.json(u.pathname.endsWith("/jobs")?{total_count:1,jobs:[job(a)]}:run(a));}
+   const j=/\/jobs\/(201|202)(\/logs)?$/.exec(u.pathname);
+   if(j){const a=Number(j[1])-200;return j[2]?new Response(null,{status:302,headers:{location:"https://productionresultssa1.blob.core.windows.net/log/"+a+"?sig=fixture"}}):Response.json(job(a));}
+   return Response.json({id:123,full_name:"Example/Forge"});
+  });
+  const call=(path:string,query:Record<string,string>)=>handleReadOnlyRequest(new Request("https://bridge.example/api/v1/github-actions/"+path+"?"+new URLSearchParams(query)),env);
+  try{
+   expect((await call("comparison",{...scope,baseline_run_id:"gha-run:100:2",current_run_id:"gha-run:100:2"})).status).toBe(400);
+   expect((await call("runs/gha-run:100:2/diagnostics",{...scope,project_id:"other"})).status).toBe(404);expect(calls).toEqual([]);
+   const r=await call("runs/gha-run:100:2/diagnostics",scope);expect(r.status).toBe(200);const report=(await r.json()).result;
+   expect(report).toMatchObject({run:{id:"gha-run:100:2"},step_logs_verified:false,incomplete:true,intelligent_diagnostics:{root_cause_status:"unconfirmed"}});
+   expect(report.intelligent_diagnostics.findings).toHaveLength(2);
+   const c=await call("comparison",{...scope,baseline_run_id:"gha-run:100:1",current_run_id:"gha-run:100:2"});expect(c.status).toBe(200);const comparison=(await c.json()).result;
+   expect(comparison).toMatchObject({baseline_attempt:1,current_attempt:2,resolution_verified:false,incomplete:true,job_comparison:{execution_equivalence_verified:false,pairs:[{baseline_job_id:"gha-job:100:1:201",current_job_id:"gha-job:100:2:202",delta_duration_ms:1000,observed_test_records:null}]}});
+   expect(comparison.findings.map((x:any)=>x.status).sort()).toEqual(["baseline_unknown","current_unknown","repeated"]);
+  }finally{vi.unstubAllGlobals();}
+ });
+});

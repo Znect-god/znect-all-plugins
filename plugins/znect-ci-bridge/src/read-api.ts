@@ -1,4 +1,5 @@
-import { readDiagnosticZip } from "./github-actions-zip.mjs";
+import {diagnoseGithubRun,compareGithubRuns} from "./github-actions-diagnostics";
+import { readDiagnosticZip,allowedGithubDiagnosticTextPath } from "./github-actions-zip.mjs";
 import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActionsRunId, parseGithubActionsJobId } from "./providers/github-actions.mjs";
 import { resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
@@ -270,22 +271,29 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   const reportRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/test-summary$/.exec(url.pathname);
   const binaryRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/download$/.exec(url.pathname);
   const descriptorRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/descriptor$/.exec(url.pathname);
-  if(!route&&!logRoute&&!reportRoute&&!binaryRoute&&!descriptorRoute)return json({error:"github_actions_route_not_found"},404);
+  const diagnosticRoute=/^\/api\/v1\/github-actions\/runs\/(gha-run:[1-9][0-9]*:[1-9][0-9]*)\/diagnostics$/.exec(url.pathname);
+  const comparisonRoute=url.pathname==="/api/v1/github-actions/comparison";
+  const textRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/text$/.exec(url.pathname);
+  if(!route&&!logRoute&&!reportRoute&&!binaryRoute&&!descriptorRoute&&!diagnosticRoute&&!comparisonRoute&&!textRoute)return json({error:"github_actions_route_not_found"},404);
   if(descriptorRoute&&(env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS!=="true"||!env.artifactAdmission))return json({error:"artifact_download_not_enabled"},404);
   if(descriptorRoute&&descriptorRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
   if(binaryRoute&&(env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS!=="true"||!env.artifactAdmission))return json({error:"artifact_download_not_enabled"},404);
   if(binaryRoute&&binaryRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
   if(binaryRoute&&(request.headers.has("range")||request.headers.has("if-range")))return json({error:"artifact_restart_required",restart_required:true},409);
   if(reportRoute&&reportRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
+  const textPath=url.searchParams.get("artifact_path")??"";
+  if(textRoute&&(!allowedGithubDiagnosticTextPath(textPath)||textRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x)))return json({error:"invalid_github_actions_text_artifact"},400);
   const list=!!route&&(!route[2]||!!route[3]);
-  const fields=logRoute?["project_id","connection_id","view","log_version","max_chars","offset","start_line","snapshot","search"]:list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
+  const fields=textRoute?["project_id","connection_id","artifact_path"]:comparisonRoute?["project_id","connection_id","baseline_run_id","current_run_id"]:logRoute?["project_id","connection_id","view","log_version","max_chars","offset","start_line","snapshot","search"]:list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
   if([...url.searchParams.keys()].some(k=>!fields.includes(k))||fields.some(k=>url.searchParams.getAll(k).length>1))return json({error:"invalid_github_actions_query"},400);
   const projectId=url.searchParams.get("project_id"),connectionId=url.searchParams.get("connection_id");
   const limitRaw=url.searchParams.get("limit")??"10",pageRaw=url.searchParams.get("page")??"1";
   const limit=Number(limitRaw),page=Number(pageRaw);
   if(!projectId||!connectionId||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(projectId)||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(connectionId)||
     !/^[1-9][0-9]*$/.test(limitRaw)||!Number.isSafeInteger(limit)||limit>30||!/^[1-9][0-9]*$/.test(pageRaw)||!Number.isSafeInteger(page)||page>10)return json({error:"invalid_github_actions_query"},400);
-  if(route?.[2])try{parseGithubActionsRunId(route[2]);}catch{return json({error:"invalid_github_actions_run_id"},400);}
+  if(route?.[2]||diagnosticRoute)try{parseGithubActionsRunId(route?.[2]??diagnosticRoute![1]);}catch{return json({error:"invalid_github_actions_run_id"},400);}
+  const baselineId=url.searchParams.get("baseline_run_id")??"",currentId=url.searchParams.get("current_run_id")??"";
+  if(comparisonRoute)try{parseGithubActionsRunId(baselineId);parseGithubActionsRunId(currentId);if(baselineId===currentId)throw Error("same run");}catch{return json({error:"invalid_github_actions_comparison"},400);}
   let logView:ReturnType<typeof parseLargeLogOptions>=null;
   if(logRoute){
     try{parseGithubActionsJobId(logRoute[1]);}catch{return json({error:"invalid_github_actions_job_id"},400);}
@@ -326,8 +334,17 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   try{
     const reader=new GithubActionsMetadataReader(config,{budget,signal:request.signal}),scope={projectId,connectionId};
     let result:unknown;
-    if(descriptorRoute){
+    if(diagnosticRoute){result=await diagnoseGithubRun(config,scope,diagnosticRoute[1],env,budget,request.signal);}
+    else if(comparisonRoute){result=await compareGithubRuns(config,scope,baselineId,currentId,env,budget,request.signal);}
+    else if(descriptorRoute){
       result=await reader.describeArtifact(scope,Number(descriptorRoute[1]),Number(descriptorRoute[2]));
+    }else if(textRoute){
+      const receipt=await reader.readDiagnosticArtifact(scope,Number(textRoute[1]),Number(textRoute[2]));
+      let zip:ReturnType<typeof readDiagnosticZip>;try{zip=readDiagnosticZip(receipt.bytes,textPath);}catch{return json({error:"github_actions_diagnostic_zip_unsupported"},422);}
+      if(zip.reports.length!==1)return json({error:"github_actions_text_artifact_unavailable"},404);
+      const projection=createStreamLogProjection({version:2,view:"tail",maxChars:12000},JSON.stringify(["github-actions-text",config.repositoryId,projectId,connectionId,receipt.artifactId,textPath]),env);
+      projection.accept(new TextEncoder().encode(zip.reports[0].content));
+      result={artifact_id:receipt.artifactId,artifact_path:textPath,attempt:null,job_id:null,archive_sha256_verified:true,artifact_scope:"run_only_attempt_unverified",...projection.finish(false)};
     }else if(reportRoute){
       const receipt=await reader.readDiagnosticArtifact(scope,Number(reportRoute[1]),Number(reportRoute[2]));
       let zip:ReturnType<typeof readDiagnosticZip>;

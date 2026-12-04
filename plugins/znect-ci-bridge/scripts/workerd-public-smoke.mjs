@@ -62,7 +62,7 @@ async function outboundService(request){
   if(!p||request.method!=="GET"||request.headers.has("authorization")||request.headers.has("cookie")||request.headers.has("circle-token")){unexpected.push("unsafe GitHub storage request");return out(403,{});}
   githubCalls.push({provider:p.name,path:u.pathname});
   if(u.pathname==="/"+p.name+"/job.txt"&&u.search==="?sig=fixture-signed-log"){
-   const chunks=["error: fixture "+p.name+"\n"+p.token.slice(0,12),p.token.slice(12)+"\nwarning: complete\n"];
+   const chunks=["error: fixture "+p.name+"\n"+p.token.slice(0,12),p.token.slice(12)+"\nAssertionError\nwarning: complete\n"];
    return new FixtureResponse(new ReadableStream({start(c){for(const x of chunks)c.enqueue(new TextEncoder().encode(x));c.close();}}),{headers:{"content-type":"text/plain"}});
   }
   if(u.pathname==="/"+p.name+"/report.zip"&&u.search==="?sig=fixture-signed-artifact")return new FixtureResponse(new Uint8Array(githubZip),{headers:{"content-type":"application/zip","content-length":String(githubZip.length)}});
@@ -136,6 +136,7 @@ try{
   const binary=await call(binaryPath,{token:web});assert.equal(binary.status,200,await (binary.status===200?Promise.resolve(""):binary.clone().text()));
   assert.equal(binary.headers.get("accept-ranges"),"none");assert.equal(binary.headers.get("etag"),null);
   const actual=new Uint8Array(await binary.arrayBuffer());assert.deepEqual(actual,new Uint8Array(githubZip));
+  const diagnostic=await call(ghRuns+"/gha-run:"+p.run+":2/diagnostics"+ghScope,{token:web});assert.equal(diagnostic.status,200,await diagnostic.clone().text());const observed=(await diagnostic.json()).result;assert.equal(observed.intelligent_diagnostics.root_cause_status,"unconfirmed");assert.equal(observed.intelligent_diagnostics.findings[0].category,"test");assert.equal(observed.intelligent_diagnostics.evidence[0].step_num,null);assert.equal(observed.intelligent_diagnostics.evidence[0].stream,"combined");
   const select={provider:"github-actions",project_id:"project-1",connection_id:"github-actions",artifact_id:"gha-artifact:"+p.run+":"+p.artifact};
   const issued=await call("/artifact-transfer/ticket",{method:"POST",token:web,payload:select});
   assert.equal(issued.status,201,await issued.clone().text());const grant=await issued.json();

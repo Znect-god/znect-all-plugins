@@ -1,5 +1,15 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Read diagnostic text": "Читать диагностический текст",
+  "Diagnostic text path": "Путь диагностического файла",
+  "Select baseline attempt": "Выберите базовую попытку",
+  "Baseline attempt": "Базовая попытка",
+  "MCP access verified. Select a GitHub Actions connection.": "MCP-доступ проверен. Выберите подключение GitHub Actions.",
+  "Web access verified. Select a GitHub Actions connection.": "Web-доступ проверен. Выберите подключение GitHub Actions.",
+  "No registered GitHub Actions connections.": "Нет зарегистрированных подключений GitHub Actions.",
+  "Select Refresh runs to inspect this connection.": "Нажмите «Обновить запуски», чтобы проверить это подключение.",
+  "Verify Bridge access first.": "Сначала проверьте доступ к мосту.",
+  "Use the verified Bridge access above. Select a registered GitHub Actions connection.": "Используйте проверенный доступ к мосту выше. Выберите зарегистрированное подключение GitHub Actions.",
   "Confirm browser download.": "Подтвердите загрузку браузером.",
   "Saved until deleted; GitHub token expiry still applies.": "Сохранено до удаления; срок действия токена GitHub по-прежнему учитывается.",
   "Copy your Bridge key before leaving this page. Disconnect clears local keys but does not revoke server access.": "Скопируйте ключ моста перед уходом со страницы. Отключение очищает локальные ключи, но не отзывает серверный доступ.",

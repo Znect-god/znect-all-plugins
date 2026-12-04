@@ -4,7 +4,10 @@
  * This is the adapter boundary for CircleCI. Znect Build is a CircleCI project and recipe repository, not a separate CI provider.
  * It deliberately contains no provider credentials or write methods.
  */
-export type CiProviderId = "circleci";
+export type CiProviderId = "circleci"|"github-actions";
+/** Common normalized identity and run/job page contract; provider-specific log and artifact semantics stay explicit. */
+export interface CiObservedPage<T>{items:T[];observedTotal:number;page:number;perPage:number;hasMore:boolean}
+export interface CiScopedRunReader {readonly provider:CiProviderId;getRun(scope:CiProjectScope,runId:string):Promise<CiRun>;}
 
 export interface CiProjectScope {
   /** Stable Bridge registry ID, never a provider-native slug. */
@@ -108,8 +111,8 @@ export interface CiArtifactContent {
  * Provider adapters expose only bounded reads. Implementations must verify
  * resource ownership against scope before returning logs, tests or artifacts.
  */
-export interface ReadOnlyCiProviderAdapter {
-  readonly provider: CiProviderId;
+export interface ReadOnlyCiProviderAdapter extends CiScopedRunReader {
+  readonly provider: "circleci";
   listRuns(scope: CiProjectScope, limit: number): Promise<CiRun[]>;
   getRun(scope: CiProjectScope, runId: string): Promise<CiRun>;
   listWorkflows(scope: CiProjectScope, runId: string): Promise<CiWorkflow[]>;

@@ -17,7 +17,15 @@ function reportName(path){
  return /(?:^|\/)(?:junit[^/]*|test-results[^/]*|TEST-[^/]+)\.xml$/i.test(path)&&
  !/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path);
 }
-export function readDiagnosticZip(bytes){
+// An explicit diagnostic filename allowlist, not arbitrary archive extraction.
+// No hidden files, credentials directories, configuration or source files.
+export function allowedGithubDiagnosticTextPath(path){
+ if(typeof path!=="string"||path.length>512||!path.split("/").every(p=>/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(p)&&!p.endsWith("."))||
+ /(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?|env|config)(?:[/._-]|$)/i.test(path))return false;
+ return /(?:^|\/)(?:build\.log|error\.log|diagnostics\.txt|build-report\.txt|test-summary\.txt)$/i.test(path);
+}
+export function readDiagnosticZip(bytes,textPath){
+ if(textPath!==undefined&&!allowedGithubDiagnosticTextPath(textPath))throw bad();
  if(!(bytes instanceof Uint8Array)||bytes.length<22||bytes.length>MAX_GITHUB_REPORT_ARCHIVE_BYTES)throw bad();
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),n=bytes.length;
  const need=(at,len,end=n)=>{if(!Number.isSafeInteger(at)||!Number.isSafeInteger(len)||at<0||len<0||at>end||len>end-at)throw bad();};
@@ -69,9 +77,10 @@ export function readDiagnosticZip(bytes){
   const parts=item.key.split("/");for(let i=1;i<parts.length;i++)if(files.has(parts.slice(0,i).join("/")))throw bad();
  }
  if(end!==centralStart)throw bad();
- const candidates=items.filter(x=>!x.directory&&reportName(x.path)),reports=[];let remaining=MAX_REPORT_BYTES,omitted=0;
+ const candidates=items.filter(x=>!x.directory&&(textPath===undefined?reportName(x.path):x.path===textPath)),reports=[];let remaining=textPath===undefined?MAX_REPORT_BYTES:65536,omitted=0;
+ const maximum=textPath===undefined?MAX_REPORT_BYTES:65536;
  for(const item of candidates){
-  if(reports.length>=MAX_REPORTS||item.size>remaining||item.size>MAX_REPORT_BYTES||item.size>Math.max(1,item.compressed)*200){omitted++;continue;}
+  if(reports.length>=MAX_REPORTS||item.size>remaining||item.size>maximum||item.size>Math.max(1,item.compressed)*200){omitted++;continue;}
   const compressed=bytes.subarray(item.dataStart,item.dataStart+item.compressed);
   let out;
   try{
@@ -82,5 +91,5 @@ export function readDiagnosticZip(bytes){
   let content;try{content=new TextDecoder("utf-8",{fatal:true}).decode(out);}catch{throw bad();}
   reports.push({content});remaining-=out.byteLength;
  }
- return {reports,entriesObserved:items.length,reportCandidates:candidates.length,reportsInspected:reports.length,omittedReports:omitted,reportBytes:MAX_REPORT_BYTES-remaining,archiveInventoryComplete:true,reportSelectionComplete:omitted===0};
+ return {reports,entriesObserved:items.length,reportCandidates:candidates.length,reportsInspected:reports.length,omittedReports:omitted,reportBytes:maximum-remaining,archiveInventoryComplete:true,reportSelectionComplete:omitted===0};
 }
