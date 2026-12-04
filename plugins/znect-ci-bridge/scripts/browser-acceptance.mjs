@@ -38,7 +38,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const chunks=[];for await(const chunk of req)chunks.push(chunk);
    const body=chunks.length?Buffer.concat(chunks):undefined;
    const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
-   const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:{...req.headers,...(publicCase?{"cf-connecting-ip":"192.0.2.41"}:{})},...(body?{body}:{})});
+   const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:{...req.headers,...(publicCase?{"cf-connecting-ip":req.url.startsWith("/public/github-actions/")||req.url.startsWith("/api/v1/github-actions/")||/^Bearer gha-/.test(req.headers.authorization||"")?"192.0.2.42":"192.0.2.41"}:{})},...(body?{body}:{})});
    if(binaryFixture&&["/artifact-transfer/ticket","/artifact-transfer/redeem"].includes(req.url)){
     let stage=null;if(response.status===503){try{const data=await response.clone().json();if(["issue_scope","issue_catalog","issue_seal","redeem_parse","redeem_consume","redeem_dispatch"].includes(data.stage))stage=data.stage;}catch{}}
     nativeStatuses.push({route:req.url,status:response.status,origin_matches:req.headers.origin===target,site:req.headers["sec-fetch-site"]==="same-origin"?"same-origin":"other",type:req.headers["content-type"]?.split(";")[0]??null,stage});
@@ -340,6 +340,42 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.equal(await evaluate("document.getElementById('mcp-project').value"),"cc-"+publicCase.directMcpProject);
    assert.equal(await evaluate("window.znectPublicTab.read()"),null);
    await portable("mcp","direct");
+   if(publicCase.github){
+    const fixture=publicCase.github;
+    for(const mode of ["web","mcp"]){
+     await navigate("/connect/"+mode,"gha-panel");
+     await evaluate("document.getElementById('gha-panel').open=true;document.getElementById('gha-create-panel').open=true;document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
+     await set("gha-repository",fixture.repository);await set("gha-repository-id",String(fixture.repositoryId));await set("gha-pat",fixture.token);
+     if(mode==="mcp")await evaluate("document.getElementById('gha-retain').checked=true");
+     await click("gha-create");
+     await until(()=>evaluate("!document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled&&document.getElementById('gha-runs').children.length===1"),"GitHub UI "+mode,20000);
+     const key=await evaluate("document.getElementById('gha-key').value");
+     assert.ok(key.startsWith(mode==="mcp"?"gha-saved-mcp:":"gha-web:"));assert.ok(await evaluate("document.getElementById('gha-pat').value===''"));
+     assert.equal(await evaluate("document.getElementById('gha-scope').textContent"),fixture.repository);
+     assert.ok(await evaluate("!Object.values(localStorage).concat(Object.values(sessionStorage)).some(v=>v.includes('gha-web:')||v.includes('gha-saved-mcp:')||v.includes('github_pat_fixture_'))"));
+     await evaluate("document.getElementById('gha-runs').querySelector('button').click()");
+     await click("gha-jobs");await until(()=>evaluate("document.getElementById('gha-items').children.length===1&&!document.getElementById('gha-jobs').disabled"),"GitHub jobs "+mode);
+     await evaluate("document.getElementById('gha-items').querySelector('button').click()");
+     await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('error: fixture alpha')&&!document.getElementById('gha-jobs').disabled"),"GitHub logs "+mode);
+     assert.ok(await evaluate("!document.getElementById('gha-output').textContent.includes('github_pat_fixture_')&&document.getElementById('gha-steps').textContent.includes('Unit tests')"));
+     await click("gha-artifacts");await until(()=>evaluate("document.getElementById('gha-items').textContent.includes('test-results')&&!document.getElementById('gha-artifacts').disabled"),"GitHub artifact page "+mode);
+     await evaluate("document.getElementById('gha-items').querySelector('button').click()");
+     await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('archive_sha256_verified')&&!document.getElementById('gha-artifacts').disabled"),"GitHub test summary "+mode);
+     assert.equal(await evaluate("JSON.parse(document.getElementById('gha-output').textContent).summary.failed"),1);
+     await evaluate("document.getElementById('ui-language').value='ru';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
+     assert.equal(await evaluate("document.getElementById('gha-create').textContent"),"Создать подключение GitHub");
+     assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"GitHub panel overflows mobile viewport");
+     await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
+     await click("gha-disconnect");assert.ok(await evaluate("document.getElementById('gha-browser').hidden&&document.getElementById('gha-key').value===''"));
+     await set("gha-key",key);await click("gha-connect");
+     await until(()=>evaluate("!document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub pasted key "+mode);
+     await evaluate("window.confirm=()=>true");await click("gha-revoke");
+     await until(()=>evaluate("document.getElementById('gha-status').textContent==='GitHub connection revoked.'"),"GitHub revoke "+mode);
+     await set("gha-key",key);await click("gha-connect");
+     await until(()=>evaluate("document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub revoked key "+mode);
+    }
+    console.log(JSON.stringify({e5_github_public_chromium:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
+   }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
    return;

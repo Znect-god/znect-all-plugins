@@ -214,7 +214,7 @@ try{
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1"){
   binaryBrowserActive=true;
-  await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
+  await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:githubProjects[0],browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
   binaryBrowserActive=false;
  }
  assert.deepEqual(unexpected,[]);
