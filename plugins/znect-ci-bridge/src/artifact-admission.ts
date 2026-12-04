@@ -36,6 +36,7 @@ export class PublicQuotaStore {
  constructor(private state:DurableObjectState){}
  async fetch(request:Request):Promise<Response>{
   const kind=new URL(request.url).pathname.slice(1);
+  if(kind==="native-ticket-consume"&&request.method==="POST")return this.consumeNativeTicket(request);
   if(["artifact-acquire","artifact-reserve","artifact-release"].includes(kind)&&request.method==="POST")return this.artifact(request,kind);
   if(request.method!=="POST"||(kind!=="setup"&&kind!=="read"&&kind!=="manual"))return json({error:"not_found"},404);
   return this.state.blockConcurrencyWhile(async()=>{
@@ -44,6 +45,23 @@ export class PublicQuotaStore {
    if((counter[kind]??0)>=PUBLIC_DAILY_QUOTA[kind])return new Response(null,{status:429,headers:{"retry-after":String(Math.max(1,Math.ceil(((day+1)*86400000-Date.now())/1000)))}});
    counter[kind]=(counter[kind]??0)+1;
    await this.state.storage.put("quota",counter);
+   return new Response(null,{status:204});
+  });
+ }
+ // Replay state contains only random IDs and deadlines, no credentials,
+ // artifact paths or files. Bounded even if many valid tickets are issued.
+ private async consumeNativeTicket(request:Request):Promise<Response>{
+  let value:unknown;try{value=await boundedQuotaJson(request,512);}catch{return json({error:"invalid"},400);}
+  if(!record(value)||Object.keys(value).sort().join(",")!=="expires,id"||typeof value.id!=="string"||!hex.test(value.id)||
+   typeof value.expires!=="number"||!Number.isSafeInteger(value.expires))return json({error:"invalid"},400);
+  const {id,expires}=value as {id:string;expires:number};
+  return this.state.blockConcurrencyWhile(async()=>{
+   const now=Date.now();if(expires<=now||expires>now+60_000)return json({error:"expired"},403);
+   const previous=await this.state.storage.get<Array<{id:string;expires:number}>>("native-ticket-replay-v1")??[];
+   const active=previous.filter(x=>x.expires>now);
+   if(active.some(x=>x.id===id))return json({error:"used"},409);
+   if(active.length>=256)return json({error:"limited"},429);
+   active.push({id,expires});await this.state.storage.put("native-ticket-replay-v1",active);
    return new Response(null,{status:204});
   });
  }

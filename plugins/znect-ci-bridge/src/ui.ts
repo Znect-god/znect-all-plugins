@@ -55,7 +55,7 @@ ${connectionFilePanel("web")}
 <div class="actions"><button id="job-details" type="button">Details</button><button id="job-tests" type="button">Tests</button><button id="job-artifacts" type="button">Artifacts</button></div>
 <div class="actions"><label for="job-step">Step</label><select id="job-step"></select><label for="job-stream">Stream</label><select id="job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="job-read-log" type="button" disabled>Read log</button></div>
 <div class="actions"><label for="job-artifact">Artifacts</label><select id="job-artifact"></select><button id="job-read-artifact" type="button" disabled>Read artifact</button></div>
-<div id="job-download-panel" hidden><div class="actions"><label for="job-download-choice">Downloadable artifacts</label><select id="job-download-choice"></select><button id="job-download" type="button" disabled>Save artifact</button><button id="job-download-copy" type="button" disabled>Copy download path</button><button id="job-download-cancel" type="button" hidden>Cancel download</button></div><p class="small">Large files require a browser with direct file saving or a streaming HTTP client. No automatic extraction or execution.</p><progress id="job-download-progress" max="1" value="0" hidden aria-label="Download progress"></progress><p id="job-download-status" role="status" aria-live="polite"></p></div>
+<div id="job-download-panel" hidden><div class="actions"><label for="job-download-choice">Downloadable artifacts</label><select id="job-download-choice"></select><button id="job-download" type="button" disabled>Save artifact</button><button id="job-download-copy" type="button" disabled>Copy download path</button><button id="job-download-cancel" type="button" hidden>Cancel download</button></div><p class="small">Large files use direct file saving or the browser download manager when supported. No automatic extraction or execution.</p><progress id="job-download-progress" max="1" value="0" hidden aria-label="Download progress"></progress><p id="job-download-status" role="status" aria-live="polite"></p></div>
 <p id="job-status" role="status" aria-live="polite"></p><pre id="job-output" tabindex="0"></pre></section>
 <p class="small">Read-only service. This dashboard cannot start, retry, cancel, modify, or deploy pipelines. CircleCI credentials remain on the server.</p>
 </main>
@@ -92,9 +92,9 @@ ${connectionFilePanel("web")}
   var jobStatus=document.getElementById("job-status");
   var jobSteps=document.getElementById("job-step");
   var jobArtifacts=document.getElementById("job-artifact");
-  var activeJob=null,jobEpoch=0,jobBusy=false,stepChoices=[],artifactChoices=[],downloadChoices=[],jobTransfer=null;
+  var activeJob=null,jobEpoch=0,jobBusy=false,stepChoices=[],artifactChoices=[],downloadChoices=[],jobTransfer=null,nativeDownload=false;
   var downloadPanel=document.getElementById("job-download-panel"),downloadSelect=document.getElementById("job-download-choice"),downloadStatus=document.getElementById("job-download-status"),downloadProgress=document.getElementById("job-download-progress");
-  function resetDownloads(){downloadChoices=[];downloadPanel.hidden=true;downloadProgress.hidden=true;downloadProgress.value=0;downloadStatus.textContent="";delete downloadStatus.dataset.uiText;delete downloadStatus.dataset.uiFormat;downloadSelect.replaceChildren();}
+  function resetDownloads(){downloadChoices=[];nativeDownload=false;downloadPanel.hidden=true;downloadProgress.hidden=true;downloadProgress.value=0;downloadStatus.textContent="";delete downloadStatus.dataset.uiText;delete downloadStatus.dataset.uiFormat;downloadSelect.replaceChildren();}
   function jobControls(busy){jobBusy=busy;var blocked=busy||!!jobTransfer;["job-details","job-tests","job-artifacts"].forEach(function(id){document.getElementById(id).disabled=blocked;});document.getElementById("job-read-log").disabled=blocked||!stepChoices.length;document.getElementById("job-read-artifact").disabled=blocked||!artifactChoices.length;downloadSelect.disabled=blocked;document.getElementById("job-download").disabled=blocked||!downloadChoices.length;document.getElementById("job-download-copy").disabled=blocked||!downloadChoices.length;document.getElementById("job-download-cancel").hidden=!jobTransfer;}
   function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];artifactChoices=[];resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
   var exportPanel=document.getElementById("export-panel");
@@ -360,7 +360,10 @@ ${connectionFilePanel("web")}
       var path=jobDiagnosticPath(id,project,connection,operation,choice),downloadEnabled=false;
       if(operation==="artifacts"){
         resetDownloads();
-        downloadEnabled=hasArtifactDownload(await request("/api/v1/bridge").catch(function(){return null;}));
+        var info=await request("/api/v1/bridge").catch(function(){return null;});
+        downloadEnabled=hasArtifactDownload(info);
+        var native=info?.artifact_download?.native_download;
+        nativeDownload=downloadEnabled&&native?.format==="native-post-v1"&&native.issue_path==="/artifact-transfer/ticket"&&native.redeem_path==="/artifact-transfer/redeem"&&native.one_use===true;
         if(!current())return;
         if(downloadEnabled)path+="&download_info=descriptor-v1";
       }
@@ -402,7 +405,22 @@ ${connectionFilePanel("web")}
     jobControls(false);downloadProgress.hidden=true;downloadProgress.value=0;
     try{
       if(direct)handle=await window.showSaveFilePicker({suggestedName:artifactFilename(item.path)});
-      else if(item.size===null||item.size>SMALL_ARTIFACT_LIMIT){uiSet(downloadStatus,"Direct file saving is unavailable. Use the download path in an authorized streaming client.");return;}
+      else if(item.size===null||item.size>SMALL_ARTIFACT_LIMIT){
+        if(!nativeDownload||typeof location==="undefined"||location.protocol!=="https:"){uiSet(downloadStatus,"Direct file saving is unavailable. Use the download path in an authorized streaming client.");return;}
+        uiSet(downloadStatus,"Preparing browser download…");
+        var handoff=await fetch("/artifact-transfer/ticket",{method:"POST",headers:{...(sessionActive?{"X-Znect-Browser":"1"}:{Authorization:"Bearer "+token}),"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({project_id:project,connection_id:connection,job_id:id,artifact_path:item.path,execution:item.execution}),cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"same-origin",signal:controller.signal});
+        if(!current()||controller.signal.aborted){void handoff.body?.cancel().catch(()=>{});return;}
+        if(handoff.status!==201){void handoff.body?.cancel().catch(()=>{});uiSet(downloadStatus,handoff.status===429?"Rate limited. Wait before requesting again.":"Artifact download unavailable. Check your access and retry.");return;}
+        var data=await handoff.json();
+        if(!current()||controller.signal.aborted)return;
+        if(data.format!=="native-post-v1"||data.expires_in_seconds!==60||typeof data.ticket!=="string"||data.ticket.length>8192||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/.test(data.ticket))throw Error("Invalid download ticket.");
+        var form=document.createElement("form"),field=document.createElement("input");
+        form.method="POST";form.action="/artifact-transfer/redeem";form.enctype="application/x-www-form-urlencoded";form.hidden=true;
+        field.type="hidden";field.name="ticket";field.value=data.ticket;form.appendChild(field);document.body.appendChild(form);
+        try{form.submit();uiSet(downloadStatus,"Browser download requested. Check the browser download manager; completion is not confirmed.");}
+        finally{field.value="";data.ticket="";form.remove();}
+        return;
+      }
       if(!current()||controller.signal.aborted)return;
       uiSet(downloadStatus,"Downloading artifact…");
       var path=artifactDownloadPath(id,project,connection,item);

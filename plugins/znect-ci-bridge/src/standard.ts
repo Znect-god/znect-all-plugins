@@ -9,6 +9,7 @@ import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } fr
 import { findCircleCiProject, loadProjectRegistry, readConfigText } from "./registry";
 import { safeEqual, limitText, ARTIFACT_TRANSFER_MAX_BYTES,type ArtifactTransferAdmission } from "./security";
 import { createArtifactAdmission,artifactTransferRoute,PublicQuotaStore } from "./artifact-admission";
+import {handleNativeArtifact,isNativeArtifactRoute,nativeArtifactConfigured,nativeArtifactGate,type NativeArtifactGate} from "./native-artifact";
 export {PublicQuotaStore};
 import { handleReadOnlyRequest } from "./read-api";
 import { runPrivatePilotScheduled } from "./private-pilot";
@@ -222,13 +223,10 @@ async function handleCircleCiWebhook(request: Request, env: Env): Promise<Respon
   }
 }
 
-export default {
-  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
-    // Source only: no Cron Trigger installed here. Explicit operator activation required.
-    if(!setupEnabled(env))await runPrivatePilotScheduled(env);
-  },
-  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?:NativeArtifactGate):Promise<Response>{
     const originalRequest=request,originalEnv=env;
+    const native=nativeArtifactConfigured(env.STANDARD_ARTIFACT_DOWNLOADS,env.ARTIFACT_QUOTA_KEY,env.ARTIFACT_QUOTA_STORE);
+    if(isNativeArtifactRoute(request))return native&&!gate?handleNativeArtifact(request,{secret:env.ARTIFACT_QUOTA_KEY!,namespace:env.ARTIFACT_QUOTA_STORE!,edition:"standard",dispatch:(r,g)=>fetchStandard(r,originalEnv,_ctx,g)}):json({error:"not_found"},404);
     const setup=await resolveSetup(request,env,false);
     if(setup.response)return setup.response;
     env=setup.env;
@@ -255,6 +253,7 @@ export default {
       const admit=createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
       env={...env,artifactAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
     }
+    if(gate&&(!native||!await nativeArtifactGate(gate,{...env,ZNECT_PROJECT_REGISTRY:readConfigText(env,"ZNECT_PROJECT_REGISTRY")},secret!)))return json({error:"native_artifact_scope_changed"},403);
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;
@@ -272,13 +271,18 @@ export default {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
-          "referrer-policy": "no-referrer",
-          "content-security-policy": connectionCsp(env.MCP_PEER_ORIGIN)
+          "referrer-policy": native?"same-origin":"no-referrer",
+          "content-security-policy": native?connectionCsp(env.MCP_PEER_ORIGIN).replace("form-action 'none'","form-action 'self'"):connectionCsp(env.MCP_PEER_ORIGIN)
         }
       });
     }
     if (url.pathname === "/webhooks/circleci") return handleCircleCiWebhook(request, env);
     if (url.pathname.startsWith("/api/")) return handleReadOnlyApi(request, env);
     return json({ error: "Not found" }, 404);
-  }
+}
+export default {
+  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    if(!setupEnabled(env))await runPrivatePilotScheduled(env);
+  },
+  fetch:(request:Request,env:Env,ctx:ExecutionContext)=>fetchStandard(request,env,ctx)
 };
