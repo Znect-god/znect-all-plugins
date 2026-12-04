@@ -655,3 +655,26 @@ describe("E3 internal scoped job stream",()=>{
   await expect(a.consumeJobLog(scope,JOB_ID,{step:1,stream:"stdout"},consume)).rejects.toMatchObject({retryAfterSeconds:17});expect(mock).toHaveBeenCalledTimes(3);expect(consume).not.toHaveBeenCalled();expect(budget.snapshot().upstream_rate_limited).toBe(true);
  });
 });
+
+
+describe("E3 scoped binary artifact adapter",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ const job=(id=PROJECT_ID)=>response({data:{id:JOB_ID,references:{project:{id},workflow:{id:WORKFLOW_ID}},attributes:{name:"build",outcome:"success"}}});
+ const path="build/app.apk",url="https://fixture.s3.amazonaws.com/app.apk",signal=new AbortController().signal;
+ const adapter=()=>new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
+ it("verifies project/job ownership before listing and opening the binary",async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(job()).mockResolvedValueOnce(response({data:[{attributes:{path,url,execution:1,size:4}}]})).mockResolvedValueOnce(new Response(new Uint8Array([0,255,1,128]),{headers:{"content-length":"4"}}));
+  vi.stubGlobal("fetch",mock);const a=adapter();
+  const r=await a.openArtifactStream(scope,JOB_ID,path,1,signal);
+  expect(r.size).toBe(4);expect(r.execution).toBe(1);
+  const reader=r.body.getReader(),first=await reader.read();expect(Array.from(first.value??[])).toEqual([0,255,1,128]);expect((await reader.read()).done).toBe(true);
+  expect(mock.mock.calls.map(c=>new URL(String(c[0])).pathname)).toEqual(["/api/v3/projects","/api/v3/jobs/"+JOB_ID,"/api/v3/jobs/"+JOB_ID+"/artifacts","/app.apk"]);
+ });
+ it("refuses foreign scope, foreign job and ambiguous parallel artifact before the bytes endpoint",async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(job("123e4567-e89b-42d3-a456-426614174999"));vi.stubGlobal("fetch",mock);
+  const a=adapter();await expect(a.openArtifactStream({...scope,connectionId:"other"},JOB_ID,path,1,signal)).rejects.toThrow();expect(mock).not.toHaveBeenCalled();
+  await expect(a.openArtifactStream(scope,JOB_ID,path,1,signal)).rejects.toThrow();expect(mock).toHaveBeenCalledTimes(2);
+  const ambiguous=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(job()).mockResolvedValueOnce(response({data:[{attributes:{path,url,execution:0}},{attributes:{path,url,execution:1}}]}));
+  vi.stubGlobal("fetch",ambiguous);await expect(adapter().openArtifactStream(scope,JOB_ID,path,undefined,signal)).rejects.toThrow("ambiguous");expect(ambiguous).toHaveBeenCalledTimes(3);
+ });
+});

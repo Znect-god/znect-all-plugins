@@ -465,21 +465,18 @@ export async function fetchAllowedArtifact(
         signal:streamSignal&&headerDeadline?AbortSignal.any([streamSignal,headerDeadline.signal]):AbortSignal.timeout(15_000)
       },"CircleCI artifact",budget);
     }finally{if(timer!==undefined)clearTimeout(timer);}
-    if(streamSignal?.aborted){await discardResponseBody(response);throw Error("Artifact transfer cancelled.");}
+    if(streamSignal?.aborted){void discardResponseBody(response);throw Error("Artifact transfer cancelled.");}
     if(response.status===429){
       const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));
-      budget?.markRateLimit(error);await discardResponseBody(response);throw error;
+      budget?.markRateLimit(error);if(streamSignal)void discardResponseBody(response);else await discardResponseBody(response);throw error;
     }
     if (![301, 302, 303, 307, 308].includes(response.status)) {
       return response;
     }
 
     const location = response.headers.get("location");
-    try {
-      await response.body?.cancel();
-    } catch {
-      // The redirect response body is discarded; cancellation failure is non-fatal.
-    }
+    if(streamSignal)void discardResponseBody(response);
+    else await discardResponseBody(response);
     if (!location) {
       throw new Error("Artifact redirect did not include a Location header.");
     }
@@ -510,7 +507,7 @@ export const ARTIFACT_TRANSFER_MAX_BYTES=3_000_000_000;
 export const ARTIFACT_TRANSFER_MAX_MS=30*60_000;
 export type ArtifactByteStream={body:ReadableStream<Uint8Array>;size:number};
 export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal):Promise<ArtifactByteStream>{
-  const invalid=async(message:string):Promise<never>=>{await discardResponseBody(response);throw Error(message);};
+  const invalid=(message:string):never=>{void discardResponseBody(response);throw Error(message);};
   if(signal.aborted)return invalid("Artifact transfer cancelled.");
   if(response.status!==200)return invalid("Artifact transfer requires a full HTTP 200 response.");
   const length=response.headers.get("content-length");

@@ -837,5 +837,9 @@ describe("internal opaque artifact transfer",()=>{
     const reader=r.body.getReader(),pending=reader.read();ac.abort();
     await expect(pending).rejects.toThrow("cancelled");expect(cancel).toHaveBeenCalledTimes(1);
     await expect(boundedArtifactStream(new Response("abc"),undefined,new AbortController().signal)).rejects.toThrow("length is not verified");
+    const stuckCancel=vi.fn(()=>new Promise<void>(()=>{}));
+    const unknownLength=new Response(new ReadableStream<Uint8Array>({cancel:stuckCancel},{highWaterMark:0}));
+    await expect(boundedArtifactStream(unknownLength,undefined,new AbortController().signal)).rejects.toThrow("length is not verified");
+    expect(stuckCancel).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,type PublicSessionEnv} from "../src/public-sessions";
+import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,type PublicSessionEnv} from "../src/public-sessions";
 import publicWorker from "../src/public-worker";
 import {publicLanding,publicDashboard} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
@@ -753,5 +753,44 @@ describe("public compact diagnostic continuation",()=>{
   expect(changed.data.checkpoint).not.toBe(compact.data.checkpoint);
   const metric=({bytes,requests,elapsed_ms}:{bytes:number;requests:number;elapsed_ms:number})=>({bytes,requests,elapsed_ms});
   console.info("E3_COMPACT_FIXTURE_METRICS "+JSON.stringify({full:metric(full),compact:metric(compact),delta:metric(next),changed:metric(changed)}));
+ });
+});
+
+
+describe("internal artifact quota isolation",()=>{
+ const id=(n:number)=>n.toString(16).padStart(64,"0");
+ const quotaFixture=()=>{const f=fixture(),ns=f.env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("global-daily-v1"));return async(op:string,owner:number,lease:number,size?:number)=>stub.fetch("https://public-quota/artifact-"+op,{method:"POST",body:JSON.stringify({owner:id(owner),id:id(lease),...(size===undefined?{}:{size})})});};
+ it("serializes concurrent admissions and isolates owners and lease release",async()=>{
+  const q=quotaFixture(),pair=await Promise.all([q("acquire",1,101),q("acquire",1,102)]);
+  expect(pair.map(r=>r.status).sort()).toEqual([201,429]);
+  const active=pair[0].status===201?101:102;
+  expect((await q("release",2,active)).status).toBe(404);
+  expect((await q("reserve",2,active,1)).status).toBe(409);
+  expect((await q("acquire",2,103)).status).toBe(201);
+  expect((await q("acquire",3,104)).status).toBe(201);
+  expect((await q("acquire",4,105)).status).toBe(201);
+  expect((await q("acquire",5,106)).status).toBe(429);
+  expect((await q("release",1,active)).status).toBe(204);
+  expect((await q("acquire",5,106)).status).toBe(201);
+ });
+ it("charges exact bytes once, refuses over-cap requests, does not refund aborted downloads",async()=>{
+  const q=quotaFixture();expect((await q("acquire",1,101)).status).toBe(201);
+  expect((await q("reserve",1,101,3_000_000_001)).status).toBe(400);
+  expect((await q("reserve",1,101,3_000_000_000)).status).toBe(204);
+  expect((await q("reserve",1,101,1)).status).toBe(409);
+  expect((await q("release",1,101)).status).toBe(204);
+  expect((await q("acquire",1,102)).status).toBe(201);
+  expect((await q("reserve",1,102,3_000_000_000)).status).toBe(204);
+  expect((await q("release",1,102)).status).toBe(204);
+  expect((await q("acquire",1,103)).status).toBe(429);
+  expect((await q("acquire",2,104)).status).toBe(201);
+ });
+ it("expires abandoned leases and preserves active leases across UTC day rollover",async()=>{
+  const midnight=Date.UTC(2026,11,5),clock=vi.spyOn(Date,"now").mockReturnValue(midnight-1000);
+  const q=quotaFixture();expect((await q("acquire",1,101)).status).toBe(201);
+  clock.mockReturnValue(midnight+1000);expect((await q("acquire",1,102)).status).toBe(429);
+  clock.mockReturnValue(midnight+PUBLIC_ARTIFACT_LIMITS.leaseMs);
+  expect((await q("reserve",1,101,1)).status).toBe(409);
+  expect((await q("acquire",1,102)).status).toBe(201);
  });
 });
