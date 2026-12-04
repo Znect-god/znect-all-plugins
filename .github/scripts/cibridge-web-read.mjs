@@ -20,6 +20,35 @@ function safeCode(e){
  const s=e?.message;
  return typeof s==="string"&&/^(?:http_[1-5]\d\d|invalid_request|wrong_runtime|scope_denied|catalog_invalid|candidate_limit|job_not_found|job_ambiguous|job_identity|log_identity|artifact_identity|response_limit|transport_failed|invalid_response)$/.test(s)?s:"read_failed";
 }
+// A 1.0 server without the opt-in view silently returns the historical head.
+// Never publish raw excerpts, snapshots, warning messages or arbitrary keys.
+function logReceipt(v,note,observed){
+ const rec={read:true,chars:v.output.length,truncated:v.truncated===true};
+ if(v.log_view_version===undefined){note(v.output);return {...rec,coverage:"legacy_head"};}
+ const max=8*1024*1024,integer=(n,lo,hi)=>Number.isSafeInteger(n)&&n>=lo&&n<=hi;
+ if(v.log_view_version!==1||v.view!=="scan"||v.coordinate_space!=="normalized_redacted_utf16"||
+    !["provider_response_eof","bounded_provider_prefix"].includes(v.coverage)||typeof v.source_truncated!=="boolean"||
+    v.source_truncated!==(v.coverage==="bounded_provider_prefix")||v.provider_full_log_verified!==false||
+    v.source_byte_cap!==7*1024*1024||!integer(v.observed_utf16_units,0,max)||!integer(v.observed_lines,0,max)||
+    v.observed_lines>v.observed_utf16_units||v.output.length>v.observed_utf16_units||
+    !v.diagnostic_matches||typeof v.diagnostic_matches!=="object"||Array.isArray(v.diagnostic_matches)||
+    v.counts_are_matching_lines_not_confirmed_failures!==true||v.observed_end_reached!==true)throw Error("log_identity");
+ const matches={},texts=[v.output];
+ for(const kind of ["timeout","error","warning"]){
+  const m=v.diagnostic_matches[kind];if(m===undefined)continue;
+  if(!m||!integer(m.count,1,v.observed_lines)||!integer(m.first_line,1,v.observed_lines)||
+    !integer(m.last_line,m.first_line,v.observed_lines)||m.count>m.last_line-m.first_line+1||
+    typeof m.last_excerpt!=="string"||m.last_excerpt.length>320||
+    !integer(m.last_offset,0,Math.max(0,v.observed_utf16_units-1)))throw Error("log_identity");
+  matches[kind]={matching_lines:m.count,first_line:m.first_line,last_line:m.last_line};
+  texts.push(m.last_excerpt);
+ }
+ for(const text of texts)note(text);
+ if(matches.timeout)observed.add("timeout");
+ return {...rec,coverage:v.coverage,source_truncated:v.source_truncated,
+  observed_chars:v.observed_utf16_units,observed_lines:v.observed_lines,
+  provider_full_log_verified:false,diagnostic_matches:matches};
+}
 async function inspect(q,get,hash){
  requestShape(q);
  const health=await get("/health",null);
@@ -91,9 +120,9 @@ async function inspect(q,get,hash){
   const rec={step:a.stepNumber,execution:a.execution,exit:Number.isSafeInteger(a.exitCode)&&Math.abs(a.exitCode)<=255?a.exitCode:null,streams:{}};
   for(const stream of ["stderr","stdout"]){
    try{
-    const p={step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000},v=await read(jobPath+"/logs",p);
+    const p={step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000,view:"scan"},v=await read(jobPath+"/logs",p);
     if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.step_num!==p.step_num||v.execution!==p.execution||v.stream!==stream||typeof v.output!=="string"||v.output.length>40000)throw Error("log_identity");
-    note(v.output);rec.streams[stream]={read:true,chars:v.output.length,truncated:v.truncated===true};
+    rec.streams[stream]=logReceipt(v,note,observed);
    }catch(e){if(safeCode(e)==="http_429")throw e;rec.streams[stream]={read:false,error:safeCode(e)};}
   }
   result.steps.push(rec);
@@ -179,7 +208,20 @@ async function selfTest(){
  assert(omittedWorkflow.job_match&&omittedWorkflow.workflow_match);
  const missing=await inspect(q,async(p,x)=>p==="/api/v1/runs"?{runs:[]}:fixture(p,x),hash);
  assert(missing.job_match===false&&missing.error==="job_not_found"&&missing.discovery.candidate_count===0);
- return 12;
+ const scan=await inspect(q,async(p,x)=>{
+   const v=await fixture(p,x);if(!p.endsWith("/logs"))return v;
+   assert(x.view==="scan");
+   return {...v,output:"tail without cause PRIVATE_FIXTURE_DO_NOT_PRINT",truncated:true,log_view_version:1,view:"scan",
+     coordinate_space:"normalized_redacted_utf16",coverage:"provider_response_eof",source_truncated:false,provider_full_log_verified:false,
+     source_byte_cap:7*1024*1024,observed_utf16_units:5650099,observed_lines:47944,
+     counts_are_matching_lines_not_confirmed_failures:true,observed_end_reached:true,
+     diagnostic_matches:{timeout:{count:1,first_line:47944,last_line:47944,last_offset:5650000,last_excerpt:"context deadline exceeded PRIVATE_FIXTURE_DO_NOT_PRINT"}}};
+ },hash);
+ assert(scan.log_reads===2&&scan.partial&&scan.observed.includes("timeout")&&scan.steps[0].streams.stdout.observed_lines===47944&&scan.steps[0].streams.stdout.diagnostic_matches.timeout.last_line===47944&&!JSON.stringify(scan).includes("PRIVATE_FIXTURE"));
+ const malformed=await inspect(q,async(p,x)=>p.endsWith("/logs")?{...await fixture(p,x),log_view_version:1,view:"scan",observed_lines:99999999}:fixture(p,x),hash);
+ assert(malformed.log_reads===0&&malformed.steps[0].streams.stdout.error==="log_identity");
+ assert(r.steps[0].streams.stdout.coverage==="legacy_head"&&r.partial);
+ return 15;
 }
 let lastStage="local";
 async function get(path,params){
@@ -196,7 +238,7 @@ async function get(path,params){
  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
 }
 try{
- if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/12 PASS");}
+ if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/15 PASS");}
  else{
   if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{64}$/.test(process.env.LEGACY_WEB_ACCEPTANCE_TOKEN??""))throw Error("invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
