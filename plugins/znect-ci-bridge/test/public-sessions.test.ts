@@ -695,3 +695,56 @@ describe("public legacy outage boundary",()=>{
   for(const mode of ["web","mcp"] as const){const html=publicDashboard(mode);expect(html).toContain("CircleCI API unavailable. Retry without changing your keys.");expect(html).toContain("Bridge or provider temporarily unavailable. Retry without changing your keys.");}
  });
 });
+
+describe("public compact diagnostic continuation",()=>{
+ it("delivers fresh scoped deltas through Web and MCP without cross-session reuse",async()=>{
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
+  const pid="123e4567-e89b-42d3-a456-426614174001",rid="123e4567-e89b-42d3-a456-426614174002",wid="123e4567-e89b-42d3-a456-426614174003",jid="123e4567-e89b-42d3-a456-426614174004";
+  let raw="ERESOLVE\ncompilation failed\n"+"private fixture detail ".repeat(100)+"\n";
+  const provider=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:u.searchParams.get("filter[slug]")}}]});
+   if(u.pathname==="/api/v3/runs")return Response.json({data:[],page:{next:null}});
+   if(u.pathname==="/api/v3/runs/"+rid)return Response.json({data:{id:rid,references:{project:{id:pid}},attributes:{current_outcome:"failed",phase:"ended"}}});
+   if(u.pathname==="/api/v3/workflows")return Response.json({data:[{id:wid,references:{run:{id:rid}},attributes:{name:"build-and-test"}}],page:{next:null}});
+   if(u.pathname==="/api/v3/jobs")return Response.json({data:[{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",phase:"completed",outcome:"failed"}}]});
+   if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",parallel_executions:[[{name:"compile",num:7,phase:"completed",type:"run",outcome:"failed",exit_code:1}]]}}});
+   if(u.pathname==="/api/v3/jobs/"+jid+"/stdout"||u.pathname==="/api/v3/jobs/"+jid+"/stderr")return new Response(raw);
+   if(u.pathname==="/api/v3/jobs/"+jid+"/tests")return new Response(null,{status:204});
+   if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[]});
+   throw Error("unexpected provider route");
+  });vi.stubGlobal("fetch",provider);
+  const request=(path:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const a=await (await request("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const b=await (await request("/public/session","POST",undefined,input("beta",circleB))).json() as any;
+  expect(a.webToken).toBeTruthy();expect(b.webToken).toBeTruthy();
+  const path="/api/v1/diagnostics/"+rid+"?project_id=project-1&connection_id=circleci&analysis=rules-v1";
+  const compactPath=path+"&report_format=compact-v1";
+  const measure=async(p:string,token:string)=>{
+   const before=provider.mock.calls.length,start=performance.now(),response=await request(p,"GET",token),body=await response.text();
+   expect(response.status).toBe(200);
+   return {data:JSON.parse(body),bytes:new TextEncoder().encode(body).length,requests:provider.mock.calls.length-before,elapsed_ms:Math.round((performance.now()-start)*100)/100};
+  };
+  const full=await measure(path,a.webToken),compact=await measure(compactPath,a.webToken);
+  expect(compact.data.delivery).toBe("full");expect(compact.data.intelligent_diagnostics.findings.length).toBeGreaterThan(0);
+  expect(JSON.stringify(compact.data)).not.toContain("private fixture detail");
+  const next=await measure(compactPath+"&checkpoint="+compact.data.checkpoint,a.webToken);
+  expect(next.data).toMatchObject({delivery:"delta",unchanged_sections:["diagnostics_summary","intelligent_diagnostics"]});
+  expect(compact.requests).toBe(full.requests);expect(next.requests).toBe(full.requests);
+  expect(next.bytes).toBeLessThan(compact.bytes);expect(compact.bytes).toBeLessThan(full.bytes);
+  const args={project_id:"project-1",connection_id:"circleci",run_id:rid,analysis:"rules-v1",report_format:"compact-v1",checkpoint:compact.data.checkpoint};
+  const mcp=await request("/mcp","POST",a.mcpToken,{jsonrpc:"2.0",id:12,method:"tools/call",params:{name:"diagnose_run",arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}},{"Accept":"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":"diagnose_run"});
+  expect(mcp.status).toBe(200);const body=await mcp.text(),rpc=JSON.parse(body.split(/\r?\n/).find(x=>x.startsWith("data:"))?.slice(5).trim()??body);
+  expect(rpc.result?.isError).not.toBe(true);expect(JSON.parse(rpc.result.content[0].text)).toEqual(next.data);
+  const before=provider.mock.calls.length;
+  expect((await request(compactPath+"&checkpoint="+compact.data.checkpoint,"GET",b.webToken)).status).toBe(409);
+  expect((await request(compactPath+"&checkpoint="+compact.data.checkpoint,"GET",a.mcpToken)).status).toBe(401);
+  expect(provider.mock.calls.length).toBe(before);
+  raw="permission denied\n";const changed=await measure(compactPath+"&checkpoint="+compact.data.checkpoint,a.webToken);
+  expect(changed.data.intelligent_diagnostics.findings.some((x:any)=>x.category==="permission")).toBe(true);
+  expect(changed.data.unchanged_sections).not.toContain("intelligent_diagnostics");
+  expect(changed.data.checkpoint).not.toBe(compact.data.checkpoint);
+  const metric=({bytes,requests,elapsed_ms}:{bytes:number;requests:number;elapsed_ms:number})=>({bytes,requests,elapsed_ms});
+  console.info("E3_COMPACT_FIXTURE_METRICS "+JSON.stringify({full:metric(full),compact:metric(compact),delta:metric(next),changed:metric(changed)}));
+ });
+});

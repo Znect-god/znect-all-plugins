@@ -130,3 +130,30 @@ test("actual Node stdio process initializes and lists tools without HTTP", {time
   assert.equal(list.result.tools.length,14);
   child.stdin.end();
 });
+
+test("independent MCP compact and delta preserve identical structured/text output and fresh authorization",async()=>{
+ const original=globalThis.fetch,pid="123e4567-e89b-42d3-a456-426614174000",rid="123e4567-e89b-42d3-a456-426614174001";
+ let calls=0;
+ globalThis.fetch=async(input,init)=>{
+  calls++;assert.equal(init?.method,"GET");const u=new URL(String(input));
+  if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+  if(u.pathname==="/api/v3/runs/"+rid)return Response.json({data:{id:rid,references:{project:{id:pid}},attributes:{current_outcome:"success",phase:"ended"}}});
+  if(u.pathname==="/api/v3/workflows")return Response.json({data:[],page:{next:null}});
+  throw Error("unexpected provider path");
+ };
+ try{
+  const args={project_id:"forge",connection_id:"circle",run_id:rid,analysis:"rules-v1",report_format:"compact-v1"};
+  const first=await rpc("tools/call",{name:"diagnose_run",arguments:args});
+  assert.equal(first.result.isError??false,false);
+  const a=JSON.parse(first.result.content[0].text);assert.deepEqual(first.result.structuredContent,a);
+  assert.equal(a.delivery,"full");assert.ok(a.intelligent_diagnostics);assert.ok(a.checkpoint);
+  const perRead=calls;assert.ok(perRead>0);
+  const next=await rpc("tools/call",{name:"diagnose_run",arguments:{...args,checkpoint:a.checkpoint}});
+  assert.equal(next.result.isError??false,false);
+  const b=JSON.parse(next.result.content[0].text);assert.deepEqual(next.result.structuredContent,b);
+  assert.equal(b.delivery,"delta");assert.deepEqual(b.unchanged_sections,["diagnostics_summary","intelligent_diagnostics"]);
+  assert.equal(b.checkpoint,a.checkpoint);assert.equal(calls,2*perRead);
+  const bad=await rpc("tools/call",{name:"diagnose_run",arguments:{...args,mode:"observed",checkpoint:a.checkpoint}});
+  assert.equal(bad.result.isError,true);assert.equal(calls,2*perRead);
+ }finally{globalThis.fetch=original;}
+});

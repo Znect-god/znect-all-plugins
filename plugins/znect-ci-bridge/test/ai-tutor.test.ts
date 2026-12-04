@@ -63,3 +63,7 @@ describe("universal 2.0 AI instructions",()=>{
   expect(AI_TUTOR_PROMPTS.ru).toContain("Не называй ручной перенос автоматическим подключением");
  });
 });
+
+it("teaches explicit scope, fallback and atomic evidence reconstruction in both languages",()=>{
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS))for(const marker of ["report_format=compact-v1","analysis=rules-v1","delivery=full","delivery=delta","unchanged_sections","evidence_ids","checkpoint","400/409","network_budget"])expect(prompt).toContain(marker);
+});
