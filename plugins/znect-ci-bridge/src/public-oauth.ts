@@ -1,3 +1,4 @@
+import {allowedOAuthClient} from "./oauth-client-policy";
 // Optional isolated public OAuth resource. Cloudflare's reviewed protocol
 // library owns OAuth; Cibridge owns consent to one existing managed MCP key.
 // No account identity, provider PAT, external login, or static-key fallback.
@@ -63,22 +64,6 @@ async function form(request:Request,max:number):Promise<{values:URLSearchParams;
  try{for(;;){const x=await reader.read();if(x.done)break;size+=x.value.byteLength;if(size>max)throw Error("size");body+=decoder.decode(x.value,{stream:true});}body+=decoder.decode();}
  finally{try{await reader.cancel();}catch{}reader.releaseLock();}
  if(!body)throw Error("form");return {values:new URLSearchParams(body),body};
-}
-// Unverified JWT issuer is used ONLY to constrain metadata lookup to the
-// operator allowlist. The pinned library subsequently verifies signature,
-// claims, client metadata, audience and JTI. Never authorize from this hint.
-export function allowedOAuthClient(values:URLSearchParams,clients:ReadonlySet<string>):string|null{
- if(["client_id","client_assertion","client_assertion_type","client_secret"].some(name=>values.getAll(name).length>1)||values.has("client_secret"))return null;
- const explicit=values.get("client_id"),assertion=values.get("client_assertion"),type=values.get("client_assertion_type");
- if(!assertion&&!type)return explicit&&clients.has(explicit)?explicit:null;
- if(!assertion||type!=="urn:ietf:params:oauth:client-assertion-type:jwt-bearer"||assertion.length>16384)return null;
- try{
-  const parts=assertion.split(".");if(parts.length!==3||parts.some(part=>!part||!/^[A-Za-z0-9_-]+$/.test(part)))return null;
-  const raw=Uint8Array.from(atob(parts[1].replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
-  const claims:unknown=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw));
-  if(!object(claims)||typeof claims.iss!=="string"||claims.sub!==claims.iss||explicit!==null&&explicit!==claims.iss||!clients.has(claims.iss))return null;
-  return claims.iss;
- }catch{return null;}
 }
 function exactScope(scope:string[]){return scope.includes(READ)&&scope.length===new Set(scope).size&&scope.every(s=>s===READ||s===OFFLINE);}
 function validAuth(a:AuthRequest,cfg:Settings){return cfg.clients.has(a.clientId)&&a.resource===cfg.resource&&a.responseType==="code"&&a.codeChallengeMethod==="S256"&&typeof a.codeChallenge==="string"&&/^[A-Za-z0-9_-]{43}$/.test(a.codeChallenge)&&typeof a.state==="string"&&a.state.length>0&&a.state.length<=1024&&exactScope(a.scope);}

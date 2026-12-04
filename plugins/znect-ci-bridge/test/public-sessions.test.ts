@@ -1286,7 +1286,7 @@ describe("E6 OAuth atomic admission",()=>{
 
 describe("E6 OAuth client allowlist hint",()=>{
  it("selects only allowed exact client IDs and never permits conflicting assertion identities",async()=>{
-  const {allowedOAuthClient}=await import("../src/public-oauth");
+  const {allowedOAuthClient}=await import("../src/oauth-client-policy");
   const id="https://chatgpt.com/oauth/client.json",clients=new Set([id]),type="urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
   const token=(iss:string,sub=iss)=>Buffer.from('{"alg":"ES256"}').toString("base64url")+"."+Buffer.from(JSON.stringify({iss,sub})).toString("base64url")+".fake";
   const values=(assertion:string,client?:string)=>new URLSearchParams({client_assertion:assertion,client_assertion_type:type,...(client===undefined?{}:{client_id:client})});
