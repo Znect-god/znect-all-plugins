@@ -4,7 +4,7 @@ import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
-import { isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
+import { CircleCiV3HttpError, isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
 import { inspectCiBridgeProvenance } from "./provenance";
 import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
@@ -957,8 +957,14 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   } catch (error) {
     if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
     const message = error instanceof Error ? error.message : "CI provider request failed.";
-    return json({ error: limitText(redactKnownSecrets(message, env), 500).text,
+    // Only the typed provider error establishes upstream HTTP provenance.
+    const upstream = error instanceof CircleCiV3HttpError && Number.isInteger(error.status) && error.status >= 500 && error.status <= 599 ? error.status : null;
+    const response = json({ error: upstream === null ? limitText(redactKnownSecrets(message, env), 500).text : "CircleCI API is temporarily unavailable.",
+      ...(upstream === null ? {} : {provider_error:"circleci_upstream_error",upstream_http:upstream,retryable:true}),
       ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}),
       ...(jobOperation?{code:classifyJobDetailFailure(error),...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{})}:{}) }, 502);
+    // Fixed internal service marker, never copied from a provider response.
+    if(upstream !== null)response.headers.set("x-znect-upstream-http",String(upstream));
+    return response;
   }
 }

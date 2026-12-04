@@ -712,3 +712,16 @@ describe("opt-in comparison/history transport gates",()=>{
     if(mismatch)expect(body.job_comparison.incomplete).toBe(true);
   });
 });
+
+
+describe("typed upstream outage classification",()=>{
+ it("reports only fixed upstream HTTP evidence for authenticated reads and recovers on refresh",async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(new Response("private circle-test-token upstream body",{status:500})).mockResolvedValueOnce(Response.json({data:[{id:"123e4567-e89b-42d3-a456-426614174000",attributes:{slug:"gh/Znect-god/znect-forge"}}]})).mockResolvedValueOnce(Response.json({data:[],page:{next:null}}));
+  vi.stubGlobal("fetch",mock);
+  const path="https://bridge.example/api/v1/runs?project_id=znect-forge&limit=1";
+  const denied=await worker.fetch(new Request(path),env,ctx);expect(denied.status).toBe(401);expect(mock).not.toHaveBeenCalled();
+  const call=()=>worker.fetch(new Request(path,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+  const failed=await call();expect(failed.status).toBe(502);expect(failed.headers.get("x-znect-upstream-http")).toBe("500");expect(await failed.json()).toEqual({error:"CircleCI API is temporarily unavailable.",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true});
+  const recovered=await call();expect(recovered.status).toBe(200);expect(await recovered.json()).toMatchObject({runs:[]});expect(recovered.headers.has("x-znect-upstream-http")).toBe(false);
+ });
+});
