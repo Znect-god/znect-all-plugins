@@ -153,6 +153,18 @@ try{
   const file=await request(artifactRoute,web);assert.equal(file.status,200);assert.equal(file.headers.get("content-length"),String(binaryFixtureBytes.length));assert.equal(file.headers.get("x-private-header"),null);
   assert.deepEqual(new Uint8Array(await file.arrayBuffer()),binaryFixtureBytes);
   console.log(JSON.stringify({e3_independent_standard_binary:true,bytes:binaryFixtureBytes.length,exact_bytes:true,private_header_removed:true,external_network:false}));
+  // Exercise native issue/redeem in the real Worker before Chromium. Never
+  // log the opaque ticket, auth headers, or response bodies on failure.
+  const nativeOrigin="https://native-fixture.test",nativeScope={project_id:fixtures[0].r.id,connection_id:"fixture-ci",job_id:fixtures[0].job,artifact_path:binaryFixturePath,execution:0};
+  const issued=await mf.dispatchFetch(nativeOrigin+"/artifact-transfer/ticket",{method:"POST",headers:{origin:nativeOrigin,authorization:"Bearer "+web,"content-type":"application/json","sec-fetch-site":"same-origin"},body:JSON.stringify(nativeScope)});
+  const issuedData=await issued.json();
+  assert.equal(issued.status,201,"Native issue stage: "+(["issue_scope","issue_catalog","issue_seal"].includes(issuedData.stage)?issuedData.stage:"unspecified"));
+  assert.equal(issuedData.format,"native-post-v1");
+  const redeemed=await mf.dispatchFetch(nativeOrigin+"/artifact-transfer/redeem",{method:"POST",headers:{origin:nativeOrigin,"content-type":"application/x-www-form-urlencoded","sec-fetch-site":"same-origin"},body:"ticket="+issuedData.ticket});
+  assert.equal(redeemed.status,200,"Native redeem failed");
+  assert.equal(redeemed.headers.get("content-length"),String(binaryFixtureBytes.length));
+  assert.deepEqual(new Uint8Array(await redeemed.arrayBuffer()),binaryFixtureBytes);
+  console.log(JSON.stringify({e3_native_workerd:true,exact_bytes:true,external_network:false}));
  }
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
    await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes],largeFilename:"large-fixture.apk",largeSize:largeFixtureSize,largeHash:largeFixtureHash()}}:{})});

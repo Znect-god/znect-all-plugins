@@ -18,7 +18,8 @@ type Dispatch=(request:Request,gate:NativeArtifactGate)=>Promise<Response>;
 type Options={secret:string;namespace:DurableObjectNamespace;edition:"public"|"standard";dispatch:Dispatch};
 const json=(status:number,data:Record<string,unknown>)=>Response.json(data,{status,headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; frame-ancestors 'none'"}});
 const denied=()=>json(403,{error:"native_artifact_denied"});
-const unavailable=()=>json(503,{error:"native_artifact_unavailable"});
+type NativeStage="issue_scope"|"issue_catalog"|"issue_seal"|"redeem_parse"|"redeem_consume"|"redeem_dispatch";
+const unavailable=(stage:NativeStage)=>json(503,{error:"native_artifact_unavailable",stage});
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 const asHex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
 const b64=(bytes:Uint8Array)=>btoa(Array.from(bytes,b=>String.fromCharCode(b)).join("")).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -112,15 +113,17 @@ export async function handleNativeArtifact(request:Request,o:Options):Promise<Re
  if(url.protocol!=="https:"||url.search||request.headers.get("origin")!==url.origin||
  request.headers.has("sec-fetch-site")&&request.headers.get("sec-fetch-site")!=="same-origin"||
  request.headers.has("range")||request.headers.has("if-range"))return denied();
+ let stage:NativeStage=url.pathname===issuePath?"issue_scope":"redeem_parse";
  try{
   if(url.pathname===issuePath){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type")??""))return denied();
    const auth=authValue(request,o.edition);if(!auth)return json(401,{error:"native_artifact_auth_required"});
    let scope:Selection;try{scope=selection(await boundedQuotaJson(request,4096));}catch{return json(400,{error:"invalid_artifact_identity"});}
-   let binding="";
+   let binding="";stage="issue_catalog";
    const r=await o.dispatch(internal(request,scope,auth,"artifacts"),{capture:value=>{binding=value;}});
    if(!r.ok){await r.body?.cancel().catch(()=>{});return json(r.status===429?429:r.status===401?401:403,{error:"native_artifact_scope_unavailable"});}
    if(!hex.test(binding)||!matching(await r.json(),scope))return denied();
+   stage="issue_seal";
    const id=asHex(crypto.getRandomValues(new Uint8Array(32)).buffer),expires=Date.now()+TTL;
    const ticket=await seal({id,expires,scope,auth:auth.mode==="cookie"?{mode:"cookie",value:await sha(auth.value)}:auth,binding},url,o);
    if(ticket.length>MAX_TICKET)return denied();
@@ -135,10 +138,12 @@ export async function handleNativeArtifact(request:Request,o:Options):Promise<Re
   }
   // Atomic one-use consumption before normal authorization/transfer. A
   // failed redemption is not reusable. Expired records are pruned and bounded.
+  stage="redeem_consume";
   const ns=o.namespace,stub=ns.get(ns.idFromName("global-daily-v1"));
   const used=await stub.fetch("https://public-quota/native-ticket-consume",{method:"POST",body:JSON.stringify({id:ticket.id,expires:ticket.expires})});
-  if(used.status!==204){await used.body?.cancel().catch(()=>{});return used.status===409?json(409,{error:"native_ticket_already_used"}):used.status===429?json(429,{error:"native_ticket_limit"}):unavailable();}
+  if(used.status!==204){await used.body?.cancel().catch(()=>{});return used.status===409?json(409,{error:"native_ticket_already_used"}):used.status===429?json(429,{error:"native_ticket_limit"}):unavailable(stage);}
   if(Date.now()>=ticket.expires)return denied();
+  stage="redeem_dispatch";
   const response=await o.dispatch(internal(request,ticket.scope,auth,"artifact-download"),{expected:ticket.binding});
   // No redirect, no provider-specific error data. Never claim native resume:
   // browser retry must obtain another ticket, or use explicit REST Range.
@@ -152,5 +157,5 @@ export async function handleNativeArtifact(request:Request,o:Options):Promise<Re
   // that could discard its known body length in a Workers runtime.
   response.headers.delete("etag");response.headers.set("accept-ranges","none");
   return response;
- }catch{return unavailable();}
+ }catch{return unavailable(stage);}
 }

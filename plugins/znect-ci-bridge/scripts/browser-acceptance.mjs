@@ -39,7 +39,10 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const body=chunks.length?Buffer.concat(chunks):undefined;
    const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
    const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:{...req.headers,...(publicCase?{"cf-connecting-ip":"192.0.2.41"}:{})},...(body?{body}:{})});
-   if(binaryFixture&&["/artifact-transfer/ticket","/artifact-transfer/redeem"].includes(req.url))nativeStatuses.push({route:req.url,status:response.status,origin_matches:req.headers.origin===target,site:req.headers["sec-fetch-site"]==="same-origin"?"same-origin":"other",type:req.headers["content-type"]?.split(";")[0]??null});
+   if(binaryFixture&&["/artifact-transfer/ticket","/artifact-transfer/redeem"].includes(req.url)){
+    let stage=null;if(response.status===503){try{const data=await response.clone().json();if(["issue_scope","issue_catalog","issue_seal","redeem_parse","redeem_consume","redeem_dispatch"].includes(data.stage))stage=data.stage;}catch{}}
+    nativeStatuses.push({route:req.url,status:response.status,origin_matches:req.headers.origin===target,site:req.headers["sec-fetch-site"]==="same-origin"?"same-origin":"other",type:req.headers["content-type"]?.split(";")[0]??null,stage});
+   }
    const headers=Object.fromEntries(response.headers);
    if((/\/artifact-download\?/.test(req.url)||req.url==="/artifact-transfer/redeem")&&response.status===200&&headers["content-type"]==="application/octet-stream"){
     // Preserve the actual binary length, stream through loopback with

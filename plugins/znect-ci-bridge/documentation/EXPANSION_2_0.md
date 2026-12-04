@@ -1,5 +1,9 @@
 # Cibridge 2.0 — расширение продукта, согласовано 04.12.2026
 
+## 04.12.2026 — E3 native Worker issuance diagnostic (CI pending)
+
+Exact c85becf6 [47400312274](https://github.com/Znect-god/znect-all-plugins/actions/runs/47400312274) independent Standard 477/477 and exact six-byte REST workerd transfer passed. Chromium now localizes failure to POST /artifact-transfer/ticket HTTP 503 with matching Origin, same-origin and application/json; redeem never reached. Therefore user activation is not the current blocker. Added fixed stage code on 503 (scope/catalog/seal/parse/consume/dispatch), no exception text, secrets or raw ticket in logs; independent Standard fixture now checks actual workerd ticket issue/redeem and exact bytes before Chromium. Prior successful server Node tests and binary stream tests are not proof of this runtime-specific native path. Must fix actual 503 before claiming native download acceptance. No 1.0 change/deploy/new branch. E3 open.
+
 ## 04.12.2026 — E3 HTTPS VM session initialization regression (CI pending)
 
 Exact 67dc36b7 [47400129603](https://github.com/Znect-god/znect-all-plugins/actions/runs/47400129603): legacy exclusion/reused-secret negative tests passed (only dashboard VM failed, 681/682; Standard 476/477). After providing HTTPS location, an initial GET /browser/session is correctly emitted; the old fixture counted it as a third provider request. Explicitly model an anonymous, no-bearer session probe returning 401; retain all existing provider-count assertions. No change to application security or browser behavior. Fresh CI required; Chromium not reached in prior run. E3 open.
