@@ -28,24 +28,6 @@ const safeDate=d=>typeof d==="string"&&Number.isFinite(Date.parse(d))?new Date(d
 const category=()=>"Unverified";
 const summarize=(rows,classify=category)=>{const groups={};for(const r of rows){const g=classify(r);const s=cleanStatus(r.status);if(!groups[g])groups[g]={count:0,latest:{status:s,created_at:safeDate(r.createdAt)},statuses:{}};groups[g].count++;groups[g].statuses[s]=(groups[g].statuses[s]||0)+1;}return groups;};
 
-function sanitizedCacheSummary(raw,stage){
- if(typeof raw!=="string"||raw.length>40000||!["online","offline"].includes(stage))return null;
- let v;try{v=JSON.parse(raw)}catch{return null;}
- if(!v||v.schema_version!==1||v.stage!==stage||!Number.isInteger(v.exit_code)||v.exit_code<0||v.exit_code>255||
- !Array.isArray(v.failed_tasks)||v.failed_tasks.length>20||!Array.isArray(v.categories)||!Array.isArray(v.kotlin_diagnostics)||v.kotlin_diagnostics.length>20||typeof v.diagnostic_unknown!=="boolean")return null;
- const categories=["dependency_resolution","kotlin_compilation","unit_tests","lint","jdk","memory","offline_missing","network"];
- const kinds=["unresolved_reference","type_mismatch","type_inference","compose_context","visibility","other"];
- if(v.categories.length>categories.length||!v.categories.every(x=>categories.includes(x))||
- !v.failed_tasks.every(x=>typeof x==="string"&&/^:app:[A-Za-z0-9_]{1,100}$/.test(x)))return null;
- const diagnostics=[];
- for(const d of v.kotlin_diagnostics){
-  if(!d||typeof d.path!=="string"||d.path.length>200||d.path.includes("..")||
-  !/^app\/src\/(?:main|test|androidTest)\/(?:java|kotlin)\/com\/znect\/clockwork\/[A-Za-z0-9_./-]+\.kt$/.test(d.path)||
-  !Number.isInteger(d.line)||d.line<1||d.line>999999||!Number.isInteger(d.column)||d.column<1||d.column>99999||!kinds.includes(d.category))return null;
-  diagnostics.push({path:d.path,line:d.line,column:d.column,category:d.category});
- }
- return {stage,exit_code:v.exit_code,failed_tasks:[...new Set(v.failed_tasks)],categories:[...new Set(v.categories)],kotlin_diagnostics:diagnostics,diagnostic_unknown:v.diagnostic_unknown};
-}
 async function targetedDiagnostic(verifiedKeys=null){
  const [runKey,jobKey]=verifiedKeys??request.request_id.split("-").slice(2,4);
  const fp=(v,n)=>uuid.test(v||"")?createHash("sha256").update(v).digest("hex").slice(0,n):null;
@@ -177,26 +159,6 @@ for(const [id,re] of codes)if(re.test(s))matched.add(id);
     }
     rec.streams[stream]={read:true,chars:d.output.length,truncated:d.truncated===true};logCount++;}catch(e){rec.streams[stream]={read:false,error:error(e)};}}
    report.steps.push(rec);
-  }
-
-  // Exact cache05 only. Return bounded stage diagnostics from the already matched private job.
-  if(request.request_id==="cibridge-status-read-20261204-144929"&&report.job_modes_match&&a.job.name==="central-android-build"&&
-      fp(jid,64)===cacheDiagnosticPins[request.request_id].jobKey&&fp(a.job.workflowId,64)===cacheDiagnosticPins[request.request_id].workflowKey){
-   report.cache={};
-   try{
-    const list=await read("/api/v1/jobs/"+jid+"/artifacts");
-    const rows=Array.isArray(list.artifacts)?list.artifacts:[];
-    for(const stage of ["online","offline"]){
-     const name="gradle-cache-"+stage+".json";
-     const hits=rows.filter(v=>typeof v.path==="string"&&v.path.split("/").pop()===name);
-     if(hits.length!==1){report.cache[stage]={status:"not_uniquely_listed"};continue;}
-     const item=hits[0],args={artifact_path:item.path,max_chars:40000,...(Number.isSafeInteger(item.execution)?{execution:item.execution}:{})};
-     const d=await read("/api/v1/jobs/"+jid+"/artifact",args);
-     if(d.job_id!==jid||d.artifact_path!==item.path||d.truncated===true){report.cache[stage]={status:"identity_or_truncation"};continue;}
-     const summary=sanitizedCacheSummary(d.content,stage);
-     report.cache[stage]=summary?{status:"verified",summary}:{status:"invalid_summary"};
-    }
-   }catch(e){report.cache.error=error(e);}
   }
 
   // Operator-only smoke evidence: never emit file names or raw artifact contents.
@@ -529,7 +491,6 @@ async function icoreRegressionEvidence(pins){
 // Exact operator-authorized cache diagnostic; hashes only, no raw private logs.
 // Candidate discovery is bounded and identity is verified through both Bridge modes.
 const cacheDiagnosticPins={
- "cibridge-status-read-20261204-144929":{jobKey:"2decd3cc23cfcf3789156bac41b571d44750b416dda05cf7486a3c1c15ab0b5d",workflowKey:"3385ac9d79380e628e76d32341d0434cd9ce52cbdc8866230505798d7f1df52f",recipeKey:"d2620e70aaa1c4351fc0aba1dbf3b13d1b05b7b5913a74d95931b43040771680",received:Date.parse("2026-12-03T06:01:45Z")},
  "cibridge-status-read-20261202-210100":{jobKey:"fbf77f8e97d960b5c8b0ec7ee4d94fb8de6fac63a7008ba1ae2b97560ee948db",workflowKey:"4075e6e88c2ba9bf33939ab9d1e84aa56598ff53013dfdf879226bb3b4992ca5",recipeKey:"9dd183f35921e3d32efa58537d97bbdbfec0272db11013c84bd0bb5443565b94",received:Date.parse("2026-12-02T20:10:00.000Z")},
  "cibridge-status-read-20261202-204700":{jobKey:"ea30b3cfefbdaf56af773eac2a7e4325c2394955f1e154b35cd9be0df30ef61d",workflowKey:"ede501258d01047c9189908f5af8eb6f0458eeabae1a6e8434d559441b5639a3",recipeKey:"743461280ce4d8e4c3198bdeefd8c078967ab37f527ab61cc10a8a02192a4af4",received:Date.parse("2026-12-02T20:35:58.000Z")}
 };
