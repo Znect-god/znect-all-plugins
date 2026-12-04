@@ -647,7 +647,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           try {
             details = await adapter.getJob(scope, job.id);
             if (details.workflowId !== workflow.id || details.projectId !== project.id || details.id !== job.id ||
-                (details.runId !== undefined && details.runId !== run.id)) throw new Error("CI job does not belong to the selected run workflow.");
+                (details.runId !== undefined && details.runId !== run.id)) {
+              if(comparisonProjection)comparisonInventoryConflict=true;
+              throw new Error("CI job does not belong to the selected run workflow.");
+            }
             // The detail API supplies a workflow reference, not a run reference.
             // Bind only after the adapter verified the job and the scoped workflow.
             details = { ...details, runId: run.id };
