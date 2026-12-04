@@ -523,6 +523,15 @@ function createServer(env: Env, oauth=false) {
   );
 
   server.registerTool(
+    "get_run_history",
+    {description:"Read a bounded verified run window, status counts and optional earlier same-branch successful baseline candidate. No global history or dispatch.",annotations:{readOnlyHint:true},
+      ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
+      inputSchema:{project_id:z.string().min(2).max(63),connection_id:z.string().min(2).max(63),
+        current_run_id:z.string().uuid().optional(),limit:z.number().int().min(1).max(30).default(10)}},
+    async args=>read("/api/v1/history",args)
+  );
+
+  server.registerTool(
     "list_recent_events",
     {
       description: "Read signed CircleCI workflow/job completion events for one registered Znect project. Select project_id; the initial after=0 read returns the newest events first, and next_cursor can be passed as after to receive later events. Read-only.",

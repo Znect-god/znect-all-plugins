@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeDiagnosticExcerpts } from "../src/intelligent-diagnostics";
-import { compareDiagnosticSnapshots, snapshotFromDiagnostic } from "../src/diagnostic-comparison";
+import { compareDiagnosticSnapshots, snapshotFromDiagnostic, summarizeRunHistory, jobMetric } from "../src/diagnostic-comparison";
 const scope = { projectId:"app", connectionId:"ci", provider:"circleci" };
 function snapshot(runId:string,text:string,incomplete=false) {
   return {...scope,runId,analysis:analyzeDiagnosticExcerpts([{runId,jobId:"job",stepNumber:0,stream:"stderr",text}],incomplete)};
@@ -39,5 +39,36 @@ describe("scoped rule comparison",()=>{
     const result=compareDiagnosticSnapshots(snapshotFromDiagnostic({...payload,response_truncated:true},expected),snapshot("new","ECONNRESET"));
     expect(result.findings[0].status).toBe("unknown");
     expect(result.incomplete).toBe(true);
+  });
+});
+
+describe("bounded comparison metrics and history",()=>{
+  const workflow={id:"workflow",runId:"old",name:"build"};
+  const job={id:"job-old",projectId:"app",name:"compile",status:"success",startedAt:"2026-12-01T10:00:00Z",completedAt:"2026-12-01T10:00:10Z"};
+  const metric=jobMetric(workflow,job);
+  const metrics={jobs:[metric],inventory_incomplete:false,workflow_names_unique:true,test_source:"circleci_jsonl_only" as const};
+  const a={...snapshot("old",""),branch:"main",metrics};
+  const b={...snapshot("new",""),branch:"main",metrics:{...metrics,jobs:[{...metric,job_id:"job-new",duration_ms:12000}]}};
+  it("uses milliseconds and exposes unknown test counts",()=>{
+    const result=compareDiagnosticSnapshots(a,b).job_comparison;
+    expect(result.pairs[0]).toMatchObject({delta_duration_ms:2000,observed_test_records:null});
+    expect(result.incomplete).toBe(true);
+    expect(result.execution_equivalence_verified).toBe(false);
+  });
+  it("refuses ambiguous, partial and cross-branch matching",()=>{
+    expect(compareDiagnosticSnapshots(a,{...b,branch:"other"}).job_comparison.pairs).toHaveLength(0);
+    expect(compareDiagnosticSnapshots(a,{...b,metrics:{...metrics,inventory_incomplete:true}}).job_comparison.pairs).toHaveLength(0);
+    expect(compareDiagnosticSnapshots(a,{...b,metrics:{...metrics,jobs:[metric,metric]}}).job_comparison.pairs).toHaveLength(0);
+    expect(jobMetric(workflow,{...job,completedAt:"2026-11-01T00:00:00Z"}).duration_ms).toBeNull();
+  });
+  it("selects only observed earlier terminal successes on the same branch",()=>{
+    const run=(id:string,createdAt:string,status:string,branch="main")=>({id,createdAt,status,branch,projectId:"app",providerPhase:"ended" as const});
+    const rows=[run("current","2026-12-04T10:00:00Z","failed"),run("old","2026-12-03T10:00:00Z","success"),run("foreign-branch","2026-12-04T09:00:00Z","success","other"),run("future","2026-12-05T00:00:00Z","success")];
+    const r=summarizeRunHistory(rows,"current",10,"app");
+    expect(r.baseline_candidate?.run_id).toBe("old");
+    expect(r.history_complete).toBe(false);
+    expect(summarizeRunHistory([...rows,run("tie","2026-12-03T10:00:00Z","success")],"current",10,"app").baseline_status).toBe("ambiguous_timestamp");
+    expect(summarizeRunHistory(rows,"missing",10,"app").baseline_candidate).toBeNull();
+    expect(()=>summarizeRunHistory([{...rows[0],projectId:"other"}],"current",10,"app")).toThrow();
   });
 });

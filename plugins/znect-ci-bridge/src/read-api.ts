@@ -10,7 +10,7 @@ import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYT
 import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
 import { normalizeJobTestResults } from "./normalize-test-results";
 import { analyzeDiagnosticExcerpts, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
-import { compareDiagnosticSnapshots, snapshotFromDiagnostic } from "./diagnostic-comparison";
+import { compareDiagnosticSnapshots, snapshotFromDiagnostic, jobMetric, observedTestCounts, summarizeRunHistory, type ComparisonMetrics } from "./diagnostic-comparison";
 import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
@@ -238,7 +238,7 @@ function classifyJobDetailFailure(error:unknown):string {
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
   return "job_detail_unavailable";
 }
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget, comparisonProjection=false): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
@@ -266,19 +266,35 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const {project,connection} = getCircleCiConnection(env,projectId,connectionId);
       const budget = sharedBudget ?? new NetworkBudget();
       const snapshots = [];
-      for (const runId of [baselineId,currentId]) {
+      for (const runId of [currentId,baselineId]) {
         const target = new URL("/api/v1/diagnostics/"+encodeURIComponent(runId),url.origin);
         target.search = new URLSearchParams({project_id:project.id,connection_id:connection.id,
           mode:"observed",analysis:"rules-v1"}).toString();
-        const response = await handleReadOnlyRequest(new Request(target),env,undefined,budget);
+        const response = await handleReadOnlyRequest(new Request(target),env,undefined,budget,true);
         if (!response.ok) return response;
         snapshots.push(snapshotFromDiagnostic(await response.json(),{
           projectId:project.id,connectionId:connection.id,provider:"circleci",runId
         }));
       }
-      const comparison = compareDiagnosticSnapshots(snapshots[0],snapshots[1]);
+      const comparison = compareDiagnosticSnapshots(snapshots[1],snapshots[0]);
       return boundedJson(redactedBoundedJson({...comparison,read_only:true,data_trust:"untrusted_ci_output",
         network_budget:budget.snapshot()},env,120_000),120_000);
+    }
+
+    if (url.pathname === "/api/v1/history") {
+      const fields=["project_id","connection_id","current_run_id","limit"];
+      if(internalTarget||fields.some(k=>url.searchParams.getAll(k).length>1)||
+        [...url.searchParams.keys()].some(k=>!fields.includes(k)))return json({error:"Invalid history query."},400);
+      const projectId=url.searchParams.get("project_id"),connectionId=url.searchParams.get("connection_id");
+      const currentId=url.searchParams.get("current_run_id")?.toLowerCase();
+      const raw=url.searchParams.get("limit")??"10",limit=Number(raw);
+      if(!projectId||!connectionId||!/^\d+$/.test(raw)||!Number.isInteger(limit)||limit<1||limit>30||
+        (currentId!==undefined&&!isCircleCiUuid(currentId)))return json({error:"Explicit project, connection and limit 1–30 required; current_run_id must be a UUID."},400);
+      const {project,connection,adapter,scope,budget}=getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,false,sharedBudget);
+      const runs=await adapter.listRuns(scope,limit);
+      return boundedJson(redactedBoundedJson({...summarizeRunHistory(runs,currentId,limit,project.id),
+        project_id:project.id,connection_id:connection.id,provider:adapter.provider,read_only:true,
+        data_trust:"untrusted_ci_output",network_budget:budget.snapshot()},env,60_000),60_000);
     }
 
     if (url.pathname === "/api/v1/events") {
@@ -582,8 +598,13 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       let jobLimitReached = false;
       let reportDataIncomplete = internalTarget !== undefined || observed !== undefined;
       let reportArtifactLimitReached = false;
+      const comparisonJobs:ComparisonMetrics["jobs"]=[];
+      const comparisonNames=new Set<string>();
+      let comparisonUniqueNames=true;
+      let comparisonTestReads=0;
 
       for (const workflow of workflows.slice(0, 5)) {
+        if(comparisonProjection){const n=workflow.name;if(!n||comparisonNames.has(n))comparisonUniqueNames=false;else comparisonNames.add(n);}
         let jobs;
         const recovered=observed?.find(entry=>entry.workflow.id===workflow.id);
         try {
@@ -602,6 +623,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const inspectedJobs = jobs.slice(0, 40);
         const jobsTruncated = jobs.length > inspectedJobs.length;
         if (jobsTruncated) { jobLimitReached = true; }
+        if(comparisonProjection)for(const job of inspectedJobs)comparisonJobs.push(jobMetric(workflow,job));
         const failedJobs = inspectedJobs.filter((job) => job.status === "failed" || job.status === "failure");
         const reports: Array<Record<string, unknown>> = [];
         for (const job of failedJobs) {
@@ -711,6 +733,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             junitArtifacts: reportArtifacts
           });
           if (testSummary.incomplete) reportDataIncomplete = true;
+          if(comparisonProjection){
+            const metric=comparisonJobs.find(m=>m.workflow_id===workflow.id&&m.job_id===job.id);
+            if(metric)metric.tests=observedTestCounts(normalizeJobTestResults({jsonl:testResultsContent,
+              jsonlTruncated:testResultsState==="partial",jsonlUnavailable:testResultsError!==undefined}));
+          }
           reports.push({
             job: details,
             job_detail_status: "available",
@@ -743,6 +770,20 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           failed_jobs_observed: failedJobs.length,
           failed_jobs: reports
         });
+      }
+      if(comparisonProjection){
+        // Reuse already collected failed-job JSONL; sample at most three other jobs
+        // per run, after diagnostics. Reserve at least half the default request
+        // budget for the other run; no retries, no artifact expansion.
+        for(const metric of comparisonJobs){
+          const state=budget.snapshot();
+          if(comparisonTestReads>=3||state.limit_reached||state.requests_used>=Math.floor(state.max_requests/2))break;
+          if(metric.tests||!["success","succeeded","passed"].includes(metric.status))continue;
+          comparisonTestReads++;
+          try{const report=await adapter.getTestReport(scope,metric.job_id,200_000);
+            if(report.format==="jsonl")metric.tests=observedTestCounts(normalizeJobTestResults({jsonl:report.content,jsonlTruncated:report.truncated}));
+          }catch(error){if(error instanceof CircleCiRateLimitError)return rateLimitResponse(error);}
+        }
       }
       // A partial collection cannot establish presence, absence or uniqueness of provenance.
       const provenance = observed!==undefined
@@ -786,6 +827,19 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           (failedJobsInspected>0 && analysisExcerpts.length===0)),
         scope: "observed_failed_step_log_excerpts_only"
       }};
+      if(comparisonProjection){
+        const metrics:ComparisonMetrics={jobs:comparisonJobs,workflow_names_unique:comparisonUniqueNames,
+          inventory_incomplete:observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached,
+          test_source:"circleci_jsonl_only"};
+        // Internal projection avoids transporting raw logs or truncating evidence
+        // solely because the original full diagnostic report is large.
+        const projection={project:payload.project,connection:payload.connection,
+          run:{id:run.id,projectId:run.projectId,status:run.status,branch:run.branch,createdAt:run.createdAt},
+          intelligent_diagnostics:enriched.intelligent_diagnostics,comparison_metrics:metrics};
+        const serialized=JSON.stringify(redactJsonData(projection,env));
+        if(serialized.length<=120_000)return boundedJson(serialized,120_000);
+        return boundedJson(redactedBoundedJson({...projection,comparison_metrics:undefined,intelligent_diagnostics:{status:"unavailable",reason:"response_size_limit"}},env,120_000),120_000);
+      }
       // Do not silently shorten evidence identifiers or point at lines removed by the response budget.
       const serialized=JSON.stringify(redactJsonData(enriched,env),null,2);
       if(serialized.length<=120_000)return boundedJson(serialized,120_000);
