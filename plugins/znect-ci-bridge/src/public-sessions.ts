@@ -188,6 +188,13 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
   if(result.status===401){await result.body?.cancel().catch(()=>{});return invalid();}
   if(result.status===429){const retry=result.headers.get("retry-after");await result.body?.cancel().catch(()=>{});const response=json({error:"rate_limited"},429);if(retry&&/^\d{1,8}$/.test(retry))response.headers.set("retry-after",retry);return response;}
   const type=result.headers.get("content-type")||"";
+  // Trust only the fixed authenticated service binding's typed marker.
+  // Never relay an arbitrary upstream error body, cookie or header.
+  const upstream=result.headers.get("x-znect-upstream-http");
+  if(mode==="web"&&result.status===502&&type.includes("application/json")&&upstream&&/^5\d\d$/.test(upstream)){
+   await result.body?.cancel().catch(()=>{});
+   return json({error:"circleci_upstream_error",provider_error:"circleci_upstream_error",upstream_http:Number(upstream),retryable:true},503);
+  }
   if(result.status>=300&&result.status<400||result.status>=500||!([204,202].includes(result.status)||type.includes("application/json")||mode==="mcp"&&type.includes("text/event-stream"))){await result.body?.cancel().catch(()=>{});return json({error:"legacy_bridge_unavailable"},503);}
   const safe=new Headers({"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"});
   for(const name of ["content-type","mcp-session-id","mcp-protocol-version"]){const v=result.headers.get(name);if(v)safe.set(name,v);}

@@ -595,3 +595,23 @@ describe("explicit observed failure diagnostics",()=>{
     expect(mock).not.toHaveBeenCalled();
   });
 });
+
+
+describe("typed upstream outage classification",()=>{
+ it("reports only fixed upstream HTTP evidence for authenticated reads and recovers on refresh",async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(new Response("private circle-test-token upstream body",{status:500})).mockResolvedValueOnce(Response.json({data:[{id:"123e4567-e89b-42d3-a456-426614174000",attributes:{slug:"gh/Znect-god/znect-forge"}}]})).mockResolvedValueOnce(Response.json({data:[],page:{next:null}}));
+  vi.stubGlobal("fetch",mock);
+  const path="https://bridge.example/api/v1/runs?project_id=znect-forge&limit=1";
+  const denied=await worker.fetch(new Request(path),env,ctx);expect(denied.status).toBe(401);expect(mock).not.toHaveBeenCalled();
+  const call=()=>worker.fetch(new Request(path,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+  const failed=await call();expect(failed.status).toBe(502);expect(failed.headers.get("x-znect-upstream-http")).toBe("500");expect(await failed.json()).toEqual({error:"CircleCI API is temporarily unavailable.",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true});
+  const recovered=await call();expect(recovered.status).toBe(200);expect(await recovered.json()).toMatchObject({runs:[]});expect(recovered.headers.has("x-znect-upstream-http")).toBe(false);
+ });
+});
+
+ it("retains the status contract and reports proven upstream failure for reports",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("private response",{status:503})));
+  const call=(path:string)=>worker.fetch(new Request("https://bridge.example"+path+"?project_id=znect-forge",{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+  const status=await call("/api/v1/status");expect(status.status).toBe(200);expect(await status.json()).toMatchObject({connected:false,provider_availability:"unavailable",provider_error:"circleci_upstream_error",upstream_http:503,retryable:true});
+  const report=await call("/api/v1/report");expect(report.status).toBe(502);expect(report.headers.get("x-znect-upstream-http")).toBe("503");expect(await report.json()).toMatchObject({provider_error:"circleci_upstream_error",upstream_http:503});
+ });

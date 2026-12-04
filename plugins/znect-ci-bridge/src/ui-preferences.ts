@@ -382,6 +382,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Unexpected CircleCI catalog format": "Неожиданный формат списка CircleCI",
   "Organization is not visible to this token": "Организация недоступна этому токену",
   "CircleCI API unavailable": "API CircleCI недоступен",
+  "CircleCI API unavailable. Retry without changing your keys.": "API CircleCI временно недоступен. Повторите запрос без замены ключей.",
+  "Bridge or provider temporarily unavailable. Retry without changing your keys.": "Мост или провайдер временно недоступен. Повторите запрос без замены ключей.",
   "Organization search": "Поиск организаций",
   "Project search": "Поиск проектов",
   "Back": "Назад",

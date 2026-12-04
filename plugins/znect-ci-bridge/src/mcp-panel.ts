@@ -110,25 +110,25 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var response=await fetch(browserRoute?"/browser/mcp":"/mcp",{method:"POST",headers:{...(browserRoute?{"X-Znect-Browser":"1"}:{}),...(!sessionActive?{Authorization:"Bearer "+token}:{}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:sessionActive?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:browserRoute?"same-origin":"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
     if(response.status===401)throw Error("MCP access denied.");
     if(response.status===429)throw Error("Rate limited. Wait before requesting again.");
-    if(!response.ok)throw Error("MCP request failed.");
+    if(response.status===502||response.status===503){var unavailable=await readBounded(response).then(JSON.parse).catch(()=>null);throw Error(unavailable?.provider_error==="circleci_upstream_error"?"CircleCI API unavailable. Retry without changing your keys.":"Bridge or provider temporarily unavailable. Retry without changing your keys.");}if(!response.ok)throw Error("MCP request failed.");
     var text=await readBounded(response),payload;
     if((response.headers.get("content-type")||"").includes("text/event-stream")){
       var blocks=text.split(/\r?\n\r?\n/);
       for(var block of blocks){var data=block.split(/\r?\n/).filter(function(line){return line.startsWith("data:");}).map(function(line){return line.slice(5).trimStart();}).join("\n");if(!data)continue;var candidate=JSON.parse(data);if(candidate.id===id){payload=candidate;break;}}
     }else payload=JSON.parse(text);
     if(!payload||payload.jsonrpc!=="2.0"||payload.id!==id||payload.error||!payload.result)throw Error("MCP tool failed.");
-    if(payload.result.isError){var failure=null;try{failure=jobFailureSummary(JSON.parse(payload.result.content[0].text));}catch{}var error=Error(failure?.code==="circleci_rate_limited"?"Rate limited. Wait before requesting again.":"MCP tool failed.");error.jobFailure=failure;throw error;}
+    if(payload.result.isError){var failure=null,providerOutage=false;try{var detail=JSON.parse(payload.result.content[0].text);providerOutage=detail?.provider_error==="circleci_upstream_error";failure=jobFailureSummary(detail);}catch{}var error=Error(providerOutage?"CircleCI API unavailable. Retry without changing your keys.":failure?.code==="circleci_rate_limited"?"Rate limited. Wait before requesting again.":"MCP tool failed.");error.jobFailure=failure;throw error;}
     var item=payload.result.content;
     if(!Array.isArray(item)||item.length!==1||item[0].type!=="text"||typeof item[0].text!=="string")throw Error("Invalid MCP response.");
     return JSON.parse(item[0].text);
   }
-  function controllerMessage(error,signal){return signal.aborted?"MCP request timed out.":(["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable."].includes(error&&error.message)?error.message:"MCP request failed.");}
+  function controllerMessage(error,signal){return signal.aborted?"MCP request timed out.":(["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.");}
   async function perform(work,statusId){
     invalidate();var version=epoch,controller=new AbortController();active=controller;controls(true);
     var timeout=setTimeout(function(){controller.abort();},65000);
     var current=function(){return version===epoch;};
     try{await work(controller.signal,current);}
-    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");if(statusId==="mcp-job-status"&&error?.jobFailure)get("mcp-job-output").textContent=JSON.stringify(error.jobFailure,null,2);}}
+    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");if(statusId==="mcp-job-status"&&error?.jobFailure)get("mcp-job-output").textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{clearTimeout(timeout);if(current()){active=null;controls(false);}}
   }
   // Reveal the completed panel after layout, not while it is still empty.
@@ -226,7 +226,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}
     },"mcp-message");
   }
-  get("mcp-connect").addEventListener("click",connect);
+  get("mcp-connect").addEventListener("click",function(event){connect(sessionActive&&!input.value.trim()?true:event);});
   function logout(revokeRemembered){var remembered=sessionActive||sessionControl?.hasRemembered();disconnect();if(sessionControl){sessionControl.changed();if(remembered&&revokeRemembered!==false)void sessionControl.revoke();}}
   get("mcp-disconnect").addEventListener("click",logout);
   function refresh(){if((token||sessionActive)&&project.value&&connection.value)perform(fetchRuns,"mcp-runs-status");}

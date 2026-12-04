@@ -26,10 +26,11 @@ describe("browser MCP console",()=>{
     const runId="123e4567-e89b-42d3-a456-426614174001";
     const jobId="123e4567-e89b-42d3-a456-426614174002",workflowId="123e4567-e89b-42d3-a456-426614174003";
     get("mcp-job-stream").value="stderr";
-    let hold=false,partial=false,fail=false,wrongJob=false,release:((response:Response)=>void)|undefined;
+    let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,release:((response:Response)=>void)|undefined;
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
       const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body});
       const name=body.params.name;
+      if(providerDown&&name==="list_recent_runs")return Response.json({jsonrpc:"2.0",id:body.id,result:{isError:true,content:[{type:"text",text:JSON.stringify({error:"private unexpected text",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true})}]}});
       const job={id:jobId,projectId:"forge",workflowId,runId,name:"unit tests",steps:[{name:"Tests",execution:2,actions:[{stepNumber:7}]}]};
       const jobScope={job_id:wrongJob?runId:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
       const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
@@ -101,9 +102,15 @@ describe("browser MCP console",()=>{
     // Errors are visible in the detail panel too.
     fail=true;panel.ignoreScroll=false;
     get("mcp-runs").children[0].children[1].click();await settle();flushFrames();
-    expect(get("mcp-details-status").textContent).toBe("MCP request failed.");
+    expect(get("mcp-details-status").textContent).toBe("Bridge or provider temporarily unavailable. Retry without changing your keys.");
     expect(panel.scrollCalls).toHaveLength(3);
     fail=false;
+    providerDown=true;get("mcp-refresh").click();await settle();
+    expect(get("mcp-runs-status").textContent).toBe("CircleCI API unavailable. Retry without changing your keys.");
+    expect(get("mcp-runs-panel").hidden).toBe(false);expect(get("mcp-refresh").disabled).toBe(false);
+    providerDown=false;get("mcp-refresh").click();await settle();
+    expect(get("mcp-runs").children.length).toBeGreaterThan(0);
+    expect(calls.at(-1)!.headers.get("Authorization")).toBe("Bearer mcp-test-secret");
     // A pending layout callback must not scroll after refresh/disconnect.
     get("mcp-runs").children[0].children[1].click();await settle();
     expect(frames.length).toBeGreaterThan(0);

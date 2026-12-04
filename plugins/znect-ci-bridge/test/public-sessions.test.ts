@@ -657,3 +657,20 @@ describe("public setup and two-mode navigation",()=>{
  describe("catalog guidance",()=>{
  it("distinguishes empty and filtered catalogs from rejected credentials and explains exact manual slugs",()=>{const html=publicLanding();for(const message of ["CircleCI returned no projects for this organization. The token was accepted, but project access is not confirmed. Open CircleCI from its home page and copy the exact project slug from Project Settings.","No projects were returned within the catalog search limits. Clear the name filter or enter the exact project slug from CircleCI Project Settings.","No projects match this name or are visible to the token. Clear the name filter and search again.","CircleCI returned no organizations visible to this token. Check the organization on the CircleCI home page.","For manual entry, copy the exact CircleCI project slug from Project Settings. GitHub OAuth uses gh/owner/repository; GitHub App uses an opaque circleci/organization/project slug. Do not construct opaque identifiers from repository names."])expect(html).toContain(message);expect(html).toContain("https://app.circleci.com/");});
 });
+
+
+describe("public legacy outage boundary",()=>{
+ it("distinguishes typed upstream failure from unknown bridge failure, then reuses the same key",async()=>{
+  const f=fixture(),key="7".repeat(64),legacy=vi.fn()
+   .mockResolvedValueOnce(new Response("private upstream body",{status:502,headers:{"content-type":"application/json","x-znect-upstream-http":"500","set-cookie":"private=secret"}}))
+   .mockResolvedValueOnce(new Response("unclassified private error",{status:502,headers:{"content-type":"application/json","x-znect-upstream-http":"401"}}))
+   .mockResolvedValueOnce(Response.json({runs:[]}));
+  f.env.LEGACY_BRIDGE={fetch:legacy};const path="/api/v1/runs?project_id=znect-build&connection_id=circleci-main&limit=1";
+  const upstream=await f.call(path,"GET",key);expect(upstream.status).toBe(503);expect(await upstream.json()).toEqual({error:"circleci_upstream_error",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true});expect(upstream.headers.has("set-cookie")).toBe(false);
+  const unknown=await f.call(path,"GET",key);expect(unknown.status).toBe(503);expect(await unknown.json()).toEqual({error:"legacy_bridge_unavailable"});
+  const recovered=await f.call(path,"GET",key);expect(recovered.status).toBe(200);expect(await recovered.json()).toEqual({runs:[]});expect(legacy).toHaveBeenCalledTimes(3);expect(f.dispatch).not.toHaveBeenCalled();
+ });
+ it("includes fixed outage guidance in both generated public dashboard modes",()=>{
+  for(const mode of ["web","mcp"] as const){const html=publicDashboard(mode);expect(html).toContain("CircleCI API unavailable. Retry without changing your keys.");expect(html).toContain("Bridge or provider temporarily unavailable. Retry without changing your keys.");}
+ });
+});
