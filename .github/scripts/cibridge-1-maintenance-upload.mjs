@@ -7,10 +7,10 @@ import {join} from "node:path";
 import {fingerprint as originalFingerprint,deployment,secretNames} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
 import {fingerprint as publicFingerprint,validatePublicUploadedVersion} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0";
-const request=Object.freeze({operation:"upload-1.0-inactive",request_id:"cibridge-1-large-log-upload-20261204",public_source:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",original_source:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",validation_run:47301312992,preflight_run:47301940842});
+const request=Object.freeze({"operation":"upload-1.0-outage-inactive","request_id":"cibridge-1-outage-upload-20261204","public_source":"4b195f55957cc9f656465434eb3f9d419c8323c3","original_source":"101b1cb14fbacd2c07e56f21ab60e818534d1fd6","validation_run":47368377221,"preflight_run":47370659896});
 const plans=[
- {kind:"original",worker:"znect-ci-bridge",source:request.original_source,oldSource:"f4c5af29b3acff735896c6674560b8fecb4126d1",oldVersion:"7002604c-3354-435b-b4a7-7700ef69b5c1",oldDeployment:"b8802d0e-4142-4830-95e8-e1fd5908a6e1",latestVersion:"9670efde-ecad-452f-8b06-6023130a9201",latestSource:"b6990ee0bca46826a2a1dc6eaa1d076055cb562e",fp:"733c3a9b8261c764fa1aa3e9012281ee580a36a14abfdb225927750250ec111e",migration:"v1",module:"index.js",fingerprint:originalFingerprint,types:Object.fromEntries([...secretNames.map(n=>[n,"secret_text"]),["EVENT_STORE","durable_object_namespace"],["MCP_RATE_LIMITER","ratelimit"]])},
- {kind:"public",worker:"znect-ci-bridge-public-candidate",source:request.public_source,oldSource:"16e293eab69e6522392627084ba4090f30ac4dc9",oldVersion:"dbcf1693-628f-4ffd-b8ec-33242fccc2d8",oldDeployment:"1aa5d5e6-8dda-4c5e-9c4f-866bac4b283c",latestVersion:"078cb9d9-08c7-4b60-bc3e-db3ecb320a58",latestSource:"0771880f5f680637e7e7d4f2f1ff28ee695624ce",fp:"f919d8f1587765806ca4c039c7a25abb991180d4248652d39303d9109e128496",migration:"public-v2",module:"public-worker.js",fingerprint:publicFingerprint,types:{PUBLIC_SESSION_STORE:"durable_object_namespace",PUBLIC_QUOTA_STORE:"durable_object_namespace",PUBLIC_ADMISSION_LIMITER:"ratelimit",PUBLIC_READ_LIMITER:"ratelimit",PUBLIC_SESSION_KEY:"secret_text",ZNECT_PUBLIC_SOURCE_SHA:"plain_text",LEGACY_BRIDGE:"service"}}
+ {kind:"original",worker:"znect-ci-bridge",source:request.original_source,oldSource:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",oldVersion:"459327a0-7e85-4be2-9d71-3a3726cbb199",oldDeployment:"017b9076-5f46-462d-858f-8aa472dbcf2e",latestVersion:"459327a0-7e85-4be2-9d71-3a3726cbb199",latestSource:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",fp:"733c3a9b8261c764fa1aa3e9012281ee580a36a14abfdb225927750250ec111e",migration:"v1",module:"index.js",fingerprint:originalFingerprint,types:Object.fromEntries([...secretNames.map(n=>[n,"secret_text"]),["EVENT_STORE","durable_object_namespace"],["MCP_RATE_LIMITER","ratelimit"]])},
+ {kind:"public",worker:"znect-ci-bridge-public-candidate",source:request.public_source,oldSource:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",oldVersion:"605e3e1d-34f4-439f-ab51-e6ed877499a5",oldDeployment:"3123e14c-520a-450b-8f89-61a3ebd7b92d",latestVersion:"605e3e1d-34f4-439f-ab51-e6ed877499a5",latestSource:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",fp:"f919d8f1587765806ca4c039c7a25abb991180d4248652d39303d9109e128496",migration:"public-v2",module:"public-worker.js",fingerprint:publicFingerprint,types:{PUBLIC_SESSION_STORE:"durable_object_namespace",PUBLIC_QUOTA_STORE:"durable_object_namespace",PUBLIC_ADMISSION_LIMITER:"ratelimit",PUBLIC_READ_LIMITER:"ratelimit",PUBLIC_SESSION_KEY:"secret_text",ZNECT_PUBLIC_SOURCE_SHA:"plain_text",LEGACY_BRIDGE:"service"}}
 ];
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,need=(ok,code)=>{if(!ok)throw Error(code);};
 const hash=b=>createHash("sha256").update(b).digest("hex");
@@ -29,8 +29,8 @@ function exactBindingNames(p,v){
  need(rows&&rows.length===Object.keys(p.types).length&&new Set(rows.map(x=>x.name)).size===rows.length&&rows.every(x=>Object.hasOwn(p.types,x.name)&&p.types[x.name]===x.type),"binding_names_invalid");
  return rows.map(x=>x.name).sort();
 }
-function exactMetadata(p,v,version,source){
- need(v.id===version&&v.annotations?.["workers/tag"]===source&&v.compatibility_date==="2026-11-11"&&JSON.stringify(v.compatibility_flags)===JSON.stringify(["nodejs_compat"])&&v.migration_tag===p.migration&&v.usage_model==="standard"&&v.main_module===p.module,"exact_metadata_invalid");
+function exactMetadata(p,v,version,source,inactive=false){
+ need(v.id===version&&v.annotations?.["workers/tag"]===source&&v.compatibility_date==="2026-11-11"&&JSON.stringify(v.compatibility_flags)===JSON.stringify(["nodejs_compat"])&&(v.migration_tag===p.migration||(inactive&&v.migration_tag==null))&&v.usage_model==="standard"&&v.main_module===p.module,"exact_metadata_invalid");
  need(!v.assets&&!v.containers?.length&&!v.exports_reconciliation?.warnings?.length&&!v.limits&&!v.placement&&Object.keys(v.exports??{}).length===0,"unreviewed_runtime_configuration");
  return exactBindingNames(p,v);
 }
@@ -65,6 +65,17 @@ async function baseline(p){
  if(p.kind==="public")validatePublicUploadedVersion(v,{sha:p.oldSource},p.fp,p.oldVersion);
  exactMetadata(p,exact,p.oldVersion,p.oldSource);await allocation(p,p.latestVersion);return exact;
 }
+// The inactive version API may omit migration_tag. Verify all other metadata;
+// this is NOT proof of migrations until the later zero-traffic preview.
+function inactiveMetadata(p,meta,exact,id){
+ const rt=meta.resources?.script_runtime;
+ need(rt&&(rt.migration_tag===p.migration||rt.migration_tag==null),"inactive_migration_unexpected");
+ const comparable={...meta,resources:{...meta.resources,script_runtime:{...rt,migration_tag:p.migration}}};
+ need(meta.id===id&&meta.annotations?.["workers/tag"]===p.source&&p.fingerprint(comparable)===p.fp,"uploaded_metadata_changed");
+ if(p.kind==="public")validatePublicUploadedVersion(comparable,{sha:p.source},p.fp,id);
+ exactMetadata(p,exact,id,p.source,true);
+ return rt.migration_tag===p.migration&&exact.migration_tag===p.migration;
+}
 async function upload(p,bundle){
  current();const base=await baseline(p),body=payload(p,base,bundle);
  current();await allocation(p,p.latestVersion);
@@ -74,21 +85,19 @@ async function upload(p,bundle){
  console.log(JSON.stringify({maintenance_upload_observed:{worker:p.kind,version:id,source:p.source,activated:false}}));
  await allocation(p,id);
  const [meta,exact]=await Promise.all([cloud(p,"scripts","/versions/"+id),cloud(p,"workers","/versions/"+id+"?include=modules")]);
- need(meta.id===id&&meta.annotations?.["workers/tag"]===p.source&&p.fingerprint(meta)===p.fp,"uploaded_metadata_changed");
- if(p.kind==="public")validatePublicUploadedVersion(meta,{sha:p.source},p.fp,id);
- exactMetadata(p,exact,id,p.source);
+ const migrationMetadataConfirmed=inactiveMetadata(p,meta,exact,id);
  need(Array.isArray(exact.modules)&&exact.modules.length===1&&exact.modules[0].name===p.module&&exact.modules[0].content_type==="application/javascript+module"&&typeof exact.modules[0].content_base64==="string"&&hash(Buffer.from(exact.modules[0].content_base64,"base64"))===hash(bundle),"uploaded_module_hash_mismatch");
  await allocation(p,id);
- console.log(JSON.stringify({maintenance_upload:{worker:p.kind,version:id,source:p.source,module_sha256:hash(bundle),active_version:p.oldVersion,active_deployment:p.oldDeployment,binding_fingerprint:p.fp,active_binding_inheritance:true,activated:false,preview_verified:false}}));
+ console.log(JSON.stringify({maintenance_upload:{worker:p.kind,version:id,source:p.source,module_sha256:hash(bundle),active_version:p.oldVersion,active_deployment:p.oldDeployment,binding_fingerprint:p.fp,active_binding_inheritance:true,migration_metadata_confirmed:migrationMetadataConfirmed,activated:false,preview_verified:false}}));
 }
 async function verifyEvidence(){
  const token=process.env.ZNECT_GITHUB_CI_READ_TOKEN;need(typeof token==="string"&&token.length>0,"github_read_missing");
  async function get(path){
-  need(/^\/actions\/runs\/(?:47301312992|47301940842)(?:\/jobs\?per_page=100)?$/.test(path),"github_path_denied");
+  need(/^\/actions\/runs\/(?:47368377221|47370659896)(?:\/jobs\?per_page=100)?$/.test(path),"github_path_denied");
   const r=await fetch("https://api.github.com/repos/"+repo+path,{headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json","User-Agent":"Znect-Cibridge-maintenance"},redirect:"error",signal:AbortSignal.timeout(20000)});
   need(r.ok,"github_read_failed");return r.json();
  }
- for(const [id,head,job,steps] of [[47301312992,"e126c198b1cb51b9d4219893585e529d0ef3cca2","exact-maintenance",["Exact original 1.0 types, tests, audit and dry-run","Exact public 1.0 types, tests, audit and dry-run","Actual local public isolation and legacy binding regression","Actual local 5.65 MB large-log acceptance","Record exact acceptance (not deployment)"]],[47301940842,"f337413b6547dff3df89a1e369479df0ab88b764","read-only-preflight",["Require exact read-only request and test current Work reader without credentials","Inspect exact existing active and inactive Worker versions (GET only)"]]]){
+ for(const [id,head,job,steps] of [[47368377221,"6fe728ab637bd1453766c71986bf93c356844a88","exact-maintenance",["Exact original 1.0 types, tests, audit and dry-run","Exact public 1.0 types, tests, audit and dry-run","Actual local public isolation and legacy binding regression","Actual local 5.65 MB large-log acceptance","Record exact acceptance (not deployment)"]],[47370659896,"e72a59dce8fd579fa3e3a31ffc01d1eb424163fc","read-only-preflight",["Require exact read-only request and test current Work reader without credentials","Inspect exact existing active and inactive Worker versions (GET only)"]]]){
   const r=await get("/actions/runs/"+id),j=await get("/actions/runs/"+id+"/jobs?per_page=100");
   need(r.id===id&&r.head_sha===head&&r.repository?.full_name===repo&&r.event==="push"&&r.run_attempt===1&&r.status==="completed"&&r.conclusion==="success","evidence_invalid");
   const match=j.jobs?.filter(x=>x.name===job&&x.conclusion==="success");need(match?.length===1&&steps.every(s=>match[0].steps?.some(x=>x.name===s&&x.conclusion==="success")),"evidence_steps_invalid");
@@ -102,8 +111,12 @@ function selfTest(){
   const b=payload(p,v,Buffer.from("export default {};"));
   assert.equal(b.bindings.length,Object.keys(p.types).length);
   for(const x of b.bindings){if(x.name==="ZNECT_PUBLIC_SOURCE_SHA"){assert.equal(x.text,p.source);assert.equal(x.type,"plain_text");}else assert.deepEqual(x,{name:x.name,type:"inherit",version_id:p.oldVersion});}
-  assert.ok(!JSON.stringify(b).includes("PRIVATE_FIXTURE")&&!JSON.stringify(b).includes(p.latestVersion)&&!Object.hasOwn(b,"migrations")&&!Object.hasOwn(b,"exports"));
-  assert.throws(()=>payload(p,{...v,id:p.latestVersion},Buffer.from("x")));
+  assert.ok(!JSON.stringify(b).includes("PRIVATE_FIXTURE")&&!Object.hasOwn(b,"migrations")&&!Object.hasOwn(b,"exports"));
+  assert.throws(()=>payload(p,{...v,id:"00000000-0000-4000-8000-000000000001"},Buffer.from("x")));
+  const inactive={...v,id:"00000000-0000-4000-8000-000000000001",annotations:{"workers/tag":p.source},migration_tag:null};
+  assert.doesNotThrow(()=>exactMetadata(p,inactive,inactive.id,p.source,true));
+  assert.throws(()=>exactMetadata(p,inactive,inactive.id,p.source,false));
+  assert.throws(()=>exactMetadata(p,{...inactive,migration_tag:"unexpected"},inactive.id,p.source,true));
   assert.throws(()=>payload(p,{...v,bindings:[...v.bindings,{name:"unexpected",type:"secret_text"}]},Buffer.from("x")));
  }
  console.log("Active-version inheritance fixtures PASS; no latest inheritance, arbitrary binding, migration or activation.");

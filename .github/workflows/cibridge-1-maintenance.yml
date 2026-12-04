@@ -113,26 +113,26 @@ jobs:
           node .github/scripts/cibridge-1-maintenance-upload.mjs --verify-evidence
       - uses: actions/checkout@v4
         with:
-          ref: ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa
+          ref: 101b1cb14fbacd2c07e56f21ab60e818534d1fd6
           path: maintenance-original
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 32b18c7ac1b18e43fbdd69fde8b4be2838c90745
+          ref: 4b195f55957cc9f656465434eb3f9d419c8323c3
           path: maintenance-public
           persist-credentials: false
       - name: Rebuild exact original bundle without Cloudflare credentials
         working-directory: maintenance-original/plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"
+          test "$(git rev-parse HEAD)" = "101b1cb14fbacd2c07e56f21ab60e818534d1fd6"
           npm ci
           WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
       - name: Rebuild exact public bundle without Cloudflare credentials
         working-directory: maintenance-public/plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "32b18c7ac1b18e43fbdd69fde8b4be2838c90745"
+          test "$(git rev-parse HEAD)" = "4b195f55957cc9f656465434eb3f9d419c8323c3"
           npm ci
           WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/maintenance-public"
       - name: Upload inactive 1.0 versions with active binding inheritance only
