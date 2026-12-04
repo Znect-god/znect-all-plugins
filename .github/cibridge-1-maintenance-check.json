@@ -1,6 +1,8 @@
 {
-  "operation": "inspect-1.0-active-baselines",
+  "operation": "upload-1.0-inactive",
+  "request_id": "cibridge-1-large-log-upload-20261204",
   "public_source": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
   "original_source": "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",
-  "validation_run": 47301312992
+  "validation_run": 47301312992,
+  "preflight_run": 47301940842
 }
