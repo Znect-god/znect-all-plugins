@@ -2,7 +2,8 @@
 export const JOB_DIAGNOSTICS_HELPERS=String.raw`
 function validJobId(id){return typeof id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);}
 function jobInteger(n,max){return Number.isSafeInteger(n)&&n>=0&&n<=max;}
-function diagnosticArtifactPath(path){return typeof path==="string"&&path.length<=512&&/\.(?:xml|json|jsonl|txt|log)$/i.test(path)&&!path.split("/").some(function(p){return !p||p==="."||p==="..";})&&!/[\\\u0000-\u001f\u007f]/.test(path)&&!/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path);}
+function binaryArtifactPath(path){return typeof path==="string"&&!!path&&path.length<=512&&!path.split("/").some(function(p){return !p||p==="."||p==="..";})&&!/[\\\u0000-\u001f\u007f]/.test(path)&&!/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path);}
+function diagnosticArtifactPath(path){return binaryArtifactPath(path)&&/\.(?:xml|json|jsonl|txt|log)$/i.test(path);}
 function jobDiagnosticPath(id,project,connection,operation,choice){
  if(!validJobId(id)||typeof project!=="string"||!project||typeof connection!=="string"||!connection||!["details","logs","tests","artifacts","artifact"].includes(operation))throw Error("Invalid job selection.");
  var query=new URLSearchParams({project_id:project,connection_id:connection});
@@ -66,4 +67,73 @@ function jobArtifactChoices(artifacts){
  }
  return choices;
 }
+var BROWSER_ARTIFACT_LIMIT=3000000000, SMALL_ARTIFACT_LIMIT=8*1024*1024;
+function hasArtifactDownload(info){
+ var x=info?.artifact_download;
+ return info?.service==="znect-ci-bridge"&&info?.client_authentication==="verified_for_this_request"&&
+  x?.format==="opaque-binary-v1"&&x.method==="GET"&&x.route==="/api/v1/jobs/{job_id}/artifact-download"&&
+  x.max_bytes===BROWSER_ARTIFACT_LIMIT&&x.requires_explicit_project_connection_and_path===true&&x.credentials_in_url===false;
+}
+function artifactDownloadChoices(data){
+ var d=data?.artifact_transfer;
+ if(d?.format!=="descriptor-v1"||d.method!=="GET"||d.route_template!=="/api/v1/jobs/{job_id}/artifact-download"||
+  d.requires_separately_verified_web_access!==true||d.availability!=="not_checked"||d.raw_binary_in_mcp!==false||
+  !Array.isArray(data.artifacts)||!Array.isArray(d.candidates)||data.artifacts.length>100||d.candidates.length>100)return [];
+ var result=[],seen=new Set();
+ for(var item of d.candidates){
+  if(!binaryArtifactPath(item?.artifact_path)||(item.execution!==null&&!jobInteger(item.execution,10000))||(item.size_bytes!==null&&!jobInteger(item.size_bytes,BROWSER_ARTIFACT_LIMIT)))continue;
+  var matches=data.artifacts.filter(a=>a?.path===item.artifact_path&&(item.execution===null||a.execution===item.execution));
+  if(matches.length!==1||(matches[0].execution??null)!==item.execution||(matches[0].size??null)!==item.size_bytes)continue;
+  var key=JSON.stringify([item.artifact_path,item.execution]);if(seen.has(key))continue;seen.add(key);
+  result.push({path:item.artifact_path,execution:item.execution,size:item.size_bytes});
+ }
+ return result;
+}
+function artifactDownloadPath(id,project,connection,choice){
+ if(!validJobId(id)||typeof project!=="string"||!project||typeof connection!=="string"||!connection||
+  !binaryArtifactPath(choice?.path)||(choice.execution!==null&&!jobInteger(choice.execution,10000)))throw Error("Invalid artifact selection.");
+ var query=new URLSearchParams({project_id:project,connection_id:connection,artifact_path:choice.path});
+ if(choice.execution!==null)query.set("execution",String(choice.execution));
+ return "/api/v1/jobs/"+encodeURIComponent(id)+"/artifact-download?"+query.toString();
+}
+function artifactFilename(path){
+ var filename=path.split("/").pop().replace(/[^A-Za-z0-9._-]/g,"_").slice(-180);
+ return filename&&filename!=="."&&filename!==".."?filename:"artifact.bin";
+}
+function artifactResponseLength(response,choice,maxBytes){
+ var raw=response.headers.get("content-length"),encoding=response.headers.get("content-encoding");
+ if(response.status!==200||response.headers.get("content-type")!=="application/octet-stream"||
+  response.headers.get("content-disposition")!=='attachment; filename="'+artifactFilename(choice.path)+'"'||
+  !raw||!/^(?:0|[1-9][0-9]{0,9})$/.test(raw)||response.headers.get("x-znect-artifact-size")!==raw||
+  response.headers.has("content-range")||(encoding&&encoding.toLowerCase()!=="identity"))throw Error("Invalid binary response.");
+ var length=Number(raw);
+ if(!jobInteger(length,Math.min(maxBytes,BROWSER_ARTIFACT_LIMIT))||(choice.size!==null&&choice.size!==length))throw Error("Invalid binary response.");
+ if(!response.body&&length!==0)throw Error("Invalid binary response.");
+ return length;
+}
+// Commit a transactional sink only after exact EOF. Never collect a large file.
+async function streamArtifactToSink(response,length,signal,sink,progress){
+ var reader=null,received=0,committed=false;
+ try{
+  if(signal.aborted)throw Error("Artifact download cancelled.");
+  if(response.body){
+   reader=response.body.getReader();
+   for(;;){
+    if(signal.aborted)throw Error("Artifact download cancelled.");
+    var chunk=await reader.read();
+    if(signal.aborted)throw Error("Artifact download cancelled.");
+    if(chunk.done)break;
+    if(!ArrayBuffer.isView(chunk.value)||chunk.value.BYTES_PER_ELEMENT!==1||chunk.value.byteLength>length-received)throw Error("Invalid binary response.");
+    await sink.write(chunk.value);
+    received+=chunk.value.byteLength;progress(received,length);
+   }
+  }
+  if(signal.aborted||received!==length)throw Error("Incomplete artifact download.");
+  await sink.close();committed=true;
+ }finally{
+  if(!committed){try{void reader?.cancel().catch(()=>{});}catch{}try{await sink.abort();}catch{}}
+  try{reader?.releaseLock();}catch{}
+ }
+}
+
 `;

@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
-const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobFailureSummary,jobLogChoiceLabel});",{URLSearchParams});
+const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink});",{URLSearchParams});
 const id="123e4567-e89b-42d3-a456-426614174001";
 describe("scoped job diagnostics UI",()=>{
  it("constructs fixed relative reads with validated step and execution",()=>{
@@ -54,4 +54,40 @@ describe("scoped job diagnostics UI",()=>{
   expect(helpers.jobFailureSummary({code:"arbitrary_provider_content"})).toBeNull();
  });
 
+});
+
+
+describe("browser opaque artifact transport",()=>{
+ const choice={path:"build/app.apk",execution:0,size:4};
+ const headers={"content-length":"4","x-znect-artifact-size":"4","content-type":"application/octet-stream","content-disposition":'attachment; filename="app.apk"'};
+ it("only enables a verified Web capability, then selects candidates bound to the returned inventory",()=>{
+  expect(helpers.hasArtifactDownload({artifact_download:{format:"opaque-binary-v1"}})).toBe(false);
+  const info={service:"znect-ci-bridge",client_authentication:"verified_for_this_request",artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,requires_explicit_project_connection_and_path:true,credentials_in_url:false}};
+  expect(helpers.hasArtifactDownload(info)).toBe(true);
+  const descriptor={format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",requires_separately_verified_web_access:true,availability:"not_checked",raw_binary_in_mcp:false,
+   candidates:[{artifact_path:choice.path,execution:0,size_bytes:4},{artifact_path:"secrets.json",execution:null,size_bytes:null},{artifact_path:"forged.apk",execution:null,size_bytes:null},{artifact_path:choice.path,execution:0,size_bytes:5}]};
+  expect(helpers.artifactDownloadChoices({artifact_transfer:descriptor,artifacts:[{path:choice.path,execution:0,size:4},{path:"secrets.json"}]})).toEqual([choice]);
+  expect(helpers.artifactDownloadPath(id,"forge","circle",choice)).toBe("/api/v1/jobs/"+id+"/artifact-download?project_id=forge&connection_id=circle&artifact_path=build%2Fapp.apk&execution=0");
+ });
+ it("commits only exact opaque bytes, rejects wrong length, and bounds the memory fallback",async()=>{
+  const body=new Uint8Array([0,255,1,128]),received:number[]=[],progress:number[]=[];
+  const sink={write:async(chunk:Uint8Array)=>{received.push(...chunk);},close:async()=>{progress.push(-1);},abort:async()=>{progress.push(-2);}};
+  const r=new Response(body,{headers});
+  const length=helpers.artifactResponseLength(r,choice,8*1024*1024);
+  await helpers.streamArtifactToSink(r,length,new AbortController().signal,sink,(n:number)=>progress.push(n));
+  expect(received).toEqual([...body]);expect(progress).toEqual([4,-1]);
+  const short=new Response(body.subarray(0,3),{headers});
+  await expect(helpers.streamArtifactToSink(short,4,new AbortController().signal,sink,()=>{})).rejects.toThrow("Incomplete artifact");
+  expect(progress.at(-1)).toBe(-2);
+  expect(()=>helpers.artifactResponseLength(new Response(null,{headers:{...headers,"content-length":"9000000","x-znect-artifact-size":"9000000"}}),{...choice,size:null},8*1024*1024)).toThrow();
+  expect(()=>helpers.artifactResponseLength(new Response(body,{status:206,headers}),choice,8*1024*1024)).toThrow();
+ });
+ it("aborts the destination instead of committing on cancellation or excess bytes",async()=>{
+  const state:string[]=[],ac=new AbortController();
+  const sink={write:async()=>{ac.abort();},close:async()=>{state.push("close");},abort:async()=>{state.push("abort");}};
+  await expect(helpers.streamArtifactToSink(new Response(new Uint8Array(4)),4,ac.signal,sink,()=>{})).rejects.toThrow();
+  expect(state).toEqual(["abort"]);
+  await expect(helpers.streamArtifactToSink(new Response(new Uint8Array(5)),4,new AbortController().signal,sink,()=>{})).rejects.toThrow();
+  expect(state).toEqual(["abort","abort"]);
+ });
 });

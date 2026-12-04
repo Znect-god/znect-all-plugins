@@ -55,6 +55,7 @@ ${connectionFilePanel("web")}
 <div class="actions"><button id="job-details" type="button">Details</button><button id="job-tests" type="button">Tests</button><button id="job-artifacts" type="button">Artifacts</button></div>
 <div class="actions"><label for="job-step">Step</label><select id="job-step"></select><label for="job-stream">Stream</label><select id="job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="job-read-log" type="button" disabled>Read log</button></div>
 <div class="actions"><label for="job-artifact">Artifacts</label><select id="job-artifact"></select><button id="job-read-artifact" type="button" disabled>Read artifact</button></div>
+<div id="job-download-panel" hidden><div class="actions"><label for="job-download-choice">Downloadable artifacts</label><select id="job-download-choice"></select><button id="job-download" type="button" disabled>Save artifact</button><button id="job-download-copy" type="button" disabled>Copy download path</button><button id="job-download-cancel" type="button" hidden>Cancel download</button></div><p class="small">Large files require a browser with direct file saving or a streaming HTTP client. No automatic extraction or execution.</p><progress id="job-download-progress" max="1" value="0" hidden aria-label="Download progress"></progress><p id="job-download-status" role="status" aria-live="polite"></p></div>
 <p id="job-status" role="status" aria-live="polite"></p><pre id="job-output" tabindex="0"></pre></section>
 <p class="small">Read-only service. This dashboard cannot start, retry, cancel, modify, or deploy pipelines. CircleCI credentials remain on the server.</p>
 </main>
@@ -91,9 +92,11 @@ ${connectionFilePanel("web")}
   var jobStatus=document.getElementById("job-status");
   var jobSteps=document.getElementById("job-step");
   var jobArtifacts=document.getElementById("job-artifact");
-  var activeJob=null,jobEpoch=0,jobBusy=false,stepChoices=[],artifactChoices=[];
-  function jobControls(busy){jobBusy=busy;["job-details","job-tests","job-artifacts"].forEach(function(id){document.getElementById(id).disabled=busy;});document.getElementById("job-read-log").disabled=busy||!stepChoices.length;document.getElementById("job-read-artifact").disabled=busy||!artifactChoices.length;}
-  function clearJob(){jobEpoch++;activeJob=null;stepChoices=[];artifactChoices=[];jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
+  var activeJob=null,jobEpoch=0,jobBusy=false,stepChoices=[],artifactChoices=[],downloadChoices=[],jobTransfer=null;
+  var downloadPanel=document.getElementById("job-download-panel"),downloadSelect=document.getElementById("job-download-choice"),downloadStatus=document.getElementById("job-download-status"),downloadProgress=document.getElementById("job-download-progress");
+  function resetDownloads(){downloadChoices=[];downloadPanel.hidden=true;downloadProgress.hidden=true;downloadProgress.value=0;downloadStatus.textContent="";delete downloadStatus.dataset.uiText;delete downloadStatus.dataset.uiFormat;downloadSelect.replaceChildren();}
+  function jobControls(busy){jobBusy=busy;var blocked=busy||!!jobTransfer;["job-details","job-tests","job-artifacts"].forEach(function(id){document.getElementById(id).disabled=blocked;});document.getElementById("job-read-log").disabled=blocked||!stepChoices.length;document.getElementById("job-read-artifact").disabled=blocked||!artifactChoices.length;downloadSelect.disabled=blocked;document.getElementById("job-download").disabled=blocked||!downloadChoices.length;document.getElementById("job-download-copy").disabled=blocked||!downloadChoices.length;document.getElementById("job-download-cancel").hidden=!jobTransfer;}
+  function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];artifactChoices=[];resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
   var exportPanel=document.getElementById("export-panel");
   var exportPreview=document.getElementById("export-preview");
   function discardExport(){pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";}
@@ -349,12 +352,19 @@ ${connectionFilePanel("web")}
     jobPanel.scrollIntoView({block:"start"});
   }
   async function loadJob(operation,choice){
-    if(!activeJob||(!token&&!sessionActive)||jobBusy)return;
+    if(!activeJob||(!token&&!sessionActive)||jobBusy||jobTransfer)return;
     var id=activeJob,version=sessionVersion,epoch=++jobEpoch,project=currentProject,connection=currentConnection;
     var current=function(){return version===sessionVersion&&epoch===jobEpoch&&id===activeJob&&project===currentProject&&connection===currentConnection;};
     jobControls(true);uiSet(jobStatus,"Loading job data…");jobOutput.textContent="";
     try{
-      var data=await request(jobDiagnosticPath(id,project,connection,operation,choice));
+      var path=jobDiagnosticPath(id,project,connection,operation,choice),downloadEnabled=false;
+      if(operation==="artifacts"){
+        resetDownloads();
+        downloadEnabled=hasArtifactDownload(await request("/api/v1/bridge").catch(function(){return null;}));
+        if(!current())return;
+        if(downloadEnabled)path+="&download_info=descriptor-v1";
+      }
+      var data=await request(path);
       if(!current())return;
       validateJobResponse(data,id,project,connection,operation,choice);
       if(operation==="details"){
@@ -366,6 +376,11 @@ ${connectionFilePanel("web")}
         artifactChoices=jobArtifactChoices(data.artifacts);
         fillChoices(jobArtifacts,artifactChoices,function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);});
         document.getElementById("job-read-artifact").disabled=!artifactChoices.length;
+        if(downloadEnabled){
+          downloadChoices=artifactDownloadChoices(data);
+          fillChoices(downloadSelect,downloadChoices,function(item){return item.path+(item.execution===null?"":" · "+item.execution)+(item.size===null?"":" · "+item.size+" B");});
+          downloadPanel.hidden=!downloadChoices.length;
+        }
       }
       jobOutput.textContent=JSON.stringify(data,null,2);
       if(operation==="logs"&&typeof data.output==="string")jobOutput.textContent=data.output;
@@ -375,6 +390,66 @@ ${connectionFilePanel("web")}
     }catch(error){if(current()){uiSet(jobStatus,error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");if(error?.jobFailure)jobOutput.textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{if(current())jobControls(false);}
   }
+  function selectedDownload(){return downloadChoices[Number(downloadSelect.value)];}
+  async function saveArtifact(){
+    var item=selectedDownload();
+    if(!activeJob||(!token&&!sessionActive)||jobBusy||jobTransfer||!item)return;
+    var id=activeJob,version=sessionVersion,epoch=jobEpoch,project=currentProject,connection=currentConnection;
+    var controller=new AbortController();jobTransfer=controller;
+    var current=function(){return jobTransfer===controller&&version===sessionVersion&&epoch===jobEpoch&&id===activeJob&&project===currentProject&&connection===currentConnection;};
+    var handle=null,response=null,sink=null,delegated=false;
+    var direct=typeof window.showSaveFilePicker==="function";
+    jobControls(false);downloadProgress.hidden=true;downloadProgress.value=0;
+    try{
+      if(direct)handle=await window.showSaveFilePicker({suggestedName:artifactFilename(item.path)});
+      else if(item.size===null||item.size>SMALL_ARTIFACT_LIMIT){uiSet(downloadStatus,"Direct file saving is unavailable. Use the download path in an authorized streaming client.");return;}
+      if(!current()||controller.signal.aborted)return;
+      uiSet(downloadStatus,"Downloading artifact…");
+      var path=artifactDownloadPath(id,project,connection,item);
+      response=await fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/octet-stream"}:{Authorization:"Bearer "+token,Accept:"application/octet-stream"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});
+      if(!current()||controller.signal.aborted)return;
+      if(!response.ok){uiSet(downloadStatus,response.status===429?"Rate limited. Wait before requesting again.":"Artifact download unavailable. Check your access and retry.");return;}
+      var length=artifactResponseLength(response,item,direct?BROWSER_ARTIFACT_LIMIT:SMALL_ARTIFACT_LIMIT);
+      if(direct)sink=await handle.createWritable();
+      else{
+        var chunks=[];
+        sink={write:async function(bytes){chunks.push(bytes.slice());},abort:async function(){chunks=[];},close:async function(){
+          var blob=new Blob(chunks,{type:"application/octet-stream"});chunks=[];
+          var objectUrl=URL.createObjectURL(blob),link=document.createElement("a");
+          try{link.href=objectUrl;link.download=artifactFilename(item.path);document.body.appendChild(link);link.click();}finally{link.remove();setTimeout(function(){URL.revokeObjectURL(objectUrl);},30000);}
+        }};
+      }
+      if(!current()||controller.signal.aborted)return;
+      downloadProgress.hidden=false;downloadProgress.max=length||1;
+      var last=0;
+      delegated=true;
+      await streamArtifactToSink(response,length,controller.signal,sink,function(received,total){
+        if(!current())return;
+        var now=Date.now();
+        if(received!==total&&now-last<250)return;last=now;
+        downloadProgress.value=received;
+        uiFormat(downloadStatus,function(tr){return tr("Downloading artifact…")+" "+received+" / "+total+" B";});
+      });
+      if(current()){
+        downloadProgress.value=length||1;
+        uiSet(downloadStatus,direct?"Artifact saved. Verify a trusted checksum separately.":"Artifact passed to browser downloads. Check the saved file.");
+      }
+    }catch(error){if(current())uiSet(downloadStatus,controller.signal.aborted||error?.name==="AbortError"?"Artifact download cancelled.":"Artifact download failed. No complete file was confirmed.");}
+    finally{
+      if(!delegated){try{void response?.body?.cancel().catch(()=>{});}catch{}try{await sink?.abort();}catch{}}
+      if(current()){if(controller.signal.aborted)uiSet(downloadStatus,"Artifact download cancelled.");jobTransfer=null;jobControls(false);}
+    }
+  }
+  document.getElementById("job-download").addEventListener("click",saveArtifact);
+  document.getElementById("job-download-cancel").addEventListener("click",function(){if(jobTransfer)jobTransfer.abort();});
+  document.getElementById("job-download-copy").addEventListener("click",async function(){
+    var item=selectedDownload(),epoch=jobEpoch,version=sessionVersion;
+    if(!activeJob||!item||jobBusy||jobTransfer)return;
+    var path=artifactDownloadPath(activeJob,currentProject,currentConnection,item);
+    try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion)uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
+    catch{if(epoch===jobEpoch&&version===sessionVersion){jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
+  });
+  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();});
   document.getElementById("job-close").addEventListener("click",clearJob);
   document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
   document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});

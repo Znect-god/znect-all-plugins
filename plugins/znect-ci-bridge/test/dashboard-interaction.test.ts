@@ -20,11 +20,12 @@ const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
 describe("emitted dashboard interaction",()=>{
   it("loads a selected job, reads only scoped logs, suppresses duplicate and stale requests",async()=>{
     const nodes:Record<string,Node>={};
-    const get=(id:string)=>nodes[id]??=(new Node(["project","connection","job-step","job-stream","job-artifact","ui-language","ui-theme"].includes(id)?"select":"div"));
+    const get=(id:string)=>nodes[id]??=(new Node(["project","connection","job-step","job-stream","job-artifact","job-download-choice","ui-language","ui-theme"].includes(id)?"select":"div"));
     get("ui-theme").value="auto";get("job-stream").value="stdout";
     const root={lang:"en",dataset:{}};
     const media={matches:true,addEventListener(){}};
-    const win={matchMedia:()=>media};
+    const saved:number[]=[],pickerNames:string[]=[];let committed=0;
+    const win={matchMedia:()=>media,showSaveFilePicker:async(options:{suggestedName:string})=>{pickerNames.push(options.suggestedName);return {createWritable:async()=>({write:async(chunk:Uint8Array)=>{saved.push(...chunk);},close:async()=>{committed++;},abort:async()=>{}})};}};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
     let holdLog=false,holdRuns=false,partialRun=false,providerDown=false;
@@ -34,6 +35,15 @@ describe("emitted dashboard interaction",()=>{
       const url=new URL(path,"https://bridge.example");
       calls.push({path,auth:new Headers(init.headers).get("authorization")});
       if(url.pathname==="/api/v1/projects")return Response.json({projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]},{id:"other",name:"Other",connections:[{id:"other-ci",provider:"circleci"}]}]});
+      if(url.pathname==="/api/v1/bridge")return Response.json({service:"znect-ci-bridge",client_authentication:"verified_for_this_request",artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,requires_explicit_project_connection_and_path:true,credentials_in_url:false}});
+      if(url.pathname==="/api/v1/jobs/"+jobId+"/artifacts"){
+        expect(url.searchParams.get("download_info")).toBe("descriptor-v1");
+        return Response.json({...scope,artifacts:[{path:"build/app.apk",execution:0,size:4}],artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",requires_separately_verified_web_access:true,availability:"not_checked",raw_binary_in_mcp:false,candidates:[{artifact_path:"build/app.apk",execution:0,size_bytes:4}]}});
+      }
+      if(url.pathname==="/api/v1/jobs/"+jobId+"/artifact-download"){
+        expect(url.searchParams.get("artifact_path")).toBe("build/app.apk");expect(url.searchParams.get("execution")).toBe("0");
+        return new Response(new Uint8Array([0,255,1,128]),{headers:{"content-length":"4","x-znect-artifact-size":"4","content-type":"application/octet-stream","content-disposition":'attachment; filename="app.apk"'}});
+      }
       if(url.pathname==="/api/v1/status")return Response.json({provider_availability:"available",project:{name:url.searchParams.get("project_id")},connection:{id:url.searchParams.get("connection_id")}});
       if(url.pathname==="/api/v1/runs"){
         if(providerDown)return Response.json({provider_error:"circleci_upstream_error",upstream_http:500,retryable:true},{status:503});
@@ -51,7 +61,7 @@ describe("emitted dashboard interaction",()=>{
       throw Error("Unexpected path "+path);
     };
     const document={documentElement:root,getElementById:get,createElement:(tag:string)=>new Node(tag),querySelectorAll:()=>[],body:new Node()};
-    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder};
+    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder,AbortController};
     const scripts=Array.from(DASHBOARD_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g),match=>match[1]);
     expect(scripts.length).toBe(2);
     for(const script of scripts)runInNewContext(script,context);
@@ -91,6 +101,11 @@ describe("emitted dashboard interaction",()=>{
     const path=calls.at(-1)!.path;
     expect(path).toContain("project_id=forge");expect(path).toContain("connection_id=circle");expect(path).toContain("step_num=3");expect(path).toContain("execution=2");
     expect(calls.every(call=>call.auth==="Bearer web-test-token"&&call.path.startsWith("/api/v1/"))).toBe(true);
+    get("job-artifacts").click();await settle();
+    expect(get("job-download-panel").hidden).toBe(false);expect(get("job-read-artifact").disabled).toBe(true);
+    await get("job-download").click();
+    expect(pickerNames).toEqual(["app.apk"]);expect(saved).toEqual([0,255,1,128]);expect(committed).toBe(1);
+    expect(get("job-download-status").textContent).toContain("Artifact saved.");
     holdLog=true;const before=calls.length;
     get("job-read-log").click();get("job-read-log").click();
     expect(calls.length).toBe(before+1);expect(get("job-read-log").disabled).toBe(true);
