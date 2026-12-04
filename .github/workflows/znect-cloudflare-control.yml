@@ -65,13 +65,27 @@ jobs:
             npm ci
           fi
       - name: Execute scoped request
-        if: steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
+        if: steps.request.outputs.operation != 'oauth_staging_create' && steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: 'false'
         run: node plugins/znect-ci-bridge/deploy/public/github-control.mjs
+      - name: Create isolated E6 staging with dedicated temporary token
+        if: steps.request.outputs.operation == 'oauth_staging_create'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo 'E6 staging token is not configured; no upload attempted.' >&2
+            exit 1
+          fi
+          node plugins/znect-ci-bridge/deploy/public/github-control.mjs
       - name: Upload original version without activation (explicit grant only)
         if: steps.request.outputs.operation == 'original_upload'
         env:
