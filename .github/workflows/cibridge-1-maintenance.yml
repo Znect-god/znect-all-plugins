@@ -1,0 +1,84 @@
+name: Cibridge 1.0 exact maintenance validation (no deploy)
+on:
+  push:
+    branches: [ci-bridge-2.0]
+    paths: ['.github/cibridge-1-maintenance-check.json']
+permissions:
+  contents: read
+concurrency:
+  group: cibridge-1-maintenance-validation
+  cancel-in-progress: false
+jobs:
+  exact-maintenance:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-check]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact control revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate exact one-shot source pins
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/cibridge-1-maintenance-check.json"
+          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"validate-1.0-large-log",public_source:"d8fb8019790795205420f887c222feaf1febf214",original_source:"3a302102de3603dffe6454f9bb7d73deeb51bb54"}))process.exit(1)'
+          git merge-base --is-ancestor d8fb8019790795205420f887c222feaf1febf214 "$GITHUB_SHA"
+          git merge-base --is-ancestor 3a302102de3603dffe6454f9bb7d73deeb51bb54 "$GITHUB_SHA"
+      - name: Checkout exact public 1.0 candidate
+        uses: actions/checkout@v4
+        with:
+          ref: d8fb8019790795205420f887c222feaf1febf214
+          path: maintenance-public
+          persist-credentials: false
+      - name: Checkout exact original 1.0 candidate
+        uses: actions/checkout@v4
+        with:
+          ref: 3a302102de3603dffe6454f9bb7d73deeb51bb54
+          path: maintenance-original
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Exact original 1.0 types, tests, audit and dry-run
+        working-directory: maintenance-original/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "3a302102de3603dffe6454f9bb7d73deeb51bb54"
+          node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
+          npm ci
+          npm audit --audit-level=high
+          npm run check
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
+          test -s "$RUNNER_TEMP/maintenance-original/index.js"
+      - name: Exact public 1.0 types, tests, audit and dry-run
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "d8fb8019790795205420f887c222feaf1febf214"
+          node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
+          npm ci
+          npm audit --audit-level=high
+          npm run check
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/maintenance-public"
+          test -s "$RUNNER_TEMP/maintenance-public/public-worker.js"
+      - name: Actual local public isolation and legacy binding regression
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          node scripts/workerd-public-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js"
+          node scripts/workerd-legacy-persistence-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js" "$RUNNER_TEMP/maintenance-original/index.js"
+      - name: Actual local 5.65 MB large-log acceptance
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/.github/scripts/cibridge-1-large-log-smoke.mjs" scripts/maintenance-large-log-smoke.mjs
+          node scripts/maintenance-large-log-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js" "$RUNNER_TEMP/maintenance-original/index.js"
+      - name: Record exact acceptance (not deployment)
+        run: |
+          node -e 'console.log(JSON.stringify({maintenance_1_0_validation:true,public_source:"d8fb8019790795205420f887c222feaf1febf214",original_source:"3a302102de3603dffe6454f9bb7d73deeb51bb54",deployed:false,provider_live_verified:false}))'
