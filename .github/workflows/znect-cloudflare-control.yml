@@ -61,7 +61,7 @@ jobs:
       - name: Install locked dependencies for explicit deployment
         working-directory: plugins/znect-ci-bridge
         run: |
-          if node -e 'process.exit(["public_upload","original_upload","original_policy_upload","original_policy_refresh"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
+          if node -e 'process.exit(["public_upload","original_upload","original_policy_upload","original_policy_refresh","oauth_staging_create"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
             npm ci
           fi
       - name: Execute scoped request

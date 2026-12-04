@@ -102,3 +102,21 @@ test("E6 staging preflight is exact read-only and never treats billing ambiguity
  });
  assert.equal(collision.workers_plan,"explicit_free_subscription");assert.equal(collision.resource_slots_observed,false);assert.equal(collision.free_capacity_verified,false);
 });
+
+
+import {isStagingCreate,stagingConfig,stagingSource,createRequestId,inspectNewTarget,validateStagingVersion} from "../deploy/public/oauth-staging-create.mjs";
+test("E6 create grant is fixed new staging only, SQLite and no existing bindings",async()=>{
+ const q={operation:"oauth_staging_create",request_id:createRequestId,source_sha:stagingSource};
+ assert.equal(parseRequest(q),q);assert.equal(isStagingCreate(q),true);
+ for(const bad of [{...q,source_sha:"a".repeat(40)},{...q,worker:"production"},{...q,request_id:"other"}])assert.throws(()=>parseRequest(bad));
+ const config=stagingConfig("/fixture/src/public-worker.ts");
+ assert.equal(config.name,"znect-ci-bridge-public-e6-oauth-staging");assert.equal(config.vars.PUBLIC_OAUTH_STORAGE,"durable-object");
+ assert.equal(config.kv_namespaces,undefined);assert.equal(config.services,undefined);assert.equal(config.triggers,undefined);assert.equal(config.vars.PUBLIC_SESSION_KEY,undefined);assert.equal(config.preview_urls,false);
+ assert.equal(config.durable_objects.bindings.every(x=>!x.script_name&&!x.environment),true);
+ const bindings=[...Object.entries(config.vars).map(([name,text])=>({name,type:"plain_text",text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text"},...config.durable_objects.bindings.map((x,i)=>({...x,type:"durable_object_namespace",namespace_id:String(i+1).repeat(32)})),...config.ratelimits.map(x=>({...x,type:"ratelimit"}))];
+ const version={resources:{bindings,script_runtime:{migration_tag:"public-v2",compatibility_flags:config.compatibility_flags}}};
+ assert.equal(validateStagingVersion(version),true);
+ assert.throws(()=>validateStagingVersion({resources:{...version.resources,bindings:[...bindings,{name:"LEGACY_BRIDGE",type:"service"}]}}));
+ const fake=async(url,init)=>{assert.equal(init.method,"GET");const path=new URL(url).pathname;return Response.json({success:true,result:path.endsWith("/workers/subdomain")?{subdomain:"znect699"}:[{id:config.name}]});};
+ await assert.rejects(inspectNewTarget({account:"a".repeat(32),token:"fixture"},fake),/already exists/);
+});

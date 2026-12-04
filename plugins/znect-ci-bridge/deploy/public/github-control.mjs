@@ -12,6 +12,7 @@ import {parseCronPreflight} from "./cron-trial-preflight.mjs";
 import {parseLiveTrial} from "./cron-live-trial.mjs";
 import {parseHttpAudit} from "./cron-http-audit.mjs";
 import {inspectOAuthStaging,stagingRequestId} from "./oauth-staging-preflight.mjs";
+import {isStagingCreate,createOAuthStaging} from "./oauth-staging-create.mjs";
 const repo="Znect-god/znect-all-plugins", branch="ci-bridge-2.0";
 const requestPath=".github/znect-cloudflare-request.json";
 const shaPattern=/^[a-f0-9]{40}$/;
@@ -20,6 +21,7 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
+ if(isStagingCreate(value))return value;
  if(value.operation==="oauth_staging_preflight"&&keys==="operation,request_id"&&value.request_id===stagingRequestId)return value;
  if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-api-capability-after-cron-20261203")return value;
  if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&value.request_id==="original-2-0-0-preview-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
@@ -72,6 +74,17 @@ async function main(){
  if(request.operation==="oauth_staging_preflight"){
   const observation=await inspectOAuthStaging(credentials);
   console.log(JSON.stringify({e6_oauth_staging_preflight:observation}));
+  return;
+ }
+ if(request.operation==="oauth_staging_create"){
+  if(process.env.GITHUB_RUN_ATTEMPT!=="1")throw Error("Staging retry denied");
+  git(["merge-base","--is-ancestor",request.source_sha,head]);
+  const permitted=new Set([requestPath,".github/workflows/znect-cloudflare-control.yml","plugins/znect-ci-bridge/deploy/public/github-control.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs","plugins/znect-ci-bridge/test/cloudflare-control.node.mjs","plugins/znect-ci-bridge/documentation/MCP_REMOTE_ACCEPTANCE.md","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md"]);
+  const changed=git(["diff","--name-only",request.source_sha,head]).split("\n");
+  if(!changed.includes(requestPath)||changed.some(p=>!permitted.has(p)))throw Error("Staging source changed");
+  const guard=()=>{if(current()!==head)throw Error("Staging request changed");};
+  const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+  await createOAuthStaging({credentials,root,guard,verify:()=>verifyChecks(request.source_sha,get)});
   return;
  }
  const report=await inspectHosted(credentials);
