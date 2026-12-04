@@ -1,8 +1,10 @@
 {
-  "operation": "upload-preview-activate-public-1.0",
-  "request_id": "cibridge-1-public-maintenance-20261204",
+  "operation": "activate-existing-public-1.0",
+  "request_id": "cibridge-1-public-activate-20261204",
   "source_sha": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
+  "version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
   "original_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
   "validation_run": 47301312992,
-  "original_run": 47304461628
+  "original_run": 47304461628,
+  "preview_run": 47305059435
 }
