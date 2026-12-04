@@ -1,3 +1,4 @@
+import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog } from "./large-log";
 import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
@@ -518,6 +519,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const step = stepRaw === null ? -1 : Number(stepRaw);
       const stream = url.searchParams.get("stream") ?? "stdout";
       if (operation === "logs" && (stepRaw === null || !/^\d+$/.test(stepRaw) || !Number.isSafeInteger(step) || step > 100000 || !["stdout","stderr"].includes(stream))) return json({error:"A valid step_num and stdout/stderr stream are required."},400);
+      let logView:ReturnType<typeof parseLargeLogOptions>=null;
+      if(operation==="logs"){
+        try{logView=parseLargeLogOptions(url.searchParams,maxChars);}
+        catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
+      }else if(["view","offset","start_line","snapshot","search"].some(k=>url.searchParams.has(k)))return json({error:"Log view parameters require logs operation."},400);
       const path = url.searchParams.get("artifact_path");
       // Text-only diagnostics. Never accept a caller-supplied URL or arbitrary binary/credential file.
       if (operation === "artifact" && (!path || path.length > 512 || !/\.(?:xml|json|jsonl|txt|log)$/i.test(path) ||
@@ -532,9 +538,16 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if (operation === "details") {
         payload = {...base, job:await adapter.getJob(scope,jobId)};
       } else if (operation === "logs") {
-        const result = await adapter.getJobLogs(scope,jobId,{step,execution:execution ?? 0,stream:stream as "stdout"|"stderr",maxBytes:maxChars*4});
-        const limited = limitText(redactKnownSecrets(result.text,env),maxChars,result.truncated);
-        payload = {...base,step_num:step,execution:execution ?? 0,stream,output:limited.text,truncated:limited.truncated};
+        const result = await adapter.getJobLogs(scope,jobId,{step,execution:execution ?? 0,stream:stream as "stdout"|"stderr",maxBytes:logView?LARGE_LOG_MAX_BYTES:maxChars*4});
+        if(logView){
+          try{
+            const projection=await inspectLargeLog(result.text,result.truncated,logView,JSON.stringify([scope.projectId,scope.connectionId,jobId,step,execution??0,stream]),text=>redactKnownSecrets(text,env));
+            payload={...base,step_num:step,execution:execution??0,stream,...projection};
+          }catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
+        }else{
+          const limited = limitText(redactKnownSecrets(result.text,env),maxChars,result.truncated);
+          payload = {...base,step_num:step,execution:execution ?? 0,stream,output:limited.text,truncated:limited.truncated};
+        }
       } else if (operation === "tests") {
         const result = await adapter.getTestReport(scope,jobId,maxChars*4);
         const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
