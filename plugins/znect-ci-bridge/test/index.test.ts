@@ -320,7 +320,8 @@ describe("MCP tool schemas and error boundary", () => {
         properties?: Record<string, { type?: string; maximum?: number; minimum?: number; enum?: string[] }>;
       };
     }>;
-    expect(tools).toHaveLength(15);
+    expect(tools.map(tool=>tool.name).sort()).toEqual(["check_connection","compare_runs","correlate_recent_events","diagnose_run","get_build_details","get_build_logs","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_run_details","get_run_history","list_job_artifacts","list_projects","list_recent_builds","list_recent_events","list_recent_runs"]);
+    expect(tools).toHaveLength(17);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
     expect(tools.map((tool) => tool.name)).toContain("list_recent_events");
     expect(tools.map((tool) => tool.name)).toContain("correlate_recent_events");
@@ -328,6 +329,8 @@ describe("MCP tool schemas and error boundary", () => {
     for (const name of ["check_connection", "list_recent_builds", "get_build_details", "get_build_logs", "list_recent_runs", "get_run_details", "get_job_details", "get_job_logs", "get_job_test_results", "list_job_artifacts", "get_job_artifact", "diagnose_run", "correlate_recent_events"]) {
       expect(byName[name].inputSchema?.properties?.project_id).toMatchObject({ type: "string" });
     }
+    expect(byName.compare_runs.inputSchema?.properties).toMatchObject({project_id:{type:"string"},connection_id:{type:"string"},baseline_run_id:{type:"string",format:"uuid"},current_run_id:{type:"string",format:"uuid"}});
+    expect(byName.get_run_history.inputSchema?.properties).toMatchObject({project_id:{type:"string"},connection_id:{type:"string"},current_run_id:{type:"string",format:"uuid"},limit:{type:"integer",minimum:1,maximum:30}});
     expect(byName.get_job_logs.inputSchema).toMatchObject({
       type: "object",
       properties: {

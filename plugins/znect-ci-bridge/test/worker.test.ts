@@ -874,7 +874,8 @@ describe("Worker HTTP boundary", () => {
       : JSON.parse(responseText);
     const tools = payload.result?.tools;
     expect(Array.isArray(tools)).toBe(true);
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(17);
+    expect(tools.map((tool:{name:string})=>tool.name).sort()).toEqual(["check_connection","compare_runs","correlate_recent_events","diagnose_run","get_build_details","get_build_logs","get_job_artifact","get_job_details","get_job_logs","get_job_test_results","get_run_details","get_run_history","list_job_artifacts","list_projects","list_recent_builds","list_recent_events","list_recent_runs"]);
     expect(tools.every((tool: { annotations?: { readOnlyHint?: boolean } }) =>
       tool.annotations?.readOnlyHint === true
     )).toBe(true);
