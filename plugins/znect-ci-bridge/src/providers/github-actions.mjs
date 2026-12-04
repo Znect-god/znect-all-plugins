@@ -94,7 +94,7 @@ export class GithubActionsMetadataReader{
  async #json(path){
   if(this.#blocked)throw this.#blocked;
   let signal=this.#budget.begin(this.#signal),response;
-  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION,"Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal});}
+  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION,"User-Agent":"Znect-CI-Bridge/2.0","Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal});}
   catch{throw new GithubActionsReadError(signal.aborted?"cancelled":"network_unavailable");}
   if(signal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
   if(response.status!==200){
@@ -111,7 +111,7 @@ export class GithubActionsMetadataReader{
   if(this.#blocked)throw this.#blocked;
   const signal=this.#budget.begin(this.#signal);
   let response;
-  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION,"Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal});}
+  try{response=await this.#fetcher(ORIGIN+this.#root+path,{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION,"User-Agent":"Znect-CI-Bridge/2.0","Cache-Control":"no-store"},redirect:"manual",cf:{cacheTtl:0,cacheEverything:false},credentials:"omit",signal});}
   catch{throw new GithubActionsReadError(signal.aborted?"cancelled":"network_unavailable");}
   if(signal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
   if(response.status!==302){
