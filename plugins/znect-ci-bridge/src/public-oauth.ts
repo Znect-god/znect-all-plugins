@@ -116,11 +116,11 @@ export async function fetchPublicOAuth(request:Request,env:PublicOAuthEnv,ctx:Ex
    scopesSupported:[READ,OFFLINE],clientIdMetadataDocumentEnabled:true,clientIdMetadataDocumentFallback:false,
    accessTokenTTL:900,refreshTokenTTL:604800,
    tokenExchangeCallback:async options=>{
-    if(!cfg.clients.has(options.clientId)||options.resource!==cfg.resource||!exactScope(options.requestedScope)||!validGrant(options.props)||await subject(options.props,env)!==options.userId)throw new OAuthError("invalid_grant");
+    if(!cfg.clients.has(options.clientId)||options.resource!==cfg.resource||!exactScope(options.requestedScope)||!validGrant(options.props)||await subject(options.props,env)!==options.userId)throw new OAuthError("invalid_grant",{description:"The authorized MCP connection is no longer available."});
     const verified=await proof(dispatch,cfg.origin,options.props.key,options.props.revision);
-    if(!verified.grant){if(verified.status===401||verified.status===403||verified.status===404)throw new OAuthError("invalid_grant");throw new OAuthError("temporarily_unavailable",{statusCode:503});}
+    if(!verified.grant){if(verified.status===401||verified.status===403||verified.status===404)throw new OAuthError("invalid_grant",{description:"The authorized MCP connection is no longer available."});throw new OAuthError("temporarily_unavailable",{description:"Connection verification temporarily unavailable.",statusCode:503,headers:{"Retry-After":"60"}});}
     const left=verified.grant.expiresAt===null?604800:Math.floor((verified.grant.expiresAt-Date.now())/1000);
-    if(left<60)throw new OAuthError("invalid_grant");
+    if(left<60)throw new OAuthError("invalid_grant",{description:"The authorized MCP connection is no longer available."});
     return {accessTokenTTL:Math.min(900,left),refreshTokenTTL:Math.min(604800,left)};
    }
   });
