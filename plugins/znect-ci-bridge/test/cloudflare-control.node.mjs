@@ -108,6 +108,7 @@ import {isStagingCreate,stagingConfig,stagingSource,createRequestId,inspectNewTa
 test("E6 create grant is fixed new staging only, SQLite and no existing bindings",async()=>{
  const q={operation:"oauth_staging_create",request_id:createRequestId,source_sha:stagingSource};
  assert.equal(parseRequest(q),q);assert.equal(isStagingCreate(q),true);
+ assert.throws(()=>parseRequest({...q,request_id:"e6-oauth-sqlite-staging-api-20261205"}));
  for(const bad of [{...q,source_sha:"a".repeat(40)},{...q,worker:"production"},{...q,request_id:"other"}])assert.throws(()=>parseRequest(bad));
  const config=stagingConfig("/fixture/src/public-worker.ts");
  assert.equal(config.name,"znect-ci-bridge-public-e6-oauth-staging");assert.equal(config.vars.PUBLIC_OAUTH_STORAGE,"durable-object");
