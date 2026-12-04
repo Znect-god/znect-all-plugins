@@ -165,18 +165,27 @@ try{
  // never perform repeated multi-GB transfers on every unrelated source edit.
  for(const size of [1024*1024,100*1024*1024,...(stress?[1024*1024*1024,3_000_000_000]:[])]){
   binarySizes.set("Independent",size);
-  const started=performance.now(),calls=providerCalls.length,r=await req(binaryRoute,savedWeb);
-  if(r.status!==200)throw Error("Binary download HTTP "+r.status+": "+(await r.text()).slice(0,200));
-  assert.equal(r.headers.get("content-length"),String(size));assert.equal(r.headers.get("x-znect-artifact-size"),String(size));
-  assert.equal(r.headers.get("content-type"),"application/octet-stream");assert.equal(r.headers.get("content-disposition"),'attachment; filename="app.apk"');
-  assert.equal(r.headers.get("set-cookie"),null);assert.equal(r.headers.get("x-private-header"),null);
-  const digest=createHash("sha256");let bytes=0,nextSample=64*1024*1024;
-  const rssStart=process.memoryUsage().rss;let rssPeak=rssStart;
-  for await(const chunk of r.body){digest.update(chunk);bytes+=chunk.length;if(bytes>=nextSample){rssPeak=Math.max(rssPeak,process.memoryUsage().rss);nextSample=bytes+64*1024*1024;}}
+  const started=performance.now(),calls=providerCalls.length;
+  // Sample before dispatch as well as during headers/body; the old baseline
+  // started after dispatchFetch resolved and could miss fixture-bridge buffering.
+  const measure=()=>{const {rss,heapUsed,external,arrayBuffers}=process.memoryUsage();return {rss,heapUsed,external,arrayBuffers};};
+  const baseline=stress?measure():null,peak=baseline?{...baseline}:null;
+  const sample=()=>{if(!peak)return;const m=measure();for(const key of Object.keys(peak))peak[key]=Math.max(peak[key],m[key]);};
+  const timer=stress?setInterval(sample,100):null;
+  let atHeaders=null,headerMs=0,bytes=0,nextSample=64*1024*1024;
+  const digest=createHash("sha256");
+  try{
+   const r=await req(binaryRoute,savedWeb);headerMs=Math.round(performance.now()-started);atHeaders=stress?measure():null;sample();
+   if(r.status!==200){await r.body?.cancel();throw Error("Binary download HTTP "+r.status);}
+   assert.equal(r.headers.get("content-length"),String(size));assert.equal(r.headers.get("x-znect-artifact-size"),String(size));
+   assert.equal(r.headers.get("content-type"),"application/octet-stream");assert.equal(r.headers.get("content-disposition"),'attachment; filename="app.apk"');
+   assert.equal(r.headers.get("set-cookie"),null);assert.equal(r.headers.get("x-private-header"),null);
+   for await(const chunk of r.body){digest.update(chunk);bytes+=chunk.length;if(bytes>=nextSample){sample();nextSample=bytes+64*1024*1024;}}
+  }finally{if(timer!==null)clearInterval(timer);sample();}
   const elapsed=Math.round(performance.now()-started);
   assert.equal(bytes,size);assert.equal(digest.digest("hex"),expectedBinaryHash(size));
   assert.ok(providerCalls.slice(calls).every(x=>x==="Independent"));
-  binaryMetrics.push({bytes,elapsed_ms:elapsed,provider_requests:providerCalls.length-calls,...(stress?{node_fixture_host_rss_start:rssStart,node_fixture_host_rss_peak_sampled:Math.max(rssPeak,process.memoryUsage().rss)}:{})});
+  binaryMetrics.push({bytes,elapsed_ms:elapsed,provider_requests:providerCalls.length-calls,...(stress?{headers_elapsed_ms:headerMs,node_fixture_host_rss_start:baseline.rss,node_fixture_host_rss_peak_sampled:peak.rss,node_fixture_host_memory_before_request:baseline,node_fixture_host_memory_at_headers:atHeaders,node_fixture_host_memory_peak_sampled:peak,worker_isolate_memory_measured:false}:{})});
   if(stress)console.log(JSON.stringify({e3_artifact_stress_sample:true,...binaryMetrics.at(-1),sha256_match:true,provider_live_verified:false,worker_isolate_memory_measured:false}));
  }
  console.log(JSON.stringify({e3_workerd_binary:true,stress,metrics:binaryMetrics,exact_sha256_match:true,fixed_content_length:true,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
@@ -212,6 +221,31 @@ try{
  assert.equal(received,resumeSize-offset);assert.equal(resumeHash.digest("hex"),expectedBinaryHash(resumeSize));
  binaryTag='"fixture-changed-object"';const changed=await resumedRequest();assert.equal(changed.status,409);assert.equal((await changed.json()).restart_required,true);
  console.log(JSON.stringify({e3_workerd_resume:true,total_bytes:resumeSize,retained_bytes:retained,resumed_bytes:received,elapsed_ms:Math.round(performance.now()-started),exact_sha256_match:true,changed_validator_denied:true,provider_live_verified:false}));
+ // Public has a different authorization boundary from Standard: exercise the
+ // actual isolated saved-key path with the private quota DO and legacy fence.
+ const nativeSize=1024*1024;binarySizes.set("Independent",nativeSize);binaryTag='"fixture-native-object"';
+ const nativeScope={project_id:independent.id,connection_id:connection,job_id:jobId(projects[1]),artifact_path:binaryPath,execution:0};
+ const issueNative=token=>req("/artifact-transfer/ticket",token,"POST",nativeScope,{"sec-fetch-site":"same-origin"});
+ const beforeDenied=providerCalls.length;
+ for(const token of [oldWeb,savedMcp,undefined]){
+  const rejected=await issueNative(token);assert.equal(rejected.status,401);await rejected.body?.cancel();
+ }
+ assert.equal(providerCalls.length,beforeDenied,"Denied native issue must not read provider");
+ const issuedNative=await issueNative(savedWeb),issueData=await issuedNative.json();
+ assert.equal(issuedNative.status,201,"Public native issue failed");
+ assert.equal(issueData.format,"native-post-v1");assert.equal(typeof issueData.ticket,"string");
+ const redeemNative=()=>mf.dispatchFetch(origin+"/artifact-transfer/redeem",{method:"POST",headers:{origin,"sec-fetch-site":"same-origin","content-type":"application/x-www-form-urlencoded"},body:"ticket="+issueData.ticket});
+ const nativeFile=await redeemNative();assert.equal(nativeFile.status,200,"Public native redeem failed");
+ assert.equal(nativeFile.headers.get("content-length"),String(nativeSize));
+ assert.equal(nativeFile.headers.get("accept-ranges"),"none");assert.equal(nativeFile.headers.get("etag"),null);
+ assert.equal(nativeFile.headers.get("x-private-header"),null);
+ let nativeBytes=0;const nativeDigest=createHash("sha256");
+ for await(const chunk of nativeFile.body){nativeBytes+=chunk.length;nativeDigest.update(chunk);}
+ assert.equal(nativeBytes,nativeSize);assert.equal(nativeDigest.digest("hex"),expectedBinaryHash(nativeSize));
+ const beforeReplay=providerCalls.length,replayed=await redeemNative();
+ assert.equal(replayed.status,409);await replayed.body?.cancel();assert.equal(providerCalls.length,beforeReplay,"Native replay must not read provider");
+ assert.ok(providerCalls.slice(beforeDenied).every(x=>x==="Independent"));
+ console.log(JSON.stringify({e3_public_native_workerd:true,bytes:nativeBytes,exact_sha256_match:true,wrong_mode_legacy_anonymous_denied:true,replay_denied_without_provider_read:true,external_network:false,provider_live_verified:false}));
  await mf.dispose();mf=undefined;
  // New runtime instance, same SQLite database. No browser/session memory retained.
  mf=start();
