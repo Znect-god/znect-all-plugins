@@ -1,4 +1,5 @@
 {
-  "operation": "inspect",
-  "request_id": "e6-staging-created-client-acceptance-hold-20261205"
+  "operation": "web_staging_acceptance",
+  "request_id": "e6-web-staging-acceptance-20261205",
+  "source_sha": "3efe10b6123f9c83d7c579e4885e019237963602"
 }
