@@ -45,19 +45,22 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
   execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",cert,"-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost"],{stdio:"ignore"});
   const ca=readFileSync(cert);
   // Port fixed in metadata only after binding. Local test sends correct Host with trusted ephemeral certificate.
-  const remoteEnv={CIRCLECI_TOKEN:"fake-circle-token",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci",projectSlug:"gh/Znect-god/znect-forge"}]}]})};
+  const remoteEnv={CIRCLECI_TOKEN:"fake-circle-token",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci",projectSlug:"gh/Znect-god/znect-forge"}]},{id:"other-project",name:"Other private project",connections:[{id:"circle",provider:"circleci",projectSlug:"gh/Example/Other"}]}]})};
+  const scopedConfig=oauthConfiguration({MCP_RESOURCE_URL:config.resource,MCP_OAUTH_ISSUER:config.issuer,MCP_INTROSPECTION_URL:config.introspectionEndpoint,MCP_INTROSPECTION_CLIENT_ID:config.clientId,MCP_INTROSPECTION_CLIENT_SECRET:config.clientSecret,MCP_ALLOWED_SUBJECTS:'["operator","other","revoked-grant"]',MCP_OAUTH_SUBJECT_GRANTS:JSON.stringify({version:1,grants:[{subject:"operator",connections:[{projectId:"forge",connectionId:"circle",provider:"circleci",projectSlug:"gh/Znect-god/znect-forge"}]},{subject:"other",connections:[{projectId:"other-project",connectionId:"circle",provider:"circleci",projectSlug:"gh/Example/Other"}]}]})});
+  let introspections=0;
   const verifier:typeof fetch=async(_input,init)=>{
-    const token=new URLSearchParams(String(init?.body)).get("token");
-    return Response.json({...claims,sub:token==="foreign"?"foreign":"operator",scope:token==="wrong-scope"?"ci:write":"ci:read",active:token!=="revoked"});
+    const token=new URLSearchParams(String(init?.body)).get("token");introspections++;
+    return Response.json({...claims,sub:token==="foreign"?"foreign":token==="other"?"other":token==="revoked-grant"?"revoked-grant":"operator",scope:token==="wrong-scope"?"ci:write":"ci:read",active:token!=="revoked"});
   };
-  const server=createRemoteServer({cert:ca,key:readFileSync(key)},config,remoteEnv,verifier,"https://standard.example");
+  const server=createRemoteServer({cert:ca,key:readFileSync(key)},scopedConfig,remoteEnv,verifier,"https://standard.example");
   await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
   t.after(()=>{server.closeAllConnections();server.close();});
   const addr=server.address();assert.ok(addr&&typeof addr!=="string");const port=addr.port;
-  const body=JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
-  function call(path:string,token?:string,extra:Record<string,string>={},method="POST"){
+  function call(path:string,token?:string,extra:Record<string,string>={},method="POST",tool?:string){
+    const rpcMethod=tool?"tools/call":"tools/list";
+    const body=JSON.stringify({jsonrpc:"2.0",id:1,method:rpcMethod,params:{...(tool?{name:tool,arguments:{}}:{}),_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
     return new Promise<{status:number;headers:Record<string,unknown>;text:string}>((resolve,reject)=>{
-      const req=request({hostname:"127.0.0.1",port,servername:"localhost",ca,path,method,headers:{Host:"bridge.example",Accept:"application/json, text/event-stream",...(method==="POST"?{"Content-Type":"application/json","Content-Length":String(Buffer.byteLength(body)),"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/list"}:{}),...(token?{Authorization:"Bearer "+token}:{}),...extra}},res=>{
+      const req=request({hostname:"127.0.0.1",port,servername:"localhost",ca,path,method,headers:{Host:"bridge.example",Accept:"application/json, text/event-stream",...(method==="POST"?{"Content-Type":"application/json","Content-Length":String(Buffer.byteLength(body)),"MCP-Protocol-Version":"2026-07-28","Mcp-Method":rpcMethod,...(tool?{"Mcp-Name":tool}:{})}:{}),...(token?{Authorization:"Bearer "+token}:{}),...extra}},res=>{
         const parts:Buffer[]=[];res.on("data",chunk=>parts.push(Buffer.from(chunk)));res.on("end",()=>resolve({status:res.statusCode??0,headers:res.headers,text:Buffer.concat(parts).toString()}));
       });req.on("error",reject);req.end(method==="POST"?body:undefined);
     });
@@ -76,6 +79,10 @@ test("real TLS process: discovery, 401 challenge, scope/subject checks, authoriz
   assert.equal((await call("/mcp","valid",{},"PUT")).status,405);
   const accepted=await call("/mcp","valid");assert.equal(accepted.status,200);assert.match(accepted.text,/get_job_logs/);
   assert.match(accepted.text,/securitySchemes/);assert.doesNotMatch(accepted.text,/fake-circle-token|test-resource-secret/);
+  const alpha=await call("/mcp","valid",{},"POST","list_projects"),beta=await call("/mcp","other",{},"POST","list_projects");
+  assert.equal(alpha.status,200);assert.equal(beta.status,200);assert.match(alpha.text,/Forge/);assert.doesNotMatch(alpha.text,/Other private project/);assert.match(beta.text,/Other private project/);assert.doesNotMatch(beta.text,/Forge/);
+  assert.equal((await call("/mcp","revoked-grant")).status,403);
+  const before=introspections;assert.equal((await call("/mcp","fake-circle-token")).status,401);assert.equal(introspections,before);
 });
 
 test("issuer preflight verifies public discovery without any secrets and refuses incompatible metadata",async()=>{
