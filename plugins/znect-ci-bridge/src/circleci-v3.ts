@@ -894,10 +894,14 @@ export async function openCircleCiJobArtifactStream(token:string,jobId:string,ar
   if(resume&&size!==undefined&&resume.offset>=size)throw new ArtifactResumeError();
   let resourceIdentity="";
   const response=await fetchAllowedArtifact(url,3,undefined,{token,jobId},stop,{offset:resume?.offset,onFinalUrl:final=>{
-    // Presigned authentication query parameters rotate; retain the immutable
-    // object version, when present, as well as native scope and storage path.
+    // Only documented S3 signature/authentication fields may rotate without
+    // invalidating identity. Unknown query fields (including versionId) can
+    // select another representation; preserve exact order and multiplicity.
+    const s3=/^(?:s3|.+\.s3)(?:[.-][a-z0-9-]+){0,2}\.amazonaws\.com$/.test(final.hostname);
+    const auth=new Set(["x-amz-algorithm","x-amz-credential","x-amz-date","x-amz-expires","x-amz-signedheaders","x-amz-signature","x-amz-security-token","awsaccesskeyid","signature","expires"]);
+    const identityQuery=[...final.searchParams].filter(([key])=>!(s3&&auth.has(key.toLowerCase())));
     resourceIdentity=JSON.stringify([scope.projectId,scope.projectSlug,scope.workflowId,jobId,artifactPath,selectedExecution??null,
-      final.origin,final.pathname,final.searchParams.get("versionId")]);
+      final.origin,final.pathname,identityQuery]);
   }});
   const transfer=await boundedArtifactStream(response,size,stop,{resourceIdentity,resume});
   return {path:artifactPath,execution:selectedExecution,...transfer};

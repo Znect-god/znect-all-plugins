@@ -802,13 +802,13 @@ describe("opt-in authenticated public binary download",()=>{
  function binaryFixture(enabled=true){
   const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false"};
   const bytes=new Uint8Array([0,255,1,128]),cancel=vi.fn(),size=bytes.length*4;
-  let etag='"provider-fixture-v1"',rangeBehavior="valid";
+  let etag='"provider-fixture-v1"',rangeBehavior="valid",storageQuery="signature=private";
   const provider=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
    const u=new URL(String(input));
    if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:u.searchParams.get("filter[slug]")}}]});
    if(u.pathname==="/api/v3/runs")return Response.json({data:[],page:{next:null}});
    if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",outcome:"success"}}});
-   if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[{attributes:{path,url:"https://fixture.s3.amazonaws.com/app.apk?signature=private",size,execution:0}}]});
+   if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[{attributes:{path,url:"https://fixture.s3.amazonaws.com/app.apk?"+storageQuery,size,execution:0}}]});
    if(u.hostname==="fixture.s3.amazonaws.com"){
     const range=new Headers(init?.headers).get("range");
     if(range&&rangeBehavior!=="ignore"){
@@ -821,7 +821,7 @@ describe("opt-in authenticated public binary download",()=>{
   });vi.stubGlobal("fetch",provider);
   const call=(p:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+p,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
   const session=async()=>{const r=await call("/public/session","POST",undefined,input("alpha",circleA));expect(r.status).toBe(201);return await r.json() as any;};
-  return {call,session,provider,cancel,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;}};
+  return {call,session,provider,cancel,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;},setStorageQuery:(value:string)=>{storageQuery=value;}};
  }
  it("keeps download disabled by default and rejects wrong mode, anonymous and range before provider reads",async()=>{
   const disabled=binaryFixture(false),a=await disabled.session(),before=disabled.provider.mock.calls.length;
@@ -854,6 +854,7 @@ describe("opt-in authenticated public binary download",()=>{
   expect(tag).toMatch(/^"zb1-[a-f0-9]{64}"$/);expect(tag).not.toContain("provider-fixture");expect(first.headers.get("accept-ranges")).toBe("bytes");
   const reader=first.body!.getReader(),prefix=(await reader.read()).value!;await reader.cancel();
   const headers={Range:"bytes=4-","If-Range":tag};
+  f.setStorageQuery("signature=rotated");
   const resumed=await f.call(route,"GET",a.webToken,undefined,headers);
   expect(resumed.status).toBe(206);expect(resumed.headers.get("content-range")).toBe("bytes 4-15/16");expect(resumed.headers.get("content-length")).toBe("12");expect(resumed.headers.get("x-znect-artifact-size")).toBe("16");expect(resumed.headers.get("etag")).toBe(tag);
   expect([...prefix,...new Uint8Array(await resumed.arrayBuffer())]).toEqual([0,255,1,128,0,255,1,128,0,255,1,128,0,255,1,128]);
@@ -864,6 +865,12 @@ describe("opt-in authenticated public binary download",()=>{
     const rejected=await f.call(route,"GET",a.webToken,undefined,headers);
     expect(rejected.status).toBe(409);expect(await rejected.json()).toMatchObject({restart_required:true});
   }
+  f.setRangeBehavior("valid");f.setEtag('"provider-fixture-v1"');f.setStorageQuery("signature=rotated&versionId=other");
+  const changedObject=await f.call(route,"GET",a.webToken,undefined,headers);expect(changedObject.status).toBe(409);
+  expect(await changedObject.json()).toMatchObject({restart_required:true});
+  f.setStorageQuery("signature=rotated&unknown_selector=other");
+  const changedSelector=await f.call(route,"GET",a.webToken,undefined,headers);expect(changedSelector.status).toBe(409);
+  expect(await changedSelector.json()).toMatchObject({restart_required:true});
   const before=f.provider.mock.calls.length;
   for(const range of ["bytes=0-","bytes=4-7","bytes=-4","bytes=4-,8-","bytes=3000000000-"])expect((await f.call(route,"GET",a.webToken,undefined,{Range:range,"If-Range":tag})).status).toBe(400);
   expect((await f.call(route,"GET",a.webToken,undefined,{Range:"bytes=4-","If-Range":"W/"+tag})).status).toBe(400);

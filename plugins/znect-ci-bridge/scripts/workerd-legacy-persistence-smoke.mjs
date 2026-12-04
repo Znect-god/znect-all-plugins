@@ -24,10 +24,12 @@ const jobId=p=>p.name==="Original"?uuid(21):uuid(22);
 const logSizes=new Map();
 const binaryPath="build/app.apk",binarySizes=new Map(),binaryBlock=new Uint8Array(64*1024);
 for(let i=0;i<binaryBlock.length;i++)binaryBlock[i]=(i*31+17)&255;
-function binaryBody(size){
- let emitted=0;return new ReadableStream({pull(c){
+let binaryTag='"fixture-stable-object"';
+function binaryBody(size,start=0){
+ let emitted=start;return new ReadableStream({pull(c){
   if(emitted===size){c.close();return;}
-  const bytes=binaryBlock.subarray(0,Math.min(binaryBlock.length,size-emitted));
+  const offset=emitted%binaryBlock.length;
+  const bytes=binaryBlock.subarray(offset,Math.min(binaryBlock.length,offset+size-emitted));
   emitted+=bytes.length;c.enqueue(bytes);
  }},{highWaterMark:0});
 }
@@ -54,7 +56,11 @@ async function outboundService(request){
    unexpected.push("unexpected binary storage request");return out({},403);
   }
   providerCalls.push("Independent");
-  return new R(binaryBody(size),{headers:{"content-length":String(size),"content-type":"text/html","set-cookie":"fixture=secret","x-private-header":"secret"}});
+  const range=request.headers.get("range");
+  if(request.headers.has("if-range")){unexpected.push("bridge validator forwarded");return out({},403);}
+  const start=range===null?0:Number(/^bytes=([1-9][0-9]*)-$/.exec(range)?.[1]);
+  if(!Number.isSafeInteger(start)||start<0||start>=size){unexpected.push("unexpected binary range");return out({},416);}
+  return new R(binaryBody(size,start),{status:range===null?200:206,headers:{"content-length":String(size-start),"content-type":"text/html","set-cookie":"fixture=secret","x-private-header":"secret","accept-ranges":"bytes","etag":binaryTag,...(range===null?{}:{"content-range":"bytes "+start+"-"+(size-1)+"/"+size})}});
  }
  if(u.origin!=="https://circleci.com"||request.method!=="GET"||!owner){unexpected.push("unexpected network");return out({},403);}
  providerCalls.push(owner.name);
@@ -161,6 +167,36 @@ try{
   binaryMetrics.push({bytes,elapsed_ms:Math.round(performance.now()-started),provider_requests:providerCalls.length-calls});
  }
  console.log(JSON.stringify({e3_workerd_binary:true,metrics:binaryMetrics,exact_sha256_match:true,fixed_content_length:true,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
+ // Real local fixed-length 206 transport. Interrupt a larger file after
+ // retaining only a non-block-aligned prefix; retry a bounded time if the
+ // cancelled pipe's durable lease release is still in flight.
+ const resumeSize=25*1024*1024,offset=1_048_579;
+ binarySizes.set("Independent",resumeSize);
+ const initial=await req(binaryRoute,savedWeb);
+ assert.equal(initial.status,200);assert.equal(initial.headers.get("content-length"),String(resumeSize));
+ const validator=initial.headers.get("etag");assert.match(validator??"",/^"zb1-[a-f0-9]{64}"$/);
+ assert.equal(initial.headers.get("accept-ranges"),"bytes");
+ const reader=initial.body.getReader(),resumeHash=createHash("sha256");
+ let retained=0;
+ while(retained<offset){const chunk=await reader.read();assert.equal(chunk.done,false);const n=Math.min(chunk.value.length,offset-retained);resumeHash.update(chunk.value.subarray(0,n));retained+=n;}
+ await reader.cancel();
+ const resumeHeaders={Range:"bytes="+offset+"-","If-Range":validator};
+ async function resumedRequest(){
+  for(let i=0;i<15;i++){
+   const r=await req(binaryRoute,savedWeb,"GET",undefined,resumeHeaders);
+   if(r.status!==429)return r;
+   await r.body?.cancel();await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  throw Error("Cancelled binary lease was not released within fixture bound.");
+ }
+ const started=performance.now(),resumed=await resumedRequest();
+ if(resumed.status!==206)throw Error("Resume HTTP "+resumed.status+": "+(await resumed.text()).slice(0,200));
+ assert.equal(resumed.headers.get("content-length"),String(resumeSize-offset));assert.equal(resumed.headers.get("content-range"),"bytes "+offset+"-"+(resumeSize-1)+"/"+resumeSize);
+ assert.equal(resumed.headers.get("etag"),validator);assert.equal(resumed.headers.get("x-znect-artifact-size"),String(resumeSize));
+ let received=0;for await(const chunk of resumed.body){resumeHash.update(chunk);received+=chunk.length;}
+ assert.equal(received,resumeSize-offset);assert.equal(resumeHash.digest("hex"),expectedBinaryHash(resumeSize));
+ binaryTag='"fixture-changed-object"';const changed=await resumedRequest();assert.equal(changed.status,409);assert.equal((await changed.json()).restart_required,true);
+ console.log(JSON.stringify({e3_workerd_resume:true,total_bytes:resumeSize,retained_bytes:retained,resumed_bytes:received,elapsed_ms:Math.round(performance.now()-started),exact_sha256_match:true,changed_validator_denied:true,provider_live_verified:false}));
  await mf.dispose();mf=undefined;
  // New runtime instance, same SQLite database. No browser/session memory retained.
  mf=start();
