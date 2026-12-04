@@ -1,13 +1,13 @@
 // Owner-approved one-time NEW isolated Worker. No billing changes, no KV,
 // production bindings, existing-worker replacement, or arbitrary CLI commands.
 import {execFileSync} from "node:child_process";
-import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {mkdtempSync,writeFileSync,rmSync,readdirSync,readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {randomBytes} from "node:crypto";
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 export const stagingSource="3efe10b6123f9c83d7c579e4885e019237963602";
-export const createRequestId="e6-oauth-sqlite-staging-retry-20261205";
+export const createRequestId="e6-oauth-sqlite-staging-api-20261205";
 export const stagingOrigin="https://"+stagingWorker+".znect699.workers.dev";
 export const stagingRateIds=["2026120521","2026120522"];
 const hex=/^[a-f0-9]{32}$/i,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -108,19 +108,57 @@ export function stagingCliDiagnostic(error){
  ].filter(([,pattern])=>pattern.test(clean)).map(([category])=>category);
  return {exit_status:Number.isInteger(error?.status)?error.status:null,codes,http,categories};
 }
+// The Wrangler dry-run creates the same tested bundle; official script upload
+// API supplies a single initial migration for the two new SQLite classes.
+// No version of an existing Worker is ever replaced.
+export function stagingUploadMetadata(secret){
+ if(!/^[a-f0-9]{64}$/.test(secret||""))throw Error("Invalid generated staging secret");
+ const cfg=stagingConfig("/fixture/src/public-worker.ts");
+ return {main_module:"index.js",compatibility_date:cfg.compatibility_date,compatibility_flags:cfg.compatibility_flags,observability:{enabled:false},logpush:false,
+ bindings:[...Object.entries(cfg.vars).map(([name,text])=>({name,type:"plain_text",text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text",text:secret},...cfg.durable_objects.bindings.map(b=>({...b,type:"durable_object_namespace"})),...cfg.ratelimits.map(b=>({...b,type:"ratelimit"}))],
+ migrations:{new_tag:"public-v2",new_sqlite_classes:["PublicSessionStore","PublicQuotaStore"]},annotations:{"workers/tag":stagingSource}};
+}
+async function cloudWrite(credentials,method,suffix,body,fetcher){
+ if(!hex.test(credentials.account||"")||!credentials.token||!["PUT","POST"].includes(method)||suffix!==""&&suffix!=="/subdomain"||method==="PUT"&&suffix!==""||method==="POST"&&suffix!=="/subdomain")throw Error("Invalid staging operation");
+ const url="https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers/scripts/"+stagingWorker+suffix;
+ let r;try{r=await fetcher(url,{method,headers:{authorization:"Bearer "+credentials.token,accept:"application/json",...(suffix?{"content-type":"application/json"}:{})},body,redirect:"error",signal:AbortSignal.timeout(60000)});}catch{throw Error("Staging API outcome unknown; reconcile inventory");}
+ let data;try{data=await r.json();}catch{data=null;}
+ const errors=Array.isArray(data?.errors)?data.errors:[],codes=errors.map(e=>e?.code).filter(n=>Number.isSafeInteger(n)&&n>=0&&n<=99999999).slice(0,8);
+ const categories=stagingCliDiagnostic({stderr:errors.map(e=>typeof e?.message==="string"?e.message.slice(0,1000):"").join("\n")}).categories;
+ console.log(JSON.stringify({e6_staging_api:{operation:suffix?"route_enable":"script_upload",http:r.status,codes,categories,success:r.ok&&data?.success===true}}));
+ if(!r.ok||data?.success!==true)throw Error("Staging API refused operation; inspect before retry");
+}
+async function checkedVersionBeforeRoute(credentials,fetcher){
+ const get=cloudGet(credentials,fetcher),prefix="/workers/scripts/"+stagingWorker;
+ const deployment=(await get(prefix+"/deployments?per_page=1")).result.deployments?.[0];
+ if(!uuid.test(deployment?.id||"")||deployment.versions?.length!==1||deployment.versions[0].percentage!==100||!uuid.test(deployment.versions[0].version_id||""))throw Error("New staging deployment unverified");
+ const id=deployment.versions[0].version_id;
+ const version=(await get(prefix+"/versions/"+id)).result;
+ if(version.id!==id||version.annotations?.["workers/tag"]!==stagingSource)throw Error("Staging source annotation mismatch");
+ validateStagingVersion(version);
+}
 export async function createOAuthStaging({credentials,root,guard,verify,fetcher=fetch,run=execFileSync}){
  await verify();guard();
  const before=await inspectNewTarget(credentials,fetcher);console.log(JSON.stringify({e6_staging_preflight:before}));
  const dir=mkdtempSync(join(tmpdir(),"cibridge-e6-"));
- const config=join(dir,"wrangler.json"),secrets=join(dir,"secrets.json"),cli=join(root,"node_modules/.bin/wrangler");
+ const config=join(dir,"wrangler.json"),output=join(dir,"bundle"),cli=join(root,"node_modules/.bin/wrangler");
  try{
   writeFileSync(config,JSON.stringify(stagingConfig(resolve(root,"src/public-worker.ts"))),{mode:0o600,flag:"wx"});
-  writeFileSync(secrets,JSON.stringify({PUBLIC_SESSION_KEY:randomBytes(32).toString("hex")}),{mode:0o600,flag:"wx"});
-  const env={PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",CLOUDFLARE_ACCOUNT_ID:credentials.account,CLOUDFLARE_API_TOKEN:credentials.token,WRANGLER_SEND_METRICS:"false"};
-  const deploy=dry=>{try{run(cli,["deploy","--config",config,"--secrets-file",secrets,...(dry?["--dry-run"]:[])],{cwd:root,env,stdio:"pipe",timeout:600000,maxBuffer:8*1024*1024});}catch(e){console.log(JSON.stringify({e6_staging_cli_failed:dry?"dry_run":"create",...stagingCliDiagnostic(e)}));throw Error(dry?"Staging dry run failed":"Staging create failed; inspect before retry");}};
-  deploy(true);await verify();guard();await inspectNewTarget(credentials,fetcher);guard();
-  deploy(false);
-  // A failed post-check must not retry/overwrite or delete a new Worker.
+  // No cloud credentials are passed to bundler. No actual secrets on disk.
+  const env={PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",WRANGLER_SEND_METRICS:"false"};
+  try{run(cli,["deploy","--config",config,"--dry-run","--outdir",output],{cwd:root,env,stdio:"pipe",timeout:600000,maxBuffer:8*1024*1024});}catch(e){console.log(JSON.stringify({e6_staging_cli_failed:"dry_run",...stagingCliDiagnostic(e)}));throw Error("Staging bundle failed");}
+  const files=readdirSync(output,{withFileTypes:true}),modules=files.filter(x=>x.isFile()&&x.name.endsWith(".js"));
+  if(modules.length!==1||files.some(x=>x.isDirectory()||!x.isFile()||!/\.(?:js|map)$/.test(x.name)&&x.name!=="README.md"))throw Error("Unexpected staging bundle modules");
+  const code=readFileSync(join(output,modules[0].name));if(!code.length||code.length>10*1024*1024)throw Error("Staging bundle bounds");
+  const metadata=stagingUploadMetadata(randomBytes(32).toString("hex")),body=new FormData();
+  body.append("metadata",new Blob([JSON.stringify(metadata)],{type:"application/json"}),"metadata.json");
+  body.append("index.js",new Blob([code],{type:"application/javascript+module"}),"index.js");
+  await verify();guard();await inspectNewTarget(credentials,fetcher);guard();
+  await cloudWrite(credentials,"PUT","",body,fetcher);
+  // Only enable the new fixed test route after validating its actual deployed
+  // source annotation and isolated binding inventory. Never touch other routes.
+  await checkedVersionBeforeRoute(credentials,fetcher);guard();
+  await cloudWrite(credentials,"POST","/subdomain",JSON.stringify({enabled:true,previews_enabled:false}),fetcher);
   const receipt=await inspectCreated(credentials,fetcher),live=await probeStaging(fetcher);
   console.log(JSON.stringify({e6_oauth_staging_created:{source_sha:stagingSource,origin:stagingOrigin,...receipt,...live,production_changed:false,kv_created:false}}));
   return {receipt,live};

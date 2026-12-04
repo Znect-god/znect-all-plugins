@@ -79,7 +79,7 @@ async function main(){
  if(request.operation==="oauth_staging_create"){
   if(process.env.GITHUB_RUN_ATTEMPT!=="1")throw Error("Staging retry denied");
   git(["merge-base","--is-ancestor",request.source_sha,head]);
-  const permitted=new Set([requestPath,".github/workflows/znect-cloudflare-control.yml","plugins/znect-ci-bridge/deploy/public/github-control.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs","plugins/znect-ci-bridge/test/cloudflare-control.node.mjs","plugins/znect-ci-bridge/documentation/MCP_REMOTE_ACCEPTANCE.md","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md"]);
+  const permitted=new Set([requestPath,".github/workflows/znect-cloudflare-control.yml","plugins/znect-ci-bridge/deploy/public/github-control.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-preflight.mjs","plugins/znect-ci-bridge/test/cloudflare-control.node.mjs","plugins/znect-ci-bridge/documentation/MCP_REMOTE_ACCEPTANCE.md","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md"]);
   const changed=git(["diff","--name-only",request.source_sha,head]).split("\n");
   if(!changed.includes(requestPath)||changed.some(p=>!permitted.has(p)))throw Error("Staging source changed");
   const guard=()=>{if(current()!==head)throw Error("Staging request changed");};

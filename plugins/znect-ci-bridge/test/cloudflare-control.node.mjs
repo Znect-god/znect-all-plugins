@@ -129,3 +129,14 @@ test("staging CLI diagnostics report only fixed categories and numeric error cod
  assert.doesNotMatch(JSON.stringify(d),/fixture-secret|Bearer|private/);
  assert.equal(stagingCliDiagnostic({}).exit_status,null);
 });
+
+
+import {stagingUploadMetadata} from "../deploy/public/oauth-staging-create.mjs";
+test("staging API metadata uses a single initial SQLite migration and no inherited bindings",()=>{
+ const m=stagingUploadMetadata("a".repeat(64));
+ assert.equal(m.main_module,"index.js");assert.deepEqual(m.migrations,{new_tag:"public-v2",new_sqlite_classes:["PublicSessionStore","PublicQuotaStore"]});
+ assert.equal(m.keep_bindings,undefined);assert.equal(m.bindings.filter(b=>b.type==="secret_text").length,1);
+ assert.equal(m.bindings.filter(b=>b.type==="durable_object_namespace").every(b=>!b.namespace_id&&!b.script_name&&!b.environment),true);
+ assert.equal(m.bindings.some(b=>["service","kv_namespace"].includes(b.type)),false);
+ assert.throws(()=>stagingUploadMetadata("wrong"));
+});
