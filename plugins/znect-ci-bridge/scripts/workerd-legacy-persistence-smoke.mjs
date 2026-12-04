@@ -29,12 +29,20 @@ function binaryBody(size,start=0){
  let emitted=start;return new ReadableStream({pull(c){
   if(emitted===size){c.close();return;}
   const offset=emitted%binaryBlock.length;
-  const bytes=binaryBlock.subarray(offset,Math.min(binaryBlock.length,offset+size-emitted));
+  // Unique block index exposes dropped/reordered/repeated whole blocks,
+  // unlike a fixture that repeats an identical pattern across the entire file.
+  const block=binaryBlock.slice();
+  new DataView(block.buffer).setUint32(0,Math.floor(emitted/binaryBlock.length),true);
+  const bytes=block.subarray(offset,Math.min(block.length,offset+size-emitted));
   emitted+=bytes.length;c.enqueue(bytes);
  }},{highWaterMark:0});
 }
 function expectedBinaryHash(size){
- const hash=createHash("sha256");for(let i=0;i<size;i+=binaryBlock.length)hash.update(binaryBlock.subarray(0,Math.min(binaryBlock.length,size-i)));return hash.digest("hex");
+ const hash=createHash("sha256"),expected=Buffer.from(binaryBlock);
+ for(let i=0,index=0;i<size;i+=expected.length,index++){
+  expected.writeUInt32LE(index,0);hash.update(expected.subarray(0,Math.min(expected.length,size-i)));
+ }
+ return hash.digest("hex");
 }
 function logBody(owner,size){
  let emitted=0,done=false;
@@ -152,21 +160,26 @@ try{
  const binaryRoute="/api/v1/jobs/"+jobId(projects[1])+"/artifact-download?"+new URLSearchParams({project_id:independent.id,connection_id:connection,artifact_path:binaryPath,execution:"0"});
  const capability=await req("/api/v1/bridge",savedWeb);assert.equal(capability.status,200);assert.equal((await capability.json()).artifact_download?.format,"opaque-binary-v1");
  await denied(binaryRoute,oldWeb);await denied(binaryRoute,savedMcp);
- const binaryMetrics=[];
- for(const size of [1024*1024,100*1024*1024]){
+ const binaryMetrics=[],stress=process.env.ZNECT_ARTIFACT_STRESS==="1";
+ // Large boundary tests are opt-in per first-attempt exact engineering push;
+ // never perform repeated multi-GB transfers on every unrelated source edit.
+ for(const size of [1024*1024,100*1024*1024,...(stress?[1024*1024*1024,3_000_000_000]:[])]){
   binarySizes.set("Independent",size);
   const started=performance.now(),calls=providerCalls.length,r=await req(binaryRoute,savedWeb);
   if(r.status!==200)throw Error("Binary download HTTP "+r.status+": "+(await r.text()).slice(0,200));
   assert.equal(r.headers.get("content-length"),String(size));assert.equal(r.headers.get("x-znect-artifact-size"),String(size));
   assert.equal(r.headers.get("content-type"),"application/octet-stream");assert.equal(r.headers.get("content-disposition"),'attachment; filename="app.apk"');
   assert.equal(r.headers.get("set-cookie"),null);assert.equal(r.headers.get("x-private-header"),null);
-  const digest=createHash("sha256");let bytes=0;
-  for await(const chunk of r.body){digest.update(chunk);bytes+=chunk.length;}
+  const digest=createHash("sha256");let bytes=0,nextSample=64*1024*1024;
+  const rssStart=process.memoryUsage().rss;let rssPeak=rssStart;
+  for await(const chunk of r.body){digest.update(chunk);bytes+=chunk.length;if(bytes>=nextSample){rssPeak=Math.max(rssPeak,process.memoryUsage().rss);nextSample=bytes+64*1024*1024;}}
+  const elapsed=Math.round(performance.now()-started);
   assert.equal(bytes,size);assert.equal(digest.digest("hex"),expectedBinaryHash(size));
   assert.ok(providerCalls.slice(calls).every(x=>x==="Independent"));
-  binaryMetrics.push({bytes,elapsed_ms:Math.round(performance.now()-started),provider_requests:providerCalls.length-calls});
+  binaryMetrics.push({bytes,elapsed_ms:elapsed,provider_requests:providerCalls.length-calls,...(stress?{node_fixture_host_rss_start:rssStart,node_fixture_host_rss_peak_sampled:Math.max(rssPeak,process.memoryUsage().rss)}:{})});
+  if(stress)console.log(JSON.stringify({e3_artifact_stress_sample:true,...binaryMetrics.at(-1),sha256_match:true,provider_live_verified:false,worker_isolate_memory_measured:false}));
  }
- console.log(JSON.stringify({e3_workerd_binary:true,metrics:binaryMetrics,exact_sha256_match:true,fixed_content_length:true,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
+ console.log(JSON.stringify({e3_workerd_binary:true,stress,metrics:binaryMetrics,exact_sha256_match:true,fixed_content_length:true,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
  // Real local fixed-length 206 transport. Interrupt a larger file after
  // retaining only a non-block-aligned prefix; retry a bounded time if the
  // cancelled pipe's durable lease release is still in flight.

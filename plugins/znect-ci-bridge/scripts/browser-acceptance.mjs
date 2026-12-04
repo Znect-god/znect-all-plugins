@@ -8,12 +8,14 @@ import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
+import {Readable} from "node:stream";
+import {pipeline} from "node:stream/promises";
 async function until(fn,label,ms=12000){
  const deadline=Date.now()+ms;
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase}){
+export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
@@ -37,9 +39,16 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
    const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:{...req.headers,...(publicCase?{"cf-connecting-ip":"192.0.2.41"}:{})},...(body?{body}:{})});
    const headers=Object.fromEntries(response.headers);
-   delete headers["content-encoding"];delete headers["content-length"];
-   res.writeHead(response.status,headers);res.end(Buffer.from(await response.arrayBuffer()));
-  }catch{res.writeHead(500);res.end();}
+   if(/\/artifact-download\?/.test(req.url)&&response.status===200&&headers["content-type"]==="application/octet-stream"){
+    // Preserve the actual binary length, stream through loopback with
+    // backpressure. Do not mask a length mismatch by buffering/reframing it.
+    res.writeHead(response.status,headers);
+    if(response.body)await pipeline(Readable.fromWeb(response.body),res);else res.end();
+   }else{
+    delete headers["content-encoding"];delete headers["content-length"];
+    res.writeHead(response.status,headers);res.end(Buffer.from(await response.arrayBuffer()));
+   }
+  }catch{if(res.headersSent)res.destroy();else{res.writeHead(500);res.end();}}
  };
  const server=secure?createHttpsServer(tls,handler):createServer(handler);
  let chrome,socket;
@@ -465,6 +474,26 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('job-output').querySelectorAll('script,img').length"),0);
   assert.equal(await evaluate("Boolean(window.fixtureExecuted)"),false);
   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Connected dashboard overflows mobile viewport");
+  if(binaryFixture){
+   await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
+   // Exercise actual Chromium native download of the bounded fallback on a
+   // mobile-sized viewport. No claim of Android or native file-picker support.
+   await evaluate("Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined})");
+   assert.equal(await click("#job-artifacts"),true);
+   await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
+   assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
+   await select("ui-language","ru");
+   assert.equal(await evaluate("document.getElementById('job-download').textContent"),"Сохранить артефакт");
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Artifact panel overflows mobile viewport");
+   await select("ui-language","en");
+   await select("job-download-choice","1");assert.equal(await click("#job-download"),true);
+   await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Direct file saving is unavailable')"),"large-file fallback denial");
+   await select("job-download-choice","0");assert.equal(await click("#job-download"),true);
+   await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Artifact passed to browser downloads')"),"browser artifact download");
+   const downloaded=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.filename));return bytes.length===binaryFixture.bytes.length?bytes:null;}catch{return null;}},"actual on-disk artifact");
+   assert.deepEqual([...downloaded],binaryFixture.bytes);
+   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,large_file_no_buffer_fallback:true,android_device_verified:false,external_network:false}));
+  }
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");

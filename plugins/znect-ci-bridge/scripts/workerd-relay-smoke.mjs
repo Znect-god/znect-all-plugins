@@ -39,12 +39,20 @@ const secondary={id:"river-reports",repository:"SampleOrg/RiverPrivateReports",b
 const policy={version:1,destination:{repository:dest,branch:ref},report_destinations:[secondary,{id:"unused-reports",repository:"SampleOrg/UnusedPrivateReports",branch:"reports"}],routes:allRoutes};
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
+let binaryFixtureActive=false;
+const binaryFixturePath="build/cibridge-fixture.bin",binaryFixtureBytes=new Uint8Array([0,255,1,128,42,19]);
 function fixturePool(origin){
  return {intercept(criteria){return {reply(fn){handlers.push({origin,criteria,fn});return {persist(){}};}};}};
 }
 const gh=fixturePool("https://api.github.com"),ci=fixturePool("https://circleci.com");
 async function outboundService(request){
  const url=new URL(request.url),path=url.pathname+url.search;
+ if(binaryFixtureActive&&request.method==="GET"&&url.origin==="https://circleci.com"&&url.pathname==="/api/v3/jobs/"+fixtures[0].job+"/artifacts"&&request.headers.get("authorization")==="Bearer "+circle){
+  providerCalls++;return new FixtureResponse(JSON.stringify({data:[{attributes:{path:binaryFixturePath,size:binaryFixtureBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/fixture.bin?signature=private"}},{attributes:{path:"build/large-fixture.apk",size:100*1024*1024,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}]}),{headers:{"content-type":"application/json"}});
+ }
+ if(binaryFixtureActive&&request.method==="GET"&&url.href==="https://fixture.s3.amazonaws.com/fixture.bin?signature=private"&&!request.headers.has("authorization")&&!request.headers.has("circle-token")){
+  providerCalls++;return new FixtureResponse(binaryFixtureBytes,{headers:{"content-length":String(binaryFixtureBytes.length),"content-type":"text/html","x-private-header":"fixture"}});
+ }
  const h=handlers.find(({origin,criteria:c})=>origin===url.origin&&c.method===request.method&&
    (typeof c.path==="function"?c.path(path):c.path===path)&&Object.entries(c.headers??{}).every(([k,v])=>request.headers.get(k)===v));
  if(!h){unexpected.push(request.method+" "+url.origin+path);return new FixtureResponse("Unexpected fixture request",{status:500});}
@@ -104,7 +112,7 @@ for(const f of fixtures){
 }
 const bindings={WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",CIRCLECI_TOKEN:circle,ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:publisher,
  ...fragmented("ZNECT_RELAY_POLICY",JSON.stringify(policy)),...fragmented("ZNECT_PROJECT_REGISTRY",JSON.stringify(registry)),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings,outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat",...(edition==="standard"?["enable_request_signal"]:[])],bindings:{...bindings,...(edition==="standard"?{STANDARD_ARTIFACT_DOWNLOADS:"true",ARTIFACT_QUOTA_KEY:"4".repeat(64)}:{})},...(edition==="standard"?{durableObjects:{ARTIFACT_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}}}:{}),outboundService,cf:false,
  ratelimits:{[edition==="standard"?"API_RATE_LIMITER":"MCP_RATE_LIMITER"]:{namespace_id:"1234567",simple:{limit:60,period:60}}}};
 // The locked v5 runtime requires migrated workers-array/module configuration.
 assert.equal(typeof convertV4MiniflareOptions,"function");
@@ -130,10 +138,20 @@ try{
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
  console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,report_repositories_exercised:2,unused_repository_calls:0,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
+ if(edition==="standard"){
+  binaryFixtureActive=true;
+  const info=await request("/api/v1/bridge",web);assert.equal(info.status,200);assert.equal((await info.json()).artifact_download?.format,"opaque-binary-v1");
+  const artifactRoute="/api/v1/jobs/"+fixtures[0].job+"/artifact-download?"+new URLSearchParams({project_id:fixtures[0].r.id,connection_id:"fixture-ci",artifact_path:binaryFixturePath,execution:"0"});
+  const denied=await request(artifactRoute,"wrong-fixture-token");assert.equal(denied.status,401);await denied.body?.cancel();
+  const file=await request(artifactRoute,web);assert.equal(file.status,200);assert.equal(file.headers.get("content-length"),String(binaryFixtureBytes.length));assert.equal(file.headers.get("x-private-header"),null);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()),binaryFixtureBytes);
+  console.log(JSON.stringify({e3_independent_standard_binary:true,bytes:binaryFixtureBytes.length,exact_bytes:true,private_header_removed:true,external_network:false}));
+ }
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
-   await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id});
+   await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes]}}:{})});
    assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
  }
+ binaryFixtureActive=false;
 }finally{await mf.dispose();}
 
 
