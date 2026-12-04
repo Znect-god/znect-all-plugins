@@ -83,3 +83,28 @@ it("rejects foreign/malformed projected metrics and redacted branch matches",()=
   expect(snapshotFromDiagnostic({...base,comparison_metrics:{...metrics,jobs:[row,row]}},{...scope,runId:"old"}).metrics).toBeUndefined();
   expect(snapshotFromDiagnostic({...base,comparison_metrics:{...metrics,jobs:[{...row,tests:{total:9,passed:1,failed:1,skipped:0,unknown:0}}]}},{...scope,runId:"old"}).metrics?.jobs[0].tests).toBeNull();
 });
+
+it("fails closed on malformed, duplicate or unexpected comparison evidence",()=>{
+  const base={project:{id:"app",provider:"circleci"},connection:{id:"ci",provider:"circleci"},run:{id:"old",projectId:"app"}};
+  const analysis=snapshot("old","permission denied").analysis;
+  const f=analysis.findings[0], e=f.evidence[0];
+  const decode=(findings:unknown[])=>snapshotFromDiagnostic({...base,intelligent_diagnostics:{
+    ...analysis,status:"available",scope:"observed_failed_step_log_excerpts_only",findings
+  }},{...scope,runId:"old"}).analysis;
+  expect(decode([f])?.findings).toHaveLength(1);
+  expect(decode([])?.findings).toHaveLength(0);
+  for(const findings of [[null],[f,f],[{...f,evidence:[null]}],[{...f,evidence:[]}],
+    [{...f,fingerprint:"cibridge-rules-v1:[REDACTED]"}],[{...f,evidence:[{...e,run_id:"other"}]}],
+    [{...f,evidence:[{...e,line_start:0}]}],[{...f,evidence:[{...e,line_end:2001}]}],
+    [{...f,evidence:[{...e,stream:"other"}]}],[{...f,evidence:[{...e,unexpected:"untrusted payload"}]}],
+    [{...f,occurrences:2,evidence:[e,e]}]])expect(decode(findings)).toBeNull();
+});
+it("does not select a successful baseline on a redacted or invalid branch",()=>{
+  const rows=(branch:string)=>[
+    {id:"current",projectId:"app",branch,createdAt:"2026-12-04T10:00:00Z",status:"failed",providerPhase:"ended" as const},
+    {id:"baseline",projectId:"app",branch,createdAt:"2026-12-03T10:00:00Z",status:"success",providerPhase:"ended" as const}
+  ];
+  for(const branch of ["[REDACTED]","feature/[REDACTED GITHUB TOKEN]","bad\nbranch","x".repeat(257)])
+    expect(summarizeRunHistory(rows(branch),"current",10,"app")).toMatchObject({baseline_candidate:null,baseline_status:"current_metadata_missing"});
+  expect(summarizeRunHistory(rows("main"),"current",10,"app").baseline_candidate?.run_id).toBe("baseline");
+});
