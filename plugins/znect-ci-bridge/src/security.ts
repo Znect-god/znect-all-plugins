@@ -69,29 +69,24 @@ const sensitiveField = new RegExp("^"+credentialName+"$", "i");
 const quotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)(\"(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])*(?:\"|(?=\\r?\\n|$))|'(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])*(?:'|(?=\\r?\\n|$)))", "gi");
 const unquotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)([^\"'\\s,;&}]+)", "gi");
 
-export function redactKnownSecrets(value: string, env: SecretEnv): string {
-  let redacted = value;
+function secretValues(env:SecretEnv):(string|undefined)[] {
+  return [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN];
+}
+
+export function redactKnownSecrets(value:string,env:SecretEnv):string {
+  return createKnownSecretRedactor(env)(value);
+}
+
+// Precompute secret variants once per isolated stream. The ordinary redactor
+// retains its existing semantics and uses the same implementation.
+function createKnownSecretRedactor(env:SecretEnv):(value:string)=>string {
+  const secrets=secretValues(env);
   // Replace overlapping configured values longest first, including JSON escapes.
-  const secrets = [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN];
   const variants = new Set<string>();
   for (const secret of secrets) if (secret) {
     variants.add(secret);
     variants.add(JSON.stringify(secret).slice(1,-1));
   }
-  for (const secret of [...variants].sort((a,b)=>b.length-a.length)) {
-    redacted = redacted.split(secret).join("[REDACTED]");
-  }
-  // Structured JSON can be serialized into an otherwise plain-text log.
-  // Consume the whole quoted value, including spaces, escaped quotes and
-  // a final unterminated value in a byte-truncated upstream response.
-  redacted = redacted.replace(quotedCredential, (_match, prefix:string, value:string) => {
-    const quote = value[0];
-    let trailingSlashes = 0;
-    for (let i=value.length-2; i>0 && value[i]==="\\"; i--) trailingSlashes++;
-    const closed = value.length > 1 && value.endsWith(quote) && trailingSlashes%2===0;
-    return prefix + quote + "[REDACTED]" + (closed ? quote : "");
-  });
-
   const patterns: Array<[RegExp, string]> = [
     [/([?&](?:x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential)=)[^&#\s"\x27\\]+/gi, "$1[REDACTED]"],
     [/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|$)/g, "[REDACTED PRIVATE KEY]"],
@@ -110,10 +105,69 @@ export function redactKnownSecrets(value: string, env: SecretEnv): string {
     [unquotedCredential, "$1[REDACTED]"]
   ];
 
+  const ordered=[...variants].sort((a,b)=>b.length-a.length);
+  return (value:string)=>{
+    let redacted=value;
+  for (const secret of ordered) {
+    redacted = redacted.split(secret).join("[REDACTED]");
+  }
+  // Structured JSON can be serialized into an otherwise plain-text log.
+  // Consume the whole quoted value, including spaces, escaped quotes and
+  // a final unterminated value in a byte-truncated upstream response.
+  redacted = redacted.replace(quotedCredential, (_match, prefix:string, value:string) => {
+    const quote = value[0];
+    let trailingSlashes = 0;
+    for (let i=value.length-2; i>0 && value[i]==="\\"; i--) trailingSlashes++;
+    const closed = value.length > 1 && value.endsWith(quote) && trailingSlashes%2===0;
+    return prefix + quote + "[REDACTED]" + (closed ? quote : "");
+  });
+
   for (const [pattern, replacement] of patterns) {
     redacted = redacted.replace(pattern, replacement);
   }
   return redacted;
+  };
+
+}
+
+// Streaming redaction operates on complete normalized lines, never arbitrary
+// chunks. Reject configured values that could cross line/terminal boundaries.
+// Multiline PEM, folded authorization headers and ambiguous quoted assignments
+// need additional conservative handling before the ordinary per-line redactor.
+export function createStreamingLineRedactor(env:SecretEnv):(line:string)=>string {
+  if(secretValues(env).some(v=>v!==undefined&&/[\x00-\x1f\x7f-\x9f]/.test(v)))throw Error("Streaming redaction cannot safely handle configured control characters.");
+  const redact=createKnownSecretRedactor(env);
+  const marker=/-----((?:BEGIN)|(?:END)) ((?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY)-----/g;
+  const quotes=new RegExp(quotedCredential.source,quotedCredential.flags);
+  let pem:string|null=null,authNext=false,foldedHeader=false;
+  return line=>{
+    let privateLine=pem!==null;
+    marker.lastIndex=0;
+    for(const m of line.matchAll(marker)){
+      privateLine=true;
+      if(m[1]==="BEGIN"){
+        if(pem!==null)throw Error("Ambiguous multiline private key.");
+        pem=m[2];
+      }else if(pem!==null){
+        if(pem!==m[2])throw Error("Ambiguous multiline private key.");
+        pem=null;
+      }
+    }
+    const header=/^[ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:/i.test(line);
+    const folded=foldedHeader&&/^[ \t]/.test(line);
+    const continuation=authNext;
+    authNext=(continuation&&!line.trim())||/\b(?:Bearer|Basic)[ \t]*$/i.test(line)||/^[ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[ \t]*$/i.test(line);
+    foldedHeader=header||folded;
+    if(privateLine)return "[REDACTED PRIVATE KEY]";
+    if(continuation||folded)return "[REDACTED]";
+    quotes.lastIndex=0;
+    for(const m of line.matchAll(quotes)){
+      const v=m[2],q=v[0];let slashes=0;
+      for(let i=v.length-2;i>0&&v[i]==="\\";i--)slashes++;
+      if(v.length<=1||!v.endsWith(q)||slashes%2!==0)throw Error("Ambiguous multiline credential.");
+    }
+    return redact(line);
+  };
 }
 
 // Redact data, not serialized JSON syntax. Preserve field structure and mask sensitive values.

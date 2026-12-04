@@ -1,3 +1,6 @@
+import {createHash} from "node:crypto";
+import {createStreamingLineRedactor,type SecretEnv} from "./security";
+import {STREAM_LOG_MAX_BYTES} from "./network-budget";
 // Opt-in bounded inspection of authorized provider output. No storage or raw export.
 export const LARGE_LOG_MAX_BYTES=7*1024*1024;
 const MAX_VIEW_UNITS=8*1024*1024;
@@ -123,4 +126,180 @@ export async function inspectLargeLog(raw:string,upstreamTruncated:boolean,optio
     omitted_warning_groups:ranked.length-selected.length,omitted_group_warning_lines:ranked.slice(groupLimit).reduce((sum,[,m])=>sum+m.count,0),
     ungrouped_warning_lines:warningUngrouped,warning_group_limit:groupLimit,
     output:text.slice(start),tail_offset:start,tail_start_line:text.length?lineAt(text,start):null};
+}
+
+
+// Internal v2 projection. Public v1 remains unchanged until transport and
+// schema acceptance. Memory is independent of total log size except for bounded
+// warning-group inventory, line buffer, tail/range output and hash window.
+export const STREAM_LOG_MAX_LINE_UNITS=65536;
+const STREAM_LOG_MAX_UNITS=32*1024*1024;
+type StreamMatch={count:number;first_line:number;last_line:number;last_excerpt:string;last_offset:number};
+type TailPart={text:string;line:number};
+export function createStreamLogProjection(options:LargeLogOptions,scopeKey:string,env:SecretEnv) {
+  if(!Number.isSafeInteger(options.maxChars)||options.maxChars<256||options.maxChars>30000||
+    !["scan","tail","range"].includes(options.view))throw new LargeLogError("Invalid streaming view.",400);
+  const redact=createStreamingLineRedactor(env);
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  const digest=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(scopeKey)+"\0");
+  let hashWindow="",lineBuffer="",terminal:"plain"|"escape"|"csi"|"osc"|"osc_escape"="plain";
+  let afterCR=false,failed=false,finished=false,total=0,lines=0,lastNewline=false;
+  let rangeStart:number|null=null,rangeLine:number|null=null,rangeEndLine:number|null=null,range="";
+  const findings:Record<string,StreamMatch>={},groups=new Map<string,StreamMatch>();
+  const patterns:[string,RegExp][]=[
+    ["timeout",/\b(?:context deadline exceeded|deadline exceeded|timed out|timeout|time limit exceeded)\b/i],
+    ["error",/\berror\s*:|\b(?:fatal error|cmake error|undefined reference|segmentation fault|build stopped|out of memory|no space left on device)\b/i],
+    ["warning",/\bwarning\s*:/i]
+  ];
+  const groupLimit=Math.min(24,Math.floor(options.maxChars/256)),groupCapacity=512;
+  const excerptCap=Math.max(16,Math.min(320,Math.floor(options.maxChars/64)));
+  const tailCap=options.view==="tail"?options.maxChars:options.view==="scan"?Math.min(6000,Math.floor(options.maxChars/4)):0;
+  let warningUngrouped=0,tailUnits=0,tailHead=0;
+  let tail:TailPart[]=[];
+  const fail=(message:string,status:413|416=413):never=>{failed=true;throw new LargeLogError(message,status);};
+  function keepTail(text:string,line:number) {
+    if(!tailCap||!text)return;
+    const start=tailStart(text,tailCap);
+    const part=text.slice(start);
+    tail.push({text:part,line});tailUnits+=part.length;
+    while(tailUnits>tailCap){
+      const first=tail[tailHead],excess=tailUnits-tailCap;
+      if(first.text.length<=excess){tailUnits-=first.text.length;tailHead++;}
+      else{
+        const cut=tailStart(first.text,first.text.length-excess);
+        first.text=first.text.slice(cut);tailUnits-=cut;
+      }
+    }
+    if(tailHead>512&&tailHead*2>=tail.length){tail=tail.slice(tailHead);tailHead=0;}
+  }
+  function emitLine(raw:string,newline:boolean){
+    let clean:string;
+    try{clean=redact(raw);}catch{fail("Log cannot be safely redacted in streaming mode.");}
+    const part=clean!+(newline?"\n":"");
+    if(part.length>STREAM_LOG_MAX_UNITS-total)fail("Normalized streaming log exceeds the safe inspection limit.");
+    const start=total,line=++lines;total+=part.length;lastNewline=newline;
+    hashWindow+=part;if(hashWindow.length>=65536){digest.update(hashWindow);hashWindow="";}
+    keepTail(part,line);
+    if(options.view==="range"){
+      if(rangeStart===null){
+        if(options.startLine!==undefined?line===options.startLine:(options.offset??0)<total){
+          const local=options.startLine!==undefined?0:(options.offset??0)-start;
+          if(local<0||safeEnd(part,local)!==local)fail("Offset splits a Unicode character.",416);
+          rangeStart=start+local;rangeLine=line;
+        }
+      }
+      if(rangeStart!==null&&!rangeClosed&&range.length<options.maxChars){
+        const local=Math.max(0,rangeStart-start);
+        const available=options.maxChars-range.length;
+        const end=safeEnd(part,Math.min(part.length,local+available));
+        if(end>local){range+=part.slice(local,end);rangeEndLine=line;}
+        // Do not skip a split surrogate pair to fill the remaining slot
+        // from the following line.
+        if(end<part.length){rangeClosed=true;}
+      }
+    }
+    if(options.view==="scan"){
+      const add=(prev:StreamMatch|undefined,at:number):StreamMatch=>({
+        count:(prev?.count??0)+1,first_line:prev?.first_line??line,last_line:line,
+        last_excerpt:excerpt(clean!,at,excerptCap),last_offset:start+at});
+      for(const [kind,re] of patterns){
+        const at=clean!.search(re);if(at<0)continue;
+        findings[kind]=add(findings[kind],at);
+        if(kind==="warning"){
+          const message=clean!.slice(at).trim();
+          if(message.length>2048||(!groups.has(message)&&groups.size>=groupCapacity)){warningUngrouped++;continue;}
+          groups.set(message,add(groups.get(message),at));
+        }
+      }
+      if(options.search!==undefined){
+        const at=clean!.indexOf(options.search);if(at>=0)findings.literal_search=add(findings.literal_search,at);
+      }
+    }
+  }
+  let rangeClosed=false;
+  function append(text:string){
+    if(!text)return;
+    afterCR=false;
+    if(text.length>STREAM_LOG_MAX_LINE_UNITS-lineBuffer.length)fail("Streaming log contains an overlong line; no partial line is exposed.");
+    lineBuffer+=text;
+  }
+  // Normalize complete terminal sequences before line-based redaction, across
+  // arbitrary byte chunks. No raw control sequence or partial credential is
+  // emitted. Unknown/malformed sequences fail closed rather than guessing.
+  function process(text:string) {
+    const special=/[\x00-\x08\x0a-\x1f\x7f-\x9f]/g;
+    let i=0;
+    while(i<text.length){
+      if(terminal==="plain"){
+        special.lastIndex=i;
+        const m=special.exec(text);
+        if(!m){append(text.slice(i));break;}
+        append(text.slice(i,m.index));i=m.index+1;
+        const ch=m[0];
+        if(ch==="\x1b"){terminal="escape";continue;}
+        if(ch==="\r"||ch==="\n"){
+          if(ch==="\n"&&afterCR){afterCR=false;continue;}
+          emitLine(lineBuffer,true);lineBuffer="";afterCR=ch==="\r";continue;
+        }
+        // Other C0/C1 controls are discarded, except tab which is ordinary.
+      }else if(terminal==="escape"){
+        const ch=text[i++];if(ch==="[")terminal="csi";else if(ch==="]")terminal="osc";
+        else fail("Unsupported terminal sequence in streaming log.");
+      }else if(terminal==="csi"){
+        const code=text.charCodeAt(i++);
+        if(code>=0x40&&code<=0x7e)terminal="plain";
+        else if(code<0x20||code>0x3f)fail("Malformed terminal sequence in streaming log.");
+      }else if(terminal==="osc"){
+        const ch=text[i++];if(ch==="\x07")terminal="plain";else if(ch==="\x1b")terminal="osc_escape";
+      }else{
+        if(text[i++]!=="\\")fail("Malformed terminal sequence in streaming log.");
+        terminal="plain";
+      }
+    }
+  }
+  function accept(bytes:Uint8Array){
+    if(failed||finished)throw Error("Streaming projection is not active.");
+    try{process(decoder.decode(bytes,{stream:true}));}
+    catch(e){failed=true;if(e instanceof LargeLogError)throw e;throw new LargeLogError("Invalid UTF-8 streaming log.",413);}
+  }
+  function finish(truncated:boolean){
+    if(failed||finished)throw Error("Streaming projection is not active.");
+    try{
+      if(!truncated){
+        process(decoder.decode());
+        if(terminal!=="plain")fail("Incomplete terminal sequence in streaming log.");
+        if(lineBuffer.length)emitLine(lineBuffer,false);
+      }
+      // A capped prefix drops the incomplete final line and incomplete codepoint.
+      lineBuffer="";finished=true;
+      digest.update(hashWindow).update("\0"+(truncated?"1":"0"));hashWindow="";
+      const snapshot=digest.digest("hex");
+      if(options.snapshot&&options.snapshot!==snapshot)throw new LargeLogError("Log snapshot changed; restart inspection.",409);
+      const meta={log_view_version:2,view:options.view,snapshot,coordinate_space:"normalized_redacted_utf16",
+        coverage:truncated?"bounded_provider_prefix":"provider_response_eof",provider_full_log_verified:false,
+        source_truncated:truncated,source_byte_cap:STREAM_LOG_MAX_BYTES,observed_utf16_units:total,observed_lines:lines,
+        effective_max_chars:options.maxChars,normalization:"streamed_terminal_controls_removed_crlf_to_lf_credentials_redacted_partial_final_line_omitted",
+        stateless_refetch:true,max_line_units:STREAM_LOG_MAX_LINE_UNITS};
+      if(options.view==="range"){
+        if(rangeStart===null){
+          if(options.startLine!==undefined&&(options.startLine!==1||total!==0)||options.startLine===undefined&&(options.offset??0)!==total)throw new LargeLogError("Requested coordinate outside observed log.",416);
+          rangeStart=total;rangeLine=total?lines+(lastNewline?1:0):null;
+        }
+        const end=rangeStart+range.length;
+        return {...meta,output:range,offset:rangeStart,end_offset:end,start_line:rangeLine,end_line:rangeEndLine,
+          next_offset:end<total?end:null,observed_end_reached:end===total,truncated:truncated||rangeStart>0||end<total};
+      }
+      const output=tail.slice(tailHead).map(p=>p.text).join(""),offset=total-output.length,firstLine=output.length?tail[tailHead].line:null;
+      if(options.view==="tail")return {...meta,output,offset,end_offset:total,start_line:firstLine,end_line:output.length?lines:null,
+        next_offset:null,observed_end_reached:true,truncated:truncated||offset>0};
+      const ranked=[...groups.entries()].sort((a,b)=>b[1].count-a[1].count||a[1].first_line-b[1].first_line);
+      const selected=ranked.slice(0,groupLimit);
+      return {...meta,truncated:truncated||offset>0,observed_end_reached:true,counts_are_matching_lines_not_confirmed_failures:true,
+        diagnostic_matches:findings,warning_groups:selected.map(([message,match])=>({message:message.slice(0,safeEnd(message,180)),message_excerpt:message.length>180,...match})),
+        warning_groups_observed:groups.size,warning_group_capacity:groupCapacity,omitted_warning_groups:ranked.length-selected.length,
+        omitted_group_warning_lines:ranked.slice(groupLimit).reduce((sum,[,m])=>sum+m.count,0),ungrouped_warning_lines:warningUngrouped,
+        warning_group_limit:groupLimit,output,tail_offset:offset,tail_start_line:firstLine};
+    }catch(e){failed=true;if(e instanceof LargeLogError)throw e;throw new LargeLogError("Streaming projection could not be completed safely.",413);}
+  }
+  return {accept,finish};
 }

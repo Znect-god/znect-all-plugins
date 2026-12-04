@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {inspectLargeLog,parseLargeLogOptions,normalizeLargeLog,LARGE_LOG_MAX_BYTES} from "../src/large-log";
+import {inspectLargeLog,parseLargeLogOptions,normalizeLargeLog,LARGE_LOG_MAX_BYTES,createStreamLogProjection,STREAM_LOG_MAX_LINE_UNITS} from "../src/large-log";
 const opts=(view:"scan"|"tail"|"range")=>({view,maxChars:1000} as const);
 const redact=(s:string)=>s.replace(/private-fixture-key/g,"[REDACTED]");
 describe("opt-in large log inspection",()=>{
@@ -46,4 +46,59 @@ it("ranks common warning groups across the bounded inventory, not just first gro
   expect(r).toMatchObject({warning_groups_observed:41,ungrouped_warning_lines:0,omitted_warning_groups:17,omitted_group_warning_lines:17});
   if(!("warning_groups" in r)||!r.warning_groups)throw Error("missing warning groups");
   expect(r.warning_groups[0]).toMatchObject({count:100,message_excerpt:true});
+});
+
+
+describe("E3 internal v2 streaming normalization and projection",()=>{
+  const scope="job:1:stdout",enc=new TextEncoder(),env={CIRCLECI_TOKEN:"private-fixture-key"};
+  function project(raw:string,view:"scan"|"tail"|"range"="scan",chunk=17,extra:Partial<Parameters<typeof createStreamLogProjection>[0]>={},truncated=false){
+    const p=createStreamLogProjection({view,maxChars:1000,...extra},scope,env),bytes=enc.encode(raw);
+    for(let i=0;i<bytes.length;i+=chunk)p.accept(bytes.subarray(i,i+chunk));
+    return p.finish(truncated);
+  }
+  it("uses chunk-independent snapshots and redacts split UTF-8, ANSI and multiline credentials",()=>{
+    const raw="😀 private-\x1b[31mfixture-key\x1b[0m\r\nwarning: fixture\r\n-----BEGIN PRIVATE KEY-----\nprivate-material\n-----END PRIVATE KEY-----\nBearer\nopaque-credential\nAuthorization: secret\n  folded-secret\ncontext deadline exceeded\n";
+    const a=project(raw,"scan",1),b=project(raw,"scan",73);
+    expect(a).toEqual(b);expect(a).toMatchObject({log_view_version:2,observed_lines:10,diagnostic_matches:{warning:{count:1,last_line:2},timeout:{count:1,last_line:10}}});
+    const body=JSON.stringify(a);for(const v of ["private-fixture-key","private-material","opaque-credential","folded-secret","Authorization: secret"])expect(body).not.toContain(v);
+    expect(a.output).toContain("😀 [REDACTED]");
+  });
+  it("supports range continuation across surrogate boundaries and verifies snapshot/scope",()=>{
+    const raw="x".repeat(255)+"😀\nsecond\nthird\n";
+    const a=project(raw,"range",3,{maxChars:256});
+    expect(a).toMatchObject({output:"x".repeat(255),next_offset:255,start_line:1,end_line:1});
+    const b=project(raw,"range",7,{maxChars:256,offset:255,snapshot:a.snapshot});
+    expect(a.output+b.output).toBe(raw);
+    expect(()=>project(raw,"range",9,{offset:256})).toThrow("Unicode");
+    expect(()=>project(raw+"changed","range",7,{offset:255,snapshot:a.snapshot})).toThrow("snapshot changed");
+    const foreign=createStreamLogProjection({view:"range",maxChars:256,snapshot:a.snapshot},"foreign",env);foreign.accept(enc.encode(raw));
+    expect(()=>foreign.finish(false)).toThrow("snapshot changed");
+    expect(project(raw,"range",9,{startLine:2}).output).toBe("second\nthird\n");
+  });
+  it("distinguishes capped prefix and drops partial UTF-8, terminal and credential fragments",()=>{
+    const p=createStreamLogProjection({view:"tail",maxChars:256},scope,env);
+    p.accept(enc.encode("first\nwarning: fixture\nprivate-fixture-ke"));p.accept(new Uint8Array([0xf0,0x9f]));
+    const out=p.finish(true);
+    expect(out).toMatchObject({coverage:"bounded_provider_prefix",observed_lines:2,source_truncated:true,provider_full_log_verified:false,output:"first\nwarning: fixture\n"});
+  });
+  it("fails closed for overlong, invalid UTF-8, ambiguous quoted secrets and unsupported controls",()=>{
+    expect(()=>project("x".repeat(STREAM_LOG_MAX_LINE_UNITS+1),"tail")).toThrow("overlong line");
+    expect(()=>project('PASSWORD="unterminated\nprivate value\n',"tail")).toThrow("safely redacted");
+    expect(()=>project("abc\x1b[","tail")).toThrow("Incomplete terminal");
+    expect(()=>createStreamLogProjection({view:"tail",maxChars:256},scope,{CIRCLECI_TOKEN:"multiline\nsecret"})).toThrow("control characters");
+    const p=createStreamLogProjection({view:"tail",maxChars:256},scope,env);
+    expect(()=>p.accept(new Uint8Array([0xff]))).toThrow("UTF-8");
+    expect(()=>p.finish(false)).toThrow("not active");
+  });
+  it("scans a generated 25 MiB stream without constructing an entire log string",()=>{
+    const p=createStreamLogProjection({view:"scan",maxChars:12000},scope,env);
+    const block=enc.encode(("progress "+"x".repeat(118)+"\n").repeat(256)); // exactly 32,768 bytes
+    const cap=25*1024*1024,tail=enc.encode("\ncontext deadline exceeded\n");let bytes=0;
+    while(bytes+block.length+tail.length<=cap){p.accept(block);bytes+=block.length;}
+    const rest=cap-bytes-tail.length;p.accept(enc.encode("x".repeat(rest)));p.accept(tail);
+    const result=p.finish(false);
+    expect(result).toMatchObject({observed_utf16_units:cap,source_byte_cap:cap,source_truncated:false,coverage:"provider_response_eof",diagnostic_matches:{timeout:{count:1}}});
+    expect(result.output).toContain("context deadline exceeded");
+    expect(JSON.stringify(result).length).toBeLessThan(16000);
+  },30000);
 });
