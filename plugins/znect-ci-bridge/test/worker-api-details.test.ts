@@ -618,3 +618,45 @@ describe("explicit observed failure diagnostics",()=>{
     expect(mock).not.toHaveBeenCalled();
   });
 });
+
+describe("opt-in comparison/history transport gates",()=>{
+  const scopeQuery="project_id=znect-forge&connection_id=forge-circleci";
+  const oldId="123e4567-e89b-42d3-a456-426614174011";
+  const call=(path:string,token:string|null="web-test-token")=>worker.fetch(new Request("https://bridge.example"+path,{headers:token?{authorization:"Bearer "+token}:{}}),env,ctx);
+  it("rejects unauthenticated, duplicate, foreign and identical selections before provider reads",async()=>{
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    const path="/api/v1/comparison?"+scopeQuery+"&baseline_run_id="+oldId+"&current_run_id="+runId;
+    expect((await call(path,null)).status).toBe(401);
+    expect((await call(path+"&current_run_id="+runId)).status).toBe(400);
+    expect((await call(path.replace(oldId,runId))).status).toBe(400);
+    expect((await call(path.replace("forge-circleci","other-circleci"))).status).toBe(502);
+    expect((await call("/api/v1/history?"+scopeQuery+"&limit=31")).status).toBe(400);
+    expect(mock).not.toHaveBeenCalled();
+  });
+  it("propagates provider throttle without a second run read or raw upstream content",async()=>{
+    const mock=vi.fn().mockImplementation(()=>new Response("private upstream body",{status:429,headers:{"Retry-After":"17"}}));
+    vi.stubGlobal("fetch",mock);
+    for(const path of ["/api/v1/comparison?"+scopeQuery+"&baseline_run_id="+oldId+"&current_run_id="+runId,
+      "/api/v1/history?"+scopeQuery+"&current_run_id="+runId]){
+      const response=await call(path);
+      expect(response.status).toBe(429);expect(response.headers.get("retry-after")).toBe("17");
+      const text=await response.text();expect(text).not.toContain("private upstream body");
+    }
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+  it("returns bounded history and only a scoped earlier successful candidate",async()=>{
+    const providerId="123e4567-e89b-42d3-a456-426614174000";
+    const run=(id:string,date:string,outcome:string)=>({id,references:{project:{id:providerId},
+      event:{attributes:{vcs:{branch:"main",revision:"abc"}}}},attributes:{phase:"ended",current_outcome:outcome,created_at:date}});
+    const mock=vi.fn().mockImplementation(async(input:RequestInfo|URL)=>{
+      const url=new URL(String(input));
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:providerId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(url.pathname==="/api/v3/runs")return Response.json({data:[run(runId,"2026-12-04T10:00:00Z","failed"),run(oldId,"2026-12-03T10:00:00Z","succeeded")],page:{next:null}});
+      throw Error("unexpected provider call");
+    });vi.stubGlobal("fetch",mock);
+    const response=await call("/api/v1/history?"+scopeQuery+"&current_run_id="+runId+"&limit=10");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({observed_runs:2,history_complete:false,counts:{success:1,failed:1,other:0},baseline_candidate:{run_id:oldId}});
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+});

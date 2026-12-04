@@ -44,3 +44,27 @@ describe("shared per-operation network budget",()=>{
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("comparison phase budgets",()=>{
+  it("isolates local caps while accounting for both phases at the parent",()=>{
+    const parent=new NetworkBudget({requests:4,bytes:10,ms:60000});
+    const first=parent.forkHalf();first.begin();first.begin();first.consumeBytes(5);
+    expect(()=>first.begin()).toThrow();expect(()=>first.consumeBytes(1)).toThrow();
+    expect(first.snapshot().limit_reached).toBe(true);
+    const second=parent.forkHalf();second.begin();second.begin();second.consumeBytes(5);
+    expect(parent.snapshot()).toMatchObject({requests_used:4,buffered_bytes:10});
+    expect(()=>parent.begin()).toThrow();
+  });
+  it("shares upstream throttling and the hard aggregate deadline",async()=>{
+    let clock=100;const parent=new NetworkBudget({requests:4,bytes:10,ms:100},()=>clock);
+    const first=parent.forkHalf();clock=150;expect(()=>first.begin()).toThrow("deadline");
+    const second=parent.forkHalf();second.begin();clock=200;expect(()=>second.begin()).toThrow("deadline");
+    const other=new NetworkBudget();const phase=other.forkHalf();
+    const mock=vi.fn().mockImplementation(()=>new Response("private",{status:429,headers:{"Retry-After":"17"}}));
+    vi.stubGlobal("fetch",mock);
+    await expect(circleV3Get("token","/api/v3/projects",phase)).rejects.toThrow("Retry after 17 seconds");
+    await expect(circleV3Get("token","/api/v3/runs",other.forkHalf())).rejects.toThrow("Retry after 17 seconds");
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(other.snapshot()).toMatchObject({upstream_rate_limited:true,retry_after_seconds:17});
+  });
+});

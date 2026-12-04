@@ -270,7 +270,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const target = new URL("/api/v1/diagnostics/"+encodeURIComponent(runId),url.origin);
         target.search = new URLSearchParams({project_id:project.id,connection_id:connection.id,
           mode:"observed",analysis:"rules-v1"}).toString();
-        const response = await handleReadOnlyRequest(new Request(target),env,undefined,budget,true);
+        const response = await handleReadOnlyRequest(new Request(target),env,undefined,budget.forkHalf(),true);
         if (!response.ok) return response;
         snapshots.push(snapshotFromDiagnostic(await response.json(),{
           projectId:project.id,connectionId:connection.id,provider:"circleci",runId
@@ -713,7 +713,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           }
           let reportArtifacts: Array<{ path?: string; size?: number; execution?: number; content?: string; error?: string }> = [];
           let artifactCollectionIncomplete = false;
-          try {
+          if(!comparisonProjection)try {
             const collected = await collectJobReportArtifacts(adapter, scope, job.id);
             reportArtifacts = collected.artifacts;
             artifactCollectionIncomplete = collected.incomplete;
@@ -773,11 +773,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       }
       if(comparisonProjection){
         // Reuse already collected failed-job JSONL; sample at most three other jobs
-        // per run, after diagnostics. Reserve at least half the default request
-        // budget for the other run; no retries, no artifact expansion.
+        // per run, after diagnostics. Each phase has its own cap inside the
+        // shared aggregate budget; no retries or artifact expansion.
         for(const metric of comparisonJobs){
           const state=budget.snapshot();
-          if(comparisonTestReads>=3||state.limit_reached||state.requests_used>=Math.floor(state.max_requests/2))break;
+          if(comparisonTestReads>=3||state.limit_reached||state.requests_used>=state.max_requests-3)break;
           if(metric.tests||!["success","succeeded","passed"].includes(metric.status))continue;
           comparisonTestReads++;
           try{const report=await adapter.getTestReport(scope,metric.job_id,200_000);
@@ -786,7 +786,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         }
       }
       // A partial collection cannot establish presence, absence or uniqueness of provenance.
-      const provenance = observed!==undefined
+      const provenance = comparisonProjection?{status:"unavailable",reason:"comparison_projection_excludes_provenance"}:observed!==undefined
         ? {status:"unavailable",reason:"workflow_collection_incomplete"}
         : await inspectCiBridgeProvenance(adapter, scope, run, workflows);
       const networkBudget = budget.snapshot();
@@ -835,7 +835,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         // solely because the original full diagnostic report is large.
         const projection={project:payload.project,connection:payload.connection,
           run:{id:run.id,projectId:run.projectId,status:run.status,branch:run.branch,createdAt:run.createdAt},
-          intelligent_diagnostics:enriched.intelligent_diagnostics,comparison_metrics:metrics};
+          intelligent_diagnostics:enriched.intelligent_diagnostics,comparison_metrics:metrics,phase_budget:networkBudget};
         const serialized=JSON.stringify(redactJsonData(projection,env));
         if(serialized.length<=120_000)return boundedJson(serialized,120_000);
         return boundedJson(redactedBoundedJson({...projection,comparison_metrics:undefined,intelligent_diagnostics:{status:"unavailable",reason:"response_size_limit"}},env,120_000),120_000);

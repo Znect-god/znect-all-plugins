@@ -72,3 +72,14 @@ describe("bounded comparison metrics and history",()=>{
     expect(()=>summarizeRunHistory([{...rows[0],projectId:"other"}],"current",10,"app")).toThrow();
   });
 });
+
+it("rejects foreign/malformed projected metrics and redacted branch matches",()=>{
+  const base={project:{id:"app",provider:"circleci"},connection:{id:"ci",provider:"circleci"},run:{id:"old",projectId:"app",branch:"[REDACTED]"}};
+  const row=jobMetric({id:"wf",runId:"old",name:"build"},{id:"job",projectId:"app",status:"success",name:"compile"});
+  const metrics={jobs:[row],inventory_incomplete:false,workflow_names_unique:true,test_source:"circleci_jsonl_only"};
+  const a=snapshotFromDiagnostic({...base,comparison_metrics:metrics},{...scope,runId:"old"});
+  expect(a.metrics?.jobs.length).toBe(1);expect(a.branch).toBeUndefined();
+  expect(snapshotFromDiagnostic({...base,comparison_metrics:{...metrics,jobs:[{...row,run_id:"foreign"}]}},{...scope,runId:"old"}).metrics).toBeUndefined();
+  expect(snapshotFromDiagnostic({...base,comparison_metrics:{...metrics,jobs:[row,row]}},{...scope,runId:"old"}).metrics).toBeUndefined();
+  expect(snapshotFromDiagnostic({...base,comparison_metrics:{...metrics,jobs:[{...row,tests:{total:9,passed:1,failed:1,skipped:0,unknown:0}}]}},{...scope,runId:"old"}).metrics?.jobs[0].tests).toBeNull();
+});

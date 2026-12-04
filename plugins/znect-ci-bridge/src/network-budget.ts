@@ -15,35 +15,48 @@ export class NetworkBudget {
   private bytesUsed = 0;
   private reason: NetworkLimitReason | null = null;
   private rateLimit: CircleCiRateLimitError | undefined;
-  constructor(private readonly limits: Readonly<NetworkLimits> = DEFAULT_NETWORK_LIMITS, private readonly now: () => number = Date.now) {
+  constructor(private readonly limits: Readonly<NetworkLimits> = DEFAULT_NETWORK_LIMITS, private readonly now: () => number = Date.now, private readonly parent?: NetworkBudget) {
     for (const n of Object.values(limits)) if (!Number.isSafeInteger(n) || n < 1) throw new Error("Invalid internal network budget.");
     this.deadline = now() + limits.ms;
+  }
+  // Sequential comparison phases share one hard aggregate budget; each is
+  // limited to half the parent capacity. Local exhaustion must not poison
+  // the sibling, but upstream throttling always stops both.
+  forkHalf(): NetworkBudget {
+    return new NetworkBudget({requests:Math.max(1,Math.floor(this.limits.requests/2)),
+      bytes:Math.max(1,Math.floor(this.limits.bytes/2)),ms:Math.max(1,Math.floor(this.limits.ms/2))},this.now,this);
   }
   private fail(reason: NetworkLimitReason): never {
     this.reason ??= reason;
     throw new Error("CircleCI operation network budget reached (" + reason + ").");
   }
-  assertTime(): void { if (this.now() >= this.deadline) this.fail("deadline"); }
+  assertTime(): void { this.parent?.assertTime(); if (this.now() >= this.deadline) this.fail("deadline"); }
   begin(existing?: AbortSignal | null): AbortSignal {
     if (this.rateLimit) throw this.rateLimit;
+    if (this.parent?.rateLimit) throw this.parent.rateLimit;
     this.assertTime();
     if (this.requestsUsed >= this.limits.requests) this.fail("requests");
     if (this.bytesRemaining() === 0) this.fail("bytes");
+    const upstreamSignal=this.parent?.begin(existing)??existing;
     this.requestsUsed++;
     const deadlineSignal = AbortSignal.timeout(Math.max(1, this.deadline - this.now()));
-    return existing ? AbortSignal.any([existing, deadlineSignal]) : deadlineSignal;
+    return upstreamSignal ? AbortSignal.any([upstreamSignal, deadlineSignal]) : deadlineSignal;
   }
-  bytesRemaining(): number { return Math.max(0, this.limits.bytes - this.bytesUsed); }
+  bytesRemaining(): number { return Math.min(Math.max(0,this.limits.bytes-this.bytesUsed),this.parent?.bytesRemaining()??Infinity); }
   consumeBytes(n: number): void {
     if (!Number.isSafeInteger(n) || n < 0 || n > this.bytesRemaining()) this.fail("bytes");
+    this.parent?.consumeBytes(n);
     this.bytesUsed += n;
   }
-  markRateLimit(error: CircleCiRateLimitError): void { this.rateLimit ??= error; this.reason ??= "upstream_rate_limit"; }
-  markByteLimit(): void { this.reason ??= "bytes"; }
-  snapshot() {
+  markRateLimit(error: CircleCiRateLimitError): void { this.rateLimit ??= error; this.reason ??= "upstream_rate_limit"; this.parent?.markRateLimit(error); }
+  markByteLimit(): void { this.reason ??= "bytes"; if(this.parent?.bytesRemaining()===0)this.parent.markByteLimit(); }
+  snapshot(): {max_requests:number;requests_used:number;max_buffered_bytes:number;buffered_bytes:number;max_duration_ms:number;limit_reached:boolean;reason:NetworkLimitReason|null;upstream_rate_limited:boolean;retry_after_seconds:number|null} {
     if (this.now() >= this.deadline) this.reason ??= "deadline";
+    const parent=this.parent?.snapshot();
+    const rateLimit=this.rateLimit??this.parent?.rateLimit;
+    const reason=this.reason??parent?.reason??null;
     return { max_requests: this.limits.requests, requests_used: this.requestsUsed, max_buffered_bytes: this.limits.bytes,
-      buffered_bytes: this.bytesUsed, max_duration_ms: this.limits.ms, limit_reached: this.reason !== null, reason: this.reason,
-      upstream_rate_limited: Boolean(this.rateLimit), retry_after_seconds: this.rateLimit?.retryAfterSeconds ?? null };
+      buffered_bytes: this.bytesUsed, max_duration_ms: this.limits.ms, limit_reached: reason !== null, reason,
+      upstream_rate_limited: Boolean(rateLimit), retry_after_seconds: rateLimit?.retryAfterSeconds ?? null };
   }
 }

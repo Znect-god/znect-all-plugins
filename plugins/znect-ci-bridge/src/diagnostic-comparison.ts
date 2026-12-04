@@ -13,6 +13,7 @@ export interface ComparisonSnapshot {
   branch?: string;
   createdAt?: string;
   metrics?: ComparisonMetrics;
+  phaseBudget?: {requests_used:number;limit_reached:boolean};
 }
 export function compareDiagnosticSnapshots(baseline: ComparisonSnapshot, current: ComparisonSnapshot) {
   if (baseline.projectId !== current.projectId || baseline.connectionId !== current.connectionId ||
@@ -33,15 +34,18 @@ export function compareDiagnosticSnapshots(baseline: ComparisonSnapshot, current
       current_occurrences: after?.occurrences ?? null,
       baseline_evidence: before?.evidence ?? [], current_evidence: after?.evidence ?? [] };
   });
+  const job_comparison=pairMetrics(baseline,current);
+  const diagnostics_incomplete=!compatible||a?.coverage.incomplete!==false||b?.coverage.incomplete!==false;
   return { comparison_version: 1, baseline_run_id: baseline.runId, current_run_id: current.runId,
     scope: { project_id: baseline.projectId, connection_id: baseline.connectionId, provider: baseline.provider },
     baseline: { status: baseline.runStatus ?? null, created_at: baseline.createdAt ?? null },
     current: { status: current.runStatus ?? null, created_at: current.createdAt ?? null },
-    branch_relation: baseline.branch && current.branch ? (baseline.branch === current.branch ? "same" : "different") : "unknown",
+    branch_relation: name(baseline.branch)&&name(current.branch)?(baseline.branch===current.branch?"same":"different"):"unknown",
     attempt_identity: "not_available_in_run_model",
     comparison_basis: "observed_failed_step_rule_signatures_only",
-    compatible, incomplete: !compatible || a?.coverage.incomplete !== false || b?.coverage.incomplete !== false,
-    resolution_verified: false, findings, job_comparison:pairMetrics(baseline,current) };
+    compatible, diagnostics_incomplete, incomplete:diagnostics_incomplete||job_comparison.incomplete,
+    phase_budgets:{baseline:baseline.phaseBudget??null,current:current.phaseBudget??null},
+    resolution_verified:false,findings,job_comparison };
 }
 
 // Only the authenticated internal diagnostic response may supply a snapshot.
@@ -67,20 +71,54 @@ export function snapshotFromDiagnostic(data: unknown, scope: Omit<ComparisonSnap
       f.evidence.length <= 8 && f.evidence.every(e => e.run_id === scope.runId)) ? raw : null;
   return {projectId:scope.projectId,connectionId:scope.connectionId,provider:scope.provider,runId:scope.runId,analysis,
     runStatus:typeof run.status==="string"?run.status:undefined,
-    branch:typeof run.branch==="string"?run.branch:undefined,
+    branch:name(run.branch)??undefined,
     createdAt:typeof run.createdAt==="string"?run.createdAt:undefined,
-    metrics:d.response_truncated!==true?d.comparison_metrics as ComparisonMetrics|undefined:undefined};
+    metrics:d.response_truncated!==true?decodeMetrics(d.comparison_metrics,scope.runId):undefined,
+    phaseBudget:decodeBudget(d.phase_budget)};
 }
 
 type Counts = {total:number;passed:number;failed:number;skipped:number;unknown:number};
-type JobMetric = {workflow_id:string;workflow_name:string|null;job_id:string;job_name:string|null;status:string;duration_ms:number|null;tests:Counts|null};
+type JobMetric = {run_id:string;workflow_id:string;workflow_name:string|null;job_id:string;job_name:string|null;status:string;duration_ms:number|null;tests:Counts|null};
 export type ComparisonMetrics = {jobs:JobMetric[];inventory_incomplete:boolean;workflow_names_unique:boolean;test_source:"circleci_jsonl_only"};
 function millis(value:unknown):number|null {
   if(typeof value!=="string")return null;
   const n=Date.parse(value);return Number.isFinite(n)?n:null;
 }
 function name(value:unknown):string|null {
-  return typeof value==="string"&&value.length>0&&value.length<=256&&!value.includes("[REDACTED")?value:null;
+  return typeof value==="string"&&value.length>0&&value.length<=256&&!value.includes("[REDACTED")&&!/[\u0000-\u001f\u007f]/.test(value)?value:null;
+}
+function record(value:unknown):Record<string,unknown>|null {
+  return value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;
+}
+function natural(value:unknown):value is number {
+  return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0;
+}
+function decodeCounts(value:unknown):Counts|null {
+  const x=record(value);if(!x)return null;
+  const {total,passed,failed,skipped,unknown}=x;
+  if(!natural(total)||!natural(passed)||!natural(failed)||!natural(skipped)||!natural(unknown)||
+    total===0||total>10000||total!==passed+failed+skipped+unknown)return null;
+  return {total,passed,failed,skipped,unknown};
+}
+function decodeMetrics(value:unknown,runId:string):ComparisonMetrics|undefined {
+  const x=record(value);
+  if(!x||x.test_source!=="circleci_jsonl_only"||typeof x.inventory_incomplete!=="boolean"||
+    typeof x.workflow_names_unique!=="boolean"||!Array.isArray(x.jobs)||x.jobs.length>200)return undefined;
+  const jobs:JobMetric[]=[];const seen=new Set<string>();
+  for(const item of x.jobs){
+    const row=record(item);
+    if(!row||row.run_id!==runId||!name(row.workflow_id)||!name(row.job_id)||typeof row.status!=="string"||
+      (row.duration_ms!==null&&!natural(row.duration_ms)))return undefined;
+    const workflow_id=row.workflow_id as string,job_id=row.job_id as string;
+    if(seen.has(job_id))return undefined;seen.add(job_id);
+    jobs.push({run_id:runId,workflow_id,job_id,workflow_name:name(row.workflow_name),job_name:name(row.job_name),
+      status:row.status,duration_ms:row.duration_ms as number|null,tests:decodeCounts(row.tests)});
+  }
+  return {jobs,inventory_incomplete:x.inventory_incomplete,workflow_names_unique:x.workflow_names_unique,test_source:"circleci_jsonl_only"};
+}
+function decodeBudget(value:unknown):ComparisonSnapshot["phaseBudget"] {
+  const x=record(value);
+  return x&&natural(x.requests_used)&&typeof x.limit_reached==="boolean"?{requests_used:x.requests_used,limit_reached:x.limit_reached}:undefined;
 }
 export function observedTestCounts(summary:NormalizedTestSummary):Counts|null {
   if(summary.status!=="available"||summary.incomplete||summary.sources!=="jsonl_only")return null;
@@ -89,12 +127,12 @@ export function observedTestCounts(summary:NormalizedTestSummary):Counts|null {
 }
 export function jobMetric(workflow:CiWorkflow,job:CiJob):JobMetric {
   const start=millis(job.startedAt),end=millis(job.completedAt);
-  return {workflow_id:workflow.id,workflow_name:name(workflow.name),job_id:job.id,job_name:name(job.name),
+  return {run_id:workflow.runId,workflow_id:workflow.id,workflow_name:name(workflow.name),job_id:job.id,job_name:name(job.name),
     status:job.status,duration_ms:start!==null&&end!==null&&end>=start?end-start:null,tests:null};
 }
 function pairMetrics(a:ComparisonSnapshot,b:ComparisonSnapshot) {
   const left=a.metrics,right=b.metrics;
-  const canMatch=Boolean(a.branch&&b.branch&&a.branch===b.branch&&left?.workflow_names_unique&&right?.workflow_names_unique&&
+  const canMatch=Boolean(name(a.branch)&&name(b.branch)&&a.branch===b.branch&&left?.workflow_names_unique&&right?.workflow_names_unique&&
     left&&!left.inventory_incomplete&&right&&!right.inventory_incomplete);
   const index=(rows:JobMetric[])=>{
     const groups=new Map<string,JobMetric[]>();
