@@ -63,19 +63,38 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
   return difference === 0;
 }
 
+// Credential names, including prefixed environment variables such as CIRCLECI_TOKEN.
+const credentialName = "(?:[A-Za-z][A-Za-z0-9]*[_-])*(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|token|password|passwd|secret|private[_-]?key|authorization|cookie|set-cookie)";
+const sensitiveField = new RegExp("^"+credentialName+"$", "i");
+const quotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)(\"(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])*(?:\"|(?=\\r?\\n|$))|'(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])*(?:'|(?=\\r?\\n|$)))", "gi");
+const unquotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)([^\"'\\s,;&}]+)", "gi");
+
 export function redactKnownSecrets(value: string, env: SecretEnv): string {
   let redacted = value;
-  for (const secret of [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN]) {
-    if (secret) {
-      const escaped = JSON.stringify(secret).slice(1,-1);
-      if (escaped !== secret) redacted = redacted.split(escaped).join("[REDACTED]");
-      redacted = redacted.split(secret).join("[REDACTED]");
-    }
+  // Replace overlapping configured values longest first, including JSON escapes.
+  const secrets = [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN];
+  const variants = new Set<string>();
+  for (const secret of secrets) if (secret) {
+    variants.add(secret);
+    variants.add(JSON.stringify(secret).slice(1,-1));
   }
+  for (const secret of [...variants].sort((a,b)=>b.length-a.length)) {
+    redacted = redacted.split(secret).join("[REDACTED]");
+  }
+  // Structured JSON can be serialized into an otherwise plain-text log.
+  // Consume the whole quoted value, including spaces, escaped quotes and
+  // a final unterminated value in a byte-truncated upstream response.
+  redacted = redacted.replace(quotedCredential, (_match, prefix:string, value:string) => {
+    const quote = value[0];
+    let trailingSlashes = 0;
+    for (let i=value.length-2; i>0 && value[i]==="\\"; i--) trailingSlashes++;
+    const closed = value.length > 1 && value.endsWith(quote) && trailingSlashes%2===0;
+    return prefix + quote + "[REDACTED]" + (closed ? quote : "");
+  });
 
   const patterns: Array<[RegExp, string]> = [
     [/([?&](?:x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential)=)[^&#\s"\x27\\]+/gi, "$1[REDACTED]"],
-    [/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/g, "[REDACTED PRIVATE KEY]"],
+    [/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|$)/g, "[REDACTED PRIVATE KEY]"],
     [/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]"],
     [/\bBasic\s+[A-Za-z0-9+/=]{12,}/gi, "Basic [REDACTED]"],
     [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "[REDACTED GITHUB TOKEN]"],
@@ -86,7 +105,9 @@ export function redactKnownSecrets(value: string, env: SecretEnv): string {
     [/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, "[REDACTED SLACK TOKEN]"],
     [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, "[REDACTED AWS ACCESS KEY ID]"],
     [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED JWT]"],
-    [/(["']?\b(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|token|password|passwd|secret|private[_-]?key|aws_secret_access_key)\b["']?\s*[:=]\s*["']?)([^"'\s,;&}]+)(["']?)/gi, "$1[REDACTED]$3"]
+    // Authorization and cookie headers may contain opaque multi-part values.
+    [/^([ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[ \t]*)[^\r\n]+/gim, "$1[REDACTED]"],
+    [unquotedCredential, "$1[REDACTED]"]
   ];
 
   for (const [pattern, replacement] of patterns) {
@@ -97,7 +118,7 @@ export function redactKnownSecrets(value: string, env: SecretEnv): string {
 
 // Redact data, not serialized JSON syntax. Preserve field structure and mask sensitive values.
 export function redactJsonData(value:unknown,env:SecretEnv):unknown {
-  const sensitive=/^(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|token|password|passwd|secret|private[_-]?key|aws_secret_access_key|authorization|cookie|set-cookie)$/i;
+  const sensitive=sensitiveField;
   function visit(node:unknown,depth:number):unknown {
     if(depth>80)return "[REDACTED: nesting limit]";
     if(typeof node==="string")return redactKnownSecrets(node,env);
