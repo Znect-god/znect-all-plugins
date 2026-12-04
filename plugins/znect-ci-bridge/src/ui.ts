@@ -1,7 +1,7 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
-import { PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -56,6 +56,12 @@ ${connectionFilePanel("web")}
 <section class="panel" id="details-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Run details</h2><button id="copy">Copy JSON</button></div>
 <div id="details"></div>
+<section id="run-analysis" hidden aria-labelledby="run-analysis-title">
+<h3 id="run-analysis-title">Run analysis</h3>
+<div class="actions"><button id="analysis-diagnose" type="button">Analyze observed failures</button><button id="analysis-baseline-find" type="button">Find successful baseline</button><button id="analysis-cancel" type="button" disabled>Cancel analysis</button></div>
+<div class="actions"><label for="analysis-baseline">Baseline run</label><select id="analysis-baseline"></select><button id="analysis-compare" type="button" disabled>Compare runs</button></div>
+<p id="analysis-message" role="status" aria-live="polite"></p><div id="analysis-results"></div>
+</section>
 <details style="margin-top:12px"><summary>Raw response</summary><pre id="raw"></pre></details>
 </section>
 <section class="panel" id="job-panel" hidden aria-labelledby="job-title"><div class="actions"><h2 id="job-title">Job diagnostics</h2><button id="job-close" type="button">Close</button></div>
@@ -76,6 +82,7 @@ ${connectionFilePanel("web")}
   ${JOB_DIAGNOSTICS_HELPERS}
   ${PIPELINE_OBSERVATION_HELPER}
   ${PROJECT_CENTER_HELPER}
+  ${RUN_ANALYSIS_HELPER}
   function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
   function uiSet(node,key){if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
@@ -233,8 +240,91 @@ ${connectionFilePanel("web")}
   centerNode("next").addEventListener("click",function(){cancelCenter();centerPage++;renderCenter();});
   centerNode("refresh").addEventListener("click",checkCenter);
 
+
+  var analysisRun=null,analysisController=null,analysisEpoch=0,analysisChoices=new Map(),observedRuns=[];
+  function analysisNode(id){return document.getElementById("analysis-"+id);}
+  function analysisControls(){
+    var busy=!!analysisController,selected=analysisNode("baseline").value;
+    analysisNode("diagnose").disabled=busy||!analysisRun;analysisNode("baseline-find").disabled=busy||!analysisRun;
+    analysisNode("cancel").disabled=!busy;analysisNode("baseline").disabled=busy||!analysisRun;
+    analysisNode("compare").disabled=busy||!analysisRun||!analysisChoices.has(selected)||selected===analysisRun;
+  }
+  function stopAnalysis(){analysisEpoch++;if(analysisController)analysisController.abort();analysisController=null;}
+  function clearAnalysis(){
+    stopAnalysis();analysisRun=null;analysisChoices.clear();document.getElementById("run-analysis").hidden=true;
+    analysisNode("baseline").replaceChildren();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();
+  }
+  function addAnalysisChoice(id,status,at){
+    if(validJobId(id)&&id!==analysisRun&&!analysisChoices.has(id))analysisChoices.set(id,{id:id,status:typeof status==="string"?status.slice(0,40):"unknown",at:typeof at==="string"?at:""});
+  }
+  function updateAnalysisChoices(preferred){
+    var select=analysisNode("baseline"),prior=preferred||select.value;
+    select.replaceChildren();var prompt=uiElement("option","","Choose an observed run");prompt.value="";select.appendChild(prompt);
+    analysisChoices.forEach(function(r){var option=formatted("option","",tr=>tr(r.status)+" · "+r.id+(r.at?" · "+r.at:""));option.value=r.id;select.appendChild(option);});
+    select.value=analysisChoices.has(prior)?prior:"";analysisControls();
+  }
+  function startAnalysis(id){
+    clearAnalysis();if(!validJobId(id))return;analysisRun=id;
+    observedRuns.forEach(r=>addAnalysisChoice(r.id,r.status,r.createdAt));
+    var key=JSON.stringify([currentProject,currentConnection,"circleci"]),history=centerObservations.get(key);
+    (history?.runs||[]).forEach(r=>addAnalysisChoice(r.id,r.status,r.at===null?"":new Date(r.at).toISOString()));
+    document.getElementById("run-analysis").hidden=false;updateAnalysisChoices();
+  }
+  function analysisValue(n,tr){return n===null?tr("Not available"):String(n);}
+  function renderDiagnostic(result){
+    var box=analysisNode("results");box.replaceChildren(uiElement("p","meta","Root cause is unconfirmed. Rule confidence is not causal probability."),uiElement("p","meta",result.incomplete?"Coverage is incomplete.":"Coverage is limited to the inspected excerpts."));
+    if(!result.findings.length)box.appendChild(uiElement("p","meta","No rule matches in the observed excerpts."));
+    result.findings.forEach(function(f){
+      var section=element("section","workflow");section.appendChild(element("h3","run-title",f.fingerprint));
+      section.appendChild(formatted("p","meta",tr=>tr("Possible cause")+" · "+tr("Rule confidence")+": "+tr(f.confidence)+" · "+tr("Occurrences")+": "+f.occurrences));
+      section.appendChild(uiElement("p","",f.recommendation));
+      var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));
+      f.evidence.forEach(function(e){evidence.appendChild(formatted("p","meta",tr=>e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));});
+      section.appendChild(evidence);box.appendChild(section);
+    });
+  }
+  function renderComparison(result){
+    var box=analysisNode("results");box.replaceChildren(uiElement("p","meta","Observed comparison only; resolution is not verified."),uiElement("p","meta","Execution equivalence is not verified."));
+    if(result.incomplete)box.appendChild(uiElement("p","meta","Coverage is incomplete."));
+    if(result.branch!=="same")box.appendChild(uiElement("p","meta","Different or unknown branch; job equivalence is not established."));
+    box.appendChild(uiElement("h3","","Comparison findings"));
+    result.findings.forEach(function(f){box.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));});
+    box.appendChild(uiElement("h3","","Matched job observations"));
+    result.pairs.forEach(function(x){var line=element("div","workflow");line.appendChild(element("p","run-title",x.workflow+" / "+x.job));line.appendChild(formatted("p","meta",tr=>tr("Duration delta (ms)")+": "+analysisValue(x.duration,tr)+" · "+tr("Failed observed test records delta")+": "+analysisValue(x.failed,tr)));box.appendChild(line);});
+  }
+  async function runAnalysis(operation){
+    if(!analysisRun||!verifiedAccess||analysisController)return;
+    var id=analysisRun,p=currentProject,c=currentConnection,baseline=analysisNode("baseline").value;
+    if(operation==="compare"&&(!analysisChoices.has(baseline)||baseline===id)){uiSet(analysisNode("message"),"Baseline and current run must be distinct.");return;}
+    var epoch=++analysisEpoch,version=sessionVersion,controller=new AbortController();analysisController=controller;analysisControls();
+    analysisNode("results").replaceChildren();uiSet(analysisNode("message"),"Loading scoped analysis…");
+    var current=()=>epoch===analysisEpoch&&version===sessionVersion&&analysisRun===id&&currentProject===p&&currentConnection===c&&verifiedAccess;
+    try{
+      var q=scopeQuery(),path=operation==="diagnose"?"/api/v1/diagnostics/"+encodeURIComponent(id)+"?"+q+"&mode=observed&analysis=rules-v1&format=compact-v1":operation==="baseline"?"/api/v1/history?"+q+"&limit=5&current_run_id="+encodeURIComponent(id):"/api/v1/comparison?"+q+"&baseline_run_id="+encodeURIComponent(baseline)+"&current_run_id="+encodeURIComponent(id);
+      var data=await request(path,controller.signal);if(!current())return;
+      if(operation==="diagnose"){renderDiagnostic(decodeRunAnalysis(data,p,c,id));uiSet(analysisNode("message"),"Analysis loaded.");}
+      else if(operation==="compare"){renderComparison(decodeRunComparison(data,p,c,baseline,id));uiSet(analysisNode("message"),"Analysis loaded.");}
+      else{
+        var sample=centerHistory(data,{project:p,connection:c,provider:"circleci"});
+        if(data.current_run_id!==id)throw Error("Analysis unavailable or invalid.");
+        sample.runs.forEach(r=>addAnalysisChoice(r.id,r.status,r.at===null?"":new Date(r.at).toISOString()));
+        var candidate=data.baseline_candidate?.run_id;
+        var selected=sample.runs.find(r=>r.id===candidate&&r.status==="success"&&r.phase==="ended"&&r.at!==null),now=sample.runs.find(r=>r.id===id);
+        var accepted=data.baseline_status==="candidate"&&data.baseline_candidate.selection==="most_recent_observed_earlier_success_same_branch"&&selected&&now&&now.at!==null&&selected.at<now.at&&selected.branch!==null&&selected.branch===now.branch&&candidate!==id&&analysisChoices.has(candidate);
+        updateAnalysisChoices(accepted?candidate:undefined);
+        uiSet(analysisNode("message"),accepted?"Baseline candidate selected. Review before comparing.":"No eligible baseline in the observed sample.");
+      }
+    }catch(error){if(current()){analysisNode("results").replaceChildren();uiSet(analysisNode("message"),error?.message==="Analysis unavailable or invalid."||error?.message==="Invalid run history response."?"Analysis unavailable or invalid.":"Analysis request failed. Retry explicitly.");}}
+    finally{if(current()){analysisController=null;analysisControls();}}
+  }
+  analysisNode("baseline").addEventListener("change",function(){stopAnalysis();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();});
+  analysisNode("diagnose").addEventListener("click",()=>runAnalysis("diagnose"));
+  analysisNode("baseline-find").addEventListener("click",()=>runAnalysis("baseline"));
+  analysisNode("compare").addEventListener("click",()=>runAnalysis("compare"));
+  analysisNode("cancel").addEventListener("click",function(){stopAnalysis();analysisControls();uiSet(analysisNode("message"),"Analysis cancelled.");});
+
   function connect(resume){
-    resetCenter();
+    clearAnalysis();observedRuns=[];resetCenter();
     if(sessionControl&&resume!==true)sessionControl.changed();
     sessionActive=resume===true;
     var version=++sessionVersion;
@@ -324,6 +414,8 @@ ${connectionFilePanel("web")}
       message.className="status good";uiFormat(message,function(t){return t("Connected to")+" "+connectedName+" "+t("via")+" "+connectedConnection+". "+t("Read-only access confirmed.");});
       document.getElementById("export-report").disabled=false;
       var items=data.runs;
+      observedRuns=items.filter(r=>r&&validJobId(r.id)&&(!r.projectId||r.projectId===currentProject)).slice(0,20);
+      if(analysisRun){observedRuns.forEach(r=>addAnalysisChoice(r.id,r.status,r.createdAt));updateAnalysisChoices();}
       if(!items.length){runsBox.appendChild(uiElement("p","status","No recent runs were returned."));return;}
       items.forEach(function(run){
                 var row=element("div","run");
@@ -388,7 +480,7 @@ ${connectionFilePanel("web")}
   }
 
   function loadDetails(id){
-    clearJob();
+    clearAnalysis();clearJob();
     var version=sessionVersion;
     var requestId=++detailsRequestId;
     setMessage("Loading run details…");
@@ -425,6 +517,7 @@ ${connectionFilePanel("web")}
         });
         detailsBox.appendChild(section);
       });
+      if(run.id===id&&(!run.projectId||run.projectId===currentProject))startAnalysis(id);
       rawBox.textContent=JSON.stringify(data,null,2);
       detailsPanel.scrollIntoView({behavior:"smooth",block:"start"});
       if(data.diagnostics_summary&&data.diagnostics_summary.incomplete===true)setMessage("Run details loaded partially.","error");
@@ -578,7 +671,7 @@ ${connectionFilePanel("web")}
     try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion)uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
     catch{if(epoch===jobEpoch&&version===sessionVersion){jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
   });
-  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();});
+  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();});
   document.getElementById("job-close").addEventListener("click",clearJob);
   document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
   document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
@@ -592,7 +685,7 @@ ${connectionFilePanel("web")}
   document.getElementById("export-cancel").addEventListener("click",discardExport);
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
-    cancelCenter();renderCenter();
+    clearAnalysis();observedRuns=[];cancelCenter();renderCenter();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();resetReadControls();
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
@@ -610,7 +703,7 @@ ${connectionFilePanel("web")}
     refreshSelectedScope();
   });
   function disconnect(revokeRemembered){
-    resetCenter();
+    clearAnalysis();observedRuns=[];resetCenter();
     var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();

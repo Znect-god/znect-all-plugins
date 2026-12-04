@@ -1,5 +1,52 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Review declared dependencies, lockfile and repository availability.": "Проверьте объявленные зависимости, файл фиксации версий и доступность репозитория.",
+  "Validate the configuration and required inputs against the selected CI schema.": "Проверьте конфигурацию и необходимые входные параметры по схеме выбранной CI-системы.",
+  "Inspect the first compiler diagnostic and its referenced source location.": "Изучите первое сообщение компилятора и указанное в нём место исходного кода.",
+  "Review the failing test and its structured report; distinguish test failure from setup failure.": "Изучите упавший тест и структурированный отчёт; отличайте ошибку теста от ошибки подготовки.",
+  "Check provider connectivity, DNS, TLS and service availability within the authorized environment.": "Проверьте соединение с провайдером, DNS, TLS и доступность сервисов в разрешённой среде.",
+  "Inspect runner resource measurements, disk usage and configured memory limits.": "Проверьте показатели ресурсов исполнителя, использование диска и ограничения памяти.",
+  "Verify scoped access, credential validity and permissions without exposing secret values.": "Проверьте область доступа, действительность ключей и права, не раскрывая секреты.",
+  "Inspect runner provisioning and CI provider status before changing project code.": "Проверьте подготовку исполнителя и состояние провайдера CI, прежде чем менять код проекта.",
+  "Run analysis": "Анализ запуска",
+  "Analyze observed failures": "Анализировать наблюдаемые ошибки",
+  "Compare runs": "Сравнить запуски",
+  "Baseline run": "Базовый запуск",
+  "Choose an observed run": "Выберите наблюдаемый запуск",
+  "Find successful baseline": "Найти успешный базовый запуск",
+  "No eligible baseline in the observed sample.": "В наблюдаемой выборке нет подходящего базового запуска.",
+  "Baseline candidate selected. Review before comparing.": "Выбран кандидат на базовый запуск. Проверьте перед сравнением.",
+  "Observed comparison only; resolution is not verified.": "Сравнение наблюдений; устранение ошибок не подтверждено.",
+  "Root cause is unconfirmed. Rule confidence is not causal probability.": "Первопричина не подтверждена. Уверенность правила не является вероятностью причины.",
+  "Coverage is incomplete.": "Покрытие неполное.",
+  "Coverage is limited to the inspected excerpts.": "Покрытие ограничено изученными фрагментами.",
+  "No rule matches in the observed excerpts.": "В наблюдаемых фрагментах совпадений правил нет.",
+  "Occurrences": "Совпадения",
+  "Evidence coordinates": "Координаты свидетельства",
+  "Lines": "Строки",
+  "Possible cause": "Возможная причина",
+  "Rule confidence": "Уверенность правила",
+  "moderate": "средняя",
+  "high": "высокая",
+  "Comparison findings": "Результаты сравнения",
+  "repeated": "повторяется",
+  "newly_observed": "новое наблюдение",
+  "not_observed": "не наблюдается",
+  "baseline_unknown": "базовое состояние неизвестно",
+  "current_unknown": "текущее состояние неизвестно",
+  "Matched job observations": "Сопоставленные наблюдения заданий",
+  "Duration delta (ms)": "Изменение длительности (мс)",
+  "Failed observed test records delta": "Изменение числа неуспешных записей тестов",
+  "Not available": "Недоступно",
+  "Analysis unavailable or invalid.": "Анализ недоступен или некорректен.",
+  "Loading scoped analysis…": "Загрузка анализа выбранного подключения…",
+  "Analysis loaded.": "Анализ загружен.",
+  "Analysis request failed. Retry explicitly.": "Запрос анализа не выполнен. Повторите вручную.",
+  "Cancel analysis": "Отменить анализ",
+  "Analysis cancelled.": "Анализ отменён.",
+  "Baseline and current run must be distinct.": "Базовый и текущий запуски должны различаться.",
+  "Different or unknown branch; job equivalence is not established.": "Ветка отличается или неизвестна; эквивалентность заданий не установлена.",
+  "Execution equivalence is not verified.": "Эквивалентность исполнения не подтверждена.",
   "Project center": "Центр проектов",
   "Observed run history": "Наблюдаемая история запусков",
   "Run date unavailable": "Дата запуска недоступна",
@@ -798,11 +845,49 @@ function centerHistory(data,row){
   if(!r||!validJobId(r.run_id)||ids.has(r.run_id.toLowerCase())||typeof r.status!=="string"||r.status.length>40)throw Error("Invalid run history response.");
   ids.add(r.run_id.toLowerCase());
   var time=typeof r.created_at==="string"?Date.parse(r.created_at):NaN;
-  runs.push({id:r.run_id.toLowerCase(),status:r.status,phase:["queued","started","ended"].includes(r.phase)?r.phase:null,at:Number.isFinite(time)?time:null});
+  runs.push({id:r.run_id.toLowerCase(),status:r.status,phase:["queued","started","ended"].includes(r.phase)?r.phase:null,at:Number.isFinite(time)?time:null,branch:typeof r.branch==="string"&&r.branch.length>0&&r.branch.length<=256&&!r.branch.includes("[REDACTED")?r.branch:null});
  }
  var dated=runs.filter(function(r){return r.at!==null;}).sort(function(a,b){return b.at-a.at;});
  var latest=dated.length&&!(dated.length>1&&dated[0].at===dated[1].at)?dated[0]:null;
  var group=!latest?"undated":latest.phase==="ended"&&latest.status==="success"?"success":latest.phase==="ended"&&["failed","failure"].includes(latest.status)?"failed":"other";
  return {group:group,latest:latest,runs:runs,observed:runs.length};
+}
+`;
+
+export const RUN_ANALYSIS_HELPER=String.raw`
+function analysisIdentity(d,p,c,id){
+ return d&&d.service==="znect-ci-bridge"&&d.diagnostic_report_version===1&&d.report_format==="compact-v1"&&d.delivery==="full"&&d.read_only===true&&d.data_trust==="untrusted_ci_output"&&d.project?.id===p&&d.project.provider==="circleci"&&d.connection?.id===c&&d.connection.provider==="circleci"&&d.run?.id===id&&d.run.projectId===p&&d.response_truncated!==true;
+}
+function analysisNatural(n){return Number.isSafeInteger(n)&&n>=0;}
+function analysisFingerprint(v){return typeof v==="string"&&v.length<=160&&/^cibridge-rules-v1:[a-z0-9-]+:[a-z0-9_]+$/.test(v);}
+function analysisEvidence(e,id){return e&&e.run_id===id&&validJobId(e.job_id)&&analysisNatural(e.step_num)&&(e.execution===undefined||analysisNatural(e.execution))&&["stdout","stderr"].includes(e.stream)&&analysisNatural(e.line_start)&&e.line_start>=1&&analysisNatural(e.line_end)&&e.line_end>=e.line_start&&e.line_end<=2000;}
+function decodeRunAnalysis(d,p,c,id){
+ if(!analysisIdentity(d,p,c,id))throw Error("Analysis unavailable or invalid.");
+ var a=d.intelligent_diagnostics;
+ if(!a||a.status!=="available"||a.analysis_version!==1||a.scope!=="observed_failed_step_log_excerpts_only"||a.fingerprint_scope!=="normalized_rule_signature"||a.evidence_reference_scope!=="this_report_only"||a.root_cause_status!=="unconfirmed"||typeof a.coverage?.incomplete!=="boolean"||!Array.isArray(a.findings)||a.findings.length>32||!Array.isArray(a.evidence)||a.evidence.length>280||!a.evidence.every(e=>analysisEvidence(e,id)))throw Error("Analysis unavailable or invalid.");
+ var seen=new Set(),findings=[];
+ for(var f of a.findings){
+  if(!f||!analysisFingerprint(f.fingerprint)||seen.has(f.fingerprint)||!analysisNatural(f.occurrences)||f.occurrences===0||!["moderate","high"].includes(f.confidence)||f.hypothesis!=="possible_cause"||f.observation!=="pattern_match"||typeof f.recommendation!=="string"||f.recommendation.length>256||!Array.isArray(f.evidence_ids)||f.evidence_ids.length<1||f.evidence_ids.length>8||f.evidence_ids.length>f.occurrences||new Set(f.evidence_ids).size!==f.evidence_ids.length||!f.evidence_ids.every(i=>analysisNatural(i)&&i<a.evidence.length))throw Error("Analysis unavailable or invalid.");
+  seen.add(f.fingerprint);findings.push({fingerprint:f.fingerprint,occurrences:f.occurrences,confidence:f.confidence,recommendation:f.recommendation,evidence:f.evidence_ids.map(i=>a.evidence[i])});
+ }
+ return {findings:findings,incomplete:a.coverage.incomplete||d.completeness?.incomplete!==false};
+}
+function decodeRunComparison(d,p,c,baseline,current){
+ if(!d||d.comparison_version!==1||d.baseline_run_id!==baseline||d.current_run_id!==current||baseline===current||d.scope?.project_id!==p||d.scope.connection_id!==c||d.scope.provider!=="circleci"||d.read_only!==true||d.data_trust!=="untrusted_ci_output"||d.response_truncated===true||d.resolution_verified!==false||typeof d.incomplete!=="boolean"||typeof d.compatible!=="boolean"||typeof d.diagnostics_incomplete!=="boolean"||!["same","different","unknown"].includes(d.branch_relation)||!Array.isArray(d.findings)||d.findings.length>64)throw Error("Analysis unavailable or invalid.");
+ var seen=new Set(),findings=[];
+ for(var f of d.findings){
+  if(!f||!analysisFingerprint(f.fingerprint)||seen.has(f.fingerprint)||!["repeated","newly_observed","not_observed","baseline_unknown","current_unknown","unknown"].includes(f.status)||(!d.compatible&&f.status!=="unknown")||![f.baseline_occurrences,f.current_occurrences].every(n=>n===null||analysisNatural(n)))throw Error("Analysis unavailable or invalid.");
+  seen.add(f.fingerprint);findings.push({fingerprint:f.fingerprint,status:f.status,before:f.baseline_occurrences,after:f.current_occurrences});
+ }
+ var m=d.job_comparison;
+ if(!m||m.attempt_identity_verified!==false||m.execution_equivalence_verified!==false||m.duration_unit!=="ms"||m.test_counts_are_observed_records_not_suite_totals!==true||!Array.isArray(m.pairs)||m.pairs.length>200||typeof m.incomplete!=="boolean"||(d.branch_relation!=="same"&&m.pairs.length))throw Error("Analysis unavailable or invalid.");
+ var pairs=[];
+ for(var x of m.pairs){
+  if(!x||typeof x.workflow_name!=="string"||x.workflow_name.length>256||typeof x.job_name!=="string"||x.job_name.length>256||!validJobId(x.baseline_job_id)||!validJobId(x.current_job_id)||!(x.delta_duration_ms===null||Number.isSafeInteger(x.delta_duration_ms)))throw Error("Analysis unavailable or invalid.");
+  var delta=x.observed_test_records===null?null:x.observed_test_records?.delta_failed;
+  if(delta!==null&&!Number.isSafeInteger(delta))throw Error("Analysis unavailable or invalid.");
+  pairs.push({workflow:x.workflow_name,job:x.job_name,duration:x.delta_duration_ms,failed:delta});
+ }
+ return {findings:findings,pairs:pairs,incomplete:d.incomplete||d.diagnostics_incomplete||m.incomplete||!d.compatible,branch:d.branch_relation};
 }
 `;

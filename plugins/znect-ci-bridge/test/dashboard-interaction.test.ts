@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { DASHBOARD_HTML } from "../src/ui";
-import { PROJECT_CENTER_HELPER } from "../src/ui-preferences";
+import { PROJECT_CENTER_HELPER, RUN_ANALYSIS_HELPER } from "../src/ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
 // Execute the actual emitted browser scripts using a minimal DOM adapter.
 // This covers event/state logic, not browser rendering, accessibility or device acceptance.
@@ -32,6 +32,8 @@ describe("emitted dashboard interaction",()=>{
     let release:((value:Response)=>void)|undefined;
     let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false;
     let releaseCenter:((value:Response)=>void)|undefined;
+    let analysisHold=false,releaseAnalysis:((value:Response)=>void)|undefined;
+    let analysisSignal:AbortSignal|undefined;
     const history=(project:string,connection:string)=>({history_version:1,source:"circleci_verified_run_window",project_id:project,connection_id:connection,provider:"circleci",read_only:true,history_complete:false,requested_limit:5,observed_runs:1,runs:[{run_id:runId,status:"failed",phase:"ended",created_at:"2026-12-04T10:00:00Z"}]});
     let releaseRuns:((value:Response)=>void)|undefined;
     const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
@@ -55,6 +57,12 @@ describe("emitted dashboard interaction",()=>{
       if(url.pathname==="/api/v1/jobs/"+jobId+"/artifact-download"){
         expect(url.searchParams.get("artifact_path")).toBe("build/app.apk");expect(url.searchParams.get("execution")).toBe("0");
         return new Response(new Uint8Array([0,255,1,128]),{headers:{"content-length":"4","x-znect-artifact-size":"4","content-type":"application/octet-stream","content-disposition":'attachment; filename="app.apk"'}});
+      }
+      if(url.pathname==="/api/v1/diagnostics/"+runId){
+        expect(url.searchParams.get("format")).toBe("compact-v1");expect(url.searchParams.get("project_id")).toBe("forge");expect(url.searchParams.get("connection_id")).toBe("circle");
+        analysisSignal=init.signal??undefined;
+        if(analysisHold)return new Promise<Response>(resolve=>{releaseAnalysis=resolve;});
+        return Response.json({}, {status:503});
       }
       if(url.pathname==="/api/v1/history"){
         expect(url.searchParams.get("limit")).toBe("5");
@@ -110,6 +118,17 @@ describe("emitted dashboard interaction",()=>{
     expect(get("details").children.map(node=>node.textContent)).toContain("CircleCI reported a configuration error. Exact cause is not available.");
     expect(get("details").children.at(-1)?.children.map(node=>node.textContent)).toEqual(["Reported pipeline errors",": 1"]);
     partialRun=false;run.children.find(child=>child.tag==="button")!.click();await settle();
+    expect(get("run-analysis").hidden).toBe(false);
+    expect(get("analysis-compare").disabled).toBe(true);
+    analysisHold=true;const analysisStart=calls.length;
+    get("analysis-diagnose").click();get("analysis-diagnose").click();await settle();
+    expect(calls.length).toBe(analysisStart+1);
+    expect(get("analysis-cancel").disabled).toBe(false);
+    get("analysis-cancel").click();expect(analysisSignal?.aborted).toBe(true);
+    releaseAnalysis!(Response.json({}));await settle();
+    expect(get("analysis-message").textContent).toBe("Analysis cancelled.");
+    expect(get("analysis-results").children).toHaveLength(0);
+    analysisHold=false;
     const workflow=get("details").children[1],line=workflow.children[1];
     line.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("job-panel").hidden).toBe(false);
@@ -132,6 +151,7 @@ describe("emitted dashboard interaction",()=>{
     expect(calls.slice(scopeStart).map(call=>new URL(call.path,"https://bridge.example").pathname)).toEqual(["/api/v1/runs"]);
     expect(calls.at(-1)!.path).toContain("connection_id=other-ci");
     expect(get("job-panel").hidden).toBe(true);
+    expect(get("run-analysis").hidden).toBe(true);
     release!(Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"stale private log",truncated:false}));await settle();
     expect(get("job-output").textContent).toBe("");expect(get("job-panel").hidden).toBe(true);
     // The catalog is rendered from the already authorized registry and does
@@ -178,5 +198,26 @@ describe("project center history boundaries",()=>{
     expect(centerHistory(make([a,{...b,created_at:a.created_at}]),rows[0]).latest).toBeNull();
     expect(centerHistory(make([]),rows[0]).observed).toBe(0);
     for(const bad of [{...make([]),connection_id:"other"},{...make([]),observed_runs:1},{...make([]),history_complete:true},make([a,{...a,run_id:a.run_id.toUpperCase()}])])expect(()=>centerHistory(bad,rows[0])).toThrow("Invalid run history response.");
+  });
+});
+
+describe("run analysis transport projection",()=>{
+  it("rejects foreign identities, dangling evidence, truncated and misleading comparison data",()=>{
+    const ctx:Record<string,unknown>={};
+    runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n"+RUN_ANALYSIS_HELPER+"\nthis.analysis={decodeRunAnalysis,decodeRunComparison};",ctx);
+    const {decodeRunAnalysis,decodeRunComparison}=ctx.analysis as {decodeRunAnalysis:(...args:any[])=>any;decodeRunComparison:(...args:any[])=>any};
+    const d={"service":"znect-ci-bridge","diagnostic_report_version":1,"report_format":"compact-v1","delivery":"full","read_only":true,"data_trust":"untrusted_ci_output","project":{"id":"forge","provider":"circleci"},"connection":{"id":"circle","provider":"circleci"},"run":{"id":"123e4567-e89b-42d3-a456-426614174001","projectId":"forge"},"completeness":{"incomplete":false},"intelligent_diagnostics":{"status":"available","analysis_version":1,"scope":"observed_failed_step_log_excerpts_only","fingerprint_scope":"normalized_rule_signature","evidence_reference_scope":"this_report_only","root_cause_status":"unconfirmed","coverage":{"incomplete":false},"evidence":[{"run_id":"123e4567-e89b-42d3-a456-426614174001","job_id":"123e4567-e89b-42d3-a456-426614174002","step_num":0,"stream":"stdout","line_start":1,"line_end":1}],"findings":[{"fingerprint":"cibridge-rules-v1:compiler-error:ts1234","occurrences":1,"confidence":"moderate","hypothesis":"possible_cause","observation":"pattern_match","recommendation":"Review compiler output.","evidence_ids":[0]}]}};
+    const c={"comparison_version":1,"baseline_run_id":"123e4567-e89b-42d3-a456-426614174002","current_run_id":"123e4567-e89b-42d3-a456-426614174001","scope":{"project_id":"forge","connection_id":"circle","provider":"circleci"},"read_only":true,"data_trust":"untrusted_ci_output","resolution_verified":false,"incomplete":true,"compatible":true,"diagnostics_incomplete":true,"branch_relation":"same","findings":[{"fingerprint":"cibridge-rules-v1:compiler-error:ts1234","status":"current_unknown","baseline_occurrences":1,"current_occurrences":null}],"job_comparison":{"attempt_identity_verified":false,"execution_equivalence_verified":false,"duration_unit":"ms","test_counts_are_observed_records_not_suite_totals":true,"pairs":[],"incomplete":true}};
+    const decode=(x:unknown)=>decodeRunAnalysis(x,"forge","circle",runId);
+    const compare=(x:unknown)=>decodeRunComparison(x,"forge","circle",jobId,runId);
+    expect(decode(d).findings).toHaveLength(1);
+    expect(decode(d).incomplete).toBe(false);
+    expect(()=>decode({...d,delivery:"delta"})).toThrow();
+    expect(()=>decode({...d,connection:{id:"foreign",provider:"circleci"}})).toThrow();
+    expect(()=>decode({...d,intelligent_diagnostics:{...d.intelligent_diagnostics,evidence:[{...d.intelligent_diagnostics.evidence[0],run_id:jobId}]}})).toThrow();
+    expect(()=>decode({...d,intelligent_diagnostics:{...d.intelligent_diagnostics,findings:[{...d.intelligent_diagnostics.findings[0],evidence_ids:[99]}]}})).toThrow();
+    expect(compare(c).findings[0].status).toBe("current_unknown");
+    expect(compare(c).incomplete).toBe(true);
+    for(const bad of [{...c,resolution_verified:true},{...c,baseline_run_id:runId},{...c,compatible:false},{...c,response_truncated:true}])expect(()=>compare(bad)).toThrow();
   });
 });
