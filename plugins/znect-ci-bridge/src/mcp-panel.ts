@@ -114,7 +114,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
   async function call(name,args,signal,explicit){
     if(!["get_bridge_info","list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact","github_actions_list_runs","github_actions_get_run","github_actions_list_jobs","github_actions_list_artifacts","github_actions_get_job_logs","github_actions_test_summary","github_actions_read_text_artifact","github_actions_diagnose_run","github_actions_compare_runs"].includes(name))throw Error("Unsupported MCP tool.");
     var id=++sequence,protocol="2026-07-28";
-    var browserRoute=location.protocol==="https:",remembered=explicit?explicit.session:sessionActive,credential=explicit?explicit.key:token;
+    var browserRoute=location.protocol==="https:";
+    var remembered=explicit?explicit.session:sessionActive,credential=explicit?explicit.key:token;
     var response=await fetch(browserRoute?"/browser/mcp":"/mcp",{method:"POST",headers:{...(browserRoute?{"X-Znect-Browser":"1"}:{}),...(!remembered?{Authorization:"Bearer "+credential}:{}),"Content-Type":"application/json",Accept:"application/json, text/event-stream","MCP-Protocol-Version":protocol,"Mcp-Method":"tools/call","Mcp-Name":name},credentials:remembered?"same-origin":"omit",cache:"no-store",redirect:"error",referrerPolicy:browserRoute?"same-origin":"no-referrer",signal:signal,body:JSON.stringify({jsonrpc:"2.0",id:id,method:"tools/call",params:{name:name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}})});
     if(response.status===401)throw Error("MCP access denied.");
     if(response.status===429)throw Error("Rate limited. Wait before requesting again.");

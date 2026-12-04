@@ -184,3 +184,5 @@ E6: combined get_bridge_info parity added for all configured providers; local ac
 E6: 1523923d exact CI 47426762283 4/4 PASS. Private Web/MCP status UI added, plus bounded public Security Center operations; combined get_bridge_info parity included in next exact engineering run. Remaining real external-client authorization gate; see current E6 roadmap. No deployment.
 
 E6 follow-up: preserve public emitted script adaptations after private helper refactor (credentials same-origin for gateway only, notice cleared, private panel disabled); exact new CI required.
+
+E6: 2ec0c04d CI 47427893027 independent editions PASS, combined 734/736 with two emitted-JS literal assertions. Corrected declaration and test against actual credential selection, added behavioral MCP status test; exact new run required. Private Znect AI 0.2.1 manifests inspected read-only: api_key/bearer and existing public-candidate /mcp, no actual Work client tool exposed here. Do not infer live access or modify plugin/1.0. E6 external client gate OPEN.

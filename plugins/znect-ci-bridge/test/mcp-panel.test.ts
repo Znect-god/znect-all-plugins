@@ -4,7 +4,7 @@ import { MCP_PANEL_SCRIPT, hybridMcpLanding } from "../src/mcp-panel";
 import { DASHBOARD_CSS } from "../src/ui-preferences";
 import { DASHBOARD_HTML } from "../src/ui";
 class Node {
-  value="";hidden=false;disabled=false;textContent="";className="";type="";
+  value="";hidden=false;disabled=false;textContent="";className="";type="";dataset:Record<string,string>={};
   children:Node[]=[];handlers:Record<string,()=>unknown>={};
   scrollCalls:ScrollIntoViewOptions[]=[];
   top=0;ignoreScroll=false;
@@ -22,18 +22,20 @@ describe("browser MCP console",()=>{
     const nodes:Record<string,Node>={};
     const get=(id:string)=>nodes[id]??=new Node(["mcp-project","mcp-connection","mcp-job-step","mcp-job-artifact","mcp-job-stream"].includes(id)?"select":"div");
     const document={getElementById:get,createElement:(tag:string)=>new Node(tag)};
-    const calls:{path:string;headers:Headers;body:any}[]=[];
+    const calls:{path:string;headers:Headers;body:any;credentials?:RequestCredentials}[]=[];
+    get("private-security").dataset.enabled="true";
     const runId="123e4567-e89b-42d3-a456-426614174001";
     const jobId="123e4567-e89b-42d3-a456-426614174002",workflowId="123e4567-e89b-42d3-a456-426614174003";
     get("mcp-job-stream").value="stderr";
     let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,release:((response:Response)=>void)|undefined;
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
-      const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body});
+      const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body,credentials:init.credentials});
       const name=body.params.name;
       if(providerDown&&name==="list_recent_runs")return Response.json({jsonrpc:"2.0",id:body.id,result:{isError:true,content:[{type:"text",text:JSON.stringify({error:"private unexpected text",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true})}]}});
       const job={id:jobId,projectId:"forge",workflowId,runId,name:"unit tests",steps:[{name:"Tests",execution:2,actions:[{stepNumber:7}]}]};
       const jobScope={job_id:wrongJob?runId:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
-      const data=name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
+      const data=name==="get_bridge_info"?{service:"znect-ci-bridge",active_mode:"mcp",permissions:"read-only",transport:"bearer-https",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"}:
+        name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
         name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:
         name==="get_job_details"?{...jobScope,job}:
         name==="get_job_logs"?{...jobScope,step_num:7,execution:2,stream:"stderr",output:"test failure",truncated:false}:
@@ -59,6 +61,11 @@ describe("browser MCP console",()=>{
     expect(calls[1].body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",limit:20});
     expect(get("mcp-token").value).toBe("");
     expect(get("mcp-message").textContent).toContain("MCP access verified.");
+    await get("private-security-check").click();
+    expect(calls.at(-1)).toMatchObject({path:"/mcp",credentials:"omit",body:{params:{name:"get_bridge_info",arguments:{}}}});
+    expect(calls.at(-1)!.headers.get("Authorization")).toBe("Bearer mcp-test-secret");
+    expect(get("private-security-message").textContent).toBe("Bridge authorization verified for this request.");
+    expect(get("private-security-result").textContent).toBe("Provider and external AI client not checked.");
     const panel=get("mcp-details-panel");
     expect(panel.scrollCalls).toHaveLength(0);
     get("mcp-runs").children[0].children[1].click();
@@ -132,7 +139,9 @@ it("renders the combined Worker MCP console without a web token field",()=>{
     expect(mcp).toContain('id="mcp-token" type="password"');
     expect(mcp).not.toContain('id="token"');
     expect(mcp).toContain('fetch(browserRoute?"/browser/mcp":"/mcp"');
-    expect(mcp).toContain('credentials:sessionActive?"same-origin":"omit"');
+    expect(mcp).toContain('var remembered=explicit?explicit.session:sessionActive,credential=explicit?explicit.key:token;');
+    expect(mcp).toContain('credentials:remembered?"same-origin":"omit"');
+    expect(mcp).toContain('...(!remembered?{Authorization:"Bearer "+credential}:{})');
     expect(mcp).toContain(DASHBOARD_CSS);
     expect(DASHBOARD_HTML).toContain(DASHBOARD_CSS);
 });
