@@ -72,3 +72,46 @@ describe("GitHub Actions opt-in private read namespace",()=>{
   }finally{vi.unstubAllGlobals();}
  });
 });
+
+describe("GitHub Actions log transport options",()=>{
+ it("requires explicit v2 projection and rejects wrong identity before network",async()=>{
+  const env={CIRCLECI_TOKEN:"circle-fixture",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[project]}),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials([binding])};
+  const base="https://bridge.example/api/v1/github-actions/jobs/gha-job:100:2:200/logs?project_id=forge&connection_id=github-ci";
+  const fetcher=vi.fn(async()=>{throw Error("unexpected network");});vi.stubGlobal("fetch",fetcher);
+  try{
+   for(const extra of ["","&view=tail","&view=tail&log_version=2&max_chars=30001","&view=range&log_version=2&offset=8","&view=tail&log_version=2&stream=stderr"]){
+    expect((await handleReadOnlyRequest(new Request(base+extra),env)).status).toBe(400);
+   }
+   expect(fetcher).not.toHaveBeenCalled();
+  }finally{vi.unstubAllGlobals();}
+ });
+ it("redacts Azure signed-query credentials",()=>{
+  expect(redactKnownSecrets("https://productionresultssa1.blob.core.windows.net/a?sig=private-fixture&se=2026",{})).not.toContain("private-fixture");
+ });
+});
+
+describe("GitHub Actions combined job log projection",()=>{
+ it("returns bounded redacted output and scoped coordinates, never the download URL",async()=>{
+  const env={CIRCLECI_TOKEN:"circle-fixture",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[project]}),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials([binding])};
+  const base="https://bridge.example/api/v1/github-actions/jobs/gha-job:100:2:200/logs?project_id=forge&connection_id=github-ci&view=tail&log_version=2";
+  const storage="https://productionresultssa1.blob.core.windows.net/logs/job.txt?sig=private-location";
+  const run={id:100,run_attempt:2,workflow_id:5,repository:{id:123,full_name:"example/forge"},status:"completed",conclusion:"failure"};
+  const job={id:200,run_id:100,run_attempt:2,status:"completed",conclusion:"failure",steps:[{number:1,name:"Test",status:"completed",conclusion:"failure"}]};
+  const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input)),h=new Headers(init?.headers);
+   if(u.origin!=="https://api.github.com"){
+    expect(h.get("authorization")).toBeNull();expect(h.get("cookie")).toBeNull();expect(String(input)).toBe(storage);
+    const encoder=new TextEncoder(),chunks=["start\n"+token.slice(0,12),token.slice(12)+"\nerror: test failed\nend\n"];
+    return new Response(new ReadableStream({start(controller){for(const x of chunks)controller.enqueue(encoder.encode(x));controller.close();}}),{headers:{"content-type":"text/plain"}});
+   }
+   expect(h.get("authorization")).toBe("Bearer "+token);
+   return u.pathname.endsWith("/logs")?new Response(null,{status:302,headers:{location:storage}}):u.pathname.endsWith("/actions/jobs/200")?Response.json(job):u.pathname.endsWith("/attempts/2")?Response.json(run):Response.json({id:123,full_name:"example/forge"});
+  });vi.stubGlobal("fetch",fetcher);
+  try{
+   const response=await handleReadOnlyRequest(new Request(base),env);
+   expect(response.status).toBe(200);
+   const payload=await response.json();expect(payload).toMatchObject({provider:"github-actions",project_id:"forge",connection_id:"github-ci",result:{job_id:"gha-job:100:2:200",run_id:"gha-run:100:2",log_scope:"job_combined_log",step_logs_verified:false,log_view_version:2,coverage:"provider_response_eof",provider_full_log_verified:false}});
+   expect(payload.result.output).toContain("error: test failed");expect(JSON.stringify(payload)).not.toContain(token);expect(JSON.stringify(payload)).not.toContain("private-location");expect(fetcher).toHaveBeenCalledTimes(5);
+  }finally{vi.unstubAllGlobals();}
+ });
+});

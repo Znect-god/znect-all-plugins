@@ -1,7 +1,8 @@
 // Read-only GitHub Actions metadata boundary. No ambient credentials, writes,
 // storage URLs, archive extraction, or implicit fallback to CircleCI.
 // A caller must supply a trusted repository mapping and a separate credential.
-import {NetworkBudget} from "../network-budget";
+import {NetworkBudget,STREAM_LOG_MAX_BYTES} from "../network-budget";
+import {consumeBoundedBytes,retryAfterSeconds} from "../security";
 const ORIGIN="https://api.github.com";
 const MAX_JSON=2*1024*1024;
 const API_VERSION="2022-11-28";
@@ -23,6 +24,20 @@ export function parseGithubActionsRunId(id){
  const [prefix,run,attempt]=id.split(":");const a=Number(run),b=Number(attempt);
  if(githubActionsRunId(a,b)!==id)throw new GithubActionsReadError("invalid_native_identity");
  return {runId:a,attempt:b};
+}
+export function allowedGithubActionsLogUrl(raw){
+ // Restrict to provider-issued HTTPS result-storage hosts. No arbitrary Azure account.
+ if(typeof raw!=="string"||raw.length>8192||/[\x00-\x20\x7f\\]/.test(raw)||!raw.startsWith("https://"))return null;
+ let url;try{url=new URL(raw);}catch{return null;}
+ if(url.protocol!=="https:"||url.username||url.password||url.port||url.hash||url.pathname==="/"||!url.search)return null;
+ if(url.hostname!=="results-receiver.actions.githubusercontent.com"&&!/^productionresultssa[a-z0-9]*\.blob\.core\.windows\.net$/.test(url.hostname))return null;
+ return url;
+}
+export function parseGithubActionsJobId(id){
+ if(typeof id!=="string"||!/^gha-job:[1-9]\d*:[1-9]\d*:[1-9]\d*$/.test(id))throw new GithubActionsReadError("invalid_native_identity");
+ const [,run,attempt,job]=id.split(":");const a=Number(run),b=Number(attempt),c=Number(job);
+ if(!numeric(a)||!numeric(b)||!numeric(c)||jobIdentity(a,b,c)!==id)throw new GithubActionsReadError("invalid_native_identity");
+ return {runId:a,attempt:b,jobId:c};
 }
 function jobIdentity(run,attempt,job){
  if(!numeric(job))throw invalid();
@@ -51,19 +66,13 @@ async function boundedJson(response,budget,signal){
  const rawLength=response.headers.get("content-length");
  const cap=Math.min(MAX_JSON,budget.bytesRemaining());
  if(rawLength!==null&&(!/^\d+$/.test(rawLength)||Number(rawLength)>cap)){await discard(response);throw new GithubActionsReadError("response_limit");}
- const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});let bytes=0,text="";
- const abort=()=>{try{void reader.cancel().catch(()=>{});}catch{}};
- signal.addEventListener("abort",abort,{once:true});
+ if(cap===0){await discard(response);throw new GithubActionsReadError("response_limit");}
+ const decoder=new TextDecoder("utf-8",{fatal:true});let text="";
  try{
-  for(;;){budget.assertTime();if(signal.aborted)throw new GithubActionsReadError("cancelled");
-   const item=await reader.read();if(signal.aborted)throw new GithubActionsReadError("cancelled");
-   if(item.done)break;
-   bytes+=item.value.byteLength;if(bytes>cap)throw new GithubActionsReadError("response_limit");
-   budget.consumeBytes(item.value.byteLength);text+=decoder.decode(item.value,{stream:true});
-  }
+  const result=await consumeBoundedBytes(response,cap,budget,chunk=>{text+=decoder.decode(chunk,{stream:true});},signal);
+  if(result.truncated)throw new GithubActionsReadError("response_limit");
   text+=decoder.decode();return JSON.parse(text);
- }catch(e){abort();if(e instanceof GithubActionsReadError)throw e;throw invalid();}
- finally{signal.removeEventListener("abort",abort);try{reader.releaseLock();}catch{}}
+ }catch(e){if(e instanceof GithubActionsReadError)throw e;throw new GithubActionsReadError(signal.aborted?"cancelled":"invalid_provider_response");}
 }
 export class GithubActionsMetadataReader{
  #token;#repository;#repositoryId;#projectId;#connectionId;#budget;#fetcher;#signal;#root;#verified;#blocked;
@@ -92,6 +101,30 @@ export class GithubActionsMetadataReader{
    throw failure;
   }
   return boundedJson(response,this.#budget,signal);
+ }
+ async #logResponse(jobId){
+  if(this.#blocked)throw this.#blocked;
+  const signal=this.#budget.begin(this.#signal);
+  let response;
+  try{response=await this.#fetcher(ORIGIN+this.#root+"/actions/jobs/"+jobId+"/logs",{method:"GET",headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+this.#token,"X-GitHub-Api-Version":API_VERSION},redirect:"manual",cache:"no-store",credentials:"omit",signal,referrerPolicy:"no-referrer"});}
+  catch{throw new GithubActionsReadError(signal.aborted?"cancelled":"network_unavailable");}
+  if(signal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
+  if(response.status!==302){
+   const code=response.status,rate=code===429||code===403&&(response.headers.has("retry-after")||response.headers.get("x-ratelimit-remaining")==="0");
+   const failure=new GithubActionsReadError(rate?"rate_limited":"log_unavailable",code,rate?retryAfterSeconds(response.headers.get("retry-after")):null);
+   await discard(response);this.#blocked=failure;throw failure;
+  }
+  const target=allowedGithubActionsLogUrl(response.headers.get("location"));await discard(response);
+  if(!target)throw new GithubActionsReadError("log_redirect_denied");
+  const storageSignal=this.#budget.begin(this.#signal);
+  // Never propagate provider authorization, cookies, headers or signed URL to a client.
+  try{response=await this.#fetcher(target.toString(),{method:"GET",headers:{Accept:"text/plain, application/octet-stream"},redirect:"manual",cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",signal:storageSignal});}
+  catch{throw new GithubActionsReadError(storageSignal.aborted?"cancelled":"log_storage_unavailable");}
+  if(storageSignal.aborted){await discard(response);throw new GithubActionsReadError("cancelled");}
+  if(response.status!==200||!response.body||!/^(?:text\/plain|application\/octet-stream)(?:\s*;|$)/i.test(response.headers.get("content-type")||"")||response.headers.has("content-range")){
+   await discard(response);throw new GithubActionsReadError("log_storage_response_denied");
+  }
+  return response;
  }
  async #repo(scope){
   this.#scope(scope);
@@ -132,6 +165,20 @@ export class GithubActionsMetadataReader{
   const data=await this.#json("/actions/runs/"+n.runId+"/attempts/"+n.attempt+"/jobs?per_page="+perPage+"&page="+page),sample=pageShape(data,"jobs",perPage,page);
   return {run,items:unique(sample.rows.map(row=>this.#job(row,run))),observedTotal:sample.total,page,perPage,hasMore:sample.hasMore,inventoryComplete:false};
  }
+ async consumeJobLog(scope,id,consume,maxBytes=STREAM_LOG_MAX_BYTES){
+  this.#scope(scope);
+  if(typeof consume!=="function"||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>STREAM_LOG_MAX_BYTES)throw new GithubActionsReadError("invalid_log_limit");
+  const n=parseGithubActionsJobId(id),run=await this.getRun(scope,githubActionsRunId(n.runId,n.attempt));
+  const row=await this.#json("/actions/jobs/"+n.jobId),job=this.#job(row,run);
+  if(job.id!==id||job.native.jobId!==n.jobId)throw invalid();
+  // GitHub job-level plain-text logs are not CircleCI stdout/stderr coordinates.
+  if(job.providerPhase!=="ended")throw new GithubActionsReadError("log_job_not_completed");
+  const response=await this.#logResponse(n.jobId);
+  let result;
+  try{result=await consumeBoundedBytes(response,maxBytes,this.#budget,consume,this.#signal);}
+  catch{throw new GithubActionsReadError("log_stream_unavailable");}
+  return {...result,jobId:id,runId:run.id,scope:"job_combined_log",stepLogsVerified:false};
+ }
  async listRunArtifacts(scope,id,perPage=20,page=1){
   this.#scope(scope);this.#page(perPage,page);const run=await this.getRun(scope,id),n=run.native;
   const data=await this.#json("/actions/runs/"+n.runId+"/artifacts?per_page="+perPage+"&page="+page),sample=pageShape(data,"artifacts",perPage,page);
@@ -142,5 +189,5 @@ export class GithubActionsMetadataReader{
   });
   return {runNativeId:String(n.runId),artifactScope:"run_only_attempt_unverified",items:unique(items),observedTotal:sample.total,page,perPage,hasMore:sample.hasMore,inventoryComplete:false};
  }
- capabilities(){return {provider:"github-actions",metadata:"scoped-attempt-v1",runList:true,attemptJobs:true,runArtifactMetadata:true,jobLogs:false,stepLogs:false,testReports:false,artifactContent:false,binaryDownload:false,writeOperations:false};}
+ capabilities(){return {provider:"github-actions",metadata:"scoped-attempt-v1",runList:true,attemptJobs:true,runArtifactMetadata:true,jobLogs:true,stepLogs:false,testReports:false,artifactContent:false,binaryDownload:false,writeOperations:false};}
 }

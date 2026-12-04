@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {GithubActionsMetadataReader,githubActionsRunId,parseGithubActionsRunId} from "../src/providers/github-actions.mjs";
+import {GithubActionsMetadataReader,githubActionsRunId,parseGithubActionsRunId,parseGithubActionsJobId,allowedGithubActionsLogUrl} from "../src/providers/github-actions.mjs";
 const scope={projectId:"forge",connectionId:"github-ci"};
 const config={...scope,repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only"};
 const run={id:100,run_attempt:2,workflow_id:5,repository:{id:123,full_name:"example/forge"},status:"completed",conclusion:"failure",head_sha:"a".repeat(40),head_branch:"main"};
@@ -46,5 +46,49 @@ describe("GitHub Actions scoped metadata",()=>{
   const throttle=fixture({"/actions/runs":new Response(null,{status:429,headers:{"retry-after":"20"}})});
   await expect(throttle.reader.listRuns(scope)).rejects.toMatchObject({code:"rate_limited",retryAfterSeconds:20});
   await expect(throttle.reader.listRuns(scope)).rejects.toThrow("rate_limited");expect(throttle.calls).toHaveLength(2);
+ });
+});
+
+describe("GitHub Actions scoped combined log streaming",()=>{
+ const id="gha-job:100:2:200",storage="https://productionresultssa1.blob.core.windows.net/logs/job.txt?sig=fixture-signature";
+ function logFixture(options:{location?:string;storageResponse?:Response;jobRow?:unknown;logStatus?:number}={}){
+  const calls:{url:string;authorization:string|null;cookie:string|null}[]=[];
+  const fetcher:typeof fetch=async(input,init)=>{
+   const u=new URL(String(input)),h=new Headers(init?.headers);calls.push({url:u.origin+u.pathname,authorization:h.get("authorization"),cookie:h.get("cookie")});
+   expect(init?.redirect).toBe("manual");expect(init?.method).toBe("GET");
+   if(u.origin!=="https://api.github.com"){expect(h.get("authorization")).toBeNull();expect(h.get("cookie")).toBeNull();return options.storageResponse??new Response("first\nerror: test failed\nlast\n",{headers:{"content-type":"text/plain"}});}
+   expect(h.get("authorization")).toBe("Bearer "+config.token);
+   if(u.pathname.endsWith("/actions/jobs/200/logs"))return new Response(null,{status:options.logStatus??302,headers:{location:options.location??storage}});
+   if(u.pathname.endsWith("/actions/jobs/200"))return Response.json(options.jobRow??job);
+   if(u.pathname.endsWith("/actions/runs/100/attempts/2"))return Response.json(run);
+   return Response.json({id:123,full_name:"Example/Forge"});
+  };
+  return {reader:new GithubActionsMetadataReader(config,{fetcher}),calls};
+ }
+ it("checks repo/run/attempt/job before a single credential-free download",async()=>{
+  const {reader,calls}=logFixture(),decoder=new TextDecoder();let output="";
+  const result=await reader.consumeJobLog(scope,id,bytes=>{output+=decoder.decode(bytes,{stream:true});});
+  expect(result).toMatchObject({jobId:id,runId:"gha-run:100:2",scope:"job_combined_log",stepLogsVerified:false,truncated:false});
+  expect(output).toContain("error: test failed");expect(calls).toHaveLength(5);expect(calls[4].authorization).toBeNull();
+  expect(parseGithubActionsJobId(id)).toEqual({runId:100,attempt:2,jobId:200});
+ });
+ it("rejects foreign attempt and job without requesting logs",async()=>{
+  for(const row of [{...job,run_attempt:1},{...job,id:201},{...job,status:"in_progress"}]){
+   const f=logFixture({jobRow:row});await expect(f.reader.consumeJobLog(scope,id,()=>{})).rejects.toThrow();expect(f.calls).toHaveLength(3);
+  }
+  const f=logFixture();await expect(f.reader.consumeJobLog({...scope,connectionId:"other"},id,()=>{})).rejects.toThrow();expect(f.calls).toHaveLength(0);
+ });
+ it("denies arbitrary host, userinfo, non-HTTPS and second redirects",async()=>{
+  for(const url of ["https://evil.invalid/log?sig=x","https://productionresultssa1.blob.core.windows.net.evil.invalid/log?sig=x","https://user@productionresultssa1.blob.core.windows.net/log?sig=x","http://productionresultssa1.blob.core.windows.net/log?sig=x","https://unrelated.blob.core.windows.net/log?sig=x","https://productionresultssa1.blob.core.windows.net:444/log?sig=x"]){
+   expect(allowedGithubActionsLogUrl(url)).toBeNull();
+   const f=logFixture({location:url});await expect(f.reader.consumeJobLog(scope,id,()=>{})).rejects.toThrow("log_redirect_denied");expect(f.calls).toHaveLength(4);
+  }
+  const f=logFixture({storageResponse:new Response(null,{status:302,headers:{location:"https://evil.invalid/"}})});await expect(f.reader.consumeJobLog(scope,id,()=>{})).rejects.toThrow("log_storage_response_denied");expect(f.calls).toHaveLength(5);
+ });
+ it("bounds consumed bytes and rejects partial or nontext storage responses",async()=>{
+  const f=logFixture();const receipt=await f.reader.consumeJobLog(scope,id,()=>{},5);expect(receipt).toMatchObject({bytesRead:5,truncated:true});
+  for(const response of [new Response("html",{headers:{"content-type":"text/html"}}),new Response("abc",{status:206,headers:{"content-type":"text/plain","content-range":"bytes 0-2/9"}})]){
+   await expect(logFixture({storageResponse:response}).reader.consumeJobLog(scope,id,()=>{})).rejects.toThrow("log_storage_response_denied");
+  }
  });
 });

@@ -1,4 +1,4 @@
-import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActionsRunId } from "./providers/github-actions.mjs";
+import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActionsRunId, parseGithubActionsJobId } from "./providers/github-actions.mjs";
 import { resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
 import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget } from "./network-budget";
@@ -263,34 +263,53 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   const url=new URL(request.url);
   if(env.ZNECT_GITHUB_ACTIONS_ENABLED!=="true"||!env.ZNECT_GITHUB_ACTIONS_CREDENTIALS)return json({error:"github_actions_not_enabled"},404);
   const route=/^\/api\/v1\/github-actions\/(runs|runs\/(gha-run:[1-9][0-9]*:[1-9][0-9]*)(?:\/(jobs|artifacts))?)$/.exec(url.pathname);
-  if(!route)return json({error:"github_actions_route_not_found"},404);
-  const list=!route[2]||!!route[3];
-  const fields=list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
+  const logRoute=/^\/api\/v1\/github-actions\/jobs\/(gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*)\/logs$/.exec(url.pathname);
+  if(!route&&!logRoute)return json({error:"github_actions_route_not_found"},404);
+  const list=!!route&&(!route[2]||!!route[3]);
+  const fields=logRoute?["project_id","connection_id","view","log_version","max_chars","offset","start_line","snapshot","search"]:list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
   if([...url.searchParams.keys()].some(k=>!fields.includes(k))||fields.some(k=>url.searchParams.getAll(k).length>1))return json({error:"invalid_github_actions_query"},400);
   const projectId=url.searchParams.get("project_id"),connectionId=url.searchParams.get("connection_id");
   const limitRaw=url.searchParams.get("limit")??"10",pageRaw=url.searchParams.get("page")??"1";
   const limit=Number(limitRaw),page=Number(pageRaw);
   if(!projectId||!connectionId||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(projectId)||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(connectionId)||
     !/^[1-9][0-9]*$/.test(limitRaw)||!Number.isSafeInteger(limit)||limit>30||!/^[1-9][0-9]*$/.test(pageRaw)||!Number.isSafeInteger(page)||page>10)return json({error:"invalid_github_actions_query"},400);
-  if(route[2])try{parseGithubActionsRunId(route[2]);}catch{return json({error:"invalid_github_actions_run_id"},400);}
+  if(route?.[2])try{parseGithubActionsRunId(route[2]);}catch{return json({error:"invalid_github_actions_run_id"},400);}
+  let logView:ReturnType<typeof parseLargeLogOptions>=null;
+  if(logRoute){
+    try{parseGithubActionsJobId(logRoute[1]);}catch{return json({error:"invalid_github_actions_job_id"},400);}
+    const chars=url.searchParams.get("max_chars")??"12000";
+    if(!/^\d+$/.test(chars)||Number(chars)<256||Number(chars)>30000)return json({error:"invalid_github_actions_log_limit"},400);
+    try{logView=parseLargeLogOptions(url.searchParams,Number(chars));}
+    catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
+    if(logView?.version!==2)return json({error:"github_actions_stream_view_v2_required"},400);
+  }
   let config;
   try{config=resolveGithubActionsConnection(getProjectRegistry(env),env.ZNECT_GITHUB_ACTIONS_CREDENTIALS,projectId,connectionId,
     [env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET,env.ZNECT_BUILD_GITHUB_TOKEN,env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN,env.MCP_INTROSPECTION_CLIENT_SECRET,env.MCP_REQUEST_ACCESS_TOKEN]);}
   catch{return json({error:"github_actions_connection_unavailable"},404);}
-  const budget=new NetworkBudget();
+  const budget=logRoute?createStreamLogBudget():new NetworkBudget();
   try{
     const reader=new GithubActionsMetadataReader(config,{budget,signal:request.signal}),scope={projectId,connectionId};
-    const result=!route[2]?await reader.listRuns(scope,limit,page):route[3]==="jobs"?await reader.listJobs(scope,route[2],limit,page):route[3]==="artifacts"?await reader.listRunArtifacts(scope,route[2],limit,page):await reader.getRun(scope,route[2]);
+    let result:unknown;
+    if(logRoute&&logView){
+      const jobId=logRoute[1],projection=createStreamLogProjection(logView,JSON.stringify(["github-actions",projectId,connectionId,config.repositoryId,jobId,"job_combined_log"]),env);
+      let projectionError:LargeLogError|undefined;
+      const receipt=await reader.consumeJobLog(scope,jobId,chunk=>{try{projection.accept(chunk);}catch(error){if(error instanceof LargeLogError)projectionError=error;throw error;}}).catch(error=>{throw projectionError??error;});
+      result={job_id:receipt.jobId,run_id:receipt.runId,log_scope:receipt.scope,step_logs_verified:false,source_bytes_read:receipt.bytesRead,...projection.finish(receipt.truncated)};
+    }else if(route){
+      result=!route[2]?await reader.listRuns(scope,limit,page):route[3]==="jobs"?await reader.listJobs(scope,route[2],limit,page):route[3]==="artifacts"?await reader.listRunArtifacts(scope,route[2],limit,page):await reader.getRun(scope,route[2]);
+    }else return json({error:"invalid_github_actions_query"},400);
     // Redact the complete scoped response. No URL/token/credential binding in
     // response, and do not silently truncate or mutate identity coordinates.
     const envelope={provider:"github-actions",project_id:projectId,connection_id:connectionId,read_only:true,data_trust:"untrusted_ci_output",capabilities:reader.capabilities(),result,network_budget:budget.snapshot()};
     const serialized=JSON.stringify(redactJsonData(envelope,env));
-    // Metadata-only protocol: fail closed on any secret collision instead of
-    // changing an identity or presenting an altered provider label as verified.
+    // Fail closed on any remaining secret collision instead of changing an
+    // identity, normalized log snapshot or verified provider label.
     if(serialized!==JSON.stringify(envelope))return json({error:"github_actions_privacy_validation_failed"},422);
     if(new TextEncoder().encode(serialized).byteLength>120000)return json({error:"github_actions_response_limit"},413);
     return boundedJson(serialized,120000);
   }catch(error){
+    if(error instanceof LargeLogError)return json({error:error.message},error.status);
     if(error instanceof GithubActionsReadError&&error.code==="rate_limited"){
       const response=json({error:"github_actions_rate_limited",retryable:true},429);
       if(error.retryAfterSeconds!==null&&Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=0)response.headers.set("retry-after",String(error.retryAfterSeconds));

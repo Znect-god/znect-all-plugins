@@ -9,11 +9,14 @@ export interface GithubActionsPage<T>{items:T[];observedTotal:number;page:number
 export class GithubActionsReadError extends Error {readonly code:string;readonly httpStatus:number|null;readonly retryAfterSeconds:number|null;constructor(code:string,httpStatus?:number|null,retryAfterSeconds?:number|null)}
 export function githubActionsRunId(run:number,attempt:number):string;
 export function parseGithubActionsRunId(id:string):{runId:number;attempt:number};
+export function parseGithubActionsJobId(id:string):{runId:number;attempt:number;jobId:number};
+export function allowedGithubActionsLogUrl(raw:unknown):URL|null;
 export class GithubActionsMetadataReader{
  constructor(config:GithubActionsConfig,options?:{budget?:NetworkBudget;fetcher?:typeof fetch;signal?:AbortSignal});
  listRuns(scope:CiProjectScope,perPage?:number,page?:number):Promise<GithubActionsPage<GithubActionsRun>&{historyComplete:false}>;
  getRun(scope:CiProjectScope,id:string):Promise<GithubActionsRun>;
  listJobs(scope:CiProjectScope,id:string,perPage?:number,page?:number):Promise<GithubActionsPage<GithubActionsJob>&{run:GithubActionsRun;inventoryComplete:false}>;
+ consumeJobLog(scope:CiProjectScope,id:string,consume:(bytes:Uint8Array)=>void,maxBytes?:number):Promise<{bytesRead:number;truncated:boolean;jobId:string;runId:string;scope:"job_combined_log";stepLogsVerified:false}>;
  listRunArtifacts(scope:CiProjectScope,id:string,perPage?:number,page?:number):Promise<GithubActionsPage<GithubActionsArtifact>&{runNativeId:string;artifactScope:"run_only_attempt_unverified";inventoryComplete:false}>;
- capabilities():{provider:"github-actions";metadata:"scoped-attempt-v1";runList:true;attemptJobs:true;runArtifactMetadata:true;jobLogs:false;stepLogs:false;testReports:false;artifactContent:false;binaryDownload:false;writeOperations:false};
+ capabilities():{provider:"github-actions";metadata:"scoped-attempt-v1";runList:true;attemptJobs:true;runArtifactMetadata:true;jobLogs:true;stepLogs:false;testReports:false;artifactContent:false;binaryDownload:false;writeOperations:false};
 }

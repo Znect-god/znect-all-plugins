@@ -90,7 +90,7 @@ function createKnownSecretRedactor(env:SecretEnv):(value:string)=>string {
     variants.add(JSON.stringify(secret).slice(1,-1));
   }
   const patterns: Array<[RegExp, string]> = [
-    [/([?&](?:x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential)=)[^&#\s"\x27\\]+/gi, "$1[REDACTED]"],
+    [/([?&](?:x-amz-signature|x-amz-credential|x-amz-security-token|x-goog-signature|x-goog-credential|sig)=)[^&#\s"\x27\\]+/gi, "$1[REDACTED]"],
     [/-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|$)/g, "[REDACTED PRIVATE KEY]"],
     [/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]"],
     [/\bBasic\s+[A-Za-z0-9+/=]{12,}/gi, "Basic [REDACTED]"],
