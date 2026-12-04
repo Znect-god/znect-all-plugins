@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/cibridge-1-maintenance-check.json"
-          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"validate-1.0-large-log",public_source:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",original_source:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"}))process.exit(1)'
+          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"validate-1.0-large-log-fixture-corrected",public_source:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",original_source:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"}))process.exit(1)'
           git merge-base --is-ancestor 32b18c7ac1b18e43fbdd69fde8b4be2838c90745 "$GITHUB_SHA"
           git merge-base --is-ancestor ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa "$GITHUB_SHA"
       - name: Checkout exact public 1.0 candidate
@@ -53,7 +53,7 @@ jobs:
           node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
           npm ci
           npm audit --audit-level=high
-          npm run check
+          # Exact Wrangler config runs npm run check as its custom build.
           WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
           test -s "$RUNNER_TEMP/maintenance-original/index.js"
       - name: Exact public 1.0 types, tests, audit and dry-run
@@ -64,7 +64,7 @@ jobs:
           node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
           npm ci
           npm audit --audit-level=high
-          npm run check
+          # Exact Wrangler config runs npm run check as its custom build.
           WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/maintenance-public"
           test -s "$RUNNER_TEMP/maintenance-public/public-worker.js"
       - name: Actual local public isolation and legacy binding regression

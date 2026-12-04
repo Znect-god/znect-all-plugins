@@ -20,6 +20,7 @@ async function outboundService(request){
  if(u.origin!=="https://circleci.com"||request.method!=="GET"||!owner){unexpected.push("unexpected network");return out({},403);}
  if(u.pathname==="/api/v3/orgs")return out({data:[{id:uuid(100),attributes:{name:"Example",slug:"gh/Example"}}],page:{next:null}});
  if(u.pathname==="/api/v3/projects"&&(u.searchParams.get("filter[slug]")===owner.slug||u.searchParams.get("filter[org_id]")===uuid(100)))return out({data:[{id:owner.id,attributes:{slug:owner.slug,name:owner.name}}],page:{next:null}});
+ if(u.pathname==="/api/v3/runs"&&u.searchParams.get("filter[project_id]")===owner.id)return out({data:[{id:uuid(owner.name==="Original"?101:102),references:{project:{id:owner.id},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-29T12:00:00Z"}}],page:{next:null}});
  const detail=projects.find(p=>u.pathname==="/api/v3/jobs/"+p.job);
  if(detail)return out({data:{id:detail.job,references:{project:{id:detail.id},workflow:{id:detail.workflow}},attributes:{name:"build",outcome:"failed"}}});
  if(u.pathname==="/api/v3/jobs/"+owner.job+"/stdout"&&u.searchParams.get("filter[step_num]")==="104"&&u.searchParams.get("filter[execution]")==="0"){
@@ -68,7 +69,7 @@ try{
  const originalPath=await inspect(oldWeb,projects[0]);
  assert.equal((await req(originalPath+"&view=scan",oldMcp)).status,401);
  const payload={circleToken:projects[1].token,projects:[{name:"Independent",repository:"https://github.com/Example/Independent",circleProject:projects[1].slug}],accessToken:savedWeb,retain:true};
- const saved=await req("/public/connection/web",undefined,"POST",payload);assert.equal(saved.status,201);
+ const saved=await req("/public/connection/web",undefined,"POST",payload);assert.equal(saved.status,201,await saved.clone().text());
  const independentPath=await inspect(savedWeb,projects[1]);
  const before=logReads.length;
  const foreign=await req(independentPath.replace(projects[1].job,projects[0].job)+"&view=scan",savedWeb);
