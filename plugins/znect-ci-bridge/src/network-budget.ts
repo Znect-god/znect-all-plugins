@@ -2,6 +2,10 @@
 // The byte budget limits buffered upstream content (a network chunk can be larger).
 export interface NetworkLimits { requests: number; bytes: number; ms: number }
 export const DEFAULT_NETWORK_LIMITS: Readonly<NetworkLimits> = Object.freeze({requests: 40, bytes: 8 * 1024 * 1024, ms: 60_000});
+// Dedicated internal streaming operation only. Do not enlarge ordinary read budgets.
+export const STREAM_LOG_MAX_BYTES=25*1024*1024;
+const STREAM_LOG_NETWORK_LIMITS:Readonly<NetworkLimits>=Object.freeze({requests:40,bytes:STREAM_LOG_MAX_BYTES+2*1024*1024,ms:60_000});
+export function createStreamLogBudget():NetworkBudget {return new NetworkBudget(STREAM_LOG_NETWORK_LIMITS);}
 export type NetworkLimitReason = "requests" | "bytes" | "deadline" | "upstream_rate_limit";
 export class CircleCiRateLimitError extends Error {
   constructor(readonly retryAfterSeconds: number | null) {
@@ -31,6 +35,13 @@ export class NetworkBudget {
     throw new Error("CircleCI operation network budget reached (" + reason + ").");
   }
   assertTime(): void { this.parent?.assertTime(); if (this.now() >= this.deadline) this.fail("deadline"); }
+  // Body readers may share the existing deadline without spending another request.
+  bodySignal(existing?:AbortSignal|null):AbortSignal {
+    this.assertTime();
+    const local=AbortSignal.timeout(Math.max(1,this.deadline-this.now()));
+    const parent=this.parent?.bodySignal(existing)??existing;
+    return parent?AbortSignal.any([parent,local]):local;
+  }
   begin(existing?: AbortSignal | null): AbortSignal {
     if (this.rateLimit) throw this.rateLimit;
     if (this.parent?.rateLimit) throw this.parent.rateLimit;

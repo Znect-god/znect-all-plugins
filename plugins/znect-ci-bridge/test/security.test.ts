@@ -8,6 +8,7 @@ import {
   stringifyBoundedJson,
   readBoundedJson,
   readBoundedText,
+  consumeBoundedBytes,
   redactKnownSecrets,
   safeEqual
 } from "../src/security";
@@ -366,4 +367,49 @@ describe("job-scoped authenticated artifact output",()=>{
   await expect(fetchAllowedArtifact(new URL(initial),3,undefined,auth)).rejects.toThrow("redirect target is not allowed");
   expect(f).toHaveBeenCalledTimes(1);
  });
+});
+
+import {NetworkBudget,createStreamLogBudget,STREAM_LOG_MAX_BYTES} from "../src/network-budget";
+describe("E3 bounded internal stream transport",()=>{
+  function source(size:number,chunkSize=65536){
+    let remaining=size,pulls=0,cancels=0;const chunk=new Uint8Array(chunkSize).fill(65);
+    const stream=new ReadableStream<Uint8Array>({pull(c){pulls++;if(!remaining){c.close();return;}const n=Math.min(remaining,chunk.length);remaining-=n;c.enqueue(chunk.subarray(0,n));},cancel(){cancels++;}},{highWaterMark:0});
+    return {stream,stats:()=>({pulls,cancels})};
+  }
+  it.each([7*1024*1024,14845880,STREAM_LOG_MAX_BYTES,STREAM_LOG_MAX_BYTES+1])("streams %i synthetic bytes with bounded windows and exact EOF/cap distinction",async size=>{
+    const f=source(size,256*1024);const budget=createStreamLogBudget();let n=0,max=0;
+    const r=await consumeBoundedBytes(new Response(f.stream),STREAM_LOG_MAX_BYTES,budget,chunk=>{n+=chunk.byteLength;max=Math.max(max,chunk.byteLength);expect(chunk[0]).toBe(65);});
+    expect(r).toEqual({bytesRead:Math.min(size,STREAM_LOG_MAX_BYTES),truncated:size>STREAM_LOG_MAX_BYTES});
+    expect(n).toBe(r.bytesRead);expect(max).toBeLessThanOrEqual(65536);expect(budget.snapshot().buffered_bytes).toBe(n);
+    expect(f.stats().cancels).toBe(size>STREAM_LOG_MAX_BYTES?1:0);expect(f.stream.locked).toBe(false);
+  });
+  it("counts metadata bytes and respects aggregate budget without exposing excess",async()=>{
+    const budget=new NetworkBudget({requests:3,bytes:12,ms:1000});budget.consumeBytes(5);const f=source(30,10);let n=0;
+    expect(await consumeBoundedBytes(new Response(f.stream),25,budget,b=>{n+=b.length;})).toEqual({bytesRead:7,truncated:true});
+    expect(n).toBe(7);expect(budget.snapshot()).toMatchObject({buffered_bytes:12,reason:"bytes",requests_used:0});
+  });
+  it("aborts a hung read even if underlying cancellation never settles",async()=>{
+    const abort=new AbortController();let cancelled=false;
+    const stream=new ReadableStream<Uint8Array>({pull(){return new Promise(()=>{});},cancel(){cancelled=true;return new Promise(()=>{});}});
+    const pending=consumeBoundedBytes(new Response(stream),100,createStreamLogBudget(),()=>{throw Error("unexpected data");},abort.signal);
+    await Promise.resolve();abort.abort();
+    await expect(pending).rejects.toThrow("Provider stream could not be read safely.");
+    expect(stream.locked).toBe(false);expect(cancelled).toBe(true);
+  });
+  it("redacts exception text, cancels after consumer failure, and releases lock",async()=>{
+    const f=source(100,10);
+    await expect(consumeBoundedBytes(new Response(f.stream),100,createStreamLogBudget(),()=>{throw Error("PRIVATE RAW DATA");})).rejects.toThrow(/^Provider stream could not be read safely\.$/);
+    expect(f.stats().cancels).toBe(1);expect(f.stream.locked).toBe(false);
+  });
+  it("rejects a failed body instead of treating partial content as EOF",async()=>{
+    let n=0;
+    const stream=new ReadableStream<Uint8Array>({pull(c){if(n++===0)c.enqueue(new Uint8Array([1]));else c.error(Error("PRIVATE SOCKET DETAIL"));}},{highWaterMark:0});
+    await expect(consumeBoundedBytes(new Response(stream),10,createStreamLogBudget(),()=>{})).rejects.toThrow(/^Provider stream could not be read safely\.$/);
+    expect(stream.locked).toBe(false);
+  });
+  it("keeps ordinary budget unchanged and includes parent deadlines",()=>{
+    const ordinary=new NetworkBudget();expect(ordinary.bytesRemaining()).toBe(8*1024*1024);
+    let now=0;const parent=new NetworkBudget({requests:8,bytes:100,ms:100},()=>now);const child=parent.forkHalf();now=50;
+    expect(()=>child.bodySignal()).toThrow("deadline");expect(parent.snapshot().requests_used).toBe(0);
+  });
 });

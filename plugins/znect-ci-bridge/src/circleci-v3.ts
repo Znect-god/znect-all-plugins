@@ -1,6 +1,6 @@
-import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
+import { CircleCiRateLimitError, STREAM_LOG_MAX_BYTES, type NetworkBudget } from "./network-budget";
 import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
-import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, retryAfterSeconds } from "./security";
+import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -110,15 +110,7 @@ export async function circleV3Get<T>(token: string, path: string, budget?: Netwo
 }
 
 /** Fixed-origin, GET-only text endpoint for job stdout/stderr. */
-export async function circleV3GetText(
-  token: string,
-  path: string,
-  maxBytes = MAX_TEXT_BYTES,
-  budget?: NetworkBudget
-): Promise<{ text: string; truncated: boolean }> {
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
-    throw new Error("maxBytes must be a non-negative safe integer.");
-  }
+async function openCircleCiTextResponse(token:string,path:string,signal:AbortSignal,budget?:NetworkBudget):Promise<Response> {
   const url = validateApiPath(path);
   const response = await fetchWithSafeErrors(url.toString(), {
     method: "GET",
@@ -127,10 +119,10 @@ export async function circleV3GetText(
       Accept: "text/plain"
     },
     redirect: "manual",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    signal
   }, "CircleCI API", budget);
 
-  if (response.status === 204) return { text: "", truncated: false };
+  if (response.status === 204) return response;
   if (!response.ok) {
     // Stop issuing further requests in this operation after a 429. No blind retries.
     if (response.status === 429) {
@@ -150,6 +142,14 @@ export async function circleV3GetText(
     throw new CircleCiV3HttpError(response.status,safeMessage);
   }
 
+  return response;
+}
+export async function circleV3GetText(
+  token:string,path:string,maxBytes=MAX_TEXT_BYTES,budget?:NetworkBudget
+):Promise<{text:string;truncated:boolean}> {
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<0)throw Error("maxBytes must be a non-negative safe integer.");
+  const response=await openCircleCiTextResponse(token,path,AbortSignal.timeout(FETCH_TIMEOUT_MS),budget);
+  if(response.status===204)return {text:"",truncated:false};
   return readBoundedText(response, maxBytes, budget);
 }
 
@@ -693,6 +693,17 @@ export async function getCircleCiJob(
   return result.data;
 }
 
+function circleCiJobStepPath(jobId:string,stepNum:number,stream:"stdout"|"stderr",execution:number):string {
+  assertUuid(jobId, "job ID");
+  if (!Number.isInteger(stepNum) || stepNum < 0) throw new Error("Step number must be a non-negative integer.");
+  if (!Number.isInteger(execution) || execution < 0) throw new Error("Execution must be a non-negative integer.");
+  if (stream !== "stdout" && stream !== "stderr") throw new Error("Unsupported job output stream.");
+  const query = new URLSearchParams({
+    "filter[step_num]": String(stepNum),
+    "filter[execution]": String(execution)
+  });
+  return `/api/v3/jobs/${jobId}/${stream}?${query.toString()}`;
+}
 export async function getCircleCiJobStepOutput(
   token: string,
   jobId: string,
@@ -702,19 +713,17 @@ export async function getCircleCiJobStepOutput(
   maxBytes = MAX_TEXT_BYTES,
   budget?: NetworkBudget
 ): Promise<{ text: string; truncated: boolean }> {
-  assertUuid(jobId, "job ID");
-  if (!Number.isInteger(stepNum) || stepNum < 0) throw new Error("Step number must be a non-negative integer.");
-  if (!Number.isInteger(execution) || execution < 0) throw new Error("Execution must be a non-negative integer.");
-  if (stream !== "stdout" && stream !== "stderr") throw new Error("Unsupported job output stream.");
-  const query = new URLSearchParams({
-    "filter[step_num]": String(stepNum),
-    "filter[execution]": String(execution)
-  });
-  return circleV3GetText(
-    token,
-    `/api/v3/jobs/${jobId}/${stream}?${query.toString()}`,
-    maxBytes, budget
-  );
+  return circleV3GetText(token,circleCiJobStepPath(jobId,stepNum,stream,execution),maxBytes,budget);
+}
+
+// Internal transport for the future opt-in streaming projection. Shares the
+// existing fixed GET path and typed status handling; no endpoint is added.
+export async function consumeCircleCiJobStepOutput(token:string,jobId:string,stepNum:number,stream:"stdout"|"stderr",execution:number,budget:NetworkBudget,consume:(chunk:Uint8Array)=>void,maxBytes=STREAM_LOG_MAX_BYTES):Promise<{bytesRead:number;truncated:boolean}> {
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>STREAM_LOG_MAX_BYTES)throw Error("Invalid stream byte limit.");
+  const path=circleCiJobStepPath(jobId,stepNum,stream,execution);
+  const signal=budget.bodySignal();
+  const response=await openCircleCiTextResponse(token,path,signal,budget);
+  return consumeBoundedBytes(response,maxBytes,budget,consume,signal);
 }
 
 

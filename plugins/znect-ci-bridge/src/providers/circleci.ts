@@ -5,6 +5,7 @@ import {
   getCircleCiJob,
   getCircleCiJobArtifact,
   getCircleCiJobStepOutput,
+  consumeCircleCiJobStepOutput,
   getCircleCiJobTests,
   getCircleCiRunForProject,
   getCircleCiWorkflowForRun,
@@ -415,6 +416,13 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
     return getCircleCiJobStepOutput(
       this.token, jobId, options.step, options.stream, options.execution ?? 0, options.maxBytes, this.budget
     );
+  }
+
+  // Internal only. The caller must provide a bounded, safe projection; never
+  // connect this raw byte consumer directly to a public response.
+  async consumeJobLog(scope:CiProjectScope,jobId:string,options:{step:number;execution?:number;stream:"stdout"|"stderr"},consume:(chunk:Uint8Array)=>void):Promise<{bytesRead:number;truncated:boolean}> {
+    await this.getJob(scope,jobId);
+    return consumeCircleCiJobStepOutput(this.token,jobId,options.step,options.stream,options.execution??0,this.budget,consume);
   }
 
   async getTestReport(scope: CiProjectScope, jobId: string, maxBytes: number): Promise<CiTestReport> {

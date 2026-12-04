@@ -166,6 +166,66 @@ export function allowedArtifactUrl(value: string): URL | null {
   return url;
 }
 
+/**
+ * Internal synchronous-consumer transport. No aggregate buffer, no text decoding,
+ * no persistence. Consumer must not retain chunks or expose raw provider bytes.
+ * EOF of the provider response is not proof of complete original job output.
+ */
+export async function consumeBoundedBytes(
+  response:Response,maxBytes:number,budget:NetworkBudget,consume:(bytes:Uint8Array)=>void,signal?:AbortSignal
+):Promise<{bytesRead:number;truncated:boolean}> {
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1)throw Error("Invalid stream byte limit.");
+  let reader:ReadableStreamDefaultReader<Uint8Array>|undefined,ended=false,total=0;
+  try {
+    const stop=budget.bodySignal(signal);
+    if(stop.aborted)throw Error("Stream deadline reached.");
+    if(!response.body){ended=true;return {bytesRead:0,truncated:false};}
+    reader=response.body.getReader();
+    const current=reader;
+    // A provider or test transport may ignore the fetch signal. Do not let a
+    // pending read or a never-settling cancel hold the public operation open.
+    const read=()=>new Promise<ReadableStreamReadResult<Uint8Array>>((resolve,reject)=>{
+      const abort=()=>{stop.removeEventListener("abort",abort);reject(Error("Stream deadline reached."));};
+      if(stop.aborted){abort();return;}
+      stop.addEventListener("abort",abort,{once:true});
+      current.read().then(v=>{stop.removeEventListener("abort",abort);resolve(v);},
+        ()=>{stop.removeEventListener("abort",abort);reject(Error("Provider stream read failed."));});
+    });
+    while(true){
+      budget.assertTime();
+      const {done,value}=await read();
+      budget.assertTime();
+      if(stop.aborted)throw Error("Stream deadline reached.");
+      if(done){ended=true;return {bytesRead:total,truncated:false};}
+      const local=maxBytes-total,remaining=Math.min(local,budget.bytesRemaining());
+      const accepted=Math.min(value.byteLength,remaining);
+      if(accepted>0){
+        budget.consumeBytes(accepted);
+        // Keep consumer working windows bounded even if the provider emits a
+        // single large chunk; the upstream chunk itself is outside our control.
+        for(let i=0;i<accepted;i+=64*1024){
+          budget.assertTime();
+          if(stop.aborted)throw Error("Stream deadline reached.");
+          consume(value.subarray(i,Math.min(accepted,i+64*1024)));
+        }
+        total+=accepted;
+      }
+      if(value.byteLength>remaining){
+        if(remaining<local)budget.markByteLimit();
+        return {bytesRead:total,truncated:true};
+      }
+    }
+  } catch {
+    // Never reflect stream/consumer exception text: it may contain raw data.
+    throw Error("Provider stream could not be read safely.");
+  } finally {
+    if(reader){
+      if(!ended){try{void reader.cancel().catch(()=>{});}catch{/* best effort */}}
+      reader.releaseLock();
+    }else if(!ended){try{void response.body?.cancel().catch(()=>{});}catch{/* best effort */}}
+  }
+}
+
 export async function readBoundedText(
   response: Response,
   maxBytes: number,

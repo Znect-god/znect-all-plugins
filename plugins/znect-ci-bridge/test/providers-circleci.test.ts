@@ -628,3 +628,30 @@ describe("verified single-execution wrapper",()=>{
   });
 
 });
+
+import {createStreamLogBudget,STREAM_LOG_MAX_BYTES} from "../src/network-budget";
+describe("E3 internal scoped job stream",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ const job=(id=PROJECT_ID)=>response({data:{id:JOB_ID,references:{project:{id},workflow:{id:WORKFLOW_ID}},attributes:{name:"build",outcome:"failed"}}});
+ it("streams a 25 MiB job only after ownership, with fixed GET path and no extra request",async()=>{
+  let remaining=STREAM_LOG_MAX_BYTES;const block=new Uint8Array(64*1024).fill(65);
+  const mock=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(job()).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({pull(c){if(!remaining){c.close();return;}remaining-=block.length;c.enqueue(block);}},{highWaterMark:0})));
+  vi.stubGlobal("fetch",mock);const budget=createStreamLogBudget();const a=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main",budget);
+  let count=0;const r=await a.consumeJobLog(scope,JOB_ID,{step:104,execution:2,stream:"stderr"},chunk=>{count+=chunk.length;});
+  expect(r).toEqual({bytesRead:STREAM_LOG_MAX_BYTES,truncated:false});expect(count).toBe(STREAM_LOG_MAX_BYTES);expect(mock).toHaveBeenCalledTimes(3);
+  const url=new URL(String(mock.mock.calls[2][0]));expect(url.origin).toBe("https://circleci.com");expect(url.pathname).toBe("/api/v3/jobs/"+JOB_ID+"/stderr");
+  expect(url.searchParams.get("filter[step_num]")).toBe("104");expect(url.searchParams.get("filter[execution]")).toBe("2");
+  expect(mock.mock.calls[2][1]).toMatchObject({method:"GET",redirect:"manual"});expect(budget.snapshot().requests_used).toBe(3);
+ });
+ it("does not read foreign scope or foreign job bytes",async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(job("123e4567-e89b-42d3-a456-426614174999"));vi.stubGlobal("fetch",mock);
+  const a=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main",createStreamLogBudget()),consume=vi.fn();
+  await expect(a.consumeJobLog({...scope,connectionId:"other"},JOB_ID,{step:1,stream:"stdout"},consume)).rejects.toThrow();expect(mock).not.toHaveBeenCalled();
+  await expect(a.consumeJobLog(scope,JOB_ID,{step:1,stream:"stdout"},consume)).rejects.toThrow();expect(mock).toHaveBeenCalledTimes(2);expect(consume).not.toHaveBeenCalled();
+ });
+ it("retains typed 429 and never exposes a provider error body to the consumer",async()=>{
+  const mock=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(job()).mockResolvedValueOnce(new Response("PRIVATE BODY",{status:429,headers:{"retry-after":"17"}}));vi.stubGlobal("fetch",mock);
+  const budget=createStreamLogBudget(),a=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main",budget),consume=vi.fn();
+  await expect(a.consumeJobLog(scope,JOB_ID,{step:1,stream:"stdout"},consume)).rejects.toMatchObject({retryAfterSeconds:17});expect(mock).toHaveBeenCalledTimes(3);expect(consume).not.toHaveBeenCalled();expect(budget.snapshot().upstream_rate_limited).toBe(true);
+ });
+});
