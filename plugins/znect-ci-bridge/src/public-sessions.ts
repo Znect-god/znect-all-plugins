@@ -5,7 +5,7 @@ import {NetworkBudget} from "./network-budget";
 import {seal,unseal,sealGithubSession,unsealGithubSession,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual,redactKnownSecrets,type ArtifactTransferAdmission} from "./security";
-import {createArtifactAdmission,artifactTransferRoute,boundedQuotaJson as body,type QuotaKind} from "./artifact-admission";
+import {createArtifactAdmission,artifactTransferRoute,boundedQuotaJson as body,PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,type QuotaKind} from "./artifact-admission";
 export {PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,PublicQuotaStore} from "./artifact-admission";
 import {directCredential,isDirectCredential,directRegistry,DirectProviderError} from "./public-direct";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
@@ -53,6 +53,16 @@ async function manualAlias(env:PublicSessionEnv,token:string,mode:"web"|"mcp"|"s
 // New registrations share one atomic object across both modes. Keep the legacy
 // mode-specific locator readable for existing connections; do not copy credentials.
 const denied=()=>json({error:"session_invalid_or_expired"},401);
+const securityModeFor=(path:string):"web"|"mcp"|null=>path==="/public/security/web"?"web":path==="/public/security/mcp"?"mcp":null;
+// A local authenticated observation, not a provider probe or an external-client
+// receipt. No key, locator, project name, repository or global usage is emitted.
+function publicSecurityStatus(mode:"web"|"mcp",provider:"circleci"|"github-actions",persistent:boolean,expires?:number){
+ return json({schema:"public-security-v1",service:"znect-ci-bridge-public",mode,provider,
+  bridge_authentication:"verified_for_this_request",provider_connectivity:"not_checked",external_client_connection:"not_checked",
+  retention:persistent?"until_deleted":"temporary",expires_at:persistent?null:new Date(expires!).toISOString(),
+  provider_expiry_verified:false,permissions:"read-only",revocation_scope:provider==="circleci"&&!persistent?"paired_session":"this_connection",
+  quota_policy:{scope:"shared_public_service",window:"utc_day",daily_limits:PUBLIC_DAILY_QUOTA,artifact_limits:PUBLIC_ARTIFACT_LIMITS,remaining:"not_disclosed"}});
+}
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 type Stored={expires:number;envelope:Awaited<ReturnType<typeof seal>>};
 type SavedConnection={envelope:Awaited<ReturnType<typeof seal>>};
@@ -212,6 +222,8 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
  const persistent=connectionPath||!management&&supplied.startsWith("gha-saved-");
  const mode=path===GITHUB_MCP_SESSION_PATH||path===GITHUB_MCP_SAVED_PATH||!management&&(supplied.startsWith("gha-mcp:")||supplied.startsWith("gha-saved-mcp:"))?"mcp":"web";
  const domain=(persistent?"saved-":"")+mode;
+ const securityMode=securityModeFor(path),securityRead=securityMode!==null;
+ if(securityRead&&securityMode!==mode)return denied();
  const binary=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/(?:download|descriptor)$/.test(path);
  const binaryEnabled=env.PUBLIC_ARTIFACT_DOWNLOADS==="true"&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true";
  if(management&&!create&&!revoke)return json({error:"method_not_allowed"},405);
@@ -219,7 +231,7 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
  const mcpRoute=(path==="/mcp"&&["GET","POST","DELETE"].includes(request.method)||browserMcp)&&!url.search;
  // Disable creation/read via deployment flag; revocation remains available.
  if(!revoke&&(env.PUBLIC_GITHUB_ACTIONS_ENABLED!=="true"||mode==="mcp"&&env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED!=="true"||persistent&&env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED!=="true"))return json({error:"github_actions_not_enabled"},404);
- if(!create&&!revoke&&(mode==="web"?(request.method!=="GET"||!publicGithubReadPath(path)&&!(binary&&binaryEnabled)):!mcpRoute))return denied();
+ if(!create&&!revoke&&!securityRead&&(mode==="web"?(request.method!=="GET"||!publicGithubReadPath(path)&&!(binary&&binaryEnabled)):!mcpRoute))return denied();
  if(browserMcp&&(!secureOrigin(request,url)||request.headers.get("x-znect-browser")!=="1"))return json({error:"invalid_request"},403);
  if(mode==="mcp"&&mcpRoute&&request.headers.has("origin")&&!secureOrigin(request,url))return json({error:"invalid_request"},403);
  if((create||revoke)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
@@ -271,6 +283,7 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
   try{value=await unsealGithubSession(stored.envelope,key(env,id),mode,persistent);config=githubSessionConfig(value,supplied,mode);}catch{return denied();}
   if(revoke){const result=await object.fetch(storagePath,{method:"DELETE",...(persistent?{body:JSON.stringify({expectedIv:stored.envelope.iv})}:{})});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):result.status===409?json({error:"connection_changed"},409):denied();}
   const blocked=await quota(env,"read");if(blocked)return blocked;
+  if(securityRead)return publicSecurityStatus(mode,"github-actions",persistent,stored.expires);
   // Bound each MCP POST to a single JSON-RPC object, no batch amplification.
   if(mode==="mcp"&&request.method==="POST"){
    if(!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||""))return json({error:"invalid_request"},415);
@@ -303,6 +316,9 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
+ const securityMode=securityModeFor(path),securityRead=securityMode!==null;
+ if(securityRead&&(url.search||request.headers.has("origin")&&!secureOrigin(request,url)))return json({error:"invalid_request"},403);
+ if(securityRead&&request.method!=="GET")return json({error:"method_not_allowed"},405);
  const githubSupplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"";
  if(path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH||path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH||githubSupplied.startsWith("gha-web:")||githubSupplied.startsWith("gha-mcp:")||githubSupplied.startsWith("gha-saved-web:")||githubSupplied.startsWith("gha-saved-mcp:"))return githubPublicSession(request,env,dispatch,githubSupplied,keepCleanup);
  if(path.startsWith("/api/v1/github-actions/"))return denied();
@@ -392,13 +408,13 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  const webRoute=path.startsWith("/api/v1/")&&request.method==="GET",mcpRoute=browserMcp||path==="/mcp"&&["GET","POST","DELETE"].includes(request.method);
  const revoke=path==="/public/session"&&request.method==="DELETE";
  const deleteConnection=!!connectionMode&&request.method==="DELETE",verifyConnection=!!verifyMode&&request.method==="POST",checkConnection=!!checkMode&&request.method==="POST";
- if(!webRoute&&!mcpRoute&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return json({error:"not_found"},404);
+ if(!webRoute&&!mcpRoute&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection&&!securityRead)return json({error:"not_found"},404);
  if((revoke||deleteConnection||verifyConnection||checkConnection)&&(!secureOrigin(request,url)||url.search))return json({error:"invalid_request"},403);
  const supplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"",match=tokenPattern.exec(supplied);
  try{
   // Rate-limit before object lookup to prevent unauthenticated namespace churn.
   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash((revoke||deleteConnection?"revoke:":"access:")+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
-  const mode=checkMode??verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
+  const mode=securityMode??checkMode??verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
   if(isDirectCredential(supplied)){
    // Direct provider PATs are only accepted on read-only data routes, never
    // on session registration, deletion, or saved-key management.
@@ -441,6 +457,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     if(checkConnection)return json({mode,registered:true,retention:"until_deleted"});
     if(deleteConnection){const result=await permanent.fetch("https://public-session/connection",{method:"DELETE",body:JSON.stringify({expectedIv:saved.envelope.iv})});if(result.status===409)return json({error:"connection_changed"},409);return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
     const blocked=await quota(env,"read");if(blocked)return blocked;
+    if(securityRead)return publicSecurityStatus(mode,"circleci",true);
     const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
     if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}
     const verifiedRequest=new Request(request,{headers});
@@ -468,6 +485,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   if(checkConnection)return json({mode,registered:true,retention:"temporary",expiresAt:new Date(stored.expires).toISOString()});
   if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});if(result.status!==204)return denied();await Promise.allSettled([config.PUBLIC_MANUAL_WEB_ALIAS,config.PUBLIC_MANUAL_MCP_ALIAS].filter((v):v is string=>!!v).map(a=>stub(env,a).fetch("https://public-session/alias",{method:"DELETE",body:JSON.stringify({id})})));return new Response(null,{status:204,headers:{"cache-control":"no-store"}});}
   const blocked=await quota(env,"read");if(blocked)return blocked;
+  if(securityRead)return publicSecurityStatus(mode,"circleci",false,stored.expires);
   if(browserMcp){
    // Exact same-origin HTTPS and explicit bearer capability already checked.
    // Preserve the external MCP route's own origin validation; only this

@@ -1158,3 +1158,48 @@ describe("public GitHub binary artifact admission",()=>{
   await vi.waitFor(()=>expect((f.counters.get("artifact-quota-v1") as {leases:unknown[]}).leases).toHaveLength(0));f.setChecksum(digest);const again=await f.call(route,"GET",web);expect(again.status).toBe(200);expect(new Uint8Array(await again.arrayBuffer())).toEqual(bytes);
  });
 });
+
+describe("E6 authenticated public security status",()=>{
+ const web="/public/security/web",mcp="/public/security/mcp";
+ it("distinguishes bridge authentication from provider and external client; denies wrong mode and revocation",async()=>{
+  const f=fixture(),created=await (await f.call("/public/session","POST",undefined,input("alpha",circleA))).json() as any;
+  const provider=vi.mocked(globalThis.fetch);provider.mockClear();f.dispatch.mockClear();
+  const response=await f.call(web,"GET",created.webToken);expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const status=await response.json();expect(status).toMatchObject({schema:"public-security-v1",mode:"web",provider:"circleci",bridge_authentication:"verified_for_this_request",provider_connectivity:"not_checked",external_client_connection:"not_checked",retention:"temporary",expires_at:created.expiresAt,revocation_scope:"paired_session",quota_policy:{remaining:"not_disclosed"}});
+  for(const secret of [circleA,created.webToken,created.mcpToken,"alpha"])expect(JSON.stringify(status)).not.toContain(secret);
+  expect((await f.call(mcp,"GET",created.mcpToken)).status).toBe(200);
+  expect((await f.call(mcp,"GET",created.webToken)).status).toBe(401);
+  expect((await f.call(web,"GET",created.mcpToken)).status).toBe(401);
+  expect((await f.call(web,"GET",created.webToken,undefined,"https://foreign.example")).status).toBe(403);
+  expect((await f.call(web+"?extra=1","GET",created.webToken)).status).toBe(403);
+  expect((await f.call(web,"POST",created.webToken,{})).status).toBe(405);
+  expect((await f.call(web,"GET","circleci-web:"+circleA)).status).toBe(401);
+  expect((await f.call("/public/session","DELETE",created.webToken)).status).toBe(204);
+  expect((await f.call(web,"GET",created.webToken)).status).toBe(401);
+  expect((await f.call(mcp,"GET",created.mcpToken)).status).toBe(401);
+  expect(provider).not.toHaveBeenCalled();expect(f.dispatch).not.toHaveBeenCalled();
+ });
+ it("reports saved GitHub retention independently and checks mode, disabled flags and deletion without provider calls",async()=>{
+  const f=fixture(),repo={repository:"Example/Forge",repositoryId:123,token:"github_pat_fixture_read_only",retain:true};
+  f.env.PUBLIC_GITHUB_ACTIONS_ENABLED="true";f.env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED="true";f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="true";
+  const provider=vi.fn(async(raw:string)=>Response.json(new URL(raw).pathname.endsWith("/actions/runs")?{total_count:0,workflow_runs:[]}:{id:123,full_name:"Example/Forge"}));
+  vi.stubGlobal("fetch",provider);
+  const wp="/public/github-actions/web/connection",mp="/public/github-actions/mcp/connection";
+  const w=await (await f.call(wp,"POST",undefined,repo)).json() as any,m=await (await f.call(mp,"POST",undefined,repo)).json() as any;
+  provider.mockClear();
+  const response=await f.call(web,"GET",w.webToken);expect(response.status).toBe(200);
+  const status=await response.json();expect(status).toMatchObject({provider:"github-actions",mode:"web",retention:"until_deleted",expires_at:null,provider_expiry_verified:false,external_client_connection:"not_checked",revocation_scope:"this_connection"});
+  for(const secret of [repo.token,repo.repository,w.webToken,m.mcpToken])expect(JSON.stringify(status)).not.toContain(secret);
+  expect((await f.call(mcp,"GET",w.webToken)).status).toBe(401);
+  expect((await f.call(web,"GET",m.mcpToken)).status).toBe(401);
+  expect((await f.call(mcp,"GET",m.mcpToken)).status).toBe(200);
+  f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="false";
+  expect((await f.call(web,"GET",w.webToken)).status).toBe(404);
+  expect((await f.call(wp,"DELETE",w.webToken)).status).toBe(204);
+  f.env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED="true";
+  expect((await f.call(web,"GET",w.webToken)).status).toBe(401);
+  expect((await f.call(mcp,"GET",m.mcpToken)).status).toBe(200);
+  expect(provider).not.toHaveBeenCalled();expect(f.dispatch).not.toHaveBeenCalled();
+ });
+});
