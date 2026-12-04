@@ -628,8 +628,11 @@ export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:Artif
   const headers={"content-type":"application/octet-stream","content-disposition":'attachment; filename="'+(safeName&&safeName!=="."&&safeName!==".."?safeName:"artifact.bin")+'"',
     "cache-control":"private, no-store, no-transform","referrer-policy":"no-referrer","x-content-type-options":"nosniff",
     "content-security-policy":"sandbox; default-src 'none'","accept-ranges":"none","x-znect-artifact-size":String(transfer.size)};
-  if(typeof FixedLengthStream!=="undefined"){
-    const fixed=new FixedLengthStream(transfer.size);
+  // Probe the Worker-only constructor structurally; the independent Node
+  // package deliberately compiles against DOM/Node, not Cloudflare globals.
+  const Fixed=(globalThis as unknown as {FixedLengthStream?:new(length:number)=>{readable:ReadableStream<Uint8Array>;writable:WritableStream<Uint8Array>}}).FixedLengthStream;
+  if(typeof Fixed==="function"){
+    const fixed=new Fixed(transfer.size);
     // pipeTo applies backpressure and propagates abort/cancel to the source.
     void wrapped.pipeTo(fixed.writable).catch(()=>{void cleanup(true);});
     return new Response(fixed.readable,{headers});
