@@ -1247,3 +1247,12 @@ describe("E6 browser security center",()=>{
   }
  });
 });
+
+it("preserves public session routing and catalog clearing after private security helper integration",()=>{
+ for(const mode of ["web","mcp"] as const){
+  const html=publicDashboard(mode,{saved:true});expect(html).toContain('id="private-security" data-enabled="false" hidden');
+  expect(html).not.toContain('credentials:remembered?"same-origin":"omit"');
+  expect(html).not.toContain('credentials:sessionActive?"same-origin":"omit"');
+ }
+ expect(publicDashboard("mcp")).toContain('function disconnect(){privateSecurity.reset();var n=get("public-catalog-status");if(n){n.hidden=true;n.textContent="";}invalidate();');
+});

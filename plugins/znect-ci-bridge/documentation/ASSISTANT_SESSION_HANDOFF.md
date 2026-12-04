@@ -182,3 +182,5 @@ E6 continuation: exact dc8200cb run 47425438835 4/4 PASS, 728/728 Vitest; public
 E6: combined get_bridge_info parity added for all configured providers; local actual Worker checks for both provider session status and mode/revocation denial, zero upstream calls. Continue independent UI/status and external-client acceptance. Previous CI 47426762283 not final at observation; new exact source tests pending. No new branch/deploy.
 
 E6: 1523923d exact CI 47426762283 4/4 PASS. Private Web/MCP status UI added, plus bounded public Security Center operations; combined get_bridge_info parity included in next exact engineering run. Remaining real external-client authorization gate; see current E6 roadmap. No deployment.
+
+E6 follow-up: preserve public emitted script adaptations after private helper refactor (credentials same-origin for gateway only, notice cleared, private panel disabled); exact new CI required.

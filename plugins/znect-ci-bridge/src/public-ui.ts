@@ -128,13 +128,14 @@ export function publicDashboard(mode:"web"|"mcp",github?:{saved:boolean;binary?:
   .replace(/^[^\n]*sessionControl=mountBrowserSession\([^\n]*$/m,"")
   .replaceAll("Your web token stays in this tab\'s memory and is not saved to browser storage.","Your session keys are kept in this browser tab until expiry or clearing.")
   .replace("runsPanel.hidden=false;eventsPanel.hidden=false;","runsPanel.hidden=false;eventsPanel.hidden=true;")
-  .replaceAll('credentials:sessionActive?"same-origin":"omit"','credentials:"same-origin"');
+  .replaceAll('credentials:sessionActive?"same-origin":"omit"','credentials:"same-origin"')
+  .replaceAll('credentials:remembered?"same-origin":"omit"','credentials:"same-origin"');
  // Public MCP keys have a strict format. Keep the masked field available for retry;
  // the private dashboard's deliberately ephemeral credential flow is unchanged.
  if(mode==="mcp")html=html
   .replace(/<label for="mcp-token"[^>]*>[^<]*<\/label>/,directChoice+'<label for="mcp-token">MCP access token or CircleCI API token</label>')
   .replace('id="mcp-token" type="password" autocomplete="off"','id="mcp-token" type="password" autocomplete="off" autocapitalize="none" translate="no"')
-  .replace('function disconnect(){invalidate();','function disconnect(){var n=get("public-catalog-status");if(n){n.hidden=true;n.textContent="";}invalidate();')
+  .replace('function disconnect(){privateSecurity.reset();invalidate();','function disconnect(){privateSecurity.reset();var n=get("public-catalog-status");if(n){n.hidden=true;n.textContent="";}invalidate();')
   .replace('token=supplied;status("mcp-message","Loading registered projects…");','input.value=supplied;var prefixed=supplied.startsWith("circleci-mcp:");var direct=prefixed||!!get("public-provider-token")?.checked||/^[a-f0-9]{40}$/i.test(supplied);if(!direct&&!/^[a-f0-9]{64}(?:[.][a-f0-9]{64})?$/.test(supplied)){status("mcp-message","Enter an existing registered MCP key (64 characters) or an automatic session key (129 characters).","error");return;}token=direct?(prefixed?supplied:"circleci-mcp:"+supplied):supplied;status("mcp-message","Loading registered projects…");')
   .replaceAll('"MCP access denied."','"MCP key is invalid or expired. Use the MCP key, not the Web key."')
   .replace('if(response.status===401)throw Error("MCP key is invalid or expired. Use the MCP key, not the Web key.");','if(response.status===401){var failure=await response.json().catch(()=>null);throw Error(failure?.error==="circleci_token_invalid"?(failure.stage==="projects"?"CircleCI rejected project catalog access (401).":"CircleCI rejected organization catalog access (401). Check that this is a personal CircleCI API token, not a Bridge key."):failure?.error==="bridge_key_not_registered_or_expired"?"This key is not registered on this server or its temporary registration expired. Restore independent access on the personal session page.":"MCP key is invalid or expired. Use the MCP key, not the Web key.");}')
