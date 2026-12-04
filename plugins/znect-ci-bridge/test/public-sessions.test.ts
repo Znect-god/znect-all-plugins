@@ -65,6 +65,29 @@ describe("public capability session candidate",()=>{
 });
 
 describe("public Worker boundary",()=>{
+ it("rejects foreign CircleCI project/connection locally with a typed Web 404 and no provider read",async()=>{
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
+  const request=(path:string,method="GET",token?:string,data?:unknown)=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const created=await request("/public/session","POST",undefined,input("alpha",circleA));
+  expect(created.status).toBe(201);
+  const keys=await created.json() as any;
+  const catalog=await (await request("/api/v1/projects","GET",keys.webToken)).json() as any;
+  const p=catalog.projects[0],c=p.connections[0],id="123e4567-e89b-42d3-a456-426614174001";
+  vi.mocked(fetch).mockClear();
+  for(const path of ["/api/v1/runs","/api/v1/status","/api/v1/runs/"+id,"/api/v1/diagnostics/"+id,"/api/v1/jobs/"+id]){
+   for(const scope of [{project_id:"private-foreign-probe",connection_id:c.id},{project_id:p.id,connection_id:"private-foreign-probe"}]){
+    const res=await request(path+"?"+new URLSearchParams(scope),"GET",keys.webToken);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({error:"scope_not_found"});
+    expect(res.headers.has("x-znect-upstream-http")).toBe(false);
+   }
+  }
+  expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  const valid=await request("/api/v1/runs?"+new URLSearchParams({project_id:p.id,connection_id:c.id}),"GET",keys.webToken);
+  expect(valid.status).toBe(200);
+  expect(vi.mocked(fetch)).toHaveBeenCalled();
+  expect((await request("/public/session","DELETE",keys.webToken)).status).toBe(204);
+ });
  it("serves separate UI pages and does not expose private routes",async()=>{
   const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})}};
   const request=(path:string,method="GET",token?:string,data?:unknown)=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
