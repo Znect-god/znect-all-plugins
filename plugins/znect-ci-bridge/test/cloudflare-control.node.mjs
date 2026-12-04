@@ -140,3 +140,26 @@ test("staging API metadata uses a single initial SQLite migration and no inherit
  assert.equal(m.bindings.some(b=>["service","kv_namespace"].includes(b.type)),false);
  assert.throws(()=>stagingUploadMetadata("wrong"));
 });
+
+import {readFileSync} from "node:fs";
+test("staging creation uses a separate temporary token and fails closed without it",()=>{
+ const workflow=readFileSync(new URL("../../../.github/workflows/znect-cloudflare-control.yml",import.meta.url),"utf8");
+ const step=name=>{
+  const marker="      - name: "+name+"\n";
+  const start=workflow.indexOf(marker);
+  assert.notEqual(start,-1);
+  const end=workflow.indexOf("\n      - name: ",start+marker.length);
+  return workflow.slice(start,end<0?undefined:end);
+ };
+ const normal=step("Execute scoped request");
+ const staging=step("Create isolated E6 staging with dedicated temporary token");
+ assert.ok(normal.includes("steps.request.outputs.operation != 'oauth_staging_create'"));
+ assert.ok(normal.includes("secrets.CLOUDFLARE_API_TOKEN"));
+ assert.ok(!normal.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
+ assert.ok(staging.includes("if: steps.request.outputs.operation == 'oauth_staging_create'"));
+ assert.ok(staging.includes("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}"));
+ assert.ok(!staging.includes("secrets.CLOUDFLARE_API_TOKEN"));
+ assert.ok(staging.includes('if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then'));
+ assert.ok(staging.indexOf("exit 1")<staging.indexOf("node plugins/znect-ci-bridge/deploy/public/github-control.mjs"));
+ assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,2);
+});
