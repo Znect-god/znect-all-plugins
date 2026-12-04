@@ -181,7 +181,9 @@ async function selfTest(){
  assert(missing.job_match===false&&missing.error==="job_not_found"&&missing.discovery.candidate_count===0);
  return 12;
 }
+let lastStage="local";
 async function get(path,params){
+ lastStage=path==="/health"?"health":path==="/api/v1/projects"?"catalog":path==="/api/v1/runs"?"run_list":path.includes("/diagnostics/")?"observed_diagnostics":path.includes("/runs/")?"run_details":path.endsWith("/logs")?"job_log":path.endsWith("/artifacts")?"artifact_list":path.endsWith("/artifact")?"artifact_read":"job_details";
  if(!/^\/(?:health|api\/v1\/(?:projects|runs(?:\/[0-9a-f-]{36})?|diagnostics\/[0-9a-f-]{36}|jobs\/[0-9a-f-]{36}(?:\/(?:logs|artifacts|artifact))?))$/i.test(path))throw Error("invalid_request");
  const token=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN;
  const url=new URL(path,ORIGIN);
@@ -202,4 +204,4 @@ try{
   console.log("CIBRIDGE_WEB_RECEIPT "+JSON.stringify(result));
   if(!result.log_reads&&!result.artifact_reads)process.exitCode=1;
  }
-}catch(e){console.error("CIBRIDGE_WEB_READ_FAILED "+safeCode(e));process.exitCode=1;}
+}catch(e){console.error("CIBRIDGE_WEB_READ_FAILED "+safeCode(e)+" stage="+lastStage);process.exitCode=1;}
