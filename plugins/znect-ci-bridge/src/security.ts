@@ -506,6 +506,28 @@ export async function fetchAllowedArtifact(
 export const ARTIFACT_TRANSFER_MAX_BYTES=3_000_000_000;
 export const ARTIFACT_TRANSFER_MAX_MS=30*60_000;
 export type ArtifactByteStream={body:ReadableStream<Uint8Array>;size:number};
+export function validBinaryArtifactPath(path:string):boolean{
+  return !!path&&path.length<=512&&!path.split("/").some(part=>!part||part==="."||part==="..")&&
+    !/[\\\u0000-\u001f\u007f]/.test(path)&&!/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path);
+}
+export class ArtifactTransferError extends Error{
+  constructor(readonly status:401|429|503,readonly retryAfterSeconds?:number){super("Artifact transfer admission denied.");}
+}
+export type ArtifactTransferLease={
+  signal:AbortSignal;
+  reserve:(size:number)=>Promise<void>;
+  check:()=>Promise<boolean>;
+  release:()=>Promise<void>;
+};
+export type ArtifactTransferAdmission=(signal:AbortSignal)=>Promise<ArtifactTransferLease>;
+/** A failed quota cleanup must never hold a data stream open indefinitely.
+ * The durable lease also has a strict expiry if the request disappears.
+ */
+export async function releaseArtifactLease(lease:ArtifactTransferLease):Promise<void>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{await Promise.race([lease.release(),new Promise<void>(resolve=>{timer=setTimeout(resolve,3000);})]);}
+  catch{/* expiry remains the fail-safe */}finally{if(timer!==undefined)clearTimeout(timer);}
+}
 export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal):Promise<ArtifactByteStream>{
   const invalid=(message:string):never=>{void discardResponseBody(response);throw Error(message);};
   if(signal.aborted)return invalid("Artifact transfer cancelled.");
@@ -545,10 +567,73 @@ export async function boundedArtifactStream(response:Response,expectedSize:numbe
           release(false);c.close();return;
         }
         if(!(value instanceof Uint8Array)||value.byteLength>size-total){fail("Artifact transfer length mismatch.");return;}
-        total+=value.byteLength;c.enqueue(value);
+        total+=value.byteLength;
+        if(total===size){
+          // Do not hand over the final bytes before observing clean upstream EOF.
+          // A fixed-length HTTP response could otherwise appear successful to a
+          // client even if the source emitted unexpected trailing data.
+          const tail=await reader.read();
+          if(finished)return;
+          if(signal.aborted){abort();return;}
+          if(!tail.done){fail("Artifact transfer length mismatch.");return;}
+          release(false);c.enqueue(value);c.close();return;
+        }
+        c.enqueue(value);
       }catch{fail("Artifact stream read failed.");}
     },
     cancel(){release(true);}
   },{highWaterMark:0});
   return {body,size};
+}
+
+
+/** Called only after a scoped admission reserved the exact declared bytes.
+ * Recheck persisted authorization at bounded time/byte intervals; no provider
+ * credential or upstream response header becomes part of the HTTP response.
+ */
+export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:ArtifactTransferLease,filename:string):Response{
+  const reader=transfer.body.getReader();
+  let finished=false,lastCheck=Date.now(),sinceCheck=0;
+  let controller:ReadableStreamDefaultController<Uint8Array>;
+  const cleanup=async(cancel:boolean)=>{
+    if(finished)return;finished=true;lease.signal.removeEventListener("abort",abort);
+    if(cancel){try{void reader.cancel().catch(()=>{});}catch{/* best effort */}}
+    try{reader.releaseLock();}catch{/* best effort */}
+    await releaseArtifactLease(lease);
+  };
+  const fail=(message:string)=>{if(finished)return;void cleanup(true);controller.error(Error(message));};
+  const abort=()=>fail("Artifact transfer cancelled.");
+  const wrapped=new ReadableStream<Uint8Array>({
+    start(c){controller=c;lease.signal.addEventListener("abort",abort,{once:true});if(lease.signal.aborted)abort();},
+    async pull(c){
+      if(finished)return;
+      try{
+        if(Date.now()-lastCheck>=30_000||sinceCheck>=64*1024*1024){
+          if(!await lease.check()){fail("Artifact authorization expired or revoked.");return;}
+          lastCheck=Date.now();sinceCheck=0;
+        }
+        if(finished)return;
+        const r=await reader.read();
+        if(finished)return;
+        if(lease.signal.aborted){abort();return;}
+        if(r.done){await cleanup(false);c.close();return;}
+        sinceCheck+=r.value.byteLength;c.enqueue(r.value);
+      }catch{fail("Artifact transfer interrupted.");}
+    },
+    cancel(){return cleanup(true);}
+  },{highWaterMark:0});
+  // ASCII fallback only: do not copy provider Content-Disposition or arbitrary
+  // upstream headers. Preserve safe extension; never render as active content.
+  const safeName=filename.replace(/[^A-Za-z0-9._-]/g,"_").slice(-180);
+  const headers={"content-type":"application/octet-stream","content-disposition":'attachment; filename="'+(safeName&&safeName!=="."&&safeName!==".."?safeName:"artifact.bin")+'"',
+    "cache-control":"private, no-store, no-transform","referrer-policy":"no-referrer","x-content-type-options":"nosniff",
+    "content-security-policy":"sandbox; default-src 'none'","accept-ranges":"none","x-znect-artifact-size":String(transfer.size)};
+  if(typeof FixedLengthStream!=="undefined"){
+    const fixed=new FixedLengthStream(transfer.size);
+    // pipeTo applies backpressure and propagates abort/cancel to the source.
+    void wrapped.pipeTo(fixed.writable).catch(()=>{void cleanup(true);});
+    return new Response(fixed.readable,{headers});
+  }
+  // Standard Node/fixture runtimes don't implement Workers FixedLengthStream.
+  return new Response(wrapped,{headers:{...headers,"content-length":String(transfer.size)}});
 }

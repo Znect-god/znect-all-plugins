@@ -12,13 +12,14 @@ import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, t
 import { normalizeJobTestResults } from "./normalize-test-results";
 import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, compactDiagnosticDelivery, compactCheckpointScope, COMPACT_CHECKPOINT_PATTERN, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
 import { compareDiagnosticSnapshots, snapshotFromDiagnostic, jobMetric, observedTestCounts, summarizeRunHistory, type ComparisonMetrics } from "./diagnostic-comparison";
-import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
+import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, validBinaryArtifactPath, ArtifactTransferError, artifactDownloadResponse, releaseArtifactLease, type ArtifactTransferAdmission, type ArtifactTransferLease, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
   CIRCLECI_TOKEN: string;
   ZNECT_PROJECT_REGISTRY?: string;
   DIRECT_CATALOG_COMPLETE?: boolean;
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
+  artifactAdmission?:ArtifactTransferAdmission;
 }
 function getProjectRegistry(env: ReadApiEnv) {
   return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
@@ -258,6 +259,42 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
   let jobOperation=false;
   try {
+    const download=/^\/api\/v1\/jobs\/([^/]+)\/artifact-download$/.exec(url.pathname);
+    if(download){
+      // Never use the text/MCP path as a binary transport or allow internal
+      // diagnostic callers to bypass explicitly configured admission.
+      if(internalTarget||!env.artifactAdmission)return json({error:"artifact_download_not_enabled"},404);
+      const fields=["project_id","connection_id","artifact_path","execution"];
+      const projectId=url.searchParams.get("project_id"),connectionId=url.searchParams.get("connection_id"),path=url.searchParams.get("artifact_path");
+      const executionRaw=url.searchParams.get("execution"),execution=executionRaw===null?undefined:Number(executionRaw);
+      if(!isCircleCiUuid(download[1])||!projectId||!connectionId||!path||!validBinaryArtifactPath(path)||
+        redactKnownSecrets(path,env)!==path||fields.some(k=>url.searchParams.getAll(k).length>1)||
+        [...url.searchParams.keys()].some(k=>!fields.includes(k))||
+        (executionRaw!==null&&(!/^\d+$/.test(executionRaw)||!Number.isSafeInteger(execution)||execution!>10000)))
+        return json({error:"invalid_artifact_identity"},400);
+      if(request.headers.has("range")||request.headers.has("if-range"))return json({error:"artifact_range_not_supported_restart_required"},400);
+      let lease:ArtifactTransferLease|undefined,transfer:Awaited<ReturnType<ReturnType<typeof getCircleCiAdapter>["adapter"]["openArtifactStream"]>>|undefined,handedOff=false;
+      try{
+        const {adapter,scope}=getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,true);
+        lease=await env.artifactAdmission(request.signal);
+        transfer=await adapter.openArtifactStream(scope,download[1],path,execution,lease.signal);
+        if(transfer.path!==path||(execution!==undefined&&transfer.execution!==execution))throw Error("Artifact identity mismatch.");
+        await lease.reserve(transfer.size);
+        if(lease.signal.aborted||!await lease.check())throw new ArtifactTransferError(401);
+        const response=artifactDownloadResponse(transfer,lease,path.split("/").pop()!);
+        handedOff=true;return response;
+      }catch(error){
+        if(error instanceof CircleCiRateLimitError)return rateLimitResponse(error);
+        if(error instanceof ArtifactTransferError){
+          const response=json({error:error.status===429?"artifact_quota_exhausted":error.status===401?"artifact_authorization_expired":"artifact_admission_unavailable"},error.status);
+          if(error.status===429&&error.retryAfterSeconds!==undefined)response.headers.set("retry-after",String(error.retryAfterSeconds));
+          return response;
+        }
+        return json({error:"artifact_download_unavailable"},502);
+      }finally{
+        if(!handedOff){if(transfer)void transfer.body.cancel().catch(()=>{});if(lease)await releaseArtifactLease(lease);}
+      }
+    }
     if (url.pathname === "/api/v1/projects") {
       const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
       return boundedJson(JSON.stringify({ projects,...(env.DIRECT_CATALOG_COMPLETE===undefined?{}:{authentication:"circleci_direct",catalog_complete:env.DIRECT_CATALOG_COMPLETE}) }), MAX_PROJECT_CATALOG_CHARS);

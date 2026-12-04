@@ -20,6 +20,8 @@ import { circleGet } from "./circleci";
 import { createCircleCiReadOnlyAdapter } from "./providers/circleci";
 import {
   allowedArtifactUrl,
+  ARTIFACT_TRANSFER_MAX_BYTES,
+  type ArtifactTransferAdmission,
   fetchAllowedArtifact,
   limitText,
   readBoundedText,
@@ -29,6 +31,7 @@ import {
 } from "./security";
 
 interface Env extends SetupEnv, WorkerOAuthEnv {
+  artifactAdmission?:ArtifactTransferAdmission;
   MCP_REQUEST_ACCESS_TOKEN?: string;
   DIRECT_CATALOG_COMPLETE?: boolean;
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
@@ -592,7 +595,11 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
-  if(new URL(request.url).pathname==="/api/v1/bridge")return json(bridgeInfo("standard","worker-rest",true));
+  if(new URL(request.url).pathname==="/api/v1/bridge")return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{
+    artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",
+      max_bytes:ARTIFACT_TRANSFER_MAX_BYTES,range_supported:false,provider_connectivity_implied:false,
+      requires_explicit_project_connection_and_path:true,credentials_in_url:false}
+  }:{})});
   return handleReadOnlyRequest(request, {
     ...env,
     readEvents: env.EVENT_STORE ? (projectId, after, limit) =>

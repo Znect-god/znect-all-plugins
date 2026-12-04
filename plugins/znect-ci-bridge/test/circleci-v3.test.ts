@@ -831,6 +831,9 @@ describe("internal opaque artifact transfer",()=>{
       if(n===2)expect((await reader.read()).value?.length).toBe(2);
       await expect(reader.read()).rejects.toThrow("length mismatch");
     }
+    const trailing=new ReadableStream<Uint8Array>({start(c){c.enqueue(new Uint8Array(3));c.enqueue(new Uint8Array(1));c.close();}});
+    const extra=await boundedArtifactStream(new Response(trailing,{headers:{"content-length":"3"}}),3,new AbortController().signal);
+    await expect(extra.body.getReader().read()).rejects.toThrow("length mismatch");
     const cancel=vi.fn();const ac=new AbortController();
     const upstream=new ReadableStream<Uint8Array>({pull(){return new Promise(()=>{});},cancel},{highWaterMark:0});
     const r=await boundedArtifactStream(new Response(upstream,{headers:{"content-length":"3"}}),3,ac.signal);

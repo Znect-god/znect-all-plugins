@@ -1,6 +1,6 @@
 import { CircleCiRateLimitError, STREAM_LOG_MAX_BYTES, type NetworkBudget } from "./network-budget";
 import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
-import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS } from "./security";
+import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -882,8 +882,7 @@ export async function getCircleCiJobArtifact(
  * request bound, exact length and hard deadline, independent of text limits.
  */
 export async function openCircleCiJobArtifactStream(token:string,jobId:string,artifactPath:string,execution:number|undefined,budget:NetworkBudget,scope:ArtifactScope,signal:AbortSignal){
-  if(!artifactPath||artifactPath.length>512||artifactPath.split("/").some(part=>!part||part==="."||part==="..")||
-    /[\\\u0000-\u001f\u007f]/.test(artifactPath)||/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(artifactPath)||
+  if(!validBinaryArtifactPath(artifactPath)||
     (execution!==undefined&&(!Number.isSafeInteger(execution)||execution<0||execution>10000)))throw Error("Invalid binary artifact identity.");
   const stop=AbortSignal.any([signal,AbortSignal.timeout(ARTIFACT_TRANSFER_MAX_MS)]);
   if(stop.aborted)throw Error("Artifact transfer cancelled.");

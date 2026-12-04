@@ -794,3 +794,60 @@ describe("internal artifact quota isolation",()=>{
   expect((await q("acquire",1,102)).status).toBe(201);
  });
 });
+
+
+describe("opt-in authenticated public binary download",()=>{
+ const pid="123e4567-e89b-42d3-a456-426614174001",wid="123e4567-e89b-42d3-a456-426614174003",jid="123e4567-e89b-42d3-a456-426614174004";
+ const path="build/app.apk",route="/api/v1/jobs/"+jid+"/artifact-download?"+new URLSearchParams({project_id:"project-1",connection_id:"circleci",artifact_path:path,execution:"0"});
+ function binaryFixture(enabled=true){
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false"};
+  const bytes=new Uint8Array([0,255,1,128]),cancel=vi.fn(),size=bytes.length*4;
+  const provider=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:u.searchParams.get("filter[slug]")}}]});
+   if(u.pathname==="/api/v3/runs")return Response.json({data:[],page:{next:null}});
+   if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",outcome:"success"}}});
+   if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[{attributes:{path,url:"https://fixture.s3.amazonaws.com/app.apk?signature=private",size,execution:0}}]});
+   if(u.hostname==="fixture.s3.amazonaws.com"){
+    let n=0;return new Response(new ReadableStream<Uint8Array>({pull(c){if(n++===4)c.close();else c.enqueue(bytes);},cancel},{highWaterMark:0}),{headers:{"content-length":String(size),"content-type":"text/html","set-cookie":"private=secret","x-private-header":"secret"}});
+   }
+   throw Error("unexpected provider route");
+  });vi.stubGlobal("fetch",provider);
+  const call=(p:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+p,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const session=async()=>{const r=await call("/public/session","POST",undefined,input("alpha",circleA));expect(r.status).toBe(201);return await r.json() as any;};
+  return {call,session,provider,cancel};
+ }
+ it("keeps download disabled by default and rejects wrong mode, anonymous and range before provider reads",async()=>{
+  const disabled=binaryFixture(false),a=await disabled.session(),before=disabled.provider.mock.calls.length;
+  expect((await disabled.call(route,"GET",a.webToken)).status).toBe(404);
+  expect(await (await disabled.call("/api/v1/bridge","GET",a.webToken)).json()).not.toHaveProperty("artifact_download");
+  expect(disabled.provider.mock.calls.length).toBe(before);
+  const enabled=binaryFixture(),b=await enabled.session(),n=enabled.provider.mock.calls.length;
+  expect((await enabled.call(route,"GET",b.mcpToken)).status).toBe(401);
+  expect((await enabled.call(route)).status).toBe(401);
+  expect((await enabled.call(route,"GET",b.webToken,undefined,{Range:"bytes=4-"})).status).toBe(400);
+  expect((await enabled.call(route+"&artifact_path=other.apk","GET",b.webToken)).status).toBe(400);
+  expect(enabled.provider.mock.calls.length).toBe(n);
+ });
+ it("streams exact opaque bytes, strips upstream headers, shares owner concurrency and releases on cancellation",async()=>{
+  const f=binaryFixture(),a=await f.session(),b=await f.session();
+  const info=await (await f.call("/api/v1/bridge","GET",a.webToken)).json();expect(info).toMatchObject({artifact_download:{format:"opaque-binary-v1",max_bytes:3_000_000_000,range_supported:false}});
+  const r=await f.call(route,"GET",a.webToken);
+  expect(r.status).toBe(200);expect(r.headers.get("content-type")).toBe("application/octet-stream");
+  expect(r.headers.get("content-disposition")).toBe('attachment; filename="app.apk"');
+  expect(r.headers.get("x-znect-artifact-size")).toBe("16");expect(r.headers.has("set-cookie")).toBe(false);expect(r.headers.has("x-private-header")).toBe(false);
+  const before=f.provider.mock.calls.length;
+  expect((await f.call(route,"GET",b.webToken)).status).toBe(429);expect(f.provider.mock.calls.length).toBe(before);
+  const reader=r.body!.getReader();expect(Array.from((await reader.read()).value??[])).toEqual([0,255,1,128]);await reader.cancel();expect(f.cancel).toHaveBeenCalledTimes(1);
+  const again=await f.call(route,"GET",b.webToken);expect(again.status).toBe(200);
+  expect(Array.from(new Uint8Array(await again.arrayBuffer()))).toEqual([0,255,1,128,0,255,1,128,0,255,1,128,0,255,1,128]);
+ });
+ it("rechecks a revoked temporary session at a stream boundary",async()=>{
+  const f=binaryFixture(),a=await f.session(),r=await f.call(route,"GET",a.webToken);
+  expect(r.status).toBe(200);const reader=r.body!.getReader();expect((await reader.read()).done).toBe(false);
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  const now=Date.now();vi.spyOn(Date,"now").mockReturnValue(now+31_000);
+  await expect(reader.read()).rejects.toThrow("Artifact authorization expired or revoked");
+  expect((await f.call(route,"GET",a.webToken)).status).toBe(401);
+ });
+});

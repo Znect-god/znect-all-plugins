@@ -1,7 +1,7 @@
 // Public sessions remain isolated; optional owner-hosted legacy backend authenticates its own keys.
 import {seal,unseal,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
-import {safeEqual,ARTIFACT_TRANSFER_MAX_BYTES,ARTIFACT_TRANSFER_MAX_MS} from "./security";
+import {safeEqual,ARTIFACT_TRANSFER_MAX_BYTES,ARTIFACT_TRANSFER_MAX_MS,ArtifactTransferError,type ArtifactTransferAdmission} from "./security";
 import {directCredential,isDirectCredential,directRegistry,DirectProviderError} from "./public-direct";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
 type Config=ReturnType<typeof validateSetup>&{PUBLIC_MANUAL_WEB_ALIAS?:string;PUBLIC_MANUAL_MCP_ALIAS?:string;DIRECT_CATALOG_COMPLETE?:boolean};
@@ -11,6 +11,7 @@ export interface PublicSessionEnv {
  PUBLIC_QUOTA_STORE:DurableObjectNamespace;
  PUBLIC_SESSION_KEY:string;
  PUBLIC_ADMISSION_LIMITER:Limiter;
+ PUBLIC_ARTIFACT_DOWNLOADS?:string;
  // Only the owner-hosted candidate has this service binding. No secrets copied.
  LEGACY_BRIDGE?:{fetch(request:Request):Promise<Response>};
 }
@@ -221,7 +222,43 @@ async function registrationAlias(env:PublicSessionEnv,token:string,mode:"web"|"m
  return shared;
 }
 function secureOrigin(request:Request,url:URL){return url.protocol==="https:"&&request.headers.get("origin")===url.origin&&(!request.headers.has("sec-fetch-site")||request.headers.get("sec-fetch-site")==="same-origin");}
-type Dispatch=(request:Request,config:Config)=>Promise<Response>;
+type Dispatch=(request:Request,config:Config,artifactAdmission?:ArtifactTransferAdmission)=>Promise<Response>;
+// Optional and disabled by default. Only verified session/config reaches this
+// closure. HMAC by actual provider credential prevents one PAT from multiplying
+// bandwidth via additional local sessions, without storing a PAT or raw hash.
+function artifactAdmissionFor(request:Request,env:PublicSessionEnv,config:Config,verify:()=>Promise<boolean>,expires?:number):ArtifactTransferAdmission|undefined{
+ const path=new URL(request.url).pathname;
+ if(env.PUBLIC_ARTIFACT_DOWNLOADS!=="true"||request.method!=="GET"||
+   !(path==="/api/v1/bridge"||/^\/api\/v1\/jobs\/[^/]+\/artifact-download$/.test(path)))return undefined;
+ return async signal=>{
+  const check=async()=>{try{return !signal.aborted&&(expires===undefined||expires>Date.now())&&await verify();}catch{return false;}};
+  if(!await check())throw new ArtifactTransferError(401);
+  const enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(env.PUBLIC_SESSION_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const mac=await crypto.subtle.sign("HMAC",key,enc.encode("znect-artifact-owner-v1:"+config.CIRCLECI_TOKEN));
+  const owner=Array.from(new Uint8Array(mac),x=>x.toString(16).padStart(2,"0")).join(""),id=random();
+  const ns=env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("global-daily-v1"));
+  const invoke=(op:string,size?:number)=>stub.fetch("https://public-quota/artifact-"+op,{method:"POST",body:JSON.stringify({owner,id,...(size===undefined?{}:{size})})});
+  const ensure=(r:Response,status:number)=>{
+   if(r.status===status)return;
+   if(r.status===429){const retry=r.headers.get("retry-after");throw new ArtifactTransferError(429,retry&&/^\d{1,8}$/.test(retry)?Number(retry):60);}
+   throw new ArtifactTransferError(503);
+  };
+  let released=false;
+  const release=async()=>{if(released)return;released=true;try{await invoke("release");}catch{/* lease expiry */}};
+  try{
+   const acquired=await invoke("acquire");ensure(acquired,201);
+   const v=await acquired.json<{expires:number}>();
+   const remaining=Math.min(ARTIFACT_TRANSFER_MAX_MS,v.expires-Date.now(),expires===undefined?Infinity:expires-Date.now());
+   if(!Number.isSafeInteger(remaining)||remaining<=0||signal.aborted)throw new ArtifactTransferError(401);
+   const stop=AbortSignal.any([signal,AbortSignal.timeout(remaining)]);
+   const stillAuthorized=async()=>!stop.aborted&&await check();
+   return {signal:stop,check:stillAuthorized,release,reserve:async size=>{
+    if(!await stillAuthorized())throw new ArtifactTransferError(401);
+    ensure(await invoke("reserve",size),204);
+   }};
+  }catch(error){void release();throw error instanceof ArtifactTransferError?error:new ArtifactTransferError(503);}
+ };
+}
 // No cookies, URL credentials, setup-admin routes, OAuth or event-store fallback.
 // Explicitly scoped delegation: the original bridge, not CircleCI, validates
 // an unregistered raw Web/MCP key. Never send a provider PAT or a session key.
@@ -376,7 +413,10 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    const config:Config={CIRCLECI_TOKEN:token,WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:mcp,ZNECT_PROJECT_REGISTRY:catalog.registry,DIRECT_CATALOG_COMPLETE:catalog.complete};
    const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?mcp:web));
    if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}
-   return await dispatch(new Request(request,{headers}),config);
+   const verifiedRequest=new Request(request,{headers});
+   // The direct PAT was freshly authenticated against CircleCI for this
+   // request. No promise of instantaneous upstream PAT revocation in flight.
+   return await dispatch(verifiedRequest,config,artifactAdmissionFor(verifiedRequest,env,config,async()=>true));
   }
   if((deleteConnection||verifyConnection)&&!hex.test(supplied))return denied();
   if(match){id=match[1];if(!await safeEqual(supplied,await capability(env,id,mode)))return denied();}
@@ -397,7 +437,13 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     const blocked=await quota(env,"read");if(blocked)return blocked;
     const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
     if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}
-    return await dispatch(new Request(request,{headers}),config);
+    const verifiedRequest=new Request(request,{headers});
+    const verify=async()=>{
+      const current=await permanent.fetch("https://public-session/connection");
+      if(!current.ok)return false;
+      const record=await current.json<SavedConnection>();return record.envelope.iv===saved.envelope.iv;
+    };
+    return await dispatch(verifiedRequest,config,artifactAdmissionFor(verifiedRequest,env,config,verify));
    }
    if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
    if(deleteConnection||verifyConnection)return denied();
@@ -424,6 +470,11 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    const headers=new Headers(request.headers);headers.delete("origin");headers.delete("x-znect-browser");
    return await dispatch(new Request(new Request(target,request),{headers}),config);
   }
-  return await dispatch(request,config);
+  const verify=async()=>{
+   const current=await object.fetch("https://public-session/session");
+   if(!current.ok)return false;
+   const record=await current.json<Stored>();return record.expires>Date.now()&&record.envelope.iv===stored.envelope.iv;
+  };
+  return await dispatch(request,config,artifactAdmissionFor(request,env,config,verify,stored.expires));
  }catch{return json({error:"session_unavailable"},503);}
 }
