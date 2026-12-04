@@ -1,7 +1,7 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
-import { PIPELINE_OBSERVATION_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -31,6 +31,14 @@ ${connectionFilePanel("web")}
 <section class="panel" id="runs-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
 <div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
+<details id="project-center" style="margin-top:12px"><summary>Project center</summary>
+<p class="small">Only the visible page is checked on demand. No background polling.</p>
+<label for="center-search">Search projects</label><input id="center-search" type="search" maxlength="160" placeholder="Search by project or connection">
+<div class="actions"><label for="center-provider">Provider filter</label><select id="center-provider"><option value="all">All providers</option><option value="circleci">CircleCI</option></select>
+<label for="center-status-filter">Status filter</label><select id="center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
+<label for="center-sort">Sort projects</label><select id="center-sort"><option value="name">Project name (A–Z)</option><option value="checked">Last observation first</option><option value="status">Status group</option></select></div>
+<div class="actions"><button id="center-refresh" type="button">Check visible connections</button><button id="center-prev" type="button">Previous page</button><button id="center-next" type="button">Next page</button></div>
+<p id="center-page" class="meta"></p><p id="center-message" role="status" aria-live="polite"></p><div id="center-rows"></div></details>
 <div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option><option value="intelligent">Intelligent — rule analysis and private CI details</option></select></div>
 <details><summary>How to connect AI</summary><h3>Option A — send a report yourself</h3><p>Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.</p><p><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a> · <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Open Claude</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p><p>Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.</p><p>The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.</p></details>
 <div id="runs" style="margin-top:12px"></div>
@@ -67,6 +75,7 @@ ${connectionFilePanel("web")}
   ${REPORT_EXPORT_HELPERS}
   ${JOB_DIAGNOSTICS_HELPERS}
   ${PIPELINE_OBSERVATION_HELPER}
+  ${PROJECT_CENTER_HELPER}
   function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
   function uiSet(node,key){if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
@@ -119,8 +128,8 @@ ${connectionFilePanel("web")}
   var rawBox=document.getElementById("raw");
   function setMessage(text,kind){uiSet(message,text);message.className="status "+(kind||"");}
   function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
-  function request(path){
-    return fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
+  function request(path,signal){
+    return fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer",...(signal?{signal:signal}:{})}).then(function(response){
       if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
       return ([502,503].includes(response.status)?response.json().catch(function(){return null;}):response.json()).then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":([502,503].includes(response.status)&&data?.provider_error==="circleci_upstream_error")?"CircleCI API unavailable. Retry without changing your keys.":[502,503].includes(response.status)?"Bridge or provider temporarily unavailable. Retry without changing your keys.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
     });
@@ -146,7 +155,86 @@ ${connectionFilePanel("web")}
     document.getElementById("refresh-events").disabled=false;
     document.getElementById("export-report").disabled=true;
   }
+
+  var centerCatalog=[],centerObservations=new Map(),centerPage=0,centerEpoch=0,centerBusy=false,centerAbort=null;
+  function centerNode(id){return document.getElementById("center-"+id);}
+  function cancelCenter(){centerEpoch++;if(centerAbort)centerAbort.abort();centerAbort=null;centerBusy=false;centerNode("refresh").disabled=false;centerNode("message").textContent="";delete centerNode("message").dataset.uiText;}
+  function resetCenter(){
+    cancelCenter();centerCatalog=[];centerObservations.clear();centerPage=0;
+    centerNode("search").value="";centerNode("provider").value="all";centerNode("status-filter").value="all";centerNode("sort").value="name";
+    centerNode("rows").replaceChildren();centerNode("page").textContent="";delete centerNode("page").dataset.uiFormat;
+  }
+  function centerView(){
+    var query=centerNode("search").value.trim().toLowerCase(),provider=centerNode("provider").value||"all",filter=centerNode("status-filter").value||"all",sort=centerNode("sort").value||"name";
+    var group=function(row){return centerObservations.get(row.key)?.group||"unchecked";};
+    var order=["failed","other","success","undated","unavailable","unchecked"];
+    var rows=centerCatalog.filter(function(row){return (!query||[row.name,row.project,row.connection].some(v=>v.toLowerCase().includes(query)))&&(provider==="all"||provider===row.provider)&&(filter==="all"||group(row)===filter);});
+    rows.sort(function(a,b){var name=a.name.localeCompare(b.name)||a.key.localeCompare(b.key);return sort==="checked"?((centerObservations.get(b.key)?.checked||0)-(centerObservations.get(a.key)?.checked||0)||name):sort==="status"?order.indexOf(group(a))-order.indexOf(group(b))||name:name;});
+    var pages=Math.max(1,Math.ceil(rows.length/5));centerPage=Math.max(0,Math.min(centerPage,pages-1));
+    return {rows:rows.slice(centerPage*5,centerPage*5+5),count:rows.length,pages:pages};
+  }
+  function openCenterScope(row,run){
+    if(!verifiedAccess||!centerCatalog.some(v=>v.key===row.key))return;
+    if(currentProject!==row.project||currentConnection!==row.connection){
+      projectSelect.value=row.project;selectProject(row.project);
+      if(!Array.from(connectionSelect.children).some(o=>o.value===row.connection))return;
+      currentConnection=row.connection;connectionSelect.value=row.connection;refreshSelectedScope();
+    }
+    if(run&&validJobId(run))loadDetails(run);else runsBox.scrollIntoView({block:"start"});
+  }
+  function renderCenter(){
+    var view=centerView(),list=centerNode("rows");list.replaceChildren();
+    centerNode("prev").disabled=centerPage===0;centerNode("next").disabled=centerPage+1>=view.pages;centerNode("refresh").disabled=centerBusy||!verifiedAccess||!view.rows.length;
+    uiFormat(centerNode("page"),function(tr){return tr("Page")+" "+(centerPage+1)+"/"+view.pages+" · "+tr("Connections")+": "+view.count;});
+    if(!view.rows.length){list.appendChild(uiElement("p","meta","No matching connections."));return;}
+    var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",undated:"No dated run in sample",unavailable:"History unavailable"};
+    view.rows.forEach(function(row){
+      var data=centerObservations.get(row.key),group=data?.group||"unchecked",line=element("div","run"),main=element("div","run-main");
+      main.appendChild(element("div","run-title",row.name));
+      main.appendChild(element("div","meta",row.provider+" · "+row.connection));
+      main.appendChild(uiElement("p","status",labels[group]));
+      if(data){
+        main.appendChild(formatted("p","meta",tr=>tr("Checked at")+": "+new Date(data.checked).toLocaleString()));
+        if(data.observed!==undefined)main.appendChild(formatted("p","meta",tr=>tr("Observed sample")+": "+data.observed+"/5"));
+        if(data.latest)main.appendChild(formatted("p","meta",tr=>tr("Latest dated run in a limited sample")+": "+tr(data.latest.status)+" · "+new Date(data.latest.at).toLocaleString()));
+        if(data.runs?.length){var history=element("details","");history.appendChild(uiElement("summary","","Observed run history"));data.runs.forEach(function(item){var entry=element("div","actions");entry.appendChild(formatted("span","meta",tr=>tr(item.status)+" · "+(item.at===null?tr("Run date unavailable"):new Date(item.at).toLocaleString())));var button=uiElement("button","","Open observed run");button.type="button";button.addEventListener("click",()=>openCenterScope(row,item.id));entry.appendChild(button);history.appendChild(entry);});main.appendChild(history);}
+      }
+      var actions=element("div","actions"),open=uiElement("button","","Open project");open.type="button";open.addEventListener("click",()=>openCenterScope(row));actions.appendChild(open);
+      if(data?.latest){var run=uiElement("button","","Open observed run");run.type="button";run.addEventListener("click",()=>openCenterScope(row,data.latest.id));actions.appendChild(run);}
+      line.appendChild(main);line.appendChild(actions);list.appendChild(line);
+    });
+  }
+  async function checkCenter(){
+    if(!verifiedAccess||centerBusy)return;
+    var rows=centerView().rows;if(!rows.length)return;
+    var epoch=++centerEpoch,version=sessionVersion,controller=new AbortController();centerAbort=controller;centerBusy=true;centerNode("refresh").disabled=true;
+    uiSet(centerNode("message"),"Checking visible connections…");
+    var current=()=>epoch===centerEpoch&&version===sessionVersion&&verifiedAccess;
+    var stopped=false;
+    for(var row of rows){
+      if(!current())return;
+      try{
+        var data=await request("/api/v1/history?limit=5&project_id="+encodeURIComponent(row.project)+"&connection_id="+encodeURIComponent(row.connection),controller.signal);
+        if(!current())return;
+        centerObservations.set(row.key,{...centerHistory(data,row),checked:Date.now()});
+      }catch(error){
+        if(!current())return;
+        // A failed authorization, throttle or ambiguous provider error stops
+        // the page. Never issue follow-up requests on unknown credentials.
+        centerObservations.set(row.key,{group:"unavailable",checked:Date.now()});stopped=true;break;
+      }
+    }
+    if(!current())return;
+    centerAbort=null;centerBusy=false;renderCenter();
+    uiSet(centerNode("message"),stopped?"Page check stopped. Remaining connections were not checked.":"Page check finished. Other connections were not refreshed.");
+  }
+  ["search","provider","status-filter","sort"].forEach(function(id){centerNode(id).addEventListener(id==="search"?"input":"change",function(){cancelCenter();centerPage=0;renderCenter();});});
+  centerNode("prev").addEventListener("click",function(){cancelCenter();centerPage--;renderCenter();});
+  centerNode("next").addEventListener("click",function(){cancelCenter();centerPage++;renderCenter();});
+  centerNode("refresh").addEventListener("click",checkCenter);
+
   function connect(resume){
+    resetCenter();
     if(sessionControl&&resume!==true)sessionControl.changed();
     sessionActive=resume===true;
     var version=++sessionVersion;
@@ -175,6 +263,7 @@ ${connectionFilePanel("web")}
       projectSelect.value=currentProject;
       if(preferredScope&&Array.from(connectionSelect.options||[]).some(o=>o.value===preferredScope.connection)){currentConnection=preferredScope.connection;connectionSelect.value=currentConnection;}
       preferredScope=null;verifiedAccess=true;
+      centerCatalog=centerRows(registeredProjects);renderCenter();
       runsPanel.hidden=false;eventsPanel.hidden=false;
       eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
       setMessage("Web access verified. Checking CircleCI history…");
@@ -489,7 +578,7 @@ ${connectionFilePanel("web")}
     try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion)uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
     catch{if(epoch===jobEpoch&&version===sessionVersion){jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
   });
-  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();});
+  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();});
   document.getElementById("job-close").addEventListener("click",clearJob);
   document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
   document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
@@ -503,6 +592,7 @@ ${connectionFilePanel("web")}
   document.getElementById("export-cancel").addEventListener("click",discardExport);
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
+    cancelCenter();renderCenter();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();resetReadControls();
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
@@ -520,6 +610,7 @@ ${connectionFilePanel("web")}
     refreshSelectedScope();
   });
   function disconnect(revokeRemembered){
+    resetCenter();
     var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();

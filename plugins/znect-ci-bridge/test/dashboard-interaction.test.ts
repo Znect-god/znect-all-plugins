@@ -1,6 +1,8 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { DASHBOARD_HTML } from "../src/ui";
+import { PROJECT_CENTER_HELPER } from "../src/ui-preferences";
+import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
 // Execute the actual emitted browser scripts using a minimal DOM adapter.
 // This covers event/state logic, not browser rendering, accessibility or device acceptance.
 class Node {
@@ -28,7 +30,9 @@ describe("emitted dashboard interaction",()=>{
     const win={matchMedia:()=>media,showSaveFilePicker:async(options:{suggestedName:string})=>{pickerNames.push(options.suggestedName);return {createWritable:async()=>({write:async(chunk:Uint8Array)=>{saved.push(...chunk);},close:async()=>{committed++;},abort:async()=>{}})};}};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
-    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false;
+    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false;
+    let releaseCenter:((value:Response)=>void)|undefined;
+    const history=(project:string,connection:string)=>({history_version:1,source:"circleci_verified_run_window",project_id:project,connection_id:connection,provider:"circleci",read_only:true,history_complete:false,requested_limit:5,observed_runs:1,runs:[{run_id:runId,status:"failed",phase:"ended",created_at:"2026-12-04T10:00:00Z"}]});
     let releaseRuns:((value:Response)=>void)|undefined;
     const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
     const fetcher=async(path:string,init:RequestInit)=>{
@@ -51,6 +55,12 @@ describe("emitted dashboard interaction",()=>{
       if(url.pathname==="/api/v1/jobs/"+jobId+"/artifact-download"){
         expect(url.searchParams.get("artifact_path")).toBe("build/app.apk");expect(url.searchParams.get("execution")).toBe("0");
         return new Response(new Uint8Array([0,255,1,128]),{headers:{"content-length":"4","x-znect-artifact-size":"4","content-type":"application/octet-stream","content-disposition":'attachment; filename="app.apk"'}});
+      }
+      if(url.pathname==="/api/v1/history"){
+        expect(url.searchParams.get("limit")).toBe("5");
+        if(centerThrottle)return Response.json({}, {status:429});
+        if(centerHold)return new Promise<Response>(resolve=>{releaseCenter=resolve;});
+        return Response.json(history(url.searchParams.get("project_id")!,url.searchParams.get("connection_id")!));
       }
       if(url.pathname==="/api/v1/status")return Response.json({provider_availability:"available",project:{name:url.searchParams.get("project_id")},connection:{id:url.searchParams.get("connection_id")}});
       if(url.pathname==="/api/v1/runs"){
@@ -124,11 +134,49 @@ describe("emitted dashboard interaction",()=>{
     expect(get("job-panel").hidden).toBe(true);
     release!(Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"stale private log",truncated:false}));await settle();
     expect(get("job-output").textContent).toBe("");expect(get("job-panel").hidden).toBe(true);
+    // The catalog is rendered from the already authorized registry and does
+    // not poll. Explicit refresh stops at the first 429; no second scope read.
+    const centerStart=calls.length;
+    expect(get("center-rows").children.length).toBe(2);
+    centerThrottle=true;await get("center-refresh").click();
+    expect(calls.length).toBe(centerStart+1);
+    expect(get("center-message").textContent).toContain("Page check stopped");
+    centerThrottle=false;await get("center-refresh").click();
+    expect(calls.slice(centerStart+1).length).toBe(2);
+    expect(calls.slice(centerStart+1).every(c=>c.path.startsWith("/api/v1/history?"))).toBe(true);
+    get("center-search").value="forge";get("center-search").handlers.input();
+    expect(get("center-rows").children.length).toBe(1);
+    centerHold=true;get("center-refresh").click();await settle();
+    get("center-search").value="other";get("center-search").handlers.input();
+    releaseCenter!(Response.json(history("forge","circle")));await settle();
+    expect(get("center-rows").children.length).toBe(1);
+    expect(get("center-rows").children[0].children[0].children[0].textContent).toBe("Other");
+    centerHold=false;
     holdRuns=true;get("refresh").click();await settle();
     get("disconnect").click();
+    expect(get("center-rows").children.length).toBe(0);
     releaseRuns!(Response.json({runs:[{id:runId,status:"failed"}]}));await settle();
     expect(get("runs-panel").hidden).toBe(true);
     expect(get("runs").children).toHaveLength(0);
     expect(get("export-report").disabled).toBe(true);
+  });
+});
+
+describe("project center history boundaries",()=>{
+  it("only accepts exact bounded scoped samples and distinguishes tied or absent dates",()=>{
+    const ctx:Record<string,unknown>={};
+    runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n"+PROJECT_CENTER_HELPER+"\nthis.center={centerRows,centerHistory};",ctx);
+    const {centerRows,centerHistory}=ctx.center as {centerRows:(v:unknown)=>any[];centerHistory:(d:unknown,r:unknown)=>any};
+    const rows=centerRows([{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"},{id:"circle",provider:"circleci"},{id:"foreign",provider:"github"}]}]);
+    expect(rows).toHaveLength(1);
+    const make=(runs:unknown[])=>({history_version:1,source:"circleci_verified_run_window",project_id:"forge",connection_id:"circle",provider:"circleci",read_only:true,history_complete:false,requested_limit:5,observed_runs:runs.length,runs});
+    const a={run_id:runId,status:"success",phase:"ended",created_at:"2026-12-04T10:00:00Z"};
+    const b={run_id:jobId,status:"failed",phase:"ended",created_at:"2026-12-03T10:00:00Z"};
+    expect(centerHistory(make([b,a]),rows[0]).group).toBe("success");
+    expect(centerHistory(make([{...a,phase:"started"}]),rows[0]).group).toBe("other");
+    expect(centerHistory(make([{...a,created_at:null}]),rows[0]).latest).toBeNull();
+    expect(centerHistory(make([a,{...b,created_at:a.created_at}]),rows[0]).latest).toBeNull();
+    expect(centerHistory(make([]),rows[0]).observed).toBe(0);
+    for(const bad of [{...make([]),connection_id:"other"},{...make([]),observed_runs:1},{...make([]),history_complete:true},make([a,{...a,run_id:a.run_id.toUpperCase()}])])expect(()=>centerHistory(bad,rows[0])).toThrow("Invalid run history response.");
   });
 });

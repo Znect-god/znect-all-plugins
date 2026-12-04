@@ -1,5 +1,39 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Project center": "Центр проектов",
+  "Observed run history": "Наблюдаемая история запусков",
+  "Run date unavailable": "Дата запуска недоступна",
+  "Search projects": "Поиск проектов",
+  "Search by project or connection": "Поиск по проекту или подключению",
+  "Provider filter": "Фильтр провайдера",
+  "All providers": "Все провайдеры",
+  "Status filter": "Фильтр состояния",
+  "All statuses": "Все состояния",
+  "Observed success": "Наблюдается успех",
+  "Observed failure": "Наблюдается ошибка",
+  "Observed other status": "Другой наблюдаемый статус",
+  "Not checked": "Не проверено",
+  "No dated run in sample": "Нет запуска с датой в выборке",
+  "History unavailable": "История недоступна",
+  "Sort projects": "Сортировка проектов",
+  "Project name (A–Z)": "Название проекта (А–Я)",
+  "Last observation first": "Последняя проверка сначала",
+  "Status group": "По состоянию",
+  "Check visible connections": "Проверить видимые подключения",
+  "Previous page": "Предыдущая страница",
+  "Next page": "Следующая страница",
+  "No matching connections.": "Нет подходящих подключений.",
+  "Only the visible page is checked on demand. No background polling.": "По запросу проверяется только видимая страница. Фоновый опрос отсутствует.",
+  "Latest dated run in a limited sample": "Последний датированный запуск в ограниченной выборке",
+  "Checked at": "Проверено",
+  "Observed sample": "Наблюдаемая выборка",
+  "Open project": "Открыть проект",
+  "Open observed run": "Открыть наблюдаемый запуск",
+  "Checking visible connections…": "Проверяем видимые подключения…",
+  "Page check finished. Other connections were not refreshed.": "Проверка страницы завершена. Остальные подключения не обновлялись.",
+  "Page check stopped. Remaining connections were not checked.": "Проверка остановлена. Остальные подключения не проверены.",
+  "Connections": "Подключения",
+  "Page": "Страница",
   "Support the original author": "Поддержать первоначального автора",
   "Original project": "Оригинальный проект",
   "Third-party notices": "Уведомления о сторонних компонентах",
@@ -740,5 +774,35 @@ function pipelineObservation(value){
   }
   var count=Number.isSafeInteger(value.error_count)&&value.error_count>=0?value.error_count:null;
   return {key:key,kind:kind,count:count};
+}
+`;
+
+export const PROJECT_CENTER_HELPER=String.raw`
+
+function centerRows(projects){
+ var rows=[],seen=new Set();
+ for(var p of projects){
+  if(!p||typeof p.id!=="string"||typeof p.name!=="string"||!Array.isArray(p.connections))continue;
+  for(var c of p.connections){
+   if(!c||typeof c.id!=="string"||c.provider!=="circleci")continue;
+   var key=JSON.stringify([p.id,c.id,c.provider]);if(seen.has(key))continue;seen.add(key);
+   rows.push({key:key,project:p.id,name:p.name,connection:c.id,provider:c.provider});
+  }
+ }
+ return rows;
+}
+function centerHistory(data,row){
+ if(!data||data.history_version!==1||data.source!=="circleci_verified_run_window"||data.project_id!==row.project||data.connection_id!==row.connection||data.provider!==row.provider||data.read_only!==true||data.history_complete!==false||data.requested_limit!==5||!Array.isArray(data.runs)||data.runs.length>5||data.observed_runs!==data.runs.length)throw Error("Invalid run history response.");
+ var ids=new Set(),runs=[];
+ for(var r of data.runs){
+  if(!r||!validJobId(r.run_id)||ids.has(r.run_id.toLowerCase())||typeof r.status!=="string"||r.status.length>40)throw Error("Invalid run history response.");
+  ids.add(r.run_id.toLowerCase());
+  var time=typeof r.created_at==="string"?Date.parse(r.created_at):NaN;
+  runs.push({id:r.run_id.toLowerCase(),status:r.status,phase:["queued","started","ended"].includes(r.phase)?r.phase:null,at:Number.isFinite(time)?time:null});
+ }
+ var dated=runs.filter(function(r){return r.at!==null;}).sort(function(a,b){return b.at-a.at;});
+ var latest=dated.length&&!(dated.length>1&&dated[0].at===dated[1].at)?dated[0]:null;
+ var group=!latest?"undated":latest.phase==="ended"&&latest.status==="success"?"success":latest.phase==="ended"&&["failed","failure"].includes(latest.status)?"failed":"other";
+ return {group:group,latest:latest,runs:runs,observed:runs.length};
 }
 `;
