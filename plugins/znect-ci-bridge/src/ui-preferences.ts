@@ -1,5 +1,6 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Confirm browser download.": "Подтвердите загрузку браузером.",
   "Saved until deleted; GitHub token expiry still applies.": "Сохранено до удаления; срок действия токена GitHub по-прежнему учитывается.",
   "Copy your Bridge key before leaving this page. Disconnect clears local keys but does not revoke server access.": "Скопируйте ключ моста перед уходом со страницы. Отключение очищает локальные ключи, но не отзывает серверный доступ.",
   "Do not enter GitHub or Worker secrets in these CircleCI fields.": "Не вводите секреты GitHub или Worker в поля CircleCI.",

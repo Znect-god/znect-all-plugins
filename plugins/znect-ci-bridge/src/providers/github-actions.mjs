@@ -201,6 +201,10 @@ export class GithubActionsMetadataReader{
    throw new GithubActionsReadError("artifact_identity_or_integrity_unavailable");
   return {size:a.size_in_bytes,digest:a.digest,id:"gha-artifact:"+runNativeId+":"+artifactId};
  }
+ async describeArtifact(scope,runNativeId,artifactId){
+  const a=await this.#artifact(scope,runNativeId,artifactId,ARTIFACT_TRANSFER_MAX_BYTES);
+  return {artifact_id:a.id,format:"github-zip-sha256-v1",size:a.size,sha256:a.digest.slice(7),attempt:null,job_id:null,range_supported:false};
+ }
  async openArtifactStream(scope,runNativeId,artifactId,lease){
   if(lease.signal.aborted)throw new ArtifactTransferError(401);
   const a=await this.#artifact(scope,runNativeId,artifactId,ARTIFACT_TRANSFER_MAX_BYTES);

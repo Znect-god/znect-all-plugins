@@ -1,7 +1,7 @@
 // Public-only provider panel, embedded in the existing Web/MCP pages.
 // No provider key or Bridge capability is persisted in browser storage.
-export function githubActionsPanel(mode:"web"|"mcp",saved:boolean):string{
- return '<details id="gha-panel" class="panel" data-mode="'+mode+'" data-saved="'+String(saved)+'"><summary>GitHub Actions</summary><p>Connect an independent GitHub Actions repository. CircleCI keys are not used here.</p><details id="gha-create-panel"><summary>Create GitHub Actions connection</summary><label for="gha-repository">Repository (owner/repo)</label><input id="gha-repository" autocomplete="off" spellcheck="false"><label for="gha-repository-id">Numeric GitHub repository ID</label><input id="gha-repository-id" inputmode="numeric" autocomplete="off" spellcheck="false"><label for="gha-pat">GitHub Actions read token</label><input id="gha-pat" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" translate="no"><p>Use a fine-grained token restricted to this repository with Actions read access. Never enter a Worker secret.</p>'+(saved?'<p><label class="token-ack"><input id="gha-retain" type="checkbox" autocomplete="off"><span>I agree to keep this GitHub token encrypted on this server until I delete the connection.</span></label></p>':'')+'<button id="gha-create" type="button">Create GitHub connection</button></details><label for="gha-key">GitHub Bridge key for this mode</label><input id="gha-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" translate="no"><div class="actions"><button id="gha-connect" type="button">Connect</button><button id="gha-copy" type="button">Copy key</button><button id="gha-disconnect" type="button">Disconnect</button><button id="gha-revoke" type="button">Revoke GitHub connection</button></div><p id="gha-status" role="status" aria-live="polite"></p><p id="gha-retention"></p><p>Copy your Bridge key before leaving this page. Disconnect clears local keys but does not revoke server access.</p><section id="gha-browser" hidden><p id="gha-scope"></p><p>Observed data only. Repository access and test coverage are not guaranteed by a registered key.</p><div class="actions"><button id="gha-refresh" type="button">Refresh runs</button><button id="gha-prev" type="button">Previous</button><button id="gha-next" type="button">Next</button></div><p id="gha-page"></p><div id="gha-runs"></div><section id="gha-run-panel" hidden><h3 id="gha-run-heading"></h3><div class="actions"><button id="gha-jobs" type="button">Load GitHub jobs</button><button id="gha-artifacts" type="button">Load GitHub artifacts</button></div><div id="gha-items"></div><div class="actions"><button id="gha-item-prev" type="button">Previous</button><button id="gha-item-next" type="button">Next</button></div><p id="gha-item-page"></p><pre id="gha-steps" tabindex="0"></pre><pre id="gha-output" tabindex="0"></pre></section></section></details>';
+export function githubActionsPanel(mode:"web"|"mcp",saved:boolean,binary=false):string{
+ return '<details id="gha-panel" class="panel" data-mode="'+mode+'" data-saved="'+String(saved)+'" data-binary="'+String(binary&&mode==="web")+'"><summary>GitHub Actions</summary><p>Connect an independent GitHub Actions repository. CircleCI keys are not used here.</p><details id="gha-create-panel"><summary>Create GitHub Actions connection</summary><label for="gha-repository">Repository (owner/repo)</label><input id="gha-repository" autocomplete="off" spellcheck="false"><label for="gha-repository-id">Numeric GitHub repository ID</label><input id="gha-repository-id" inputmode="numeric" autocomplete="off" spellcheck="false"><label for="gha-pat">GitHub Actions read token</label><input id="gha-pat" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" translate="no"><p>Use a fine-grained token restricted to this repository with Actions read access. Never enter a Worker secret.</p>'+(saved?'<p><label class="token-ack"><input id="gha-retain" type="checkbox" autocomplete="off"><span>I agree to keep this GitHub token encrypted on this server until I delete the connection.</span></label></p>':'')+'<button id="gha-create" type="button">Create GitHub connection</button></details><label for="gha-key">GitHub Bridge key for this mode</label><input id="gha-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" translate="no"><div class="actions"><button id="gha-connect" type="button">Connect</button><button id="gha-copy" type="button">Copy key</button><button id="gha-disconnect" type="button">Disconnect</button><button id="gha-revoke" type="button">Revoke GitHub connection</button></div><p id="gha-status" role="status" aria-live="polite"></p><p id="gha-retention"></p><p>Copy your Bridge key before leaving this page. Disconnect clears local keys but does not revoke server access.</p><section id="gha-browser" hidden><p id="gha-scope"></p><p>Observed data only. Repository access and test coverage are not guaranteed by a registered key.</p><div class="actions"><button id="gha-refresh" type="button">Refresh runs</button><button id="gha-prev" type="button">Previous</button><button id="gha-next" type="button">Next</button></div><p id="gha-page"></p><div id="gha-runs"></div><section id="gha-run-panel" hidden><h3 id="gha-run-heading"></h3><div class="actions"><button id="gha-jobs" type="button">Load GitHub jobs</button><button id="gha-artifacts" type="button">Load GitHub artifacts</button></div><div id="gha-items"></div><div class="actions"><button id="gha-item-prev" type="button">Previous</button><button id="gha-item-next" type="button">Next</button></div><p id="gha-item-page"></p><form id="gha-native-form" method="POST" action="/artifact-transfer/redeem" enctype="application/x-www-form-urlencoded" hidden><input id="gha-native-ticket" type="hidden" name="ticket" autocomplete="off"><button id="gha-native-confirm" type="submit" disabled>Start browser download</button></form><pre id="gha-steps" tabindex="0"></pre><pre id="gha-output" tabindex="0"></pre></section></section></details>';
 }
 export const GITHUB_ACTIONS_UI_CSS="#gha-panel summary{cursor:pointer;font-weight:600;min-height:36px}#gha-panel input:not([type=checkbox]){width:100%;box-sizing:border-box}#gha-panel .actions{flex-wrap:wrap}#gha-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}#gha-runs button,#gha-items button{width:100%;text-align:left;overflow-wrap:anywhere;margin:4px 0}#gha-panel p,#gha-panel h3{overflow-wrap:anywhere}#gha-panel[hidden],#gha-panel [hidden]{display:none!important}";
 export const GITHUB_ACTIONS_UI_SCRIPT=String.raw`
@@ -9,7 +9,7 @@ export const GITHUB_ACTIONS_UI_SCRIPT=String.raw`
 "use strict";
 const get=id=>document.getElementById("gha-"+id),panel=get("panel");
 if(!panel)return;
-const mode=panel.dataset.mode,saved=panel.dataset.saved==="true",scope={project_id:"project-1",connection_id:"github-actions"};
+const mode=panel.dataset.mode,saved=panel.dataset.saved==="true",binary=mode==="web"&&panel.dataset.binary==="true",scope={project_id:"project-1",connection_id:"github-actions"};
 const keyPattern=/^gha-(saved-)?(web|mcp):[a-f0-9]{64}\.[a-f0-9]{64}$/;
 const num=x=>typeof x==="string"&&/^[1-9]\d*$/.test(x)&&Number.isSafeInteger(Number(x))&&String(Number(x))===x;
 function identity(id,kind){
@@ -17,17 +17,19 @@ function identity(id,kind){
  const parts=id.split(":");const length=kind==="job"?4:3;
  return parts.length===length&&parts[0]==="gha-"+kind&&parts.slice(1).every(num)?parts.slice(1):null;
 }
-let token="",verified=false,epoch=0,controller=null,page=1,more=false,run=null,itemKind="",itemPage=1,itemMore=false,sequence=0;
+let token="",verified=false,epoch=0,controller=null,page=1,more=false,run=null,itemKind="",itemPage=1,itemMore=false,sequence=0,nativeTicket=null;
 function say(key){window.bridgeSetUiText?window.bridgeSetUiText(get("status"),key):get("status").textContent=key;}
 function controls(){
  const busy=!!controller;
+ get("native-confirm").disabled=busy||!nativeTicket||Date.now()>=nativeTicket.expires;
  for(const id of ["create","connect","copy","revoke","refresh","jobs","artifacts","key","repository","repository-id","pat"])get(id).disabled=busy;
  if(get("retain"))get("retain").disabled=busy;
  get("prev").disabled=busy||!verified||page<=1;get("next").disabled=busy||!verified||!more||page>=10;
  get("item-prev").disabled=busy||!itemKind||itemPage<=1;get("item-next").disabled=busy||!itemKind||!itemMore||itemPage>=10;
 }
 function abort(){epoch++;if(controller)controller.abort();controller=null;}
-function clearRun(){run=null;itemKind="";itemPage=1;itemMore=false;get("run-panel").hidden=true;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";}
+function clearNative(){nativeTicket=null;get("native-ticket").value="";get("native-form").hidden=true;get("native-confirm").disabled=true;}
+function clearRun(){clearNative();run=null;itemKind="";itemPage=1;itemMore=false;get("run-panel").hidden=true;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";}
 function disconnect(){abort();token="";verified=false;page=1;more=false;get("key").value="";get("pat").value="";get("scope").textContent="";get("retention").textContent="";get("runs").replaceChildren();get("browser").hidden=true;clearRun();controls();}
 const messages={401:"GitHub Bridge key invalid or expired.",404:"GitHub Actions connection unavailable.",422:"GitHub access or report could not be verified.",429:"Rate limited. Wait before requesting again."};
 async function bounded(response){
@@ -59,7 +61,7 @@ async function read(path,tool,args,signal){
  return data;
 }
 function work(fn){
- abort();const version=epoch,active=new AbortController();controller=active;controls();say("Checking access…");
+ abort();clearNative();const version=epoch,active=new AbortController();controller=active;controls();say("Checking access…");
  const timeout=setTimeout(()=>active.abort(),65000),current=()=>epoch===version&&!active.signal.aborted;
  return (async()=>{try{await fn(active.signal,current);}catch(e){if(epoch===version)say(active.signal.aborted?"GitHub request cancelled.":Object.values(messages).concat(["Invalid GitHub response.","GitHub request failed.","Invalid GitHub key or configuration."]).includes(e?.message)?e.message:"GitHub request failed.");}
  finally{clearTimeout(timeout);if(epoch===version){controller=null;controls();}}})();
@@ -84,7 +86,7 @@ function pageOf(data,n,kind,runId){
   if(!id||ids.has(x.id)||kind==="job"&&(x.runId!==runId||id.slice(0,2).join(":")!==identity(runId,"run").join(":"))||kind==="artifact"&&(id[0]!==identity(runId,"run")[0]||x.attempt!==null||x.jobId!==null))throw Error("Invalid GitHub response.");ids.add(x.id);}
  return d;
 }
-function button(parent,label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{if(!controller)fn();};parent.append(b);}
+function button(parent,label,fn,translated=false){const b=document.createElement("button");b.type="button";if(translated&&window.bridgeSetUiText)window.bridgeSetUiText(b,label);else b.textContent=label;b.onclick=()=>{if(!controller)fn();};parent.append(b);return b;}
 function text(x,fallback=""){return typeof x==="string"?x.slice(0,256):fallback;}
 function paging(node,n,hasMore){node.textContent=String(n)+(hasMore?" +":"");}
 async function loadRuns(n,signal,current){
@@ -92,7 +94,7 @@ async function loadRuns(n,signal,current){
  const d=pageOf(await read("/api/v1/github-actions/runs","github_actions_list_runs",{...scope,limit:10,page:n},signal),n,"run");
  if(!current())return;
  page=n;more=d.hasMore;clearRun();get("runs").replaceChildren();paging(get("page"),page,more);
- for(const x of d.items)button(get("runs"),[x.id,text(x.name),text(x.status),text(x.branch)].filter(Boolean).join(" · "),()=>{run=x.id;itemKind="";get("run-heading").textContent=x.id+" · "+text(x.status);get("run-panel").hidden=false;get("items").replaceChildren();get("item-page").textContent="";get("steps").textContent="";get("output").textContent="";controls();});
+ for(const x of d.items)button(get("runs"),[x.id,text(x.name),text(x.status),text(x.branch)].filter(Boolean).join(" · "),()=>{clearNative();run=x.id;itemKind="";get("run-heading").textContent=x.id+" · "+text(x.status);get("run-panel").hidden=false;get("items").replaceChildren();get("item-page").textContent="";get("steps").textContent="";get("output").textContent="";controls();});
  say(d.items.length?"GitHub data loaded.":"No GitHub runs in this page.");
 }
 async function loadItems(kind,n,signal,current){
@@ -116,6 +118,13 @@ async function loadItems(kind,n,signal,current){
     if(data.artifact_id!==x.id||data.attempt!==null||data.job_id!==null||data.archive_sha256_verified!==true||data.run_test_coverage_verified!==false||!data.summary)throw Error("Invalid GitHub response.");
     if(current()&&run===selected){get("output").textContent=JSON.stringify(data,null,2);say("GitHub data loaded.");}
    }));
+   if(binary&&!x.expired&&Number.isSafeInteger(x.size)&&x.size>=22&&x.size<=3000000000){
+    button(get("items"),"Save artifact",()=>work(async(signal,current)=>{
+     const data=JSON.parse((await request("/artifact-transfer/ticket","POST",{...scope,provider:"github-actions",artifact_id:x.id},token,signal)).text);
+     if(data.format!=="native-post-v1"||typeof data.ticket!=="string"||data.ticket.length>8192||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/.test(data.ticket)||data.expires_in_seconds!==60)throw Error("Invalid GitHub response.");
+     if(current()&&run===selected){nativeTicket={ticket:data.ticket,expires:Date.now()+55000,run:selected};get("native-form").hidden=false;say("Confirm browser download.");}
+    }),true).dataset.ghaDownload=x.id;
+   }
   }
  }
  say(d.items.length?"GitHub data loaded.":"No GitHub items in this page.");
@@ -127,6 +136,13 @@ read=function(path,tool,args,signal){
  if(mode==="web"){const {run_id,job_id,artifact_id,...query}=args;return originalRead(path,tool,query,signal);}
  return originalRead(path,tool,args,signal);
 };
+get("native-form").addEventListener("submit",event=>{
+ const grant=nativeTicket;
+ if(!grant||controller||!verified||run!==grant.run||Date.now()>=grant.expires){event.preventDefault();clearNative();return;}
+ nativeTicket=null;get("native-ticket").value=grant.ticket;get("native-confirm").disabled=true;
+ say("Artifact passed to browser downloads");
+ setTimeout(clearNative,0);
+});
 get("create").onclick=()=>work(async(signal,current)=>{
  const repository=get("repository").value.trim(),id=get("repository-id").value.trim(),pat=get("pat").value.trim(),retain=saved&&!!get("retain")?.checked;
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)||repository.length>160||repository.split("/").some(x=>x==="."||x==="..")||!num(id)||!/^(?:github_pat_|ghs_)[A-Za-z0-9_]{8,500}$/.test(pat)||pat.length>512||retain&&!pat.startsWith("github_pat_"))throw Error("Invalid GitHub key or configuration.");

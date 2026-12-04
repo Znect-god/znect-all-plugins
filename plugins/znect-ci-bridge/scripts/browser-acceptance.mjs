@@ -362,6 +362,21 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      await evaluate("document.getElementById('gha-items').querySelector('button').click()");
      await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('archive_sha256_verified')&&!document.getElementById('gha-artifacts').disabled"),"GitHub test summary "+mode);
      assert.equal(await evaluate("JSON.parse(document.getElementById('gha-output').textContent).summary.failed"),1);
+     if(mode==="web"){
+      const start=nativeStatuses.length;
+      await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
+      await evaluate("document.querySelector('[data-gha-download]').click()",true);
+      await until(()=>evaluate("!document.getElementById('gha-native-form').hidden&&!document.getElementById('gha-native-confirm').disabled"),"GitHub native ticket prepared",20000);
+      assert.equal(await evaluate("document.getElementById('gha-native-ticket').value"),"");
+      const point=await evaluate("(()=>{const b=document.getElementById('gha-native-confirm');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+      await call("Input.dispatchMouseEvent",{type:"mousePressed",x:point.x,y:point.y,button:"left",clickCount:1});
+      await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:point.x,y:point.y,button:"left",clickCount:1});
+      await until(()=>nativeStatuses.length>=start+2,"GitHub native redeem",20000);
+      assert.deepEqual(nativeStatuses.slice(start).map(x=>[x.route,x.status]),[["/artifact-transfer/ticket",201],["/artifact-transfer/redeem",200]]);
+      const zip=await until(async()=>{try{const bytes=await readFile(join(dir,"github-actions-"+fixture.run+"-"+fixture.artifact+".zip"));return bytes.length===fixture.zipSize?bytes:null;}catch{return null;}},"GitHub ZIP saved to disk",30000);
+      assert.equal(createHash("sha256").update(zip).digest("hex"),fixture.zipHash);
+      console.log(JSON.stringify({e5_github_native_chromium:true,bytes:zip.length,sha256_match:true,external_network:false,android_device_verified:false}));
+     }else assert.equal(await evaluate("document.querySelectorAll('[data-gha-download]').length"),0);
      await evaluate("document.getElementById('ui-language').value='ru';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
      assert.equal(await evaluate("document.getElementById('gha-create').textContent"),"Создать подключение GitHub");
      assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"GitHub panel overflows mobile viewport");

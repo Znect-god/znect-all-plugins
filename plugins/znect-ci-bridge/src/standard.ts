@@ -7,7 +7,7 @@ import { bridgeHealth, bridgeInfo, healthCors, artifactDownloadInfo } from "./br
 import { connectionPanel, connectionCsp, CONNECTION_PANEL_CSS } from "./connection-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
 import { findCircleCiProject, loadProjectRegistry, readConfigText } from "./registry";
-import { githubActionsSecretValues } from "./github-actions-config.mjs";
+import { githubActionsSecretValues,resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { safeEqual, limitText, ARTIFACT_TRANSFER_MAX_BYTES,type ArtifactTransferAdmission } from "./security";
 import { createArtifactAdmission,artifactTransferRoute,PublicQuotaStore } from "./artifact-admission";
 import {handleNativeArtifact,isNativeArtifactRoute,nativeArtifactConfigured,nativeArtifactGate,type NativeArtifactGate} from "./native-artifact";
@@ -239,9 +239,16 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
     // lease check, not just the initial request. Static bearer credentials
     // remain subject to the lifetime of this deployment and transfer deadline.
     const namespace=env.ARTIFACT_QUOTA_STORE,secret=env.ARTIFACT_QUOTA_KEY;
-    const githubDownload=request.method==="GET"&&/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/download$/.test(new URL(request.url).pathname)&&env.ZNECT_GITHUB_ACTIONS_ENABLED==="true"&&env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true";
+    const githubDownload=request.method==="GET"&&/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/(?:download|descriptor)$/.test(new URL(request.url).pathname)&&env.ZNECT_GITHUB_ACTIONS_ENABLED==="true"&&env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true";
+    let ownerToken=env.CIRCLECI_TOKEN;
+    if(githubDownload){
+      const params=new URL(request.url).searchParams;
+      try{if(params.getAll("project_id").length!==1||params.getAll("connection_id").length!==1)throw Error("scope");
+        ownerToken=resolveGithubActionsConnection(getProjectRegistry(env),env.ZNECT_GITHUB_ACTIONS_CREDENTIALS,params.get("project_id")!,params.get("connection_id")!,[secret,env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET]).token;
+      }catch{ownerToken="";}
+    }
     if(env.STANDARD_ARTIFACT_DOWNLOADS==="true"&&namespace&&typeof secret==="string"&&/^[a-f0-9]{64}$/.test(secret)&&
-      secret!==env.CIRCLECI_TOKEN&&secret!==env.WEB_ACCESS_TOKEN&&secret!==env.ZNECT_SETUP_ADMIN_TOKEN&&secret!==env.CIRCLECI_WEBHOOK_SECRET&&env.CIRCLECI_TOKEN&&env.WEB_ACCESS_TOKEN&&(artifactTransferRoute(request)||githubDownload)&&!githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS).includes(secret)){
+      secret!==env.CIRCLECI_TOKEN&&secret!==env.WEB_ACCESS_TOKEN&&secret!==env.ZNECT_SETUP_ADMIN_TOKEN&&secret!==env.CIRCLECI_WEBHOOK_SECRET&&ownerToken&&env.WEB_ACCESS_TOKEN&&(artifactTransferRoute(request)||githubDownload)&&!githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS).includes(secret)){
       const snapshot=env;
       const verify=async()=>{
         const fresh=await resolveSetup(originalRequest,originalEnv,false);
@@ -253,7 +260,7 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
         const match=/^Bearer\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"");
         return safeEqual(match?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
       };
-      const admit=createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
+      const admit=createArtifactAdmission(namespace,secret,ownerToken,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
       env={...env,artifactAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
     }
     if(gate&&(!native||!await nativeArtifactGate(gate,env,secret!)))return json({error:"native_artifact_scope_changed"},403);

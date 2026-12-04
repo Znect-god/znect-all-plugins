@@ -136,6 +136,12 @@ try{
   const binary=await call(binaryPath,{token:web});assert.equal(binary.status,200,await (binary.status===200?Promise.resolve(""):binary.clone().text()));
   assert.equal(binary.headers.get("accept-ranges"),"none");assert.equal(binary.headers.get("etag"),null);
   const actual=new Uint8Array(await binary.arrayBuffer());assert.deepEqual(actual,new Uint8Array(githubZip));
+  const select={provider:"github-actions",project_id:"project-1",connection_id:"github-actions",artifact_id:"gha-artifact:"+p.run+":"+p.artifact};
+  const issued=await call("/artifact-transfer/ticket",{method:"POST",token:web,payload:select});
+  assert.equal(issued.status,201,await issued.clone().text());const grant=await issued.json();
+  const redeem=()=>mf.dispatchFetch(origin+"/artifact-transfer/redeem",{method:"POST",headers:{origin,"sec-fetch-site":"same-origin","content-type":"application/x-www-form-urlencoded","cf-connecting-ip":"192.0.2.61"},body:"ticket="+grant.ticket});
+  const native=await redeem();assert.equal(native.status,200,await (native.status===200?Promise.resolve(""):native.clone().text()));assert.deepEqual(new Uint8Array(await native.arrayBuffer()),new Uint8Array(githubZip));
+  assert.equal((await redeem()).status,409);
   for(const token of [web,mcp]){
    const saved=await ghNs.get(ghNs.idFromName(token.slice(8).split(".")[0])).fetch("https://public-session/session");assert.equal(saved.status,200);
    const ciphertext=await saved.text();assert.ok(!ciphertext.includes(token)&&!ciphertext.includes(p.token));
@@ -166,7 +172,7 @@ try{
  await mcpData(await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1}));
  assert.equal((await call("/public/github-actions/mcp/connection",{method:"DELETE",token:savedMcp})).status,204);
  assert.equal((await mcpCall(savedMcp,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions"})).status,401);
- console.log(JSON.stringify({e5_github_public_workerd:true,saved_connections:true,public_binary_exact:true,sqlite:true,web_and_mcp_separate:true,scoped_repos:2,redacted_combined_log:true,deflated_zip_summary:true,mode_mismatch_denied:true,revocation:true,cross_repository_denied:true,provider_fixture_calls:githubCalls.length,external_network:false}));
+ console.log(JSON.stringify({e5_github_public_workerd:true,saved_connections:true,public_binary_exact:true,github_native_post_exact:true,sqlite:true,web_and_mcp_separate:true,scoped_repos:2,redacted_combined_log:true,deflated_zip_summary:true,mode_mismatch_denied:true,revocation:true,cross_repository_denied:true,provider_fixture_calls:githubCalls.length,external_network:false}));
  // Direct provider tokens must work before any Bridge session or key exists.
  for(const [own,other] of [[projects[0],projects[1]],[projects[1],projects[0]]]){
   const web="circleci-web:"+own.secret,mcp="circleci-mcp:"+own.secret;
@@ -218,7 +224,7 @@ try{
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1"){
   binaryBrowserActive=true;
-  await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:githubProjects[0],browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
+  await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:{...githubProjects[0],zipSize:githubZip.length,zipHash:githubDigest.slice(7)},browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
   binaryBrowserActive=false;
  }
  assert.deepEqual(unexpected,[]);

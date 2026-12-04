@@ -269,7 +269,10 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   const logRoute=/^\/api\/v1\/github-actions\/jobs\/(gha-job:[1-9][0-9]*:[1-9][0-9]*:[1-9][0-9]*)\/logs$/.exec(url.pathname);
   const reportRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/test-summary$/.exec(url.pathname);
   const binaryRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/download$/.exec(url.pathname);
-  if(!route&&!logRoute&&!reportRoute&&!binaryRoute)return json({error:"github_actions_route_not_found"},404);
+  const descriptorRoute=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:([1-9][0-9]*):([1-9][0-9]*)\/descriptor$/.exec(url.pathname);
+  if(!route&&!logRoute&&!reportRoute&&!binaryRoute&&!descriptorRoute)return json({error:"github_actions_route_not_found"},404);
+  if(descriptorRoute&&(env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS!=="true"||!env.artifactAdmission))return json({error:"artifact_download_not_enabled"},404);
+  if(descriptorRoute&&descriptorRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
   if(binaryRoute&&(env.ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS!=="true"||!env.artifactAdmission))return json({error:"artifact_download_not_enabled"},404);
   if(binaryRoute&&binaryRoute.slice(1).some(x=>!Number.isSafeInteger(Number(x))||Number(x)<1||String(Number(x))!==x))return json({error:"invalid_github_actions_artifact_id"},400);
   if(binaryRoute&&(request.headers.has("range")||request.headers.has("if-range")))return json({error:"artifact_restart_required",restart_required:true},409);
@@ -323,7 +326,9 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   try{
     const reader=new GithubActionsMetadataReader(config,{budget,signal:request.signal}),scope={projectId,connectionId};
     let result:unknown;
-    if(reportRoute){
+    if(descriptorRoute){
+      result=await reader.describeArtifact(scope,Number(descriptorRoute[1]),Number(descriptorRoute[2]));
+    }else if(reportRoute){
       const receipt=await reader.readDiagnosticArtifact(scope,Number(reportRoute[1]),Number(reportRoute[2]));
       let zip:ReturnType<typeof readDiagnosticZip>;
       try{zip=readDiagnosticZip(receipt.bytes);}catch{return json({error:"github_actions_diagnostic_zip_unsupported"},422);}

@@ -212,7 +212,7 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
  const persistent=connectionPath||!management&&supplied.startsWith("gha-saved-");
  const mode=path===GITHUB_MCP_SESSION_PATH||path===GITHUB_MCP_SAVED_PATH||!management&&(supplied.startsWith("gha-mcp:")||supplied.startsWith("gha-saved-mcp:"))?"mcp":"web";
  const domain=(persistent?"saved-":"")+mode;
- const binary=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/download$/.test(path);
+ const binary=/^\/api\/v1\/github-actions\/artifacts\/gha-artifact:[1-9][0-9]*:[1-9][0-9]*\/(?:download|descriptor)$/.test(path);
  const binaryEnabled=env.PUBLIC_ARTIFACT_DOWNLOADS==="true"&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true";
  if(management&&!create&&!revoke)return json({error:"method_not_allowed"},405);
  const browserMcp=path==="/browser/mcp"&&request.method==="POST";

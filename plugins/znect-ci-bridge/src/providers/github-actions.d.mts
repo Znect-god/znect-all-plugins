@@ -18,6 +18,7 @@ export class GithubActionsMetadataReader{
  getRun(scope:CiProjectScope,id:string):Promise<GithubActionsRun>;
  listJobs(scope:CiProjectScope,id:string,perPage?:number,page?:number):Promise<GithubActionsPage<GithubActionsJob>&{run:GithubActionsRun;inventoryComplete:false}>;
  consumeJobLog(scope:CiProjectScope,id:string,consume:(bytes:Uint8Array)=>void,maxBytes?:number):Promise<{bytesRead:number;truncated:boolean;jobId:string;runId:string;scope:"job_combined_log";stepLogsVerified:false}>;
+ describeArtifact(scope:CiProjectScope,runNativeId:number,artifactId:number):Promise<{artifact_id:string;format:"github-zip-sha256-v1";size:number;sha256:string;attempt:null;job_id:null;range_supported:false}>;
  openArtifactStream(scope:CiProjectScope,runNativeId:number,artifactId:number,lease:ArtifactTransferLease):Promise<ArtifactByteStream&{artifactId:string;runNativeId:string;attempt:null;jobId:null}>;
  readDiagnosticArtifact(scope:CiProjectScope,runNativeId:number,artifactId:number):Promise<{bytes:Uint8Array;artifactId:string;runNativeId:string;attempt:null;jobId:null;sha256Verified:true;size:number}>;
  listRunArtifacts(scope:CiProjectScope,id:string,perPage?:number,page?:number):Promise<GithubActionsPage<GithubActionsArtifact>&{runNativeId:string;artifactScope:"run_only_attempt_unverified";inventoryComplete:false}>;

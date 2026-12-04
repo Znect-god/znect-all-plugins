@@ -1104,7 +1104,8 @@ describe("public GitHub binary artifact admission",()=>{
   });vi.stubGlobal("fetch",provider);
   const call=(path:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
   const create=async(mode:"web"|"mcp",saved=false)=>{const path=saved?"/public/github-actions/"+mode+"/connection":"/public/github-actions/"+(mode==="mcp"?"mcp/":"")+"session";const r=await call(path,"POST",undefined,{...repo,...(saved?{retain:true}:{})});expect(r.status).toBe(201);const data=await r.json() as any;return mode==="web"?data.webToken as string:data.mcpToken as string;};
-  return {env,call,create,trace,provider,storageCancel,counters:f.counters,setChecksum:(value:string)=>{checksum=value;}};
+  const redeem=(ticket:string,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+"/artifact-transfer/redeem",{method:"POST",headers:{Origin:host,"Content-Type":"application/x-www-form-urlencoded","Sec-Fetch-Site":"same-origin",...extra},body:"ticket="+ticket}),env,{} as any);
+  return {env,call,create,redeem,trace,provider,storageCancel,counters:f.counters,setChecksum:(value:string)=>{checksum=value;}};
  }
  it("requires both opt-ins, rejects wrong mode and range without provider reads, streams exact bytes",async()=>{
   const f=binary(),web=await f.create("web"),mcp=await f.create("mcp");f.trace.length=0;
@@ -1130,6 +1131,25 @@ describe("public GitHub binary artifact admission",()=>{
   await expect(reader.read()).rejects.toThrow();await reader.cancel().catch(()=>{});
   vi.restoreAllMocks();await vi.waitFor(()=>{expect(f.storageCancel).toHaveBeenCalledTimes(1);expect((f.counters.get("artifact-quota-v1") as {leases:unknown[]}).leases).toHaveLength(0);});expect((await f.call(route,"GET",web)).status).toBe(401);
   const second=await f.call(route,"GET",saved);expect(second.status).toBe(200);expect(new Uint8Array(await second.arrayBuffer())).toEqual(bytes);
+ });
+ it("binds native GitHub ticket to exact repository and artifact, never MCP or another origin",async()=>{
+  const f=binary(),web=await f.create("web"),mcp=await f.create("mcp"),scope={provider:"github-actions",project_id:"project-1",connection_id:"github-actions",artifact_id:"gha-artifact:100:300"};
+  expect((await f.call("/artifact-transfer/ticket","POST",web,scope)).status).toBe(401);
+  f.env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS="true";
+  const issue=()=>f.call("/artifact-transfer/ticket","POST",web,scope);
+  expect((await f.call("/artifact-transfer/ticket","POST",mcp,scope)).status).toBe(401);
+  expect((await f.call("/artifact-transfer/ticket","POST",web,{...scope,artifact_id:"gha-artifact:999:300"})).status).toBe(403);
+  expect((await f.call("/artifact-transfer/ticket","POST",web,scope,{Origin:"https://other.invalid"})).status).toBe(403);
+  const r=await issue();expect(r.status).toBe(201);const data=await r.json() as any;expect(data.format).toBe("native-post-v1");expect(data.ticket).not.toContain(web);expect(data.ticket).not.toContain(repo.token);
+  const n=f.trace.length;expect((await f.redeem(data.ticket,{Origin:"https://other.invalid"})).status).toBe(403);
+  const parts=data.ticket.split(".");parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
+  expect((await f.redeem(parts.join("."))).status).toBe(403);expect(f.trace.length).toBe(n);
+  const both=await Promise.all([f.redeem(data.ticket),f.redeem(data.ticket)]);
+  expect(both.map(x=>x.status).sort()).toEqual([200,409]);const download=both.find(x=>x.status===200)!;
+  expect(download.headers.get("content-disposition")).toBe('attachment; filename="github-actions-100-300.zip"');
+  expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+  const grant=await (await issue()).json() as any;expect((await f.call("/public/github-actions/session","DELETE",web)).status).toBe(204);
+  const before=f.trace.length;expect((await f.redeem(grant.ticket)).status).toBe(401);expect(f.trace.length).toBe(before);
  });
  it("withholds final bytes on digest mismatch and releases the transfer slot",async()=>{
   const f=binary(),web=await f.create("web");f.env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS="true";f.setChecksum("sha256:"+"0".repeat(64));
