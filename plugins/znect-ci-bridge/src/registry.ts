@@ -1,4 +1,4 @@
-export type CiProvider = "circleci";
+export type CiProvider = "circleci" | "github-actions";
 
 export interface ProjectRepository {
   fullName: string;
@@ -17,6 +17,9 @@ export interface ProjectConnection {
   provider: CiProvider;
   /** Provider-native project identifier; for CircleCI this is gh/owner/repo or an opaque circleci/org/project slug. */
   projectSlug?: string;
+  /** GitHub Actions: registered repository and immutable provider repository ID. */
+  repository?: string;
+  repositoryId?: number;
 }
 
 export interface ProjectRegistryEntry {
@@ -160,14 +163,24 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
 
     const connections: ProjectConnection[] = connectionsRaw.map((item, index) => {
       if (!isRecord(item)) throw new Error(`Invalid connection at projects[${projectIndex}].connections[${index}].`);
-      assertAllowedKeys(item, ["id", "provider", "projectSlug"], `projects[${projectIndex}].connections[${index}]`);
+      assertAllowedKeys(item, ["id", "provider", "projectSlug", "repository", "repositoryId"], `projects[${projectIndex}].connections[${index}]`);
       const connectionId = requiredString(item.id, `projects[${projectIndex}].connections[${index}].id`, 63);
       if (!ID_PATTERN.test(connectionId)) throw new Error(`Invalid connection ID: ${connectionId}.`);
       const provider = item.provider;
-      if (provider !== "circleci") throw new Error(`Unsupported CI provider: ${String(provider)}.`);
+      if (provider !== "circleci" && provider !== "github-actions") throw new Error(`Unsupported CI provider: ${String(provider)}.`);
       const key = `${id}:${connectionId}`;
       if (connectionIds.has(key)) throw new Error(`Duplicate connection ID: ${connectionId} in project ${id}.`);
       connectionIds.add(key);
+      if(provider==="github-actions"){
+        if(item.projectSlug!==undefined)throw new Error("GitHub Actions connection must not have a CircleCI slug.");
+        const repository=requiredString(item.repository,"connection.repository",200);
+        if(!REPOSITORY_PATTERN.test(repository)||repository.split("/").some(part=>part==="."||part==="..")||
+           !repositories.some(repo=>repo.fullName.toLowerCase()===repository.toLowerCase())||
+           typeof item.repositoryId!=="number"||!Number.isSafeInteger(item.repositoryId)||item.repositoryId<=0)
+          throw new Error("GitHub Actions connection requires a registered repository and positive safe repository ID.");
+        return {id:connectionId,provider,repository,repositoryId:item.repositoryId};
+      }
+      if(item.repository!==undefined||item.repositoryId!==undefined)throw new Error("CircleCI connection must not contain GitHub Actions identity fields.");
       const projectSlug = item.projectSlug === undefined
         ? undefined
         : requiredString(item.projectSlug, `projects[${projectIndex}].connections[${index}].projectSlug`, 256);
@@ -186,6 +199,9 @@ export function parseProjectRegistry(raw: string): ProjectRegistry {
     throw new Error("A CircleCI project slug may only be registered once.");
   }
 
+  const github=projects.flatMap(project=>project.connections.filter(c=>c.provider==="github-actions"));
+  if(new Set(github.map(c=>c.repositoryId)).size!==github.length||new Set(github.map(c=>c.repository!.toLowerCase())).size!==github.length)
+    throw new Error("A GitHub Actions repository may only be registered once.");
   return { version: 1, projects };
 }
 

@@ -1,4 +1,5 @@
 import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
+import { githubActionsSecretValues } from "./github-actions-config.mjs";
 /** Normalize network failures so runtime internals and request details never reach callers. */
 export async function fetchWithSafeErrors(
   url: string,
@@ -46,6 +47,7 @@ export interface SecretEnv {
   WEB_ACCESS_TOKEN?: string;
   CIRCLECI_WEBHOOK_SECRET?: string;
   ZNECT_BUILD_GITHUB_TOKEN?: string;
+  ZNECT_GITHUB_ACTIONS_CREDENTIALS?: string;
   MCP_INTROSPECTION_CLIENT_SECRET?: string;
   MCP_REQUEST_ACCESS_TOKEN?: string;
 }
@@ -70,7 +72,7 @@ const quotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]
 const unquotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)([^\"'\\s,;&}]+)", "gi");
 
 function secretValues(env:SecretEnv):(string|undefined)[] {
-  return [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN];
+  return [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN, ...githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS)];
 }
 
 export function redactKnownSecrets(value:string,env:SecretEnv):string {

@@ -1,3 +1,5 @@
+import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActionsRunId } from "./providers/github-actions.mjs";
+import { resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
 import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
@@ -18,6 +20,8 @@ export interface ReadApiEnv extends SecretEnv {
   CIRCLECI_TOKEN: string;
   ZNECT_PROJECT_REGISTRY?: string;
   DIRECT_CATALOG_COMPLETE?: boolean;
+  ZNECT_GITHUB_ACTIONS_ENABLED?: string;
+  ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
   artifactAdmission?:ArtifactTransferAdmission;
 }
@@ -253,9 +257,53 @@ function classifyJobDetailFailure(error:unknown):string {
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
   return "job_detail_unavailable";
 }
+// Explicit provider namespace until the shared identity contract is migrated.
+// This is called ONLY after the existing Web authentication/rate limiter.
+async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Response>{
+  const url=new URL(request.url);
+  if(env.ZNECT_GITHUB_ACTIONS_ENABLED!=="true"||!env.ZNECT_GITHUB_ACTIONS_CREDENTIALS)return json({error:"github_actions_not_enabled"},404);
+  const route=/^\/api\/v1\/github-actions\/(runs|runs\/(gha-run:[1-9][0-9]*:[1-9][0-9]*)(?:\/(jobs|artifacts))?)$/.exec(url.pathname);
+  if(!route)return json({error:"github_actions_route_not_found"},404);
+  const list=!route[2]||!!route[3];
+  const fields=list?["project_id","connection_id","limit","page"]:["project_id","connection_id"];
+  if([...url.searchParams.keys()].some(k=>!fields.includes(k))||fields.some(k=>url.searchParams.getAll(k).length>1))return json({error:"invalid_github_actions_query"},400);
+  const projectId=url.searchParams.get("project_id"),connectionId=url.searchParams.get("connection_id");
+  const limitRaw=url.searchParams.get("limit")??"10",pageRaw=url.searchParams.get("page")??"1";
+  const limit=Number(limitRaw),page=Number(pageRaw);
+  if(!projectId||!connectionId||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(projectId)||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(connectionId)||
+    !/^[1-9][0-9]*$/.test(limitRaw)||!Number.isSafeInteger(limit)||limit>30||!/^[1-9][0-9]*$/.test(pageRaw)||!Number.isSafeInteger(page)||page>10)return json({error:"invalid_github_actions_query"},400);
+  if(route[2])try{parseGithubActionsRunId(route[2]);}catch{return json({error:"invalid_github_actions_run_id"},400);}
+  let config;
+  try{config=resolveGithubActionsConnection(getProjectRegistry(env),env.ZNECT_GITHUB_ACTIONS_CREDENTIALS,projectId,connectionId,
+    [env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET,env.ZNECT_BUILD_GITHUB_TOKEN,env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN,env.MCP_INTROSPECTION_CLIENT_SECRET,env.MCP_REQUEST_ACCESS_TOKEN]);}
+  catch{return json({error:"github_actions_connection_unavailable"},404);}
+  const budget=new NetworkBudget();
+  try{
+    const reader=new GithubActionsMetadataReader(config,{budget,signal:request.signal}),scope={projectId,connectionId};
+    const result=!route[2]?await reader.listRuns(scope,limit,page):route[3]==="jobs"?await reader.listJobs(scope,route[2],limit,page):route[3]==="artifacts"?await reader.listRunArtifacts(scope,route[2],limit,page):await reader.getRun(scope,route[2]);
+    // Redact the complete scoped response. No URL/token/credential binding in
+    // response, and do not silently truncate or mutate identity coordinates.
+    const envelope={provider:"github-actions",project_id:projectId,connection_id:connectionId,read_only:true,data_trust:"untrusted_ci_output",capabilities:reader.capabilities(),result,network_budget:budget.snapshot()};
+    const serialized=JSON.stringify(redactJsonData(envelope,env));
+    // Metadata-only protocol: fail closed on any secret collision instead of
+    // changing an identity or presenting an altered provider label as verified.
+    if(serialized!==JSON.stringify(envelope))return json({error:"github_actions_privacy_validation_failed"},422);
+    if(new TextEncoder().encode(serialized).byteLength>120000)return json({error:"github_actions_response_limit"},413);
+    return boundedJson(serialized,120000);
+  }catch(error){
+    if(error instanceof GithubActionsReadError&&error.code==="rate_limited"){
+      const response=json({error:"github_actions_rate_limited",retryable:true},429);
+      if(error.retryAfterSeconds!==null&&Number.isSafeInteger(error.retryAfterSeconds)&&error.retryAfterSeconds>=0)response.headers.set("retry-after",String(error.retryAfterSeconds));
+      return response;
+    }
+    return json({error:"github_actions_read_unavailable"},502);
+  }
+}
+
 export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget, comparisonProjection=false): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
+  if(url.pathname.startsWith("/api/v1/github-actions/"))return internalTarget||comparisonProjection?json({error:"API route not found."},404):githubActionsRead(request,env);
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
   let jobOperation=false;
   try {
