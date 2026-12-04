@@ -1,6 +1,7 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,type PublicSessionEnv} from "../src/public-sessions";
 import publicWorker from "../src/public-worker";
+import {handleNativeArtifact} from "../src/native-artifact";
 import {publicLanding,publicDashboard} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
 import {seal,unseal} from "../src/managed-setup";
@@ -919,5 +920,31 @@ describe("opt-in authenticated public binary download",()=>{
   const now=Date.now();vi.spyOn(Date,"now").mockReturnValue(now+31_000);
   await expect(reader.read()).rejects.toThrow("Artifact authorization expired or revoked");
   expect((await f.call(route,"GET",a.webToken)).status).toBe(401);
+ });
+});
+
+describe("native artifact internal redirect contract",()=>{
+ it("uses portable manual redirects and rejects redirect responses at issue and redemption",async()=>{
+  const scope={project_id:"project-1",connection_id:"circleci",job_id:"123e4567-e89b-42d3-a456-426614174004",artifact_path:"build/app.apk",execution:0};
+  const redirect=()=>new Response(null,{status:302,headers:{location:"https://untrusted.example/"}});
+  let responseMode="redirect";
+  const dispatch=vi.fn(async(request:Request,gate:{capture?:(value:string)=>void;expected?:string})=>{
+   expect(request.redirect).toBe("manual");expect(request.method).toBe("GET");
+   expect(new URL(request.url).origin).toBe(host);
+   expect(request.headers.get("authorization")).toBe("Bearer fixture-web");
+   if(responseMode==="redirect")return redirect();
+   gate.capture?.("b".repeat(64));
+   return Response.json({job_id:scope.job_id,project_id:scope.project_id,connection_id:scope.connection_id,read_only:true,artifact_transfer:{format:"descriptor-v1",candidates:[{artifact_path:scope.artifact_path,execution:0}]}});
+  });
+  const consume=vi.fn(async()=>new Response(null,{status:204}));
+  const options={secret:"a".repeat(64),namespace:{idFromName:()=> "fixture",get:()=>({fetch:consume})} as any,edition:"public" as const,dispatch};
+  const issue=()=>handleNativeArtifact(new Request(host+"/artifact-transfer/ticket",{method:"POST",headers:{origin:host,authorization:"Bearer fixture-web","content-type":"application/json"},body:JSON.stringify(scope)}),options);
+  const denied=await issue();expect(denied.status).toBe(403);expect(denied.headers.has("location")).toBe(false);expect(dispatch).toHaveBeenCalledTimes(1);expect(consume).not.toHaveBeenCalled();
+  responseMode="catalog";const issued=await issue();expect(issued.status).toBe(201);
+  const {ticket}=await issued.json() as {ticket:string};
+  responseMode="redirect";
+  const redeemed=await handleNativeArtifact(new Request(host+"/artifact-transfer/redeem",{method:"POST",headers:{origin:host,"content-type":"application/x-www-form-urlencoded"},body:"ticket="+ticket}),options);
+  expect(redeemed.status).toBe(502);expect(redeemed.headers.has("location")).toBe(false);expect(consume).toHaveBeenCalledTimes(1);expect(dispatch).toHaveBeenCalledTimes(3);
+  expect(dispatch.mock.calls[2][1].expected).toBe("b".repeat(64));
  });
 });

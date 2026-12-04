@@ -100,7 +100,10 @@ function internal(request:Request,scope:Selection,auth:Auth,operation:"artifacts
  for(const name of ["cf-connecting-ip","origin","sec-fetch-site"]){const val=request.headers.get(name);if(val)headers.set(name,val);}
  if(auth.mode==="bearer")headers.set("authorization","Bearer "+auth.value);
  else{headers.set("x-znect-browser","1");headers.set("cookie","__Host-znect-web-session="+auth.value);}
- return new Request(url,{method:"GET",headers,signal:request.signal,redirect:"error"});
+ // This Request is dispatched in-process, never fetched. Workers with the
+ // pinned compatibility date reject redirect:"error" at construction.
+ // Manual mode plus the explicit response-status gates prevents forwarding.
+ return new Request(url,{method:"GET",headers,signal:request.signal,redirect:"manual"});
 }
 function matching(data:unknown,scope:Selection){
  if(!record(data)||data.job_id!==scope.job_id||data.project_id!==scope.project_id||data.connection_id!==scope.connection_id||
