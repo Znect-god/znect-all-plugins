@@ -33,6 +33,14 @@ describe("emitted dashboard interaction",()=>{
     const scope={job_id:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
     const fetcher=async(path:string,init:RequestInit)=>{
       const url=new URL(path,"https://bridge.example");
+      // An HTTPS browser checks its remembered session once on initialization.
+      // It is not a provider request and must not carry a bearer.
+      if(url.pathname==="/browser/session"){
+        expect(init.method).toBe("GET");
+        expect(url.searchParams.get("mode")).toBe("web");
+        expect(new Headers(init.headers).get("authorization")).toBeNull();
+        return new Response(null,{status:401});
+      }
       calls.push({path,auth:new Headers(init.headers).get("authorization")});
       if(url.pathname==="/api/v1/projects")return Response.json({projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]},{id:"other",name:"Other",connections:[{id:"other-ci",provider:"circleci"}]}]});
       if(url.pathname==="/api/v1/bridge")return Response.json({service:"znect-ci-bridge",client_authentication:"verified_for_this_request",artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,requires_explicit_project_connection_and_path:true,credentials_in_url:false}});

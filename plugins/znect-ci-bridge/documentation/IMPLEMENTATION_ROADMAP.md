@@ -1,5 +1,9 @@
 # Znect CI Bridge — единая дорожная карта одного продукта
 
+## 04.12.2026 — E3 HTTPS VM session initialization regression (CI pending)
+
+Exact 67dc36b7 [47400129603](https://github.com/Znect-god/znect-all-plugins/actions/runs/47400129603): legacy exclusion/reused-secret negative tests passed (only dashboard VM failed, 681/682; Standard 476/477). After providing HTTPS location, an initial GET /browser/session is correctly emitted; the old fixture counted it as a third provider request. Explicitly model an anonymous, no-bearer session probe returning 401; retain all existing provider-count assertions. No change to application security or browser behavior. Fresh CI required; Chromium not reached in prior run. E3 open.
+
 ## 04.12.2026 — E3 browser VM fixture correction and native gate hardening (CI pending)
 
 Exact 6747b2fb [47399828780](https://github.com/Znect-god/znect-all-plugins/actions/runs/47399828780) failed only the emitted dashboard VM test (681/682; independent Standard 476/477): supplying location activated browser helper code, but VM lacked TextDecoder. Added TextDecoder/crypto and complete fixture location; no browser security check removed. Independent MCP passed; Chromium not reached in this run. Explicitly forbid native ticket dispatch to legacy backend (including issue on a missing saved key) and forbid reusing a provider/Web/MCP/setup/webhook credential as native encryption key; added regression checks. New CI pending. Prior local 3 GB and resume SHA-256 receipts unchanged, not cloud verification. E3 open. No deployment/new branch/1.0 change.
