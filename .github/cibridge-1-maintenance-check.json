@@ -1,7 +1,8 @@
 {
-  "operation": "inspect-1.0-outage-maintenance-baseline",
-  "request_id": "cibridge-1-outage-preflight-20261204",
+  "operation": "upload-1.0-outage-inactive",
+  "request_id": "cibridge-1-outage-upload-20261204",
   "public_source": "4b195f55957cc9f656465434eb3f9d419c8323c3",
   "original_source": "101b1cb14fbacd2c07e56f21ab60e818534d1fd6",
-  "validation_run": 47368377221
+  "validation_run": 47368377221,
+  "preflight_run": 47370659896
 }
