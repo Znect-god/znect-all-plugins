@@ -191,19 +191,19 @@ jobs:
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/cibridge-1-maintenance-check.json"
-          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"validate-1.0-large-log-fixture-corrected",public_source:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",original_source:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"}))process.exit(1)'
-          git merge-base --is-ancestor 32b18c7ac1b18e43fbdd69fde8b4be2838c90745 "$GITHUB_SHA"
-          git merge-base --is-ancestor ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa "$GITHUB_SHA"
+          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"validate-1.0-outage-recovery",public_source:"4b195f55957cc9f656465434eb3f9d419c8323c3",original_source:"101b1cb14fbacd2c07e56f21ab60e818534d1fd6"}))process.exit(1)'
+          git merge-base --is-ancestor 4b195f55957cc9f656465434eb3f9d419c8323c3 "$GITHUB_SHA"
+          git merge-base --is-ancestor 101b1cb14fbacd2c07e56f21ab60e818534d1fd6 "$GITHUB_SHA"
       - name: Checkout exact public 1.0 candidate
         uses: actions/checkout@v4
         with:
-          ref: 32b18c7ac1b18e43fbdd69fde8b4be2838c90745
+          ref: 4b195f55957cc9f656465434eb3f9d419c8323c3
           path: maintenance-public
           persist-credentials: false
       - name: Checkout exact original 1.0 candidate
         uses: actions/checkout@v4
         with:
-          ref: ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa
+          ref: 101b1cb14fbacd2c07e56f21ab60e818534d1fd6
           path: maintenance-original
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -213,7 +213,7 @@ jobs:
         working-directory: maintenance-original/plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa"
+          test "$(git rev-parse HEAD)" = "101b1cb14fbacd2c07e56f21ab60e818534d1fd6"
           node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
           npm ci
           npm audit --audit-level=high
@@ -224,7 +224,7 @@ jobs:
         working-directory: maintenance-public/plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "32b18c7ac1b18e43fbdd69fde8b4be2838c90745"
+          test "$(git rev-parse HEAD)" = "4b195f55957cc9f656465434eb3f9d419c8323c3"
           node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
           npm ci
           npm audit --audit-level=high
@@ -245,4 +245,4 @@ jobs:
           node scripts/maintenance-large-log-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js" "$RUNNER_TEMP/maintenance-original/index.js"
       - name: Record exact acceptance (not deployment)
         run: |
-          node -e 'console.log(JSON.stringify({maintenance_1_0_validation:true,public_source:"32b18c7ac1b18e43fbdd69fde8b4be2838c90745",original_source:"ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",deployed:false,provider_live_verified:false}))'
+          node -e 'console.log(JSON.stringify({maintenance_1_0_validation:true,public_source:"4b195f55957cc9f656465434eb3f9d419c8323c3",original_source:"101b1cb14fbacd2c07e56f21ab60e818534d1fd6",deployed:false,provider_live_verified:false}))'
