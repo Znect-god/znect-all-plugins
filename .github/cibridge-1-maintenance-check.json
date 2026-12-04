@@ -1,7 +1,8 @@
 {
-  "operation": "preview-activate-original-1.0",
+  "operation": "preview-activate-original-1.0-health-corrected",
   "version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
   "source_sha": "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",
   "validation_run": 47301312992,
-  "inspection_run": 47303258971
+  "inspection_run": 47303258971,
+  "digest_run": 47304174444
 }
