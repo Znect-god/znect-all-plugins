@@ -16,6 +16,22 @@ const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const projects=[{name:"Original",slug:"gh/Example/Original",id:uuid(1),run:uuid(11),token:oldPat},{name:"Independent",slug:"gh/Example/Independent",id:uuid(2),run:uuid(12),token:pat}];
 const registry=JSON.stringify({version:1,projects:[{id:"original-project",name:"Original",repositories:[{fullName:"Example/Original"}],components:[],connections:[{id:"circleci",provider:"circleci",projectSlug:projects[0].slug}]}]});
 const unexpected=[],providerCalls=[];
+const logCap=25*1024*1024,encoder=new TextEncoder();
+const logBlock=encoder.encode(("progress "+"x".repeat(118)+"\n").repeat(256));
+const logSuffix="\nwarning: fixture\ncontext deadline exceeded\n";
+const jobId=p=>p.name==="Original"?uuid(21):uuid(22);
+const logSizes=new Map();
+function logBody(owner,size){
+ let emitted=0,done=false;
+ const prefix=encoder.encode("error: fixture start\n"+owner.token+"\n");
+ const suffix=encoder.encode(logSuffix);
+ return new ReadableStream({pull(c){
+  if(emitted===0){emitted+=prefix.length;c.enqueue(prefix);return;}
+  if(emitted+logBlock.length+suffix.length<=size){emitted+=logBlock.length;c.enqueue(logBlock);return;}
+  if(!done){done=true;const rest=encoder.encode("x".repeat(size-emitted-suffix.length)+logSuffix);emitted+=rest.length;c.enqueue(rest);return;}
+  c.close();
+ }},{highWaterMark:0});
+}
 function out(data,status=200){return new R(JSON.stringify(data),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
  const u=new URL(request.url),owner=projects.find(p=>request.headers.get("authorization")==="Bearer "+p.token);
@@ -24,6 +40,11 @@ async function outboundService(request){
  if(u.pathname==="/api/v3/orgs")return out({data:[{id:uuid(100),attributes:{name:"Example",slug:"gh/Example"}}],page:{next:null}});
  if(u.pathname==="/api/v3/projects"&&(u.searchParams.get("filter[slug]")===owner.slug||u.searchParams.get("filter[org_id]")===uuid(100)))return out({data:[{id:owner.id,attributes:{slug:owner.slug,name:owner.name}}],page:{next:null}});
  if(u.pathname==="/api/v3/runs"&&u.searchParams.get("filter[project_id]")===owner.id)return out({data:[{id:owner.run,references:{project:{id:owner.id},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-29T12:00:00Z"}}],page:{next:null}});
+ if(u.pathname==="/api/v3/jobs/"+jobId(owner))return out({data:{id:jobId(owner),references:{project:{id:owner.id},workflow:{id:uuid(31)}},attributes:{name:"stream-test",outcome:"failed"}}});
+ if(u.pathname==="/api/v3/jobs/"+jobId(owner)+"/stdout"&&u.searchParams.get("filter[step_num]")==="1"&&u.searchParams.get("filter[execution]")==="0"){
+  const size=logSizes.get(owner.name);if(!size){unexpected.push("missing fixture size");return out({},400);}
+  return new R(logBody(owner,size),{headers:{"content-type":"text/plain"}});
+ }
  unexpected.push("unexpected provider path");return out({},403);
 }
 const common=bundle=>({modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],outboundService,cf:false});
@@ -37,13 +58,14 @@ let mf;
 const start=()=>new Miniflare({...convertV4MiniflareOptions(config),resourcePersistencePath:directory});
 const req=(path,token,method="GET",payload,extra={})=>mf.dispatchFetch(origin+path,{method,headers:{...(path==="/mcp"?{}:{origin}), ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
 async function web(token,name){const r=await req("/api/v1/projects",token);assert.equal(r.status,200,await r.clone().text());assert.deepEqual((await r.json()).projects.map(p=>p.name),[name]);}
-async function rpc(token,name,mode="external",expected=200,args={}){
- const tool=Object.keys(args).length?"list_recent_runs":"list_projects",path=mode==="browser"?"/browser/mcp":"/mcp";
+async function rpc(token,name,mode="external",expected=200,args={},selectedTool){
+ const tool=selectedTool??(Object.keys(args).length?"list_recent_runs":"list_projects"),path=mode==="browser"?"/browser/mcp":"/mcp";
  const r=await req(path,token,"POST",{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:tool,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}},{...(mode==="browser"?{"x-znect-browser":"1"}:{}),accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":tool});
  assert.equal(r.status,expected,await r.clone().text());if(expected!==200){await r.body?.cancel();return;}
  const raw=await r.text();let data;if((r.headers.get("content-type")||"").includes("text/event-stream")){for(const block of raw.split(/\r?\n\r?\n/)){const value=block.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trimStart()).join("\n");if(value){const item=JSON.parse(value);if(item.id===1){data=item;break;}}}}else data=JSON.parse(raw);
  assert.ok(data&&!data.error&&!data.result?.isError,JSON.stringify(data));const value=JSON.parse(data.result.content[0].text);
- if(tool==="list_projects")assert.deepEqual(value.projects.map(p=>p.name),[name]);else assert.equal(value.runs[0].id,name);
+ if(tool==="list_projects")assert.deepEqual(value.projects.map(p=>p.name),[name]);else if(tool==="list_recent_runs")assert.equal(value.runs[0].id,name);
+ return value;
 }
 async function verify(mode,token){const r=await req("/public/connection/"+mode+"/verify",token,"POST");assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode,saved:true,retention:"until_deleted",projects:1});}
 async function denied(path,token,method="GET"){const r=await req(path,token,method);assert.equal(r.status,401);await r.body?.cancel();}
@@ -64,6 +86,36 @@ try{
   const r=await req("/public/connection/"+mode,undefined,"POST",{...payload,accessToken,retain:true});assert.equal(r.status,201,await r.clone().text());await verify(mode,accessToken);
  }
  await web(savedWeb,"Independent");await rpc(savedMcp,"Independent","browser");
+ // Actual workerd runtimes, not Node-only projection tests. Stream generated
+ // bytes, never load a real private log. No production network or credentials.
+ const scoped=await (await req("/api/v1/projects",savedWeb)).json();
+ const independent=scoped.projects[0],connection=independent.connections[0].id;
+ const scopes=[
+  {owner:projects[0],web:oldWeb,mcp:oldMcp,project:"original-project",connection:"circleci",size:logCap},
+  {owner:projects[1],web:savedWeb,mcp:savedMcp,project:independent.id,connection,size:14845880}
+ ];
+ const streamingMetrics=[];
+ for(const item of scopes){
+  logSizes.set(item.owner.name,item.size);
+  const args={project_id:item.project,connection_id:item.connection,job_id:jobId(item.owner),step_num:1,execution:0,stream:"stdout",view:"scan",log_version:2,max_chars:12000};
+  const {job_id,...query}=args;
+  const path="/api/v1/jobs/"+job_id+"/logs?"+new URLSearchParams(Object.entries(query).map(([k,v])=>[k,String(v)]));
+  const started=performance.now(),calls=providerCalls.length;
+  const response=await req(path,item.web);const body=await response.text();
+  assert.equal(response.status,200,body.slice(0,500));const v=JSON.parse(body);
+  assert.equal(v.log_view_version,2);assert.equal(v.source_bytes_read,item.size);assert.equal(v.source_truncated,false);
+  assert.equal(v.coverage,"provider_response_eof");assert.equal(v.provider_full_log_verified,false);
+  assert.equal(v.diagnostic_matches.error.count,1);assert.equal(v.diagnostic_matches.warning.count,1);assert.equal(v.diagnostic_matches.timeout.count,1);
+  assert.ok(!body.includes(item.owner.token));assert.ok(body.length<16000);
+  assert.ok(providerCalls.slice(calls).every(x=>x===item.owner.name));
+  const webMs=Math.round(performance.now()-started),mcpStarted=performance.now();
+  const m=await rpc(item.mcp,"","external",200,args,"get_job_logs");
+  assert.equal(m.snapshot,v.snapshot);assert.deepEqual(m.diagnostic_matches,v.diagnostic_matches);assert.equal(m.output,v.output);
+  streamingMetrics.push({scope:item.owner.name,bytes:item.size,web_ms:webMs,mcp_ms:Math.round(performance.now()-mcpStarted),response_bytes:encoder.encode(body).length,requests:providerCalls.length-calls});
+ }
+ // These are elapsed timings in the local Worker runtime, not Cloudflare CPU
+ // or isolate peak-memory measurements.
+ console.log(JSON.stringify({e3_workerd_streaming:true,metrics:streamingMetrics,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
  await mf.dispose();mf=undefined;
  // New runtime instance, same SQLite database. No browser/session memory retained.
  mf=start();
