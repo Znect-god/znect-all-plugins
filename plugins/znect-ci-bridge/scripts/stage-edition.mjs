@@ -34,7 +34,7 @@ writeFileSync(join(dest,"README.md"),"# Cibridge "+edition+" — independent pac
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for (const file of ["standard.ts","artifact-admission.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
+  for (const file of ["standard.ts","artifact-admission.ts","oauth-do-storage.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
