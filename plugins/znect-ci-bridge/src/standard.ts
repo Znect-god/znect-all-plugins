@@ -3,11 +3,13 @@ import { DASHBOARD_HTML } from "./ui";
 import {resolveBrowserSession} from "./browser-session";
 import { resolveSetup,setupEnabled,SetupConfigurationStore,type SetupEnv } from "./managed-setup";
 export { SetupConfigurationStore };
-import { bridgeHealth, bridgeInfo, healthCors } from "./bridge-info";
+import { bridgeHealth, bridgeInfo, healthCors, artifactDownloadInfo } from "./bridge-info";
 import { connectionPanel, connectionCsp, CONNECTION_PANEL_CSS } from "./connection-panel";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "./events";
 import { findCircleCiProject, loadProjectRegistry, readConfigText } from "./registry";
-import { safeEqual, limitText } from "./security";
+import { safeEqual, limitText, ARTIFACT_TRANSFER_MAX_BYTES,type ArtifactTransferAdmission } from "./security";
+import { createArtifactAdmission,artifactTransferRoute,PublicQuotaStore } from "./artifact-admission";
+export {PublicQuotaStore};
 import { handleReadOnlyRequest } from "./read-api";
 import { runPrivatePilotScheduled } from "./private-pilot";
 export { BuildEventStore };
@@ -24,6 +26,10 @@ interface Env extends SetupEnv {
   CIRCLECI_WEBHOOK_SECRET: string;
   ZNECT_PROJECT_REGISTRY?: string;
   BUILD_SOURCE_SHA?: string;
+  STANDARD_ARTIFACT_DOWNLOADS?:string;
+  ARTIFACT_QUOTA_STORE?:DurableObjectNamespace;
+  ARTIFACT_QUOTA_KEY?:string;
+  artifactAdmission?:ArtifactTransferAdmission;
   MCP_PEER_ORIGIN?: string;
   EVENT_STORE: DurableObjectNamespace;
   API_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -123,7 +129,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
-  if (new URL(request.url).pathname === "/api/v1/bridge") return json(bridgeInfo("standard","worker-rest",true));
+  if (new URL(request.url).pathname === "/api/v1/bridge") return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES)}:{})});
   if (new URL(request.url).pathname === "/api/v1/runtime") {
     let registryStatus: "configured"|"empty"|"invalid" = "invalid";
     let projectCount: number|null = null;
@@ -222,12 +228,32 @@ export default {
     if(!setupEnabled(env))await runPrivatePilotScheduled(env);
   },
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+    const originalRequest=request,originalEnv=env;
     const setup=await resolveSetup(request,env,false);
     if(setup.response)return setup.response;
     env=setup.env;
     const browser=await resolveBrowserSession(request,env,false);
     if(browser.response)return browser.response;
     request=browser.request;
+    // Do not admit a binary stream on an unconfigured deployment. Re-resolve
+    // mutable managed setup and remembered browser authorization on each
+    // lease check, not just the initial request. Static bearer credentials
+    // remain subject to the lifetime of this deployment and transfer deadline.
+    const namespace=env.ARTIFACT_QUOTA_STORE,secret=env.ARTIFACT_QUOTA_KEY;
+    if(env.STANDARD_ARTIFACT_DOWNLOADS==="true"&&namespace&&typeof secret==="string"&&/^[a-f0-9]{64}$/.test(secret)&&
+      secret!==env.CIRCLECI_TOKEN&&secret!==env.WEB_ACCESS_TOKEN&&secret!==env.ZNECT_SETUP_ADMIN_TOKEN&&secret!==env.CIRCLECI_WEBHOOK_SECRET&&env.CIRCLECI_TOKEN&&env.WEB_ACCESS_TOKEN&&artifactTransferRoute(request)){
+      const snapshot=env;
+      const verify=async()=>{
+        const fresh=await resolveSetup(originalRequest,originalEnv,false);
+        if(fresh.response||fresh.env.CIRCLECI_TOKEN!==snapshot.CIRCLECI_TOKEN||fresh.env.WEB_ACCESS_TOKEN!==snapshot.WEB_ACCESS_TOKEN||
+          fresh.env.ZNECT_PROJECT_REGISTRY!==snapshot.ZNECT_PROJECT_REGISTRY)return false;
+        const authorized=await resolveBrowserSession(originalRequest,fresh.env,false);
+        if(authorized.response)return false;
+        const match=/^Bearer\\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"");
+        return safeEqual(match?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
+      };
+      env={...env,artifactAdmission:createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify)};
+    }
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;

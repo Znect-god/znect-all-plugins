@@ -76,3 +76,39 @@ describe("compact report transport validation",()=>{
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+
+describe("independent Standard artifact admission",()=>{
+ it("requires explicit opt-in and separate secret/binding; uses the common quota and scoped binary route",async()=>{
+  const {PublicQuotaStore}=await import("../src/artifact-admission");
+  const values=new Map<string,unknown>();
+  let tail:Promise<unknown>=Promise.resolve();
+  const quota=new PublicQuotaStore({storage:{get:async(k:string)=>values.get(k),put:async(k:string,v:unknown)=>{values.set(k,v);}},blockConcurrencyWhile:<T>(fn:()=>Promise<T>)=>{const next=tail.then(fn);tail=next.catch(()=>{});return next;}} as any);
+  const namespace={idFromName:(id:string)=>id,get:()=>({fetch:(url:string,init?:RequestInit)=>quota.fetch(new Request(url,init))})} as any;
+  const configured={...env,STANDARD_ARTIFACT_DOWNLOADS:"true",ARTIFACT_QUOTA_KEY:"a".repeat(64),ARTIFACT_QUOTA_STORE:namespace};
+  const pid="123e4567-e89b-42d3-a456-426614174001",jid="123e4567-e89b-42d3-a456-426614174004",wid="123e4567-e89b-42d3-a456-426614174003";
+  const path="build/app.apk",route="/api/v1/jobs/"+jid+"/artifact-download?"+new URLSearchParams({project_id:"forge",connection_id:"circle",artifact_path:path,execution:"0"});
+  const bytes=new Uint8Array([0,255,1,128]);
+  const provider=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+   if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",outcome:"success"}}});
+   if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[{attributes:{path,url:"https://fixture.s3.amazonaws.com/app.apk",size:4,execution:0}}]});
+   if(u.hostname==="fixture.s3.amazonaws.com")return new Response(bytes,{headers:{"content-length":"4"}});
+   throw Error("unexpected provider");
+  });vi.stubGlobal("fetch",provider);
+  for(const candidate of [env,{...configured,ARTIFACT_QUOTA_KEY:"bad"},{...configured,ARTIFACT_QUOTA_STORE:undefined}]){
+   expect(await (await worker.fetch(request("/api/v1/bridge"),candidate,ctx)).json()).not.toHaveProperty("artifact_download");
+   expect((await worker.fetch(request(route),candidate,ctx)).status).toBe(404);
+  }
+  expect((await worker.fetch(request(route,"GET","wrong"),configured,ctx)).status).toBe(401);
+  expect(provider).not.toHaveBeenCalled();
+  expect(await (await worker.fetch(request("/api/v1/bridge"),configured,ctx)).json()).toMatchObject({artifact_download:{format:"opaque-binary-v1",range_supported:true}});
+  const r=await worker.fetch(request(route),configured,ctx);expect(r.status).toBe(200);
+  expect((await worker.fetch(request(route),configured,ctx)).status).toBe(429);
+  expect(Array.from(new Uint8Array(await r.arrayBuffer()))).toEqual([...bytes]);
+  const next=await worker.fetch(request(route),configured,ctx);expect(next.status).toBe(200);await next.arrayBuffer();
+  expect(provider).toHaveBeenCalledTimes(8);
+  expect(JSON.stringify([...values.values()])).not.toContain("circle-secret");
+ });
+});

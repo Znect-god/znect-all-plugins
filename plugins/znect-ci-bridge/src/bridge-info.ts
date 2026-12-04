@@ -20,6 +20,13 @@ export function bridgeInfo(mode:BridgeMode,transport:BridgeTransport,authenticat
     event_history:mode==="standard"?"configuration_required":"not_supported",
     ...(authenticated?{diagnostic_protocol:{analysis:["rules-v1"],report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2],provider_connectivity_implied:false}}:{})};
 }
+// Authenticated Web capability only; independent MCP does not advertise an
+// HTTP download endpoint unless a separately verified Web connection exists.
+export function artifactDownloadInfo(maxBytes:number){
+ return {format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",
+  max_bytes:maxBytes,range_supported:true,range_mode:"single_open_ended_with_bridge_etag",provider_range_support:"conditional",
+  provider_connectivity_implied:false,requires_explicit_project_connection_and_path:true,credentials_in_url:false};
+}
 // Public identity only. A health check never establishes CircleCI or AI linking.
 export function bridgeHealth(mode:BridgeMode,transport:BridgeTransport){
   return {...bridgeInfo(mode,transport),status:"ok",mode:"read-only",edition:mode};
