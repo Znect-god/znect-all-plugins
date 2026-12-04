@@ -597,7 +597,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
 
   if(new URL(request.url).pathname==="/api/v1/bridge")return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{
     artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",
-      max_bytes:ARTIFACT_TRANSFER_MAX_BYTES,range_supported:false,provider_connectivity_implied:false,
+      max_bytes:ARTIFACT_TRANSFER_MAX_BYTES,range_supported:true,range_mode:"single_open_ended_with_bridge_etag",provider_range_support:"conditional",provider_connectivity_implied:false,
       requires_explicit_project_connection_and_path:true,credentials_in_url:false}
   }:{})});
   return handleReadOnlyRequest(request, {

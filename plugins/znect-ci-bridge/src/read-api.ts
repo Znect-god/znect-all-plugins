@@ -12,7 +12,7 @@ import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, t
 import { normalizeJobTestResults } from "./normalize-test-results";
 import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, compactDiagnosticDelivery, compactCheckpointScope, COMPACT_CHECKPOINT_PATTERN, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
 import { compareDiagnosticSnapshots, snapshotFromDiagnostic, jobMetric, observedTestCounts, summarizeRunHistory, type ComparisonMetrics } from "./diagnostic-comparison";
-import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, validBinaryArtifactPath, ArtifactTransferError, artifactDownloadResponse, releaseArtifactLease, type ArtifactTransferAdmission, type ArtifactTransferLease, type SecretEnv } from "./security";
+import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, validBinaryArtifactPath, parseArtifactResume, ArtifactResumeError, type ArtifactResume, ArtifactTransferError, artifactDownloadResponse, releaseArtifactLease, type ArtifactTransferAdmission, type ArtifactTransferLease, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
   CIRCLECI_TOKEN: string;
@@ -272,12 +272,13 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         [...url.searchParams.keys()].some(k=>!fields.includes(k))||
         (executionRaw!==null&&(!/^\d+$/.test(executionRaw)||!Number.isSafeInteger(execution)||execution!>10000)))
         return json({error:"invalid_artifact_identity"},400);
-      if(request.headers.has("range")||request.headers.has("if-range"))return json({error:"artifact_range_not_supported_restart_required"},400);
+      let resume:ArtifactResume|undefined;
+      try{resume=parseArtifactResume(request.headers);}catch{return json({error:"invalid_artifact_range_restart_required"},400);}
       let lease:ArtifactTransferLease|undefined,transfer:Awaited<ReturnType<ReturnType<typeof getCircleCiAdapter>["adapter"]["openArtifactStream"]>>|undefined,handedOff=false;
       try{
         const {adapter,scope}=getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,true);
         lease=await env.artifactAdmission(request.signal);
-        transfer=await adapter.openArtifactStream(scope,download[1],path,execution,lease.signal);
+        transfer=await adapter.openArtifactStream(scope,download[1],path,execution,lease.signal,resume);
         if(transfer.path!==path||(execution!==undefined&&transfer.execution!==execution))throw Error("Artifact identity mismatch.");
         await lease.reserve(transfer.size);
         if(lease.signal.aborted||!await lease.check())throw new ArtifactTransferError(401);
@@ -285,6 +286,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         handedOff=true;return response;
       }catch(error){
         if(error instanceof CircleCiRateLimitError)return rateLimitResponse(error);
+        if(error instanceof ArtifactResumeError)return json({error:"artifact_restart_required",restart_required:true},409);
         if(error instanceof ArtifactTransferError){
           const response=json({error:error.status===429?"artifact_quota_exhausted":error.status===401?"artifact_authorization_expired":"artifact_admission_unavailable"},error.status);
           if(error.status===429&&error.retryAfterSeconds!==undefined)response.headers.set("retry-after",String(error.retryAfterSeconds));

@@ -93,6 +93,8 @@ export interface CiArtifactStream {
   path:string;
   execution?:number;
   size:number;
+  validator?:string;
+  range?:{start:number;total:number};
   body:ReadableStream<Uint8Array>;
 }
 export interface CiArtifactContent {
@@ -123,7 +125,7 @@ export interface ReadOnlyCiProviderAdapter {
   listArtifacts(scope: CiProjectScope, jobId: string): Promise<CiArtifact[]>;
   getArtifact(scope: CiProjectScope, jobId: string, path: string, maxBytes: number, execution?: number): Promise<CiArtifactContent>;
   /** Internal transfer primitive; exposing it requires transport admission and authorization. */
-  openArtifactStream?(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal):Promise<CiArtifactStream>;
+  openArtifactStream?(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal,resume?:{offset:number;validator:string}):Promise<CiArtifactStream>;
   /** Run-level artifact metadata, when the provider does not associate artifacts with jobs. */
   listRunArtifacts?(scope: CiProjectScope, runId: string): Promise<CiArtifact[]>;
 }

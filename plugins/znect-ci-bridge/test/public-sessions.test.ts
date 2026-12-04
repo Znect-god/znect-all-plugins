@@ -802,20 +802,26 @@ describe("opt-in authenticated public binary download",()=>{
  function binaryFixture(enabled=true){
   const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false"};
   const bytes=new Uint8Array([0,255,1,128]),cancel=vi.fn(),size=bytes.length*4;
-  const provider=vi.fn(async(input:RequestInfo|URL)=>{
+  let etag='"provider-fixture-v1"',rangeBehavior="valid";
+  const provider=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
    const u=new URL(String(input));
    if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:u.searchParams.get("filter[slug]")}}]});
    if(u.pathname==="/api/v3/runs")return Response.json({data:[],page:{next:null}});
    if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",outcome:"success"}}});
    if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[{attributes:{path,url:"https://fixture.s3.amazonaws.com/app.apk?signature=private",size,execution:0}}]});
    if(u.hostname==="fixture.s3.amazonaws.com"){
-    let n=0;return new Response(new ReadableStream<Uint8Array>({pull(c){if(n++===4)c.close();else c.enqueue(bytes);},cancel},{highWaterMark:0}),{headers:{"content-length":String(size),"content-type":"text/html","set-cookie":"private=secret","x-private-header":"secret"}});
+    const range=new Headers(init?.headers).get("range");
+    if(range&&rangeBehavior!=="ignore"){
+      const start=Number(/^bytes=(\d+)-$/.exec(range)?.[1]);
+      return new Response(new Uint8Array(Array.from({length:size-start},(_,i)=>bytes[(start+i)%bytes.length])),{status:206,headers:{"content-length":String(size-start),"content-range":"bytes "+(rangeBehavior==="wrong_start"?start+1:start)+"-"+(size-1)+"/"+size,"etag":etag}});
+    }
+    let n=0;return new Response(new ReadableStream<Uint8Array>({pull(c){if(n++===4)c.close();else c.enqueue(bytes);},cancel},{highWaterMark:0}),{headers:{"content-length":String(size),"content-type":"text/html","set-cookie":"private=secret","x-private-header":"secret","accept-ranges":"bytes","etag":etag}});
    }
    throw Error("unexpected provider route");
   });vi.stubGlobal("fetch",provider);
   const call=(p:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+p,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
   const session=async()=>{const r=await call("/public/session","POST",undefined,input("alpha",circleA));expect(r.status).toBe(201);return await r.json() as any;};
-  return {call,session,provider,cancel};
+  return {call,session,provider,cancel,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;}};
  }
  it("keeps download disabled by default and rejects wrong mode, anonymous and range before provider reads",async()=>{
   const disabled=binaryFixture(false),a=await disabled.session(),before=disabled.provider.mock.calls.length;
@@ -831,7 +837,7 @@ describe("opt-in authenticated public binary download",()=>{
  });
  it("streams exact opaque bytes, strips upstream headers, shares owner concurrency and releases on cancellation",async()=>{
   const f=binaryFixture(),a=await f.session(),b=await f.session();
-  const info=await (await f.call("/api/v1/bridge","GET",a.webToken)).json();expect(info).toMatchObject({artifact_download:{format:"opaque-binary-v1",max_bytes:3_000_000_000,range_supported:false}});
+  const info=await (await f.call("/api/v1/bridge","GET",a.webToken)).json();expect(info).toMatchObject({artifact_download:{format:"opaque-binary-v1",max_bytes:3_000_000_000,range_supported:true}});
   const r=await f.call(route,"GET",a.webToken);
   expect(r.status).toBe(200);expect(r.headers.get("content-type")).toBe("application/octet-stream");
   expect(r.headers.get("content-disposition")).toBe('attachment; filename="app.apk"');
@@ -841,6 +847,27 @@ describe("opt-in authenticated public binary download",()=>{
   const reader=r.body!.getReader();expect(Array.from((await reader.read()).value??[])).toEqual([0,255,1,128]);await reader.cancel();expect(f.cancel).toHaveBeenCalledTimes(1);
   const again=await f.call(route,"GET",b.webToken);expect(again.status).toBe(200);
   expect(Array.from(new Uint8Array(await again.arrayBuffer()))).toEqual([0,255,1,128,0,255,1,128,0,255,1,128,0,255,1,128]);
+ });
+ it("resumes only a fresh matching strong scoped validator and exact range, never appends a full replacement",async()=>{
+  const f=binaryFixture(),a=await f.session(),first=await f.call(route,"GET",a.webToken);
+  expect(first.status).toBe(200);const tag=first.headers.get("etag")!;
+  expect(tag).toMatch(/^"zb1-[a-f0-9]{64}"$/);expect(tag).not.toContain("provider-fixture");expect(first.headers.get("accept-ranges")).toBe("bytes");
+  const reader=first.body!.getReader(),prefix=(await reader.read()).value!;await reader.cancel();
+  const headers={Range:"bytes=4-","If-Range":tag};
+  const resumed=await f.call(route,"GET",a.webToken,undefined,headers);
+  expect(resumed.status).toBe(206);expect(resumed.headers.get("content-range")).toBe("bytes 4-15/16");expect(resumed.headers.get("content-length")).toBe("12");expect(resumed.headers.get("x-znect-artifact-size")).toBe("16");expect(resumed.headers.get("etag")).toBe(tag);
+  expect([...prefix,...new Uint8Array(await resumed.arrayBuffer())]).toEqual([0,255,1,128,0,255,1,128,0,255,1,128,0,255,1,128]);
+  const outbound=new Headers(f.provider.mock.calls.at(-1)?.[1]?.headers);
+  expect(outbound.get("range")).toBe("bytes=4-");expect(outbound.has("if-range")).toBe(false);expect(outbound.has("authorization")).toBe(false);
+  for(const [etag,behavior] of [['"provider-fixture-v2"',"valid"],['W/"provider-fixture-v1"',"valid"],['"provider-fixture-v1"',"wrong_start"],['"provider-fixture-v1"',"ignore"]]){
+    f.setEtag(etag);f.setRangeBehavior(behavior);
+    const rejected=await f.call(route,"GET",a.webToken,undefined,headers);
+    expect(rejected.status).toBe(409);expect(await rejected.json()).toMatchObject({restart_required:true});
+  }
+  const before=f.provider.mock.calls.length;
+  for(const range of ["bytes=0-","bytes=4-7","bytes=-4","bytes=4-,8-","bytes=3000000000-"])expect((await f.call(route,"GET",a.webToken,undefined,{Range:range,"If-Range":tag})).status).toBe(400);
+  expect((await f.call(route,"GET",a.webToken,undefined,{Range:"bytes=4-","If-Range":"W/"+tag})).status).toBe(400);
+  expect(f.provider.mock.calls.length).toBe(before);
  });
  it("rechecks a revoked temporary session at a stream boundary",async()=>{
   const f=binaryFixture(),a=await f.session(),r=await f.call(route,"GET",a.webToken);

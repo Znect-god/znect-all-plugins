@@ -432,7 +432,8 @@ export async function fetchAllowedArtifact(
   maxRedirects = 3,
   budget?: NetworkBudget,
   artifactAuth?: {token:string;jobId:string},
-  streamSignal?:AbortSignal
+  streamSignal?:AbortSignal,
+  streamOptions?:{offset?:number;onFinalUrl:(url:URL)=>void}
 ): Promise<Response> {
   // Enforce the allowlist at the network boundary as well as at the current
   // caller. This prevents a future caller from turning this helper into an
@@ -459,7 +460,7 @@ export async function fetchAllowedArtifact(
     try {
       response=await fetchWithSafeErrors(currentUrl.toString(),{
         method:"GET",
-        ...(streamSignal?{headers:{...(redirectCount===0?initialAuth:{}),"Accept-Encoding":"identity"}}:
+        ...(streamSignal?{headers:{...(redirectCount===0?initialAuth:{}),"Accept-Encoding":"identity",...(streamOptions?.offset!==undefined?{Range:"bytes="+streamOptions.offset+"-"}:{})}}:
           redirectCount===0&&initialAuth?{headers:initialAuth}:{}),
         redirect:"manual",
         signal:streamSignal&&headerDeadline?AbortSignal.any([streamSignal,headerDeadline.signal]):AbortSignal.timeout(15_000)
@@ -471,6 +472,7 @@ export async function fetchAllowedArtifact(
       budget?.markRateLimit(error);if(streamSignal)void discardResponseBody(response);else await discardResponseBody(response);throw error;
     }
     if (![301, 302, 303, 307, 308].includes(response.status)) {
+      streamOptions?.onFinalUrl(currentUrl);
       return response;
     }
 
@@ -505,7 +507,30 @@ export async function fetchAllowedArtifact(
 // Do not use the diagnostic NetworkBudget byte counter for streamed binaries.
 export const ARTIFACT_TRANSFER_MAX_BYTES=3_000_000_000;
 export const ARTIFACT_TRANSFER_MAX_MS=30*60_000;
-export type ArtifactByteStream={body:ReadableStream<Uint8Array>;size:number};
+// The client gets a scoped digest, never the upstream ETag or signed URL.
+// Range is sent upstream, but If-Range is evaluated by the bridge BEFORE
+// releasing any bytes. A 200 fallback must never be appended to a local file.
+export type ArtifactResume={offset:number;validator:string};
+export type ArtifactByteStream={body:ReadableStream<Uint8Array>;size:number;validator?:string;range?:{start:number;total:number}};
+export class ArtifactResumeError extends Error{
+  constructor(){super("Artifact changed or cannot be resumed; restart from byte zero.");}
+}
+export function parseArtifactResume(headers:Headers):ArtifactResume|undefined{
+  const range=headers.get("range"),validator=headers.get("if-range");
+  if(range===null&&validator===null)return undefined;
+  const match=/^bytes=([1-9][0-9]{0,9})-$/.exec(range??"");
+  if(!match||!validator||!/^"zb1-[a-f0-9]{64}"$/.test(validator))throw new ArtifactResumeError();
+  const offset=Number(match[1]);
+  if(!Number.isSafeInteger(offset)||offset>=ARTIFACT_TRANSFER_MAX_BYTES)throw new ArtifactResumeError();
+  return {offset,validator};
+}
+async function artifactValidator(etag:string|null,resourceIdentity:string,total:number):Promise<string|undefined>{
+  // RFC strong opaque tag, deliberately bounded ASCII subset. Reject weak,
+  // malformed or combined headers; the value itself is not exposed.
+  if(!etag||!/^"[!#-~]{1,128}"$/.test(etag)||etag.includes(","))return undefined;
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["znect-artifact-validator-v1",resourceIdentity,total,etag])));
+  return '"zb1-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")+'"';
+}
 export function validBinaryArtifactPath(path:string):boolean{
   return !!path&&path.length<=512&&!path.split("/").some(part=>!part||part==="."||part==="..")&&
     !/[\\\u0000-\u001f\u007f]/.test(path)&&!/(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path);
@@ -528,18 +553,35 @@ export async function releaseArtifactLease(lease:ArtifactTransferLease):Promise<
   try{await Promise.race([lease.release(),new Promise<void>(resolve=>{timer=setTimeout(resolve,3000);})]);}
   catch{/* expiry remains the fail-safe */}finally{if(timer!==undefined)clearTimeout(timer);}
 }
-export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal):Promise<ArtifactByteStream>{
+export async function boundedArtifactStream(response:Response,expectedSize:number|undefined,signal:AbortSignal,options?:{resourceIdentity:string;resume?:ArtifactResume}):Promise<ArtifactByteStream>{
   const invalid=(message:string):never=>{void discardResponseBody(response);throw Error(message);};
   if(signal.aborted)return invalid("Artifact transfer cancelled.");
-  if(response.status!==200)return invalid("Artifact transfer requires a full HTTP 200 response.");
-  const length=response.headers.get("content-length");
-  const encoding=response.headers.get("content-encoding");
-  if(encoding&&encoding.toLowerCase()!=="identity")return invalid("Encoded artifact transfers are not supported.");
-  if(response.headers.has("content-range"))return invalid("Partial artifact transfers are not supported.");
-  if(length===null||!/^(?:0|[1-9][0-9]{0,9})$/.test(length))return invalid("Artifact length is not verified.");
+  const resume=options?.resume;
+  const restart=():never=>{void discardResponseBody(response);throw new ArtifactResumeError();};
+  if(resume&&(response.status===200||response.status===416||response.status===412))return restart();
+  if(response.status!==(resume?206:200))return invalid("Artifact transfer requires the expected HTTP response.");
+  const length=response.headers.get("content-length"),encoding=response.headers.get("content-encoding"),contentRange=response.headers.get("content-range");
+  if(encoding&&encoding.toLowerCase()!=="identity")return resume?restart():invalid("Encoded artifact transfers are not supported.");
+  if(length===null||!/^(?:0|[1-9][0-9]{0,9})$/.test(length))return resume?restart():invalid("Artifact length is not verified.");
   const size=Number(length);
   if(!Number.isSafeInteger(size)||size>ARTIFACT_TRANSFER_MAX_BYTES)return invalid("Artifact exceeds the transfer limit.");
-  if(expectedSize!==undefined&&(!Number.isSafeInteger(expectedSize)||expectedSize<0||expectedSize!==size))return invalid("Artifact size mismatch.");
+  let totalSize=size,range:ArtifactByteStream["range"];
+  if(resume){
+    const match=/^bytes ([1-9][0-9]{0,9})-(0|[1-9][0-9]{0,9})\/([1-9][0-9]{0,9})$/.exec(contentRange??"");
+    if(!match)return restart();
+    const [start,end,total]=match.slice(1).map(Number);
+    if(start!==resume.offset||total>ARTIFACT_TRANSFER_MAX_BYTES||start>=total||end!==total-1||size!==total-start)return restart();
+    totalSize=total;range={start,total};
+  }else if(contentRange!==null)return invalid("Partial artifact transfers are not supported.");
+  if(expectedSize!==undefined&&(!Number.isSafeInteger(expectedSize)||expectedSize<0||expectedSize!==totalSize))return resume?restart():invalid("Artifact size mismatch.");
+  let validator:string|undefined;
+  try{
+    if(options&&(resume||response.headers.get("accept-ranges")?.toLowerCase()==="bytes")&&totalSize>0)
+      validator=await artifactValidator(response.headers.get("etag"),options.resourceIdentity,totalSize);
+  }catch{return invalid("Artifact validator could not be verified.");}
+  if(resume&&(!validator||validator!==resume.validator))return restart();
+  if(signal.aborted)return invalid("Artifact transfer cancelled.");
+  const metadata={...(validator?{validator}:{}),...(range?{range}:{})};
   if(!response.body){
     if(size!==0)return invalid("Artifact body is missing.");
     return {size,body:new ReadableStream<Uint8Array>({start(controller){controller.close();}})};
@@ -583,7 +625,7 @@ export async function boundedArtifactStream(response:Response,expectedSize:numbe
     },
     cancel(){release(true);}
   },{highWaterMark:0});
-  return {body,size};
+  return {body,size,...metadata};
 }
 
 
@@ -627,7 +669,9 @@ export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:Artif
   const safeName=filename.replace(/[^A-Za-z0-9._-]/g,"_").slice(-180);
   const headers={"content-type":"application/octet-stream","content-disposition":'attachment; filename="'+(safeName&&safeName!=="."&&safeName!==".."?safeName:"artifact.bin")+'"',
     "cache-control":"private, no-store, no-transform","referrer-policy":"no-referrer","x-content-type-options":"nosniff",
-    "content-security-policy":"sandbox; default-src 'none'","accept-ranges":"none","x-znect-artifact-size":String(transfer.size)};
+    "content-security-policy":"sandbox; default-src 'none'","accept-ranges":transfer.validator?"bytes":"none","x-znect-artifact-size":String(transfer.range?.total??transfer.size),
+    ...(transfer.validator?{"etag":transfer.validator}:{}),...(transfer.range?{"content-range":"bytes "+transfer.range.start+"-"+(transfer.range.total-1)+"/"+transfer.range.total}:{})};
+  const status=transfer.range?206:200;
   // Probe the Worker-only constructor structurally; the independent Node
   // package deliberately compiles against DOM/Node, not Cloudflare globals.
   const Fixed=(globalThis as unknown as {FixedLengthStream?:new(length:number)=>{readable:ReadableStream<Uint8Array>;writable:WritableStream<Uint8Array>}}).FixedLengthStream;
@@ -635,8 +679,8 @@ export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:Artif
     const fixed=new Fixed(transfer.size);
     // pipeTo applies backpressure and propagates abort/cancel to the source.
     void wrapped.pipeTo(fixed.writable).catch(()=>{void cleanup(true);});
-    return new Response(fixed.readable,{headers});
+    return new Response(fixed.readable,{status,headers});
   }
   // Standard Node/fixture runtimes don't implement Workers FixedLengthStream.
-  return new Response(wrapped,{headers:{...headers,"content-length":String(transfer.size)}});
+  return new Response(wrapped,{status,headers:{...headers,"content-length":String(transfer.size)}});
 }

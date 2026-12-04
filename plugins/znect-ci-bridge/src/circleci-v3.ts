@@ -1,6 +1,6 @@
 import { CircleCiRateLimitError, STREAM_LOG_MAX_BYTES, type NetworkBudget } from "./network-budget";
 import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
-import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS } from "./security";
+import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS, ArtifactResumeError, type ArtifactResume } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -881,7 +881,7 @@ export async function getCircleCiJobArtifact(
  * Metadata uses the normal network budget; transfer uses its own 4-hop
  * request bound, exact length and hard deadline, independent of text limits.
  */
-export async function openCircleCiJobArtifactStream(token:string,jobId:string,artifactPath:string,execution:number|undefined,budget:NetworkBudget,scope:ArtifactScope,signal:AbortSignal){
+export async function openCircleCiJobArtifactStream(token:string,jobId:string,artifactPath:string,execution:number|undefined,budget:NetworkBudget,scope:ArtifactScope,signal:AbortSignal,resume?:ArtifactResume){
   if(!validBinaryArtifactPath(artifactPath)||
     (execution!==undefined&&(!Number.isSafeInteger(execution)||execution<0||execution>10000)))throw Error("Invalid binary artifact identity.");
   const stop=AbortSignal.any([signal,AbortSignal.timeout(ARTIFACT_TRANSFER_MAX_MS)]);
@@ -890,7 +890,15 @@ export async function openCircleCiJobArtifactStream(token:string,jobId:string,ar
   const size=selected.attributes?.size;
   if(size!==undefined&&(!Number.isSafeInteger(size)||size<0||size>ARTIFACT_TRANSFER_MAX_BYTES))throw Error("Artifact exceeds the transfer limit or has invalid size.");
   if(stop.aborted)throw Error("Artifact transfer cancelled.");
-  const response=await fetchAllowedArtifact(url,3,undefined,{token,jobId},stop);
-  const transfer=await boundedArtifactStream(response,size,stop);
+
+  if(resume&&size!==undefined&&resume.offset>=size)throw new ArtifactResumeError();
+  let resourceIdentity="";
+  const response=await fetchAllowedArtifact(url,3,undefined,{token,jobId},stop,{offset:resume?.offset,onFinalUrl:final=>{
+    // Presigned authentication query parameters rotate; retain the immutable
+    // object version, when present, as well as native scope and storage path.
+    resourceIdentity=JSON.stringify([scope.projectId,scope.projectSlug,scope.workflowId,jobId,artifactPath,selectedExecution??null,
+      final.origin,final.pathname,final.searchParams.get("versionId")]);
+  }});
+  const transfer=await boundedArtifactStream(response,size,stop,{resourceIdentity,resume});
   return {path:artifactPath,execution:selectedExecution,...transfer};
 }

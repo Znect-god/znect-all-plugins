@@ -441,12 +441,12 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
       .filter((artifact): artifact is CiArtifact => artifact !== undefined);
   }
 
-  async openArtifactStream(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal):Promise<CiArtifactStream>{
+  async openArtifactStream(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal,resume?:{offset:number;validator:string}):Promise<CiArtifactStream>{
     if(signal.aborted)throw Error("Artifact transfer cancelled.");
     const job=await this.getJob(scope,jobId);
     const project=await this.project(scope);
     if(!job.workflowId)throw Error("Artifact workflow ownership not verified.");
-    return openCircleCiJobArtifactStream(this.token,jobId,path,execution,this.budget,{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId},signal);
+    return openCircleCiJobArtifactStream(this.token,jobId,path,execution,this.budget,{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId},signal,resume);
   }
 
   async getArtifact(
