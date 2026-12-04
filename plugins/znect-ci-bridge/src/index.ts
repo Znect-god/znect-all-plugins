@@ -454,13 +454,13 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "list_job_artifacts",
     {
-      description: "List metadata for artifacts uploaded by a CircleCI job. Presigned download URLs are deliberately not exposed. Read-only.",
+      description: "List artifact metadata. Optional download_info=descriptor-v1 with explicit project and connection describes eligible opaque binary transfers through separately authorized Web REST; never returns bytes, presigned URLs or a download grant. Read-only.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
-      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid() }
+      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid(), download_info:z.literal("descriptor-v1").optional() }
     },
-    async ({ project_id, connection_id, job_id }) => {
-      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/artifacts",{project_id,connection_id},undefined,85000);
+    async ({ project_id, connection_id, job_id, download_info }) => {
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/artifacts",{project_id,connection_id,download_info},undefined,85000);
     }
   );
 
@@ -468,7 +468,7 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "get_job_artifact",
     {
-      description: "Download one CircleCI job artifact by its exact path from list_job_artifacts. The URL is resolved internally, host-validated, and the text response is bounded. Read-only.",
+      description: "Read a bounded diagnostic text artifact by exact listed path and execution. Binary download is a separate authorized Web REST operation; never request binary bytes as MCP text. Read-only.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
       inputSchema: {

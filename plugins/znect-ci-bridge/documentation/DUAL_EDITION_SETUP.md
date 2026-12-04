@@ -31,3 +31,6 @@ Checkout Znect-god/znect-all-plugins, branch ci-bridge, directory plugins/znect-
  
 ## Приёмка
 Никаких секретов или deployment без разрешения. Результаты typecheck, npm audit, тестов, dry-run, MCP handshake, CircleCI live probe записывать с точными SHA и временем. Кандидаты не считать готовыми до независимой сборки и подтверждения. Полный checklist в IMPLEMENTATION_ROADMAP.md.
+
+## Бинарная передача 2.0 (опциональная, кандидат)
+Public: PUBLIC_ARTIFACT_DOWNLOADS=true, существующий приватный quota namespace. Standard: STANDARD_ARTIFACT_DOWNLOADS=true, отдельный случайный 64-hex ARTIFACT_QUOTA_KEY (не токен CircleCI/Web/setup), ARTIFACT_QUOTA_STORE с миграцией v3; сначала проверять preview и rollback. Не менять действующий 1.0. Авторизованный GET /api/v1/bridge должен возвращать artifact_download; отсутствие означает, что скачивание не включено. MCP list_job_artifacts с download_info=descriptor-v1 описывает кандидатов, но не выдает ключ или файл; независимый MCP не требует установки Standard для диагностики. Web-клиент должен самостоятельно сверить scope и поддерживать запись потока в файл. См. универсальную двуязычную инструкцию README_FOR_AI.md. Реальный Cloudflare/CircleCI и браузеры ещё требуют приёмки.

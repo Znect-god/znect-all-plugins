@@ -158,3 +158,30 @@ test("independent MCP compact and delta preserve identical structured/text outpu
   assert.equal(bad.result.isError,true);assert.equal(calls,2*perRead);
  }finally{globalThis.fetch=original;}
 });
+
+
+test("standalone MCP returns a binary descriptor without HTTP download authority or bytes",async()=>{
+ const original=globalThis.fetch,pid="123e4567-e89b-42d3-a456-426614174000",jid="123e4567-e89b-42d3-a456-426614174003",wid="123e4567-e89b-42d3-a456-426614174002";
+ let requests=0;
+ globalThis.fetch=async input=>{
+  requests++;const u=new URL(String(input));
+  if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+  if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",outcome:"success"}}});
+  if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[{attributes:{path:"build/app.apk",execution:0,size:104857600,url:"https://fixture.s3.amazonaws.com/private?signature=secret"}}]});
+  throw Error("unexpected byte retrieval");
+ };
+ try{
+  const args={project_id:"forge",connection_id:"circle",job_id:jid,download_info:"descriptor-v1"};
+  const result=await rpc("tools/call",{name:"list_job_artifacts",arguments:args});
+  assert.equal(result.result.isError??false,false);
+  const data=result.result.structuredContent;
+  assert.deepEqual(data,JSON.parse(result.result.content[0].text));
+  assert.equal(data.artifact_transfer.availability,"not_checked");assert.equal(data.artifact_transfer.requires_separately_verified_web_access,true);
+  assert.deepEqual(data.artifact_transfer.candidates,[{artifact_path:"build/app.apk",execution:0,size_bytes:104857600}]);
+  assert.doesNotMatch(JSON.stringify(result),/signature=secret|test-circle-secret|test-mcp-secret/);
+  assert.equal(requests,3);
+  const {connection_id,...missing}=args;
+  const rejected=await rpc("tools/call",{name:"list_job_artifacts",arguments:missing});
+  assert.equal(rejected.result.isError,true);assert.equal(requests,3);
+ }finally{globalThis.fetch=original;}
+});

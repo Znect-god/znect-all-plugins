@@ -732,3 +732,37 @@ describe("typed upstream outage classification",()=>{
   const status=await call("/api/v1/status");expect(status.status).toBe(200);expect(await status.json()).toMatchObject({connected:false,provider_availability:"unavailable",provider_error:"circleci_upstream_error",upstream_http:503,retryable:true});
   const report=await call("/api/v1/report");expect(report.status).toBe(502);expect(report.headers.get("x-znect-upstream-http")).toBe("503");expect(await report.json()).toMatchObject({provider_error:"circleci_upstream_error",upstream_http:503});
  });
+
+
+describe("artifact transfer descriptors",()=>{
+ it("describes only exact safe candidates, never advertises an authenticated download or upstream URL",async()=>{
+  const projectId="123e4567-e89b-42d3-a456-426614174000";
+  const rows=[
+   {path:"build/app.apk",size:128,execution:0},
+   {path:"reports/junit.xml",size:10,execution:1},
+   {path:"archive.zip"},
+   {path:"duplicate.apk",execution:0},{path:"duplicate.apk",execution:0},
+   {path:"ambiguous.apk"},{path:"ambiguous.apk",execution:2},
+   {path:"secrets.json"},{path:"build/circle-test-token.apk"},{path:"big.zip",size:3000000001}
+  ];
+  const provider=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+   if(u.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",outcome:"success"}}});
+   if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:rows.map((attributes,i)=>({id:String(i),attributes:{...attributes,url:"https://fixture.s3.amazonaws.com/file?signature=private"}}))});
+   throw Error("descriptor must not download");
+  });vi.stubGlobal("fetch",provider);
+  const route="/api/v1/jobs/"+jobId+"/artifacts?project_id=znect-forge";
+  const call=(suffix:string)=>worker.fetch(new Request("https://bridge.example"+route+suffix,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
+  for(const suffix of ["&download_info=descriptor-v1","&connection_id=forge-circleci&download_info=invalid","&connection_id=forge-circleci&download_info=descriptor-v1&download_info=descriptor-v1","&connection_id=forge-circleci&download_info=descriptor-v1&extra=x"])
+   expect((await call(suffix)).status).toBe(400);
+  expect(provider).not.toHaveBeenCalled();
+  const response=await call("&connection_id=forge-circleci&download_info=descriptor-v1");
+  expect(response.status).toBe(200);
+  const raw=await response.text(),data=JSON.parse(raw);
+  expect(data.artifact_transfer).toMatchObject({format:"descriptor-v1",availability:"not_checked",requires_separately_verified_web_access:true,raw_binary_in_mcp:false,catalog_completeness:"not_verified",
+   candidates:[{artifact_path:"build/app.apk",execution:0,size_bytes:128},{artifact_path:"reports/junit.xml",execution:1,size_bytes:10},{artifact_path:"archive.zip",execution:null,size_bytes:null},{artifact_path:"ambiguous.apk",execution:2,size_bytes:null}]});
+  expect(raw).not.toContain("circle-test-token");expect(raw).not.toContain("signature=private");expect(provider).toHaveBeenCalledTimes(3);
+  const legacy=await call("");expect(await legacy.json()).not.toHaveProperty("artifact_transfer");
+ });
+});

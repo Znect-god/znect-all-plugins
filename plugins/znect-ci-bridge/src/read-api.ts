@@ -12,7 +12,7 @@ import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, t
 import { normalizeJobTestResults } from "./normalize-test-results";
 import { analyzeDiagnosticExcerpts, compactDiagnosticAnalysis, compactDiagnosticDelivery, compactCheckpointScope, COMPACT_CHECKPOINT_PATTERN, type DiagnosticLogExcerpt } from "./intelligent-diagnostics";
 import { compareDiagnosticSnapshots, snapshotFromDiagnostic, jobMetric, observedTestCounts, summarizeRunHistory, type ComparisonMetrics } from "./diagnostic-comparison";
-import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, validBinaryArtifactPath, parseArtifactResume, ArtifactResumeError, type ArtifactResume, ArtifactTransferError, artifactDownloadResponse, releaseArtifactLease, type ArtifactTransferAdmission, type ArtifactTransferLease, type SecretEnv } from "./security";
+import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, parseArtifactResume, ArtifactResumeError, type ArtifactResume, ArtifactTransferError, artifactDownloadResponse, releaseArtifactLease, type ArtifactTransferAdmission, type ArtifactTransferLease, type SecretEnv } from "./security";
 
 export interface ReadApiEnv extends SecretEnv {
   CIRCLECI_TOKEN: string;
@@ -562,6 +562,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
     if ((segments.length === 5 || segments.length === 6) && segments[1] === "api" && segments[2] === "v1" && segments[3] === "jobs") {
       const jobId = segments[4];
       const operation = segments[5] ?? "details";
+      const downloadInfo=url.searchParams.get("download_info");
+      if(downloadInfo!==null&&(operation!=="artifacts"||downloadInfo!=="descriptor-v1"||url.searchParams.getAll("download_info").length!==1||
+         url.searchParams.getAll("project_id").length!==1||url.searchParams.getAll("connection_id").length!==1||!url.searchParams.get("connection_id")||
+         [...url.searchParams.keys()].some(k=>!["project_id","connection_id","download_info"].includes(k))))
+        return json({error:"Artifact descriptor requires one explicit project and connection."},400);
       if (!["details","logs","tests","artifacts","artifact"].includes(operation)) return json({error:"Unknown job operation."},404);
       if (!isCircleCiUuid(jobId)) return json({error:"A valid CI job UUID is required."},400);
       const projectId = url.searchParams.get("project_id");
@@ -621,6 +626,21 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       } else if (operation === "artifacts") {
         const artifacts = await adapter.listArtifacts(scope,jobId);
         payload = {...base,artifacts:artifacts.map(({id,path,size,execution})=>({id,path,size,execution}))};
+        if(downloadInfo==="descriptor-v1"){
+          // The descriptor is an optional metadata projection, NOT a ticket,
+          // permission grant, proof of remote Web configuration, or download.
+          // An unspecified execution matches every artifact at the same path.
+          const candidates=artifacts.filter(a=>validBinaryArtifactPath(a.path)&&redactKnownSecrets(a.path,env)===a.path&&
+            (a.size===undefined||Number.isSafeInteger(a.size)&&a.size>=0&&a.size<=ARTIFACT_TRANSFER_MAX_BYTES)&&
+            (a.execution===undefined||Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000)&&
+            artifacts.filter(b=>b.path===a.path&&(a.execution===undefined||b.execution===a.execution)).length===1
+          ).map(({path,size,execution})=>({artifact_path:path,execution:execution??null,size_bytes:size??null}));
+          payload.artifact_transfer={format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",
+            query_fields:["project_id","connection_id","artifact_path","execution"],max_bytes:ARTIFACT_TRANSFER_MAX_BYTES,
+            requires_separately_verified_web_access:true,verify_web_capability_at:"/api/v1/bridge",
+            availability:"not_checked",catalog_completeness:"not_verified",range_support:"conditional",
+            raw_binary_in_mcp:false,candidates};
+        }
       } else {
         const result = await adapter.getArtifact(scope,jobId,path!,maxChars*4,execution);
         if (result.path !== path || (execution !== undefined && execution !== result.execution)) throw new Error("Artifact identity mismatch.");
