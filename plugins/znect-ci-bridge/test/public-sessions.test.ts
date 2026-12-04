@@ -800,7 +800,7 @@ describe("opt-in authenticated public binary download",()=>{
  const pid="123e4567-e89b-42d3-a456-426614174001",wid="123e4567-e89b-42d3-a456-426614174003",jid="123e4567-e89b-42d3-a456-426614174004";
  const path="build/app.apk",route="/api/v1/jobs/"+jid+"/artifact-download?"+new URLSearchParams({project_id:"project-1",connection_id:"circleci",artifact_path:path,execution:"0"});
  function binaryFixture(enabled=true){
-  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false"};
+  const f=fixture(),legacy=vi.fn(async()=>Response.json({error:"legacy fixture must not receive native requests"},{status:403})),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false",LEGACY_BRIDGE:{fetch:legacy}};
   const bytes=new Uint8Array([0,255,1,128]),cancel=vi.fn(),size=bytes.length*4;
   let etag='"provider-fixture-v1"',rangeBehavior="valid",storageQuery="signature=private";
   const provider=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
@@ -822,7 +822,7 @@ describe("opt-in authenticated public binary download",()=>{
   const call=(p:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+p,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
   const session=async()=>{const r=await call("/public/session","POST",undefined,input("alpha",circleA));expect(r.status).toBe(201);return await r.json() as any;};
   const redeem=(ticket:string,extra:Record<string,string>={},suffix="")=>publicWorker.fetch(new Request(host+"/artifact-transfer/redeem"+suffix,{method:"POST",headers:{Origin:host,"Content-Type":"application/x-www-form-urlencoded","Sec-Fetch-Site":"same-origin",...extra},body:"ticket="+ticket}),env,{} as any);
-  return {call,session,provider,cancel,redeem,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;},setStorageQuery:(value:string)=>{storageQuery=value;}};
+  return {call,session,provider,cancel,redeem,legacy,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;},setStorageQuery:(value:string)=>{storageQuery=value;}};
  }
  it("keeps download disabled by default and rejects wrong mode, anonymous and range before provider reads",async()=>{
   const disabled=binaryFixture(false),a=await disabled.session(),before=disabled.provider.mock.calls.length;
@@ -881,6 +881,8 @@ describe("opt-in authenticated public binary download",()=>{
   const f=binaryFixture(),a=await f.session(),scope={project_id:"project-1",connection_id:"circleci",job_id:jid,artifact_path:path,execution:0};
   const issue=()=>f.call("/artifact-transfer/ticket","POST",a.webToken,scope);
   expect((await f.call("/artifact-transfer/ticket","POST",a.mcpToken,scope)).status).toBe(401);
+  expect((await f.call("/artifact-transfer/ticket","POST","b".repeat(64),scope)).status).toBe(401);
+  expect(f.legacy).not.toHaveBeenCalled();
   expect((await f.call("/artifact-transfer/ticket","POST",a.webToken,{...scope,artifact_path:"unknown.apk"})).status).toBe(403);
   expect((await f.call("/artifact-transfer/ticket","POST",a.webToken,scope,{Origin:"https://evil.example"})).status).toBe(403);
   expect((await f.call("/artifact-transfer/ticket","GET",a.webToken)).status).toBe(405);

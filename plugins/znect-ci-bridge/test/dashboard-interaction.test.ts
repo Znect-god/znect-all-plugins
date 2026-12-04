@@ -61,7 +61,7 @@ describe("emitted dashboard interaction",()=>{
       throw Error("Unexpected path "+path);
     };
     const document={documentElement:root,getElementById:get,createElement:(tag:string)=>new Node(tag),querySelectorAll:()=>[],body:new Node()};
-    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder,AbortController,setTimeout,clearTimeout,location:{protocol:"https:"}};
+    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,location:{protocol:"https:",origin:"https://bridge.example",pathname:"/"},crypto:globalThis.crypto};
     const scripts=Array.from(DASHBOARD_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g),match=>match[1]);
     expect(scripts.length).toBe(2);
     for(const script of scripts)runInNewContext(script,context);

@@ -33,6 +33,6 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
    MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined
-  },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined);
+  },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,!gate);
 }
 export default {fetch:(request:Request,env:Env,ctx:ExecutionContext)=>fetchPublic(request,env,ctx)};

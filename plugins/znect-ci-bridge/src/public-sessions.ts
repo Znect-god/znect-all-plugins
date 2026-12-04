@@ -186,7 +186,7 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
 }
 
 // Only the exact authenticated session config reaches an existing read-only handler.
-export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch,keepCleanup?:(task:Promise<void>)=>void):Promise<Response>{
+export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch,keepCleanup?:(task:Promise<void>)=>void,allowLegacy=true):Promise<Response>{
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
@@ -337,7 +337,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    }
    if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
    if(deleteConnection||verifyConnection)return denied();
-   if(!pointer){if((webRoute||mcpRoute)&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return legacyRead(request,env,mode,supplied);return json({error:"bridge_key_not_registered_or_expired"},401);}if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
+   if(!pointer){if(allowLegacy&&(webRoute||mcpRoute)&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return legacyRead(request,env,mode,supplied);return json({error:"bridge_key_not_registered_or_expired"},401);}if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
   else return denied();
   // Expired or revoked capabilities must not drain the global read quota.
   const object=stub(env,id),saved=await object.fetch("https://public-session/session");

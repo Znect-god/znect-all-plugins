@@ -112,6 +112,8 @@ describe("independent Standard artifact admission",()=>{
   const origin="https://bridge.example",scope={project_id:"forge",connection_id:"circle",job_id:jid,artifact_path:path,execution:0};
   const issue=(e=configured)=>worker.fetch(new Request(origin+"/artifact-transfer/ticket",{method:"POST",headers:{Origin:origin,Authorization:"Bearer web-secret","Content-Type":"application/json"},body:JSON.stringify(scope)}),e,ctx);
   const redeem=(ticket:string,e=configured)=>worker.fetch(new Request(origin+"/artifact-transfer/redeem",{method:"POST",headers:{Origin:origin,"Content-Type":"application/x-www-form-urlencoded"},body:"ticket="+ticket}),e,ctx);
+  const reusedSecret={...configured,CIRCLECI_TOKEN:configured.ARTIFACT_QUOTA_KEY};
+  const beforeReused=provider.mock.calls.length;expect((await issue(reusedSecret)).status).toBe(403);expect(provider.mock.calls.length).toBe(beforeReused);
   const first=await issue();expect(first.status).toBe(201);const ticket=(await first.json() as any).ticket;
   const changed={...configured,ZNECT_PROJECT_REGISTRY:registry.replace("gh/Znect-god/znect-forge","gh/Other/repo")};
   const rejected=await redeem(ticket,changed);expect(rejected.status).toBe(403);

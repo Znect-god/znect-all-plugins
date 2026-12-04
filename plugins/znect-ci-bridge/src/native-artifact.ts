@@ -13,7 +13,7 @@ type Selection={project_id:string;connection_id:string;job_id:string;artifact_pa
 type Auth={mode:"bearer"|"cookie";value:string};
 type Ticket={id:string;expires:number;scope:Selection;auth:Auth;binding:string};
 export type NativeArtifactGate={expected?:string;capture?:(binding:string)=>void};
-type GateEnv={CIRCLECI_TOKEN?:string;WEB_ACCESS_TOKEN?:string;ZNECT_PROJECT_REGISTRY?:string};
+type GateEnv={CIRCLECI_TOKEN?:string;WEB_ACCESS_TOKEN?:string;MCP_ACCESS_TOKEN?:string;ZNECT_SETUP_ADMIN_TOKEN?:string;CIRCLECI_WEBHOOK_SECRET?:string;ZNECT_PROJECT_REGISTRY?:string};
 type Dispatch=(request:Request,gate:NativeArtifactGate)=>Promise<Response>;
 type Options={secret:string;namespace:DurableObjectNamespace;edition:"public"|"standard";dispatch:Dispatch};
 const json=(status:number,data:Record<string,unknown>)=>Response.json(data,{status,headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; frame-ancestors 'none'"}});
@@ -31,7 +31,7 @@ export function nativeArtifactConfigured(flag:string|undefined,secret:string|und
 export async function nativeArtifactGate(gate:NativeArtifactGate|undefined,env:GateEnv,secret:string):Promise<boolean>{
  if(!gate)return true;
  try{
-  if(!env.CIRCLECI_TOKEN||!env.WEB_ACCESS_TOKEN)return false;
+  if(!env.CIRCLECI_TOKEN||!env.WEB_ACCESS_TOKEN||[env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(secret))return false;
   const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const binding=asHex(await crypto.subtle.sign("HMAC",key,enc.encode(JSON.stringify(["native-artifact-binding-v1",env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,readConfigText(env,"ZNECT_PROJECT_REGISTRY")]))));
   if(gate.expected&&!await safeEqual(binding,gate.expected))return false;
