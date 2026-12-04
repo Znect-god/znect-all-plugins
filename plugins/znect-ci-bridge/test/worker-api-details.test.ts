@@ -629,7 +629,10 @@ describe("opt-in comparison/history transport gates",()=>{
     expect((await call(path,null)).status).toBe(401);
     expect((await call(path+"&current_run_id="+runId)).status).toBe(400);
     expect((await call(path.replace(oldId,runId))).status).toBe(400);
-    expect((await call(path.replace("forge-circleci","other-circleci"))).status).toBe(502);
+    const foreign=await call(path.replace("forge-circleci","other-circleci"));
+    expect(foreign.status).toBe(404);
+    expect(await foreign.json()).toEqual({error:"scope_not_found"});
+    expect(foreign.headers.has("x-znect-upstream-http")).toBe(false);
     expect((await call("/api/v1/history?"+scopeQuery+"&limit=31")).status).toBe(400);
     expect(mock).not.toHaveBeenCalled();
   });
