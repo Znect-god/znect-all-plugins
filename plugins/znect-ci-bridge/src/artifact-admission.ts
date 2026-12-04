@@ -37,7 +37,7 @@ export class PublicQuotaStore {
  constructor(private state:DurableObjectState){}
  async fetch(request:Request):Promise<Response>{
   const kind=new URL(request.url).pathname.slice(1);
-  if(kind==="oauth-storage-v1")return oauthStorageRequest(this.state,request);
+  if(kind==="oauth-storage-v1")return oauthStorageRequest(this.state,request,boundedQuotaJson);
   if(kind==="native-ticket-consume"&&request.method==="POST")return this.consumeNativeTicket(request);
   if(["oauth-read","oauth-mutation","oauth-consent-claim","oauth-code-claim"].includes(kind)&&request.method==="POST")return this.oauthAdmission(request,kind);
   if(["artifact-acquire","artifact-reserve","artifact-release"].includes(kind)&&request.method==="POST")return this.artifact(request,kind);

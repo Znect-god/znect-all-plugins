@@ -99,6 +99,7 @@ jobs:
             exit 1
           fi
           CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE=1 node scripts/workerd-public-smoke.mjs "${bundles[0]}"
+          ZNECT_TEST_OAUTH_DO=1 node scripts/workerd-public-smoke.mjs "${bundles[0]}"
       - name: E5 exact authorized GitHub Actions live read (no deployment)
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e5-live-read]')
         env:

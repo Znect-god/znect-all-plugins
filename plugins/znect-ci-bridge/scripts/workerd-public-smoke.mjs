@@ -301,6 +301,26 @@ try{
  const signedResponse=await signedExchange(jwt("fixture-valid-signature"));assert.equal(signedResponse.status,200);const signedGrant=await signedResponse.json();
  assert.equal((await mcpData(await mcpCall(signedGrant.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
  console.log(JSON.stringify({e6_cimd_signed_client:true,storage:process.env.ZNECT_TEST_OAUTH_DO==="1"?"durable-object":"kv",implicit_client_id:true,invalid_signature_denied:true,stable_issuer_callback:true,external_client_verified:false}));
+ if(process.env.ZNECT_TEST_OAUTH_DO==="1"){
+  // A separate internal fixture object, never reachable through the Worker.
+  const quota=await mf.getDurableObjectNamespace("PUBLIC_QUOTA_STORE"),store=quota.get(quota.idFromName("oauth-storage-contract-fixture"));
+  const invoke=q=>store.fetch("https://public-quota/oauth-storage-v1",{method:"POST",body:JSON.stringify(q)});
+  const put=(key,value,options={})=>invoke({op:"put",key,value,options});
+  assert.equal((await put("fixture:a","one",{expirationTtl:120,metadata:{tag:"a"}})).status,200);
+  assert.equal((await put("fixture:b","two",{expirationTtl:120})).status,200);
+  const first=await (await invoke({op:"list",prefix:"fixture:",limit:1})).json();assert.deepEqual(first.keys.map(k=>k.name),["fixture:a"]);assert.deepEqual(first.keys[0].metadata,{tag:"a"});assert.equal(first.list_complete,false);
+  const second=await (await invoke({op:"list",prefix:"fixture:",limit:1,cursor:first.cursor})).json();assert.deepEqual(second.keys.map(k=>k.name),["fixture:b"]);assert.equal(second.list_complete,true);
+  assert.equal((await put("fixture:expired","value",{expiration:Math.floor(Date.now()/1000)-1})).status,400);
+  assert.equal((await put("fixture:long","value",{expirationTtl:86400*9})).status,400);
+  assert.equal((await put("fixture:large","x".repeat(65537))).status,400);
+  assert.equal((await invoke({op:"get",key:"fixture:a"})).status,200);assert.equal((await invoke({op:"delete",key:"fixture:a"})).status,200);assert.equal((await (await invoke({op:"get",key:"fixture:a"})).json()).value,null);
+  assert.equal((await put("fixture:ttl","short",{expirationTtl:1})).status,200);
+  await new Promise(resolve=>setTimeout(resolve,1300));
+  assert.equal((await (await invoke({op:"get",key:"fixture:ttl"})).json()).value,null);
+  assert.equal((await (await invoke({op:"list",prefix:"fixture:ttl"})).json()).keys.length,0);
+  assert.equal((await mf.dispatchFetch(origin+"/oauth-storage-v1",{method:"POST",body:'{"op":"list"}'})).status,404);
+  console.log(JSON.stringify({e6_oauth_do_storage_contract:true,ttl:true,pagination:true,metadata:true,bounds:true,internal_only:true}));
+ }
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
  const beforeCircleSecurity=calls.length;
  const circleIdentity=await mcpData(await mcpCall(a.mcpToken,"get_bridge_info",{},false));

@@ -1,16 +1,15 @@
 // Narrow KV-compatible storage contract used by pinned OAuth Provider 1.4.0.
 // No external endpoint. Dedicated object ID in the existing quota namespace.
 // SQLite is authoritative; no caching, no cross-session/provider data.
-import {boundedQuotaJson} from "./artifact-admission";
 const MAX_RECORDS=512,MAX_BYTES=8*1024*1024,MAX_VALUE=64*1024,MAX_TTL=8*86400;
 const encoder=new TextEncoder(),bytes=(s:string)=>encoder.encode(s).byteLength;
 const object=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const keyOK=(x:unknown):x is string=>typeof x==="string"&&x.length>0&&bytes(x)<=512&&!/[\x00-\x1f\x7f]/.test(x);
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{"cache-control":"no-store"}});
 type Row={name:string;value:string;expires:number;meta:string|null;size:number};
-export async function oauthStorageRequest(state:DurableObjectState,request:Request):Promise<Response>{
+export async function oauthStorageRequest(state:DurableObjectState,request:Request,readJson:(request:Request,max:number)=>Promise<unknown>):Promise<Response>{
  if(request.method!=="POST")return json({error:"method"},405);
- let q:unknown;try{q=await boundedQuotaJson(request,MAX_VALUE*2+4096);}catch{return json({error:"invalid"},400);}
+ let q:unknown;try{q=await readJson(request,MAX_VALUE*6+4096);}catch{return json({error:"invalid"},400);}
  if(!object(q)||!["get","put","delete","list"].includes(String(q.op)))return json({error:"invalid"},400);
  if(q.op!=="list"&&!keyOK(q.key))return json({error:"invalid"},400);
  try{return await state.blockConcurrencyWhile(async()=>{
