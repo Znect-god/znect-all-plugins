@@ -82,6 +82,8 @@ describe("public Worker boundary",()=>{
     expect(res.headers.has("x-znect-upstream-http")).toBe(false);
    }
   }
+  const empty=await request("/api/v1/runs?"+new URLSearchParams({project_id:p.id,connection_id:""}),"GET",keys.webToken);
+  expect(empty.status).toBe(400);expect(await empty.json()).toEqual({error:"invalid_connection_id"});
   expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   const valid=await request("/api/v1/runs?"+new URLSearchParams({project_id:p.id,connection_id:c.id}),"GET",keys.webToken);
   expect(valid.status).toBe(200);
