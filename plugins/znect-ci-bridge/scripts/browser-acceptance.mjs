@@ -28,6 +28,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   tls={key:await readFile(key),cert:await readFile(cert)};
   spki=createHash("sha256").update(new X509Certificate(tls.cert).publicKey.export({type:"spki",format:"der"})).digest("base64");
  }
+ const nativeStatuses=[];
  const handler=async(req,res)=>{
   try{
    if(req.method==="GET"&&managedPages&&Object.hasOwn(managedPages,req.url)){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(managedPages[req.url]);return;}
@@ -38,6 +39,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const body=chunks.length?Buffer.concat(chunks):undefined;
    const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
    const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:{...req.headers,...(publicCase?{"cf-connecting-ip":"192.0.2.41"}:{})},...(body?{body}:{})});
+   if(binaryFixture&&["/artifact-transfer/ticket","/artifact-transfer/redeem"].includes(req.url))nativeStatuses.push({route:req.url,status:response.status,origin_matches:req.headers.origin===target,site:req.headers["sec-fetch-site"]==="same-origin"?"same-origin":"other",type:req.headers["content-type"]?.split(";")[0]??null});
    const headers=Object.fromEntries(response.headers);
    if((/\/artifact-download\?/.test(req.url)||req.url==="/artifact-transfer/redeem")&&response.status===200&&headers["content-type"]==="application/octet-stream"){
     // Preserve the actual binary length, stream through loopback with
@@ -425,7 +427,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   await call("Page.navigate",{url:origin+"/"});
   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('connect')"),"dashboard");
   const select=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
-  const click=async selector=>evaluate("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");if(!n||n.disabled)return false;n.click();return true;})()");
+  const click=async selector=>evaluate("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");if(!n||n.disabled)return false;n.click();return true;})()",true);
   const widths=[320,360,412,560,1280];
   const layouts=[];
   for(const width of widths){
@@ -494,9 +496,23 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.deepEqual([...downloaded],binaryFixture.bytes);
    await select("job-download-choice","1");
    assert.equal(await click("#job-download"),true);
-   const large=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.largeFilename));return bytes.length===binaryFixture.largeSize?bytes:null;}catch{return null;}},"actual native POST artifact",30000);
+   let large;
+   try{
+    await until(()=>evaluate("!document.getElementById('job-native-form').hidden&&!document.getElementById('job-native-confirm').disabled"),"native ticket prepared");
+    assert.equal(await evaluate("document.getElementById('job-native-ticket').value"),"");
+    assert.equal(await evaluate("document.getElementById('job-native-form').method"),"post");
+    assert.equal(nativeStatuses.filter(x=>x.route==="/artifact-transfer/redeem").length,0);
+    // Physical input, not a synthetic click, gives the navigation its own
+    // fresh user activation after asynchronous ticket preparation.
+    const point=await evaluate("(()=>{const b=document.getElementById('job-native-confirm');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+    await call("Input.dispatchMouseEvent",{type:"mousePressed",x:point.x,y:point.y,button:"left",clickCount:1});
+    await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:point.x,y:point.y,button:"left",clickCount:1});
+    await until(()=>nativeStatuses.some(x=>x.route==="/artifact-transfer/redeem"),"native POST reached Worker");
+    assert.deepEqual(nativeStatuses.map(x=>[x.route,x.status]),[["/artifact-transfer/ticket",201],["/artifact-transfer/redeem",200]]);
+    large=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.largeFilename));return bytes.length===binaryFixture.largeSize?bytes:null;}catch{return null;}},"actual native POST artifact",30000);
+   }catch(error){console.log(JSON.stringify({e3_native_browser_diagnostic:true,statuses:nativeStatuses,phase:error.message==="Browser acceptance timeout: native ticket prepared"?"prepare":error.message==="Browser acceptance timeout: native POST reached Worker"?"submit":"receive"}));throw error;}
    assert.equal(createHash("sha256").update(large).digest("hex"),binaryFixture.largeHash);
-   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,native_post_disk_bytes:large.length,native_post_sha256_match:true,android_device_verified:false,external_network:false}));
+   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,native_post_disk_bytes:large.length,native_post_sha256_match:true,native_statuses:nativeStatuses,android_device_verified:false,external_network:false}));
   }
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
