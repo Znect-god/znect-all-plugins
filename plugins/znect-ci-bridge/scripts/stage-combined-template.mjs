@@ -30,13 +30,15 @@ export function stageCombined(output,sha,worker,rate,previewRate){
  if(!rel||(!rel.startsWith(".."+sep)&&rel!==".."))throw Error("Destination must be outside source.");
  const files=git(["ls-files","-z","--","src"]).split("\0").filter(Boolean);
  const exclusions=new Set(["src/standard.ts","src/private-pilot.ts","src/configured-relay.ts"]);
+ // Explicitly reviewed E5 JS runtime modules and their type declarations.
+ const runtimeModules=new Set(["src/github-actions-config.mjs","src/github-actions-config.d.mts","src/github-actions-zip.mjs","src/github-actions-zip.d.mts","src/providers/github-actions.mjs","src/providers/github-actions.d.mts"]);
  const write=(path,data)=>{const target=join(dest,path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,data);};
  const read=path=>{const p=join(root,path);if(!lstatSync(p).isFile()||lstatSync(p).isSymbolicLink())throw Error("Unexpected source file.");return readFileSync(p,"utf8");};
  mkdirSync(dest);
  try{
   for(const path of files){
    if(exclusions.has(path))continue;
-   if(path!=="src/native-digest.d.ts"&&!/^src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path))throw Error("Unexpected runtime path.");
+   if(path!=="src/native-digest.d.ts"&&!runtimeModules.has(path)&&!/^src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path))throw Error("Unexpected runtime path.");
    let data=read(path);
    if(path==="src/index.ts"){
     const before=data;
