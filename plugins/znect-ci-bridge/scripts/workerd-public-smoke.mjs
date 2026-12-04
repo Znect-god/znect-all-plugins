@@ -11,7 +11,7 @@ import {probePublic} from "./public-live-probe.mjs";
 const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const FixtureResponse=miniflare.Response??globalThis.Response;
 const bundle=process.argv[2];assert.ok(bundle,"Specify public Worker bundle");
-const origin="https://public.example";
+const origin="https://public.example",oauthClient="https://client.example/oauth-client",oauthRedirect="https://client.example/callback",oauthResource=origin+"/mcp/oauth";
 const uuid=n=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const projects=["alpha","beta"].map((name,i)=>({name,secret:"fixture-circle-"+name,manualWeb:(i===0?"c":"e").repeat(64),manualMcp:(i===0?"d":"f").repeat(64),slug:"gh/Example/"+name,project:uuid(100+i),run:uuid(200+i)}));
 const unexpected=[],calls=[];
@@ -41,6 +41,7 @@ let binaryBrowserActive=false;
 function out(status,value){return new FixtureResponse(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
  const u=new URL(request.url);
+ if(u.href===oauthClient&&request.method==="GET")return out(200,{client_id:oauthClient,client_name:"Fixture MCP",redirect_uris:[oauthRedirect],grant_types:["authorization_code","refresh_token"],response_types:["code"],token_endpoint_auth_method:"none"});
  if(u.origin==="https://api.github.com"){
   const p=githubProjects.find(p=>request.headers.get("authorization")==="Bearer "+p.token);
   if(!p||request.method!=="GET"||!u.pathname.startsWith("/repos/"+p.repository)){unexpected.push("unexpected GitHub authorization or scope");return out(403,{});}
@@ -91,7 +92,7 @@ async function outboundService(request){
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
-const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],bindings:{PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
+const options={modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal","global_fetch_strictly_public"],kvNamespaces:["OAUTH_KV"],bindings:{PUBLIC_OAUTH_ENABLED:"true",PUBLIC_OAUTH_ORIGIN:origin,PUBLIC_OAUTH_CLIENT_IDS:JSON.stringify([oauthClient]),PUBLIC_ARTIFACT_DOWNLOADS:"true",PUBLIC_GITHUB_ACTIONS_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_MCP_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:"true",PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40)},outboundService,cf:false,
  durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},
  ratelimits:{PUBLIC_ADMISSION_LIMITER:{namespace_id:"1234567",simple:{limit:60,period:60}},PUBLIC_READ_LIMITER:{namespace_id:"1234568",simple:{limit:60,period:60}}}};
 const mf=new Miniflare(convertV4MiniflareOptions(options));
@@ -104,7 +105,7 @@ try{
  for(const path of ["/","/connect/web","/connect/mcp"]){const page=await call(path);assert.equal(page.status,200);assert.ok((await page.text()).includes('id="ai-tutor-panel"'));}
  const create=async(p)=>{const response=await call("/public/session",{method:"POST",payload:{circleToken:p.secret,manualWebToken:p.manualWeb,manualMcpToken:p.manualMcp,projects:[{name:p.name,repository:"https://github.com/Example/"+p.name,circleProject:p.slug}]}});assert.equal(response.status,201,await response.clone().text());return response.json();};
  // Exercise the real MCP handler with only the copied MCP key, no Web key or tab state.
- const mcpCall=(token,name,args={},browser=true)=>mf.dispatchFetch(origin+(browser?"/browser/mcp":"/mcp"),{method:"POST",headers:{...directIP(token),...(browser?{origin,"x-znect-browser":"1"}:{}),authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":name},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
+ const mcpCall=(token,name,args={},browser=true,oauth=false)=>mf.dispatchFetch(origin+(oauth?"/mcp/oauth":browser?"/browser/mcp":"/mcp"),{method:"POST",headers:{...directIP(token),...(browser?{origin,"x-znect-browser":"1"}:{}),authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json, text/event-stream","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":name},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}})});
  async function mcpData(response){const text=await response.text();assert.equal(response.status,200,text);let rpc;if((response.headers.get("content-type")||"").includes("text/event-stream")){for(const block of text.split(/\r?\n\r?\n/)){const data=block.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trimStart()).join("\n");if(data){const item=JSON.parse(data);if(item.id===1){rpc=item;break;}}}}else rpc=JSON.parse(text);assert.ok(rpc&&!rpc.error&&!rpc.result?.isError,JSON.stringify(rpc));assert.equal(rpc.result.content[0].type,"text");return JSON.parse(rpc.result.content[0].text);}
  // Real Worker/SQLite acceptance for independent GitHub Web and MCP sessions.
  const ghCreate=async(p,mode)=>{
@@ -213,6 +214,42 @@ try{
   }
   assert.equal((await call("/browser/mcp",{method:"POST",token:keys.mcpToken,site:"https://foreign.example",marker:true,payload:{}})).status,403);
  }
+ // Real OAuth library, synthetic client metadata and real Workerd/KV/DO.
+ const oauthFetch=(path,init={})=>mf.dispatchFetch(origin+path,{...init,headers:{"cf-connecting-ip":"192.0.2.90",...(init.headers||{})}});
+ const resourceMeta=await oauthFetch("/.well-known/oauth-protected-resource/mcp/oauth");
+ assert.equal(resourceMeta.status,200);assert.equal((await resourceMeta.json()).resource,oauthResource);
+ const serverMeta=await oauthFetch("/.well-known/oauth-authorization-server");assert.equal(serverMeta.status,200);
+ const discovery=await serverMeta.json();assert.equal(discovery.issuer,origin);assert.equal(discovery.token_endpoint,origin+"/oauth/token");
+ assert.equal((await oauthFetch("/mcp/oauth")).status,401);
+ const verifier="fixture-code-verifier-"+"v".repeat(48),challenge=createHash("sha256").update(verifier).digest("base64url");
+ const authQuery=client=>new URLSearchParams({response_type:"code",client_id:client,redirect_uri:oauthRedirect,resource:oauthResource,scope:"ci:read offline_access",state:"fixture-state",code_challenge:challenge,code_challenge_method:"S256"});
+ async function consent(key,expectStatus=302){
+  const page=await oauthFetch("/oauth/authorize?"+authQuery(oauthClient));assert.equal(page.status,200,await page.clone().text());
+  const html=await page.text(),handle=/name="handle" value="([^"]+)"/.exec(html)?.[1],cookie=page.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(handle&&cookie);assert.ok(html.includes("Fixture MCP")&&!html.includes(key));
+  const body=new URLSearchParams({handle,decision:"approve",bridge_key:key});
+  const post=()=>oauthFetch("/oauth/authorize",{method:"POST",redirect:"manual",headers:{origin,cookie,"content-type":"application/x-www-form-urlencoded"},body});
+  const r=await post();assert.equal(r.status,expectStatus,await r.clone().text());
+  if(expectStatus!==302)return null;
+  const to=new URL(r.headers.get("location"));assert.equal(to.origin,"https://client.example");assert.equal(to.searchParams.get("state"),"fixture-state");assert.ok(to.searchParams.get("code"));
+  assert.notEqual((await post()).status,302);
+  return to.searchParams.get("code");
+ }
+ const exchange=async(code,verifierValue=verifier)=>oauthFetch("/oauth/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"authorization_code",code,client_id:oauthClient,redirect_uri:oauthRedirect,code_verifier:verifierValue,resource:oauthResource})});
+ const beforeOAuthIO=calls.length+githubCalls.length;
+ assert.equal((await oauthFetch("/oauth/authorize?"+authQuery("https://foreign.example/client"))).status,400);
+ await consent(a.webToken,401);await consent("circleci-mcp:"+projects[0].secret,401);
+ const codeA=await consent(a.mcpToken),codeB=await consent(projects[1].manualMcp);
+ const tokenA=await exchange(codeA),tokenB=await exchange(codeB);assert.equal(tokenA.status,200);assert.equal(tokenB.status,200);
+ const grantA=await tokenA.json(),grantB=await tokenB.json();assert.ok(grantA.access_token&&grantB.access_token&&grantA.refresh_token);
+ assert.notEqual((await exchange(codeA)).status,200);
+ for(const [grant,p] of [[grantA,projects[0]],[grantB,projects[1]]]){
+  const catalog=await mcpData(await mcpCall(grant.access_token,"list_projects",{},false,true));assert.equal(catalog.projects.length,1);assert.equal(catalog.projects[0].name,p.name);
+  const identity=await mcpData(await mcpCall(grant.access_token,"get_bridge_info",{},false,true));assert.equal(identity.transport,"oauth-https");
+  assert.equal((await mcpCall(grant.access_token,"list_projects",{},false)).status,401);
+  assert.equal((await call("/api/v1/projects",{token:grant.access_token})).status,401);
+ }
+ assert.equal(calls.length+githubCalls.length,beforeOAuthIO);
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
  const beforeCircleSecurity=calls.length;
  const circleIdentity=await mcpData(await mcpCall(a.mcpToken,"get_bridge_info",{},false));
@@ -233,6 +270,10 @@ try{
  assert.equal((await call("/public/session",{method:"DELETE",token:a.webToken})).status,204);
  assert.equal((await call("/api/v1/projects",{token:a.webToken})).status,401);
  assert.equal((await mcpCall(a.mcpToken,"list_projects")).status,401);
+ assert.equal((await mcpCall(grantA.access_token,"list_projects",{},false,true)).status,401);
+ assert.equal((await oauthFetch("/oauth/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",client_id:oauthClient,refresh_token:grantA.refresh_token,resource:oauthResource})})).status,400);
+ assert.equal((await mcpData(await mcpCall(grantB.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
+ console.log(JSON.stringify({e6_public_oauth_workerd:true,library:"1.4.0",pkce:true,explicit_consent:true,parent_revocation:true,independent_clients:true,external_client_verified:false}));
  assert.equal((await call("/api/v1/projects",{token:projects[0].manualWeb})).status,401);
  assert.equal((await mcpCall(projects[0].manualMcp,"list_projects")).status,401);
  assert.equal((await call("/api/v1/projects",{token:b.webToken})).status,200);

@@ -1,13 +1,14 @@
-// Explicit separate entrypoint. No private bindings, no cron, no OAuth or webhook routes.
+// Explicit separate entrypoint. No private bindings, cron or webhook routes; optional isolated OAuth delegation.
 import combined from "./index";
 import {BRIDGE_VERSION} from "./bridge-info";
-import {PublicSessionStore,PublicQuotaStore,publicSessionFetch,type PublicSessionEnv} from "./public-sessions";
+import {PublicSessionStore,PublicQuotaStore,publicSessionFetch,type PublicSessionEnv,type PublicMcpDelegation} from "./public-sessions";
+import type {PublicOAuthEnv} from "./public-oauth";
 import {publicLanding,publicDashboard} from "./public-ui";
 import {handleNativeArtifact,isNativeArtifactRoute,nativeArtifactConfigured,nativeArtifactGate,type NativeArtifactGate} from "./native-artifact";
 export {PublicSessionStore,PublicQuotaStore};
-type Env=PublicSessionEnv&{ZNECT_PUBLIC_SOURCE_SHA?:string;PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
+type Env=PublicOAuthEnv&{ZNECT_PUBLIC_SOURCE_SHA?:string;PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
 const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
-async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:NativeArtifactGate):Promise<Response>{
+async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:NativeArtifactGate,delegation?:PublicMcpDelegation):Promise<Response>{
   const url=new URL(request.url);
   if(url.protocol!=="https:"||!env.PUBLIC_READ_LIMITER||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER||!/^[a-f0-9]{64}$/.test(env.PUBLIC_SESSION_KEY||""))return Response.json({error:"public_sessions_unavailable"},{status:503,headers});
   const native=nativeArtifactConfigured(env.PUBLIC_ARTIFACT_DOWNLOADS,env.PUBLIC_SESSION_KEY,env.PUBLIC_QUOTA_STORE);
@@ -33,7 +34,16 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN??"",ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
    ...(config.ZNECT_GITHUB_ACTIONS_ENABLED==="true"&&env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"?{ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:config.ZNECT_GITHUB_ACTIONS_CREDENTIALS,...(artifactAdmission&&env.PUBLIC_ARTIFACT_DOWNLOADS==="true"&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true"?{ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true"}:{})}:{}),
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
+   MCP_DELEGATED_OAUTH:delegation?.expectedRevision?true:undefined,redactionOnlySecrets:delegation?.redactionOnlySecrets,
    MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined
-  },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,!gate);
+  },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,!gate&&!delegation,delegation);
 }
-export default {fetch:(request:Request,env:Env,ctx:ExecutionContext)=>fetchPublic(request,env,ctx)};
+export default {fetch:async(request:Request,env:Env,ctx:ExecutionContext)=>{
+ const path=new URL(request.url).pathname;
+ if(["/mcp/oauth","/oauth/authorize","/oauth/token","/.well-known/oauth-authorization-server","/.well-known/oauth-protected-resource/mcp/oauth"].includes(path)){
+  if(env.PUBLIC_OAUTH_ENABLED!=="true")return Response.json({error:"not_found"},{status:404,headers});
+  const {fetchPublicOAuth}=await import("./public-oauth");
+  return fetchPublicOAuth(request,env,ctx,(r,d)=>fetchPublic(r,env,ctx,undefined,d));
+ }
+ return fetchPublic(request,env,ctx);
+}};

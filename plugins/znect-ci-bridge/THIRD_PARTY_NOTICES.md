@@ -30,3 +30,7 @@ Re-read the three committed lockfiles at source checkpoint 2cc2a978b16d28f888967
 
 ## 05 December 2026 — E6 security dependency maintenance
 Combined lock only: cross-spawn 7.1.0 -> 7.1.2 (MIT) for GHSA-w3gc-668g-rf8f / CVE-2026-137197. Upstream v7.1.2 package manifest confirms identical dependencies/engines/license; package archive integrity matches the published dependency-update lock record (https://git.versun.me/versun/rea/commit/df38a7b3d8a2000808c5745609b8dad8c2000639). npm ci must verify the exact archive integrity and npm audit plus generated original notices must pass in CI. Independent edition locks have no cross-spawn entries and remain unchanged. No extra dependency or license-expression change; final release gates remain.
+
+
+## E6 optional OAuth provider dependency
+User-approved optional public OAuth integration pins @cloudflare/workers-oauth-provider 1.4.0 (MIT, no runtime dependency entries, upstream https://github.com/cloudflare/workers-oauth-provider/tree/v1.4.0). Archive hash from Cloudflare's own mcp/package-lock.json; npm ci integrity verification and audit/notice generation required. Preserve original LICENSE.txt. OAuth protocol implementation is third-party; Cibridge consent-to-connection and authorization boundary are original project code. Independent editions unchanged. Not release approval.

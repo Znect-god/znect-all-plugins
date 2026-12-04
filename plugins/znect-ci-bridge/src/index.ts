@@ -38,6 +38,8 @@ interface Env extends SetupEnv, WorkerOAuthEnv {
   artifactAdmission?:ArtifactTransferAdmission;
   MCP_REQUEST_ACCESS_TOKEN?: string;
   redactionOnlySecrets?: readonly string[];
+  /** Internal public OAuth dispatch metadata, not an authorization bypass. */
+  MCP_DELEGATED_OAUTH?:true;
   DIRECT_CATALOG_COMPLETE?: boolean;
   ZNECT_PRIVATE_RELAY_ENABLED?: string;
   /** Explicit opt-in for the maintainer's historical pilot only. */
@@ -801,6 +803,6 @@ export default {
     if (!(["GET", "POST", "DELETE"].includes(request.method))) {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, POST, DELETE" } });
     }
-    return createMcpHandler(() => createServer(env), { route: "/mcp", corsOptions: false })(request, env, ctx);
+    return createMcpHandler(() => createServer(env,env.MCP_DELEGATED_OAUTH===true), { route: "/mcp", corsOptions: false })(request, env, ctx);
   }
 };

@@ -66,6 +66,17 @@ function publicSecurityStatus(mode:"web"|"mcp",provider:"circleci"|"github-actio
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 type Stored={expires:number;envelope:Awaited<ReturnType<typeof seal>>};
 type SavedConnection={envelope:Awaited<ReturnType<typeof seal>>};
+// Internal OAuth delegation only. Never parsed from a network header, query or body.
+// Pin the exact sealed record, including manual-key generations, not just its alias.
+export type PublicMcpDelegation={expectedRevision?:string;observe?:(proof:{revision:string;provider:"circleci"|"github-actions";expiresAt:number|null})=>void;redactionOnlySecrets?:readonly string[]};
+async function checkDelegation(d:PublicMcpDelegation|undefined,mode:"web"|"mcp",supplied:string,stored:Stored,provider:"circleci"|"github-actions",persistent:boolean):Promise<boolean>{
+ if(!d)return true;
+ if(mode!=="mcp")return false;
+ const revision=await hash(JSON.stringify(["public-oauth-connection-v1",supplied,stored.envelope.iv,stored.envelope.data]));
+ if(d.expectedRevision!==undefined&&(!hex.test(d.expectedRevision)||!await safeEqual(revision,d.expectedRevision)))return false;
+ d.observe?.({revision,provider,expiresAt:persistent?null:stored.expires});
+ return true;
+}
 async function quota(env:PublicSessionEnv,kind:QuotaKind):Promise<Response|null>{
  const ns=env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("global-daily-v1"));
  const r=await stub.fetch("https://public-quota/"+kind,{method:"POST"});
@@ -217,7 +228,7 @@ function githubSessionConfig(value:PublicGithubInput,accessToken:string,mode:"we
  if(redactKnownSecrets(value.repository,{ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials,WEB_ACCESS_TOKEN:accessToken})!==value.repository)throw Error("unsafe_repository_label");
  return {CIRCLECI_TOKEN:"",WEB_ACCESS_TOKEN:mode==="web"?accessToken:"",...(mode==="mcp"?{MCP_ACCESS_TOKEN:accessToken}:{}),ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:credentials};
 }
-async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch:Dispatch,supplied:string,keepCleanup?:(task:Promise<void>)=>void):Promise<Response>{
+async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch:Dispatch,supplied:string,keepCleanup?:(task:Promise<void>)=>void,delegation?:PublicMcpDelegation):Promise<Response>{
  const url=new URL(request.url),path=url.pathname,sessionPath=path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH,connectionPath=path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH,management=sessionPath||connectionPath,create=management&&request.method==="POST",revoke=management&&request.method==="DELETE";
  const persistent=connectionPath||!management&&supplied.startsWith("gha-saved-");
  const mode=path===GITHUB_MCP_SESSION_PATH||path===GITHUB_MCP_SAVED_PATH||!management&&(supplied.startsWith("gha-mcp:")||supplied.startsWith("gha-saved-mcp:"))?"mcp":"web";
@@ -282,6 +293,7 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
   let config:Config,value:PublicGithubInput;
   try{value=await unsealGithubSession(stored.envelope,key(env,id),mode,persistent);config=githubSessionConfig(value,supplied,mode);}catch{return denied();}
   if(revoke){const result=await object.fetch(storagePath,{method:"DELETE",...(persistent?{body:JSON.stringify({expectedIv:stored.envelope.iv})}:{})});return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):result.status===409?json({error:"connection_changed"},409):denied();}
+  if(!await checkDelegation(delegation,mode,supplied,stored,"github-actions",persistent))return denied();
   const blocked=await quota(env,"read");if(blocked)return blocked;
   if(securityRead)return publicSecurityStatus(mode,"github-actions",persistent,stored.expires);
   // Bound each MCP POST to a single JSON-RPC object, no batch amplification.
@@ -312,7 +324,7 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
  }catch{return json({error:"session_unavailable"},503);}
 }
 // Only the exact authenticated session config reaches an existing read-only handler.
-export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch,keepCleanup?:(task:Promise<void>)=>void,allowLegacy=true):Promise<Response>{
+export async function publicSessionFetch(request:Request,env:PublicSessionEnv,dispatch:Dispatch,keepCleanup?:(task:Promise<void>)=>void,allowLegacy=true,delegation?:PublicMcpDelegation):Promise<Response>{
  const url=new URL(request.url),path=url.pathname;
  if(url.protocol!=="https:"||!hex.test(env.PUBLIC_SESSION_KEY||"")||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER)return json({error:"public_sessions_unavailable"},503);
  if(url.searchParams.has("token")||url.searchParams.has("access_token")||request.headers.has("cookie"))return json({error:"unsupported_credentials"},400);
@@ -320,7 +332,11 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  if(securityRead&&(url.search||request.headers.has("origin")&&!secureOrigin(request,url)))return json({error:"invalid_request"},403);
  if(securityRead&&request.method!=="GET")return json({error:"method_not_allowed"},405);
  const githubSupplied=/^Bearer ([^ ]+)$/.exec(request.headers.get("authorization")||"")?.[1]||"";
- if(path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH||path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH||githubSupplied.startsWith("gha-web:")||githubSupplied.startsWith("gha-mcp:")||githubSupplied.startsWith("gha-saved-web:")||githubSupplied.startsWith("gha-saved-mcp:"))return githubPublicSession(request,env,dispatch,githubSupplied,keepCleanup);
+ if(delegation){
+  if(path!=="/public/security/mcp"&&(path!=="/mcp"||!delegation.expectedRevision)||url.search||isDirectCredential(githubSupplied))return denied();
+  allowLegacy=false;
+ }
+ if(path===GITHUB_SESSION_PATH||path===GITHUB_MCP_SESSION_PATH||path===GITHUB_WEB_SAVED_PATH||path===GITHUB_MCP_SAVED_PATH||githubSupplied.startsWith("gha-web:")||githubSupplied.startsWith("gha-mcp:")||githubSupplied.startsWith("gha-saved-web:")||githubSupplied.startsWith("gha-saved-mcp:"))return githubPublicSession(request,env,dispatch,githubSupplied,keepCleanup,delegation);
  if(path.startsWith("/api/v1/github-actions/"))return denied();
  const checkMode=path==="/public/connection/web/check"?"web":path==="/public/connection/mcp/check"?"mcp":null;
  const verifyMode=path==="/public/connection/web/verify"?"web":path==="/public/connection/mcp/verify"?"mcp":null;
@@ -456,6 +472,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     if(verifyConnection)return json({mode,saved:true,retention:"until_deleted",projects:parseProjectRegistry(config.ZNECT_PROJECT_REGISTRY).projects.length});
     if(checkConnection)return json({mode,registered:true,retention:"until_deleted"});
     if(deleteConnection){const result=await permanent.fetch("https://public-session/connection",{method:"DELETE",body:JSON.stringify({expectedIv:saved.envelope.iv})});if(result.status===409)return json({error:"connection_changed"},409);return result.status===204?new Response(null,{status:204,headers:{"cache-control":"no-store"}}):denied();}
+    if(!await checkDelegation(delegation,mode,supplied,saved as Stored,"circleci",true))return denied();
     const blocked=await quota(env,"read");if(blocked)return blocked;
     if(securityRead)return publicSecurityStatus(mode,"circleci",true);
     const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
@@ -484,6 +501,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   else if(!await safeEqual(supplied,expected))return denied();
   if(checkConnection)return json({mode,registered:true,retention:"temporary",expiresAt:new Date(stored.expires).toISOString()});
   if(revoke){const result=await object.fetch("https://public-session/session",{method:"DELETE"});if(result.status!==204)return denied();await Promise.allSettled([config.PUBLIC_MANUAL_WEB_ALIAS,config.PUBLIC_MANUAL_MCP_ALIAS].filter((v):v is string=>!!v).map(a=>stub(env,a).fetch("https://public-session/alias",{method:"DELETE",body:JSON.stringify({id})})));return new Response(null,{status:204,headers:{"cache-control":"no-store"}});}
+  if(!await checkDelegation(delegation,mode,supplied,stored,"circleci",false))return denied();
   const blocked=await quota(env,"read");if(blocked)return blocked;
   if(securityRead)return publicSecurityStatus(mode,"circleci",false,stored.expires);
   if(browserMcp){

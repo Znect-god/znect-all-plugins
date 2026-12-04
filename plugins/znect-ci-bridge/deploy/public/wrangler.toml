@@ -2,7 +2,7 @@
 name = "znect-ci-bridge-public-candidate"
 main = "../../src/public-worker.ts"
 compatibility_date = "2026-11-11"
-compatibility_flags = ["nodejs_compat", "enable_request_signal"]
+compatibility_flags = ["nodejs_compat", "enable_request_signal", "global_fetch_strictly_public"]
 workers_dev = false
 preview_urls = false
 [observability]
@@ -29,7 +29,11 @@ namespace_id = "2026112702"
   limit = 60
   period = 60
 # PUBLIC_SESSION_KEY must be a 64-char random lowercase hex secret.
-# No production routes, shared settings, OAuth, scheduled handlers or event storage.
+# No production routes, shared settings, scheduled handlers or event storage.
+# Optional OAuth is OFF by default. To enable after acceptance, configure
+# PUBLIC_OAUTH_ENABLED=true, PUBLIC_OAUTH_ORIGIN (exact HTTPS origin),
+# PUBLIC_OAUTH_CLIENT_IDS (JSON array of allowed CIMD document URLs) and
+# bind a dedicated free-tier KV namespace as OAUTH_KV. Never use a shared namespace.
 
 [[durable_objects.bindings]]
 name = "PUBLIC_QUOTA_STORE"
