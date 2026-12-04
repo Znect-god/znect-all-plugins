@@ -1,5 +1,7 @@
 {
-  "operation": "inspect-1.0-upload-result",
-  "observed_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
-  "upload_run": 47302558927
+  "operation": "preview-activate-original-1.0",
+  "version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "source_sha": "ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa",
+  "validation_run": 47301312992,
+  "inspection_run": 47303258971
 }
