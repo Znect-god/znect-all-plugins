@@ -1,0 +1,161 @@
+// Protected operator transport for the existing Cibridge 1.0.0 Web API.
+// Never publishes raw private CI output, tokens, arbitrary paths or identifiers.
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+const RUNTIME="16e293eab69e6522392627084ba4090f30ac4dc9";
+const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HASH=/^[0-9a-f]{64}$/;
+function requestShape(q){
+ const keys="job_sha256,not_after,not_before,operation,recipe_sha256,request_id,source_sha,workflow_sha256";
+ const date=s=>typeof s==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s.replace("Z",".000Z");
+ if(!q||typeof q!=="object"||Object.keys(q).sort().join(",")!==keys||q.operation!=="web_job_read"||!/^cibridge-web-read-\d{8}-\d{6}$/.test(q.request_id)||q.source_sha!==RUNTIME||![q.recipe_sha256,q.workflow_sha256,q.job_sha256].every(x=>typeof x==="string"&&HASH.test(x))||!date(q.not_before)||!date(q.not_after)||Date.parse(q.not_after)<=Date.parse(q.not_before)||Date.parse(q.not_after)-Date.parse(q.not_before)>3600000)throw Error("invalid_request");
+ return q;
+}
+function causes(s){
+ const rules=[["timeout",/context deadline exceeded|timed out|No output has been received/i],["image",/failed to resolve source metadata|pull access denied/i],["host_packages",/Failed to fetch|Unable to locate package|does not have a Release file/i],["input_archive",/download unavailable or archive hash mismatch/i],["gradle_input",/Dependency verification failed|No cached version .*available for offline mode|Could not resolve all files/i],["approval",/OPENMW_NATIVE_GATE_CLOSED|central execution gate closed/i],["disk",/OPENMW_DISK_SPACE_INSUFFICIENT|No space left on device/i],["tools",/OPENMW_HOST_TOOL_MISSING|command not found/i],["integrity",/(?:hash|digest|checksum|sha256)[^\n]*mismatch|LOCK_MISMATCH/i],["download",/HTTP[^\n]{0,80}\b(?:429|50[0234])\b|error: downloading/i],["link",/undefined reference|undefined symbol|cannot find -l/i],["include",/fatal error:.*(?:file not found|No such file)|cannot find package/i],["memory",/out of memory|oom-kill|killed signal terminated program/i],["native_compile",/(?:fatal error|error):[^\n]*|ninja: build stopped|make(?:\[\d+\])?: \*\*\*/i],["gradle_failure",/BUILD FAILED|FAILURE: Build failed/i],["permission",/Permission denied|Operation not permitted/i],["network",/Temporary failure resolving|Could not resolve host|Connection refused/i],["docker",/Error response from daemon|failed to solve/i]];
+ return rules.filter(([,re])=>re.test(s)).map(([k])=>k);
+}
+function safeCode(e){
+ const s=e?.message;
+ return typeof s==="string"&&/^(?:http_[1-5]\d\d|invalid_request|wrong_runtime|scope_denied|catalog_invalid|candidate_limit|job_not_found|job_ambiguous|job_identity|log_identity|artifact_identity|response_limit|transport_failed|invalid_response)$/.test(s)?s:"read_failed";
+}
+async function inspect(q,get,hash){
+ requestShape(q);
+ const health=await get("/health",null);
+ if(health?.status!=="ok"||health?.configured_source_sha!==RUNTIME)throw Error("wrong_runtime");
+ const catalog=await get("/api/v1/projects");
+ const ps=(catalog?.projects??[]).filter(p=>p.id==="znect-build"),cs=ps.length===1?(ps[0].connections??[]).filter(c=>c.id==="circleci-main"&&c.provider==="circleci"):[];
+ if(ps.length!==1||cs.length!==1)throw Error("scope_denied");
+ const scope={project_id:"znect-build",connection_id:"circleci-main"};
+ const read=(p,more={})=>get(p,{...scope,...more});
+ const listing=await read("/api/v1/runs",{limit:30});
+ if(!Array.isArray(listing?.runs)||listing.runs.length>30)throw Error("catalog_invalid");
+ const candidates=listing.runs.filter(r=>UUID.test(r?.id??"")&&Date.parse(r.createdAt)>=Date.parse(q.not_before)&&Date.parse(r.createdAt)<=Date.parse(q.not_after)&&(!r.commitSha||(/^[a-f0-9]{40}$/i.test(r.commitSha)&&hash(r.commitSha.toLowerCase())===q.recipe_sha256)));
+ if(candidates.length>5)throw Error("candidate_limit");
+ const matches=[];
+ for(const r of candidates){
+  const d=await read("/api/v1/runs/"+r.id);
+  if(d?.run?.id!==r.id||!Array.isArray(d.workflows))continue;
+  if(d.run.commitSha&&hash(String(d.run.commitSha).toLowerCase())!==q.recipe_sha256)continue;
+  for(const w of d.workflows)if(UUID.test(w?.workflow?.id??"")&&hash(w.workflow.id.toLowerCase())===q.workflow_sha256){
+   for(const j of w.jobs??[])if(UUID.test(j?.id??"")&&hash(j.id.toLowerCase())===q.job_sha256)matches.push({id:j.id,workflow:w.workflow.id,recipe_verified:!!(d.run.commitSha||r.commitSha)});
+  }
+ }
+ if(matches.length!==1)throw Error(matches.length?"job_ambiguous":"job_not_found");
+ const m=matches[0],jobPath="/api/v1/jobs/"+m.id;
+ const d=await read(jobPath);
+ if(d?.job_id!==m.id||d.project_id!==scope.project_id||d.connection_id!==scope.connection_id||d.read_only!==true||d.job?.id!==m.id||d.job?.workflowId!==m.workflow)throw Error("job_identity");
+ const status=["failed","success","succeeded","started","running","queued","canceled","cancelled","ended","not_run","blocked","on_hold","error"].includes(d.job.status)?d.job.status:"unknown";
+ const result={version:1,request_id:q.request_id,runtime:"1.0.0",transport:"web-rest",project:"znect-build",job_match:true,workflow_match:true,recipe_verified:m.recipe_verified,job_status:status,catalog_count:listing.runs.length,candidate_count:candidates.length,steps:[],artifacts:[],observed:[],partial:true};
+ const observed=new Set();
+ const note=(s)=>{for(const c of causes(s))observed.add(c);};
+ const actions=(Array.isArray(d.job.steps)?d.job.steps:[]).flatMap(s=>(Array.isArray(s.actions)?s.actions:[]).map(a=>({...a,execution:s.execution}))).filter(a=>Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000&&Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000&&a.isInsignificant!==true);
+ const failed=actions.filter(a=>a.status==="failed"||a.outcome==="failed"||(Number.isInteger(a.exitCode)&&a.exitCode!==0));
+ const selected=(failed.length?failed:actions.filter(a=>a.name==="Compile ARM64 and assemble mainlineDebug")).slice(0,3);
+ if(!selected.length&&["failed","error","ended"].includes(status))selected.push(...actions.slice(-2));
+ for(const a of selected){
+  const rec={step:a.stepNumber,execution:a.execution,exit:Number.isSafeInteger(a.exitCode)&&Math.abs(a.exitCode)<=255?a.exitCode:null,streams:{}};
+  for(const stream of ["stderr","stdout"]){
+   try{
+    const p={step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000},v=await read(jobPath+"/logs",p);
+    if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.step_num!==p.step_num||v.execution!==p.execution||v.stream!==stream||typeof v.output!=="string"||v.output.length>40000)throw Error("log_identity");
+    note(v.output);rec.streams[stream]={read:true,chars:v.output.length,truncated:v.truncated===true};
+   }catch(e){if(safeCode(e)==="http_429")throw e;rec.streams[stream]={read:false,error:safeCode(e)};}
+  }
+  result.steps.push(rec);
+ }
+ try{
+  const a=await read(jobPath+"/artifacts");
+  if(a?.job_id!==m.id||a.project_id!==scope.project_id||a.connection_id!==scope.connection_id||!Array.isArray(a.artifacts))throw Error("artifact_identity");
+  const names=["diagnostics.json","build.log","assistant-summary.json","phase.txt","exit-code.txt"];
+  const chosen=[];
+  for(const name of names){
+   const rows=a.artifacts.filter(x=>typeof x.path==="string"&&x.path.length<=512&&x.path.split("/").pop()===name&&!x.path.split("/").some(y=>!y||y==="."||y==="..")&&!/\\|[\u0000-\u001f\u007f]|(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(x.path));
+   if(rows.length===1)chosen.push({name,row:rows[0]});
+   else if(name==="diagnostics.json"&&rows.length<=3)for(const row of rows)chosen.push({name,row});
+  }
+  result.artifact_count=a.artifacts.length;
+  for(const {name,row} of chosen.slice(0,5)){
+   const rec={type:name,read:false};
+   try{
+    const p={artifact_path:row.path,max_chars:40000,...(Number.isSafeInteger(row.execution)&&row.execution>=0?{execution:row.execution}:{})};
+    const v=await read(jobPath+"/artifact",p);
+    if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.artifact_path!==row.path||(p.execution!==undefined&&v.execution!==p.execution)||typeof v.content!=="string"||v.content.length>40000)throw Error("artifact_identity");
+    rec.read=true;rec.chars=v.content.length;rec.truncated=v.truncated===true;
+    note(v.content);
+    if(!rec.truncated&&name==="diagnostics.json"){
+     try{
+      const j=JSON.parse(v.content);
+      if(Number.isInteger(j.returncode)&&Math.abs(j.returncode)<=255)rec.exit=j.returncode;
+      if(typeof j.first_error==="string")note(j.first_error);
+      for(const f of Array.isArray(j.findings)?j.findings.slice(0,20):[]){
+       if(["image","host_packages","input_archive","gradle_input","approval","disk","tools","integrity","download","link","include","memory"].includes(f?.category))observed.add(f.category);
+       if(typeof f?.observed==="string")note(f.observed);
+      }
+     }catch{}
+    }
+    if(!rec.truncated&&name==="phase.txt"&&["image","transfer","prepare","native","package","complete"].includes(v.content.trim()))rec.phase=v.content.trim();
+    if(!rec.truncated&&name==="exit-code.txt"&&/^\d{1,3}$/.test(v.content.trim())&&Number(v.content.trim())<=255)rec.exit=Number(v.content.trim());
+   }catch(e){if(safeCode(e)==="http_429")throw e;rec.error=safeCode(e);}
+   result.artifacts.push(rec);
+  }
+ }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
+ result.observed=[...observed].sort();
+ result.log_reads=result.steps.flatMap(x=>Object.values(x.streams)).filter(x=>x.read&&x.chars>0).length;
+ result.artifact_reads=result.artifacts.filter(x=>x.read&&x.chars>0).length;
+ return result;
+}
+async function selfTest(){
+ const a="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",b="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",c="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+ const recipe="d".repeat(40),hash=v=>({[recipe]:"1".repeat(64),[b]:"2".repeat(64),[c]:"3".repeat(64)})[v]??"0".repeat(64);
+ const q={operation:"web_job_read",request_id:"cibridge-web-read-20261204-073100",source_sha:RUNTIME,recipe_sha256:hash(recipe),workflow_sha256:hash(b),job_sha256:hash(c),not_before:"2026-12-04T05:00:00Z",not_after:"2026-12-04T05:20:00Z"};
+ const base={job_id:c,project_id:"znect-build",connection_id:"circleci-main",read_only:true};
+ const fixture=async(p,x)=>{
+  if(p==="/health")return {status:"ok",configured_source_sha:RUNTIME};
+  if(p==="/api/v1/projects")return {projects:[{id:"znect-build",connections:[{id:"circleci-main",provider:"circleci"}]}]};
+  if(p==="/api/v1/runs")return {runs:[{id:a,createdAt:"2026-12-04T05:05:30Z",commitSha:recipe}]};
+  if(p==="/api/v1/runs/"+a)return {run:{id:a,commitSha:recipe},workflows:[{workflow:{id:b},jobs:[{id:c}]}]};
+  if(p==="/api/v1/jobs/"+c)return {...base,job:{id:c,workflowId:b,status:"failed",steps:[{execution:0,actions:[{stepNumber:104,status:"failed",exitCode:1}]}]}};
+  if(p.endsWith("/logs"))return {...base,step_num:x.step_num,execution:x.execution,stream:x.stream,output:"context deadline exceeded\nPRIVATE_FIXTURE_DO_NOT_PRINT",truncated:false};
+  if(p.endsWith("/artifacts"))return {...base,artifacts:[{path:"report/diagnostics.json",execution:0}]};
+  if(p.endsWith("/artifact"))return {...base,artifact_path:x.artifact_path,execution:0,content:'{"returncode":1,"first_error":"undefined reference PRIVATE_FIXTURE_DO_NOT_PRINT"}',truncated:false};
+  throw Error("unexpected_fixture_path");
+ };
+ const assert=(cond)=>{if(!cond)throw Error("self_test_failed");};
+ const reject=async(fn,code)=>{let actual;try{await fn();}catch(e){actual=e.message;}assert(actual===code);};
+ const r=await inspect(q,fixture,hash);
+ assert(r.log_reads===2&&r.artifact_reads===1&&r.recipe_verified&&r.observed.includes("timeout")&&r.observed.includes("link")&&!JSON.stringify(r).includes("PRIVATE_FIXTURE"));
+ await reject(()=>inspect({...q,extra:"x"},fixture,hash),"invalid_request");
+ await reject(()=>inspect({...q,source_sha:"0".repeat(40)},fixture,hash),"invalid_request");
+ await reject(()=>inspect({...q,not_after:"2026-12-05T05:00:00Z"},fixture,hash),"invalid_request");
+ await reject(()=>inspect(q,(p,x)=>p==="/health"?{status:"ok",configured_source_sha:"0".repeat(40)}:fixture(p,x),hash),"wrong_runtime");
+ await reject(()=>inspect(q,(p,x)=>p==="/api/v1/projects"?{projects:[{id:"forge",connections:[]}]}:fixture(p,x),hash),"scope_denied");
+ await reject(()=>inspect(q,(p,x)=>p==="/api/v1/jobs/"+c?{...base,job:{id:c,workflowId:a}}:fixture(p,x),hash),"job_identity");
+ await reject(()=>inspect(q,(p,x)=>p.endsWith("/logs")?Promise.reject(Error("http_429")):fixture(p,x),hash),"http_429");
+ const partial=await inspect(q,async(p,x)=>p.endsWith("/logs")?{...await fixture(p,x),step_num:999}:fixture(p,x),hash);
+ assert(partial.log_reads===0&&partial.artifact_reads===1&&partial.partial);
+ return 9;
+}
+async function get(path,params){
+ if(!/^\/(?:health|api\/v1\/(?:projects|runs(?:\/[0-9a-f-]{36})?|jobs\/[0-9a-f-]{36}(?:\/(?:logs|artifacts|artifact))?))$/i.test(path))throw Error("invalid_request");
+ const token=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN;
+ const url=new URL(path,ORIGIN);
+ if(params)url.search=new URLSearchParams(params).toString();
+ let res;
+ try{res=await fetch(url,{method:"GET",headers:{Accept:"application/json",...(path==="/health"?{}:{Authorization:"Bearer "+token})},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("transport_failed");}
+ if(!res.ok){await res.body?.cancel().catch(()=>{});throw Error("http_"+res.status);}
+ const chunks=[];let n=0;
+ for await(const part of res.body){n+=part.length;if(n>1024*1024)throw Error("response_limit");chunks.push(part);}
+ try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
+}
+try{
+ if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/9 PASS");}
+ else{
+  if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{64}$/.test(process.env.LEGACY_WEB_ACCEPTANCE_TOKEN??""))throw Error("invalid_request");
+  const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
+  const result=await inspect(q,get,v=>createHash("sha256").update(v).digest("hex"));
+  console.log("CIBRIDGE_WEB_RECEIPT "+JSON.stringify(result));
+  if(!result.log_reads&&!result.artifact_reads)process.exitCode=1;
+ }
+}catch(e){console.error("CIBRIDGE_WEB_READ_FAILED "+safeCode(e));process.exitCode=1;}
