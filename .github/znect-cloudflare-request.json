@@ -1,4 +1,5 @@
 {
-  "operation": "inspect",
-  "request_id": "e6-staging-credential-hold-20261205"
+  "operation": "oauth_staging_create",
+  "request_id": "e6-oauth-staging-admin-token-20261205",
+  "source_sha": "3efe10b6123f9c83d7c579e4885e019237963602"
 }
