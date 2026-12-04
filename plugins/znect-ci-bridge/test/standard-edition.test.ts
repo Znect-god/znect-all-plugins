@@ -109,6 +109,15 @@ describe("independent Standard artifact admission",()=>{
   expect(Array.from(new Uint8Array(await r.arrayBuffer()))).toEqual([...bytes]);
   const next=await worker.fetch(request(route),configured,ctx);expect(next.status).toBe(200);await next.arrayBuffer();
   expect(provider).toHaveBeenCalledTimes(8);
-  expect(JSON.stringify([...values.values()])).not.toContain("circle-secret");
+  const origin="https://bridge.example",scope={project_id:"forge",connection_id:"circle",job_id:jid,artifact_path:path,execution:0};
+  const issue=(e=configured)=>worker.fetch(new Request(origin+"/artifact-transfer/ticket",{method:"POST",headers:{Origin:origin,Authorization:"Bearer web-secret","Content-Type":"application/json"},body:JSON.stringify(scope)}),e,ctx);
+  const redeem=(ticket:string,e=configured)=>worker.fetch(new Request(origin+"/artifact-transfer/redeem",{method:"POST",headers:{Origin:origin,"Content-Type":"application/x-www-form-urlencoded"},body:"ticket="+ticket}),e,ctx);
+  const first=await issue();expect(first.status).toBe(201);const ticket=(await first.json() as any).ticket;
+  const changed={...configured,ZNECT_PROJECT_REGISTRY:registry.replace("gh/Znect-god/znect-forge","gh/Other/repo")};
+  const rejected=await redeem(ticket,changed);expect(rejected.status).toBe(403);
+  expect((await redeem(ticket)).status).toBe(409);
+  const nextTicket=(await (await issue()).json() as any).ticket;
+  const downloaded=await redeem(nextTicket);expect(downloaded.status).toBe(200);expect([...new Uint8Array(await downloaded.arrayBuffer())]).toEqual([...bytes]);
+  expect(JSON.stringify([...values.values()])).not.toContain("circle-secret");expect(JSON.stringify([...values.values()])).not.toContain("web-secret");
  });
 });

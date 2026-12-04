@@ -253,7 +253,7 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
       const admit=createArtifactAdmission(namespace,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
       env={...env,artifactAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
     }
-    if(gate&&(!native||!await nativeArtifactGate(gate,{...env,ZNECT_PROJECT_REGISTRY:readConfigText(env,"ZNECT_PROJECT_REGISTRY")},secret!)))return json({error:"native_artifact_scope_changed"},403);
+    if(gate&&(!native||!await nativeArtifactGate(gate,env,secret!)))return json({error:"native_artifact_scope_changed"},403);
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;

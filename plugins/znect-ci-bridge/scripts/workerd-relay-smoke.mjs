@@ -1,6 +1,7 @@
 // Real bundled Worker + local workerd; all external requests are intercepted.
 // No actual CircleCI/GitHub credentials, account access, deployment or CI mutations.
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {browserAcceptance} from "./browser-acceptance.mjs";
 import {resolve,dirname} from "node:path";
 import miniflare from "miniflare";
@@ -41,6 +42,9 @@ const policy={version:1,destination:{repository:dest,branch:ref},report_destinat
 const handlers=[],unexpected=[];
 let binaryFixtureActive=false;
 const binaryFixturePath="build/cibridge-fixture.bin",binaryFixtureBytes=new Uint8Array([0,255,1,128,42,19]);
+const largeFixtureSize=9*1024*1024,largeFixtureBlock=new Uint8Array(64*1024);
+for(let i=0;i<largeFixtureBlock.length;i++)largeFixtureBlock[i]=(i*17+31)&255;
+const largeFixtureHash=()=>{const h=createHash("sha256");for(let i=0;i<largeFixtureSize;i+=largeFixtureBlock.length)h.update(largeFixtureBlock);return h.digest("hex");};
 function fixturePool(origin){
  return {intercept(criteria){return {reply(fn){handlers.push({origin,criteria,fn});return {persist(){}};}};}};
 }
@@ -48,10 +52,13 @@ const gh=fixturePool("https://api.github.com"),ci=fixturePool("https://circleci.
 async function outboundService(request){
  const url=new URL(request.url),path=url.pathname+url.search;
  if(binaryFixtureActive&&request.method==="GET"&&url.origin==="https://circleci.com"&&url.pathname==="/api/v3/jobs/"+fixtures[0].job+"/artifacts"&&request.headers.get("authorization")==="Bearer "+circle){
-  providerCalls++;return new FixtureResponse(JSON.stringify({data:[{attributes:{path:binaryFixturePath,size:binaryFixtureBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/fixture.bin?signature=private"}},{attributes:{path:"build/large-fixture.apk",size:100*1024*1024,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}]}),{headers:{"content-type":"application/json"}});
+  providerCalls++;return new FixtureResponse(JSON.stringify({data:[{attributes:{path:binaryFixturePath,size:binaryFixtureBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/fixture.bin?signature=private"}},{attributes:{path:"build/large-fixture.apk",size:largeFixtureSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}]}),{headers:{"content-type":"application/json"}});
  }
  if(binaryFixtureActive&&request.method==="GET"&&url.href==="https://fixture.s3.amazonaws.com/fixture.bin?signature=private"&&!request.headers.has("authorization")&&!request.headers.has("circle-token")){
   providerCalls++;return new FixtureResponse(binaryFixtureBytes,{headers:{"content-length":String(binaryFixtureBytes.length),"content-type":"text/html","x-private-header":"fixture"}});
+ }
+ if(binaryFixtureActive&&request.method==="GET"&&url.href==="https://fixture.s3.amazonaws.com/large.apk"&&!request.headers.has("authorization")&&!request.headers.has("circle-token")){
+  providerCalls++;let n=0;return new FixtureResponse(new ReadableStream({pull(c){if(n===largeFixtureSize){c.close();return;}n+=largeFixtureBlock.length;c.enqueue(largeFixtureBlock.slice());}},{highWaterMark:0}),{headers:{"content-length":String(largeFixtureSize)}});
  }
  const h=handlers.find(({origin,criteria:c})=>origin===url.origin&&c.method===request.method&&
    (typeof c.path==="function"?c.path(path):c.path===path)&&Object.entries(c.headers??{}).every(([k,v])=>request.headers.get(k)===v));
@@ -148,7 +155,7 @@ try{
   console.log(JSON.stringify({e3_independent_standard_binary:true,bytes:binaryFixtureBytes.length,exact_bytes:true,private_header_removed:true,external_network:false}));
  }
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
-   await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes]}}:{})});
+   await browserAcceptance(mf,{edition,web,projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes],largeFilename:"large-fixture.apk",largeSize:largeFixtureSize,largeHash:largeFixtureHash()}}:{})});
    assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
  }
  binaryFixtureActive=false;

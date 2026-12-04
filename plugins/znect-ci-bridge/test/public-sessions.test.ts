@@ -821,7 +821,8 @@ describe("opt-in authenticated public binary download",()=>{
   });vi.stubGlobal("fetch",provider);
   const call=(p:string,method="GET",token?:string,data?:unknown,extra:Record<string,string>={})=>publicWorker.fetch(new Request(host+p,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{}),...extra},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
   const session=async()=>{const r=await call("/public/session","POST",undefined,input("alpha",circleA));expect(r.status).toBe(201);return await r.json() as any;};
-  return {call,session,provider,cancel,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;},setStorageQuery:(value:string)=>{storageQuery=value;}};
+  const redeem=(ticket:string,extra:Record<string,string>={},suffix="")=>publicWorker.fetch(new Request(host+"/artifact-transfer/redeem"+suffix,{method:"POST",headers:{Origin:host,"Content-Type":"application/x-www-form-urlencoded","Sec-Fetch-Site":"same-origin",...extra},body:"ticket="+ticket}),env,{} as any);
+  return {call,session,provider,cancel,redeem,setEtag:(value:string)=>{etag=value;},setRangeBehavior:(value:string)=>{rangeBehavior=value;},setStorageQuery:(value:string)=>{storageQuery=value;}};
  }
  it("keeps download disabled by default and rejects wrong mode, anonymous and range before provider reads",async()=>{
   const disabled=binaryFixture(false),a=await disabled.session(),before=disabled.provider.mock.calls.length;
@@ -875,6 +876,39 @@ describe("opt-in authenticated public binary download",()=>{
   for(const range of ["bytes=0-","bytes=4-7","bytes=-4","bytes=4-,8-","bytes=3000000000-"])expect((await f.call(route,"GET",a.webToken,undefined,{Range:range,"If-Range":tag})).status).toBe(400);
   expect((await f.call(route,"GET",a.webToken,undefined,{Range:"bytes=4-","If-Range":"W/"+tag})).status).toBe(400);
   expect(f.provider.mock.calls.length).toBe(before);
+ });
+ it("issues only scoped Web tickets, consumes once, and rejects tampering, foreign origin and expired or revoked grants",async()=>{
+  const f=binaryFixture(),a=await f.session(),scope={project_id:"project-1",connection_id:"circleci",job_id:jid,artifact_path:path,execution:0};
+  const issue=()=>f.call("/artifact-transfer/ticket","POST",a.webToken,scope);
+  expect((await f.call("/artifact-transfer/ticket","POST",a.mcpToken,scope)).status).toBe(401);
+  expect((await f.call("/artifact-transfer/ticket","POST",a.webToken,{...scope,artifact_path:"unknown.apk"})).status).toBe(403);
+  expect((await f.call("/artifact-transfer/ticket","POST",a.webToken,scope,{Origin:"https://evil.example"})).status).toBe(403);
+  expect((await f.call("/artifact-transfer/ticket","GET",a.webToken)).status).toBe(405);
+  const r=await issue();expect(r.status).toBe(201);const data=await r.json() as any;
+  expect(data.format).toBe("native-post-v1");expect(data.expires_in_seconds).toBe(60);
+  expect(data.ticket).not.toContain(a.webToken);expect(data.ticket).not.toContain("circle-test");expect(r.headers.get("cache-control")).toContain("no-store");
+  const parts=data.ticket.split(".");parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
+  const before=f.provider.mock.calls.length;
+  expect((await f.redeem(parts.join("."))).status).toBe(403);
+  expect((await f.redeem(data.ticket,{Origin:"https://evil.example"})).status).toBe(403);
+  expect((await f.redeem(data.ticket,{"Sec-Fetch-Site":"cross-site"})).status).toBe(403);
+  expect((await f.redeem(data.ticket,{},"?extra=1")).status).toBe(403);
+  expect((await f.redeem(data.ticket,{Range:"bytes=4-"})).status).toBe(403);
+  expect(f.provider.mock.calls.length).toBe(before);
+  const both=await Promise.all([f.redeem(data.ticket),f.redeem(data.ticket)]);
+  expect(both.map(x=>x.status).sort()).toEqual([200,409]);
+  const download=both.find(x=>x.status===200)!;
+  expect(download.headers.get("accept-ranges")).toBe("none");expect(download.headers.has("etag")).toBe(false);
+  expect(download.headers.get("content-disposition")).toBe('attachment; filename="app.apk"');
+  expect([...new Uint8Array(await download.arrayBuffer())]).toEqual([0,255,1,128,0,255,1,128,0,255,1,128,0,255,1,128]);
+  const expired=await (await issue()).json() as any;
+  const now=Date.now();const clock=vi.spyOn(Date,"now").mockReturnValue(now+61_000);
+  expect((await f.redeem(expired.ticket)).status).toBe(403);clock.mockRestore();
+  const revoked=await (await issue()).json() as any;
+  expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
+  expect((await f.redeem(revoked.ticket)).status).toBe(401);
+  const disabled=binaryFixture(false),b=await disabled.session();
+  expect((await disabled.call("/artifact-transfer/ticket","POST",b.webToken,scope)).status).toBe(404);
  });
  it("rechecks a revoked temporary session at a stream boundary",async()=>{
   const f=binaryFixture(),a=await f.session(),r=await f.call(route,"GET",a.webToken);

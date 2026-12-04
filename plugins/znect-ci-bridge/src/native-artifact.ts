@@ -148,7 +148,9 @@ export async function handleNativeArtifact(request:Request,o:Options):Promise<Re
    const retry=response.headers.get("retry-after");if(retry&&/^\d{1,8}$/.test(retry))out.headers.set("retry-after",retry);
    return out;
   }
-  const headers=new Headers(response.headers);headers.delete("etag");headers.set("accept-ranges","none");
-  return new Response(response.body,{status:200,headers});
+   // Preserve the actual FixedLengthStream response, avoiding a second wrapper
+  // that could discard its known body length in a Workers runtime.
+  response.headers.delete("etag");response.headers.set("accept-ranges","none");
+  return response;
  }catch{return unavailable();}
 }

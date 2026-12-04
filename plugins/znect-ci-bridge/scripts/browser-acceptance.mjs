@@ -20,7 +20,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
  // bundled Worker; the fixture outbound allowlist remains active.
- const secure=Boolean(publicCase||managedPages&&managedWeb);
+ const secure=Boolean(publicCase||managedPages&&managedWeb||binaryFixture);
  let tls,spki;
  if(secure){
   const key=join(dir,"test-key.pem"),cert=join(dir,"test-cert.pem");
@@ -39,7 +39,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
    const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:{...req.headers,...(publicCase?{"cf-connecting-ip":"192.0.2.41"}:{})},...(body?{body}:{})});
    const headers=Object.fromEntries(response.headers);
-   if(/\/artifact-download\?/.test(req.url)&&response.status===200&&headers["content-type"]==="application/octet-stream"){
+   if((/\/artifact-download\?/.test(req.url)||req.url==="/artifact-transfer/redeem")&&response.status===200&&headers["content-type"]==="application/octet-stream"){
     // Preserve the actual binary length, stream through loopback with
     // backpressure. Do not mask a length mismatch by buffering/reframing it.
     res.writeHead(response.status,headers);
@@ -486,13 +486,17 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.equal(await evaluate("document.getElementById('job-download').textContent"),"Сохранить артефакт");
    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Artifact panel overflows mobile viewport");
    await select("ui-language","en");
-   await select("job-download-choice","1");assert.equal(await click("#job-download"),true);
-   await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Direct file saving is unavailable')"),"large-file fallback denial");
+   // The small file still exercises actual browser disk persistence. The
+   // separate large candidate uses native form POST without a Blob.
    await select("job-download-choice","0");assert.equal(await click("#job-download"),true);
    await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Artifact passed to browser downloads')"),"browser artifact download");
    const downloaded=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.filename));return bytes.length===binaryFixture.bytes.length?bytes:null;}catch{return null;}},"actual on-disk artifact");
    assert.deepEqual([...downloaded],binaryFixture.bytes);
-   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,large_file_no_buffer_fallback:true,android_device_verified:false,external_network:false}));
+   await select("job-download-choice","1");
+   assert.equal(await click("#job-download"),true);
+   const large=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.largeFilename));return bytes.length===binaryFixture.largeSize?bytes:null;}catch{return null;}},"actual native POST artifact",30000);
+   assert.equal(createHash("sha256").update(large).digest("hex"),binaryFixture.largeHash);
+   console.log(JSON.stringify({e3_chromium_binary:true,edition,mobile_viewport:360,exact_disk_bytes:true,native_post_disk_bytes:large.length,native_post_sha256_match:true,android_device_verified:false,external_network:false}));
   }
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
