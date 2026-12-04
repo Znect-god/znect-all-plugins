@@ -36,12 +36,12 @@ async function subject(grant:Grant,env:PublicOAuthEnv){
  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.PUBLIC_SESSION_KEY),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  return [...new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(JSON.stringify(["cibridge-oauth-subject-v1",grant.key,grant.revision]))))].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
-async function admitted(env:PublicOAuthEnv,kind:"read"|"mutation"|"claim",id?:string):Promise<Response|null>{
+async function admitted(env:PublicOAuthEnv,kind:"read"|"mutation"|"claim"|"code-claim",id?:string):Promise<Response|null>{
  try{
   const ns=env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("public-oauth-v1"));
   const r=await stub.fetch("https://public-quota/"+(kind==="claim"?"oauth-consent-claim":"oauth-"+kind),{method:"POST",...(id?{body:JSON.stringify({id})}:{})});
   if(r.status===204)return null;
-  if(r.status===409)return fail(409,"consent_already_used");
+  if(r.status===409)return fail(409,kind==="code-claim"?"authorization_code_already_used":"consent_already_used");
   if(r.status===429)return fail(429,"oauth_quota_exhausted",{"retry-after":r.headers.get("retry-after")||"60"});
   return fail(503,"oauth_admission_unavailable");
  }catch{return fail(503,"oauth_admission_unavailable");}
@@ -122,6 +122,14 @@ export async function fetchPublicOAuth(request:Request,env:PublicOAuthEnv,ctx:Ex
     if(!verified.grant){if(verified.status===401||verified.status===403||verified.status===404)throw new OAuthError("invalid_grant",{description:"The authorized MCP connection is no longer available."});throw new OAuthError("temporarily_unavailable",{description:"Connection verification temporarily unavailable.",statusCode:503,headers:{"Retry-After":"60"}});}
     const left=verified.grant.expiresAt===null?604800:Math.floor((verified.grant.expiresAt-Date.now())/1000);
     if(left<60)throw new OAuthError("invalid_grant",{description:"The authorized MCP connection is no longer available."});
+    // The pinned library checks client, redirect and S256 verifier before
+    // this callback. KV cannot serialize concurrent first code exchanges.
+    // Atomic claim is grant-specific; no code or secret is stored here.
+    if(options.grantType==="authorization_code"){
+     const claim=await admitted(env,"code-claim",await hash(JSON.stringify(["oauth-code-v1",options.userId,options.grantId])));
+     if(claim?.status===409)throw new OAuthError("invalid_request",{description:"This authorization code is already being exchanged or has been used."});
+     if(claim)throw new OAuthError("temporarily_unavailable",{description:"Authorization code admission unavailable.",statusCode:503,headers:{"Retry-After":"60"}});
+    }
     return {accessTokenTTL:Math.min(900,left),refreshTokenTTL:Math.min(604800,left)};
    }
   });
@@ -146,7 +154,12 @@ export async function fetchPublicOAuth(request:Request,env:PublicOAuthEnv,ctx:Ex
     for(const name of ["accept","content-type","mcp-protocol-version","mcp-method","mcp-name","mcp-session-id","last-event-id","cf-connecting-ip"]){const v=r.headers.get(name);if(v!==null)h.set(name,v);}
     h.set("authorization","Bearer "+c.props.key);
     const inner=new Request(cfg.origin+"/mcp",{method:r.method,headers:h,...(r.method==="POST"?{body:r.body}:{}),signal:r.signal});
-    return await dispatch(inner,{expectedRevision:c.props.revision,redactionOnlySecrets:[c.auth.token,c.props.key]});
+    const response=await dispatch(inner,{expectedRevision:c.props.revision,redactionOnlySecrets:[c.auth.token,c.props.key]});
+    if(response.status===401){
+     await response.body?.cancel();
+     return fail(401,"invalid_token",{"www-authenticate":'Bearer error="invalid_token", resource_metadata="'+cfg.origin+RS_META+'"'});
+    }
+    return response;
    }}
   });
   return await resource.fetch(request,env,ctx);

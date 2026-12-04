@@ -37,7 +37,7 @@ export class PublicQuotaStore {
  async fetch(request:Request):Promise<Response>{
   const kind=new URL(request.url).pathname.slice(1);
   if(kind==="native-ticket-consume"&&request.method==="POST")return this.consumeNativeTicket(request);
-  if(["oauth-read","oauth-mutation","oauth-consent-claim"].includes(kind)&&request.method==="POST")return this.oauthAdmission(request,kind);
+  if(["oauth-read","oauth-mutation","oauth-consent-claim","oauth-code-claim"].includes(kind)&&request.method==="POST")return this.oauthAdmission(request,kind);
   if(["artifact-acquire","artifact-reserve","artifact-release"].includes(kind)&&request.method==="POST")return this.artifact(request,kind);
   if(request.method!=="POST"||(kind!=="setup"&&kind!=="read"&&kind!=="manual"))return json({error:"not_found"},404);
   return this.state.blockConcurrencyWhile(async()=>{
@@ -53,14 +53,15 @@ export class PublicQuotaStore {
  // artifact paths or files. Bounded even if many valid tickets are issued.
  private async oauthAdmission(request:Request,kind:string):Promise<Response>{
   let id:string|undefined;
-  if(kind==="oauth-consent-claim"){let v:unknown;try{v=await boundedQuotaJson(request,256);}catch{return json({error:"invalid"},400);}if(!record(v)||Object.keys(v).join(",")!=="id"||typeof v.id!=="string"||!hex.test(v.id))return json({error:"invalid"},400);id=v.id;}
+  if(kind==="oauth-consent-claim"||kind==="oauth-code-claim"){let v:unknown;try{v=await boundedQuotaJson(request,256);}catch{return json({error:"invalid"},400);}if(!record(v)||Object.keys(v).join(",")!=="id"||typeof v.id!=="string"||!hex.test(v.id))return json({error:"invalid"},400);id=v.id;}
   return this.state.blockConcurrencyWhile(async()=>{
    const now=Date.now(),day=Math.floor(now/86400000);
    if(id){
-    const active=(await this.state.storage.get<Array<{id:string;expires:number}>>("oauth-consent-replay-v1")??[]).filter(x=>x.expires>now);
+    const slot=kind==="oauth-code-claim"?"oauth-code-replay-v1":"oauth-consent-replay-v1";
+    const active=(await this.state.storage.get<Array<{id:string;expires:number}>>(slot)??[]).filter(x=>x.expires>now);
     if(active.some(x=>x.id===id))return json({error:"used"},409);
     if(active.length>=128)return json({error:"limited"},429);
-    active.push({id,expires:now+660000});await this.state.storage.put("oauth-consent-replay-v1",active);return new Response(null,{status:204});
+    active.push({id,expires:now+660000});await this.state.storage.put(slot,active);return new Response(null,{status:204});
    }
    const old=await this.state.storage.get<{day:number;read:number;mutation:number}>("oauth-admission-v1");
    const counter=old?.day===day?old:{day,read:0,mutation:0},field=kind==="oauth-read"?"read":"mutation";

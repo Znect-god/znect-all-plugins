@@ -1261,3 +1261,24 @@ it("preserves public session routing and catalog clearing after private security
 it("keeps the Security Center same-origin gateway credential mode without treating cookies as Bridge auth",()=>{
  expect(PUBLIC_SECURITY_SCRIPT).toContain('headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",credentials:"same-origin",redirect:"error",referrerPolicy:"no-referrer"');
 });
+
+
+describe("E6 OAuth atomic admission",()=>{
+ it("claims a grant code only once, separates consent and code claims, expires bounded records",async()=>{
+  const f=fixture(),ns=f.env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("public-oauth-v1")),id="5".repeat(64),now=Date.now();
+  const claim=(kind:string,value=id)=>stub.fetch("https://public-quota/"+kind,{method:"POST",body:JSON.stringify({id:value})});
+  const simultaneous=await Promise.all(Array.from({length:8},()=>claim("oauth-code-claim")));
+  expect(simultaneous.map(r=>r.status).sort()).toEqual([204,409,409,409,409,409,409,409]);
+  expect((await claim("oauth-consent-claim")).status).toBe(204);
+  expect((await claim("oauth-code-claim","not-hex")).status).toBe(400);
+  vi.spyOn(Date,"now").mockReturnValue(now+661000);
+  expect((await claim("oauth-code-claim")).status).toBe(204);
+  expect((await claim("oauth-consent-claim")).status).toBe(204);
+ });
+ it("keeps the conservative daily OAuth mutation ceiling independent of CI read quota",async()=>{
+  const f=fixture(),ns=f.env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("public-oauth-v1"));
+  const invoke=(kind:string)=>stub.fetch("https://public-quota/"+kind,{method:"POST"});
+  for(let i=0;i<48;i++)expect((await invoke("oauth-mutation")).status).toBe(204);
+  expect((await invoke("oauth-mutation")).status).toBe(429);expect((await invoke("oauth-read")).status).toBe(204);expect((await invoke("read")).status).toBe(204);
+ });
+});

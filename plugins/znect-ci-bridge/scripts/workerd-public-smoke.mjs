@@ -99,7 +99,7 @@ const mf=new Miniflare(convertV4MiniflareOptions(options));
 try{
  // Reserved documentation IPs identify separate simulated users only. Keep the
  // real 60/minute limiter and all existing security assertions unchanged.
- const directIP=token=>token?.startsWith("gha-saved-web:")?{"cf-connecting-ip":"192.0.2.64"}:token?.startsWith("gha-saved-mcp:")?{"cf-connecting-ip":"192.0.2.65"}:token?.startsWith("gha-web:")?{"cf-connecting-ip":"192.0.2.61"}:token?.startsWith("gha-mcp:")?{"cf-connecting-ip":"192.0.2.62"}:token?.startsWith("circleci-")?{"cf-connecting-ip":token.endsWith(projects[0].secret)?"192.0.2.51":"192.0.2.52"}:{};
+ const directIP=token=>token?.includes(":")&&!token.startsWith("gha-")&&!token.startsWith("circleci-")?{"cf-connecting-ip":"192.0.2.91"}:token?.startsWith("gha-saved-web:")?{"cf-connecting-ip":"192.0.2.64"}:token?.startsWith("gha-saved-mcp:")?{"cf-connecting-ip":"192.0.2.65"}:token?.startsWith("gha-web:")?{"cf-connecting-ip":"192.0.2.61"}:token?.startsWith("gha-mcp:")?{"cf-connecting-ip":"192.0.2.62"}:token?.startsWith("circleci-")?{"cf-connecting-ip":token.endsWith(projects[0].secret)?"192.0.2.51":"192.0.2.52"}:{};
  const call=(path,{method="GET",token,payload,site=origin,marker=false}={})=>mf.dispatchFetch(origin+path,{method,headers:{...directIP(token),origin:site,...(marker?{"x-znect-browser":"1"}:{}),...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{})},...(payload?{body:JSON.stringify(payload)}:{})});
  assert.equal((await call("/health")).status,200);
  for(const path of ["/","/connect/web","/connect/mcp"]){const page=await call(path);assert.equal(page.status,200);assert.ok((await page.text()).includes('id="ai-tutor-panel"'));}
@@ -256,6 +256,36 @@ try{
  assert.equal((await mcpCall(replayGrant.access_token,"list_projects",{},false,true)).status,401);
  assert.equal((await mcpData(await mcpCall(grantA.access_token,"list_projects",{},false,true))).projects[0].name,"alpha");
  assert.equal(calls.length+githubCalls.length,beforeOAuthIO);
+ // Complete the local OAuth matrix without external CI or credentials.
+ const refresh=async(grant)=>oauthFetch("/oauth/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",client_id:oauthClient,refresh_token:grant.refresh_token,resource:oauthResource})});
+ const freshB=await refresh(grantB);assert.equal(freshB.status,200);const refreshedB=await freshB.json();assert.ok(refreshedB.access_token);assert.equal((await mcpData(await mcpCall(refreshedB.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
+ // PKCE failure must not grant access. Use a disposable authorization code.
+ const wrongCode=await consent(b.mcpToken);assert.equal((await exchange(wrongCode,"x".repeat(64))).status,400);
+ // Both GitHub provider and persistent CircleCI saved-connection branches.
+ const ghCode=await consent(ghB.mcp),ghExchange=await exchange(ghCode);assert.equal(ghExchange.status,200);const ghGrant=await ghExchange.json();
+ const ghCatalog=await mcpData(await mcpCall(ghGrant.access_token,"list_projects",{},false,true));assert.equal(ghCatalog.projects[0].name,ghB.p.repository);
+ const ghRun=await mcpData(await mcpCall(ghGrant.access_token,"github_actions_list_runs",{project_id:"project-1",connection_id:"github-actions",limit:1},false,true));assert.equal(ghRun.result.items[0].id,"gha-run:"+ghB.p.run+":2");
+ assert.equal((await call("/public/github-actions/mcp/session",{method:"DELETE",token:ghB.mcp})).status,204);
+ const deniedGh=await mcpCall(ghGrant.access_token,"list_projects",{},false,true);assert.equal(deniedGh.status,401);assert.match(deniedGh.headers.get("www-authenticate")||"",/invalid_token/);
+ assert.equal((await refresh(ghGrant)).status,400);
+ const savedKey="7".repeat(64),savePayload={circleToken:projects[0].secret,projects:[{name:"alpha",repository:"https://github.com/Example/alpha",circleProject:projects[0].slug}],accessToken:savedKey,retain:true};
+ const register=()=>call("/public/connection/mcp",{method:"POST",payload:savePayload});
+ assert.equal((await register()).status,201);
+ const savedCode=await consent(savedKey),savedExchange=await exchange(savedCode);assert.equal(savedExchange.status,200);const savedGrant=await savedExchange.json();
+ assert.equal((await mcpData(await mcpCall(savedGrant.access_token,"list_projects",{},false,true))).projects[0].name,"alpha");
+ assert.equal((await call("/public/connection/mcp",{method:"DELETE",token:savedKey})).status,204);
+ assert.equal((await register()).status,201);
+ assert.equal((await mcpCall(savedKey,"list_projects",{},false)).status,200);
+ assert.equal((await mcpCall(savedGrant.access_token,"list_projects",{},false,true)).status,401);
+ assert.equal((await refresh(savedGrant)).status,400);
+ assert.equal((await call("/public/connection/mcp",{method:"DELETE",token:savedKey})).status,204);
+ // A simultaneous code exchange may return one success or revoke the grant,
+ // but can never issue two successful token responses.
+ const concurrentCode=await consent(b.mcpToken);
+ const exchanges=await Promise.all([exchange(concurrentCode),exchange(concurrentCode)]);
+ assert.equal(exchanges.filter(r=>r.status===200).length,1);assert.equal(exchanges.filter(r=>r.status===400).length,1);
+ for(const r of exchanges)await r.body?.cancel();
+ console.log(JSON.stringify({e6_oauth_extended_workerd:true,refresh:true,wrong_pkce_denied:true,github:true,saved_generation_denial:true,concurrent_code_single_issue:true,external_client_verified:false}));
  const expectedVersion=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).version;
  const beforeCircleSecurity=calls.length;
  const circleIdentity=await mcpData(await mcpCall(a.mcpToken,"get_bridge_info",{},false));
@@ -278,7 +308,7 @@ try{
  assert.equal((await mcpCall(a.mcpToken,"list_projects")).status,401);
  assert.equal((await mcpCall(grantA.access_token,"list_projects",{},false,true)).status,401);
  assert.equal((await oauthFetch("/oauth/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",client_id:oauthClient,refresh_token:grantA.refresh_token,resource:oauthResource})})).status,400);
- assert.equal((await mcpData(await mcpCall(grantB.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
+ assert.equal((await mcpData(await mcpCall(refreshedB.access_token,"list_projects",{},false,true))).projects[0].name,"beta");
  console.log(JSON.stringify({e6_public_oauth_workerd:true,library:"1.4.0",pkce:true,explicit_consent:true,parent_revocation:true,code_replay_revokes_grant:true,independent_clients:true,external_client_verified:false}));
  assert.equal((await call("/api/v1/projects",{token:projects[0].manualWeb})).status,401);
  assert.equal((await mcpCall(projects[0].manualMcp,"list_projects")).status,401);

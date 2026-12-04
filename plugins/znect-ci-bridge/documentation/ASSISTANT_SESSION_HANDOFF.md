@@ -201,3 +201,5 @@ E6: exact 5cb4e154 CI 47432229220 4/4 PASS. Owner approved optional public OAuth
 OAuth 438569cc CI 47434082523 found OAuthError API signature mismatch at TypeScript. Fixed constructor descriptions, transient Retry-After. New exact CI required, public OAuth remains disabled and unverified hosted.
 
 E6 OAuth f0b468d2 CI 47434283335: 739/739 Vitest, audit and independent editions PASS; local Worker OAuth code replay intentionally revoked the grant the fixture then attempted to read. Corrected fixture order and separate grant, explicitly assert replay revokes only that grant; disabled default library error logging. New exact CI required, continue full local and hosted client acceptance.
+
+E6: exact 968207e7 47434829790 4/4 SUCCESS incl real local OAuth and replay/parent revoke receipt. Follow-up atomic first code exchange claim, standard 401 challenge, extended local both-provider/saved-generation/refresh/concurrency/quota tests. New exact CI required. Hosted origin/KV and actual Work acceptance still unavailable; no deployment.
