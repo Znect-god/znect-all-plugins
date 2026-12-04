@@ -33,9 +33,20 @@ function getProjectRegistry(env: ReadApiEnv) {
   return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
 }
 
+// Scope selection errors are local client errors, never provider outages.
+class ReadScopeError extends Error {
+  constructor(readonly status:400|404,readonly code:"scope_not_found"|"connection_required"|"invalid_connection_id"){
+    super(code);
+  }
+}
 function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?: string) {
   const project = findProject(getProjectRegistry(env), projectId);
-  if (!project) throw new Error(`Unknown Znect project: ${projectId}.`);
+  if (!project) throw new ReadScopeError(404,"scope_not_found");
+  if (connectionId==="") throw new ReadScopeError(400,"invalid_connection_id");
+  const matches=project.connections.filter(c=>c.provider==="circleci");
+  if (!matches.length || (connectionId!==undefined&&!matches.some(c=>c.id===connectionId)))
+    throw new ReadScopeError(404,"scope_not_found");
+  if (connectionId===undefined&&matches.length>1) throw new ReadScopeError(400,"connection_required");
   const connection = selectProjectConnection(project, "circleci", connectionId);
   return { project, connection };
 }
@@ -415,6 +426,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const response=artifactDownloadResponse(transfer,lease,path.split("/").pop()!);
         handedOff=true;return response;
       }catch(error){
+        if(error instanceof ReadScopeError)return json({error:error.code},error.status);
         if(error instanceof CircleCiRateLimitError)return rateLimitResponse(error);
         if(error instanceof ArtifactResumeError)return json({error:"artifact_restart_required",restart_required:true},409);
         if(error instanceof ArtifactTransferError){
@@ -530,6 +542,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         connection = selected.connection;
         runs = await selected.adapter.listRuns(selected.scope, runLimit);
       } catch (error) {
+        if (error instanceof ReadScopeError) return json({error:error.code},error.status);
         if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
         return providerUnavailable(error,"CircleCI run data is temporarily unavailable or the selected connection is invalid.");
       }
@@ -1213,6 +1226,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
     }
     return json({ error: "API route not found." }, 404);
   } catch (error) {
+    if (error instanceof ReadScopeError) return json({error:error.code},error.status);
     if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
     const message = error instanceof Error ? error.message : "CI provider request failed.";
     // Only the typed provider error establishes upstream HTTP provenance.
