@@ -12,7 +12,7 @@ export async function inspectOAuthStaging({account,token},fetcher=fetch){
  const base="https://api.cloudflare.com/client/v4/accounts/"+account;
  // Only these four documented GETs. Account-wide inventory is reduced to
  // counts and exact staging-name collisions; raw data stays in memory.
- const paths={billing:"/subscriptions",worker_settings:"/workers/account-settings",workers:"/workers/scripts",kv:"/storage/kv/namespaces?page=1&per_page=1000"};
+ const paths={billing:"/subscriptions",worker_settings:"/workers/account-settings",workers:"/workers/scripts",kv:"/storage/kv/namespaces?page=1&per_page=1000",durable_objects:"/workers/durable_objects/namespaces"};
  const get=async path=>{
   try{
    const r=await fetcher(base+path,{method:"GET",redirect:"error",cache:"no-store",headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000)});
@@ -30,6 +30,8 @@ export async function inspectOAuthStaging({account,token},fetcher=fetch){
   return {complete,count:complete?x.result.length:null,collision:complete?x.result.some(v=>v[key]===(key==="title"?stagingKV:stagingWorker)):null};
  }
  const workers=inventory(data.workers,"id"),kv=inventory(data.kv,"title");
+ const doInventory=data.durable_objects.ok&&Array.isArray(data.durable_objects.result)?data.durable_objects.result:null;
+ const stagingNamespaces=doInventory?doInventory.filter(x=>object(x)&&(x.script===stagingWorker||x.script_name===stagingWorker||typeof x.name==="string"&&x.name.startsWith(stagingWorker+"-"))).length:null;
  const bills=data.billing,subscriptionList=bills.ok&&Array.isArray(bills.result)&&bills.result.every(object)&&
   (bills.info===undefined||object(bills.info)&&Number.isSafeInteger(bills.info.total_count)&&bills.info.total_count===bills.result.length);
  // Do not infer free from an empty list, from a default usage model, or
@@ -41,7 +43,7 @@ export async function inspectOAuthStaging({account,token},fetcher=fetch){
  const plan=paid?"paid_or_contract":explicitFree?"explicit_free_subscription":"unverified";
  const settings=data.worker_settings.ok&&object(data.worker_settings.result)?data.worker_settings.result.default_usage_model:undefined;
  const usageModel=["bundled","unbound","standard","free"].includes(settings)?settings:null;
- return {...blocked,http,workers,kv,workers_plan:plan,worker_default_usage_model:usageModel,
+ return {...blocked,http,workers,kv,durable_objects:{readable:!!doInventory,count:doInventory?.length??null,staging_name_matches:stagingNamespaces},workers_plan:plan,worker_default_usage_model:usageModel,
   subscriptions_read:!!subscriptionList,
   resource_slots_observed:workers.complete&&kv.complete&&workers.count<100&&kv.count<1000&&workers.collision===false&&kv.collision===false,
   // Account-wide daily usage and the exact entitlement still need review.

@@ -89,11 +89,11 @@ test("E6 staging preflight is exact read-only and never treats billing ambiguity
  const fake=async(url,init)=>{
   assert.equal(init.method,"GET");assert.equal(init.redirect,"error");assert.equal(new Headers(init.headers).get("authorization"),"Bearer fixture-token");
   const path=new URL(url).pathname.split("/"+"a".repeat(32))[1];paths.push(path);
-  const responses={"/subscriptions":[], "/workers/account-settings":{default_usage_model:"bundled"},"/workers/scripts":[{id:"existing-private"}],"/storage/kv/namespaces":[{title:"existing-private-kv",id:"private-id"}]};
+  const responses={"/subscriptions":[], "/workers/account-settings":{default_usage_model:"bundled"},"/workers/scripts":[{id:"existing-private"}],"/storage/kv/namespaces":[{title:"existing-private-kv",id:"private-id"}],"/workers/durable_objects/namespaces":[{name:"existing-private-do"}]};
   return Response.json({success:true,result:responses[path]});
  };
  const r=await inspectOAuthStaging({account:"a".repeat(32),token:"fixture-token"},fake);
- assert.equal(paths.length,4);assert.equal(r.workers_plan,"unverified");assert.equal(r.free_capacity_verified,false);assert.equal(r.provisioned,false);assert.equal(r.resource_slots_observed,true);
+ assert.equal(paths.length,5);assert.equal(r.durable_objects.readable,true);assert.equal(r.durable_objects.count,1);assert.equal(r.workers_plan,"unverified");assert.equal(r.free_capacity_verified,false);assert.equal(r.provisioned,false);assert.equal(r.resource_slots_observed,true);
  assert.doesNotMatch(JSON.stringify(r),/fixture-token|existing-private|private-id/);
  const missing=await inspectOAuthStaging({account:"a".repeat(32),token:"fixture-token"},async()=>new Response(null,{status:403}));assert.equal(missing.resource_slots_observed,false);assert.equal(missing.free_capacity_verified,false);assert.equal(missing.http.billing,403);
  const collision=await inspectOAuthStaging({account:"a".repeat(32),token:"fixture-token"},async(url)=>{
