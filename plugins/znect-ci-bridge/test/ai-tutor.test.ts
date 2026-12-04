@@ -71,3 +71,8 @@ it("teaches explicit scope, fallback and atomic evidence reconstruction in both 
 it("teaches separate Web authority and safe binary continuation in both languages",()=>{
  for(const prompt of Object.values(AI_TUTOR_PROMPTS))for(const marker of ["descriptor-v1","artifact_transfer.candidates","availability=not_checked","/api/v1/jobs/{job_id}/artifact-download","opaque-binary-v1","If-Range","Content-Range","409 restart_required","SHA-256","Base64"])expect(prompt).toContain(marker);
 });
+
+
+it("teaches E6 exact connection security and actual external-client checks in each language",()=>{
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS))for(const marker of ["get_bridge_info","/api/v1/bridge","/public/security/web","/public/security/mcp","github_actions_list_runs","github_actions_get_job_logs","Work","401/403","MCP_REMOTE_ACCEPTANCE.md"])expect(prompt).toContain(marker);
+});
