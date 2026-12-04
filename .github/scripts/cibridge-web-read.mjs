@@ -2,7 +2,7 @@
 // Never publishes raw private CI output, tokens, arbitrary paths or identifiers.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-const RUNTIME="16e293eab69e6522392627084ba4090f30ac4dc9";
+const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
