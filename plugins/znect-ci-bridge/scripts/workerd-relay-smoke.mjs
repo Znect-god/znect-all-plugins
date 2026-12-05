@@ -40,7 +40,9 @@ const secondary={id:"river-reports",repository:"SampleOrg/RiverPrivateReports",b
 const policy={version:1,destination:{repository:dest,branch:ref},report_destinations:[secondary,{id:"unused-reports",repository:"SampleOrg/UnusedPrivateReports",branch:"reports"}],routes:allRoutes};
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
-let binaryFixtureActive=false;
+let binaryFixtureActive=false,comparisonFixtureActive=false;
+const baseline={run:uuid(150),workflow:uuid(151),job:uuid(152)};
+const baselineResource={...fixtures[0].runResource,id:baseline.run,attributes:{...fixtures[0].runResource.attributes,created_at:new Date(Date.now()-180000).toISOString()}};
 const binaryFixturePath="build/cibridge-fixture.bin",binaryFixtureBytes=new Uint8Array([0,255,1,128,42,19]);
 const largeFixtureSize=9*1024*1024,largeFixtureBlock=new Uint8Array(64*1024);
 for(let i=0;i<largeFixtureBlock.length;i++)largeFixtureBlock[i]=(i*17+31)&255;
@@ -98,10 +100,10 @@ for(const f of fixtures){
    return result(201,{content:{path},commit:{sha:"d".repeat(40)}});
  }).persist();
  const getCi=(path,value,code=200,extra={})=>ci.intercept({method:"GET",path,headers:{authorization:"Bearer "+circle}}).reply(()=>{
-   providerCalls++;const out=result(code,value);return {...out,responseOptions:{headers:{...headers,...extra}}};
+   providerCalls++;const out=result(code,typeof value==="function"?value():value);return {...out,responseOptions:{headers:{...headers,...extra}}};
  }).persist();
  getCi(query("/api/v3/projects",{"filter[slug]":f.slug}),{data:[{id:f.project,attributes:{slug:f.slug}}]});
- getCi(query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"20"}),{data:[f.runResource],page:{next:null}});
+ getCi(query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"20"}),()=>({data:comparisonFixtureActive&&f===fixtures[0]?[f.runResource,baselineResource]:[f.runResource],page:{next:null}}));
  getCi("/api/v3/runs/"+f.run,{data:f.runResource});
  ci.intercept({method:"GET",path:"/api/v2/pipeline/"+f.run,headers:{"circle-token":circle}}).reply(()=>{
    providerCalls++;return result(200,{id:f.run,project_slug:f.slug,vcs:{branch:"main",revision:f.sha}});
@@ -109,13 +111,23 @@ for(const f of fixtures){
  const workflowPath=p=>p.startsWith("/api/v3/workflows?")&&new URLSearchParams(p.split("?")[1]).get("filter[run_id]")===f.run;
  if(f===fixtures[1]){getCi(workflowPath,{error:"fixture quota"},429,{"retry-after":"60"});continue;}
  getCi(workflowPath,{data:[{id:f.workflow,references:{run:{id:f.run}},attributes:{name:"verify",phase:"ended",current_outcome:"failed"}}],page:{next:null}});
- const job={id:f.job,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify",phase:"completed",outcome:"failed"}};
+ const job={id:f.job,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify",phase:"completed",outcome:"failed",started_at:"2026-01-01T00:00:00Z",ended_at:"2026-01-01T00:00:03Z"}};
  getCi(query("/api/v3/jobs",{"filter[workflow_id]":f.workflow}),{data:[job]});
  getCi("/api/v3/jobs/"+f.job,{data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
  getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
  getCi("/api/v3/jobs/"+f.job+"/artifacts",{data:[]});
+ if(f===fixtures[0]){
+  const baselineJob={...job,id:baseline.job,references:{project:{id:f.project},workflow:{id:baseline.workflow}},attributes:{...job.attributes,ended_at:"2026-01-01T00:00:02Z"}};
+  getCi("/api/v3/runs/"+baseline.run,{data:baselineResource});
+  getCi(p=>p.startsWith("/api/v3/workflows?")&&new URLSearchParams(p.split("?")[1]).get("filter[run_id]")===baseline.run,{data:[{id:baseline.workflow,references:{run:{id:baseline.run}},attributes:{name:"verify",phase:"ended",current_outcome:"failed"}}],page:{next:null}});
+  getCi(query("/api/v3/jobs",{"filter[workflow_id]":baseline.workflow}),{data:[baselineJob]});
+  getCi("/api/v3/jobs/"+baseline.job,{data:{...baselineJob,attributes:{...baselineJob.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
+  getCi(query("/api/v3/jobs/"+baseline.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\n");
+  getCi(query("/api/v3/jobs/"+baseline.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"");
+  getCi("/api/v3/jobs/"+baseline.job+"/tests","");
+ }
 }
 const bindings={WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",CIRCLECI_TOKEN:circle,ZNECT_PRIVATE_RELAY_GITHUB_TOKEN:publisher,
  ...fragmented("ZNECT_RELAY_POLICY",JSON.stringify(policy)),...fragmented("ZNECT_PROJECT_REGISTRY",JSON.stringify(registry)),ZNECT_PRIVATE_RELAY_ENABLED:"true"};
@@ -167,7 +179,9 @@ try{
   console.log(JSON.stringify({e3_native_workerd:true,exact_bytes:true,external_network:false}));
  }
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
-   await browserAcceptance(mf,{edition,web,mcp:"fixture-mcp-only",projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes],largeFilename:"large-fixture.apk",largeSize:largeFixtureSize,largeHash:largeFixtureHash()}}:{})});
+   comparisonFixtureActive=true;
+   await browserAcceptance(mf,{edition,web,mcp:"fixture-mcp-only",comparisonFixture:{baseline:baseline.run,current:fixtures[0].run},projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes],largeFilename:"large-fixture.apk",largeSize:largeFixtureSize,largeHash:largeFixtureHash()}}:{})});
+   comparisonFixtureActive=false;
    assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
  }
  binaryFixtureActive=false;
