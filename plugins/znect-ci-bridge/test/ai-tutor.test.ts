@@ -76,3 +76,9 @@ it("teaches separate Web authority and safe binary continuation in both language
 it("teaches E6 exact connection security and actual external-client checks in each language",()=>{
  for(const prompt of Object.values(AI_TUTOR_PROMPTS))for(const marker of ["get_bridge_info","/api/v1/bridge","/public/security/web","/public/security/mcp","github_actions_list_runs","github_actions_get_job_logs","Work","401/403","MCP_REMOTE_ACCEPTANCE.md"])expect(prompt).toContain(marker);
 });
+
+it("distinguishes the future E9.5 full-evidence automation gate from actual verified capabilities",()=>{
+ expect(AI_TUTOR_PROMPTS.en).toContain("Full evidence automation — 2.0 release target, not a current capability claim");
+ expect(AI_TUTOR_PROMPTS.ru).toContain("Полная автоматизация получения данных — цель выпуска 2.0, а не утверждение о текущих возможностях");
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS)){expect(prompt).toContain("E9.5");expect(prompt).toContain("E10");expect(prompt).toContain("E9_RESEARCH_AND_ACCELERATION.md");}
+});
