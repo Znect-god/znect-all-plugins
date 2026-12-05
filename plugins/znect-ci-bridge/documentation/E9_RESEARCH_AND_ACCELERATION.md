@@ -146,3 +146,20 @@ Continuation MEM-390. Profiled actual security.ts redactor source families in an
 | Dense credentials | 94.68 | 83.75 | -11.5% |
 
 Warning-only regression small and timing variability overlaps; no claim of improvement for every log. Native module-type warning arose from test temp package metadata, outside timed operation. This is measured in-memory full projection latency, not live API latency, delivered TTFR, hosted CPU/RSS, or general security certification. Candidate is worth further evaluation, not merged into production: next test actual route, long/near-limit lines, many configured credentials, unicode/terminal boundaries, and maximum 25MiB synthetic streaming replay; compare realistic mixed and worst-case costs. Independent security review and acceptance remain required before release. E9.1 open, E9.2–5/E10 open. E8 natural expiry already verified; do not replay consumed requests. No runtime edits, deployment, paid resources, new branch, provider build or device workload.
+
+
+## 05.12.2026 — E9.1: delimiter gate at authenticated Standard route and streaming limits
+
+Continuation MEM-391. Reused previously accepted Standard archive artifact 15928678430, not a new cloud build. Native Node22.16.0 / TS5.8.3 transpileModule; eight key local source blobs (security, large-log, network-budget, GitHub credential parser, read-api, CircleCI adapter, circleci-v3, standard entrypoint) independently matched current canonical e52a3c5a. Other staged source/script blobs are recorded in the receipt, not all independently compared to canonical branch. Executed separate baseline and candidate Standard modules with actual fetchStandard authentication, project selection, actual read-api, CircleCI adapter, streaming reader, projection, privacy validation and response serialization. Upstream fetch and rate limiter synthetic, no external traffic, no cloud deployment. Exact candidate applies only three assignment delimiter gates in security.ts; no production files changed.
+
+[Executed harness](../research/e9/delimiter-route.mjs) 9e5f9023ba1da92883c8f55a4c4a2409f1ce5c1a blob e1e36e75a22b560888999e4d2fae4da89bb493f0; [raw receipt](../research/e9/delimiter-route-20261205.json) 0a55e29e4ceb9930519d7d27eac14acc3b704e69 blob c2c168cf551cdd06c8bdf813c288dfeba23ab9d1, SHA256 8e42635bffeda03e23427abab30ad1d844cc30aa10f9785f45e58ee387475c9c. Uploaded blobs match actual executed local files. First harness incorrectly assumed unauthorized response was JSON; corrected fixture parser to honor content-type, reran successfully. No product bug inferred.
+
+| Synthetic provider log | Existing route ms | Candidate ms | Time change |
+|---|---:|---:|---:|
+| Ordinary 25 MiB, 368898 lines | 2146.43 | 1247.71 | -41.9% |
+| Mixed 25 MiB, 392706 lines | 2247.61 | 1517.60 | -32.5% |
+| Warning-heavy 1 MiB | 107.13 | 103.42 | -3.5% |
+| Mixed 26 MiB, bounded prefix 25 MiB | 2139.71 | 1658.47 | -22.5% |
+| Ordinary 256 KiB, 200 configured GitHub tokens | 125.79 | 116.80 | -7.1% |
+
+5/5 complete response equivalence (all response body fields including snapshot, coverage, diagnostics, budget, status and request count; three GETs each), no synthetic credential exposure; exact 25 MiB reads not truncated, 26 MiB correctly marked truncated at 25 MiB. Streams generated from small repeated blocks, not one full buffer. 11/11 paired controls: max line 65536, 65537 rejected, near-limit assignment, malformed quotes, invalid UTF-8, ANSI and Unicode, 200 known synthetic tokens, missing authorization, foreign project, upstream 429, invalid coordinate. Unauthorized/invalid coordinate zero upstream calls, foreign scope only two. Single final timing pair per workload, fixed baseline then candidate order, no median/p95 or independent CPU/RSS evidence. Local response completion is not live client TTFR. Candidate strengthened by evidence but remains research-only. Need independent security review, repeated randomized-order measurements, GitHub Actions route parity and actual client delivery evidence. E9.1 and E8 remaining gates open; no replay of consumed expiry requests, paid resources, new branches, deploy or device workload.
