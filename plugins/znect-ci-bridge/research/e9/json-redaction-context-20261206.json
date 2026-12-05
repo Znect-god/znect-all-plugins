@@ -1,0 +1,373 @@
+{
+  "receipt_kind": "transcribed native research result, not a byte-identical copy",
+  "source_revision": "ac28fe32f7174c294d36aa13f3848c3b07102ed7",
+  "source_archive": {
+    "artifact_id": 15950870458,
+    "zip_sha256": "232b7bdf3843e1a8503a2e843aa70fca7d14187b229e51ed8635349d613ebe4d",
+    "inner_manifest_verified": true
+  },
+  "executed_harness": {
+    "git_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
+    "sha256": "112a0b1dd3092b1c04e4b5e06f7edc01732e33e4c6173b747bc0b9f4247d6bc0"
+  },
+  "original_local_receipt": {
+    "git_blob": "2dd5d28b3a6cb4b77a7f54c494a0af5de05a76d4",
+    "sha256": "869095f523631ae5f110089a825af4423ea5b84a863ae81e32fb45cf05252556",
+    "byte_identical_copy_uploaded": false
+  },
+  "first_frozen_trial": {
+    "original_local_receipt_sha256": "da16c64a66cd0ce1de952a1ff201230ab4c9441e203cf9e4ac73720460a3cbc2",
+    "outcome": "REJECTED: live environment mutation can escape masking; repeated in final harness"
+  },
+  "kind": "exact_native_structured_redaction_context_experiment",
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "source_blobs": {
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02"
+  },
+  "candidate_source_sha256": "5b40807fdcb7c9d6ac317e281ad4cd9a0515ada328cfc2f1c1eabbb0eacf53b3",
+  "fixture_and_fuzz_comparisons": 1635,
+  "mutable_environment_controls": {
+    "frozen_candidate_rejected": true,
+    "revalidated_candidate_matches": true,
+    "mutation_cases": 4,
+    "getter_order_matches": true,
+    "decision": "Keep exact revalidated candidate research-only pending route parity, independent security and hosted measurements."
+  },
+  "rows": [
+    {
+      "name": "small-0",
+      "input_bytes": 825,
+      "output_bytes": 732,
+      "output_sha256": "9ff477d815b92251231636f4e01b27497e0f79c3ec6b333c054f6b24a38c3d38",
+      "iterations": 100,
+      "samples": [
+        {
+          "order": "baseline-first",
+          "baseline_ms": 0.16264327999999978,
+          "baseline_cpu_ms": 0.27604,
+          "candidate_ms": 0.1379412400000001,
+          "candidate_cpu_ms": 0.32067999999999997
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 0.13603627999999957,
+          "candidate_cpu_ms": 0.22344,
+          "baseline_ms": 0.15675592999999935,
+          "baseline_cpu_ms": 0.2701
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 0.15590264000000048,
+          "baseline_cpu_ms": 0.31097,
+          "candidate_ms": 0.13472111000000042,
+          "candidate_cpu_ms": 0.33027
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 0.10696748999999954,
+          "candidate_cpu_ms": 0.21401,
+          "baseline_ms": 0.14073634999999968,
+          "baseline_cpu_ms": 0.251
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 0.1511239599999999,
+          "baseline_cpu_ms": 0.26364,
+          "candidate_ms": 0.16123865999999906,
+          "candidate_cpu_ms": 0.32924
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 0.16828155000000153,
+          "candidate_cpu_ms": 0.35398,
+          "baseline_ms": 0.14217169999999896,
+          "baseline_cpu_ms": 0.24387
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 0.14485705000000051,
+          "baseline_cpu_ms": 0.24867999999999998,
+          "candidate_ms": 0.19619010000000117,
+          "candidate_cpu_ms": 0.46185000000000004
+        }
+      ],
+      "median_ms": {
+        "baseline": 0.1511239599999999,
+        "candidate": 0.1379412400000001
+      },
+      "median_host_cpu_ms": {
+        "baseline": 0.26364,
+        "candidate": 0.32924
+      }
+    },
+    {
+      "name": "medium-0",
+      "input_bytes": 20557,
+      "output_bytes": 17749,
+      "output_sha256": "d6028cc3bff8596a09d63d5ffc72c79c2621314dfd4c23009d9045c981d1868c",
+      "iterations": 3,
+      "samples": [
+        {
+          "order": "baseline-first",
+          "baseline_ms": 3.5932909999999842,
+          "baseline_cpu_ms": 7.457333333333334,
+          "candidate_ms": 4.00598500000001,
+          "candidate_cpu_ms": 7.695666666666667
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 2.9124310000000455,
+          "candidate_cpu_ms": 7.319,
+          "baseline_ms": 3.621180000000019,
+          "baseline_cpu_ms": 7.681
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 3.7152243333333295,
+          "baseline_cpu_ms": 7.105666666666666,
+          "candidate_ms": 3.539930999999948,
+          "candidate_cpu_ms": 8.191666666666666
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 3.7001986666666653,
+          "candidate_cpu_ms": 11.148333333333333,
+          "baseline_ms": 3.4401340000000196,
+          "baseline_cpu_ms": 7.241
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 3.523973666666658,
+          "baseline_cpu_ms": 5.949666666666666,
+          "candidate_ms": 3.536976666666684,
+          "candidate_cpu_ms": 8.055333333333333
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 2.783580666666694,
+          "candidate_cpu_ms": 7.851,
+          "baseline_ms": 3.747239666666701,
+          "baseline_cpu_ms": 7.323
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 3.609816333333356,
+          "baseline_cpu_ms": 6.086333333333333,
+          "candidate_ms": 3.471905333333325,
+          "candidate_cpu_ms": 9.050666666666666
+        }
+      ],
+      "median_ms": {
+        "baseline": 3.609816333333356,
+        "candidate": 3.536976666666684
+      },
+      "median_host_cpu_ms": {
+        "baseline": 7.241,
+        "candidate": 8.055333333333333
+      }
+    },
+    {
+      "name": "medium-1",
+      "input_bytes": 20557,
+      "output_bytes": 17736,
+      "output_sha256": "5ac033dad009d79b8aea33eb439db55215654d0cd0bfe00796766fd9d1fcd2ac",
+      "iterations": 3,
+      "samples": [
+        {
+          "order": "baseline-first",
+          "baseline_ms": 6.522244000000001,
+          "baseline_cpu_ms": 10.329333333333333,
+          "candidate_ms": 4.308392666666653,
+          "candidate_cpu_ms": 8.170333333333334
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 2.995238666666637,
+          "candidate_cpu_ms": 6.248,
+          "baseline_ms": 7.0979160000000165,
+          "baseline_cpu_ms": 15.148333333333333
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 7.073715999999952,
+          "baseline_cpu_ms": 10.880666666666668,
+          "candidate_ms": 4.0981233333333575,
+          "candidate_cpu_ms": 8.740333333333334
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 4.750941333333382,
+          "candidate_cpu_ms": 9.965333333333334,
+          "baseline_ms": 6.433990999999954,
+          "baseline_cpu_ms": 10.211333333333334
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 6.422727666666636,
+          "baseline_cpu_ms": 9.843333333333334,
+          "candidate_ms": 4.533441000000039,
+          "candidate_cpu_ms": 9.921000000000001
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 4.6100630000000065,
+          "candidate_cpu_ms": 9.968,
+          "baseline_ms": 7.232258000000002,
+          "baseline_cpu_ms": 11.798333333333334
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 6.502036666666679,
+          "baseline_cpu_ms": 10.594,
+          "candidate_ms": 3.7875766666666855,
+          "candidate_cpu_ms": 8.288
+        }
+      ],
+      "median_ms": {
+        "baseline": 6.522244000000001,
+        "candidate": 4.308392666666653
+      },
+      "median_host_cpu_ms": {
+        "baseline": 10.594,
+        "candidate": 8.740333333333334
+      }
+    },
+    {
+      "name": "medium-200",
+      "input_bytes": 20557,
+      "output_bytes": 16813,
+      "output_sha256": "941826f87325badacf08c091a261d94e68c2c481daba6b8701488ac6967b058f",
+      "iterations": 3,
+      "samples": [
+        {
+          "order": "baseline-first",
+          "baseline_ms": 325.3385896666667,
+          "baseline_cpu_ms": 330.748,
+          "candidate_ms": 33.47638666666656,
+          "candidate_cpu_ms": 42.20433333333333
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 30.995161000000127,
+          "candidate_cpu_ms": 38.178333333333335,
+          "baseline_ms": 340.7617933333334,
+          "baseline_cpu_ms": 345.1266666666667
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 341.29390133333345,
+          "baseline_cpu_ms": 346.70733333333334,
+          "candidate_ms": 30.373395333333367,
+          "candidate_cpu_ms": 38.59066666666667
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 30.721796000000115,
+          "candidate_cpu_ms": 38.324333333333335,
+          "baseline_ms": 338.1580663333331,
+          "baseline_cpu_ms": 342.18433333333337
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 334.2418556666668,
+          "baseline_cpu_ms": 338.54966666666667,
+          "candidate_ms": 32.09952166666699,
+          "candidate_cpu_ms": 40.199666666666666
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 32.04698633333343,
+          "candidate_cpu_ms": 40.51533333333334,
+          "baseline_ms": 333.3390043333329,
+          "baseline_cpu_ms": 337.54766666666666
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 337.5916690000001,
+          "baseline_cpu_ms": 342.093,
+          "candidate_ms": 31.167056333333676,
+          "candidate_cpu_ms": 39.574
+        }
+      ],
+      "median_ms": {
+        "baseline": 337.5916690000001,
+        "candidate": 31.167056333333676
+      },
+      "median_host_cpu_ms": {
+        "baseline": 342.093,
+        "candidate": 39.574
+      }
+    },
+    {
+      "name": "dense-200",
+      "input_bytes": 61720,
+      "output_bytes": 50488,
+      "output_sha256": "c28affc51a8f2ebeb5bc3c236f79b24493608c6213655d144df87ec8b2629542",
+      "iterations": 1,
+      "samples": [
+        {
+          "order": "baseline-first",
+          "baseline_ms": 960.3747559999993,
+          "baseline_cpu_ms": 975.817,
+          "candidate_ms": 91.25554499999998,
+          "candidate_cpu_ms": 116.427
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 100.6341199999988,
+          "candidate_cpu_ms": 132.504,
+          "baseline_ms": 991.7901089999996,
+          "baseline_cpu_ms": 1005.438
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 1022.5892520000016,
+          "baseline_cpu_ms": 1036.987,
+          "candidate_ms": 106.72450899999967,
+          "candidate_cpu_ms": 131.746
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 104.82613400000264,
+          "candidate_cpu_ms": 155.18,
+          "baseline_ms": 978.4517799999994,
+          "baseline_cpu_ms": 993.7
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 952.9325779999999,
+          "baseline_cpu_ms": 966.625,
+          "candidate_ms": 99.96240899999975,
+          "candidate_cpu_ms": 131.329
+        },
+        {
+          "order": "candidate-first",
+          "candidate_ms": 90.34218200000032,
+          "candidate_cpu_ms": 116.241,
+          "baseline_ms": 979.0180710000022,
+          "baseline_cpu_ms": 994.881
+        },
+        {
+          "order": "baseline-first",
+          "baseline_ms": 964.1555890000018,
+          "baseline_cpu_ms": 977.796,
+          "candidate_ms": 103.14019499999995,
+          "candidate_cpu_ms": 135.614
+        }
+      ],
+      "median_ms": {
+        "baseline": 978.4517799999994,
+        "candidate": 100.6341199999988
+      },
+      "median_host_cpu_ms": {
+        "baseline": 993.7,
+        "candidate": 131.746
+      }
+    }
+  ],
+  "limitations": "Synthetic plain data and synthetic credentials only; timings include JSON stringify, host process CPU not Worker isolate; no provider network, actual delivery, memory or independent security review. Research only.",
+  "decision": "RESEARCH ONLY: no runtime or new commercial grant; reject frozen secret context; revalidated one-entry traversal-local context needs end-to-end route equivalence, small-workload CPU regression investigation, independent security and hosted measurements."
+}
