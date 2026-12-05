@@ -415,7 +415,7 @@
         "research/e9/http-replay.mjs"
       ],
       "verification_sources": [],
-      "guide_git_blob_sha1": "edea6fb9b57d677724eeba1eb30d5696843b78ba",
+      "guide_git_blob_sha1": "f203ecbb6024bd9516f9ecce8a03c702d67027ba",
       "public_name": "Znect Chronos",
       "research_extensions": [
         {
@@ -427,6 +427,35 @@
           "receipt_blob": "38fc73cb617d44990c22b5f79211bffefa7b3b3d",
           "candidate_source_sha256": "3ec40549b3ad3e40befdb7371bedbb2c8c5c91ace3547d049a38a8c179aa635b",
           "decision": "Fixed concurrency cap not adopted: normal latency regression; further adaptive admission and budget tests required."
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/chronos-adaptive.mjs",
+          "git_blob": "05a6632ef496b8911c1d4fa7c38ff0cb023d49f6",
+          "receipt": "research/e9/chronos-adaptive-cancel-20261206.json",
+          "receipt_blob": "52fbc2632774634b0737a926aa8897a881478067",
+          "candidate_source_sha256": "6e368bba9c16d4ba2e659b5959f37d48a5a75ee79dcf04d8ffc3f4eed75e7a00",
+          "raw_archive": "research/e9/chronos-e9-native-20261206.tar.xz",
+          "raw_archive_blob": "c3c6ecaa87832c30fd83146dd87eab9ca3774ca6",
+          "decision": "Reject adoption of tested adaptive and fixed caps. Healthy latency regresses, limited budget changes which verified workflows remain available. Distinguish correct partial evidence from full equivalence. No hosted concurrency assertion."
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/chronos-cancel.mjs",
+          "git_blob": "16b3d0070544139e73e29cd66bf26533f69ab553",
+          "receipt": "research/e9/chronos-adaptive-cancel-20261206.json",
+          "receipt_blob": "52fbc2632774634b0737a926aa8897a881478067",
+          "candidate_source_sha256": "813b244f4dc7c8a1c26e598b0d5a089b55d4b051e73bfdc3f2a067443f7ab305",
+          "additional_candidate_sources": {
+            "read_api": "813b244f4dc7c8a1c26e598b0d5a089b55d4b051e73bfdc3f2a067443f7ab305",
+            "network_budget": "e6f89e80734551a9c3113c3cd9ba14816081d264432028bfa1bcd4a8eba36c35",
+            "security": "bbd94beea10bdd962a98773bbda4064d60d7ad9117dce557c930e9c83155891a"
+          },
+          "raw_archive": "research/e9/chronos-e9-native-20261206.tar.xz",
+          "raw_archive_blob": "c3c6ecaa87832c30fd83146dd87eab9ca3774ca6",
+          "decision": "Promising scoped research candidate. Not adopted. Cancellation can return partial HTTP 200 without an explicit cancellation marker, or generic 502; no new public cancellation status defined. Reused consumer copies working chunks; resource effect unknown. Strict typecheck, actual Workerd client disconnect and request reconstruction paths, body/headers noncooperation and cancellation semantics require verification."
         }
       ]
     },

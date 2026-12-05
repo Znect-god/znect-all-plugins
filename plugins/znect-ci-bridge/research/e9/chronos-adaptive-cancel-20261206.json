@@ -1,0 +1,215 @@
+{
+  "kind": "chronos-native-adaptive-and-scoped-cancellation-research",
+  "recorded_on": "2026-12-06",
+  "source_revision": "a33ba3adff785d72fb22b132a2ffc6e6a4c6f0a6",
+  "verified_previous_ci": {
+    "run_id": 47577786411,
+    "terminal": "success",
+    "jobs_passed": 4
+  },
+  "execution": {
+    "node": "v22.16.0",
+    "typescript": "experimental-transform-types, not strict typecheck",
+    "fixture_source_archive": {
+      "source_revision": "968136336b7411599e1e817033d99df5f469ac9d",
+      "run_id": 47575957044,
+      "artifact_id": 15956725168,
+      "zip_sha256": "ae58677f8d5fba61ea037f9b0dc7517085737cfd5840b08993499c0affd3a42c"
+    },
+    "source_pins": {
+      "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+      "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+      "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+      "src/providers/circleci.ts": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737",
+      "src/circleci-v3.ts": "9e739a3202013279951a65f17f8bde8846cd26f6"
+    },
+    "external_network": false
+  },
+  "archive": {
+    "path": "research/e9/chronos-e9-native-20261206.tar.xz",
+    "git_blob": "c3c6ecaa87832c30fd83146dd87eab9ca3774ca6",
+    "sha256": "5bbcb26a74ed874a400fd782dbe01bab0f11e489fe4fc6a270ba237e28eec7b1",
+    "bytes": 7768,
+    "files": [
+      {
+        "path": "chronos-adaptive.json",
+        "sha256": "3897bae83561a32292c404463eedc2fbd8d210c43eb1290004e437c6263b61af",
+        "git_blob": "ef74e034ded49e21e21c3d46bfbf6941074c3ffd"
+      },
+      {
+        "path": "chronos-cancel.json",
+        "sha256": "a154369da6db915409cab6ccf9c979ad65492a671598571fa7a9ba575ca13e82",
+        "git_blob": "6ac6fd8f588ace2a20e6fdf1e269bc6129af97b1"
+      }
+    ]
+  },
+  "adaptive": {
+    "harness": "research/e9/chronos-adaptive.mjs",
+    "git_blob": "05a6632ef496b8911c1d4fa7c38ff0cb023d49f6",
+    "source_sha256": "6e368bba9c16d4ba2e659b5959f37d48a5a75ee79dcf04d8ffc3f4eed75e7a00",
+    "arms": [
+      "eager",
+      "fixed3",
+      "fixed6",
+      "adaptive"
+    ],
+    "rounds_per_case": 8,
+    "cases": 10,
+    "timed_trials": 320,
+    "warmups": 40,
+    "median_ms_rounded": [
+      [
+        1.72,
+        1.81,
+        1.42,
+        1.58
+      ],
+      [
+        6.59,
+        6.76,
+        6.58,
+        6.58
+      ],
+      [
+        17.51,
+        42.8,
+        26.57,
+        30.84
+      ],
+      [
+        37.7,
+        48.73,
+        37.84,
+        44.57
+      ],
+      [
+        16.14,
+        13.16,
+        16.3,
+        13.72
+      ],
+      [
+        15.72,
+        30.88,
+        17.19,
+        21.51
+      ],
+      [
+        16.78,
+        41.82,
+        26.57,
+        35.16
+      ],
+      [
+        16.8,
+        41.68,
+        26.04,
+        36.22
+      ],
+      [
+        54.89,
+        67.87,
+        55.91,
+        56.91
+      ],
+      [
+        16.68,
+        42.07,
+        25.87,
+        30.56
+      ]
+    ],
+    "case_order": [
+      "empty",
+      "single",
+      "healthy",
+      "skewed",
+      "early429",
+      "late429",
+      "outage",
+      "foreign",
+      "byte-pressure",
+      "abort"
+    ],
+    "early429_calls": [
+      14,
+      7,
+      10,
+      7
+    ],
+    "late429_calls": [
+      14,
+      13,
+      "11-12",
+      11
+    ],
+    "byte_pressure_matching_eager_body_of_8": [
+      8,
+      0,
+      0,
+      0
+    ],
+    "byte_pressure_available_per_arm": 9,
+    "abort_max_calls_after_abort_per_arm": [
+      9,
+      9,
+      9,
+      9
+    ],
+    "decision": "Reject adoption of tested adaptive and fixed caps. Healthy latency regresses, limited budget changes which verified workflows remain available. Distinguish correct partial evidence from full equivalence. No hosted concurrency assertion."
+  },
+  "cancellation": {
+    "harness": "research/e9/chronos-cancel.mjs",
+    "git_blob": "16b3d0070544139e73e29cd66bf26533f69ab553",
+    "source_sha256": {
+      "read_api": "813b244f4dc7c8a1c26e598b0d5a089b55d4b051e73bfdc3f2a067443f7ab305",
+      "network_budget": "e6f89e80734551a9c3113c3cd9ba14816081d264432028bfa1bcd4a8eba36c35",
+      "security": "bbd94beea10bdd962a98773bbda4064d60d7ad9117dce557c930e9c83155891a"
+    },
+    "scenario_pairs": 8,
+    "ordinary_controls": [
+      "normal",
+      "rate",
+      "foreign",
+      "oversize"
+    ],
+    "ordinary_full_response_parity": true,
+    "abort_controls": [
+      {
+        "mode": "pre-abort",
+        "baseline_calls": 14,
+        "candidate_calls": 0,
+        "baseline_status": 200,
+        "candidate_status": 502
+      },
+      {
+        "mode": "resolve-abort",
+        "baseline_calls": 14,
+        "candidate_calls": 1,
+        "baseline_status": 200,
+        "candidate_status": 502
+      },
+      {
+        "mode": "headers-abort",
+        "baseline_calls": 14,
+        "candidate_calls": 5,
+        "baseline_status": 200,
+        "candidate_status": 200
+      },
+      {
+        "mode": "body-abort",
+        "baseline_calls": 14,
+        "candidate_calls": 14,
+        "baseline_cancelled_bodies": 0,
+        "candidate_cancelled_bodies": 10,
+        "baseline_status": 200,
+        "candidate_status": 200
+      }
+    ],
+    "candidate_calls_after_abort": 0,
+    "decision": "Promising scoped research candidate. Not adopted. Cancellation can return partial HTTP 200 without an explicit cancellation marker, or generic 502; no new public cancellation status defined. Reused consumer copies working chunks; resource effect unknown. Strict typecheck, actual Workerd client disconnect and request reconstruction paths, body/headers noncooperation and cancellation semantics require verification."
+  },
+  "commercial_grant": false,
+  "production_source_changed": false,
+  "hosted_verified": false
+}
