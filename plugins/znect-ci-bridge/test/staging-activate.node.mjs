@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {activate,cloud,grant,next,parseGrant} from "../deploy/public/staging-activate.mjs";
+import {baseline,source,grant as uploadGrant} from "../deploy/public/staging-update.mjs";
+import {stagingSource,stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
+const activeId="12345678-1234-4321-8765-123456789abc",restoreId="22345678-1234-4321-8765-123456789abc";
+function version(sha,id){
+ const c=stagingConfig("/fixture/src/public-worker.ts");
+ return {id,annotations:{"workers/tag":sha,...(sha===source?{"workers/message":uploadGrant.request_id}:{})},resources:{bindings:[...Object.entries(c.vars).map(([name,text])=>({name,type:"plain_text",text:name==="ZNECT_PUBLIC_SOURCE_SHA"?sha:text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text"},...c.durable_objects.bindings.map((b,i)=>({...b,type:"durable_object_namespace",namespace_id:String(i+1).repeat(32)})),...c.ratelimits.map(b=>({...b,type:"ratelimit"}))],script_runtime:{migration_tag:"public-v2",compatibility_flags:c.compatibility_flags,compatibility_date:c.compatibility_date}}};
+}
+function fixture({stale=false,drift=false,failHealth=false,competing=false,unknown=false}={}){
+ let id=stale?activeId:baseline.deployment,v=baseline.version;
+ const writes=[],probes=[],old=version(stagingSource,baseline.version),newVersion=version(source,next);
+ if(drift)newVersion.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);
+ const get=async(p,b)=>{
+  if(p==="/deployments?per_page=1")return {deployments:[{id,versions:[{version_id:v,percentage:100}]}]};
+  if(p==="/versions?per_page=1")return {items:[{id:next}]};
+  if(p==="/versions/"+baseline.version)return old;
+  if(p==="/versions/"+next)return newVersion;
+  if(p==="/subdomain")return {enabled:true,previews_enabled:false};
+  if(p==="/schedules")return {schedules:[]};
+  if(p==="/deployments"&&b){v=b.versions[0].version_id;writes.push(v);id=v===next?activeId:restoreId;if(unknown)throw Error("network");return {id};}
+  throw Error("unexpected_path");
+ };
+ const probe=async sha=>{probes.push(sha);if(sha===source&&failHealth){if(competing)id=restoreId;throw Error("health");}};
+ return {opts:{get,verify:async()=>{},guard:()=>{},probe},writes,probes};
+}
+test("exact grant only",()=>{assert.equal(parseGrant(grant),grant);for(const q of [{...grant,version_id:baseline.version},{...grant,worker:"production"},{...grant,source_sha:stagingSource},null])assert.throws(()=>parseGrant(q),/grant_denied/);});
+test("activate exact version and preserve resources",async()=>{const f=fixture();const r=await activate(f.opts);assert.equal(r.activated,true);assert.equal(r.deployment_id,activeId);assert.deepEqual(f.writes,[next]);assert.deepEqual(f.probes,[stagingSource,source]);});
+test("refuse stale baseline or resource drift before writes",async()=>{for(const opts of [{stale:true},{drift:true}]){const f=fixture(opts);await assert.rejects(activate(f.opts));assert.equal(f.writes.length,0);}});
+test("rollback confirmed on health failure",async()=>{const f=fixture({failHealth:true});await assert.rejects(activate(f.opts),/activation_failed_rollback_confirmed/);assert.deepEqual(f.writes,[next,baseline.version]);assert.deepEqual(f.probes,[stagingSource,source,stagingSource]);});
+test("do not overwrite concurrent deployment or blindly retry unknown write",async()=>{for(const [opts,code] of [[{failHealth:true,competing:true},/rollback_unconfirmed_reconcile/],[{unknown:true},/activation_outcome_reconcile/]]){const f=fixture(opts);await assert.rejects(activate(f.opts),code);assert.deepEqual(f.writes,[next]);}});
+test("cloud adapter denies unpinned versions, routes and uploads",async()=>{let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});});for(const [p,b] of [["/versions",{}],["/subdomain",{}],["/deployments",{strategy:"percentage",versions:[{version_id:activeId,percentage:100}]}],["/deployments",{strategy:"percentage",versions:[{version_id:next,percentage:50}]}]])await assert.rejects(get(p,b));assert.equal(calls,0);});
