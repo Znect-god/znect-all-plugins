@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
+import {verifyTechnologyDocs} from "./stage-technology-docs.mjs";
 const [dir,sha]=process.argv.slice(2);
 if(!dir||!/^[a-f0-9]{40}$/.test(sha||""))throw Error("Usage: node check-cloudflare-template.mjs DIRECTORY SOURCE_SHA");
 const root=resolve(dir),read=p=>readFileSync(join(root,p),"utf8"),json=p=>JSON.parse(read(p));
-const allowed=new Set(["src","test","scripts","documentation","tsconfig.json","package.json","package-lock.json","wrangler.toml","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md",".dev.vars.example",".gitignore","TEMPLATE.json","README.md","README_FOR_AI.md"]);
+const allowed=new Set(["src","test","scripts","documentation","tsconfig.json","package.json","package-lock.json","wrangler.toml","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md","TECHNOLOGY_LICENSE.md","TECHNOLOGY_CATALOG.json",".dev.vars.example",".gitignore","TEMPLATE.json","README.md","README_FOR_AI.md"]);
 assert.deepEqual(new Set(readdirSync(root)),allowed);
 const files=[];
 function walk(dir,rel=""){
@@ -18,6 +19,7 @@ function walk(dir,rel=""){
   }
 }
 walk(root);
+const technologyDocs=verifyTechnologyDocs(root);
 assert.ok(!existsSync(join(root,"src/index.ts")));
 assert.ok(!existsSync(join(root,"src/mcp-panel.ts")));
 const manifest=json("TEMPLATE.json");
@@ -39,4 +41,4 @@ for(const p of ["documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","documentation/SET
 assert.equal(read("README_FOR_AI.md"),read("documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md"));
 assert.ok(files.includes("documentation/DUAL_EDITION_SETUP.md"));
 assert.ok(!files.includes("documentation/MAINTAINER_AI.md"));
-console.log(JSON.stringify({template_files:files.length,source_sha:sha,structure:"passed",secret_placeholders_only:true,live_verified:false}));
+console.log(JSON.stringify({template_files:files.length,technology_documents_verified:technologyDocs.length,source_sha:sha,structure:"passed",secret_placeholders_only:true,live_verified:false}));
