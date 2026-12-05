@@ -1,5 +1,16 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Search artifacts": "Поиск артефактов",
+  "Filter artifact paths": "Фильтр по пути файла",
+  "Artifact format": "Формат артефакта",
+  "All formats": "Все форматы",
+  "Text reports": "Текстовые отчёты",
+  "Archives": "Архивы",
+  "Android packages": "Пакеты Android",
+  "Other files": "Другие файлы",
+  "No matching artifacts": "Нет подходящих артефактов",
+  "Available text files": "Доступные текстовые файлы",
+  "Available downloads": "Доступные загрузки",
   "Workspace navigation": "Навигация рабочей области",
   "Diagnostics": "Диагностика",
   "Comparison": "Сравнение",
@@ -739,6 +750,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 @media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
 `;
 export const UI_PREFERENCES_CSS=`
+/* Scoped artifact filters use the already verified catalog, not new requests. */
+.artifact-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.artifact-filter label{flex:1 1 144px;min-width:0;margin:0}.artifact-filter :is(input,select){display:block;width:100%;margin-top:4px;min-width:0}.artifact-filter + .small{margin:4px 0;overflow-wrap:anywhere}
 /* Workspace links target existing DOM, and appear only for available sections. */
 .workspace-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:stretch}
 .workspace-nav a{min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;padding:8px 12px;border:1px solid currentColor;border-radius:10px;text-decoration:none;overflow-wrap:anywhere;line-height:1.35;font-size:.9rem}
@@ -854,7 +867,7 @@ details[data-step-owner]>summary:focus-visible,.step-nav button:focus-visible,.d
 
 /* E7: shared author theme layer; static original corner ornaments, no external assets. */
 :root[data-theme="angelus"]{color-scheme:light;--author-bg:#fff9ec;--author-surface:#fffdf7;--author-raised:#e9eef4;--author-text:#302a21;--author-muted:#635442;--author-primary:#805711;--author-secondary:#365c7b;--author-border:#9b8054;--author-good:#176a45;--author-warn:#815000;--author-error:#a21d2b;--author-action:#805711;--author-action-ink:#ffffff;color:var(--author-text);background:var(--author-bg)}
-:root[data-theme="daimon"]{color-scheme:dark;--author-bg:#17090c;--author-surface:#281317;--author-raised:#481019;--author-text:#fff0e8;--author-muted:#dec0c1;--author-primary:#f28c91;--author-secondary:#e5b3a5;--author-border:#bd7179;--author-good:#91dba9;--author-warn:#f2cb77;--author-error:#ffb2b7;--author-action:#7d2633;--author-action-ink:#fff0e8;color:var(--author-text);background:var(--author-bg)}
+:root[data-theme="daimon"]{color-scheme:dark;--author-bg:#090709;--author-surface:#10090c;--author-raised:#290d15;--author-text:#fff0e8;--author-muted:#dec0c1;--author-primary:#f28c91;--author-secondary:#e5b3a5;--author-border:#bd7179;--author-good:#91dba9;--author-warn:#f2cb77;--author-error:#ffb2b7;--author-action:#801d30;--author-action-ink:#fff0e8;color:var(--author-text);background:var(--author-bg)}
 :root[data-theme="necromantis"]{color-scheme:dark;--author-bg:#091b15;--author-surface:#10291f;--author-raised:#164232;--author-text:#edf2e2;--author-muted:#bdcfb8;--author-primary:#a3da79;--author-secondary:#d5cdb0;--author-border:#849d7c;--author-good:#a0e8bd;--author-warn:#f4cc85;--author-error:#ffadae;--author-action:#416a32;--author-action-ink:#f7f9ed;color:var(--author-text);background:var(--author-bg)}
 :root:is([data-theme="angelus"],[data-theme="daimon"],[data-theme="necromantis"]) body{background:var(--author-bg);color:var(--author-text)}
 :root:is([data-theme="angelus"],[data-theme="daimon"],[data-theme="necromantis"]) :is(.panel,.ui-preferences,.discovery-panel,.setup-group,fieldset){background-color:var(--author-surface);border-color:var(--author-border)}
