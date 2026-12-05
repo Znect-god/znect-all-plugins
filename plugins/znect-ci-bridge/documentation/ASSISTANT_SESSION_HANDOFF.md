@@ -1,4 +1,12 @@
 # CURRENT continuation — 05.12.2026 (supersedes historical entries below)
+Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`; E7 remains open. See EXPANSION_2_0.md for evidence and pending gates.
+
+## E7 — contrast fixture follow-up (05.12)
+Engineering 47489239936 independent Standard failed in the new browser computed-contrast expression (generic Browser expression failed; exact underlying reason was not exposed). Independent MCP passed; no new green baseline. Follow-up 77bb3fd9 composites translucent ancestor background colors and foreground alpha, returns bounded fixed diagnostic categories and selector names without CI data, retains 4.5:1/3:1 thresholds and sample-count gate. Exact CI 47489372307 started; independent MCP passed, core and Standard still running at observation. Verify this exact run, correct any actual test/runtime findings, do not claim computed contrast PASS until receipt. Last all-green runtime and tests remain d00efa491 / 47488352319. No cloud changes. E7 OPEN.
+
+---
+
+# CURRENT continuation — 05.12.2026 (supersedes historical entries below)
 Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`. E7 in progress. E6 protected GitHub-hosted Web/REST acceptance passed at 47453876273; direct ChatGPT HTTP/full provider log/fresh Work not verified. Five themes, black-crimson Daimon, cumulative deployment, E9.5 autonomous authorized data delivery with zero extra budget. See EXPANSION_2_0.md, DESIGN_2_0.md and E9_RESEARCH_AND_ACCELERATION.md.
 
 ## E7 — confirmed two-run evidence; computed contrast regression (05.12)
