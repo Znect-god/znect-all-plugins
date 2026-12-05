@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 
+const FIXTURE_TIME = Date.now() - 60 * 60 * 1000;
+const fixtureTime = (offset: number) => new Date(FIXTURE_TIME + offset).toISOString();
 const PROJECT_UUID = "123e4567-e89b-42d3-a456-426614174000";
 const RUN_UUID = "123e4567-e89b-42d3-a456-426614174001";
 const EVENT_ID = "3888f21b-eaa7-4383-8f3d-75a63bba0001";
@@ -34,11 +36,11 @@ describe("read-only browser event correlation API", () => {
   it("does not match events from another configured connection even with the same revision",async()=>{
     const registry=JSON.parse(REGISTRY);
     registry.projects[0].connections.push({id:"other-circle",provider:"circleci",projectSlug:"gh/Znect-god/other"});
-    const eventStore={idFromName:()=> "forge",get:()=>({fetch:async()=>Response.json({events:[{cursor:1,id:EVENT_ID,type:"workflow-completed",happened_at:"2026-11-17T18:00:30.000Z",project_slug:"gh/Znect-god/other",branch:"work/bridge",revision:REVISION}],next_cursor:1})})};
+    const eventStore={idFromName:()=> "forge",get:()=>({fetch:async()=>Response.json({events:[{cursor:1,id:EVENT_ID,type:"workflow-completed",happened_at:fixtureTime(30000),project_slug:"gh/Znect-god/other",branch:"work/bridge",revision:REVISION}],next_cursor:1})})};
     vi.stubGlobal("fetch",vi.fn().mockImplementation(async(input:RequestInfo|URL)=>{
       const path=new URL(String(input)).pathname;
       if(path==="/api/v3/projects")return Response.json({data:[{id:PROJECT_UUID,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
-      return Response.json({data:[{id:RUN_UUID,attributes:{created_at:"2026-11-17T18:00:00.000Z"},references:{project:{id:PROJECT_UUID},event:{attributes:{vcs:{branch:"work/bridge",revision:REVISION}}}}}],page:{next:null}});
+      return Response.json({data:[{id:RUN_UUID,attributes:{created_at:fixtureTime(0)},references:{project:{id:PROJECT_UUID},event:{attributes:{vcs:{branch:"work/bridge",revision:REVISION}}}}}],page:{next:null}});
     }));
     const response=await worker.fetch(new Request("https://bridge.example/api/v1/event-correlations?project_id=znect-forge&connection_id=forge-circleci",{headers:{authorization:"Bearer web-test-token"}}),{...env,ZNECT_PROJECT_REGISTRY:JSON.stringify(registry),EVENT_STORE:eventStore} as Parameters<typeof worker.fetch>[1],ctx);
     expect(response.status).toBe(200);
@@ -60,7 +62,7 @@ describe("read-only browser event correlation API", () => {
               cursor: 1,
               id: EVENT_ID,
               type: "workflow-completed",
-              happened_at: "2026-11-17T18:00:30.000Z",
+              happened_at: fixtureTime(30000),
               project_slug: "gh/Znect-god/znect-forge",
               branch: "work/bridge",
               revision: REVISION
@@ -84,8 +86,8 @@ describe("read-only browser event correlation API", () => {
             attributes: {
               phase: "completed",
               current_outcome: "success",
-              created_at: "2026-11-17T17:59:00.000Z",
-              ended_at: "2026-11-17T18:00:00.000Z"
+              created_at: fixtureTime(-60000),
+              ended_at: fixtureTime(0)
             },
             references: {
               project: { id: PROJECT_UUID },
@@ -155,7 +157,7 @@ describe("read-only browser event correlation API", () => {
             id: EVENT_ID,
             type: "workflow-completed",
             project_slug: "gh/Znect-god/znect-forge",
-            happened_at: "2026-11-17T18:00:30.000Z"
+            happened_at: fixtureTime(30000)
           }],
           next_cursor: 8
         }), { status: 200 })
@@ -184,7 +186,7 @@ describe("read-only browser event correlation API", () => {
             id: EVENT_ID,
             type: "workflow-completed",
             project_slug: "gh/attacker/foreign-repo",
-            happened_at: "2026-11-17T18:00:30.000Z"
+            happened_at: fixtureTime(30000)
           }],
           next_cursor: 1
         }), { status: 200 })
@@ -213,7 +215,7 @@ describe("read-only browser event correlation API", () => {
             id: EVENT_ID,
             type: "workflow-completed",
             project_slug: "gh/Znect-god/znect-forge",
-            happened_at: "2026-11-17T18:00:30.000Z",
+            happened_at: fixtureTime(30000),
             workflow_url: "https://app.circleci.com:8443/pipelines/run"
           }],
           next_cursor: 1
@@ -233,6 +235,61 @@ describe("read-only browser event correlation API", () => {
     });
   });
 
+  it.each(["?token=private-value", "#private-value", "?", "#"])(
+    "rejects legacy workflow URL query or fragment data (%s)",
+    async (suffix) => {
+      const eventStore = {
+        idFromName: () => "forge",
+        get: () => ({ fetch: async () => Response.json({
+          events: [{ cursor: 1, id: EVENT_ID, type: "workflow-completed",
+            project_slug: "gh/Znect-god/znect-forge", happened_at: fixtureTime(0),
+            workflow_url: "https://app.circleci.com/pipelines/run" + suffix }],
+          next_cursor: 1
+        }) })
+      };
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      for (const endpoint of ["events", "event-correlations"]) {
+        const response = await worker.fetch(new Request(
+          "https://bridge.example/api/v1/" + endpoint + "?project_id=znect-forge",
+          { headers: { authorization: "Bearer web-test-token" } }
+        ), { ...env, EVENT_STORE: eventStore } as Parameters<typeof worker.fetch>[1], ctx);
+        expect(response.status).toBe(503);
+        expect(await response.text()).not.toContain("private-value");
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    { offset: -30 * 24 * 60 * 60 * 1000 - 1, status: 503 },
+    { offset: -30 * 24 * 60 * 60 * 1000, status: 200 },
+    { offset: 5 * 60 * 1000, status: 200 },
+    { offset: 5 * 60 * 1000 + 1, status: 503 }
+  ])("enforces event age and future skew at the API boundary ($offset ms)", async ({ offset, status }) => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      const eventStore = {
+        idFromName: () => "forge",
+        get: () => ({ fetch: async () => Response.json({
+          events: [{ cursor: 1, id: EVENT_ID, type: "workflow-completed",
+            project_slug: "gh/Znect-god/znect-forge", happened_at: new Date(now + offset).toISOString(),
+            workflow_url: "https://app.circleci.com/pipelines/run" }],
+          next_cursor: 1
+        }) })
+      };
+      const response = await worker.fetch(new Request(
+        "https://bridge.example/api/v1/events?project_id=znect-forge",
+        { headers: { authorization: "Bearer web-test-token" } }
+      ), { ...env, EVENT_STORE: eventStore } as Parameters<typeof worker.fetch>[1], ctx);
+      expect(response.status).toBe(status);
+      if (status === 200) expect(await response.json()).toMatchObject({
+        events: [{ id: EVENT_ID, workflow_url: "https://app.circleci.com/pipelines/run" }], next_cursor: 1
+      });
+    } finally { clock.mockRestore(); }
+  });
+
   it("rejects event pages containing fields outside the privacy allowlist", async () => {
     const eventStore = {
       idFromName: () => "forge",
@@ -243,7 +300,7 @@ describe("read-only browser event correlation API", () => {
             id: EVENT_ID,
             type: "workflow-completed",
             project_slug: "gh/Znect-god/znect-forge",
-            happened_at: "2026-11-17T18:00:30.000Z",
+            happened_at: fixtureTime(30000),
             author_email: "private@example.invalid"
           }],
           next_cursor: 1
@@ -268,8 +325,8 @@ describe("read-only browser event correlation API", () => {
       get: () => ({
         fetch: async () => new Response(JSON.stringify({
           events: [
-            { cursor: 3, id: EVENT_ID, type: "workflow-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: "2026-11-17T18:00:30.000Z" },
-            { cursor: 3, id: "4888f21b-eaa7-4383-8f3d-75a63bba0001", type: "job-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: "2026-11-17T18:00:31.000Z" }
+            { cursor: 3, id: EVENT_ID, type: "workflow-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: fixtureTime(30000) },
+            { cursor: 3, id: "4888f21b-eaa7-4383-8f3d-75a63bba0001", type: "job-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: fixtureTime(31000) }
           ],
           next_cursor: 3
         }), { status: 200 })
@@ -291,8 +348,8 @@ describe("read-only browser event correlation API", () => {
       get: () => ({
         fetch: async () => new Response(JSON.stringify({
           events: [
-            { cursor: 1, id: EVENT_ID, type: "workflow-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: "2026-11-17T18:00:30.000Z" },
-            { cursor: 3, id: "4888f21b-eaa7-4383-8f3d-75a63bba0001", type: "job-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: "2026-11-17T18:00:31.000Z" }
+            { cursor: 1, id: EVENT_ID, type: "workflow-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: fixtureTime(30000) },
+            { cursor: 3, id: "4888f21b-eaa7-4383-8f3d-75a63bba0001", type: "job-completed", project_slug: "gh/Znect-god/znect-forge", happened_at: fixtureTime(31000) }
           ],
           next_cursor: 3
         }), { status: 200 })
@@ -335,7 +392,7 @@ describe("read-only browser event correlation API", () => {
             id: EVENT_ID,
             type: "workflow-completed",
             project_slug: "gh/Znect-god/znect-forge",
-            happened_at: "2026-11-17T18:00:30.000Z"
+            happened_at: fixtureTime(30000)
           }],
           next_cursor: 4
         }), { status: 200 })
