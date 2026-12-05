@@ -1,6 +1,5 @@
 {
-  "operation": "staging_activate",
-  "request_id": "e8-staging-activate-20261205-092300",
-  "source_sha": "b14efbe0be81ef5883b0a50a089ad774ca724e5f",
-  "version_id": "de7d4767-3dd0-4351-957e-356fc1ee45ea"
+  "operation": "web_staging_acceptance",
+  "request_id": "e8-web-mcp-staging-receipt-20261205-092500",
+  "source_sha": "b14efbe0be81ef5883b0a50a089ad774ca724e5f"
 }
