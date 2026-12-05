@@ -158,8 +158,8 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs
 
-  staging_expiry_start:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-staging-expiry]')
+  staging_expiry_finish:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: znect-cloudflare
@@ -179,16 +179,17 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
-          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; assert.deepEqual(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")),{operation:"staging_expiry_start",request_id:"e8-elapsed-expiry-start-20261205"});'
-          node --check plugins/znect-ci-bridge/deploy/public/staging-elapsed-expiry.mjs
-          node plugins/znect-ci-bridge/deploy/public/staging-elapsed-expiry.mjs --self-test
-      - name: Create disposable session and record nonsecret expiry observation
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; assert.deepEqual(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")),{operation:"staging_expiry_finish",request_id:"e8-elapsed-expiry-finish-20261205"});'
+          node -e 'if(Date.now()<Date.parse("2026-12-05T12:05:35.762Z"))process.exit(1);'
+          node --check plugins/znect-ci-bridge/deploy/public/staging-elapsed-expiry-finish.mjs
+          node plugins/znect-ci-bridge/deploy/public/staging-elapsed-expiry-finish.mjs --self-test
+      - name: Observe elapsed expiry and verify fresh control session
         env:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: node plugins/znect-ci-bridge/deploy/public/staging-elapsed-expiry.mjs
+        run: node plugins/znect-ci-bridge/deploy/public/staging-elapsed-expiry-finish.mjs
 
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]')
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare
