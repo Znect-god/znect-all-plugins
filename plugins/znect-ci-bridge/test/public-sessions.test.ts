@@ -1324,8 +1324,8 @@ describe("E6 OAuth client allowlist hint",()=>{
 
 it("shares Necromantis with public landing and both provider dashboards",()=>{
  for(const page of [publicLanding(),publicDashboard("web"),publicDashboard("mcp")]){
-  expect(page).toContain('<option value="necromantis">Necromantis</option>');
-  expect(page).toContain('--ne-primary:#55e6d0');
-  expect(page).toContain('--ne-secondary:#b99af9');
+  for(const name of ["angelus","daimon","necromantis"])expect(page).toContain('<option value="'+name+'">');
+  expect(page).toContain('--author-primary:#a3da79');
+  expect(page).toContain('--author-secondary:#d5cdb0');
  }
 });
