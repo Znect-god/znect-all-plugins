@@ -340,7 +340,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     analysisNode("results").replaceChildren();uiSet(analysisNode("message"),"Loading scoped analysis…");
     var current=()=>epoch===analysisEpoch&&version===sessionVersion&&analysisRun===id&&currentProject===p&&currentConnection===c&&verifiedAccess;
     try{
-      var q=scopeQuery(),path=(operation==="diagnose"||preview)?"/api/v1/diagnostics/"+encodeURIComponent(id)+"?"+q+"&mode=observed&analysis=rules-v1&report_format=compact-v1"+(prior?"&checkpoint="+encodeURIComponent(prior.checkpoint):""):operation==="baseline"?"/api/v1/history?"+q+"&limit=5&current_run_id="+encodeURIComponent(id):"/api/v1/comparison?"+q+"&baseline_run_id="+encodeURIComponent(baseline)+"&current_run_id="+encodeURIComponent(id);
+      var q=scopeQuery(),path=(operation==="diagnose"||operation==="compact"||operation==="delta")?"/api/v1/diagnostics/"+encodeURIComponent(id)+"?"+q+"&mode=observed&analysis=rules-v1&report_format=compact-v1"+(prior?"&checkpoint="+encodeURIComponent(prior.checkpoint):""):operation==="baseline"?"/api/v1/history?"+q+"&limit=5&current_run_id="+encodeURIComponent(id):"/api/v1/comparison?"+q+"&baseline_run_id="+encodeURIComponent(baseline)+"&current_run_id="+encodeURIComponent(id);
       var data=await request(path,controller.signal);if(!current())return;
       if(operation==="compact"||operation==="delta"){var result=prepareCompactPreview(data,p,c,id,prior);var decoded=decodeRunAnalysis(result.full,p,c,id);if(previewId!==exportRequestId)return;compactSnapshot=result.full;renderDiagnostic(decoded);showReportPreview(result,p,c,id);uiSet(analysisNode("message"),"Analysis loaded.");}
       else if(operation==="diagnose"){renderDiagnostic(decodeRunAnalysis(data,p,c,id));uiSet(analysisNode("message"),"Analysis loaded.");}
