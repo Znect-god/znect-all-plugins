@@ -371,6 +371,20 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      await click("gha-artifacts");await until(()=>evaluate("document.getElementById('gha-items').textContent.includes('test-results')&&!document.getElementById('gha-artifacts').disabled"),"GitHub artifact page "+mode);
      await evaluate("document.getElementById('gha-items').querySelector('button').click()");
      await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('archive_sha256_verified')&&!document.getElementById('gha-artifacts').disabled"),"GitHub test summary "+mode);
+     assert.equal(await evaluate("document.getElementById('gha-artifact-filter').hidden"),false);
+     const filterPage=async value=>evaluate("(()=>{const n=document.getElementById('gha-artifact-search');n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('input',{bubbles:true}));return n.value;})()");
+     await filterPage("fixture-no-such-name-7f6a");
+     assert.equal(await evaluate("document.getElementById('gha-items').children.length"),0);
+     assert.equal(await evaluate("document.getElementById('gha-text-controls').hidden&&document.getElementById('gha-native-form').hidden&&document.getElementById('gha-output').textContent===''"),true);
+     await filterPage("TEST-RESULTS");
+     assert.equal(await evaluate("document.querySelectorAll('[data-gha-inspect]').length"),1);
+     await evaluate("(()=>{const n=document.getElementById('gha-artifact-availability');n.value='expired';n.dispatchEvent(new Event('change'));})()");
+     assert.equal(await evaluate("document.getElementById('gha-items').children.length"),0);
+     await evaluate("(()=>{const n=document.getElementById('gha-artifact-availability');n.value='all';n.dispatchEvent(new Event('change'));})()");
+     await filterPage("");
+     await evaluate("document.querySelector('[data-gha-inspect]').click()");
+     await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('archive_sha256_verified')&&!document.getElementById('gha-artifacts').disabled"),"GitHub filtered artifact identity "+mode);
+
      assert.equal(await evaluate("JSON.parse(document.getElementById('gha-output').textContent).summary.failed"),1);
      if(mode==="web"){
       const start=nativeStatuses.length;
@@ -392,6 +406,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"GitHub panel overflows mobile viewport");
      await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
      await click("gha-disconnect");assert.ok(await evaluate("document.getElementById('gha-browser').hidden&&document.getElementById('gha-key').value===''"));
+     assert.equal(await evaluate("document.getElementById('gha-artifact-filter').hidden&&document.getElementById('gha-artifact-search').value===''&&document.getElementById('gha-items').children.length===0"),true);
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("!document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub pasted key "+mode);
      await evaluate("window.confirm=()=>true");await click("gha-revoke");
@@ -399,7 +414,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub revoked key "+mode);
     }
-    console.log(JSON.stringify({e5_github_public_chromium:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
+    console.log(JSON.stringify({e5_github_public_chromium:true,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
