@@ -68,7 +68,7 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
  parseGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
  git(["merge-base","--is-ancestor",source,head]);
- const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md"]);
+ const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs","plugins/znect-ci-bridge/test/cloudflare-control.node.mjs","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md"]);
  need(git(["diff","--name-only",source,head]).split("\n").every(p=>allow.has(p)),"source_changed");
 }
 function bundle(){
