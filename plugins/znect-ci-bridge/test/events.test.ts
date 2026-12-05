@@ -102,6 +102,19 @@ describe("CircleCI webhook verification", () => {
     expect(event?.workflow_url).toBeUndefined();
   });
 
+  it("omits workflow URLs carrying query parameters or fragments without discarding the signed event", () => {
+    for (const suffix of ["?token=fixture-only", "#fixture-only", "?redirect=https%3A%2F%2Fexample.invalid", "?", "#"]) {
+      const event = normalizeCircleCiWebhook({
+        ...workflowPayload,
+        workflow: { ...workflowPayload.workflow, url: workflowPayload.workflow.url + suffix }
+      }, "workflow-completed");
+      expect(event?.id).toBe(workflowPayload.id);
+      expect(event?.workflow_url).toBeUndefined();
+      expect(JSON.stringify(event)).not.toContain("fixture-only");
+    }
+    expect(normalizeCircleCiWebhook(workflowPayload, "workflow-completed")?.workflow_url).toBe(workflowPayload.workflow.url);
+  });
+
   it("ignores stale webhook events rather than asking CircleCI to retry them", () => {
     expect(normalizeCircleCiWebhook({
       ...workflowPayload,
@@ -203,6 +216,40 @@ describe("Durable event inbox storage contract", () => {
     expect((await post("{}", { "content-type": "application/json", "content-length": "9000" })).status).toBe(413);
     expect(sql.rows).toHaveLength(0);
     expect(sql.seen).toHaveLength(0);
+  });
+
+  it("rejects unsafe URLs on append and omits them from legacy history reads without changing stored cursors", async () => {
+    const sql = new FakeSql();
+    const store = new BuildEventStore({ storage: { sql } } as unknown as DurableObjectState);
+    const valid = normalizeCircleCiWebhook(workflowPayload, "workflow-completed")!;
+    const unsafe = [workflowPayload.workflow.url + "?token=fixture-only", workflowPayload.workflow.url + "#fixture-only", "https://example.invalid/fixture-only"];
+    for (const workflow_url of unsafe) {
+      const rejected = await store.fetch(new Request("https://event-store/append", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...valid, workflow_url })
+      }));
+      expect(rejected.status).toBe(400);
+    }
+    expect(sql.rows).toHaveLength(0);
+    for (const [index, workflow_url] of unsafe.entries()) {
+      sql.rows.push({ seq: index + 1, event_id: valid.id, happened_at: valid.happened_at, event_json: JSON.stringify({ ...valid, workflow_url }) });
+    }
+    sql.rows.push({ seq: 4, event_id: valid.id, happened_at: valid.happened_at, event_json: JSON.stringify(valid) });
+    for (const [after, cursors] of [[0, [4, 3, 2, 1]], [1, [2, 3, 4]]] as const) {
+      const response = await store.fetch(new Request("https://event-store/events?after=" + after + "&limit=10"));
+      const body = await response.text();
+      expect(body).not.toContain("fixture-only");
+      const data = JSON.parse(body);
+      expect(data.next_cursor).toBe(4);
+      expect(data.events.map((event: { cursor: number }) => event.cursor)).toEqual(cursors);
+      for (const event of data.events) {
+        expect(event.id).toBe(valid.id);
+        expect(event.workflow_url).toBe(event.cursor === 4 ? valid.workflow_url : undefined);
+      }
+    }
+    // Read projection is not a storage migration; preserve replay keys and rows.
+    expect(sql.rows).toHaveLength(4);
+    expect(sql.rows[0].event_json).toContain("fixture-only");
   });
 
   it("retains replay protection after older events leave the 500-event history window", async () => {
