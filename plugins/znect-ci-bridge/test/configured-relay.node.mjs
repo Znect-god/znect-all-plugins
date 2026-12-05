@@ -198,3 +198,56 @@ test("central build markers are exact, fixed, project-independent and never expo
  assert.deepEqual(result.workflows[0].failed_jobs[0].error_codes,[]);
  assert.ok(!JSON.stringify(result).includes("DO-NOT-EXPORT"));
 });
+
+// A poll admitted just before expiry must not start a later export stage.
+test("configured relay rejects expiry at each asynchronous stage before publication",async()=>{
+ const nearEnd=Date.parse(request.expires_at)-10;
+ for(const stage of ["inbox","route","prior","runs","revision","diagnostics","unavailable"]){
+  let tick=100;const calls=[];let reads=0,revisions=0,diagnostics=0;
+  const expire=()=>{tick+=10;};
+  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})];
+  const result=await runConfiguredRelay({...common,now:nearEnd,monotonicNow:()=>tick,
+   fetchImpl:async(url,o)=>{calls.push(o.method);if(stage==="inbox"&&calls.length===3||stage==="prior"&&calls.length===4)expire();return queue.shift();},
+   validateRoute:()=>{if(stage==="route")expire();},
+   readRuns:async()=>{reads++;if(stage==="runs")expire();return runs([run]);},
+   resolveRevision:async()=>{revisions++;if(stage==="revision")expire();return sha;},
+   readDiagnostic:async()=>{diagnostics++;if(stage==="diagnostics"||stage==="unavailable")expire();if(stage==="unavailable")throw new ConfiguredDiagnosticUnavailable("rate_limited");return diag();}});
+  assert.deepEqual(result,{status:"outside_window"},stage);assert.ok(!calls.includes("PUT"),stage);
+  assert.equal(reads,["inbox","route","prior"].includes(stage)?0:1,stage);
+  assert.equal(revisions,["revision","diagnostics","unavailable"].includes(stage)?1:0,stage);
+  assert.equal(diagnostics,["diagnostics","unavailable"].includes(stage)?1:0,stage);
+ }
+});
+test("configured relay refuses a second revision lookup after expiry",async()=>{
+ let tick=0,revisions=0;const calls=[];
+ const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404})];
+ const result=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
+  fetchImpl:async(url,o)=>{calls.push(o.method);return q.shift();},readRuns:async()=>runs([run,{...run,id:wf}]),
+  resolveRevision:async()=>{revisions++;tick=10;return sha;},readDiagnostic:async()=>{throw Error("unexpected diagnosis");}});
+ assert.deepEqual(result,{status:"outside_window"});assert.equal(revisions,1);assert.deepEqual(calls,["GET","GET","GET","GET"]);
+});
+test("configured relay allows dispatch before expiry and does not misreport a confirmed late receipt",async()=>{
+ let tick=0;const calls=[];const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})];
+ const result=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
+  readDiagnostic:async()=>{tick=9;return diag();},fetchImpl:async(url,o)=>{calls.push(o.method);if(o.method==="PUT")tick=20;return q.shift();}});
+ assert.equal(result.status,"published");assert.equal(result.commit_sha,sha);assert.equal(calls.at(-1),"PUT");
+});
+test("configured relay fails closed on nonfinite or backwards elapsed clock",async()=>{
+ for(const bad of [NaN,99]){
+  let tick=100;const calls=[];const q=[meta(),branch(),file(inbox,request)];
+  await assert.rejects(runConfiguredRelay({...common,monotonicNow:()=>tick,fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===3)tick=bad;return q.shift();}}),/clock invalid/);
+  assert.deepEqual(calls,["GET","GET","GET"]);
+ }
+});
+test("configured relay expiry while inspecting a second sink prevents further reads",async()=>{
+ let tick=0;const calls=[];const q=[meta(),branch(),file(inbox,request),extraMeta(),extraBranch()];
+ const result=await runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
+  fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===5)tick=10;return q.shift();},readRuns:async()=>{throw Error("unexpected provider read");}});
+ assert.deepEqual(result,{status:"outside_window"});assert.deepEqual(calls,["GET","GET","GET","GET","GET"]);
+});
+test("configured relay expiry during existing receipt verification starts no provider reads or writes",async()=>{
+ let tick=0;const calls=[];const report=buildConfiguredReport(context(),run,diag());const q=[meta(),branch(),file(inbox,request),file(path,report)];
+ const result=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
+  fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===4)tick=10;return q.shift();},readRuns:async()=>{throw Error("unexpected provider read");}});
+ assert.deepEqual(result,{status:"outside_window"});assert.deepEqual(calls,["GET","GET","GET","GET"]);
+});
