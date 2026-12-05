@@ -1,0 +1,89 @@
+{
+  "workflow_run": 47526701602,
+  "job_id": 145694731936,
+  "request_commit": "8713a53d48d83bb1125c7713749b654c0c02aafe",
+  "controller_commit": "6b1d09907aaf45b5948ff9706ab2562ae0634aa2",
+  "workflow_commit": "d5389c223086af358c47711a7963e2855d81da0f",
+  "observed_at": "2026-12-05T13:45:26.3305905Z",
+  "source_sha": "b14efbe0be81ef5883b0a50a089ad774ca724e5f",
+  "measurement": "external_client_headers_first_delivered_chunk_and_body_completion",
+  "not_cpu_or_isolate_memory": true,
+  "scope": "one_scoped_existing_terminal_run",
+  "complete": true,
+  "cleanup": "confirmed",
+  "failure": null,
+  "rows": [
+    {
+      "route": "health",
+      "status": 200,
+      "headers_ms": 258.79,
+      "first_chunk_ms": 261.96,
+      "body_complete_ms": 262.39,
+      "body_bytes": 204,
+      "body_read": true
+    },
+    {
+      "route": "session_create",
+      "status": 201,
+      "headers_ms": 2214.94,
+      "first_chunk_ms": 2215.11,
+      "body_complete_ms": 2215.3,
+      "body_bytes": 326,
+      "body_read": true
+    },
+    {
+      "route": "projects",
+      "status": 200,
+      "headers_ms": 310.63,
+      "first_chunk_ms": 311.45,
+      "body_complete_ms": 311.56,
+      "body_bytes": 242,
+      "body_read": true
+    },
+    {
+      "route": "runs",
+      "status": 200,
+      "headers_ms": 219.05,
+      "first_chunk_ms": 219.63,
+      "body_complete_ms": 219.78,
+      "body_bytes": 1192,
+      "body_read": true
+    },
+    {
+      "route": "diagnostics",
+      "status": 200,
+      "headers_ms": 408.27,
+      "first_chunk_ms": 409.02,
+      "body_complete_ms": 409.61,
+      "body_bytes": 2274,
+      "body_read": true
+    },
+    {
+      "route": "session_revoke",
+      "status": 204,
+      "headers_ms": 102.62,
+      "first_chunk_ms": null,
+      "body_complete_ms": null,
+      "body_bytes": null,
+      "body_read": false
+    },
+    {
+      "route": "session_denied",
+      "status": 401,
+      "headers_ms": 144.79,
+      "first_chunk_ms": null,
+      "body_complete_ms": null,
+      "body_bytes": null,
+      "body_read": false
+    },
+    {
+      "route": "issued_denied",
+      "status": 401,
+      "headers_ms": 53.91,
+      "first_chunk_ms": null,
+      "body_complete_ms": null,
+      "body_bytes": null,
+      "body_read": false
+    }
+  ]
+}
