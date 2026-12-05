@@ -82,3 +82,13 @@ it("distinguishes the future E9.5 full-evidence automation gate from actual veri
  expect(AI_TUTOR_PROMPTS.ru).toContain("Полная автоматизация получения данных — цель выпуска 2.0, а не утверждение о текущих возможностях");
  for(const prompt of Object.values(AI_TUTOR_PROMPTS)){expect(prompt).toContain("E9.5");expect(prompt).toContain("E10");expect(prompt).toContain("E9_RESEARCH_AND_ACCELERATION.md");}
 });
+
+it("keeps optional public OAuth separate from static MCP and does not promise live external-client acceptance",()=>{
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS))for(const marker of ["CIMD","PKCE S256","/mcp/oauth","MCP_REMOTE_ACCEPTANCE.md","PAT"])expect(prompt).toContain(marker);
+ expect(AI_TUTOR_PROMPTS.en).not.toContain("Public mode has no OAuth.");
+ expect(AI_TUTOR_PROMPTS.ru).not.toContain("Публичный режим не поддерживает OAuth.");
+ expect(AI_TUTOR_PROMPTS.en).toContain("It is disabled by default; static /mcp remains separate.");
+ expect(AI_TUTOR_PROMPTS.ru).toContain("По умолчанию он отключён; статический /mcp остаётся отдельным.");
+ expect(AI_TUTOR_PROMPTS.en).toContain("do not establish external-client OAuth acceptance");
+ expect(AI_TUTOR_PROMPTS.ru).toContain("не подтверждают внешнюю OAuth-авторизацию");
+});
