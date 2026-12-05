@@ -174,7 +174,7 @@ it("shares Necromantis across every existing themed route",()=>{
 });
 it("checks Necromantis semantic palette contrast without weakening existing gold theme",()=>{
  const lum=(hex:string)=>hex.match(/../g)!.map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
- for(const [a,b,min] of [["f1edf9","100f19",4.5],["f1edf9","1d192b",4.5],["f1edf9","292039",4.5],["b9b0cf","1d192b",4.5],["55e6d0","292039",4.5],["b99af9","292039",4.5],["100f19","55e6d0",4.5],["71e1ab","1d192b",4.5],["f4cc85","1d192b",4.5],["ff9bb4","1d192b",4.5],["79658e","292039",3],["79658e","1d192b",3],["55e6d0","100f19",3]] as const){
+ for(const [a,b,min] of [["f1edf9","100f19",4.5],["f1edf9","1d192b",4.5],["f1edf9","292039",4.5],["b9b0cf","1d192b",4.5],["55e6d0","292039",4.5],["b99af9","292039",4.5],["100f19","55e6d0",4.5],["71e1ab","1d192b",4.5],["f4cc85","1d192b",4.5],["ff9bb4","1d192b",4.5],["89769e","292039",3],["89769e","1d192b",3],["55e6d0","100f19",3]] as const){
   const pair=[lum(a),lum(b)];expect((Math.max(...pair)+.05)/(Math.min(...pair)+.05)).toBeGreaterThanOrEqual(min);
  }
 });
