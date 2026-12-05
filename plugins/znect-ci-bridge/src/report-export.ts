@@ -118,5 +118,4 @@ function prepareCompactPreview(data,project,connection,run,previous){
   if(bytes>600000)fail();
   return {serialized:serialized,bytes:bytes,complete:!data.completeness.incomplete,profile:data.delivery==="delta"?"delta":"compact",checkpoint:data.checkpoint,baseline:previous?.checkpoint||null,unchanged:unchanged.length,full:full};
 }
-}
 `;
