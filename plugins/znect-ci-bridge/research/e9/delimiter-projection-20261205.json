@@ -1,0 +1,187 @@
+{
+  "kind": "native_full_projection_delimiter_gate",
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "source_blobs": {
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+    "large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc"
+  },
+  "rows": [
+    {
+      "kind": "plain",
+      "bytes": 1048563,
+      "lines": 12147,
+      "report_hash": "60368c0f7ae14713f9cb33e9da4ee754a81b514a4fe0a6f03fa889f2a46e8b2c",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 84.31,
+          "candidate_ms": 57.35
+        },
+        {
+          "step": 65536,
+          "base_ms": 75.03,
+          "candidate_ms": 50.8
+        },
+        {
+          "step": 4093,
+          "base_ms": 79.87,
+          "candidate_ms": 52.77
+        },
+        {
+          "step": 65536,
+          "base_ms": 78.65,
+          "candidate_ms": 46.16
+        },
+        {
+          "step": 4093,
+          "base_ms": 78.34,
+          "candidate_ms": 47.8
+        },
+        {
+          "step": 65536,
+          "base_ms": 74.3,
+          "candidate_ms": 49.11
+        }
+      ],
+      "base_p50_ms": 78.5,
+      "candidate_p50_ms": 49.96
+    },
+    {
+      "kind": "mixed",
+      "bytes": 1048567,
+      "lines": 9203,
+      "report_hash": "a7525e7865f66324f5563813eaedce756bf74107414daccaaab9216cb86f232e",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 68.36,
+          "candidate_ms": 55.06
+        },
+        {
+          "step": 65536,
+          "base_ms": 66.7,
+          "candidate_ms": 47.53
+        },
+        {
+          "step": 4093,
+          "base_ms": 74.27,
+          "candidate_ms": 45.82
+        },
+        {
+          "step": 65536,
+          "base_ms": 69.85,
+          "candidate_ms": 42.81
+        },
+        {
+          "step": 4093,
+          "base_ms": 72.2,
+          "candidate_ms": 43.28
+        },
+        {
+          "step": 65536,
+          "base_ms": 65.82,
+          "candidate_ms": 44.87
+        }
+      ],
+      "base_p50_ms": 69.1,
+      "candidate_p50_ms": 45.35
+    },
+    {
+      "kind": "warnings",
+      "bytes": 1048523,
+      "lines": 25993,
+      "report_hash": "8e1968df933893af258369e359f50a2b7c98f72b9180916544b7a1a0dfaff9a8",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 129.17,
+          "candidate_ms": 140.65
+        },
+        {
+          "step": 65536,
+          "base_ms": 119.21,
+          "candidate_ms": 128.58
+        },
+        {
+          "step": 4093,
+          "base_ms": 147.53,
+          "candidate_ms": 124.33
+        },
+        {
+          "step": 65536,
+          "base_ms": 121.5,
+          "candidate_ms": 131.63
+        },
+        {
+          "step": 4093,
+          "base_ms": 125.96,
+          "candidate_ms": 125.38
+        },
+        {
+          "step": 65536,
+          "base_ms": 126.37,
+          "candidate_ms": 121.84
+        }
+      ],
+      "base_p50_ms": 126.17,
+      "candidate_p50_ms": 126.98
+    },
+    {
+      "kind": "dense",
+      "bytes": 1048549,
+      "lines": 20846,
+      "report_hash": "9ecb8720ceabcb8a5738feaa70c3e8b6a3930166b4da56abcf0eea5078383803",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 98.54,
+          "candidate_ms": 91
+        },
+        {
+          "step": 65536,
+          "base_ms": 91.75,
+          "candidate_ms": 84.4
+        },
+        {
+          "step": 4093,
+          "base_ms": 96.68,
+          "candidate_ms": 84.87
+        },
+        {
+          "step": 65536,
+          "base_ms": 92,
+          "candidate_ms": 82.4
+        },
+        {
+          "step": 4093,
+          "base_ms": 94.43,
+          "candidate_ms": 83.1
+        },
+        {
+          "step": 65536,
+          "base_ms": 94.92,
+          "candidate_ms": 82.59
+        }
+      ],
+      "base_p50_ms": 94.68,
+      "candidate_p50_ms": 83.75
+    }
+  ],
+  "controls": [
+    "scan:false",
+    "scan:true",
+    "tail:false",
+    "tail:true",
+    "range:false",
+    "range:true",
+    "invalid_utf8",
+    "incomplete_ansi",
+    "overlong_line",
+    "ambiguous_credential",
+    "ambiguous_pem"
+  ],
+  "limits": "Synthetic in-memory 1 MiB inputs; no network, Worker CPU/RSS or delivered TTFR. Candidate research only; exact reports, actual GitHub credential parser with synthetic configuration."
+}
