@@ -118,7 +118,7 @@ for(const f of fixtures){
  getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nAssertionError\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
- getCi("/api/v3/jobs/"+f.job+"/artifacts",{data:[]});
+ getCi("/api/v3/jobs/"+f.job+"/artifacts",()=>({data:edition==="combined"&&comparisonFixtureActive&&f===fixtures[0]?[{attributes:{path:"build/catalog-fixture.apk",size:4096,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.apk"}},{attributes:{path:"reports/catalog-fixture.txt",size:17,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.txt"}}]:[]}));
  if(f===fixtures[0]){
   const baselineJob={...job,id:baseline.job,references:{project:{id:f.project},workflow:{id:baseline.workflow}},attributes:{...job.attributes,ended_at:"2026-01-01T00:00:02Z"}};
   getCi("/api/v3/runs/"+baseline.run,{data:baselineResource});
