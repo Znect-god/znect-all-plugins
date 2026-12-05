@@ -1321,3 +1321,11 @@ describe("E6 OAuth client allowlist hint",()=>{
   for(const form of [values(token("https://foreign.example/client")),values(token(id,"other")),values(token(id),"https://foreign.example/client"),values("not-a-jwt"),new URLSearchParams("client_id="+encodeURIComponent(id)+"&client_id="+encodeURIComponent(id)),new URLSearchParams({client_id:id,client_secret:"fake"})])expect(allowedOAuthClient(form,clients)).toBeNull();
  });
 });
+
+it("shares Necromantis with public landing and both provider dashboards",()=>{
+ for(const page of [publicLanding(),publicDashboard("web"),publicDashboard("mcp")]){
+  expect(page).toContain('<option value="necromantis">Necromantis</option>');
+  expect(page).toContain('--ne-primary:#55e6d0');
+  expect(page).toContain('--ne-secondary:#b99af9');
+ }
+});
