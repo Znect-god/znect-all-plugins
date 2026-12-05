@@ -1,5 +1,8 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Selected connections": "Выбранные подключения",
+  "No project selected in a verified catalog.": "В проверенном каталоге проект не выбран.",
+  "Catalog access only; provider reads and external AI client are checked separately.": "Только доступ к каталогу; чтение данных провайдера и внешний ИИ проверяются отдельно.",
   "Search displayed output": "Поиск в показанном выводе",
   "Search only the displayed excerpt, not the complete provider log.": "Поиск только в показанном фрагменте, а не в полном журнале провайдера.",
   "Matching lines": "Совпадающие строки",
@@ -794,6 +797,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 @media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
 `;
 export const UI_PREFERENCES_CSS=`
+.workspace-scope{margin:8px 0 12px;padding:8px 12px;border:1px solid currentColor;border-radius:10px;font-size:.85rem;overflow-wrap:anywhere;min-width:0}.workspace-scope p{margin:3px 0}.workspace-scope ul{margin:4px 0;padding-inline-start:20px}.workspace-scope li{overflow-wrap:anywhere}
 /* Search only the already rendered text; never request or persist additional CI data. */
 .output-tools{margin:12px 0;min-width:0}.output-tools .actions{margin:6px 0}.output-tools label{flex:1 1 160px;min-width:0;margin:0}.output-tools input{display:block;width:100%;margin-top:4px}.output-tools pre{max-height:240px}.output-tools p{margin:4px 0}
 /* Scoped artifact filters use the already verified catalog, not new requests. */
@@ -1011,6 +1015,41 @@ const browser=String.raw`
    });
  });
 
+
+ // Reflect existing authenticated catalog selections, never infer provider
+ // connectivity or read a credential. Both providers can coexist independently.
+ if(typeof MutationObserver==="function"){
+  var scopePanel=document.getElementById("runs-panel")||document.getElementById("mcp-runs-panel"),ghaBrowser=document.getElementById("gha-browser");
+  var preferences=document.querySelector(".ui-preferences");
+  if(preferences&&(scopePanel||ghaBrowser)){
+   var strip=document.createElement("section");strip.className="workspace-scope";strip.id="workspace-scope";strip.setAttribute("aria-labelledby","workspace-scope-title");
+   var scopeTitle=document.createElement("strong");scopeTitle.id="workspace-scope-title";window.bridgeSetUiText(scopeTitle,"Selected connections");
+   var scopeList=document.createElement("ul");scopeList.id="workspace-scope-list";scopeList.setAttribute("aria-live","polite");
+   var scopeEmpty=document.createElement("p");scopeEmpty.id="workspace-scope-empty";window.bridgeSetUiText(scopeEmpty,"No project selected in a verified catalog.");
+   var scopeNote=document.createElement("p");scopeNote.className="small";window.bridgeSetUiText(scopeNote,"Catalog access only; provider reads and external AI client are checked separately.");
+   strip.append(scopeTitle,scopeList,scopeEmpty,scopeNote);preferences.after(strip);
+   var mcpMode=scopePanel?.id==="mcp-runs-panel",projectSelect=document.getElementById(mcpMode?"mcp-project":"project"),connectionSelect=document.getElementById(mcpMode?"mcp-connection":"connection"),githubScope=document.getElementById("gha-scope");
+   var previousScope="";
+   function renderScope(){
+    var rows=[];
+    if(scopePanel&&!scopePanel.hidden&&projectSelect?.value&&connectionSelect?.value){
+     var name=projectSelect.options[projectSelect.selectedIndex]?.textContent||projectSelect.value;
+     rows.push("CircleCI · "+name.slice(0,200)+" · "+connectionSelect.value.slice(0,100));
+    }
+    if(ghaBrowser&&!ghaBrowser.hidden&&githubScope?.textContent)rows.push("GitHub Actions · "+githubScope.textContent.slice(0,300));
+    var fingerprint=JSON.stringify(rows);
+    if(fingerprint===previousScope)return;previousScope=fingerprint;
+    scopeList.replaceChildren();
+    rows.forEach(function(text){var row=document.createElement("li");row.textContent=text;scopeList.append(row);});
+    scopeList.hidden=!rows.length;scopeEmpty.hidden=!!rows.length;scopeNote.hidden=!rows.length;
+   }
+   var scopeObserver=new MutationObserver(renderScope);
+   for(var node of [scopePanel,ghaBrowser])if(node)scopeObserver.observe(node,{attributes:true,attributeFilter:["hidden"]});
+   for(var node of [projectSelect,connectionSelect,githubScope])if(node){scopeObserver.observe(node,{childList:true,subtree:true,characterData:true});node.addEventListener("change",renderScope);}
+   window.addEventListener("pagehide",function(){scopeList.replaceChildren();scopeList.hidden=true;scopeEmpty.hidden=false;scopeNote.hidden=true;previousScope="";});
+   renderScope();
+  }
+ }
  // Local output tools only operate on the bounded, already-rendered text.
  // No regex from user input, no provider calls, no persistence, no HTML parsing.
  if(typeof MutationObserver==="function"){
