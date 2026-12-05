@@ -29,7 +29,7 @@ describe("portable browser connection files",()=>{
  });
 
 it("round-trips Necromantis settings and encrypted access while preserving older preferences",async()=>{
- for(const theme of ["auto","light","dark","necromantis"]){const c={...config,theme};expect(core.config(c,origin,mode)).toEqual(c);}
+ for(const theme of ["auto","light","dark","angelus","daimon","necromantis"]){const c={...config,theme};expect(core.config(c,origin,mode)).toEqual(c);}
  const c={...config,theme:"necromantis"},sealed=await core.seal(c,token,password,origin,mode);
  expect(await core.open(sealed,password,origin,mode)).toEqual({config:c,token});
  expect(()=>core.config({...c,theme:"arbitrary"},origin,mode)).toThrow();
