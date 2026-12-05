@@ -180,7 +180,7 @@ it("checks all author theme token pairs and distinct ornaments",()=>{
   }
   expect(UI_PREFERENCES_CSS).toContain(':root[data-theme="'+theme+'"] .panel{background-image:url("data:image/svg+xml,');
  }
- expect(UI_PREFERENCES_CSS).toContain('--author-bg:#17090c');
+ expect(UI_PREFERENCES_CSS).toContain('--author-bg:#090709');
  expect(UI_PREFERENCES_CSS).toContain('--author-bg:#091b15');
  expect(UI_PREFERENCES_CSS).toContain('@media(forced-colors:active)');
 });
