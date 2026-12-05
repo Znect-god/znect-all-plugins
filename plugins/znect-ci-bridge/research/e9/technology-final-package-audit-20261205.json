@@ -1,0 +1,54 @@
+{
+  "source_sha": "47e425be8164bae1176ccf2a924f52816e23c57c",
+  "engineering_run": 47560051085,
+  "terminal_jobs_success": 4,
+  "archives": [
+    {
+      "artifact_id": 15949552168,
+      "edition": "public",
+      "zip_sha256": "3547c38a69613276c708efdd0baf2124e7e4fa18c9525401dcd759c2a29b248a",
+      "files": 99,
+      "outer_tar_verified": 0,
+      "inner_manifest_entries": 98,
+      "license_catalog_index_sets": 1,
+      "individual_guides_verified": 14
+    },
+    {
+      "artifact_id": 15949327560,
+      "edition": "standard",
+      "zip_sha256": "87ff77f2899ad1dc13605ecf6c71128469f87aaa2af60902ef08297952bb9c11",
+      "files": 139,
+      "outer_tar_verified": 1,
+      "inner_manifest_entries": 0,
+      "license_catalog_index_sets": 1,
+      "individual_guides_verified": 14
+    },
+    {
+      "artifact_id": 15949542203,
+      "edition": "combined",
+      "zip_sha256": "d7566594fe083e738e3e432b21a564964b8d78b919121f284e449abeb632ebe5",
+      "files": 95,
+      "outer_tar_verified": 1,
+      "inner_manifest_entries": 0,
+      "license_catalog_index_sets": 1,
+      "individual_guides_verified": 14
+    },
+    {
+      "artifact_id": 15948968233,
+      "edition": "unified",
+      "zip_sha256": "02df01a545dd2fdb638dbafd327558c21c795de1ddbdfc2787c523dffbe58ebe",
+      "files": 259,
+      "outer_tar_verified": 1,
+      "inner_manifest_entries": 258,
+      "license_catalog_index_sets": 3,
+      "individual_guides_verified": 42
+    }
+  ],
+  "zip_sha256_crc_verified": 4,
+  "outer_tars_verified": 3,
+  "inner_manifest_entries": 356,
+  "license_catalog_index_sets_verified": 6,
+  "guide_blob_occurrences_verified": 84,
+  "all_copies_identical": true,
+  "scope": "Exact downloaded candidate source archives, safe regular unique paths, checksums and licensing/guide identity; not independent legal, SDK or hosted release certification."
+}
