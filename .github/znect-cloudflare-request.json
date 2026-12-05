@@ -1,6 +1,5 @@
 {
-  "operation": "staging_activate",
-  "request_id": "e6-staging-scope-fix-activate-20261205",
-  "source_sha": "119c2385223c85b5b866958783eeb95d63e6caba",
-  "version_id": "4fe6549d-8a4b-4dba-9df4-2ea4eb41d371"
+  "operation": "web_staging_acceptance",
+  "request_id": "e6-web-staging-diagnostic-fixed-20261205",
+  "source_sha": "119c2385223c85b5b866958783eeb95d63e6caba"
 }
