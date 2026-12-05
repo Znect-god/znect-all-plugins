@@ -436,7 +436,23 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     assert.equal(await evaluate("document.getElementById('gha-project').value"),mixedCase.firstProject);
     await evaluate("document.getElementById('gha-refresh').click()");
     await until(()=>evaluate("document.getElementById('gha-runs').textContent.includes('gha-run:920:1')&&!document.getElementById('gha-refresh').disabled"),"mixed first scope");
-    assert.equal(await select("gha-project",mixedCase.secondProject),mixedCase.secondProject);
+    if(mode==="web"){
+     assert.equal(await evaluate("document.getElementById('project-center').hidden"),false);
+     await evaluate("document.getElementById('project-center').open=true");
+     await select("center-provider","github-actions");
+     assert.equal(await evaluate("document.getElementById('center-refresh').disabled"),true);
+     assert.equal(await evaluate("document.getElementById('center-rows').children.length"),2);
+     assert.equal(await evaluate("window.bridgeOpenGithubScope('forbidden-project','forbidden-connection')"),false);
+     const clicked=await evaluate("(()=>{const row=[...document.querySelectorAll('#center-rows .run')].find(x=>x.textContent.includes('github-only')||x.textContent.includes('GitHub only'));if(row){row.querySelector('button').click();return true;}return false;})()");
+     if(!clicked){
+      await evaluate("(()=>{const n=document.getElementById('center-search');n.value='github-only';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      assert.equal(await evaluate("document.getElementById('center-rows').children.length"),1);
+      await evaluate("document.querySelector('#center-rows button').click()");
+     }
+     assert.equal(await evaluate("document.getElementById('gha-project').value"),mixedCase.secondProject);
+    }else{
+     assert.equal(await select("gha-project",mixedCase.secondProject),mixedCase.secondProject);
+    }
     assert.equal(await evaluate("document.getElementById('gha-runs').children.length"),0);
     await evaluate("document.getElementById('gha-refresh').click()");
     await until(()=>evaluate("document.getElementById('gha-runs').textContent.includes('gha-run:921:1')&&!document.getElementById('gha-refresh').disabled"),"mixed second scope");
@@ -444,6 +460,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
     assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"));
     await evaluate("document.getElementById("+JSON.stringify(disconnect)+").click()");
     assert.ok(await evaluate("document.getElementById('gha-browser').hidden&&document.getElementById('gha-runs').children.length===0"));
+    if(mode==="web")assert.equal(await evaluate("document.getElementById('project-center').hidden&&document.getElementById('center-rows').children.length===0"),true);
     assert.ok(await evaluate("!Object.values(localStorage).concat(Object.values(sessionStorage)).some(v=>v.includes('fixture-mixed')||v.includes('fixture-mcp-only')||v.includes('fixture-web-access-only'))"));
    }
    assert.deepEqual(errors,[]);
