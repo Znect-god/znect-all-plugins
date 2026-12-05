@@ -99,6 +99,16 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    assert.equal(await click("#job-artifacts"),true);
    await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
    assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
+   assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden"),false);
+   const setArtifactSearch=async value=>evaluate("(()=>{const n=document.getElementById('job-artifact-search');n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('input',{bubbles:true}));return n.value;})()");
+   await setArtifactSearch("fixture-no-such-artifact-7f6a");
+   assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),0);
+   assert.equal(await evaluate("document.getElementById('job-download').disabled&&document.getElementById('job-download-copy').disabled"),true);
+   assert.equal(await evaluate("document.getElementById('job-download-choice').value"),"");
+   await setArtifactSearch("");
+   assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
+   assert.equal(await evaluate("document.getElementById('job-download').disabled"),false);
+
    await select("ui-language","ru");
    assert.equal(await evaluate("document.getElementById('job-download').textContent"),"Сохранить артефакт");
    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Artifact panel overflows mobile viewport");
@@ -611,6 +621,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
+  assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden&&document.getElementById('job-artifact-search').value===''"),true);
   assert.equal(await click("#disconnect"),true);
   assert.equal(await evaluate("document.getElementById('token').value"),"");
   assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
