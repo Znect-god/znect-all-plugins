@@ -11,6 +11,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "No matching artifacts": "Нет подходящих артефактов",
   "Available text files": "Доступные текстовые файлы",
   "Available downloads": "Доступные загрузки",
+  "Unknown size": "Размер неизвестен",
   "Workspace navigation": "Навигация рабочей области",
   "Diagnostics": "Диагностика",
   "Comparison": "Сравнение",
