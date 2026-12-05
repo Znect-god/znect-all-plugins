@@ -245,6 +245,20 @@ if(privateMode&&typeof window.bridgeAttachGithub==="function"){
   for(const p of privateProjects){const option=document.createElement("option");option.value=p.id;option.textContent=p.name.slice(0,200);get("project").append(option);}
   if(privateProjects.length)privateSelection(true);else{say("No registered GitHub Actions connections.");controls();}
  });
+
+ // Accept only a project/connection in this already authorized, current catalog.
+ // Selection itself never requests provider data.
+ window.bridgeOpenGithubScope=function(projectId,connectionId){
+  if(!context||controller)return false;
+  const p=privateProjects.find(p=>p.id===projectId),c=p?.connections.find(c=>c.id===connectionId);
+  if(!p||!c)return false;
+  get("project").value=p.id;
+  get("connection").replaceChildren();
+  for(const entry of p.connections){const option=document.createElement("option");option.value=entry.id;option.textContent=entry.id;get("connection").append(option);}
+  get("connection").value=c.id;privateSelection(false);panel.open=true;
+  if(typeof panel.scrollIntoView==="function")panel.scrollIntoView({block:"start"});
+  return verified;
+ };
  get("project").addEventListener("change",()=>privateSelection(true));get("connection").addEventListener("change",()=>privateSelection(false));
 }
 window.addEventListener("pagehide",disconnect);controls();
