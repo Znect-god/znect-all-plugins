@@ -1,3 +1,24 @@
+# E8 — historical CPU attribution by version and invocation status, 05.12.2026
+
+Supersedes only the unresolved aggregate-status attribution in MEM-368; no product runtime/deployment changes. Prior accepted APK trial and aggregate 37-request CPU/memory baseline retained; no repeat of transfer or CircleCI build.
+
+- Read-only route telemetry auditor 32f9f84356de60180db6f183525a4ba44ce90d63, route request 5c54d5ab136e255f830102a9991f793634918d86, [actual workflow 47509601062](https://github.com/Znect-god/znect-all-plugins/actions/runs/47509601062), job145641638530 terminal FAILURE at live data step: syntax and fixtures PASS, provider returned zero events, rows_observed=0, matched=0, reason=no_attributable_events. Cannot infer disabled observability, no invocations or exact per-route cause. No blind retry. Subsequent own-property version mapping hardening 6bf8e716ab95fc1d6b92d43985c6fd781f2c5e28 (reject prototype keys).
+- Independent aggregate fallback a555aedaefe3db9ed7cfef60acf055c07ef6b0e0, controller 58e6a32bc451ee715a3cd5f92675e8d27f984c86 retired previous request selection. Exact fresh request-only head 65c7ef8e31eb8dc601d692ebf02eccb2d64357bb; [actual workflow 47509729402](https://github.com/Znect-god/znect-all-plugins/actions/runs/47509729402), job145642030283 SUCCESS; original log at 10:30 UTC confirmed status and amended route fixtures PASS, both actual status and version_status aggregates available, seven other jobs skipped. Same fixed staging Worker/time window 09:54:59–09:55:36 UTC. Both aggregates count 37 requests, zero unknown groups, no query limit reached.
+
+| Group | Requests | Provider errors | Subrequests | CPU p50 (us) | CPU p99 (us) |
+|---|---:|---:|---:|---:|---:|
+| All success | 34 | 0 | 83 | 1919 | 33842 |
+| All clientDisconnected | 3 | 0 | 46 | 407395 | 453873 |
+| Trial success | 7 | 0 | 22 | 1919 | 26325 |
+| Baseline success | 27 | 0 | 61 | 2439 | 33842 |
+| Trial clientDisconnected | 3 | 0 | 46 | 407395 | 453873 |
+
+Highest aggregate CPU quantile is concentrated in trial clientDisconnected group, not baseline successful group. No exceededCpu/exceededMemory group returned and provider errors=0 in returned groups; client disconnects still occurred and must not be reclassified as successful requests. Prior trial deliberately interrupted one REST stream, but exact routes and causal link to any/all three disconnects remain unverified. Adaptive aggregate quantiles for tiny groups are descriptive, not performance guarantees or exact per-request measurements. Historical event data unavailable, memory peak still unobserved, no production reliability claim. No new resources, billing change, broader permission, deployment, CircleCI build, 1.0 mutation or raw private data output. Documentation source: https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/ and https://developers.cloudflare.com/workers/observability/metrics-and-analytics/ .
+
+E8 aggregate version/status attribution PASS, exact route attribution OPEN. Preserve accepted runtime b14efbe0, active baseline, prior receipts. E8 overall OPEN; E9 NOT STARTED. Next: actual external-client OAuth/elapsed expiry, external signed delivery/scheduled delivery, physical Android/accessibility, independent rights/security review, live multi-GB stress; investigate disconnects with bounded sanitized future instrumentation if necessary, not a repeat for its own sake. Do not replay old requests. No user phone workload initiated.
+
+---
+
 # E8 — actual historical Cloudflare CPU and memory aggregate, 05.12.2026
 
 Supersedes only the previously unobserved cloud aggregate CPU/memory baseline, not the remaining exact-request peak memory or load gates. Existing isolated staging Worker and accepted runtime b14efbe0 unchanged. Operator-only read-only GraphQL audit b145a876d68189737fdf370ea418642c65bc71cf; existing controller route ef424a7f81b48bf5329789273687156879a9cf22; fresh request-only head 91e306b5fb5ddc1ee8b3a1d295ac160184814c2a. [Actual workflow 47509166328](https://github.com/Znect-god/znect-all-plugins/actions/runs/47509166328), job145640215649 terminal SUCCESS. Original log at 10:24 UTC: self-test 14/14; CPU and memory queries both available; all seven other jobs skipped. Existing staging credential only, no broadened permissions, provider build, deployment, plan, new resource, or production/1.0 change.
