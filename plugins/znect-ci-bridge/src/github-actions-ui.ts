@@ -158,7 +158,7 @@ function renderArtifactPage(){
  get("items").replaceChildren();
  const count=get("artifact-count");if(count){if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(count,t=>t("Matching artifacts on this page")+": "+rows.length+"/"+artifactPage.length);else count.textContent=tr("Matching artifacts on this page")+": "+rows.length+"/"+artifactPage.length;}
  for(const x of rows){
-   const label=t=>[x.id,text(x.name),Number.isSafeInteger(x.size)&&x.size>=0?x.size+" B":t("Unknown size"),t(x.expired===true?"Expired":x.expired===false?"Not expired":"Expiry unknown")].filter(Boolean).join(" · ");
+   const label=t=>[t("View test summary"),x.id,text(x.name),Number.isSafeInteger(x.size)&&x.size>=0?x.size+" B":t("Unknown size"),t(x.expired===true?"Expired":x.expired===false?"Not expired":"Expiry unknown")].filter(Boolean).join(" · ");
    const inspect=button(get("items"),label(tr),()=>work(async(signal,current)=>{
     if(run!==selected||itemKind!=="artifact"||!artifactPage.includes(x)||x.expired===true)return;
     clearNative();clearText();textArtifact=x.id;get("text-controls").hidden=false;get("steps").textContent="";get("output").textContent="";
@@ -171,7 +171,7 @@ function renderArtifactPage(){
    if(binary&&x.expired===false&&Number.isSafeInteger(x.size)&&x.size>=22&&x.size<=3000000000){
     button(get("items"),"Save artifact",()=>work(async(signal,current)=>{
      if(run!==selected||itemKind!=="artifact"||!artifactPage.includes(x)||x.expired!==false)return;
-     clearNative();clearText();
+     clearNative();clearText();get("steps").textContent="";get("output").textContent="";
      const selection={...scope,provider:"github-actions",artifact_id:x.id},started=Date.now();
      const data=privateMode?await context.issue(selection,signal):JSON.parse((await request("/artifact-transfer/ticket","POST",selection,token,signal)).text);
      if(data.format!=="native-post-v1"||typeof data.ticket!=="string"||data.ticket.length>8192||!/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/.test(data.ticket)||data.expires_in_seconds!==60)throw Error("Invalid GitHub response.");
