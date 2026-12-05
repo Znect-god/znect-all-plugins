@@ -1,4 +1,12 @@
 # CURRENT continuation — 05.12.2026 (supersedes historical entries below)
+Canonical branch ci-bridge-2.0; project plugins/znect-ci-bridge. E7 engineering complete, E8 OPEN, E9 not begun. Current exact metrics/evidence in RELEASE_ACCEPTANCE_MATRIX.md.
+
+## E8 — local buffering localization and final reviewed source freeze
+Exact 65c95506b3e2ccd637eb4546ce09aa6725b1558c CI 47496868599 ALL FOUR SUCCESS. Core job145601852030: unpaced 25MiB direct Node headers/first/total 0/0/31ms, generated at headers 0; minimal raw Worker callback 13/14/86ms, at headers entire 26214400B; minimal FixedLengthStream 11/11/84ms, same full bytes. All hashes exact. No product code loaded. Delayed-source control repeated successfully (2/5/8ms first byte; gated callback consumes first block before tail). Local fixture path sufficient to reproduce eager generation, not mandatory buffering, no attribution to production Bridge or isolate memory. No runtime rewrite or more multi-GB rerun for this effect. Previous 5d511da0 CI47495841369 4/4 SUCCESS exact 3GB SHA256 in 28494ms, 762/762 tests, peak Node host RSS3288231936B; exact security fix dc906a55 CI47495312090 4/4. Freeze source tip at this documentation checkpoint for Build exact acquisition. Next repin existing guarded isolated Build recipe (current pins 89ecc88a predating security correction), validate exact per-edition lock SHA256 in preflight/receipt, run isolated engineering on final reviewed source; no new approval file or actual CircleCI dispatch without fresh authorization and capacity evidence. Old consumed grant cannot be replayed. Keep source tip unchanged through acquisition; record new Build evidence in Build docs/Core, then update product docs only when appropriate. E8 central/provider/client/device/cloud resources/independent rights-security gates open. 1.0 Public Candidate last HTTP200, previous alias404; no mutation. No new branches, dependencies, permissions, paid resources or deployment. MEM-343 verified prior record.
+
+---
+
+# CURRENT continuation — 05.12.2026 (supersedes historical entries below)
 Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`; E7 source/engineering integration complete, E8 OPEN, E9 not begun. Current exact metrics/evidence: RELEASE_ACCEPTANCE_MATRIX.md.
 
 ## E8 — 3GB integrity and causal buffering controls
