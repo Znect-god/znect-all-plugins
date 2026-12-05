@@ -58,6 +58,11 @@ describe("browser dashboard security", () => {
     expect(DASHBOARD_HTML).toContain('new Blob([serialized],{type:"application/json"})');
     expect(DASHBOARD_HTML).toContain('URL.createObjectURL(blob)');
     expect(DASHBOARD_HTML).toContain('link.download="znect-ci-report-"');
+    expect(DASHBOARD_HTML).toContain('requestReviewedJsonDownload(report.serialized,report.project)');
+    expect(DASHBOARD_HTML).toContain('exportPreview.textContent!==report.serialized');
+    expect(DASHBOARD_HTML).toContain('if(handedOff)discardExport()');
+    expect(DASHBOARD_HTML).toContain('Browser download requested. Check the browser download manager; completion is not confirmed.');
+
     expect(DASHBOARD_HTML).toContain('eventsRequestId++;exportRequestId++');
     expect(DASHBOARD_HTML).not.toContain('window.open(item.endpoint)');
   });
