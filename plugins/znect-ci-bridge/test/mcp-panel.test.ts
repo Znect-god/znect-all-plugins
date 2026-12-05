@@ -152,3 +152,10 @@ it("keeps the independent MCP dashboard theme selector and semantic palette",()=
  expect(page).toContain('--ne-primary:#55e6d0');
  expect(page).toContain('--ne-secondary:#b99af9');
 });
+
+it("links only existing MCP sections and never advertises an absent comparison panel",()=>{
+ const page=hybridMcpLanding(false),nav=page.match(/<nav class="workspace-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0];
+ expect(nav).toBeTruthy();
+ for(const id of ["mcp-access-title","mcp-runs-panel","mcp-details-panel","mcp-job-panel"]){expect(nav).toContain('href="#'+id+'"');expect(page).toContain('id="'+id+'"');}
+ expect(nav).not.toContain('href="#run-analysis"');
+});
