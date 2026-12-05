@@ -317,14 +317,20 @@ export class BuildEventStore {
       }
       // The initial read is a recent snapshot (newest first). Once a caller
       // stores next_cursor, subsequent reads return only events received later.
+      // Enforce the same retention window even when a project has no new
+      // incoming events. Filter before LIMIT so expired rows cannot hide valid
+      // history or advance a cursor. Reads do not mutate history or replay keys.
+      const cutoff = new Date(Date.now() - MAX_EVENT_AGE_MS).toISOString();
       const rows = (after === 0
         ? this.sql.exec(
-            "SELECT seq, event_json FROM build_events ORDER BY seq DESC LIMIT ?",
+            "SELECT seq, event_json FROM build_events WHERE happened_at >= ? ORDER BY seq DESC LIMIT ?",
+            cutoff,
             limit
           )
         : this.sql.exec(
-            "SELECT seq, event_json FROM build_events WHERE seq > ? ORDER BY seq ASC LIMIT ?",
+            "SELECT seq, event_json FROM build_events WHERE seq > ? AND happened_at >= ? ORDER BY seq ASC LIMIT ?",
             after,
+            cutoff,
             limit
           )).toArray() as Array<{ seq: number; event_json: string }>;
       // The database sequence is authoritative; never allow stored JSON to override its cursor.
