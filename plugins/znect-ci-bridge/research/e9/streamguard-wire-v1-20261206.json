@@ -1,0 +1,82 @@
+{
+  "kind": "streamguard-wire-v1-native",
+  "node": "v22.16.0",
+  "pins": {
+    "large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+  },
+  "parity": 21,
+  "negative": 22,
+  "guards": 12,
+  "samples": [
+    {
+      "range": {
+        "ms": 1127.380197,
+        "first_ms": 37.39122699999996,
+        "passes": 35,
+        "source_bytes_read": 36700160,
+        "serialized_payload_bytes": 1073100,
+        "snapshot": "b5d97bb4101acc2c1157af6ba6f5bb143f25bd5b6d58968777929d60259472b8",
+        "output_sha256": "c36209840ca1322164b63ebcf022e53040fb1ad7a1ab0ecba661c6f7851c8ad6"
+      },
+      "wire": {
+        "ms": 46.64997399999993,
+        "first_ms": 2.9227769999999964,
+        "passes": 1,
+        "source_bytes_read": 1048576,
+        "serialized_payload_bytes": 1053562,
+        "snapshot": "b5d97bb4101acc2c1157af6ba6f5bb143f25bd5b6d58968777929d60259472b8",
+        "output_sha256": "c36209840ca1322164b63ebcf022e53040fb1ad7a1ab0ecba661c6f7851c8ad6"
+      }
+    },
+    {
+      "wire": {
+        "ms": 46.218624999999975,
+        "first_ms": 2.8077559999999266,
+        "passes": 1,
+        "source_bytes_read": 1048576,
+        "serialized_payload_bytes": 1053562,
+        "snapshot": "b5d97bb4101acc2c1157af6ba6f5bb143f25bd5b6d58968777929d60259472b8",
+        "output_sha256": "c36209840ca1322164b63ebcf022e53040fb1ad7a1ab0ecba661c6f7851c8ad6"
+      },
+      "range": {
+        "ms": 1097.7881010000003,
+        "first_ms": 31.704480999999987,
+        "passes": 35,
+        "source_bytes_read": 36700160,
+        "serialized_payload_bytes": 1073100,
+        "snapshot": "b5d97bb4101acc2c1157af6ba6f5bb143f25bd5b6d58968777929d60259472b8",
+        "output_sha256": "c36209840ca1322164b63ebcf022e53040fb1ad7a1ab0ecba661c6f7851c8ad6"
+      }
+    },
+    {
+      "range": {
+        "ms": 1100.9665080000004,
+        "first_ms": 31.398773000000347,
+        "passes": 35,
+        "source_bytes_read": 36700160,
+        "serialized_payload_bytes": 1073100,
+        "snapshot": "b5d97bb4101acc2c1157af6ba6f5bb143f25bd5b6d58968777929d60259472b8",
+        "output_sha256": "c36209840ca1322164b63ebcf022e53040fb1ad7a1ab0ecba661c6f7851c8ad6"
+      },
+      "wire": {
+        "ms": 44.15048999999999,
+        "first_ms": 2.4057209999991755,
+        "passes": 1,
+        "source_bytes_read": 1048576,
+        "serialized_payload_bytes": 1053562,
+        "snapshot": "b5d97bb4101acc2c1157af6ba6f5bb143f25bd5b6d58968777929d60259472b8",
+        "output_sha256": "c36209840ca1322164b63ebcf022e53040fb1ad7a1ab0ecba661c6f7851c8ad6"
+      }
+    }
+  ],
+  "framing": {
+    "source_bytes": 32768,
+    "object_parts": 16384,
+    "wire_parts": 3,
+    "uncoalesced_jsonl_bytes": 999475,
+    "wire_bytes": 49637
+  },
+  "limitations": "Research only. Native fixture and exact projector, no actual authorization or provider route, live client, transport cancellation, hosted CPU/RAM, or production performance. Guard predicate synthetic; per-pull checks may be expensive. Source byte count is not covered by snapshot. 3 local alternating-order samples are not a p95 benchmark. Serialized payload bytes omit HTTP headers and transport framing."
+}

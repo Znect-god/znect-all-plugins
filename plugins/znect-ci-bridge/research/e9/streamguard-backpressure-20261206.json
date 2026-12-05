@@ -1,0 +1,29 @@
+{
+  "kind": "streamguard-backpressure-native",
+  "node": "v22.16.0",
+  "pins": {
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+  },
+  "candidate_sha256": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
+  "tests": 11,
+  "observations": [
+    {
+      "name": "baseline",
+      "before_release": {
+        "pulls": 4,
+        "cancels": 0
+      },
+      "callbacks": 3
+    },
+    {
+      "name": "candidate",
+      "before_release": {
+        "pulls": 1,
+        "cancels": 0
+      },
+      "callbacks": 1
+    }
+  ],
+  "limitations": "Native exact bounded-reader source only; provider adapters, strict TypeScript and actual Worker transport not tested. No external traffic or auth claim. Awaiting callbacks stops local reads but cannot undo emitted bytes or terminate a noncooperative consumer/remote work. Existing budget charges the accepted provider chunk before callback. Provider-wide compatibility and complete-envelope privacy checks require separate audit."
+}

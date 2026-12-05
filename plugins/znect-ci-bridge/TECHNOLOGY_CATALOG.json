@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "7802fda79e7066710c7ce09c7bb0ecc9f16e1993",
+      "guide_git_blob_sha1": "6a17c698e4ffe76d15d914634638f7fb7b26e9e2",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -246,6 +246,32 @@
             }
           ],
           "decision": "Native 16 parity and 16 rejection tests, cooperative consumer stop, 5 MiB single pass and 25 MiB cap. Prototype object frames only, no route, hosted/client or resource acceptance. No grant."
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/streamguard-wire-v1-native.mjs",
+          "git_blob": "ab84d8628a24e359159ecc92fabd3ced3762bb5b",
+          "receipt": "research/e9/streamguard-wire-v1-20261206.json",
+          "receipt_blob": "bfdb879941df8ea22dae93a2f7a3c1199e108255",
+          "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-wire-v1.mjs",
+              "git_blob": "a96f9d54db0c16caa84d0d8104eea1a7f55a8801"
+            }
+          ],
+          "decision": "21 parity,22 negative,12 synthetic guard controls PASS; 35→1 source passes for complete 1MiB fixture, exact snapshot/output parity. Canonical JSONL and guard research only; actual provider/privacy/revocation/client/hosted gate not met."
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/streamguard-backpressure-native.mjs",
+          "git_blob": "e77efde0a53522f683fab9359279174c5e0d48b7",
+          "receipt": "research/e9/streamguard-backpressure-20261206.json",
+          "receipt_blob": "6c887b6b7c8c990d36058bc8c842b959b27c17fa",
+          "candidate_source_sha256": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
+          "decision": "11 native exact bounded reader cases PASS; preserves synchronous accounting, awaits async consumer with cancel/deadline. No strict TS/provider/Worker/privacy acceptance; research only."
         }
       ]
     },

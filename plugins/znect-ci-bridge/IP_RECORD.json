@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "e62eee3884efcae3ae0dea758c0311e549e34013",
+    "license_git_blob_sha1": "e9163144e1ecdde1970042e1b158c48d31f0e837",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "e62eee3884efcae3ae0dea758c0311e549e34013",
+    "license_git_blob_sha1": "e9163144e1ecdde1970042e1b158c48d31f0e837",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "5d7e770ac70f70f807ac2a5da15ccb9e87e14f54",
+    "catalog_git_blob_sha1": "02bab33c37b21c7974dc4e271b5c237f700ab24a",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -439,6 +439,32 @@
           }
         ],
         "decision": "Native 16 parity and 16 rejection tests, cooperative consumer stop, 5 MiB single pass and 25 MiB cap. Prototype object frames only, no route, hosted/client or resource acceptance. No grant."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/streamguard-wire-v1-native.mjs",
+        "git_blob": "ab84d8628a24e359159ecc92fabd3ced3762bb5b",
+        "receipt": "research/e9/streamguard-wire-v1-20261206.json",
+        "receipt_blob": "bfdb879941df8ea22dae93a2f7a3c1199e108255",
+        "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-wire-v1.mjs",
+            "git_blob": "a96f9d54db0c16caa84d0d8104eea1a7f55a8801"
+          }
+        ],
+        "decision": "21 parity,22 negative,12 synthetic guard controls PASS; 35→1 source passes for complete 1MiB fixture, exact snapshot/output parity. Canonical JSONL and guard research only; actual provider/privacy/revocation/client/hosted gate not met."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/streamguard-backpressure-native.mjs",
+        "git_blob": "e77efde0a53522f683fab9359279174c5e0d48b7",
+        "receipt": "research/e9/streamguard-backpressure-20261206.json",
+        "receipt_blob": "6c887b6b7c8c990d36058bc8c842b959b27c17fa",
+        "candidate_source_sha256": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
+        "decision": "11 native exact bounded reader cases PASS; preserves synchronous accounting, awaits async consumer with cancel/deadline. No strict TS/provider/Worker/privacy acceptance; research only."
       }
     ]
   }
