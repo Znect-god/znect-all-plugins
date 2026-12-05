@@ -4,7 +4,7 @@ import {spawn,execFileSync} from "node:child_process";
 import {createServer as createHttpsServer} from "node:https";
 import {X509Certificate,createHash} from "node:crypto";
 import {createServer} from "node:http";
-import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,readFile,writeFile,readdir,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
@@ -102,6 +102,19 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    assert.ok(await evaluate("(()=>{const n=document.createElement('div');window.bridgeAppendDurationPair(n,null,1000);return n.querySelectorAll('meter').length===0&&n.textContent.includes('Not available')&&n.textContent.includes('1000');})()"));
   }
 
+  async function verifyReviewedDownload(button,output){
+   const expected=await evaluate("document.getElementById("+JSON.stringify(output)+").textContent");
+   assert.ok(expected&&Buffer.byteLength(expected)<=600000,"Reviewed JSON preview missing or oversized");
+   const before=new Set(await readdir(dir));
+   await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
+   assert.equal(await evaluate("(()=>{const n=document.getElementById("+JSON.stringify(button)+");if(!n||n.disabled)return false;n.click();return true;})()",true),true);
+   const downloaded=await until(async()=>{
+    const names=(await readdir(dir)).filter(n=>!before.has(n)&&n.startsWith("znect-ci-report-")&&n.endsWith(".json"));
+    for(const name of names){try{const bytes=await readFile(join(dir,name));if(bytes.length===Buffer.byteLength(expected))return {name,bytes};}catch{}}
+    return null;
+   },"exact reviewed JSON disk download");
+   assert.ok(downloaded.bytes.equals(Buffer.from(expected)),"Downloaded report differs from the reviewed preview");
+  }
   async function verifyOutputSearch(id,needle){
    const expr="document.getElementById("+JSON.stringify(id)+")",lookup=suffix=>"document.getElementById("+JSON.stringify(id+suffix)+")";
    await until(()=>evaluate("!"+lookup("-tools")+".hidden"),"output tools "+id);
@@ -441,8 +454,9 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      assert.equal(comparisonEnvelope.result.resolution_verified,false);
      assert.ok(comparisonEnvelope.result.findings.some(f=>f.status==="repeated"));
      await verifyDurationPair("gha-analysis-summary",comparisonEnvelope.result);
+     await verifyReviewedDownload("gha-analysis-save","gha-output");
      await evaluate("(()=>{const n=document.getElementById('gha-baseline');n.value='';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
-     assert.equal(await evaluate("document.getElementById('gha-analysis').hidden&&document.getElementById('gha-analysis-summary').children.length===0&&document.getElementById('gha-analysis-copy').disabled&&document.getElementById('gha-output').textContent===''&&document.getElementById('gha-compare').disabled"),true);
+     assert.equal(await evaluate("document.getElementById('gha-analysis').hidden&&document.getElementById('gha-analysis-summary').children.length===0&&document.getElementById('gha-analysis-copy').disabled&&document.getElementById('gha-analysis-save').disabled&&document.getElementById('gha-output').textContent===''&&document.getElementById('gha-compare').disabled"),true);
      await verifyOutputReset("gha-output");
 
 
@@ -927,6 +941,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-delta').disabled"),"MCP delta report preview");
    const deltaMcp=await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)");
    assert.equal(deltaMcp.delivery,"delta");assert.equal(deltaMcp.run.id,fullMcp.run.id);assert.ok(Array.isArray(deltaMcp.unchanged_sections));
+   await verifyReviewedDownload("mcp-save-json","mcp-output");
    await checkConnectedLayout("mcp");
    if(comparisonFixture){
     assert.equal(fullMcp.run.id,comparisonFixture.current);
@@ -935,9 +950,10 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
     await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-compare').disabled&&document.getElementById('mcp-output').textContent.includes('comparison_version')"),"MCP two-run comparison preview");
     const mcpComparison=await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)");
     assertComparison(mcpComparison);await verifyDurationPair("mcp-analysis-results",mcpComparison);
+    await verifyReviewedDownload("mcp-save-json","mcp-output");
     assert.ok(await evaluate("document.querySelector('#mcp-analysis-results details')?.textContent.includes('Evidence coordinates')"));
     await select("mcp-baseline","");
-    assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled&&document.getElementById('mcp-compare').disabled"),true);
+    assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled&&document.getElementById('mcp-save-json').disabled&&document.getElementById('mcp-compare').disabled"),true);
    }
    await click("#mcp-analysis-discard");
    assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled"),true);
