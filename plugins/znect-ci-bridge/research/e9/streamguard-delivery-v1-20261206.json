@@ -1,0 +1,24 @@
+{
+  "kind": "streamguard-delivery-v1-native",
+  "node": "v22.16.0",
+  "source_blobs": {
+    "large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+  },
+  "candidate_large_log_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+  "parity": 16,
+  "rejected": 16,
+  "consumer_stop": true,
+  "cap_bytes": 26214400,
+  "cap_truncation_verified": true,
+  "large": {
+    "source_bytes": 5242880,
+    "source_reads": 80,
+    "parts": 320,
+    "source_passes": 1,
+    "elapsed_ms": 178.50538300000005,
+    "verified_snapshot": "ddb5f0dd2ea86c9d45bc4e31dc6d9c15379650ecb22887105ce655f193424e61"
+  },
+  "limitations": "Research only. Already authorized synthetic iterator; no route, hosted test, MCP client, deadline/noncooperative iterator, persistence, reconnect/resume, or new license grant. Verified observed normalized redacted content, not provider original completeness."
+}

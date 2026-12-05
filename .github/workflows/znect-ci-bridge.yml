@@ -371,6 +371,23 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research StreamGuard single-pass delivery in independent Standard
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-delivery-v1]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
+          node --experimental-transform-types "$research/streamguard-delivery-v1-native.mjs" "$PWD" | tee "$RUNNER_TEMP/streamguard-delivery-v1-native.json"
+      - name: Retain independent StreamGuard delivery research
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-delivery-v1]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-delivery-v1-native-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-delivery-v1-native.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual Standard Worker bundle evidence (not legal approval)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition

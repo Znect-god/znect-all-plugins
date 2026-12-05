@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "ef36c37a0cbfa123c8d89a4e18249cd0358adbe9",
+    "license_git_blob_sha1": "e62eee3884efcae3ae0dea758c0311e549e34013",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "ef36c37a0cbfa123c8d89a4e18249cd0358adbe9",
+    "license_git_blob_sha1": "e62eee3884efcae3ae0dea758c0311e549e34013",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "e64c0f54a43b5cfcfe77afee321dade93a930efb",
+    "catalog_git_blob_sha1": "5d7e770ac70f70f807ac2a5da15ccb9e87e14f54",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -420,7 +420,25 @@
             "git_blob": "6a3aaec113b2bbec2486d1b5ff871450a99f23a5"
           }
         ],
-        "decision": "Scoped cancellation v2 native PASS (13 scenarios, 930 decoder comparisons, 4 budget controls); strict TypeScript and local workerd transport requested, no hosted or MCP acceptance. 499 nonstandard candidate not adopted. No grant. Standard strict typecheck and dry-run PASS; transport fixture parser corrected after run 47580734519; rerun required."
+        "decision": "Scoped cancellation v2 native PASS (13 scenarios, 930 decoder comparisons, 4 budget controls); strict TypeScript and local workerd transport requested, no hosted or MCP acceptance. 499 nonstandard candidate not adopted. No grant. Standard strict typecheck and dry-run PASS; transport fixture parser corrected after run 47580734519; rerun required. Corrected Standard local fixture PASS; actual socket close signal not observed in either arm; 13 provider calls after close; transport blocker remains."
+      }
+    ],
+    "ZNECT-CIB-TECH-006": [
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/streamguard-delivery-v1-native.mjs",
+        "git_blob": "70ed0870b9cad2789a3050d55565c529466820b5",
+        "receipt": "research/e9/streamguard-delivery-v1-20261206.json",
+        "receipt_blob": "864ee2d1e162d50d895d742a9ab61ce4759c5a83",
+        "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-delivery-v1.mjs",
+            "git_blob": "b995ef00253cd1241a83da528222467f5036f491"
+          }
+        ],
+        "decision": "Native 16 parity and 16 rejection tests, cooperative consumer stop, 5 MiB single pass and 25 MiB cap. Prototype object frames only, no route, hosted/client or resource acceptance. No grant."
       }
     ]
   }
