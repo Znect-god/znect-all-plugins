@@ -81,7 +81,7 @@ function filterArtifactChoices(choices,query,format){
 }
 function artifactSelection(choices,value){
  if(typeof value!=="string"||!/^(?:0|[1-9]\d{0,3})$/.test(value))return undefined;
- return choices[Number(value)];
+ var item=choices[Number(value)];return binaryArtifactPath(item?.path)?item:undefined;
 }
 // Only textContent is used. Filtering does not change identities, issue requests or enable capabilities.
 function renderFilteredArtifacts(select,choices,query,format,label,create){
