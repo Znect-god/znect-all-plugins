@@ -1,0 +1,80 @@
+{
+  "source_sha": "980708854223588ab5efdf1c4b18fa13ed47e894",
+  "run": 47554327450,
+  "archives": [
+    {
+      "artifact_id": 15947456373,
+      "zip_sha256": "509923dfa0c9c18f8cd94ffbcca7ce2da904fb86fc88b46ace5ffff58975df67",
+      "files": 205,
+      "outer_manifest_entries": 1,
+      "inner_manifest_entries": 204,
+      "license_copies": 3
+    },
+    {
+      "artifact_id": 15946893666,
+      "zip_sha256": "a12c9ff8d54965c67eecd4dbaf0f79878cd18187da045fc72fc726b994d38f67",
+      "files": 122,
+      "outer_manifest_entries": 1,
+      "inner_manifest_entries": null,
+      "license_copies": 1
+    },
+    {
+      "artifact_id": 15947501249,
+      "zip_sha256": "ad2d1079a6b29aaf16091baf6660ad6ce645662b852906ac7b36c8cba6602a75",
+      "files": 78,
+      "outer_manifest_entries": 1,
+      "inner_manifest_entries": null,
+      "license_copies": 1
+    },
+    {
+      "artifact_id": 15947231425,
+      "zip_sha256": "1c03e1b3e8bb4a765b41a5e16287c206eebdf3659a5c4f47bece56aba31eda03",
+      "files": 82,
+      "outer_manifest_entries": null,
+      "inner_manifest_entries": 81,
+      "license_copies": 1
+    }
+  ],
+  "license_blob": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+  "ip_record_blob": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+  "technology_records_per_index": 14,
+  "corrected_locator": "src/events.ts (a1f263d68b67c2a05815e8f16ab5a473f75ff0ce)",
+  "notice_evidence": [
+    {
+      "artifact_id": 15946408545,
+      "zip_sha256": "b3e06e63395d273ec3af9edbb80ff1227dc9ad70c0b0248a903235cc8894bd85",
+      "notices": 13,
+      "review_items": 1
+    },
+    {
+      "artifact_id": 15947141747,
+      "zip_sha256": "4256e11c7cb44a8a038da84854f03ff54b3f974e3605aeaeb085e66e5cb28674",
+      "notices": 146,
+      "review_items": 23
+    },
+    {
+      "artifact_id": 15947400637,
+      "zip_sha256": "a3ce65fe31d06d4d8f284ba8f9712fee9bb931c6ce4d65822b8384001bfa7639",
+      "notices": 146,
+      "review_items": 23
+    },
+    {
+      "artifact_id": 15946913026,
+      "zip_sha256": "0ea5ae57ab76fd954b7abfbe710cc2abd327dd14c7864e0ac78f8b3870653e57",
+      "notices": 67,
+      "review_items": 18
+    }
+  ],
+  "notice_files_verified_total": 372,
+  "zip_sha256_matches": 8,
+  "zip_crc_pass": 8,
+  "unified_verifier": {
+    "node": "22.16.0",
+    "files_verified": 204,
+    "technology_records_verified": 14,
+    "integrity": "passed",
+    "authenticity_verified": false,
+    "live_verified": false
+  },
+  "limitations": "Downloaded corrected ZIP bytes independently rehashed; all six license copies and four IP indexes match expected Git blobs. Standard/Combined lack inner file manifests, whole tar digests checked. Notice file counts include duplicates across editions. Manifest flags are declarations, not proof of no secrets. No independent legal/security clearance or live verification."
+}
