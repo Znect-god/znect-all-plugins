@@ -565,19 +565,19 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await call("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<600});
    for(const language of ["en","ru"]){
     await select("ui-language",language);
-    for(const theme of ["light","dark","auto"]){
+    for(const theme of ["light","dark","angelus","daimon","necromantis","auto"]){
      await select("ui-theme",theme);
      const state=await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme,button:document.getElementById('connect').getBoundingClientRect().height,token:document.getElementById('token').type})");
      assert.equal(state.lang,language);
      assert.ok(theme==="auto"?["light","dark"].includes(state.theme):state.theme===theme);
      assert.equal(state.token,"password");assert.ok(state.button>=32);
      if(theme!=="auto"){
-      const palette=await evaluate("({button:getComputedStyle(document.getElementById('connect')).backgroundColor,secondary:getComputedStyle(document.getElementById('disconnect')).backgroundColor,body:getComputedStyle(document.body).color,tab:getComputedStyle(document.querySelector('.mode-tab[aria-current=page]')).borderTopColor})");
-      assert.equal(palette.button,theme==="light"?"rgb(233, 198, 108)":"rgb(41, 56, 76)");
-      assert.equal(palette.secondary,theme==="light"?"rgb(255, 250, 240)":"rgb(41, 56, 76)");
-      assert.equal(palette.body,theme==="light"?"rgb(89, 70, 43)":"rgb(232, 234, 240)");
-      assert.equal(palette.tab,theme==="light"?"rgb(140, 92, 0)":"rgb(78, 149, 241)");
+      const palette=await evaluate("({button:getComputedStyle(document.getElementById('connect')).backgroundColor,secondary:getComputedStyle(document.getElementById('disconnect')).backgroundColor,body:getComputedStyle(document.body).color,tab:getComputedStyle(document.querySelector('.mode-tab[aria-current=page]')).borderTopColor,ornament:getComputedStyle(document.querySelector('.panel')).backgroundImage})");
+      const expected={light:["rgb(233, 198, 108)","rgb(255, 250, 240)","rgb(89, 70, 43)","rgb(140, 92, 0)"],dark:["rgb(41, 56, 76)","rgb(41, 56, 76)","rgb(232, 234, 240)","rgb(78, 149, 241)"],angelus:["rgb(128, 87, 17)","rgb(233, 238, 244)","rgb(48, 42, 33)","rgb(128, 87, 17)"],daimon:["rgb(125, 38, 51)","rgb(72, 16, 25)","rgb(255, 240, 232)","rgb(242, 140, 145)"],necromantis:["rgb(65, 106, 50)","rgb(22, 66, 50)","rgb(237, 242, 226)","rgb(163, 218, 121)"]}[theme];
+      assert.deepEqual([palette.button,palette.secondary,palette.body,palette.tab],expected,"Computed palette "+theme);
+      if(["angelus","daimon","necromantis"].includes(theme))assert.equal((palette.ornament.match(/data:image\/svg\+xml/g)||[]).length,4,"Original decorative corners "+theme);
      }
+     assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-workspace-link=projects]')).display"),"none");
      assert.ok(state.scroll<=state.width+1,"Horizontal overflow at "+width+" "+language+" "+theme);
      layouts.push(width);
     }
@@ -615,6 +615,11 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   assert.equal(await evaluate("document.getElementById('token').value"),"");
   assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
+  await select("ui-theme","daimon");
+  await call("Page.reload",{ignoreCache:true});
+  await until(()=>evaluate("document.readyState==='complete' && document.documentElement.dataset.theme==='daimon'"),"author theme persistence");
+  assert.equal(await evaluate("document.getElementById('ui-theme').value"),"daimon");
+  await select("ui-theme","dark");
   // Same-origin theme must survive Standard/MCP navigation and reload.
   if(edition==="combined"){
    await call("Page.navigate",{url:origin+"/connect/mcp"});
@@ -662,7 +667,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:3,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
