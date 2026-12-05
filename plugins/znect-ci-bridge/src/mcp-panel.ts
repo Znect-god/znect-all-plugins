@@ -37,7 +37,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button></div>
 <p id="mcp-details-status" class="status" role="status"></p>
 <div id="mcp-details-summary"></div>
-<div class="actions"><button id="mcp-compact" type="button" disabled>Preview compact report</button><button id="mcp-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p><div id="mcp-analysis" hidden><div id="mcp-analysis-results"></div><p id="mcp-analysis-meta" role="status" class="meta"></p><p id="mcp-analysis-checkpoint" class="small" style="overflow-wrap:anywhere"></p><button id="mcp-analysis-discard" type="button">Discard</button></div>
+<div class="actions"><button id="mcp-compact" type="button" disabled>Preview compact report</button><button id="mcp-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p><div id="mcp-comparison" hidden><div class="actions"><label for="mcp-baseline">Baseline run</label><select id="mcp-baseline"></select><button id="mcp-compare" type="button" disabled>Compare runs</button></div><p class="small">Choose an observed run</p></div><div id="mcp-analysis" hidden><div id="mcp-analysis-results"></div><p id="mcp-analysis-meta" role="status" class="meta"></p><p id="mcp-analysis-checkpoint" class="small" style="overflow-wrap:anywhere"></p><button id="mcp-analysis-discard" type="button">Discard</button></div>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
 <pre id="mcp-output" tabindex="0"></pre>
 <div id="mcp-job-list"></div>
@@ -74,7 +74,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
   var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
-  var catalog=[],catalogPage=0,compactSnapshot=null;
+  var catalog=[],catalogPage=0,compactSnapshot=null,observedRuns=new Map(),reviewKind=null;
   function resetCatalog(){
     catalog=[];catalogPage=0;get("mcp-project-center").hidden=true;get("mcp-project-center").open=false;
     get("mcp-center-search").value="";get("mcp-center-provider").value="all";get("mcp-center-rows").replaceChildren();
@@ -124,15 +124,15 @@ export const MCP_PANEL_SCRIPT=String.raw`
     controls(!!active);
   }
   if(artifactFilter)artifactSearch.addEventListener("input",refreshArtifactFilter);
-  function controls(busy){for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;get("mcp-compact").disabled=busy||!verifiedAccess||!selectedRun;get("mcp-delta").disabled=busy||!verifiedAccess||!selectedRun||!compactSnapshot;get("mcp-analysis-discard").disabled=busy;
+  function controls(busy){for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;get("mcp-compact").disabled=busy||!verifiedAccess||!selectedRun;get("mcp-delta").disabled=busy||!verifiedAccess||!selectedRun||!compactSnapshot;get("mcp-analysis-discard").disabled=busy;get("mcp-baseline").disabled=busy||!selectedRun;get("mcp-compare").disabled=busy||!verifiedAccess||!selectedRun||!observedRuns.has(get("mcp-baseline").value)||get("mcp-baseline").value===selectedRun;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
     get("mcp-job-read-artifact").disabled=busy||!selectedJob||!artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(artifactFilter)artifactSearch.disabled=busy;
   }
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearJob(){selectedJob="";stepChoices=[];resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";get("mcp-job-name").textContent="";get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
-  function clearAnalysis(reset){if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
-  function clearDetails(){clearAnalysis(true);selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
+  function clearAnalysis(reset){reviewKind=null;if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
+  function clearDetails(){clearAnalysis(true);get("mcp-comparison").hidden=true;get("mcp-baseline").replaceChildren();selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
     function line(key,kind){var node=element("p");node.className=kind;if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;box.appendChild(node);}
@@ -153,7 +153,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
   function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
 
-  function disconnect(){privateSecurity.reset();invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];resetCatalog();project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
+  function disconnect(){privateSecurity.reset();invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];observedRuns.clear();resetCatalog();project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
     connection.replaceChildren();
@@ -167,7 +167,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     finally{await reader.cancel().catch(function(){});reader.releaseLock();}
   }
   async function call(name,args,signal,explicit){
-    if(!["get_bridge_info","list_projects","list_recent_runs","get_run_details","diagnose_run","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact","github_actions_list_runs","github_actions_get_run","github_actions_list_jobs","github_actions_list_artifacts","github_actions_get_job_logs","github_actions_test_summary","github_actions_read_text_artifact","github_actions_diagnose_run","github_actions_compare_runs"].includes(name))throw Error("Unsupported MCP tool.");
+    if(!["get_bridge_info","list_projects","list_recent_runs","get_run_details","diagnose_run","compare_runs","get_job_details","get_job_logs","get_job_test_results","list_job_artifacts","get_job_artifact","github_actions_list_runs","github_actions_get_run","github_actions_list_jobs","github_actions_list_artifacts","github_actions_get_job_logs","github_actions_test_summary","github_actions_read_text_artifact","github_actions_diagnose_run","github_actions_compare_runs"].includes(name))throw Error("Unsupported MCP tool.");
     var id=++sequence,protocol="2026-07-28";
     var browserRoute=location.protocol==="https:";
     var remembered=explicit?explicit.session:sessionActive,credential=explicit?explicit.key:token;
@@ -214,10 +214,10 @@ export const MCP_PANEL_SCRIPT=String.raw`
     });});
   }
   function openRun(id,diagnose){
-    if((!token&&!sessionActive)||!id||active)return;
-    clearAnalysis(true);clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
+    if((!token&&!sessionActive)||!validJobId(id)||!observedRuns.has(id)||active)return;
+    clearAnalysis(true);get("mcp-comparison").hidden=true;clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id)throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
@@ -267,12 +267,12 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-job-read-log").addEventListener("click",function(){var item=stepChoices[Number(get("mcp-job-step").value)];if(item)loadJob("logs",Object.assign({},item,{stream:get("mcp-job-stream").value}));});
   get("mcp-job-read-artifact").addEventListener("click",function(){var item=artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(item)loadJob("artifact",item);});
   async function fetchRuns(signal,current){
-    runs.replaceChildren();clearDetails();status("mcp-runs-status","Loading runs…");
+    runs.replaceChildren();observedRuns.clear();clearDetails();status("mcp-runs-status","Loading runs…");
     var data=await call("list_recent_runs",Object.assign(scope(),{limit:20}),signal);
     if(!current())return;
-    if(!Array.isArray(data.runs))throw Error("Invalid MCP response.");
+    if(!Array.isArray(data.runs)||data.runs.length>20||data.project?.id!==project.value||data.project.provider!=="circleci"||data.runs.some(r=>!validJobId(r?.id)||r.projectId!==project.value)||new Set(data.runs.map(r=>r.id)).size!==data.runs.length)throw Error("Invalid MCP response.");
     status("mcp-runs-status",data.runs.length?"MCP response received.":"No recent runs were returned.","good");
-    data.runs.forEach(function(run){
+    data.runs.forEach(function(run){observedRuns.set(run.id,{id:run.id,status:typeof run.status==="string"?run.status.slice(0,40):"unknown",at:typeof run.createdAt==="string"?run.createdAt.slice(0,40):""});
       var row=element("div");row.className="run";
       var info=element("div");info.className="run-main";var title=element("div",run.commitMessage||run.branch||run.id);title.className="run-title";info.appendChild(title);var meta=element("div");meta.className="meta";meta.appendChild(element("span",(run.branch||"")+" · "));var runStatus=element("span");if(window.bridgeSetUiText)window.bridgeSetUiText(runStatus,run.status||"unknown");else runStatus.textContent=run.status||"unknown";meta.appendChild(runStatus);info.appendChild(meta);row.appendChild(info);
       var button=element("button");if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Open");else button.textContent="Open";button.type="button";
@@ -324,7 +324,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     function meta(id,fn){var n=get(id);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,fn);else n.textContent=fn(x=>x);}
     meta("mcp-analysis-meta",tr=>tr(result.profile==="delta"?"Report changes":"Compact report")+" · "+tr("Report size")+": "+result.bytes+" B · "+tr(decoded.incomplete?"Coverage is incomplete.":"Complete for the observed report scope."));
     meta("mcp-analysis-checkpoint",tr=>tr("Checkpoint")+": "+result.checkpoint+(result.baseline?" · "+tr("Previous checkpoint")+": "+result.baseline+" · "+tr("Unchanged sections")+": "+result.unchanged+"/2":""));
-    get("mcp-analysis").hidden=false;raw=result.serialized;output.textContent=raw;compactSnapshot=result.full;
+    get("mcp-analysis").hidden=false;raw=result.serialized;output.textContent=raw;compactSnapshot=result.full;reviewKind="compact";
   }
   function previewCompact(delta){
     if(active||!verifiedAccess||!validJobId(selectedRun)||delta&&!compactSnapshot)return;
@@ -341,6 +341,33 @@ export const MCP_PANEL_SCRIPT=String.raw`
       showCompact(result,decoded);status("mcp-details-status","Analysis loaded.","good");
     },"mcp-details-status");
   }
+  function fillComparisonChoices(){
+    var select=get("mcp-baseline");select.replaceChildren();var prompt=element("option");prompt.value="";if(window.bridgeSetUiText)window.bridgeSetUiText(prompt,"Choose an observed run");else prompt.textContent="Choose an observed run";select.appendChild(prompt);
+    for(const entry of observedRuns.values()){if(entry.id===selectedRun)continue;var option=element("option");option.value=entry.id;var label=tr=>tr(entry.status)+" · "+entry.id+(entry.at?" · "+entry.at:"");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(option,label);else option.textContent=label(x=>x);select.appendChild(option);}
+    select.value="";get("mcp-comparison").hidden=false;controls(!!active);
+  }
+  function showComparison(data,view){
+    var serialized=JSON.stringify(data,null,2),bytes=new TextEncoder().encode(serialized).length;if(bytes>600000)throw Error("Invalid MCP response.");
+    var box=get("mcp-analysis-results");box.replaceChildren();
+    formatLine(box,"p",tr=>tr("Observed comparison only; resolution is not verified."));
+    formatLine(box,"p",tr=>tr("Execution equivalence is not verified."));
+    if(view.incomplete)formatLine(box,"p",tr=>tr("Coverage is incomplete."));
+    if(view.branch!=="same")formatLine(box,"p",tr=>tr("Different or unknown branch; job equivalence is not established."));
+    formatLine(box,"h3",tr=>tr("Comparison findings"));
+    for(const f of view.findings)formatLine(box,"p",tr=>f.fingerprint+" · "+tr(f.status)+" · "+(f.before===null?tr("Not available"):f.before)+" → "+(f.after===null?tr("Not available"):f.after));
+    formatLine(box,"h3",tr=>tr("Matched job observations"));
+    for(const x of view.pairs)formatLine(box,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));
+    var label=tr=>tr("Report size")+": "+bytes+" B · "+tr(view.incomplete?"Coverage is incomplete.":"Complete for the observed report scope."),meta=get("mcp-analysis-meta");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(meta,label);else meta.textContent=label(x=>x);
+    get("mcp-analysis").hidden=false;raw=serialized;output.textContent=raw;reviewKind="comparison";
+  }
+  function compareObserved(){
+    var id=selectedRun,baseline=get("mcp-baseline").value,p=project.value,c=connection.value;
+    if(active||!verifiedAccess||!observedRuns.has(id)||!observedRuns.has(baseline)||id===baseline)return;
+    clearAnalysis(false);raw="";output.textContent="";status("mcp-details-status","Loading scoped analysis…");
+    perform(async function(signal,current){var data=await call("compare_runs",{project_id:p,connection_id:c,baseline_run_id:baseline,current_run_id:id},signal);if(!current()||selectedRun!==id||project.value!==p||connection.value!==c||get("mcp-baseline").value!==baseline)return;var view;try{view=decodeRunComparison(data,p,c,baseline,id);}catch{throw Error("Invalid MCP response.");}showComparison(data,view);status("mcp-details-status","Analysis loaded.","good");},"mcp-details-status");
+  }
+  get("mcp-baseline").addEventListener("change",()=>{if(reviewKind==="comparison"){clearAnalysis(false);raw="";output.textContent="";}controls(!!active);});
+  get("mcp-compare").addEventListener("click",compareObserved);
   get("mcp-compact").addEventListener("click",()=>previewCompact(false));
   get("mcp-delta").addEventListener("click",()=>previewCompact(true));
   get("mcp-analysis-discard").addEventListener("click",()=>{clearAnalysis(false);raw="";output.textContent="";controls(!!active);});
