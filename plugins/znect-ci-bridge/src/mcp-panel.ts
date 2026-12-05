@@ -2,7 +2,7 @@ import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, workspaceNavigation, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
+import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, PROJECT_CENTER_HELPER, workspaceNavigation, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
 export const MCP_PANEL_HTML=`
@@ -21,6 +21,11 @@ ${BROWSER_SESSION_PANEL}
 </section>
 ${connectionFilePanel("mcp")}
 ${PRIVATE_SECURITY_STATUS_PANEL}
+<details class="panel" id="mcp-project-center" hidden><summary>Project center</summary>
+<label for="mcp-center-search">Search projects</label><input id="mcp-center-search" type="search" maxlength="160" placeholder="Search by project or connection" autocomplete="off">
+<div class="actions"><label for="mcp-center-provider">Provider filter</label><select id="mcp-center-provider"><option value="all">All providers</option><option value="circleci">CircleCI</option><option value="github-actions" hidden>GitHub Actions</option></select></div>
+<p class="small">Open a connection to inspect its history.</p>
+<div class="actions"><button id="mcp-center-prev" type="button">Previous page</button><button id="mcp-center-next" type="button">Next page</button></div><p id="mcp-center-page" role="status" aria-live="polite"></p><div id="mcp-center-rows"></div></details>
 <section class="panel" id="mcp-runs-panel" hidden>
 <h2 style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>
 <div class="actions"><label for="mcp-project" style="margin:0">Project</label><select id="mcp-project" aria-label="Select Znect project"></select><label for="mcp-connection" style="margin:0">CI connection</label><select id="mcp-connection" aria-label="Select CircleCI connection"></select><button id="mcp-refresh" type="button">Refresh</button></div>
@@ -60,10 +65,44 @@ export const MCP_PANEL_SCRIPT=String.raw`
   ${BROWSER_SESSION_SCRIPT}
   ${PIPELINE_OBSERVATION_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
+  ${PROJECT_CENTER_HELPER}
   ${PRIVATE_SECURITY_STATUS_HELPER}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
   var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
+  var catalog=[],catalogPage=0;
+  function resetCatalog(){
+    catalog=[];catalogPage=0;get("mcp-project-center").hidden=true;get("mcp-project-center").open=false;
+    get("mcp-center-search").value="";get("mcp-center-provider").value="all";get("mcp-center-rows").replaceChildren();
+    get("mcp-center-page").textContent="";delete get("mcp-center-page").dataset.uiFormat;
+    var option=get("mcp-center-provider").querySelector?.('option[value="github-actions"]');if(option)option.hidden=true;
+  }
+  function openCatalog(row){
+    if(!verifiedAccess||active||!catalog.some(x=>x.key===row.key))return;
+    if(row.provider==="github-actions"){if(typeof window.bridgeOpenGithubScope==="function")window.bridgeOpenGithubScope(row.project,row.connection);return;}
+    if(!projects.some(p=>p.id===row.project))return;
+    project.value=row.project;chooseConnections();
+    if(!Array.from(connection.children).some(o=>o.value===row.connection))return;
+    connection.value=row.connection;refresh();
+    var panel=get("mcp-runs-panel");if(typeof panel.scrollIntoView==="function")panel.scrollIntoView({block:"start"});
+  }
+  function renderCatalog(){
+    var q=get("mcp-center-search").value.slice(0,160).trim().toLowerCase(),provider=get("mcp-center-provider").value||"all",list=get("mcp-center-rows");
+    var rows=catalog.filter(r=>(provider==="all"||provider===r.provider)&&(!q||[r.name,r.project,r.connection].some(v=>v.toLowerCase().includes(q)))).sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
+    var pages=Math.max(1,Math.ceil(rows.length/5));catalogPage=Math.min(Math.max(0,catalogPage),pages-1);list.replaceChildren();
+    get("mcp-center-prev").disabled=catalogPage===0;get("mcp-center-next").disabled=catalogPage+1>=pages;
+    var label=t=>t("Page")+" "+(catalogPage+1)+"/"+pages+" · "+t("Connections")+": "+rows.length;
+    if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(get("mcp-center-page"),label);else get("mcp-center-page").textContent=label(x=>x);
+    if(!rows.length){var empty=element("p");if(window.bridgeSetUiText)window.bridgeSetUiText(empty,"No matching connections.");else empty.textContent="No matching connections.";list.appendChild(empty);}
+    for(const row of rows.slice(catalogPage*5,catalogPage*5+5)){
+      var line=element("div");line.className="run";var main=element("div");main.className="run-main";var name=element("div",row.name);name.className="run-title";var meta=element("div",row.provider+" · "+row.connection);meta.className="meta";main.appendChild(name);main.appendChild(meta);line.appendChild(main);
+      var button=element("button");button.type="button";if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Open project");else button.textContent="Open project";button.disabled=!!active;button.addEventListener("click",()=>openCatalog(row));line.appendChild(button);list.appendChild(line);
+    }
+  }
+  get("mcp-center-search").addEventListener("input",()=>{catalogPage=0;renderCatalog();});
+  get("mcp-center-provider").addEventListener("change",()=>{catalogPage=0;renderCatalog();});
+  get("mcp-center-prev").addEventListener("click",()=>{catalogPage--;renderCatalog();});
+  get("mcp-center-next").addEventListener("click",()=>{catalogPage++;renderCatalog();});
   function accessToken(){return verifiedAccess?token:"";}
   function applyScope(projectId,connectionId){preferredScope={project:projectId,connection:connectionId};}
   var input=get("mcp-token"),project=get("mcp-project"),connection=get("mcp-connection"),runs=get("mcp-runs"),output=get("mcp-output");
@@ -81,7 +120,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     controls(!!active);
   }
   if(artifactFilter)artifactSearch.addEventListener("input",refreshArtifactFilter);
-  function controls(busy){get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;
+  function controls(busy){if(!get("mcp-project-center").hidden&&catalog.length)renderCatalog();get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
     get("mcp-job-read-artifact").disabled=busy||!selectedJob||!artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(artifactFilter)artifactSearch.disabled=busy;
@@ -109,7 +148,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
   function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
 
-  function disconnect(){privateSecurity.reset();invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
+  function disconnect(){privateSecurity.reset();invalidate();resetGithubContext();sessionActive=false;verifiedAccess=false;token="";input.value="";projects=[];resetCatalog();project.replaceChildren();connection.replaceChildren();runs.replaceChildren();clearDetails();get("mcp-runs-panel").hidden=true;status("mcp-message","MCP access has not been verified.");status("mcp-runs-status","");status("mcp-details-status","");}
   function scope(){return {project_id:project.value,connection_id:connection.value};}
   function chooseConnections(){
     connection.replaceChildren();
@@ -248,6 +287,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
         verifiedAccess=true;var gv=githubEpoch;
         publishGithubContext({projects:data.projects,read:function(path,tool,args,signal){if(!verifiedAccess||gv!==githubEpoch||!tool.startsWith("github_actions_"))throw Error("GitHub request failed.");return call(tool,args,signal);}});
       }
+      if(githubCatalog||projects.length){catalog=centerRows(data.projects,githubCatalog);verifiedAccess=true;get("mcp-project-center").hidden=false;var gh=get("mcp-center-provider").querySelector?.('option[value="github-actions"]');if(gh)gh.hidden=!githubCatalog;renderCatalog();}
       if(!projects.length){if(githubCatalog){status("mcp-message","MCP access verified. Select a GitHub Actions connection.","good");return;}throw Error("No registered project has a CircleCI connection.");}
       projects.forEach(function(p){var option=element("option",p.name||p.id);option.value=p.id;project.appendChild(option);});if(preferredScope&&projects.some(p=>p.id===preferredScope.project))project.value=preferredScope.project;chooseConnections();if(preferredScope&&Array.from(connection.options||[]).some(o=>o.value===preferredScope.connection))connection.value=preferredScope.connection;preferredScope=null;verifiedAccess=true;
       get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
