@@ -617,7 +617,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      const state=await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme,button:document.getElementById('connect').getBoundingClientRect().height,token:document.getElementById('token').type})");
      assert.equal(state.lang,language);
      assert.ok(theme==="auto"?["light","dark"].includes(state.theme):state.theme===theme);
-     assert.equal(state.token,"password");assert.ok(state.button>=32);
+     assert.equal(state.token,"password");assert.ok(state.button>=43.9,"Minimum touch target at "+width+" "+language+" "+theme);
      if(theme!=="auto"){
       const palette=await evaluate("({button:getComputedStyle(document.getElementById('connect')).backgroundColor,secondary:getComputedStyle(document.getElementById('disconnect')).backgroundColor,body:getComputedStyle(document.body).color,tab:getComputedStyle(document.querySelector('.mode-tab[aria-current=page]')).borderTopColor,ornament:getComputedStyle(document.querySelector('.panel')).backgroundImage})");
       const expected={light:["rgb(233, 198, 108)","rgb(255, 250, 240)","rgb(89, 70, 43)","rgb(140, 92, 0)"],dark:["rgb(41, 56, 76)","rgb(41, 56, 76)","rgb(232, 234, 240)","rgb(78, 149, 241)"],angelus:["rgb(128, 87, 17)","rgb(233, 238, 244)","rgb(48, 42, 33)","rgb(128, 87, 17)"],daimon:["rgb(128, 29, 48)","rgb(41, 13, 21)","rgb(255, 240, 232)","rgb(242, 140, 145)"],necromantis:["rgb(65, 106, 50)","rgb(22, 66, 50)","rgb(237, 242, 226)","rgb(163, 218, 121)"]}[theme];
@@ -635,6 +635,16 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await evaluate("document.getElementById('token').value="+JSON.stringify(web));
   assert.equal(await click("#connect"),true);
   await until(()=>evaluate("!document.getElementById('runs-panel').hidden && !document.getElementById('refresh').disabled && !!document.querySelector('#runs button')"),"authenticated runs");
+  async function keyboardNav(kind,id,details){
+   const expr="document.querySelector('.workspace-nav [data-workspace-link="+JSON.stringify(kind)+"]')";
+   assert.equal(await evaluate("(()=>{const n="+expr+";if(!n||getComputedStyle(n).display==='none')return false;n.focus();return document.activeElement===n&&n.getBoundingClientRect().height>=43.9;})()"),true);
+   await call("Input.dispatchKeyEvent",{type:"rawKeyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+   await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13,nativeVirtualKeyCode:13});
+   const target="document.getElementById("+JSON.stringify(id)+")",focus=details?target+".querySelector('summary')":target;
+   await until(()=>evaluate("document.activeElement==="+focus+(details?"&&"+target+".open":"")),"keyboard workspace "+kind);
+   assert.equal(await evaluate("(()=>{const n="+focus+",s=getComputedStyle(n);return s.outlineStyle==='solid'&&parseFloat(s.outlineWidth)>=2;})()"),true);
+  }
+  await keyboardNav("projects","project-center",true);
   assert.equal(await evaluate("document.getElementById('project').options.length"),projectCount);
   assert.equal(await evaluate("document.getElementById('project').value"),firstProject);
   assert.equal(await click("#runs button"),true);
@@ -698,6 +708,9 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled&&!!document.querySelector('#mcp-runs button')"),"MCP authenticated runs");
    assert.equal(await click("#mcp-runs button"),true);
    await until(()=>evaluate("!document.getElementById('mcp-compact').disabled"),"MCP diagnostic selection");
+   assert.equal(await evaluate("document.getElementById('mcp-compare').disabled"),true);
+   await keyboardNav("projects","mcp-project-center",true);
+   await keyboardNav("comparison","mcp-comparison",false);
    assert.equal(await evaluate("document.getElementById('mcp-delta').disabled"),true);
    await click("#mcp-compact");
    await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-delta').disabled"),"MCP compact report preview");
@@ -758,7 +771,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
