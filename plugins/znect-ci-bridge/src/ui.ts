@@ -49,8 +49,8 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <section class="panel" id="export-panel" hidden aria-labelledby="export-title">
 <h2 id="export-title">Review report before sharing</h2>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
-<pre id="export-preview" tabindex="0"></pre>
-<div class="actions"><button id="export-save" type="button">Save reviewed JSON</button><button id="export-cancel" type="button">Discard</button></div>
+<p id="export-meta" class="meta" role="status" aria-live="polite"></p><p id="export-checkpoint" class="small" style="overflow-wrap:anywhere" hidden></p><pre id="export-preview" tabindex="0"></pre>
+<div class="actions"><button id="export-save" type="button">Save reviewed JSON</button><button id="export-copy" type="button">Copy reviewed JSON</button><button id="export-cancel" type="button">Discard</button></div>
 </section>
 <section class="panel" id="events-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent webhook events</h2><button id="refresh-events" type="button">Refresh events</button></div>
@@ -63,6 +63,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <h3 id="run-analysis-title">Run analysis</h3>
 <div class="actions"><button id="analysis-diagnose" type="button">Analyze observed failures</button><button id="analysis-baseline-find" type="button">Find successful baseline</button><button id="analysis-cancel" type="button" disabled>Cancel analysis</button></div>
 <div class="actions"><label for="analysis-baseline">Baseline run</label><select id="analysis-baseline"></select><button id="analysis-compare" type="button" disabled>Compare runs</button></div>
+<div class="actions"><button id="analysis-compact" type="button">Preview compact report</button><button id="analysis-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p>
 <p id="analysis-message" role="status" aria-live="polite"></p><div id="analysis-results"></div>
 </section>
 <details style="margin-top:12px"><summary>Raw response</summary><pre id="raw"></pre></details>
@@ -136,7 +137,19 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];resetArtifactFilter();resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
   var exportPanel=document.getElementById("export-panel");
   var exportPreview=document.getElementById("export-preview");
-  function discardExport(){pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";}
+  var exportController=null,exportMeta=document.getElementById("export-meta"),exportCheckpoint=document.getElementById("export-checkpoint");
+  function discardExport(){exportRequestId++;if(exportController)exportController.abort();exportController=null;pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";if(exportMeta){exportMeta.textContent="";delete exportMeta.dataset.uiFormat;}if(exportCheckpoint){exportCheckpoint.hidden=true;exportCheckpoint.textContent="";delete exportCheckpoint.dataset.uiFormat;}document.getElementById("export-profile").disabled=false;}
+  function showReportPreview(result,p,c,run){
+    pendingExport={serialized:result.serialized,project:p,connection:c,run:run||null,complete:result.complete};
+    exportPreview.textContent=result.serialized;
+    if(exportMeta)uiFormat(exportMeta,tr=>{
+      var profile={summary:"Summary — no logs",diagnostic:"Detailed — may contain private CI data",intelligent:"Intelligent — rule analysis and private CI details",compact:"Compact report",delta:"Report changes"}[result.profile]||"Report profile";
+      var coverage=result.profile==="summary"?"Summary intentionally omits diagnostics.":result.complete?"Complete for the observed report scope.":"Coverage is incomplete.";
+      return tr(profile)+" · "+tr("Report size")+": "+result.bytes.toLocaleString()+" B · "+tr(coverage)+(result.runs!==undefined?" · "+tr("Observed runs")+": "+result.runs+" · "+tr("Included diagnostic reports")+": "+result.diagnostics+"/"+result.failed:"");
+    });
+    if(exportCheckpoint){exportCheckpoint.hidden=!result.checkpoint;if(result.checkpoint)uiFormat(exportCheckpoint,tr=>tr("Checkpoint")+": "+result.checkpoint+(result.baseline?" · "+tr("Previous checkpoint")+": "+result.baseline+" · "+tr("Unchanged sections")+": "+result.unchanged+"/2 · "+tr("Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs."):""));}
+    exportPanel.hidden=false;if(typeof exportPanel.scrollIntoView==="function")exportPanel.scrollIntoView({block:"start"});
+  }
   var tokenInput=document.getElementById("token");
   var projectSelect=document.getElementById("project");
   var connectionSelect=document.getElementById("connection");
@@ -264,17 +277,19 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   centerNode("refresh").addEventListener("click",checkCenter);
 
 
-  var analysisRun=null,analysisController=null,analysisEpoch=0,analysisChoices=new Map(),observedRuns=[];
+  var analysisRun=null,analysisController=null,analysisEpoch=0,analysisChoices=new Map(),observedRuns=[],compactSnapshot=null;
   function analysisNode(id){return document.getElementById("analysis-"+id);}
   function analysisControls(){
     var busy=!!analysisController,selected=analysisNode("baseline").value;
     analysisNode("diagnose").disabled=busy||!analysisRun;analysisNode("baseline-find").disabled=busy||!analysisRun;
     analysisNode("cancel").disabled=!busy;analysisNode("baseline").disabled=busy||!analysisRun;
     analysisNode("compare").disabled=busy||!analysisRun||!analysisChoices.has(selected)||selected===analysisRun;
+    if(analysisNode("compact"))analysisNode("compact").disabled=busy||!analysisRun;
+    if(analysisNode("delta"))analysisNode("delta").disabled=busy||!analysisRun||!compactSnapshot;
   }
   function stopAnalysis(){analysisEpoch++;if(analysisController)analysisController.abort();analysisController=null;}
   function clearAnalysis(){
-    stopAnalysis();analysisRun=null;analysisChoices.clear();document.getElementById("run-analysis").hidden=true;
+    stopAnalysis();compactSnapshot=null;if(pendingExport?.run)discardExport();analysisRun=null;analysisChoices.clear();document.getElementById("run-analysis").hidden=true;
     analysisNode("baseline").replaceChildren();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();
   }
   function addAnalysisChoice(id,status,at){
@@ -317,15 +332,18 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   async function runAnalysis(operation){
     if(!analysisRun||!verifiedAccess||analysisController)return;
+    var preview=operation==="compact"||operation==="delta",prior=operation==="delta"?compactSnapshot:null;if(operation==="delta"&&!prior)return;
+    if(preview){discardExport();document.getElementById("export-report").disabled=!verifiedAccess;}
     var id=analysisRun,p=currentProject,c=currentConnection,baseline=analysisNode("baseline").value;
     if(operation==="compare"&&(!analysisChoices.has(baseline)||baseline===id)){uiSet(analysisNode("message"),"Baseline and current run must be distinct.");return;}
-    var epoch=++analysisEpoch,version=sessionVersion,controller=new AbortController();analysisController=controller;analysisControls();
+    var epoch=++analysisEpoch,version=sessionVersion,previewId=exportRequestId,controller=new AbortController();analysisController=controller;analysisControls();
     analysisNode("results").replaceChildren();uiSet(analysisNode("message"),"Loading scoped analysis…");
     var current=()=>epoch===analysisEpoch&&version===sessionVersion&&analysisRun===id&&currentProject===p&&currentConnection===c&&verifiedAccess;
     try{
-      var q=scopeQuery(),path=operation==="diagnose"?"/api/v1/diagnostics/"+encodeURIComponent(id)+"?"+q+"&mode=observed&analysis=rules-v1&format=compact-v1":operation==="baseline"?"/api/v1/history?"+q+"&limit=5&current_run_id="+encodeURIComponent(id):"/api/v1/comparison?"+q+"&baseline_run_id="+encodeURIComponent(baseline)+"&current_run_id="+encodeURIComponent(id);
+      var q=scopeQuery(),path=(operation==="diagnose"||preview)?"/api/v1/diagnostics/"+encodeURIComponent(id)+"?"+q+"&mode=observed&analysis=rules-v1&report_format=compact-v1"+(prior?"&checkpoint="+encodeURIComponent(prior.checkpoint):""):operation==="baseline"?"/api/v1/history?"+q+"&limit=5&current_run_id="+encodeURIComponent(id):"/api/v1/comparison?"+q+"&baseline_run_id="+encodeURIComponent(baseline)+"&current_run_id="+encodeURIComponent(id);
       var data=await request(path,controller.signal);if(!current())return;
-      if(operation==="diagnose"){renderDiagnostic(decodeRunAnalysis(data,p,c,id));uiSet(analysisNode("message"),"Analysis loaded.");}
+      if(preview){var result=prepareCompactPreview(data,p,c,id,prior);var decoded=decodeRunAnalysis(result.full,p,c,id);if(previewId!==exportRequestId)return;compactSnapshot=result.full;renderDiagnostic(decoded);showReportPreview(result,p,c,id);uiSet(analysisNode("message"),"Analysis loaded.");}
+      else if(operation==="diagnose"){renderDiagnostic(decodeRunAnalysis(data,p,c,id));uiSet(analysisNode("message"),"Analysis loaded.");}
       else if(operation==="compare"){renderComparison(decodeRunComparison(data,p,c,baseline,id));uiSet(analysisNode("message"),"Analysis loaded.");}
       else{
         var sample=centerHistory(data,{project:p,connection:c,provider:"circleci"});
@@ -342,6 +360,8 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   analysisNode("baseline").addEventListener("change",function(){stopAnalysis();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();});
   analysisNode("diagnose").addEventListener("click",()=>runAnalysis("diagnose"));
+  if(analysisNode("compact"))analysisNode("compact").addEventListener("click",()=>runAnalysis("compact"));
+  if(analysisNode("delta"))analysisNode("delta").addEventListener("click",()=>runAnalysis("delta"));
   analysisNode("baseline-find").addEventListener("click",()=>runAnalysis("baseline"));
   analysisNode("compare").addEventListener("click",()=>runAnalysis("compare"));
   analysisNode("cancel").addEventListener("click",function(){stopAnalysis();analysisControls();uiSet(analysisNode("message"),"Analysis cancelled.");});
@@ -421,19 +441,16 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     var project=currentProject,connection=currentConnection;
     var current=function(){return version===sessionVersion&&requestId===exportRequestId&&project===currentProject&&connection===currentConnection;};
     var button=document.getElementById("export-report");
-    button.disabled=true;
+    var controller=new AbortController();exportController=controller;button.disabled=true;document.getElementById("export-profile").disabled=true;
     setMessage("Building the bounded assistant report…");
-    prepareAssistantExport(request,project,connection,document.getElementById("export-profile").value,current).then(function(result){
+    prepareAssistantExport(path=>request(path,controller.signal),project,connection,document.getElementById("export-profile").value,current).then(function(result){
       if(!current())return;
-      pendingExport={serialized:result.serialized,project:project,complete:result.complete};
-      exportPreview.textContent=result.serialized;
-      exportPanel.hidden=false;
-      exportPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      showReportPreview(result,project,connection,null);
       setMessage("Review the report, then save it manually. Nothing has been shared.");
-    }).catch(function(error){if(current())setMessage(errorKey(error),"error");}).then(function(){if(current())button.disabled=false;});
+    }).catch(function(error){if(current())setMessage(errorKey(error),"error");}).then(function(){if(current()){exportController=null;button.disabled=false;document.getElementById("export-profile").disabled=false;}});
   }
   function saveReviewedReport(){
-    if(!pendingExport)return;
+    if(!pendingExport||pendingExport.project!==currentProject||pendingExport.connection!==currentConnection||(pendingExport.run&&pendingExport.run!==analysisRun)||!verifiedAccess)return;
     var serialized=pendingExport.serialized;
     var blob=new Blob([serialized],{type:"application/json"});
     if(blob.size>600000){discardExport();setMessage("Export exceeds the size limit.","error");return;}
@@ -721,7 +738,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion)uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
     catch{if(epoch===jobEpoch&&version===sessionVersion){jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
   });
-  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();});
+  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();discardExport();compactSnapshot=null;});
   document.getElementById("job-close").addEventListener("click",clearJob);
   document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
   document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
@@ -732,6 +749,12 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   document.getElementById("refresh").addEventListener("click",loadRuns);
   document.getElementById("export-report").addEventListener("click",exportAssistantReport);
   document.getElementById("export-save").addEventListener("click",saveReviewedReport);
+  var copyReport=document.getElementById("export-copy");
+  if(copyReport)copyReport.addEventListener("click",async function(){
+    var report=pendingExport;if(!report||!verifiedAccess||report.project!==currentProject||report.connection!==currentConnection||(report.run&&report.run!==analysisRun))return;
+    try{await navigator.clipboard.writeText(report.serialized);if(report===pendingExport)uiSet(exportMeta,"Reviewed JSON copied. Nothing has been sent to an AI.");}
+    catch{if(report===pendingExport)setMessage("Clipboard access is unavailable in this browser.","error");}
+  });
   document.getElementById("export-cancel").addEventListener("click",discardExport);
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
