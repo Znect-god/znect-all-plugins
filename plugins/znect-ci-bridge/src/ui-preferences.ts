@@ -1,5 +1,12 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Search displayed output": "Поиск в показанном выводе",
+  "Search only the displayed excerpt, not the complete provider log.": "Поиск только в показанном фрагменте, а не в полном журнале провайдера.",
+  "Matching lines": "Совпадающие строки",
+  "Showing first matches": "Показаны первые совпадения",
+  "Displayed output is too large for local search.": "Показанный вывод слишком велик для локального поиска.",
+  "Copy displayed output": "Копировать показанный вывод",
+  "Displayed output copied. Nothing has been sent to an AI.": "Показанный вывод скопирован. Данные не отправлялись ИИ.",
   "Search artifacts": "Поиск артефактов",
   "Filter artifact paths": "Фильтр по пути файла",
   "Artifact format": "Формат артефакта",
@@ -787,6 +794,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 @media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
 `;
 export const UI_PREFERENCES_CSS=`
+/* Search only the already rendered text; never request or persist additional CI data. */
+.output-tools{margin:12px 0;min-width:0}.output-tools .actions{margin:6px 0}.output-tools label{flex:1 1 160px;min-width:0;margin:0}.output-tools input{display:block;width:100%;margin-top:4px}.output-tools pre{max-height:240px}.output-tools p{margin:4px 0}
 /* Scoped artifact filters use the already verified catalog, not new requests. */
 .artifact-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.artifact-filter label{flex:1 1 144px;min-width:0;margin:0}.artifact-filter :is(input,select){display:block;width:100%;margin-top:4px;min-width:0}.artifact-filter + .small{margin:4px 0;overflow-wrap:anywhere}
 /* Workspace links target existing DOM, and appear only for available sections. */
@@ -1001,6 +1010,62 @@ const browser=String.raw`
 
    });
  });
+
+ // Local output tools only operate on the bounded, already-rendered text.
+ // No regex from user input, no provider calls, no persistence, no HTML parsing.
+ if(typeof MutationObserver==="function"){
+  ["job-output","mcp-job-output","gha-output"].forEach(function(id){
+   var output=document.getElementById(id);
+   if(!output||!output.parentElement)return;
+   var box=document.createElement("div");box.className="output-tools";box.id=id+"-tools";box.hidden=true;
+   var actions=document.createElement("div");actions.className="actions";
+   var label=document.createElement("label"),caption=document.createElement("span"),input=document.createElement("input"),copy=document.createElement("button");
+   input.id=id+"-search";input.type="search";input.maxLength=160;input.autocomplete="off";input.spellcheck=false;label.htmlFor=input.id;
+   window.bridgeSetUiText(caption,"Search displayed output");label.append(caption,input);
+   copy.id=id+"-copy";copy.type="button";window.bridgeSetUiText(copy,"Copy displayed output");actions.append(label,copy);
+   var note=document.createElement("p");note.className="small";window.bridgeSetUiText(note,"Search only the displayed excerpt, not the complete provider log.");
+   var status=document.createElement("p");status.id=id+"-search-status";status.className="small";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+   var results=document.createElement("pre");results.id=id+"-matches";results.tabIndex=0;results.hidden=true;
+   box.append(actions,note,status,results);output.before(box);
+   var generation=0;
+   function clearStatus(){status.textContent="";delete status.dataset.uiText;delete status.dataset.uiFormat;formats.delete(status);}
+   function canCopy(){
+    var report=id==="gha-output"?document.getElementById("gha-analysis"):null;
+    return !!output.textContent&&!output.closest("[hidden]")&&(!report||report.hidden);
+   }
+   function refresh(){
+    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();
+    box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();
+   }
+   function search(){
+    clearStatus();results.textContent="";results.hidden=true;
+    var q=input.value.slice(0,160).toLowerCase(),value=output.textContent||"";
+    if(!q||!value||output.closest("[hidden]"))return;
+    if(value.length>600000){window.bridgeSetUiText(status,"Displayed output is too large for local search.");return;}
+    var lines=value.split("\n"),count=0,matches=[];
+    for(var i=0;i<lines.length;i++){
+     var line=lines[i],at=line.toLowerCase().indexOf(q);if(at<0)continue;
+     count++;
+     if(matches.length<100){
+      var start=Math.max(0,at-300),end=Math.min(line.length,Math.max(at+q.length+300,start+600));
+      matches.push(String(i+1)+": "+(start?"…":"")+line.slice(start,end)+(end<line.length?"…":""));
+     }
+    }
+    results.textContent=matches.join("\n");results.hidden=matches.length===0;
+    window.bridgeSetUiFormat(status,function(tr){return tr("Matching lines")+": "+count+(count>matches.length?" · "+tr("Showing first matches")+": "+matches.length:"");});
+   }
+   input.addEventListener("input",search);
+   copy.addEventListener("click",async function(){
+    if(!canCopy())return;
+    var value=output.textContent,n=generation;
+    try{await navigator.clipboard.writeText(value);if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Displayed output copied. Nothing has been sent to an AI.");}
+    catch{if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Clipboard access is unavailable in this browser.");}
+   });
+   new MutationObserver(refresh).observe(output,{childList:true,characterData:true,subtree:true});
+   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();box.hidden=true;});
+   refresh();
+  });
+ }
  applyLanguage();applyTheme();
 })();
 `;
