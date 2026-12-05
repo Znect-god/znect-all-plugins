@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "721b0b4faac01b1bb63d32cef4c00619640ed466",
+    "license_git_blob_sha1": "ef36c37a0cbfa123c8d89a4e18249cd0358adbe9",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "721b0b4faac01b1bb63d32cef4c00619640ed466",
+    "license_git_blob_sha1": "ef36c37a0cbfa123c8d89a4e18249cd0358adbe9",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "f5d45fede79d5cf2b1be1ca1cc75c2caae253fc4",
+    "catalog_git_blob_sha1": "e64c0f54a43b5cfcfe77afee321dade93a930efb",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -417,10 +417,10 @@
           },
           {
             "path": "research/e9/chronos-cancel-v2-workerd.mjs",
-            "git_blob": "f80f79caf44482e5b23bf503cda65679c2a1e591"
+            "git_blob": "6a3aaec113b2bbec2486d1b5ff871450a99f23a5"
           }
         ],
-        "decision": "Scoped cancellation v2 native PASS (13 scenarios, 930 decoder comparisons, 4 budget controls); strict TypeScript and local workerd transport requested, no hosted or MCP acceptance. 499 nonstandard candidate not adopted. No grant."
+        "decision": "Scoped cancellation v2 native PASS (13 scenarios, 930 decoder comparisons, 4 budget controls); strict TypeScript and local workerd transport requested, no hosted or MCP acceptance. 499 nonstandard candidate not adopted. No grant. Standard strict typecheck and dry-run PASS; transport fixture parser corrected after run 47580734519; rerun required."
       }
     ]
   }

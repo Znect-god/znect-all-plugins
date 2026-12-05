@@ -89,3 +89,7 @@ Exact previous [engineering 47579469331](https://github.com/Znect-god/znect-all-
 `node --experimental-transform-types research/e9/chronos-cancel-v2-native.mjs /path/to/verified/standard`.
 `node research/e9/chronos-cancel-v2-prepare.mjs SOURCE EMPTY_TARGET`.
 Не переносить патч в продукт до строгой типизации, подтверждения поведения transport и независимой проверки. Изменение кода только во временной копии; Znect Chronos TECH-012 RESEARCH, прежний коммерческий грант не расширен.
+
+
+### 2026-12-06 — Chronos v2 transport harness correction
+Engineering run 47580734519, independent Standard job 145864343576: native candidate reproduced under Node 22.23.5, strict TypeScript and candidate Worker dry-run succeeded, but local Worker harness failed when parsing the existing plain-text HTTP 401 Unauthorized as JSON (not a product authorization regression). Harness research/e9/chronos-cancel-v2-workerd.mjs now checks content type, accepts non-JSON only for exact 401 Unauthorized, preserves zero-provider-call assertions and strict JSON cancellation assertions. Old harness blob f80f79caf44482e5b23bf503cda65679c2a1e591; corrected 6a3aaec113b2bbec2486d1b5ff871450a99f23a5. Candidate sources unchanged; repeat required; no release, hosted or MCP acceptance claimed.
