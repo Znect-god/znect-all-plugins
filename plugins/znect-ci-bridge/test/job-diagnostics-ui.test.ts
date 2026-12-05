@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
-const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink});",{URLSearchParams});
+const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink});",{URLSearchParams});
 const id="123e4567-e89b-42d3-a456-426614174001";
 describe("scoped job diagnostics UI",()=>{
  it("constructs fixed relative reads with validated step and execution",()=>{
@@ -90,4 +90,22 @@ describe("browser opaque artifact transport",()=>{
   await expect(helpers.streamArtifactToSink(new Response(new Uint8Array(5)),4,new AbortController().signal,sink,()=>{})).rejects.toThrow();
   expect(state).toEqual(["abort","abort"]);
  });
+});
+
+it("filters authorized artifact paths by format without changing their original selection identity",()=>{
+ const choices=[{path:"reports/junit.xml",execution:0},{path:"dist/build.apk",execution:2},{path:"dist/build.zip",execution:1},{path:"reports/junit.xml",execution:1},{path:"other.bin"},{path:"secrets.json"},{path:"../unsafe.txt"}];
+ expect(helpers.filterArtifactChoices(choices,"REPORTS","text").map((x:any)=>x.index)).toEqual([0,3]);
+ expect(helpers.filterArtifactChoices(choices,"build","android").map((x:any)=>x.index)).toEqual([1]);
+ expect(helpers.filterArtifactChoices(choices,"","archive").map((x:any)=>x.index)).toEqual([2]);
+ expect(helpers.filterArtifactChoices(choices,"","other").map((x:any)=>x.index)).toEqual([4]);
+ expect(helpers.filterArtifactChoices(choices,"","invalid")).toEqual([]);
+ expect(helpers.filterArtifactChoices(choices,"missing","all")).toEqual([]);
+ expect(helpers.artifactSelection(choices,"3")).toEqual(choices[3]);
+ for(const value of ["","-1","01","1e0","99",null])expect(helpers.artifactSelection(choices,value)).toBeUndefined();
+ const select={value:"3",children:[] as any[],replaceChildren(){this.children=[];},appendChild(o:any){this.children.push(o);}};
+ const create=()=>({value:"",textContent:""});
+ expect(helpers.renderFilteredArtifacts(select,choices,"reports","text",(x:any)=>x.path,create)).toBe(2);
+ expect(select.value).toBe("3");expect(select.children.map(x=>x.value)).toEqual(["0","3"]);
+ expect(helpers.renderFilteredArtifacts(select,choices,"missing","all",(x:any)=>x.path,create)).toBe(0);
+ expect(select.value).toBe("");expect(helpers.artifactSelection(choices,select.value)).toBeUndefined();
 });
