@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
-const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink});",{URLSearchParams});
+const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobArtifactInventory,sameArtifact,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink});",{URLSearchParams});
 const id="123e4567-e89b-42d3-a456-426614174001";
 describe("scoped job diagnostics UI",()=>{
  it("constructs fixed relative reads with validated step and execution",()=>{
@@ -108,4 +108,18 @@ it("filters authorized artifact paths by format without changing their original 
  expect(select.value).toBe("3");expect(select.children.map(x=>x.value)).toEqual(["0","3"]);
  expect(helpers.renderFilteredArtifacts(select,choices,"missing","all",(x:any)=>x.path,create)).toBe(0);
  expect(select.value).toBe("");expect(helpers.artifactSelection(choices,select.value)).toBeUndefined();
+});
+
+it("shares safe metadata inventory without granting unverified downloads or exposing URLs",()=>{
+ const artifacts=[{path:"build/app.apk",execution:0,size:2048,url:"https://private.example/signature"},{path:"reports/test.log",execution:1},{path:"build/app.apk",execution:1,size:4096},{path:"bad.bin",execution:-1},{path:"secrets.json"},{path:"../unsafe.log"},{path:"archive.zip",size:-1}];
+ const transfer={format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",requires_separately_verified_web_access:true,availability:"not_checked",raw_binary_in_mcp:false,candidates:[{artifact_path:"build/app.apk",execution:0,size_bytes:2048},{artifact_path:"build/app.apk",execution:1,size_bytes:123}]};
+ const data={artifacts,artifact_transfer:transfer};
+ const choices=helpers.jobArtifactInventory(data);
+ expect(choices).toEqual([{path:"build/app.apk",execution:0,size:2048,download:true},{path:"reports/test.log",execution:1,size:null,download:false},{path:"build/app.apk",execution:1,size:4096,download:false},{path:"archive.zip",execution:undefined,size:null,download:false}]);
+ expect(helpers.jobArtifactInventory(data,[]).every((x:any)=>!x.download)).toBe(true);
+ expect(helpers.sameArtifact(choices[0],choices[2])).toBe(false);
+ expect(helpers.sameArtifact(choices[0],{path:"build/app.apk",execution:0,size:999})).toBe(true);
+ expect(helpers.sameArtifact(choices[3],{path:"archive.zip",execution:null})).toBe(true);
+ expect(helpers.sameArtifact(choices[0],null)).toBe(false);
+ expect(helpers.jobArtifactInventory({artifacts:Array.from({length:110},(_,i)=>({path:"safe/"+i+".bin"}))})).toHaveLength(100);
 });
