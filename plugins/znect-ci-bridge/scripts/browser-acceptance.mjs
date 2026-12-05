@@ -370,7 +370,8 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      assert.ok(await evaluate("!document.getElementById('gha-output').textContent.includes('github_pat_fixture_')&&document.getElementById('gha-steps').textContent.includes('Unit tests')"));
      await click("gha-diagnose");
      await until(()=>evaluate("!document.getElementById('gha-analysis').hidden&&!document.getElementById('gha-analysis-copy').disabled"),"GitHub structured diagnostic "+mode);
-     const diagnosis=await evaluate("JSON.parse(document.getElementById('gha-output').textContent)");
+     const envelope=await evaluate("JSON.parse(document.getElementById('gha-output').textContent)");
+     assert.equal(envelope.provider,"github-actions");assert.equal(envelope.project_id,"project-1");assert.equal(envelope.connection_id,"github-actions");assert.equal(envelope.read_only,true);assert.equal(envelope.data_trust,"untrusted_ci_output");assert.ok(envelope.network_budget);const diagnosis=envelope.result;
      assert.equal(diagnosis.incomplete,true);assert.equal(diagnosis.step_logs_verified,false);
      assert.equal(diagnosis.intelligent_diagnostics.evidence[0].step_num,null);
      assert.equal(diagnosis.intelligent_diagnostics.evidence[0].stream,"combined");
