@@ -710,12 +710,13 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await checkConnectedLayout("web");
   await click("#export-cancel");
   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''"),true);
-  function assertComparison(report){assert.equal(report.baseline_run_id,comparisonFixture.baseline);assert.equal(report.current_run_id,comparisonFixture.current);assert.equal(report.scope.project_id,firstProject);assert.equal(report.scope.connection_id,"fixture-ci");assert.equal(report.scope.provider,"circleci");assert.equal(report.resolution_verified,false);assert.equal(report.job_comparison.execution_equivalence_verified,false);assert.equal(report.branch_relation,"same");assert.ok(report.findings.some(f=>f.status==="repeated"));assert.ok(report.job_comparison.pairs.some(p=>p.delta_duration_ms===1000));}
+  function assertComparison(report){assert.equal(report.baseline_run_id,comparisonFixture.baseline);assert.equal(report.current_run_id,comparisonFixture.current);assert.equal(report.scope.project_id,firstProject);assert.equal(report.scope.connection_id,"fixture-ci");assert.equal(report.scope.provider,"circleci");assert.equal(report.resolution_verified,false);assert.equal(report.job_comparison.execution_equivalence_verified,false);assert.equal(report.branch_relation,"same");const repeated=report.findings.find(f=>f.status==="repeated");assert.ok(repeated);assert.ok(repeated.baseline_evidence.length&&repeated.baseline_evidence.every(e=>e.run_id===comparisonFixture.baseline));assert.ok(repeated.current_evidence.length&&repeated.current_evidence.every(e=>e.run_id===comparisonFixture.current));assert.ok(report.job_comparison.pairs.some(p=>p.delta_duration_ms===1000));}
   if(comparisonFixture){
    assert.equal(fullReport.run.id,comparisonFixture.current);
    assert.equal(await select("analysis-baseline",comparisonFixture.baseline),comparisonFixture.baseline);
    assert.equal(await click("#analysis-compare"),true);
-   await until(()=>evaluate("!document.getElementById('export-panel').hidden&&!document.getElementById('analysis-compare').disabled"),"Web two-run comparison preview");
+   await until(()=>evaluate("!document.getElementById('export-panel').hidden&&!document.getElementById('analysis-compare').disabled"),"Web two-run comparison preview").catch(async error=>{const state=await evaluate("(()=>{const t=document.getElementById('analysis-message').textContent;return {message:['Analysis loaded.','Analysis unavailable or invalid.','Analysis request failed. Retry explicitly.','Loading scoped analysis…'].includes(t)?t:'unclassified',preview:!document.getElementById('export-panel').hidden,busy:document.getElementById('analysis-compare').disabled};})()");throw Error(error.message+" "+JSON.stringify(state));});
+   assert.ok(await evaluate("document.querySelector('#analysis-results details')?.textContent.includes('Evidence coordinates')"));
    assertComparison(await evaluate("JSON.parse(document.getElementById('export-preview').textContent)"));
    assert.ok(await evaluate("document.getElementById('analysis-results').textContent.includes('Observed comparison only; resolution is not verified.')"));
    await select("analysis-baseline","");
@@ -768,6 +769,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
     assert.equal(await click("#mcp-compare"),true);
     await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-compare').disabled&&document.getElementById('mcp-output').textContent.includes('comparison_version')"),"MCP two-run comparison preview");
     assertComparison(await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)"));
+    assert.ok(await evaluate("document.querySelector('#mcp-analysis-results details')?.textContent.includes('Evidence coordinates')"));
     await select("mcp-baseline","");
     assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled&&document.getElementById('mcp-compare').disabled"),true);
    }
