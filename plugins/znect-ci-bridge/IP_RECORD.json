@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "2f8ce01e19f702b094772a283d10dff7aa9b1889",
+    "license_git_blob_sha1": "0f1a681f2c3245b7820c27e8e251640be5cca259",
     "license_terms_changed": true,
     "entries": [
       {

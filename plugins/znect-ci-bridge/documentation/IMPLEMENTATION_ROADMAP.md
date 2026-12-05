@@ -1063,3 +1063,6 @@ New research harness [contextseal-workerd-resources.mjs](../research/e9/contexts
 
 
 Resource experiment first exact run [47575718559](https://github.com/Znect-god/znect-all-plugins/actions/runs/47575718559), source a37762b2e81faa4f897756416af8043c9afdcafa: Standard/MCP staging and main technology test failed `Pending technology guide identity mismatch`; unified and new resource step skipped. Root cause: changed TECH-015 guide without updating pinned guide hash and corresponding registry/license evidence. Fixed atomically, pinned new guide and exact harness blob in catalog/IP/technology license, prior grants and validators unchanged. No resource result yet. Repeat requested only for corrected real failure.
+
+
+Second run [47575884389](https://github.com/Znect-god/znect-all-plugins/actions/runs/47575884389), source 0d8a4b8a949df0e3fc422a2870b2e1a1b9597621, also stopped before experiment. Original CI showed `License provenance digest mismatch` and `Technology license evidence mismatch`: updated technology_license digest but legacy technology_register.license_git_blob_sha1 remained stale. Correct both references to the identical current license blob, preserve all original terms and verifier controls. No resource result yet.
