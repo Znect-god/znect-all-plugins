@@ -227,6 +227,11 @@ describe("run analysis transport projection",()=>{
     expect(()=>decode({...d,connection:{id:"foreign",provider:"circleci"}})).toThrow();
     expect(()=>decode({...d,intelligent_diagnostics:{...d.intelligent_diagnostics,evidence:[{...d.intelligent_diagnostics.evidence[0],run_id:jobId}]}})).toThrow();
     expect(()=>decode({...d,intelligent_diagnostics:{...d.intelligent_diagnostics,findings:[{...d.intelligent_diagnostics.findings[0],evidence_ids:[99]}]}})).toThrow();
+    const pair={workflow_name:"Build",job_name:"Test",baseline_job_id:jobId,current_job_id:runId,baseline_duration_ms:1000,current_duration_ms:2000,delta_duration_ms:1000,observed_test_records:null};
+    const withPair=(p:object)=>({...c,job_comparison:{...c.job_comparison,pairs:[p]}});
+    expect(compare(withPair(pair)).pairs[0]).toMatchObject({beforeDuration:1000,afterDuration:2000,duration:1000});
+    expect(compare(withPair({...pair,baseline_duration_ms:null,delta_duration_ms:null})).pairs[0]).toMatchObject({beforeDuration:null,afterDuration:2000,duration:null});
+    for(const bad of [{...pair,baseline_duration_ms:-1},{...pair,current_duration_ms:2.5},{...pair,delta_duration_ms:999},{...pair,baseline_duration_ms:null}])expect(()=>compare(withPair(bad))).toThrow();
     expect(compare(c).findings[0].status).toBe("current_unknown");
     expect(compare(c).incomplete).toBe(true);
     expect(compare(c).findings[0].baselineEvidence[0]).toMatchObject({run_id:jobId,step_num:2,stream:"stderr"});
