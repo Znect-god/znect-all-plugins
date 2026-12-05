@@ -1,3 +1,57 @@
+# Current E8 baseline and acceptance matrix — 05.12.2026 (supersedes historical status below)
+
+**Exact product source:** `6411ddbf88078f798dc1b331b6968b26910f87c1`, Git tree `0cbe343993feff5411b2847509ce7ce8d3b8834f`, canonical branch `ci-bridge-2.0`, project path `plugins/znect-ci-bridge`. [Engineering 47493243330](https://github.com/Znect-god/znect-all-plugins/actions/runs/47493243330): all four jobs SUCCESS (core 145590501400, independent Standard 145590501192, MCP 145590501415, unified 145591202503). 758/758 Vitest, 86/86 relay Node, 33/33 and 110/110 other control tests observed, zero npm audit findings; not a new central CircleCI acceptance or release. E7 implementation/engineering integration complete; E8 STARTED, not closed. No upload, activation, permission or 1.0 change.
+
+| E8 gate | Evidence / status |
+|---|---|
+| Exact source, independent packages and integrated product | PASS engineering; source candidate artifact 15920994368 independently downloaded and rehashed: ZIP SHA-256 9714ae1afdd03f5bf61279891b8a47f2649af2b8fcb653ebd83d5521f66d4cb4; inner tar SHA-256 1c82a8818b3fca0b4e3966a0928fe246b760f679cc39e95e7f36372229a48b3c; 204/204 listed internal hashes, 205 regular files incl manifest, no links or parent/absolute paths, exact product version 2.0.0, candidate not released. Independently computed Git blob hashes for 53 distinct packaged source/lockfile paths matched exact immutable Git tree (301 product blobs, tree not truncated). This is selected runtime files from both staged editions, not a full provenance certificate. |
+| E1/E2 diagnostics, comparison, observed scope and evidence | PASS local source and engineering fixtures; actual provider completeness and external client acceptance remain open. |
+| E3 compact/full/delta and log transport | PASS exact local tests and current workerd receipts below. Actual Cloudflare CPU/isolate memory, live large provider content and complete external client transport not verified. |
+| E3 artifact streaming/metadata/resume/native download | PASS exact local 1/100 MiB, 25 MiB resume, 9 MiB Chromium native disk SHA-256, authorization/replay and changed-validator denial; earlier historical 1 GiB/3 GB SHA-256 PASS, not current live or current full-size remeasurement. |
+| E4/E5 project center and GitHub Actions | PASS exact local mixed-provider fixtures, same-scope comparison, GitHub native ZIP integrity, JUnit and local filters; E5 earlier real read-only provider evidence remains revision-specific. |
+| E6 session/security/compatibility | PASS exact workerd fixtures for SQLite and KV/DO OAuth, PKCE, consent, refresh, code replay, independent clients and revocation, provider mode separation, zero provider reads for security probe, restart/persistence, foreign scope/origin denial, managed setup stale update denial. Independent external client, elapsed expiry in actual hosted environment, exhaustive migration, signed real senders and security review remain OPEN. |
+| E7 UI/accessibility | PASS exact Chromium (60 initial + 120 connected layouts, 5 artistic themes + Auto, RU/EN, 320/360/412/560/1280px, 44px targets, 1320 Combined computed contrast samples, keyboard/focus, clipboard, exact reviewed JSON download, reset and no secret storage). Not full WCAG certification, actual screen reader or physical Android. |
+| Znect Build / CircleCI authoritative exact-source acceptance | BLOCKED/NOT RUN for 6411ddbf. Current main registry entry znect-ci-bridge has exact repo/ref/path but enabled=false, targets={}, allowed_dispatch_actors=[]; main normal build API-only and historical exact one-shot already consumed. Prior actual [47111069124](https://github.com/Znect-god/znect-all-plugins/actions/runs/47111069124) 17/17 +6/6 is source 91e3df0d only. Do not equate latest GitHub engineering with this gate. No unauthorized activation or dispatch. Need an approved bounded current target/actor/recipe and exact immutable validation route or authorized one-shot with isolation/identity/quota checks. Existing src/provenance.ts validates the legacy worker-validation recipe and ci-bridge ref, not a new central acceptance format; preserve fail-closed and verify a separately versioned exact manifest contract when the actual recipe is available. |
+| Real external client, full delivery, cloud resources, real Android | OPEN; E6 historical protected REST receipt is not direct ChatGPT HTTP or fresh Work/elapsed expiry. E9.5 explicitly mandatory before release. |
+| Independent rights, source origin, dependency distribution, privacy/hosting | PARTIAL; exact downloaded license archives audited below; no legal or independent security clearance. |
+| Actual scheduled relay, source attribution and rollback | Historical [47198566342](https://github.com/Znect-god/znect-all-plugins/actions/runs/47198566342) real Cron/rollback pass only at exact earlier source/route; generic provider API attribution remains unproven/fail-closed. No fresh production mutation, no new sender coverage or current rollback test. |
+
+## Baseline measurements for E9 (exact engineering, synthetic/local)
+
+Use matching data, scope and protocol, not arbitrary across-run comparisons. Times are local elapsed, not public internet, isolate CPU or SLA. No claim of p95/TTFR/TTFB or real memory where not measured.
+
+| Scenario | Bytes / time / requests |
+|---|---|
+| Full diagnostic report | 13,486 B; first fixture 16.50 ms; 10 upstream requests |
+| Compact | 4,329 B; 12.32 ms; 10 requests; 67.90% smaller than full |
+| Unchanged delta | 1,258 B; 5.37 ms; 10 requests; 90.67% smaller |
+| Changed delta | 2,717 B; 9.96 ms; 10 requests; 79.85% smaller |
+| 25 MiB Original log | 26,214,400 input bytes; Web 999 ms / MCP 1017 ms; 5,307 B response; 6 requests across both reads |
+| 14,845,880 B independent log | Web 545 ms / MCP 572 ms; 5,309 B response; 6 requests across both reads |
+| Binary 1 MiB | 1,048,576 B / 37 ms / 4 provider requests; exact SHA-256 |
+| Binary 100 MiB | 104,857,600 B / 1217 ms / 4 requests; exact SHA-256 |
+| Resumed 25 MiB | 1,048,579 retained +25,165,821 resumed B; 320 ms; exact SHA-256; changed validator denied |
+| Native browser file | 9,437,184 B exact disk SHA-256, ticket 201 and redeem 200; local Chromium, not Android |
+
+Six compact fixture samples were observed in the same engineering run (separate build invocations, not controlled benchmark distribution): full 7.85–16.50 ms, compact 5.80–13.32, unchanged delta 3.29–5.95, changed delta 3.92–9.96. Sizes and request counts invariant. **Measured savings are payload, not provider requests**; E9 should investigate operation-scoped deduplication and separate phase telemetry without compromising fresh authorization/evidence. Need repeated controlled same-runtime workloads, phase timing, TTFR/TTFB and p50/p95 with sufficient sample count. Historical [47395507164](https://github.com/Znect-god/znect-all-plugins/actions/runs/47395507164) at 4744be5a recorded 1 GiB 31.699s and 3,000,000,000 B 89.723s, exact hash, four fixture requests. Node fixture-host RSS sampled peaked 3,248,091,136 B; not isolate memory, buffering origin not established. Since then shared admission/read API/native transport changed. Treat historical stress as evidence of that revision, and retain a targeted current stress/phase-memory investigation before claiming production 3 GB support. No unnecessary multi-GB rerun for documentation alone.
+
+## Independent artifact and license checks (this review)
+
+All five ZIP bytes match GitHub-reported SHA-256 (source above and four evidence IDs below). Original notices independently rehashed against inventory, including sizes: 372/372 matches, no omissions observed in these inventories.
+
+| Edition | Artifact ID | Notice hashes | Installed review flags | Observed executable contribution |
+|---|---:|---:|---:|---|
+| Combined | 15921567206 | 146/146 | 23 | @modelcontextprotocol/core and server Apache-2.0, agents and zod MIT |
+| Public | 15920748940 | 146/146 | 23 | Same plus @cloudflare/workers-oauth-provider MIT |
+| Standard | 15921238720 | 67/67 | 18 | No installed dependency bytes in observed executable output; node:crypto/zlib external |
+| MCP | 15920942915 | 13/13 | 1 | Independent installed package, not a Worker bundle |
+
+Combined/Public 248 lock records, 160 installed; Standard 157/78; MCP 40/14 (overlapping, not unique across packages). In all three observed executable bundle classification reports review_in_bundle=0 and bundled_missing_notice_or_license=0, notice hashes verified. Installed flags include missing top-level notices in tooling or optional packages, LGPL/MPL/CC-BY obligations; Combined/Public also @cfworker/json-schema missing top-level notice, caniuse-lite/lightningcss specific obligations. Counts do not establish exhaustive upstream license review. No node_modules in source-only distribution. Preserve original notices for any actual distributed dependency bytes, separately review runtime vs installed/optional/source-map contributions. No legal_compliance_verified or distribution_clearance; both false in generated reports. No change to licensing terms.
+
+**Next E8:** independent source/security audit and targeted reproducible baseline metrics (do not repeat green suites gratuitously), determine safe authorized central recipe/target path, real provider/client and resource gates; retain blocker if unavailable. E8 remains OPEN; E9 implementation not begun. No new branches, paid resources, phone execution or cloud deployment.
+
+---
+
 # Unified CI Bridge — acceptance matrix
 Engineering candidate baseline c75cd048d14888c5049aaf84c78471d938b4920c: [run 45604285441](https://github.com/Znect-god/znect-all-plugins/actions/runs/45604285441), 339 core/legacy, 266 Standard, 11 MCP tests passed, zero reported dependency vulnerabilities, separate SBOMs, Worker dry-run. This is not release certification. Later changes require their own exact-SHA check.
  
