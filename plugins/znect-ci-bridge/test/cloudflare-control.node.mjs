@@ -185,7 +185,12 @@ test("staging creation uses a separate temporary token and fails closed without 
  assert.ok(delivery.includes("secrets.CIRCLECI_ACCEPTANCE_TOKEN")&&!delivery.includes("secrets.CLOUDFLARE_API_TOKEN")&&!delivery.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
  assert.ok(jobs.get("control").includes("!contains(github.event.head_commit.message, '[cibridge-staging-observability]')"));
  assert.ok(jobs.get("control").includes("!contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]')"));
- const expected=["staging_update_upload","staging_activate","staging_binary_preview","staging_observability_inspect","control"].sort();
+ const schema=jobs.get("staging_metrics_schema");
+ assert.ok(schema.includes("[cibridge-staging-metrics-schema]")&&schema.includes("deploy/public/staging-metrics-schema.mjs"));
+ assert.ok(schema.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN")&&!schema.includes("secrets.CLOUDFLARE_API_TOKEN")&&!schema.includes("secrets.CIRCLECI_ACCEPTANCE_TOKEN"));
+ assert.ok(schema.indexOf("--self-test")<schema.indexOf("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
+ assert.ok(jobs.get("control").includes("!contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]')"));
+ const expected=["staging_update_upload","staging_activate","staging_binary_preview","staging_observability_inspect","staging_metrics_schema","control"].sort();
  const actual=[...jobs].filter(([,body])=>body.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN")).map(([name])=>name).sort();
  assert.deepEqual(actual,expected);
  for(const name of expected)assert.equal(jobs.get(name).split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,2,name);

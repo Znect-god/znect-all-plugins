@@ -247,8 +247,39 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/staging-route-delivery.mjs
 
+  staging_metrics_schema:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact fresh schema request and unprivileged fixtures
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
+          test "$(git ls-remote https://github.com/Znect-god/znect-all-plugins.git refs/heads/ci-bridge-2.0 | cut -f1)" = "$GITHUB_SHA"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {parseGrant} from "./plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs"; parseGrant(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));'
+          node --check plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs
+          node plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs --self-test
+          node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs
+      - name: Inspect fixed Workers metric schema only (no account data or mutation)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+        run: node plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs
+
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]')
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare
