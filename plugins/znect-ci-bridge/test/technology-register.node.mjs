@@ -15,3 +15,9 @@ test("license changes require a new matching evidence record",()=>assert.throws(
 test("missing entry is rejected",()=>{const p=clone();p.technology_register.entries.pop();assert.throws(()=>verifyTechnologyRegister(license,p),/Technology register inventory mismatch/);});
 test("false research-to-implemented index change is rejected",()=>{const p=clone();const e=p.technology_register.entries.find(x=>x.status==="RESEARCH");assert(e);e.status="IMPLEMENTED";assert.throws(()=>verifyTechnologyRegister(license,p),/Technology register inventory mismatch/);});
 test("duplicate entry in both appendix and index is rejected even with recalculated digest",()=>{const m=license.toString().match(/^### (ZNECT-CIB-TECH-\d{3}) — (.+)\nStatus: (IMPLEMENTED|RESEARCH|REJECTED)\b/m);assert(m);const b=Buffer.concat([license,Buffer.from("\n"+m[0]+"\n")]);const p=clone();p.technology_register.entries.push({id:m[1],name:m[2],status:m[3]});assert.throws(()=>verifyTechnologyRegister(b,rehash(b,p)),/Technology register inventory mismatch/);});
+
+test("malformed source blob locator is rejected even with recalculated license digest",()=>{
+ const text=license.toString(),match=text.match(/src\/events\.ts \(([a-f0-9]{40})\)/);
+ assert(match);const bytes=Buffer.from(text.replace(match[0],"src/events.ts ("+match[1].slice(0,39)+")"));
+ assert.throws(()=>verifyTechnologyRegister(bytes,rehash(bytes,clone())),/Invalid technology source blob locator/);
+});
