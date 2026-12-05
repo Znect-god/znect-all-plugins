@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "978723714b92176d0badb095767a303841714316",
+    "license_git_blob_sha1": "d42bc58658d4698c2c1b5c7c281faf5bff83ef6e",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "978723714b92176d0badb095767a303841714316",
+    "license_git_blob_sha1": "d42bc58658d4698c2c1b5c7c281faf5bff83ef6e",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "23e3210bc4c4fd047d9b1ecc1cd4e4fc9c755364",
+    "catalog_git_blob_sha1": "8e87a1f675123f72855928644e99820559d87d37",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -209,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "b164fa60e207dc54536885e37da3949a42bfeb14",
+    "current_document_tree": "23d2920471e80e5bc423109e75a0a80fe6e2f101",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "122d34c013e42209a1ddedf0b8b46a16b1a821e0",
+      "guide_git_blob_sha1": "bb7112e0bf636562365a636ab2ecaeb6887e868d",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -283,9 +283,27 @@
             {
               "path": "research/e9/contextseal-zero-cost.mjs",
               "git_blob": "4e60d2b518b68f2740adaea3dfee24fb41d1b602"
+            },
+            {
+              "path": "research/e9/contextseal-isolation.mjs",
+              "git_blob": "40e39a4cc19af66bfc5f0d81cce84f6f8699517a"
+            },
+            {
+              "path": "research/e9/contextseal-prepare.mjs",
+              "git_blob": "af1b4631c528ab0298e32fc3fe038575892d7c19"
             }
           ],
-          "decision": "Preferred for further acceptance; no production adoption or universal performance claim."
+          "decision": "Preferred for further acceptance; shared-handler isolation PASS across four archived editions, real transport CI pending; no production adoption or universal performance claim.",
+          "additional_receipts": [
+            {
+              "path": "research/e9/contextseal-isolation-20261206.json",
+              "git_blob": "9d386f9130f0056040e6216811d47635e1bd6155",
+              "source_revision": "07513a42db92f272d59e494a3c0e8740b9f1f64c",
+              "kind": "exact shared handler audit",
+              "comparisons": 1236,
+              "route_pairs": 40
+            }
+          ]
         }
       ]
     }

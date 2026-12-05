@@ -1,0 +1,389 @@
+{
+  "kind": "contextseal_exact_candidate_isolation_and_shared_handler_audit",
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "candidate_source_sha256": "97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe",
+  "cases": [
+    {
+      "label": "standard",
+      "comparisons": 309,
+      "route_pairs": [
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "7f936bdd78ece41561164f632f97f12112eb316c984238efe8b9c3ad7e4036e0"
+        },
+        {
+          "subject": "a",
+          "target": 1,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "b",
+          "target": 0,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "rate",
+          "status": 429,
+          "calls": 6,
+          "body_sha256": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "foreign",
+          "status": 502,
+          "calls": 1,
+          "body_sha256": "cf03296304264d940a42001cdd8753bd46dc325a2c2ed5227cb92a1c9bcd2eca"
+        },
+        {
+          "subject": "full",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "revoked",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "unknown",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        }
+      ],
+      "source_pins": {
+        "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+        "src/oauth-resource.ts": "693be0dd4d24b7208f1f505e63fe48e397ca686c",
+        "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+        "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+        "src/github-actions-diagnostics.ts": "6726fb55c8b9a0fa5673c10cec9408407df14130",
+        "src/providers/github-actions.mjs": "0a33de93f1d0c57866fd92b01436e794c503f52b"
+      }
+    },
+    {
+      "label": "mcp",
+      "comparisons": 309,
+      "route_pairs": [
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "7f936bdd78ece41561164f632f97f12112eb316c984238efe8b9c3ad7e4036e0"
+        },
+        {
+          "subject": "a",
+          "target": 1,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "b",
+          "target": 0,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "rate",
+          "status": 429,
+          "calls": 6,
+          "body_sha256": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "foreign",
+          "status": 502,
+          "calls": 1,
+          "body_sha256": "cf03296304264d940a42001cdd8753bd46dc325a2c2ed5227cb92a1c9bcd2eca"
+        },
+        {
+          "subject": "full",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "revoked",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "unknown",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        }
+      ],
+      "source_pins": {
+        "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+        "src/oauth-resource.ts": "693be0dd4d24b7208f1f505e63fe48e397ca686c",
+        "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+        "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+        "src/github-actions-diagnostics.ts": "6726fb55c8b9a0fa5673c10cec9408407df14130",
+        "src/providers/github-actions.mjs": "0a33de93f1d0c57866fd92b01436e794c503f52b"
+      }
+    },
+    {
+      "label": "combined",
+      "comparisons": 309,
+      "route_pairs": [
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "7f936bdd78ece41561164f632f97f12112eb316c984238efe8b9c3ad7e4036e0"
+        },
+        {
+          "subject": "a",
+          "target": 1,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "b",
+          "target": 0,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "rate",
+          "status": 429,
+          "calls": 6,
+          "body_sha256": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "foreign",
+          "status": 502,
+          "calls": 1,
+          "body_sha256": "cf03296304264d940a42001cdd8753bd46dc325a2c2ed5227cb92a1c9bcd2eca"
+        },
+        {
+          "subject": "full",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "revoked",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "unknown",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        }
+      ],
+      "source_pins": {
+        "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+        "src/oauth-resource.ts": "693be0dd4d24b7208f1f505e63fe48e397ca686c",
+        "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+        "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+        "src/github-actions-diagnostics.ts": "6726fb55c8b9a0fa5673c10cec9408407df14130",
+        "src/providers/github-actions.mjs": "0a33de93f1d0c57866fd92b01436e794c503f52b"
+      }
+    },
+    {
+      "label": "public",
+      "comparisons": 309,
+      "route_pairs": [
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "7f936bdd78ece41561164f632f97f12112eb316c984238efe8b9c3ad7e4036e0"
+        },
+        {
+          "subject": "a",
+          "target": 1,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "b",
+          "target": 0,
+          "mode": "ok",
+          "status": 404,
+          "calls": 0,
+          "body_sha256": "739b8b754f02fb6771bdbd161ee6773dd2ff8c4dec75c1283375625e8e955d55"
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "rate",
+          "status": 429,
+          "calls": 6,
+          "body_sha256": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf"
+        },
+        {
+          "subject": "b",
+          "target": 1,
+          "mode": "foreign",
+          "status": 502,
+          "calls": 1,
+          "body_sha256": "cf03296304264d940a42001cdd8753bd46dc325a2c2ed5227cb92a1c9bcd2eca"
+        },
+        {
+          "subject": "full",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        },
+        {
+          "subject": "revoked",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "unknown",
+          "target": 0,
+          "mode": "ok",
+          "status": null,
+          "calls": 0,
+          "body_sha256": null
+        },
+        {
+          "subject": "a",
+          "target": 0,
+          "mode": "ok",
+          "status": 200,
+          "calls": 7,
+          "body_sha256": "fdd4bb53b3352dd1e40ea764806d44d611bf594d20b337fc5326f5c7898091fe"
+        }
+      ],
+      "source_pins": {
+        "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+        "src/oauth-resource.ts": "693be0dd4d24b7208f1f505e63fe48e397ca686c",
+        "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+        "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+        "src/github-actions-diagnostics.ts": "6726fb55c8b9a0fa5673c10cec9408407df14130",
+        "src/providers/github-actions.mjs": "0a33de93f1d0c57866fd92b01436e794c503f52b"
+      }
+    }
+  ],
+  "limitations": "Native archived common modules; synthetic provider. OAuth subject environment projection tested, no token introspection, public session, MCP SDK, Worker runtime, real client, independent review or resource acceptance."
+}

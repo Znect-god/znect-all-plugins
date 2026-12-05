@@ -494,7 +494,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "122d34c013e42209a1ddedf0b8b46a16b1a821e0",
+      "guide_git_blob_sha1": "bb7112e0bf636562365a636ab2ecaeb6887e868d",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -543,9 +543,27 @@
             {
               "path": "research/e9/contextseal-zero-cost.mjs",
               "git_blob": "4e60d2b518b68f2740adaea3dfee24fb41d1b602"
+            },
+            {
+              "path": "research/e9/contextseal-isolation.mjs",
+              "git_blob": "40e39a4cc19af66bfc5f0d81cce84f6f8699517a"
+            },
+            {
+              "path": "research/e9/contextseal-prepare.mjs",
+              "git_blob": "af1b4631c528ab0298e32fc3fe038575892d7c19"
             }
           ],
-          "decision": "Preferred for further acceptance; no production adoption or universal performance claim."
+          "decision": "Preferred for further acceptance; shared-handler isolation PASS across four archived editions, real transport CI pending; no production adoption or universal performance claim.",
+          "additional_receipts": [
+            {
+              "path": "research/e9/contextseal-isolation-20261206.json",
+              "git_blob": "9d386f9130f0056040e6216811d47635e1bd6155",
+              "source_revision": "07513a42db92f272d59e494a3c0e8740b9f1f64c",
+              "kind": "exact shared handler audit",
+              "comparisons": 1236,
+              "route_pairs": 40
+            }
+          ]
         }
       ]
     }
