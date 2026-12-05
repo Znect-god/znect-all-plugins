@@ -120,7 +120,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     controls(!!active);
   }
   if(artifactFilter)artifactSearch.addEventListener("input",refreshArtifactFilter);
-  function controls(busy){if(!get("mcp-project-center").hidden&&catalog.length)renderCatalog();get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;
+  function controls(busy){for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
     get("mcp-job-read-artifact").disabled=busy||!selectedJob||!artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(artifactFilter)artifactSearch.disabled=busy;
