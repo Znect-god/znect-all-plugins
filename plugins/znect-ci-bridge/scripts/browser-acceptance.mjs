@@ -102,6 +102,12 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    assert.ok(await evaluate(lookup("-search-status")+".textContent.includes('Matching lines: ')"));
    assert.equal(await evaluate(lookup("-matches")+".querySelectorAll('script,img').length"),0);
    assert.equal(await evaluate(expr+".textContent"),original);
+   const root=await call("DOM.getDocument",{depth:0}),node=await call("DOM.querySelector",{nodeId:root.root.nodeId,selector:"#"+id+"-search"});
+   const ax=await call("Accessibility.getPartialAXTree",{nodeId:node.nodeId,fetchRelatives:false});
+   assert.ok(ax.nodes.some(n=>n.role?.value==="searchbox"&&n.name?.value==="Search displayed output"),"Accessible search name "+id);
+   await evaluate("(()=>{const n=document.getElementById('ui-language');n.value='ru';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
+   assert.ok(await evaluate(lookup("-search-status")+".textContent.includes('Совпадающие строки: ')"));
+   await evaluate("(()=>{const n=document.getElementById('ui-language');n.value='en';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
    await search("no-such-fixture-output-7f6a");
    assert.equal(await evaluate(lookup("-matches")+".hidden&&"+lookup("-search-status")+".textContent.includes('Matching lines: 0')"),true);
    await call("Browser.grantPermissions",{origin,permissions:["clipboardReadWrite","clipboardSanitizedWrite"]});
@@ -389,6 +395,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      const key=await evaluate("document.getElementById('gha-key').value");
      assert.ok(key.startsWith(mode==="mcp"?"gha-saved-mcp:":"gha-web:"));assert.ok(await evaluate("document.getElementById('gha-pat').value===''"));
      assert.equal(await evaluate("document.getElementById('gha-scope').textContent"),fixture.repository);
+     assert.equal(await evaluate("document.getElementById('workspace-scope-list').textContent"),"GitHub Actions · "+fixture.repository);
      assert.ok(await evaluate("!Object.values(localStorage).concat(Object.values(sessionStorage)).some(v=>v.includes('gha-web:')||v.includes('gha-saved-mcp:')||v.includes('github_pat_fixture_'))"));
      await evaluate("document.getElementById('gha-runs').querySelector('button').click()");
      await click("gha-jobs");await until(()=>evaluate("document.getElementById('gha-items').children.length===1&&!document.getElementById('gha-jobs').disabled"),"GitHub jobs "+mode);
@@ -460,6 +467,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"GitHub panel overflows mobile viewport");
      await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
      await click("gha-disconnect");assert.ok(await evaluate("document.getElementById('gha-browser').hidden&&document.getElementById('gha-key').value===''"));
+     assert.equal(await evaluate("document.getElementById('workspace-scope-list').hidden&&document.getElementById('workspace-scope-list').textContent===''&&!document.getElementById('workspace-scope-empty').hidden"),true);
      assert.equal(await evaluate("document.getElementById('gha-artifact-filter').hidden&&document.getElementById('gha-artifact-search').value===''&&document.getElementById('gha-items').children.length===0"),true);
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("!document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub pasted key "+mode);
@@ -468,7 +476,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub revoked key "+mode);
     }
-    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,local_output_search_copy:true,github_two_run_comparison:true,comparison_baseline_reset:true,github_summary_minimum_touch_target_px:44,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
+    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,local_output_search_copy:true,accessible_search_name:true,workspace_scope_status:true,github_two_run_comparison:true,comparison_baseline_reset:true,github_summary_minimum_touch_target_px:44,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
@@ -752,7 +760,13 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    }
   }
   await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
-  await select("ui-language","en");await select("ui-theme","dark");
+  await select("ui-language","en");await select("ui-theme","necromantis");
+  await call("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"},{name:"forced-colors",value:"active"}]});
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.panel')).backgroundImage"),"none");
+  assert.equal(await evaluate("getComputedStyle(document.getElementById('connect')).transitionDuration"),"0s");
+  await call("Emulation.setEmulatedMedia",{features:[]});
+  await select("ui-theme","dark");
+  assert.equal(await evaluate("document.getElementById('workspace-scope-list').hidden&&!document.getElementById('workspace-scope-empty').hidden"),true);
   await evaluate("document.getElementById('token').value="+JSON.stringify(web));
   assert.equal(await click("#connect"),true);
   await until(()=>evaluate("!document.getElementById('runs-panel').hidden && !document.getElementById('refresh').disabled && !!document.querySelector('#runs button')"),"authenticated runs");
@@ -768,6 +782,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await keyboardNav("projects","project-center",true);
   assert.equal(await evaluate("document.getElementById('project').options.length"),projectCount);
   assert.equal(await evaluate("document.getElementById('project').value"),firstProject);
+  assert.equal(await evaluate("document.getElementById('workspace-scope-list').textContent"),await evaluate("'CircleCI · '+document.getElementById('project').selectedOptions[0].textContent+' · '+document.getElementById('connection').value"));
   assert.equal(await click("#runs button"),true);
   await until(()=>evaluate("!!document.querySelector('#details .job button')"),"run/job details");
   assert.equal(await click("#details .job button"),true);
@@ -823,10 +838,12 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
   await verifyOutputReset("job-output");
+  assert.equal(await evaluate("document.getElementById('workspace-scope-list').textContent"),await evaluate("'CircleCI · '+document.getElementById('project').selectedOptions[0].textContent+' · '+document.getElementById('connection').value"));
   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('analysis-delta').disabled"),true);
   assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden&&document.getElementById('job-artifact-search').value===''"),true);
   assert.equal(await click("#disconnect"),true);
   assert.equal(await evaluate("document.getElementById('token').value"),"");
+  assert.equal(await evaluate("document.getElementById('workspace-scope-list').hidden&&document.getElementById('workspace-scope-list').textContent===''"),true);
   assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
   await select("ui-theme","daimon");
@@ -842,6 +859,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await evaluate("document.getElementById('mcp-token').value="+JSON.stringify(mcp));
    assert.equal(await click("#mcp-connect"),true);
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled&&!!document.querySelector('#mcp-runs button')"),"MCP authenticated runs");
+   assert.equal(await evaluate("document.getElementById('workspace-scope-list').textContent"),await evaluate("'CircleCI · '+document.getElementById('mcp-project').selectedOptions[0].textContent+' · '+document.getElementById('mcp-connection').value"));
    assert.equal(await click("#mcp-runs button"),true);
    await until(()=>evaluate("!document.getElementById('mcp-compact').disabled"),"MCP diagnostic selection");
    assert.equal(await click("#mcp-job-list button"),true);
@@ -881,6 +899,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await until(()=>evaluate("!document.getElementById('mcp-connect').disabled&&document.getElementById('mcp-details-panel').hidden"),"MCP scope reset");
    assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-delta').disabled&&document.getElementById('mcp-output').textContent===''"),true);
    await click("#mcp-disconnect");
+   assert.equal(await evaluate("document.getElementById('workspace-scope-list').hidden&&document.getElementById('workspace-scope-list').textContent===''"),true);
    assert.equal(await evaluate("document.getElementById('mcp-token').value===''&&localStorage.length===2&&sessionStorage.length===0"),true);
    assert.deepEqual(errors,[]);
    await select("ui-theme","light");
@@ -925,7 +944,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",two_run_comparison_web:Boolean(comparisonFixture),two_run_comparison_mcp:Boolean(comparisonFixture)&&edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,computed_contrast_samples:computedContrastSamples,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,local_output_search_copy:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",two_run_comparison_web:Boolean(comparisonFixture),two_run_comparison_mcp:Boolean(comparisonFixture)&&edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,computed_contrast_samples:computedContrastSamples,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,local_output_search_copy:true,accessible_search_name:true,workspace_scope_status:true,reduced_motion_and_forced_colors:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
