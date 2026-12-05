@@ -2,7 +2,7 @@ import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
+import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, workspaceNavigation, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
 export const MCP_PANEL_HTML=`
@@ -260,5 +260,5 @@ export const MCP_PANEL_SCRIPT=String.raw`
 `;
 
 export function hybridMcpLanding(oauthConfigured=false){
-  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${oauthConfigured?MCP_PANEL_HTML.replace('<p id="oauth-setup-info">External OAuth not configured.</p>','<p><span>OAuth MCP endpoint:</span> <code>/mcp/oauth</code> <span>(same origin).</span></p><p>Configure your AI client for OAuth. External client authorization is not verified.</p>'):MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
+  return localizeStaticMarkup(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Znect CI Bridge</title><style>${DASHBOARD_CSS}${MODE_NAV_CSS}${UI_PREFERENCES_CSS}${MCP_PANEL_CSS}</style></head><body><main><header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only MCP dashboard · registered Znect projects</p></div><span class="pill">MCP ACCESS</span></header>${modeNavigation("mcp","/","/connect/mcp")}${UI_PREFERENCES_HTML}${workspaceNavigation("mcp")}${oauthConfigured?MCP_PANEL_HTML.replace('<p id="oauth-setup-info">External OAuth not configured.</p>','<p><span>OAuth MCP endpoint:</span> <code>/mcp/oauth</code> <span>(same origin).</span></p><p>Configure your AI client for OAuth. External client authorization is not verified.</p>'):MCP_PANEL_HTML}</main><script>${UI_PREFERENCES_SCRIPT}</script><script>${MCP_PANEL_SCRIPT}</script></body></html>`);
 }
