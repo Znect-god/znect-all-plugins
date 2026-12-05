@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "9e4484caeb555cfdbe5cce769e425c2af3f0a1e5",
+    "license_git_blob_sha1": "7bcb18e4fa5021407201d5e32c592733d94845f6",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "9e4484caeb555cfdbe5cce769e425c2af3f0a1e5",
+    "license_git_blob_sha1": "7bcb18e4fa5021407201d5e32c592733d94845f6",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "5c2730de96520f146db76ad876f03c277dcc6810",
+    "catalog_git_blob_sha1": "dadf363390752bd427fd5352a468cd85ff9a3740",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "9556145087f8f4cc55df635038e343eb85e0451c",
+      "guide_git_blob_sha1": "09c238b4ff9b82f8c6545eea2c38e7ccf63c5ec6",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -305,7 +305,7 @@
               "git_blob": "e7fd44d76ee20a09cac5f95b8b620d1b3c9fab35"
             }
           ],
-          "decision": "Preferred research candidate; exact repaired transport PASS and direct local workerd resource evidence (36 pairs, all configured profiles improve, absent +1.8%; high-cardinality CPU resolution limited). Full Combined HTTP route research requested, not yet executed; independent security, hosted resources and external client acceptance remain open. No production adoption or new grant.",
+          "decision": "Preferred research candidate: exact repaired transport and direct workerd operation and full Combined HTTP fixture routes PASS, 17/18 wall medians improve; low CPU resolution, no independent security/hosted resources/external client acceptance. No adoption or new grant.",
           "additional_receipts": [
             {
               "path": "research/e9/contextseal-isolation-20261206.json",
@@ -336,10 +336,36 @@
               "original_json_sha256": "03d0f62ab90ba9dbecdf0bd8be9bcafbc42428489a5d3ac3516e408e00cf1f38",
               "pairs": 36,
               "run_id": 47575957044
+            },
+            {
+              "path": "research/e9/contextseal-combined-route-resources-20261206.json",
+              "git_blob": "97dd202eb9889a8ff7b04e34444803f5b7fbd298",
+              "source_revision": "dec9afb9c2d420b585b7fae1d04e5ac3c2d16db1",
+              "kind": "independently-recalculated-combined-http-route-resource-receipt",
+              "artifact_id": 15957105808,
+              "original_archive_sha256": "c346d49eee0471ffb9a8e292ead87ec3b2563752694c16a51a0ccc978759d586",
+              "original_json_sha256": "c5ee11c702159f0575d0bfcce0832ad118858e23b90cec4f18dd00f6fb4d3c2d",
+              "pairs": 144,
+              "controls": 9,
+              "run_id": 47576958716
             }
           ]
         }
       ]
     }
-  ]
+  ],
+  "research_extensions": {
+    "ZNECT-CIB-TECH-012": [
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/chronos-bounded-fanout.mjs",
+        "git_blob": "7c07c09f8b84102b515be47be7a9953dec1b8190",
+        "receipt": "research/e9/chronos-bounded-fanout-20261206.json",
+        "receipt_blob": "38fc73cb617d44990c22b5f79211bffefa7b3b3d",
+        "candidate_source_sha256": "3ec40549b3ad3e40befdb7371bedbb2c8c5c91ace3547d049a38a8c179aa635b",
+        "decision": "Fixed concurrency cap not adopted: normal latency regression; further adaptive admission and budget tests required."
+      }
+    ]
+  }
 }

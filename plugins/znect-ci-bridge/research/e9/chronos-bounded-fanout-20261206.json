@@ -1,0 +1,106 @@
+{
+  "kind": "chronos-bounded-fanout-native-route-research",
+  "node": "v22.16.0",
+  "source_pins": {
+    "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "src/providers/circleci.ts": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737",
+    "src/circleci-v3.ts": "9e739a3202013279951a65f17f8bde8846cd26f6",
+    "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca"
+  },
+  "candidate_sha256": "3ec40549b3ad3e40befdb7371bedbb2c8c5c91ace3547d049a38a8c179aa635b",
+  "rows": [
+    {
+      "mode": "ok",
+      "count": 0,
+      "status": 200,
+      "baseline_peak": 0,
+      "candidate_peak": 0,
+      "baseline_calls": 4,
+      "candidate_calls": 4,
+      "baseline_ms": 33.844724999999926,
+      "candidate_ms": 6.257493000000068,
+      "output_sha256": "6c6688e8590bfd5fb488e92a5610b963a85633e0e0b64701907a6cd341952a83",
+      "candidate_after_429": 0
+    },
+    {
+      "mode": "ok",
+      "count": 1,
+      "status": 200,
+      "baseline_peak": 1,
+      "candidate_peak": 1,
+      "baseline_calls": 5,
+      "candidate_calls": 5,
+      "baseline_ms": 12.66043900000011,
+      "candidate_ms": 12.532589999999914,
+      "output_sha256": "5ffa9dd5fd439e4e425426d728999411504445a83e64d6dddc3a03f01845cbf8",
+      "candidate_after_429": 0
+    },
+    {
+      "mode": "ok",
+      "count": 3,
+      "status": 200,
+      "baseline_peak": 3,
+      "candidate_peak": 3,
+      "baseline_calls": 7,
+      "candidate_calls": 7,
+      "baseline_ms": 29.05982199999994,
+      "candidate_ms": 26.700940999999943,
+      "output_sha256": "a0deec76ea444d6e82aa513cd08c1a938cbf79de60f356f2dd19afb0ecb47d74",
+      "candidate_after_429": 0
+    },
+    {
+      "mode": "ok",
+      "count": 10,
+      "status": 200,
+      "baseline_peak": 10,
+      "candidate_peak": 3,
+      "baseline_calls": 14,
+      "candidate_calls": 14,
+      "baseline_ms": 34.64982599999996,
+      "candidate_ms": 86.677145,
+      "output_sha256": "19f71318c305bacb1ab192d5d1af9453959e5891657251c68675fc673e505537",
+      "candidate_after_429": 0
+    },
+    {
+      "mode": "outage",
+      "count": 10,
+      "status": 200,
+      "baseline_peak": 10,
+      "candidate_peak": 3,
+      "baseline_calls": 14,
+      "candidate_calls": 14,
+      "baseline_ms": 35.097620000000006,
+      "candidate_ms": 84.99795800000004,
+      "output_sha256": "9f8ab320ec62cb97944baf992b0e6e1c05dffb75e8f467a127e5911ec4e0310f",
+      "candidate_after_429": 0
+    },
+    {
+      "mode": "foreign",
+      "count": 10,
+      "status": 200,
+      "baseline_peak": 10,
+      "candidate_peak": 3,
+      "baseline_calls": 14,
+      "candidate_calls": 14,
+      "baseline_ms": 34.852307999999994,
+      "candidate_ms": 86.39214300000003,
+      "output_sha256": "c35568b2832ed3b8f5058a29e9e0e4448a6175468037f14f596c86f35f5cbf85",
+      "candidate_after_429": 0
+    },
+    {
+      "mode": "rate",
+      "count": 10,
+      "status": 429,
+      "baseline_peak": 10,
+      "candidate_peak": 3,
+      "baseline_calls": 14,
+      "candidate_calls": 7,
+      "baseline_ms": 32.941487999999936,
+      "candidate_ms": 25.157927999999856,
+      "output_sha256": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+      "candidate_after_429": 0
+    }
+  ],
+  "limitations": "Native shared read handler, intercepted providers, one trial per case. Latency not a benchmark. Candidate changes admission order under constrained budgets; no proof of full equivalence or production readiness."
+}

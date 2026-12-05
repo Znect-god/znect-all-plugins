@@ -121,6 +121,10 @@ ContextSeal transport and local resource research (06.12.2026): exact repaired c
 
 ContextSeal local workerd resource evidence (06.12.2026): exact CI 47575957044 SUCCESS, resource harness f1b6871925ea34bdfa152818580a234f753368f2, original ZIP blob a21fa13bac9b4e45218c0cf2691399044368945a and recalculation receipt blob 5f5b9520a084d36469c2ae38b3c05c0d49d11182. 36 pairs, same serialized outputs, zero external network. Configured profiles improve local fixture wall; absent +1.8%; high-cardinality CPU quantization and cumulative process HWM limit interpretation. Full Combined HTTP route research harness research/e9/contextseal-combined-route-resources.mjs, Git blob e7fd44d76ee20a09cac5f95b8b620d1b3c9fab35, NOT RUN at this checkpoint. Same TECH-015 RESEARCH, no new grant or production/hosted acceptance. Existing grants unchanged.
 
+ContextSeal exact full-route evidence (06.12.2026): CI 47576958716 terminal 4/4, 144 pairs, 9 controls, 17/18 improved local HTTP median; independently recalculated receipt 97dd202eb9889a8ff7b04e34444803f5b7fbd298, artifact 15957105808 SHA256 c346d49eee0471ffb9a8e292ead87ec3b2563752694c16a51a0ccc978759d586. Candidate CPU below resolution; not hosted or independent security acceptance. TECH-015 remains RESEARCH without grant.
+
+Chronos supplementary bounded fan-out research (06.12.2026): research/e9/chronos-bounded-fanout.mjs, Git blob 7c07c09f8b84102b515be47be7a9953dec1b8190, exact receipt research/e9/chronos-bounded-fanout-20261206.json, Git blob 38fc73cb617d44990c22b5f79211bffefa7b3b3d, temporary candidate SHA256 3ec40549b3ad3e40befdb7371bedbb2c8c5c91ace3547d049a38a8c179aa635b. Seven native handler cases; peak 10→3, 429 calls 14→7, normal fixture latency regression; not adopted. Supplementary research is not included in the existing TECH-012 grant, original catalog source_files unchanged, no new grant, no novelty/legal claim.
+
 ---
 
 # Appendix A — Znect CI Bridge technology and attribution register

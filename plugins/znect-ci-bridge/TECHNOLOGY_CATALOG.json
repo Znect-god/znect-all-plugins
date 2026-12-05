@@ -415,8 +415,20 @@
         "research/e9/http-replay.mjs"
       ],
       "verification_sources": [],
-      "guide_git_blob_sha1": "9daf981e8377102b3e63f1a4209de28bc5446ebf",
-      "public_name": "Znect Chronos"
+      "guide_git_blob_sha1": "edea6fb9b57d677724eeba1eb30d5696843b78ba",
+      "public_name": "Znect Chronos",
+      "research_extensions": [
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/chronos-bounded-fanout.mjs",
+          "git_blob": "7c07c09f8b84102b515be47be7a9953dec1b8190",
+          "receipt": "research/e9/chronos-bounded-fanout-20261206.json",
+          "receipt_blob": "38fc73cb617d44990c22b5f79211bffefa7b3b3d",
+          "candidate_source_sha256": "3ec40549b3ad3e40befdb7371bedbb2c8c5c91ace3547d049a38a8c179aa635b",
+          "decision": "Fixed concurrency cap not adopted: normal latency regression; further adaptive admission and budget tests required."
+        }
+      ]
     },
     {
       "id": "ZNECT-CIB-TECH-013",
@@ -494,7 +506,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "9556145087f8f4cc55df635038e343eb85e0451c",
+      "guide_git_blob_sha1": "09c238b4ff9b82f8c6545eea2c38e7ccf63c5ec6",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -565,7 +577,7 @@
               "git_blob": "e7fd44d76ee20a09cac5f95b8b620d1b3c9fab35"
             }
           ],
-          "decision": "Preferred research candidate; exact repaired transport PASS and direct local workerd resource evidence (36 pairs, all configured profiles improve, absent +1.8%; high-cardinality CPU resolution limited). Full Combined HTTP route research requested, not yet executed; independent security, hosted resources and external client acceptance remain open. No production adoption or new grant.",
+          "decision": "Preferred research candidate: exact repaired transport and direct workerd operation and full Combined HTTP fixture routes PASS, 17/18 wall medians improve; low CPU resolution, no independent security/hosted resources/external client acceptance. No adoption or new grant.",
           "additional_receipts": [
             {
               "path": "research/e9/contextseal-isolation-20261206.json",
@@ -596,6 +608,18 @@
               "original_json_sha256": "03d0f62ab90ba9dbecdf0bd8be9bcafbc42428489a5d3ac3516e408e00cf1f38",
               "pairs": 36,
               "run_id": 47575957044
+            },
+            {
+              "path": "research/e9/contextseal-combined-route-resources-20261206.json",
+              "git_blob": "97dd202eb9889a8ff7b04e34444803f5b7fbd298",
+              "source_revision": "dec9afb9c2d420b585b7fae1d04e5ac3c2d16db1",
+              "kind": "independently-recalculated-combined-http-route-resource-receipt",
+              "artifact_id": 15957105808,
+              "original_archive_sha256": "c346d49eee0471ffb9a8e292ead87ec3b2563752694c16a51a0ccc978759d586",
+              "original_json_sha256": "c5ee11c702159f0575d0bfcce0832ad118858e23b90cec4f18dd00f6fb4d3c2d",
+              "pairs": 144,
+              "controls": 9,
+              "run_id": 47576958716
             }
           ]
         }
