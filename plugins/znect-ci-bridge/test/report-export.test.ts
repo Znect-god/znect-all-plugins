@@ -1,7 +1,7 @@
 import { describe,it,expect,vi } from "vitest";
 import { runInNewContext } from "node:vm";
 import { REPORT_EXPORT_HELPERS } from "../src/report-export";
-const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean}>;
+const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean;bytes:number;runs:number;failed:number;diagnostics:number;diagnosticsOmitted:boolean}>;
 const id="123e4567-e89b-42d3-a456-426614174001",id2="123e4567-e89b-42d3-a456-426614174002";
 const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}]},completeness:{runs_limited:false,events_limited:false}});
 const detail=(runId:string)=>({project:{id:"forge"},connection:{id:"circle"},run:{id:runId,projectId:"forge"},diagnostics_summary:{incomplete:false}});
@@ -93,4 +93,48 @@ describe("reviewed handoff export",()=>{
     expect((await prepare(read(false),"forge","circle","diagnostic",()=>true)).complete).toBe(true);
     expect((await prepare(read(true),"forge","circle","diagnostic",()=>true)).complete).toBe(false);
   });
+});
+
+const compact=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareCompactPreview;",{TextEncoder}) as (data:any,p:string,c:string,run:string,prior?:any)=>any;
+const hash=(ch:string)=>ch.repeat(64);
+const compactFixture=()=>({service:"znect-ci-bridge",diagnostic_report_version:1,report_format:"compact-v1",read_only:true,data_trust:"untrusted_ci_output",project:{id:"forge",provider:"circleci"},connection:{id:"circle",provider:"circleci"},run:{id,projectId:"forge",status:"failed"},checkpoint_kind:"client_comparison_hint",checkpoint:"v1."+hash("a")+"."+hash("b")+"."+hash("c"),delivery:"full",unchanged_sections:[],diagnostics_summary:{observed:2},intelligent_diagnostics:{findings:[]},completeness:{checkpoint_supported:true,immutable_log_snapshot:false,raw_details_omitted:true,full_report_requires_new_read:true,incomplete:true}});
+describe("reviewed report preview metadata and compact delivery",()=>{
+ it("counts actual UTF-8 bytes and bounded diagnostic coverage",async()=>{
+   const result=await prepare(async(path:string)=>path.includes("/report?")?base():{...detail(path.includes(id)?id:id2),log:"Пример журнала"}, "forge","circle","diagnostic",()=>true);
+   expect(result.bytes).toBe(new TextEncoder().encode(result.serialized).length);
+   expect(result.bytes).toBeGreaterThan(result.serialized.length);
+   expect(result).toMatchObject({runs:2,failed:2,diagnostics:2,diagnosticsOmitted:false,complete:true});
+   const summary=await prepare(async()=>base(),"forge","circle","summary",()=>true);
+   expect(summary).toMatchObject({runs:2,failed:2,diagnostics:0,diagnosticsOmitted:true,complete:false});
+ });
+ it("exports exact delta while atomically reconstructing only unchanged same-scope sections",()=>{
+   const full=compactFixture(),snapshot=compact(full,"forge","circle",id);
+   expect(snapshot).toMatchObject({profile:"compact",checkpoint:full.checkpoint,baseline:null,unchanged:0,complete:false});
+   const {diagnostics_summary,...deltaBase}=full;
+   const delta={...deltaBase,delivery:"delta",checkpoint:"v1."+hash("a")+"."+hash("b")+"."+hash("d"),unchanged_sections:["diagnostics_summary"],intelligent_diagnostics:{findings:[{code:"new"}]}};
+   const result=compact(delta,"forge","circle",id,snapshot.full);
+   expect(JSON.parse(result.serialized)).toEqual(delta);
+   expect(result.full).toMatchObject({delivery:"full",unchanged_sections:[],diagnostics_summary:full.diagnostics_summary,intelligent_diagnostics:delta.intelligent_diagnostics});
+   expect(result).toMatchObject({profile:"delta",baseline:full.checkpoint,unchanged:1});
+   expect(snapshot.full.intelligent_diagnostics.findings).toEqual([]);
+ });
+ it("rejects foreign scopes, missing baseline, contradictory hashes and ambiguous sections",()=>{
+   const full=compactFixture(),snapshot=compact(full,"forge","circle",id).full;
+   const {diagnostics_summary,...deltaBase}=full;
+   const delta={...deltaBase,delivery:"delta",checkpoint:"v1."+hash("a")+"."+hash("b")+"."+hash("d"),unchanged_sections:["diagnostics_summary"]};
+   for(const wrong of [
+     {...delta,checkpoint:"v1."+hash("e")+"."+hash("b")+"."+hash("d")},
+     {...delta,checkpoint:full.checkpoint},
+     {...delta,unchanged_sections:["diagnostics_summary","diagnostics_summary"]},
+     {...delta,diagnostics_summary},
+     {...delta,unchanged_sections:[]},
+     {...delta,run:{id:id2,projectId:"forge"}},
+     {...delta,response_truncated:true},
+     {...delta,project:{id:"foreign",provider:"circleci"}}
+   ])expect(()=>compact(wrong,"forge","circle",id,snapshot)).toThrow("invalid");
+   expect(()=>compact(delta,"forge","circle",id)).toThrow("invalid");
+   expect(()=>compact(full,"forge","other",id)).toThrow("invalid");
+   expect(()=>compact({...full,diagnostics_summary:null},"forge","circle",id)).toThrow("invalid");
+   expect(()=>compact({...full,completeness:{...full.completeness,immutable_log_snapshot:true}},"forge","circle",id)).toThrow("invalid");
+ });
 });
