@@ -994,7 +994,8 @@ const browser=String.raw`
      var focus=target.tagName==="DETAILS"?target.querySelector("summary"):target;
      if(!focus)return;
      if(focus.tagName!=="SUMMARY"&&!focus.hasAttribute("tabindex"))focus.setAttribute("tabindex","-1");
-     if(typeof focus.focus==="function")focus.focus({preventScroll:true});
+     if(typeof focus.focus==="function"&&typeof target.scrollIntoView==="function"){event.preventDefault();focus.focus({preventScroll:true});target.scrollIntoView({block:"start"});}
+
    });
  });
  applyLanguage();applyTheme();
