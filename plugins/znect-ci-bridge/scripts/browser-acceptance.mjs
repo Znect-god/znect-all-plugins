@@ -368,7 +368,17 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      await evaluate("document.getElementById('gha-items').querySelector('button').click()");
      await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('error: fixture alpha')&&!document.getElementById('gha-jobs').disabled"),"GitHub logs "+mode);
      assert.ok(await evaluate("!document.getElementById('gha-output').textContent.includes('github_pat_fixture_')&&document.getElementById('gha-steps').textContent.includes('Unit tests')"));
+     await click("gha-diagnose");
+     await until(()=>evaluate("!document.getElementById('gha-analysis').hidden&&!document.getElementById('gha-analysis-copy').disabled"),"GitHub structured diagnostic "+mode);
+     const diagnosis=await evaluate("JSON.parse(document.getElementById('gha-output').textContent)");
+     assert.equal(diagnosis.incomplete,true);assert.equal(diagnosis.step_logs_verified,false);
+     assert.equal(diagnosis.intelligent_diagnostics.evidence[0].step_num,null);
+     assert.equal(diagnosis.intelligent_diagnostics.evidence[0].stream,"combined");
+     assert.ok(await evaluate("document.getElementById('gha-analysis-summary').textContent.includes('Root cause is unconfirmed')&&document.getElementById('gha-analysis-summary').textContent.includes('Combined log excerpt')"));
+     assert.ok(await evaluate("document.getElementById('gha-analysis-size').textContent.includes('Report size')"));
+
      await click("gha-artifacts");await until(()=>evaluate("document.getElementById('gha-items').textContent.includes('test-results')&&!document.getElementById('gha-artifacts').disabled"),"GitHub artifact page "+mode);
+     assert.equal(await evaluate("document.getElementById('gha-analysis').hidden&&document.getElementById('gha-analysis-summary').children.length===0&&document.getElementById('gha-analysis-copy').disabled"),true);
      await evaluate("document.getElementById('gha-items').querySelector('button').click()");
      await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('archive_sha256_verified')&&!document.getElementById('gha-artifacts').disabled"),"GitHub test summary "+mode);
      assert.equal(await evaluate("document.getElementById('gha-artifact-filter').hidden"),false);
@@ -414,7 +424,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub revoked key "+mode);
     }
-    console.log(JSON.stringify({e5_github_public_chromium:true,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
+    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
