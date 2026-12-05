@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {refresh,grant as retiredGrant,parseGrant,metadata,fingerprint,upload,cloud} from "../deploy/public/staging-update.mjs";
+import {refresh,parseGrant,metadata,fingerprint,upload,cloud} from "../deploy/public/staging-update.mjs";
 import {stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
 const {baseline,source,grant,baselineSource:stagingSource}=refresh;
+const retiredGrant={operation:"staging_update_upload",request_id:"e6-staging-scope-fix-upload-20261205",source_sha:stagingSource};
 const nextId="12345678-1234-4321-8765-123456789abc";
 function version(sha=stagingSource,id=baseline.version){
  const c=stagingConfig("/fixture/src/public-worker.ts");

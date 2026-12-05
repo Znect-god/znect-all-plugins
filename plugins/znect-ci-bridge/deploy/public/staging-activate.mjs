@@ -3,12 +3,13 @@ import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {resolve,dirname,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
-import {baseline,source,fingerprint,grant as uploadGrant} from "./staging-update.mjs";
-import {stagingSource,stagingOrigin} from "./oauth-staging-create.mjs";
+import {refresh,fingerprint} from "./staging-update.mjs";
+import {stagingOrigin} from "./oauth-staging-create.mjs";
+const {baseline,source,baselineSource:stagingSource,grant:uploadGrant}=refresh;
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
-export const next="4fe6549d-8a4b-4dba-9df4-2ea4eb41d371";
-export const grant={operation:"staging_activate",request_id:"e6-staging-scope-fix-activate-20261205",source_sha:source,version_id:next};
+export const next="de7d4767-3dd0-4351-957e-356fc1ee45ea";
+export const grant={operation:"staging_activate",request_id:"e8-staging-activate-20261205-092300",source_sha:source,version_id:next};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(x,c)=>{if(!x)throw Error(c);};
 export function parseGrant(q){need(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha,version_id"&&Object.keys(grant).every(k=>q[k]===grant[k]),"grant_denied");return q;}
@@ -61,7 +62,7 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
  parseGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
  git(["merge-base","--is-ancestor",source,head]);
- const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/scripts/cibridge-web-staging.mjs","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/deploy/public/staging-activate.mjs","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs","plugins/znect-ci-bridge/test/staging-activate.node.mjs","plugins/znect-ci-bridge/test/cloudflare-control.node.mjs","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md"]);
+ const allow=new Set([".github/znect-cloudflare-request.json",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/deploy/public/staging-activate.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs","plugins/znect-ci-bridge/test/staging-activate.node.mjs","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md","plugins/znect-ci-bridge/documentation/RELEASE_ACCEPTANCE_MATRIX.md"]);
  need(git(["diff","--name-only",source,head]).split("\n").every(p=>allow.has(p)),"source_changed");
 }
 async function probe(sha){

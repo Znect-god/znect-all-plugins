@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {activate,cloud,grant,next,parseGrant} from "../deploy/public/staging-activate.mjs";
-import {baseline,source,grant as uploadGrant} from "../deploy/public/staging-update.mjs";
-import {stagingSource,stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
+import {refresh} from "../deploy/public/staging-update.mjs";
+import {stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
+const {baseline,source,baselineSource:stagingSource,grant:uploadGrant}=refresh;
 const activeId="12345678-1234-4321-8765-123456789abc",restoreId="22345678-1234-4321-8765-123456789abc";
 function version(sha,id){
  const c=stagingConfig("/fixture/src/public-worker.ts");
@@ -25,7 +26,7 @@ function fixture({stale=false,drift=false,failHealth=false,competing=false,unkno
  const probe=async sha=>{probes.push(sha);if(sha===source&&failHealth){if(competing)id=restoreId;throw Error("health");}};
  return {opts:{get,verify:async()=>{},guard:()=>{},probe},writes,probes};
 }
-test("exact grant only",()=>{assert.equal(parseGrant(grant),grant);for(const q of [{...grant,version_id:baseline.version},{...grant,worker:"production"},{...grant,source_sha:stagingSource},null])assert.throws(()=>parseGrant(q),/grant_denied/);});
+test("exact grant only",()=>{assert.equal(parseGrant(grant),grant);for(const q of [{operation:"staging_activate",request_id:"e6-staging-scope-fix-activate-20261205",source_sha:stagingSource,version_id:baseline.version},{...grant,version_id:baseline.version},{...grant,worker:"production"},{...grant,source_sha:stagingSource},null])assert.throws(()=>parseGrant(q),/grant_denied/);});
 test("activate exact version and preserve resources",async()=>{const f=fixture();const r=await activate(f.opts);assert.equal(r.activated,true);assert.equal(r.deployment_id,activeId);assert.deepEqual(f.writes,[next]);assert.deepEqual(f.probes,[stagingSource,source]);});
 test("refuse stale baseline or resource drift before writes",async()=>{for(const opts of [{stale:true},{drift:true}]){const f=fixture(opts);await assert.rejects(activate(f.opts));assert.equal(f.writes.length,0);}});
 test("rollback confirmed on health failure",async()=>{const f=fixture({failHealth:true});await assert.rejects(activate(f.opts),/activation_failed_rollback_confirmed/);assert.deepEqual(f.writes,[next,baseline.version]);assert.deepEqual(f.probes,[stagingSource,source,stagingSource]);});

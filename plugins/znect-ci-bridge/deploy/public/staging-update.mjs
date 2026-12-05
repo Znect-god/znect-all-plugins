@@ -5,14 +5,10 @@ import {join,resolve,dirname} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {createHash} from "node:crypto";
-import {stagingConfig,stagingSource,stagingOrigin,validateStagingVersion,stagingCliDiagnostic} from "./oauth-staging-create.mjs";
+import {stagingConfig,stagingOrigin,validateStagingVersion,stagingCliDiagnostic} from "./oauth-staging-create.mjs";
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
-export const source="119c2385223c85b5b866958783eeb95d63e6caba";
-export const baseline={deployment:"e0dadf90-4fe1-435b-833e-d2a304f01c60",version:"06cd892b-2c37-4c56-b775-a64e859190dd"};
-export const grant={operation:"staging_update_upload",request_id:"e6-staging-scope-fix-upload-20261205",source_sha:source};
-// Historical exports above are retained only for the already completed E6 activation controller.
-// One current inactive-upload review; the old upload grant is no longer accepted by the CLI.
+// One current inactive-upload review. Historical grants are retired.
 export const refresh=Object.freeze({
  baselineSource:"119c2385223c85b5b866958783eeb95d63e6caba",
  baseline:Object.freeze({deployment:"f7f6b805-e511-49fb-a000-c36b0458a2b5",version:"4fe6549d-8a4b-4dba-9df4-2ea4eb41d371"}),
