@@ -67,6 +67,19 @@ function jobArtifactChoices(artifacts){
  }
  return choices;
 }
+// A catalog entry is metadata, not permission to read or download.
+// Use only the returned safe paths and exact validated descriptor identities.
+function jobArtifactInventory(data,downloads=artifactDownloadChoices(data)){
+ var choices=[],seen=new Set();
+ for(const item of Array.isArray(data?.artifacts)?data.artifacts:[]){
+   if(!binaryArtifactPath(item?.path)||(item.execution!==undefined&&!jobInteger(item.execution,10000)))continue;
+   var key=JSON.stringify([item.path,item.execution]);if(seen.has(key))continue;seen.add(key);
+   choices.push({path:item.path,execution:item.execution,size:jobInteger(item.size,Number.MAX_SAFE_INTEGER)?item.size:null,download:downloads.some(d=>d.path===item.path&&d.execution===(item.execution??null))});
+   if(choices.length>=100)break;
+ }
+ return choices;
+}
+function sameArtifact(a,b){return !!a&&!!b&&a.path===b.path&&(a.execution??null)===(b.execution??null);}
 // Filter existing, validated choices; retain original indexes for identity-bound reads.
 function artifactFormat(path){
  if(diagnosticArtifactPath(path))return "text";
