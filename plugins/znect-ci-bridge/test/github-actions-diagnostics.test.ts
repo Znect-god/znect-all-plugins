@@ -1,6 +1,14 @@
 import {describe,it,expect,vi} from "vitest";
 import {analyzeGithubCombinedExcerpts} from "../src/intelligent-diagnostics";
 import {handleReadOnlyRequest} from "../src/read-api";
+import {runInNewContext} from "node:vm";
+import {GITHUB_ACTIONS_UI_SCRIPT} from "../src/github-actions-ui";
+const browserDecoder=()=>{
+ const idStart=GITHUB_ACTIONS_UI_SCRIPT.indexOf("const num="),idEnd=GITHUB_ACTIONS_UI_SCRIPT.indexOf("let token=",idStart);
+ const start=GITHUB_ACTIONS_UI_SCRIPT.indexOf("function diagnosticView("),end=GITHUB_ACTIONS_UI_SCRIPT.indexOf("function analysisLine(",start);
+ if(idStart<0||idEnd<=idStart||start<0||end<=start)throw Error("missing emitted browser decoder");
+ return runInNewContext(GITHUB_ACTIONS_UI_SCRIPT.slice(idStart,idEnd)+GITHUB_ACTIONS_UI_SCRIPT.slice(start,end)+"\n({diagnosticView,comparisonView});",{scope});
+};
 const scope={project_id:"forge",connection_id:"github-ci"},token="github_pat_fixture_read_only",registry=JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Example/Forge"}],connections:[{id:"github-ci",provider:"github-actions",repository:"Example/Forge",repositoryId:123}]}]});
 const env={CIRCLECI_TOKEN:"",ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:JSON.stringify({version:1,connections:[{projectId:"forge",connectionId:"github-ci",token}]})};
 describe("GitHub combined-job diagnostics and comparison",()=>{
@@ -31,9 +39,26 @@ describe("GitHub combined-job diagnostics and comparison",()=>{
    const r=await call("runs/gha-run:100:2/diagnostics",scope);expect(r.status).toBe(200);const report=(await r.json()).result;
    expect(report).toMatchObject({run:{id:"gha-run:100:2"},step_logs_verified:false,incomplete:true,intelligent_diagnostics:{root_cause_status:"unconfirmed"}});
    expect(report.intelligent_diagnostics.findings).toHaveLength(2);
+   const decoder=browserDecoder(),view=decoder.diagnosticView(report,"gha-run:100:2");
+   expect(view).toMatchObject({observed:1,failed:1,inspected:1});
+   expect(view.findings).toHaveLength(2);
+   for(const finding of view.findings)expect(finding.coordinates[0]).toMatchObject({step_num:null,stream:"combined",run_id:"gha-run:100:2"});
+   const bad=structuredClone(report);bad.intelligent_diagnostics.evidence[0].job_id="gha-job:100:1:201";
+   expect(()=>decoder.diagnosticView(bad,"gha-run:100:2")).toThrow("Invalid GitHub response.");
+   expect(()=>decoder.diagnosticView({...report,provider_full_log_verified:true},"gha-run:100:2")).toThrow("Invalid GitHub response.");
+
    const c=await call("comparison",{...scope,baseline_run_id:"gha-run:100:1",current_run_id:"gha-run:100:2"});expect(c.status).toBe(200);const comparison=(await c.json()).result;
    expect(comparison).toMatchObject({baseline_attempt:1,current_attempt:2,resolution_verified:false,incomplete:true,job_comparison:{execution_equivalence_verified:false,pairs:[{baseline_job_id:"gha-job:100:1:201",current_job_id:"gha-job:100:2:202",delta_duration_ms:1000,observed_test_records:null}]}});
    expect(comparison.findings.map((x:any)=>x.status).sort()).toEqual(["baseline_unknown","current_unknown","repeated"]);
+   const paired=decoder.comparisonView(comparison,"gha-run:100:1","gha-run:100:2");
+   expect(paired.pairs[0]).toMatchObject({job_name:"Build",delta_duration_ms:1000,observed_test_records:null});
+   expect(paired.findings).toHaveLength(3);
+   const falseResolution=structuredClone(comparison);falseResolution.findings[0].status="not_observed";
+   expect(()=>decoder.comparisonView(falseResolution,"gha-run:100:1","gha-run:100:2")).toThrow("Invalid GitHub response.");
+   const wrongAttempt=structuredClone(comparison);wrongAttempt.job_comparison.pairs[0].current_job_id="gha-job:100:1:201";
+   expect(()=>decoder.comparisonView(wrongAttempt,"gha-run:100:1","gha-run:100:2")).toThrow("Invalid GitHub response.");
+   expect(()=>decoder.comparisonView({...comparison,resolution_verified:true},"gha-run:100:1","gha-run:100:2")).toThrow("Invalid GitHub response.");
+
   }finally{vi.unstubAllGlobals();}
  });
 });
