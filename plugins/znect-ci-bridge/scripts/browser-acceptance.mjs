@@ -91,6 +91,30 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await call("Runtime.enable");await call("Page.enable");await call("Network.enable");
   await call("Network.setBlockedURLs",{urls:secure?["http://*"]:["https://*","http://localhost:*/*"]});
 
+
+  async function verifyOutputSearch(id,needle){
+   const expr="document.getElementById("+JSON.stringify(id)+")",lookup=suffix=>"document.getElementById("+JSON.stringify(id+suffix)+")";
+   await until(()=>evaluate("!"+lookup("-tools")+".hidden"),"output tools "+id);
+   const original=await evaluate(expr+".textContent");
+   const search=async value=>evaluate("(()=>{const n="+lookup("-search")+";n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('input',{bubbles:true}));return n.value;})()");
+   await search(needle.toUpperCase());
+   assert.ok(await evaluate(lookup("-matches")+".textContent.toLowerCase().includes("+JSON.stringify(needle.toLowerCase())+")"));
+   assert.ok(await evaluate(lookup("-search-status")+".textContent.includes('Matching lines: ')"));
+   assert.equal(await evaluate(lookup("-matches")+".querySelectorAll('script,img').length"),0);
+   assert.equal(await evaluate(expr+".textContent"),original);
+   await search("no-such-fixture-output-7f6a");
+   assert.equal(await evaluate(lookup("-matches")+".hidden&&"+lookup("-search-status")+".textContent.includes('Matching lines: 0')"),true);
+   await call("Browser.grantPermissions",{origin,permissions:["clipboardReadWrite","clipboardSanitizedWrite"]});
+   await evaluate(lookup("-copy")+".click()",true);
+   await until(()=>evaluate(lookup("-search-status")+".textContent.includes('Displayed output copied.')"),"output clipboard "+id);
+   assert.equal(await evaluate("navigator.clipboard.readText()",true),original);
+   await search(needle);
+  }
+  async function verifyOutputReset(id){
+   const prefix=JSON.stringify(id);
+   assert.equal(await evaluate("(()=>{const id="+prefix+";return document.getElementById(id+'-tools').hidden&&document.getElementById(id+'-search').value===''&&document.getElementById(id+'-matches').textContent===''&&document.getElementById(id+'-search-status').textContent==='';})()"),true);
+  }
+
   async function verifyBrowserBinary(select,click){
    await call("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dir});
    // Exercise actual Chromium native download of the bounded fallback on a
@@ -371,6 +395,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      await evaluate("document.getElementById('gha-items').querySelector('button').click()");
      await until(()=>evaluate("document.getElementById('gha-output').textContent.includes('error: fixture alpha')&&!document.getElementById('gha-jobs').disabled"),"GitHub logs "+mode);
      assert.ok(await evaluate("!document.getElementById('gha-output').textContent.includes('github_pat_fixture_')&&document.getElementById('gha-steps').textContent.includes('Unit tests')"));
+     await verifyOutputSearch("gha-output","error: fixture alpha");
      await click("gha-diagnose");
      await until(()=>evaluate("!document.getElementById('gha-analysis').hidden&&!document.getElementById('gha-analysis-copy').disabled"),"GitHub structured diagnostic "+mode);
      const envelope=await evaluate("JSON.parse(document.getElementById('gha-output').textContent)");
@@ -380,6 +405,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      assert.equal(diagnosis.intelligent_diagnostics.evidence[0].stream,"combined");
      assert.ok(await evaluate("document.getElementById('gha-analysis-summary').textContent.includes('Root cause is unconfirmed')&&document.getElementById('gha-analysis-summary').textContent.includes('Combined log excerpt')"));
      assert.ok(await evaluate("document.getElementById('gha-analysis-size').textContent.includes('Report size')"));
+     assert.equal(await evaluate("document.getElementById('gha-output-copy').hidden&&document.getElementById('gha-output-search').value===''"),true);
      assert.ok(await evaluate("Array.from(document.querySelectorAll('#gha-panel summary')).filter(n=>n.getClientRects().length).every(n=>n.getBoundingClientRect().height>=43.9)"));
      const baselineId="gha-run:"+fixture.baseline+":2",currentId="gha-run:"+fixture.run+":2";
      assert.equal(await evaluate("(()=>{const n=document.getElementById('gha-baseline');n.value="+JSON.stringify(baselineId)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()"),baselineId);
@@ -392,6 +418,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      assert.ok(comparisonEnvelope.result.findings.some(f=>f.status==="repeated"));
      await evaluate("(()=>{const n=document.getElementById('gha-baseline');n.value='';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
      assert.equal(await evaluate("document.getElementById('gha-analysis').hidden&&document.getElementById('gha-analysis-summary').children.length===0&&document.getElementById('gha-analysis-copy').disabled&&document.getElementById('gha-output').textContent===''&&document.getElementById('gha-compare').disabled"),true);
+     await verifyOutputReset("gha-output");
 
 
      await click("gha-artifacts");await until(()=>evaluate("document.getElementById('gha-items').textContent.includes('test-results')&&!document.getElementById('gha-artifacts').disabled"),"GitHub artifact page "+mode);
@@ -441,7 +468,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub revoked key "+mode);
     }
-    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,github_two_run_comparison:true,comparison_baseline_reset:true,github_summary_minimum_touch_target_px:44,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
+    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,local_output_search_copy:true,github_two_run_comparison:true,comparison_baseline_reset:true,github_summary_minimum_touch_target_px:44,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
@@ -757,6 +784,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await until(()=>evaluate("document.getElementById('job-output').textContent.includes('REPOSITORY_HTTP_404')"),"log rendering");
   assert.equal(await evaluate("document.getElementById('job-output').querySelectorAll('script,img').length"),0);
   assert.equal(await evaluate("Boolean(window.fixtureExecuted)"),false);
+  await verifyOutputSearch("job-output","REPOSITORY_HTTP_404");
   // Actual compact API -> decoded structured diagnostics -> exact reviewed JSON.
   assert.equal(await evaluate("document.getElementById('analysis-delta').disabled"),true);
   assert.equal(await click("#analysis-compact"),true);
@@ -794,6 +822,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
+  await verifyOutputReset("job-output");
   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('analysis-delta').disabled"),true);
   assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden&&document.getElementById('job-artifact-search').value===''"),true);
   assert.equal(await click("#disconnect"),true);
@@ -815,6 +844,13 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled&&!!document.querySelector('#mcp-runs button')"),"MCP authenticated runs");
    assert.equal(await click("#mcp-runs button"),true);
    await until(()=>evaluate("!document.getElementById('mcp-compact').disabled"),"MCP diagnostic selection");
+   assert.equal(await click("#mcp-job-list button"),true);
+   await until(()=>evaluate("!document.getElementById('mcp-job-panel').hidden&&!document.getElementById('mcp-job-read-log').disabled"),"MCP job log controls");
+   assert.equal(await click("#mcp-job-read-log"),true);
+   await until(()=>evaluate("document.getElementById('mcp-job-output').textContent.includes('REPOSITORY_HTTP_404')"),"MCP rendered log");
+   await verifyOutputSearch("mcp-job-output","REPOSITORY_HTTP_404");
+   assert.equal(await click("#mcp-job-close"),true);
+   await verifyOutputReset("mcp-job-output");
    assert.equal(await evaluate("document.getElementById('mcp-compare').disabled"),true);
    await keyboardNav("projects","mcp-project-center",true);
    await keyboardNav("comparison","mcp-comparison",false);
@@ -889,7 +925,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",two_run_comparison_web:Boolean(comparisonFixture),two_run_comparison_mcp:Boolean(comparisonFixture)&&edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,computed_contrast_samples:computedContrastSamples,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",two_run_comparison_web:Boolean(comparisonFixture),two_run_comparison_mcp:Boolean(comparisonFixture)&&edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,computed_contrast_samples:computedContrastSamples,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,local_output_search_copy:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
