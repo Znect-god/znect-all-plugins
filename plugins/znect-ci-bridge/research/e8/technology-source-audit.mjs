@@ -49,9 +49,29 @@ export function auditTechnologySources(license,ip,commit,tree){
   return {snapshot,tree_sha:tree.sha,records:register.length,source_lines:sourceLines,source_occurrences:occurrences,unique_source_paths:paths.size,pinned_blob_occurrences:pinned,unpin_occurrences:occurrences-pinned};
 }
 
+// Regression controls for the current 14-entry register snapshot.
+export function runControls(audit,license,ip,commit,tree){
+ const p="plugins/znect-ci-bridge/";
+ const tests=[
+ ["actual_snapshot",()=>audit(license,ip,commit,tree),null],
+ ["truncated_tree",()=>audit(license,ip,commit,{...tree,truncated:true}),"snapshot_identity"],
+ ["wrong_tree_identity",()=>audit(license,ip,commit,{...tree,sha:"0".repeat(40)}),"snapshot_identity"],
+ ["valid_length_wrong_hash",()=>audit(license.replace(/(src\/events\.ts \()[a-f0-9]{40}/,"$1"+"0".repeat(40)),ip,commit,tree),"source_blob_mismatch"],
+ ["missing_unpinned_path",()=>audit(license,ip,commit,{...tree,tree:tree.tree.filter(e=>e.path!==p+"src/providers/contract.ts")}),"source_missing_or_not_regular"],
+ ["symlink",()=>audit(license,ip,commit,{...tree,tree:tree.tree.map(e=>e.path===p+"src/events.ts"?{...e,mode:"120000"}:e)}),"source_missing_or_not_regular"],
+ ["duplicate_path",()=>audit(license,ip,commit,{...tree,tree:[...tree.tree,tree.tree.find(e=>e.path===p+"src/events.ts")]}),"duplicate_tree_path"],
+ ["path_traversal",()=>audit(license.replace("src/providers/contract.ts","src/../contract.ts"),ip,commit,tree),"source_locator_shape"],
+ ["missing_source_line",()=>audit(license.replace(/^Source: src\/events\.ts.*\n/m,""),ip,commit,tree),"source_line_inventory"],
+ ["wrong_snapshot",()=>audit(license,ip,{...commit,sha:"0".repeat(40)},tree),"snapshot_identity"]
+ ];
+ const checked=[];for(const [name,fn,expected] of tests){let err=null;try{fn()}catch(e){err=e.message}if(err!==expected)throw Error("control_failed:"+name);checked.push(name);}
+ return checked;
+}
+
 // Requires a complete local Git checkout containing the immutable register snapshot.
 // Does not fetch, write refs, call providers, or change the working tree.
-export function auditCheckout(root=fileURLToPath(new URL("../../",import.meta.url))){
+export function auditCheckout(){
+  const root=fileURLToPath(new URL("../../",import.meta.url));
   const license=readFileSync(new URL("../../LICENSE.md",import.meta.url),"utf8");
   const ip=JSON.parse(readFileSync(new URL("../../IP_RECORD.json",import.meta.url),"utf8"));
   const snapshot=ip?.technology_register?.source_snapshot;
@@ -64,7 +84,9 @@ export function auditCheckout(root=fileURLToPath(new URL("../../",import.meta.ur
     if(!m)throw Error("tree_entry_shape");
     return {mode:m[1],type:m[2],sha:m[3],path:m[4]};
   });
-  return auditTechnologySources(license,ip,{sha,tree:{sha:treeSha}},{sha:treeSha,truncated:false,tree});
+  const commit={sha,tree:{sha:treeSha}},snapshotTree={sha:treeSha,truncated:false,tree};
+  const receipt=auditTechnologySources(license,ip,commit,snapshotTree);
+  return {...receipt,controls:runControls(auditTechnologySources,license,ip,commit,snapshotTree)};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(auditCheckout(),null,2));}catch(e){console.error("Technology source audit FAILED (missing history or invalid evidence)");process.exitCode=1;}
