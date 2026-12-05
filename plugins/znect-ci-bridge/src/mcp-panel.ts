@@ -2,7 +2,7 @@ import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { REPORT_EXPORT_HELPERS } from "./report-export";
+import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER } from "./report-export";
 import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER, workspaceNavigation, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
@@ -36,12 +36,12 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 </section>
 <section class="panel" id="mcp-details-panel" hidden>
 <h2 style="font-size:1.05rem;margin:0 0 12px">Run details</h2>
-<div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button></div>
+<div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button><button id="mcp-save-json" type="button" disabled>Save reviewed JSON</button></div>
 <p id="mcp-details-status" class="status" role="status"></p>
 <div id="mcp-details-summary"></div>
 <div class="actions"><button id="mcp-compact" type="button" disabled>Preview compact report</button><button id="mcp-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p><div id="mcp-comparison" role="region" aria-label="Comparison" hidden><div class="actions"><label for="mcp-baseline">Baseline run</label><select id="mcp-baseline"></select><button id="mcp-compare" type="button" disabled>Compare runs</button></div><p class="small">Choose an observed run</p></div><div id="mcp-analysis" hidden><div id="mcp-analysis-results"></div><p id="mcp-analysis-meta" role="status" class="meta"></p><p id="mcp-analysis-checkpoint" class="small" style="overflow-wrap:anywhere"></p><button id="mcp-analysis-discard" type="button">Discard</button></div>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
-<pre id="mcp-output" tabindex="0"></pre>
+<p id="mcp-raw-meta" class="meta" role="status"></p><pre id="mcp-output" tabindex="0"></pre>
 <div id="mcp-job-list"></div>
 </section>
 <section class="panel" id="mcp-job-panel" hidden>
@@ -72,6 +72,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   ${PROJECT_CENTER_HELPER}
   ${RUN_ANALYSIS_HELPER}
   ${REPORT_EXPORT_HELPERS}
+  ${REVIEWED_JSON_SAVE_HELPER}
   ${PRIVATE_SECURITY_STATUS_HELPER}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
@@ -188,14 +189,14 @@ export const MCP_PANEL_SCRIPT=String.raw`
     updateArtifactMeta();controls(!!active);
   }
   if(artifactFilter){artifactSearch.addEventListener("input",()=>{if(active)return;clearArtifactPreview();refreshArtifactFilter();});artifactFormatSelect.addEventListener("change",()=>{if(active)return;clearArtifactPreview();refreshArtifactFilter();});artifactSelect.addEventListener("change",()=>{if(active)return;clearArtifactPreview();updateArtifactMeta();controls(false);});}
-  function controls(busy){catalogControls(busy);for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;get("mcp-compact").disabled=busy||!verifiedAccess||!selectedRun;get("mcp-delta").disabled=busy||!verifiedAccess||!selectedRun||!compactSnapshot;get("mcp-analysis-discard").disabled=busy;get("mcp-baseline").disabled=busy||!selectedRun;get("mcp-compare").disabled=busy||!verifiedAccess||!selectedRun||!observedRuns.has(get("mcp-baseline").value)||get("mcp-baseline").value===selectedRun;
+  function controls(busy){catalogControls(busy);for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;get("mcp-save-json").disabled=busy||!verifiedAccess||!selectedRun||!raw;get("mcp-compact").disabled=busy||!verifiedAccess||!selectedRun;get("mcp-delta").disabled=busy||!verifiedAccess||!selectedRun||!compactSnapshot;get("mcp-analysis-discard").disabled=busy;get("mcp-baseline").disabled=busy||!selectedRun;get("mcp-compare").disabled=busy||!verifiedAccess||!selectedRun||!observedRuns.has(get("mcp-baseline").value)||get("mcp-baseline").value===selectedRun;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
     get("mcp-job-read-artifact").disabled=busy||!selectedJob||!diagnosticArtifactPath(selectedArtifact()?.path);if(artifactFilter){artifactSearch.disabled=busy;artifactFormatSelect.disabled=busy;artifactSelect.disabled=busy;}
   }
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearJob(){selectedJob="";stepChoices=[];resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";get("mcp-job-name").textContent="";get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
-  function clearAnalysis(reset){reviewKind=null;if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
+  function clearAnalysis(reset){reviewKind=null;if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint","mcp-raw-meta"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
   function clearDetails(){clearAnalysis(true);get("mcp-comparison").hidden=true;get("mcp-baseline").replaceChildren();selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
@@ -281,7 +282,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if((!token&&!sessionActive)||!validJobId(id)||!observedRuns.has(id)||active)return;
     clearAnalysis(true);get("mcp-comparison").hidden=true;clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):""));renderSummary(data);renderJobs(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
@@ -437,7 +438,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-analysis-discard").addEventListener("click",()=>{clearAnalysis(false);raw="";output.textContent="";controls(!!active);});
   get("mcp-diagnose").addEventListener("click",function(){openRun(selectedRun,true);});
   get("mcp-copy-endpoint").addEventListener("click",async function(){try{await navigator.clipboard.writeText(endpoint);status("mcp-copy-status","Endpoint copied.");}catch{status("mcp-copy-status","Clipboard access is unavailable in this browser.");}});
-  get("mcp-copy-json").addEventListener("click",async function(){if(!raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
+  get("mcp-save-json").addEventListener("click",function(){if(active||!verifiedAccess||!selectedRun||!raw||output.textContent!==raw)return;status("mcp-details-status",requestReviewedJsonDownload(raw,project.value));});
+  get("mcp-copy-json").addEventListener("click",async function(){if(active||!verifiedAccess||!selectedRun||!raw||output.textContent!==raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
   window.addEventListener("pagehide",disconnect);
   mountConnectionFiles(accessToken,applyScope,function(){lastConnectAttempt=null;get("mcp-connect").click();return lastConnectAttempt;});
   sessionControl=mountBrowserSession("mcp",accessToken,function(){connect(true);},function(){sessionActive=true;token="";input.value="";},function(){logout(false);},function(){return epoch===0&&!input.value;});
