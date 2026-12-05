@@ -1,0 +1,301 @@
+{
+  "kind": "native_standard_circleci_balanced_repeat",
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "source_blobs": {
+    "src/artifact-admission.ts": "12d3a9026c060316cce5697ce74af40649bebdbf",
+    "src/bridge-info.ts": "de1d4da78dadd522e5120c4ef949547ddc570f06",
+    "src/browser-session-ui.ts": "da6fbadffeb910347e766f7c35f60e4ae87fa665",
+    "src/browser-session.ts": "015253fbfe974bbbff893b4aca23fc8fada3886c",
+    "src/circleci-v3.ts": "9e739a3202013279951a65f17f8bde8846cd26f6",
+    "src/configured-relay.ts": "90d2a406ff071a9e7c65fe9d2533e9f539b435f2",
+    "src/connection-files.ts": "fb212cebd36f29ab184a874937f2ad0742ab187c",
+    "src/connection-panel.ts": "687e1f4926d21d3d44ca67d2c05a28a1b674d98a",
+    "src/correlation.ts": "f6631669297d4c2a834b99a0444c6d92052e5aac",
+    "src/diagnostic-artifacts.ts": "dbe2b814fba85136ae23a30cae2a8a50f6c61917",
+    "src/diagnostic-comparison.ts": "5533f47424dc45f8a776518568ac6927379d10cf",
+    "src/diagnostic-completeness.ts": "8526399e096c35431d52a602551023659d387228",
+    "src/events.ts": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce",
+    "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+    "src/github-actions-diagnostics.ts": "6726fb55c8b9a0fa5673c10cec9408407df14130",
+    "src/github-actions-ui.ts": "668b253d5d576dff77ca8e6d3998a3efbecf3639",
+    "src/github-actions-zip.mjs": "4eb6c463b2da67a8a4ee0168d5e4a4eab01bc514",
+    "src/intelligent-diagnostics.ts": "67fd2d895ecff17ed81c220ee1918f5789c65ce5",
+    "src/job-diagnostics-ui.ts": "9ed28864931a0c6f1041ee25fbdd4c3d2f42b911",
+    "src/large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+    "src/managed-setup.ts": "c368898c1b55ff4444e9292d7634c0a4881f5769",
+    "src/native-artifact.ts": "c775c2b39ebf752854741a261262e5113caecf2f",
+    "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "src/normalize-test-results.ts": "191af322033af9403d819017c68041f875836a3a",
+    "src/oauth-do-storage.ts": "658dc45772afbe80c1fccade043aab0e894edbb2",
+    "src/oauth-resource.ts": "693be0dd4d24b7208f1f505e63fe48e397ca686c",
+    "src/private-pilot.ts": "7fc37cffd993819f0da14256cfc294ca18955150",
+    "src/project-discovery.ts": "e609dab44f3111d7002a3ce9fd6a10a7a5345b5a",
+    "src/provenance.ts": "cf90c9efa1e162b9c2dabe3b31b3fb10ed8ebf52",
+    "src/providers/circleci.ts": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737",
+    "src/providers/contract.ts": "20d2bc7c2b75c5d0eb61a56c008d4c4f38018890",
+    "src/providers/github-actions.mjs": "0a33de93f1d0c57866fd92b01436e794c503f52b",
+    "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "src/registry.ts": "29fdc36d38678fccea78340dbbe25d882d16c5d1",
+    "src/report-export.ts": "f620391e18ec8b8585e68934e253c8916b843b8d",
+    "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "src/setup-ui.ts": "d490cd58e231b4662703e7760628b3d717a23821",
+    "src/standard.ts": "c3a7f9a90cd7a964f7752204a7ee3e147f586080",
+    "src/ui-preferences.ts": "d86e9a4229328c7d7468d874213a1c79c8954b0a",
+    "src/ui.ts": "fe234ebbf7622efc7ae3df715921a0e4ddbf51ec",
+    "scripts/browser-acceptance.mjs": "f655ab674bca8277f7a3c53c1cb192ddb5eb1a87",
+    "scripts/configured-relay.mjs": "54a480c11ea4a45feefd97938a393350f0362d29",
+    "scripts/prepare-relay-request.mjs": "fca5b8ba3ee34b08cc0191a92c5b424f4eaa78af",
+    "scripts/private-pilot-scheduler.mjs": "24690443338d12dc46eba93345d2f44bd2058977",
+    "scripts/private-report-relay.mjs": "54d2e08588a82e114e76a3c6a733118d61ede607",
+    "scripts/relay-product-identity.mjs": "49bbac4da64798a690646ad2cdf599b10b440e0c",
+    "scripts/standard-runtime-probe.mjs": "899122f47de71ec5fc398658b1833a01b206fb4f",
+    "scripts/two-project-live-probe.mjs": "05109a26e126f8028cc74765f6d2f974f010833a",
+    "scripts/workerd-relay-smoke.mjs": "1e2fa4d5482ad088124952b5f51751240911f996"
+  },
+  "rows": [
+    {
+      "kind": "plain",
+      "size": 1048576,
+      "credential_count": 0,
+      "samples": [
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 93.41,
+          "candidate_ms": 121.6
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 85.38,
+          "candidate_ms": 65.4
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 84.4,
+          "candidate_ms": 58.65
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 85,
+          "candidate_ms": 54.78
+        },
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 96.24,
+          "candidate_ms": 59.81
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 85.49,
+          "candidate_ms": 54.35
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 90.41,
+          "candidate_ms": 56.49
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 89.88,
+          "candidate_ms": 59.62
+        }
+      ],
+      "report_sha256": "4c3bc483036de41a7beded3053d84503591aed9a3bece519ce19d3ad8a82da95",
+      "baseline_p50_ms": 87.69,
+      "candidate_p50_ms": 59.14
+    },
+    {
+      "kind": "mixed",
+      "size": 1048576,
+      "credential_count": 0,
+      "samples": [
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 92.71,
+          "candidate_ms": 64.93
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 87.54,
+          "candidate_ms": 63.25
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 89.67,
+          "candidate_ms": 60.9
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 84.91,
+          "candidate_ms": 58.12
+        },
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 85.53,
+          "candidate_ms": 62.99
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 86.73,
+          "candidate_ms": 60.9
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 87.27,
+          "candidate_ms": 60.9
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 87.36,
+          "candidate_ms": 59.76
+        }
+      ],
+      "report_sha256": "cf4cc3b7acb3665dc09f4671e7d1560d54cb8f3eea0ee58a361e09ebb807377e",
+      "baseline_p50_ms": 87.32,
+      "candidate_p50_ms": 60.9
+    },
+    {
+      "kind": "warnings",
+      "size": 1048576,
+      "credential_count": 0,
+      "samples": [
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 96.51,
+          "candidate_ms": 94.34
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 99.75,
+          "candidate_ms": 100.52
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 98.9,
+          "candidate_ms": 93.7
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 92.76,
+          "candidate_ms": 95.01
+        },
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 95.46,
+          "candidate_ms": 101.31
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 98.85,
+          "candidate_ms": 101.06
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 97.38,
+          "candidate_ms": 102.34
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 97.83,
+          "candidate_ms": 98.69
+        }
+      ],
+      "report_sha256": "04a4d7c54de10270334cdd3e468f951dc1b00a07cd9ebb49fc143a48c8bcf529",
+      "baseline_p50_ms": 97.6,
+      "candidate_p50_ms": 99.6
+    },
+    {
+      "kind": "mixed",
+      "size": 26214400,
+      "credential_count": 0,
+      "samples": [
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 2326.6,
+          "candidate_ms": 1553.32
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 2158.46,
+          "candidate_ms": 1489.06
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 2230.49,
+          "candidate_ms": 1496.96
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 2165.73,
+          "candidate_ms": 1498.31
+        }
+      ],
+      "report_sha256": "a8eb01fd78ffde7b391c316a25f28a4b7d40c7383a1b652b3b402839c80a0822",
+      "baseline_p50_ms": 2198.11,
+      "candidate_p50_ms": 1497.64
+    },
+    {
+      "kind": "plain",
+      "size": 262144,
+      "credential_count": 200,
+      "samples": [
+        {
+          "step": 4093,
+          "reverse": false,
+          "baseline_ms": 122.09,
+          "candidate_ms": 110.83
+        },
+        {
+          "step": 65536,
+          "reverse": false,
+          "baseline_ms": 119.58,
+          "candidate_ms": 113.69
+        },
+        {
+          "step": 4093,
+          "reverse": true,
+          "baseline_ms": 121.37,
+          "candidate_ms": 111.96
+        },
+        {
+          "step": 65536,
+          "reverse": true,
+          "baseline_ms": 115.12,
+          "candidate_ms": 110.89
+        }
+      ],
+      "report_sha256": "f1701cf8680704133fc3f6a56dd08fc98084fa3639bd8d980ed089e3e28c4a53",
+      "baseline_p50_ms": 120.48,
+      "candidate_p50_ms": 111.43
+    }
+  ],
+  "limits": "Synthetic provider fetch and limiter; balanced order and two warmups; no live cloud CPU/RSS or external client TTFR."
+}
