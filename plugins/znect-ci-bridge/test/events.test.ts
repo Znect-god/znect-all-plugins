@@ -174,6 +174,22 @@ describe("Durable event inbox storage contract", () => {
         this.rows = this.rows.sort((a, b) => b.seq - a.seq).slice(0, keep);
         return { toArray: () => [] };
       }
+      if (sql.startsWith("SELECT seq, event_json FROM build_events WHERE happened_at >= ? ORDER BY seq DESC")) {
+        const cutoff = String(values[0]), limit = Number(values[1]);
+        return {
+          toArray: () => this.rows.filter((entry) => entry.happened_at >= cutoff)
+            .sort((a, b) => b.seq - a.seq).slice(0, limit)
+            .map((entry) => ({ seq: entry.seq, event_json: entry.event_json }))
+        };
+      }
+      if (sql.startsWith("SELECT seq, event_json FROM build_events WHERE seq > ? AND happened_at >= ?")) {
+        const after = Number(values[0]), cutoff = String(values[1]), limit = Number(values[2]);
+        return {
+          toArray: () => this.rows.filter((entry) => entry.seq > after && entry.happened_at >= cutoff)
+            .sort((a, b) => a.seq - b.seq).slice(0, limit)
+            .map((entry) => ({ seq: entry.seq, event_json: entry.event_json }))
+        };
+      }
       if (sql.startsWith("SELECT seq, event_json FROM build_events ORDER BY seq DESC")) {
         const limit = Number(values[0]);
         return {
@@ -250,6 +266,33 @@ describe("Durable event inbox storage contract", () => {
     // Read projection is not a storage migration; preserve replay keys and rows.
     expect(sql.rows).toHaveLength(4);
     expect(sql.rows[0].event_json).toContain("fixture-only");
+  });
+
+  it("filters expired history before pagination without deleting rows or replay keys on read", async () => {
+    const sql = new FakeSql();
+    const store = new BuildEventStore({ storage: { sql } } as unknown as DurableObjectState);
+    const valid = normalizeCircleCiWebhook(workflowPayload, "workflow-completed")!;
+    const now = Date.now(), age = 30 * 24 * 60 * 60 * 1000;
+    for (const [seq, expired] of [[1, false], [2, true], [3, false], [4, true]] as const) {
+      const id = "3888f21b-eaa7-38e3-8f3d-75a63bba000" + seq;
+      const happened_at = new Date(now - (expired ? age + 60000 : age - 60000)).toISOString();
+      sql.rows.push({ seq, event_id: id, happened_at, event_json: JSON.stringify({ ...valid, id, happened_at }) });
+      sql.seen.push({ event_id: id, happened_at });
+    }
+    const read = async (after: number, limit: number) => {
+      const r = await store.fetch(new Request("https://event-store/events?after=" + after + "&limit=" + limit));
+      expect(r.status).toBe(200);
+      return await r.json() as { events: Array<{ cursor: number }>; next_cursor: number };
+    };
+    const recent = await read(0, 1);
+    expect(recent.events.map(e => e.cursor)).toEqual([3]);
+    expect(recent.next_cursor).toBe(3);
+    const incremental = await read(1, 1);
+    expect(incremental.events.map(e => e.cursor)).toEqual([3]);
+    expect(incremental.next_cursor).toBe(3);
+    expect(await read(3, 10)).toEqual({ events: [], next_cursor: 3 });
+    expect(sql.rows).toHaveLength(4);
+    expect(sql.seen).toHaveLength(4);
   });
 
   it("retains replay protection after older events leave the 500-event history window", async () => {
