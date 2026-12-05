@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "df5e5f9bc0f1d38dc00fc7bf23f5c31a9246b28a",
+    "license_git_blob_sha1": "09a539fef726a9ec5fad87293dbf02d5e5c84aa7",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,13 +178,13 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "df5e5f9bc0f1d38dc00fc7bf23f5c31a9246b28a",
+    "license_git_blob_sha1": "09a539fef726a9ec5fad87293dbf02d5e5c84aa7",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "72f6a2157ce541713d71b1fde93bb2877199b418",
+    "catalog_git_blob_sha1": "661b7c2b50c48bc146e2a34d83b1331f15af88e2",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
-    "guide_index_git_blob_sha1": "dc27cb3fdd3093967e7ac54735ebf46101befba3",
+    "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
     "commercial_entries": [
       "ZNECT-CIB-TECH-001",
       "ZNECT-CIB-TECH-002",
@@ -209,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "fcfa18604cf0c03f93443153e018601a524b44d5",
+    "current_document_tree": "cb59afc03aa41e2e49122b4b62c65c833670f251",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -224,6 +224,26 @@
       "previous_license_git_blob_sha1": "5c710cbcf10c136bb2d0b9766e8b13d9d33d5009",
       "previous_catalog_git_blob_sha1": "74d2ab1c9bd70c981db8afe3f47fbd6e860b8798",
       "status": "Public naming only; prior grant and source scope preserved; trademark clearance not performed."
+    },
+    "research_record_policy": "Immediately document new original research with guide and provenance; no new grant unless explicitly granted exact scope, existing ZTAL-1.0 entries unchanged."
+  },
+  "pending_research": [
+    {
+      "id": "ZNECT-CIB-TECH-015",
+      "public_name": "Znect ContextSeal",
+      "status": "RESEARCH",
+      "commercial_grant": false,
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
+      "guide_git_blob_sha1": "d97b83722ea2e8e30b215474ea824e6989e8ba35",
+      "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
+      "origin_path": "research/e9/json-redaction-context.mjs",
+      "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
+      "verification_path": "research/e9/json-redaction-context-route.mjs",
+      "verification_blob": "062a20795b0af16e4bf120dc436406ebfcae9008",
+      "receipt_path": "research/e9/json-redaction-context-route-20261206.json",
+      "receipt_blob": "8c46979d14479c2a99dbdb2f30f0cf37a49705fa",
+      "candidate_source_sha256": "5b40807fdcb7c9d6ac317e281ad4cd9a0515ada328cfc2f1c1eabbb0eacf53b3",
+      "license_status": "Documented original research; new grant pending exact acceptance and explicit ZTAL-1.1 cataloguing; prior rights preserved."
     }
-  }
+  ]
 }

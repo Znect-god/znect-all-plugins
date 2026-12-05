@@ -486,5 +486,24 @@
       "ZNECT-CIB-TECH-012",
       "ZNECT-CIB-TECH-013"
     ]
-  }
+  },
+  "pending_research": [
+    {
+      "id": "ZNECT-CIB-TECH-015",
+      "public_name": "Znect ContextSeal",
+      "status": "RESEARCH",
+      "commercial_grant": false,
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
+      "guide_git_blob_sha1": "d97b83722ea2e8e30b215474ea824e6989e8ba35",
+      "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
+      "origin_path": "research/e9/json-redaction-context.mjs",
+      "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
+      "verification_path": "research/e9/json-redaction-context-route.mjs",
+      "verification_blob": "062a20795b0af16e4bf120dc436406ebfcae9008",
+      "receipt_path": "research/e9/json-redaction-context-route-20261206.json",
+      "receipt_blob": "8c46979d14479c2a99dbdb2f30f0cf37a49705fa",
+      "candidate_source_sha256": "5b40807fdcb7c9d6ac317e281ad4cd9a0515ada328cfc2f1c1eabbb0eacf53b3",
+      "license_status": "Documented original research; new grant pending exact acceptance and explicit ZTAL-1.1 cataloguing; prior rights preserved."
+    }
+  ]
 }

@@ -99,6 +99,18 @@ Owner-approved designation, 2026-12-05. These names identify the same existing t
 
 ---
 
+## 10. Research pipeline and mandatory technology records / Исследования и обязательная фиксация технологий
+
+Owner reaffirmed on 2026-12-06: record every new original project implementation or research development as it is created, with its stable ID, public designation, separate integration guide, precise source/evidence, status and limitations. Screen potentially patentable details before disclosure. Pending research records are distinct from the expressly granted source allowlist; they do not automatically extend previous grants or claim title, trademark registration, or worldwide novelty. A new commercial grant, if appropriate, requires an explicit exact-material record under the prospective ZTAL-1.1 terms. Preserve all earlier grants and third-party rights.
+
+| Permanent ID | Public designation | Status | Commercial grant | Separate guide |
+|---|---|---|---|---|
+| ZNECT-CIB-TECH-015 | Znect ContextSeal | RESEARCH | Pending — no new grant | [Integration and verification](documentation/technologies/ZNECT-CIB-TECH-015.md) |
+
+Znect ContextSeal: revalidated traversal-local structured redaction context reuse. Original research harness at d2f1bfaf43a725363bab489e21a47d039da1991b, blob 95c603feb3ad2e87d6d9c348da25ad1fefc02e29; route harness blob 062a20795b0af16e4bf120dc436406ebfcae9008. Known general principles remain outside any claim. Not integrated or independently cleared. See pending_research in TECHNOLOGY_CATALOG.json for the separate evidence metadata.
+
+---
+
 # Appendix A — Znect CI Bridge technology and attribution register
 # Приложение A — реестр технологических разработок и их происхождения
 

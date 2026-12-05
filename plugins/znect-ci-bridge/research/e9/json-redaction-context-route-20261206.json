@@ -1,0 +1,195 @@
+{
+  "kind": "native_standard_structured_redaction_route_compact_transcription",
+  "source_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
+  "source_archive": {
+    "artifact_id": 15950870458,
+    "zip_sha256": "232b7bdf3843e1a8503a2e843aa70fca7d14187b229e51ed8635349d613ebe4d",
+    "inner_tar_verified": true
+  },
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "executed_harness_git_blob": "062a20795b0af16e4bf120dc436406ebfcae9008",
+  "executed_harness_sha256": "b4952639b107cee7ea5535f26533768eef383eb1a1846c234152f0ce7cad648d",
+  "original_local_receipt_git_blob": "af8a5c92d89345b9b56791099c4d2db0bd2076d5",
+  "original_local_receipt_sha256": "a45c2d4408a011dab8a195c4947a68699a86576b0475f4e3dcd4df47603604b4",
+  "byte_identical_original_receipt_uploaded": false,
+  "source_blobs_recorded_by_harness": 49,
+  "independently_pinned": {
+    "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "src/standard.ts": "c3a7f9a90cd7a964f7752204a7ee3e147f586080",
+    "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02"
+  },
+  "candidate_source_sha256": "5b40807fdcb7c9d6ac317e281ad4cd9a0515ada328cfc2f1c1eabbb0eacf53b3",
+  "warmup_pairs": 9,
+  "timed_pairs": 45,
+  "negative_and_checkpoint_controls": 9,
+  "all_pairs_byte_identical": true,
+  "rows": [
+    {
+      "route": "circleci-diagnostics",
+      "configured_github_connections": 0,
+      "provider_gets": 10,
+      "bytes": 6833,
+      "baseline_ms": 5.054684,
+      "candidate_ms": 3.844976,
+      "baseline_host_cpu_ms": 8.983,
+      "candidate_host_cpu_ms": 9.879,
+      "body_sha256": "7ef428ee1870ed54d268b645f10b1057adf858213878284f27070c5fb40206dd",
+      "samples": 5
+    },
+    {
+      "route": "circleci-diagnostics",
+      "configured_github_connections": 1,
+      "provider_gets": 10,
+      "bytes": 6820,
+      "baseline_ms": 6.119966,
+      "candidate_ms": 3.373014,
+      "baseline_host_cpu_ms": 13.47,
+      "candidate_host_cpu_ms": 10.06,
+      "body_sha256": "a24fa5515e404e3a6dd09b0a14ceb400127db577ed353172ca1497a4af0505c7",
+      "samples": 5
+    },
+    {
+      "route": "circleci-diagnostics",
+      "configured_github_connections": 50,
+      "provider_gets": 10,
+      "bytes": 6820,
+      "baseline_ms": 19.610923,
+      "candidate_ms": 5.751721,
+      "baseline_host_cpu_ms": 27.926,
+      "candidate_host_cpu_ms": 9.06,
+      "body_sha256": "a24fa5515e404e3a6dd09b0a14ceb400127db577ed353172ca1497a4af0505c7",
+      "samples": 5
+    },
+    {
+      "route": "circleci-compact",
+      "configured_github_connections": 0,
+      "provider_gets": 10,
+      "bytes": 3458,
+      "baseline_ms": 6.213667,
+      "candidate_ms": 4.017697,
+      "baseline_host_cpu_ms": 13.483,
+      "candidate_host_cpu_ms": 8.596,
+      "body_sha256": "9d1ff388be6a143bf0e6e52ea323dbfd843d12ba9c77618b9c18ccc2cf8100bf",
+      "samples": 5
+    },
+    {
+      "route": "circleci-compact",
+      "configured_github_connections": 50,
+      "provider_gets": 10,
+      "bytes": 3458,
+      "baseline_ms": 27.925525,
+      "candidate_ms": 8.159489,
+      "baseline_host_cpu_ms": 38.384,
+      "candidate_host_cpu_ms": 15.175,
+      "body_sha256": "9d1ff388be6a143bf0e6e52ea323dbfd843d12ba9c77618b9c18ccc2cf8100bf",
+      "samples": 5
+    },
+    {
+      "route": "github-diagnostics",
+      "configured_github_connections": 1,
+      "provider_gets": 7,
+      "bytes": 3464,
+      "baseline_ms": 4.673786,
+      "candidate_ms": 3.823354,
+      "baseline_host_cpu_ms": 9.013,
+      "candidate_host_cpu_ms": 10.48,
+      "body_sha256": "e61210384201f704f2b45a2d3a9029ac8a2115acb8f3bc4414fe3b0c41275e7e",
+      "samples": 5
+    },
+    {
+      "route": "github-diagnostics",
+      "configured_github_connections": 50,
+      "provider_gets": 7,
+      "bytes": 3464,
+      "baseline_ms": 15.817244,
+      "candidate_ms": 5.715175,
+      "baseline_host_cpu_ms": 25.938,
+      "candidate_host_cpu_ms": 12.456,
+      "body_sha256": "e61210384201f704f2b45a2d3a9029ac8a2115acb8f3bc4414fe3b0c41275e7e",
+      "samples": 5
+    },
+    {
+      "route": "github-comparison",
+      "configured_github_connections": 1,
+      "provider_gets": 14,
+      "bytes": 3270,
+      "baseline_ms": 4.766025,
+      "candidate_ms": 4.320332,
+      "baseline_host_cpu_ms": 9.467,
+      "candidate_host_cpu_ms": 10.819,
+      "body_sha256": "2d7f75416bfc442c0d47eb1dfbdcd3f3eb09f8771af43d2929ce06080643a1c7",
+      "samples": 5
+    },
+    {
+      "route": "github-comparison",
+      "configured_github_connections": 50,
+      "provider_gets": 14,
+      "bytes": 3270,
+      "baseline_ms": 15.796391,
+      "candidate_ms": 6.600079,
+      "baseline_host_cpu_ms": 23.228,
+      "candidate_host_cpu_ms": 9.05,
+      "body_sha256": "2d7f75416bfc442c0d47eb1dfbdcd3f3eb09f8771af43d2929ce06080643a1c7",
+      "samples": 5
+    }
+  ],
+  "controls": [
+    {
+      "route": "cc",
+      "control": "unauthorized",
+      "status": 401,
+      "provider_gets": 0
+    },
+    {
+      "route": "cc",
+      "control": "rate_limited",
+      "status": 429,
+      "provider_gets": 7
+    },
+    {
+      "route": "cc",
+      "control": "foreign",
+      "status": 502,
+      "provider_gets": 3
+    },
+    {
+      "route": "cc",
+      "control": "invalid_analysis",
+      "status": 400,
+      "provider_gets": 0
+    },
+    {
+      "route": "gh",
+      "control": "unauthorized",
+      "status": 401,
+      "provider_gets": 0
+    },
+    {
+      "route": "gh",
+      "control": "rate_limited",
+      "status": 429,
+      "provider_gets": 6
+    },
+    {
+      "route": "gh",
+      "control": "foreign",
+      "status": 502,
+      "provider_gets": 1
+    },
+    {
+      "route": "gh",
+      "control": "untrusted_redirect_partial_report_no_storage_fetch",
+      "status": 200,
+      "provider_gets": 6
+    },
+    {
+      "route": "compact",
+      "control": "delta_checkpoint",
+      "status": 200,
+      "provider_gets": 10
+    }
+  ],
+  "limitations": "Synthetic fetch/limiter, local native Standard; no external provider, live Worker CPU/memory, real client TTFR or MCP transport. Host CPU median regressed for CC with 0 and GH/comparison with 1; retain research-only status. No claims of independent security or legal clearance."
+}

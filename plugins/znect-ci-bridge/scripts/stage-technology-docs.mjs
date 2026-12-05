@@ -24,6 +24,11 @@ export function technologyFiles(catalog,entries){
   need(Array.isArray(e.reference_files)&&e.reference_files.every(pathOk)&&Array.isArray(e.verification_sources)&&e.verification_sources.every(x=>typeof x==="string"&&/^test\/[A-Za-z0-9._/-]+$/.test(x)&&x.split("/").every(y=>y&&y!=="."&&y!=="..")),"Invalid technology reference.");
   paths.push(e.guide);
  }
+ need(Array.isArray(catalog.pending_research),"Missing pending technology inventory.");
+ for(const e of catalog.pending_research){
+  need(id.test(e?.id||"")&&!seen.has(e.id)&&e.status==="RESEARCH"&&e.commercial_grant===false&&typeof e.public_name==="string"&&/^Znect [A-Za-z][A-Za-z0-9]+$/.test(e.public_name)&&!publicNames.has(e.public_name)&&e.guide==="documentation/technologies/"+e.id+".md"&&sha.test(e.guide_git_blob_sha1||"")&&sha.test(e.origin_revision||"")&&pathOk(e.origin_path)&&sha.test(e.origin_blob||"")&&pathOk(e.verification_path)&&sha.test(e.verification_blob||""),"Invalid pending technology record.");
+  seen.add(e.id);publicNames.add(e.public_name);paths.push(e.guide);
+ }
  return paths;
 }
 const regular=(root,path)=>{const file=join(root,path),s=lstatSync(file);need(s.isFile()&&!s.isSymbolicLink()&&s.size<=200000,"Invalid technology document: "+path);return readFileSync(file);};
@@ -44,6 +49,12 @@ export function verifyTechnologyDocs(root){
  need(reg.guide_index_git_blob_sha1===blob(indexBytes),"Technology guide index mismatch.");
  for(const e of catalog.entries)need(index.includes("]("+e.id+".md)"),"Technology guide missing from index.");
  for(const e of catalog.entries)if(e.public_name)need(index.includes("]("+e.id+".md) | **"+e.public_name+"**"),"Technology public name missing from index.");
+ need(JSON.stringify(catalog.pending_research)===JSON.stringify(ip.pending_research),"Pending technology evidence mismatch.");
+ for(const e of catalog.pending_research){
+  const bytes=regular(root,e.guide),doc=bytes.toString("utf8");
+  need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — "+e.public_name+" — ")&&doc.includes("**Status:** RESEARCH")&&doc.includes(e.origin_revision)&&doc.includes(e.origin_blob)&&doc.includes(e.verification_blob)&&doc.includes(support)&&doc.includes("../../TECHNOLOGY_LICENSE.md")&&index.includes("]("+e.id+".md) | **"+e.public_name+"**")&&grant.includes("| "+e.id+" | "+e.public_name+" | RESEARCH | Pending — no new grant |"),"Pending technology guide identity mismatch.");
+ }
+
  return paths;
 }
 export function stageTechnologyDocs(source,dest){
