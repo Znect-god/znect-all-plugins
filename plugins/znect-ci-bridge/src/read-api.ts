@@ -104,6 +104,9 @@ function boundedJson(serialized: string, maxChars: number): Response {
 }
 
 const MAX_EVENT_PAGE_BYTES = 60_000;
+// Mirror the event-store retention and clock-skew policy at the read boundary.
+const EVENT_PAGE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const EVENT_PAGE_MAX_FUTURE_MS = 5 * 60 * 1000;
 const EVENT_PAGE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EVENT_PAGE_FIELDS = new Set([
   "cursor", "id", "type", "happened_at", "project_slug", "pipeline_id", "pipeline_number",
@@ -165,6 +168,7 @@ async function readEventPage(
     throw new Error("Event storage returned an invalid event page.");
   }
 
+  const now = Date.now();
   const cursors = new Set<number>();
   const parsedCursors: number[] = [];
   for (const item of page.events) {
@@ -180,7 +184,9 @@ async function readEventPage(
         typeof event.project_slug !== "string" || event.project_slug.length > 256 ||
         !acceptedProjectSlugs.has(event.project_slug) ||
         typeof event.happened_at !== "string" || !Number.isFinite(Date.parse(event.happened_at)) ||
-        new Date(event.happened_at).toISOString() !== event.happened_at) {
+        new Date(event.happened_at).toISOString() !== event.happened_at ||
+        Date.parse(event.happened_at) < now - EVENT_PAGE_MAX_AGE_MS ||
+        Date.parse(event.happened_at) > now + EVENT_PAGE_MAX_FUTURE_MS) {
       throw new Error("Event storage returned an invalid event page.");
     }
     for (const [key, max] of Object.entries(EVENT_PAGE_STRING_LIMITS)) {
@@ -194,7 +200,8 @@ async function readEventPage(
       let workflowUrl: URL;
       try { workflowUrl = new URL(String(event.workflow_url)); }
       catch { throw new Error("Event storage returned an invalid event page."); }
-      if (workflowUrl.protocol !== "https:" || workflowUrl.hostname !== "app.circleci.com" ||
+      if (String(event.workflow_url).includes("?") || String(event.workflow_url).includes("#") ||
+          workflowUrl.protocol !== "https:" || workflowUrl.hostname !== "app.circleci.com" ||
           (workflowUrl.port !== "" && workflowUrl.port !== "443") ||
           workflowUrl.username || workflowUrl.password || workflowUrl.toString() !== event.workflow_url) {
         throw new Error("Event storage returned an invalid event page.");
