@@ -172,8 +172,22 @@ test("staging creation uses a separate temporary token and fails closed without 
  assert.ok(activation.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
  assert.ok(!activation.includes("secrets.CLOUDFLARE_API_TOKEN"));
  assert.ok(activation.includes("deploy/public/staging-activate.mjs"));
- const trial=workflow.slice(workflow.indexOf("  staging_binary_preview:\n"),workflow.indexOf("  control:\n"));
+ // Match exact job blocks rather than letting an old slice include later jobs.
+ const jobs=new Map([...workflow.matchAll(/^  ([a-z_]+):\n([\s\S]*?)(?=^  [a-z_]+:\n|(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
+ const trial=jobs.get("staging_binary_preview"),inspect=jobs.get("staging_observability_inspect"),delivery=jobs.get("staging_route_delivery");
  assert.ok(trial.includes("[cibridge-binary-preview]")&&trial.includes("deploy/public/staging-binary-preview.mjs"));
  assert.ok(trial.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN")&&!trial.includes("secrets.CLOUDFLARE_API_TOKEN"));
- assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,5);
+ assert.ok(inspect.includes("[cibridge-staging-observability]")&&inspect.includes("deploy/public/staging-observability-inspect.mjs"));
+ assert.ok(inspect.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN")&&!inspect.includes("secrets.CLOUDFLARE_API_TOKEN"));
+ assert.ok(inspect.includes("Validate exact fresh request")&&inspect.includes("--self-test")&&inspect.includes("Read current isolated staging settings without modification"));
+ assert.ok(inspect.indexOf("--self-test")<inspect.indexOf("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
+ assert.ok(delivery.includes("[cibridge-staging-route-delivery]")&&delivery.includes("deploy/public/staging-route-delivery.mjs"));
+ assert.ok(delivery.includes("secrets.CIRCLECI_ACCEPTANCE_TOKEN")&&!delivery.includes("secrets.CLOUDFLARE_API_TOKEN")&&!delivery.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
+ assert.ok(jobs.get("control").includes("!contains(github.event.head_commit.message, '[cibridge-staging-observability]')"));
+ assert.ok(jobs.get("control").includes("!contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]')"));
+ const expected=["staging_update_upload","staging_activate","staging_binary_preview","staging_observability_inspect","control"].sort();
+ const actual=[...jobs].filter(([,body])=>body.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN")).map(([name])=>name).sort();
+ assert.deepEqual(actual,expected);
+ for(const name of expected)assert.equal(jobs.get(name).split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,2,name);
+ assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,expected.length+1);
 });
