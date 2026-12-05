@@ -536,6 +536,8 @@ describe("Worker HTTP boundary", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
     expect(response.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    expect(response.headers.get("content-security-policy")?.match(/img-src [^;]+/g)).toEqual(["img-src data:"]);
+    expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     const html = await response.text();
     expect(html).toContain("Znect CI Bridge");
     expect(html).toContain("/api/v1/runs");
@@ -548,6 +550,8 @@ describe("Worker HTTP boundary", () => {
     const response=await worker.fetch(new Request("https://bridge.example/connect/mcp"),env,ctx);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    expect(response.headers.get("content-security-policy")?.match(/img-src [^;]+/g)).toEqual(["img-src data:"]);
+    expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     const html=await response.text();
     expect(html).toContain('href="/connect/mcp" rel="noreferrer" aria-current="page"');
     expect(html).toContain('id="mcp-endpoint">/mcp</code>');
