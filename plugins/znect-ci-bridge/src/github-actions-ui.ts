@@ -154,8 +154,9 @@ function comparisonView(data,baseline,selected){
 function analysisLine(parent,tag,format){
  const n=document.createElement(tag);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,format);else n.textContent=format(key=>key);parent.append(n);return n;
 }
-function showAnalysis(data,view,kind,selected){
- const serialized=JSON.stringify(data,null,2);const bytes=new TextEncoder().encode(serialized).length;if(bytes>600000)throw Error("Invalid GitHub response.");
+function showAnalysis(envelope,view,kind,selected){
+ resultOf(envelope);
+ const serialized=JSON.stringify(envelope,null,2);const bytes=new TextEncoder().encode(serialized).length;if(bytes>600000)throw Error("Invalid GitHub response.");
  const box=get("analysis-summary");box.replaceChildren();
  const line=(key)=>analysisLine(box,"p",tr=>tr(key));
  if(kind==="diagnostic"){
@@ -177,13 +178,13 @@ function showAnalysis(data,view,kind,selected){
 get("analysis-copy").onclick=async()=>{const r=reviewedReport;if(controller||!verified||!r||r.run!==run||r.project!==scope.project_id||r.connection!==scope.connection_id)return;try{await navigator.clipboard.writeText(r.serialized);if(reviewedReport===r)say("Reviewed JSON copied. Nothing has been sent to an AI.");}catch{if(reviewedReport===r)say("Clipboard access is unavailable in this browser.");}};
 get("diagnose").onclick=()=>work(async(signal,current)=>{
  const selected=run;if(!selected)return;
- const data=resultOf(await read("/api/v1/github-actions/runs/"+selected+"/diagnostics","github_actions_diagnose_run",{...scope,run_id:selected},signal));
- if(current()&&run===selected){showAnalysis(data,diagnosticView(data,selected),"diagnostic",selected);say("GitHub data loaded.");}
+ const envelope=await read("/api/v1/github-actions/runs/"+selected+"/diagnostics","github_actions_diagnose_run",{...scope,run_id:selected},signal);
+ if(current()&&run===selected){const data=resultOf(envelope);showAnalysis(envelope,diagnosticView(data,selected),"diagnostic",selected);say("GitHub data loaded.");}
 });
 get("compare").onclick=()=>work(async(signal,current)=>{
  const selected=run,baseline=get("baseline").value;if(!selected||!observedRuns.some(x=>x.id===baseline)||selected===baseline)return;
- const data=resultOf(await read("/api/v1/github-actions/comparison","github_actions_compare_runs",{...scope,baseline_run_id:baseline,current_run_id:selected},signal));
- if(current()&&run===selected){showAnalysis(data,comparisonView(data,baseline,selected),"comparison",selected);say("GitHub data loaded.");}
+ const envelope=await read("/api/v1/github-actions/comparison","github_actions_compare_runs",{...scope,baseline_run_id:baseline,current_run_id:selected},signal);
+ if(current()&&run===selected){const data=resultOf(envelope);showAnalysis(envelope,comparisonView(data,baseline,selected),"comparison",selected);say("GitHub data loaded.");}
 });
 async function loadItems(kind,n,signal,current){
  const selected=run;if(!selected||!identity(selected,"run"))return;
