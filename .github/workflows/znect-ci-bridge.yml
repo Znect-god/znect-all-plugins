@@ -207,6 +207,27 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research ContextSeal full Combined HTTP routes (local workerd, no deployment)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[contextseal-routes]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/contextseal-route-worker"
+          node --check research/e9/contextseal-combined-route-resources.mjs
+          node research/e9/contextseal-prepare-fixed.mjs worker "$PWD" "$candidate"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (cd "$candidate" && ./node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/contextseal-route-bundle")
+          node research/e9/contextseal-combined-route-resources.mjs "$RUNNER_TEMP/combined-worker/index.js" "$RUNNER_TEMP/contextseal-route-bundle/index.js" "$PWD" "$candidate" "$RUNNER_TEMP/contextseal-combined-route-resources.json"
+          test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
+      - name: Retain ContextSeal full Combined route research evidence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[contextseal-routes]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: contextseal-combined-route-resources-${{ github.sha }}
+          path: ${{ runner.temp }}/contextseal-combined-route-resources.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"

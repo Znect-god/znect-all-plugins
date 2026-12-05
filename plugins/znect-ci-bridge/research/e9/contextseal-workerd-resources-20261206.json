@@ -1,0 +1,99 @@
+{
+  "kind": "independently-recalculated-local-workerd-resource-receipt",
+  "source_revision": "968136336b7411599e1e817033d99df5f469ac9d",
+  "run_id": 47575957044,
+  "job_id": 145849201516,
+  "artifact_id": 15955893066,
+  "zip_path": "research/e9/contextseal-workerd-resources-20261206-original.zip",
+  "zip_git_blob": "a21fa13bac9b4e45218c0cf2691399044368945a",
+  "zip_sha256": "a661d0be1dda71a4566f466840b3ec4bc907d2724eb79eed0a317f256c0bcf66",
+  "original_json_sha256": "03d0f62ab90ba9dbecdf0bd8be9bcafbc42428489a5d3ac3516e408e00cf1f38",
+  "original_json_git_blob": "bee53fa77c4ce82c87133307b4433e1a41fe70ec",
+  "crc_verified": true,
+  "summary_recalculated": true,
+  "harness_git_blob": "f1b6871925ea34bdfa152818580a234f753368f2",
+  "baseline_source_blob": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+  "candidate_source_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
+  "bundle_sha256": [
+    "1243bb0b4a9ff234ea7d9e444a6b96b2edf073a749a65154759327a12a0f7034",
+    "d6f9bcfb09aa07683cbd06d06bec2e50f1587aeb5ad133ad9899f2066311367f"
+  ],
+  "node": "v22.23.5",
+  "clock_ticks_per_second": 100,
+  "external_network_requests": 0,
+  "pairs": 36,
+  "redactions_per_arm": 528,
+  "fields": [
+    "connections",
+    "median_wall_ms_baseline",
+    "median_wall_ms_candidate",
+    "cpu_ticks_baseline",
+    "cpu_ticks_candidate",
+    "process_lifetime_hwm_kib_baseline",
+    "process_lifetime_hwm_kib_candidate",
+    "candidate_faster_pairs"
+  ],
+  "rows": [
+    [
+      0,
+      1.3974285468749947,
+      1.4226170468750006,
+      30,
+      30,
+      104644,
+      104848,
+      3
+    ],
+    [
+      1,
+      3.535471437499993,
+      2.1234691874999996,
+      38,
+      22,
+      107984,
+      107288,
+      6
+    ],
+    [
+      7,
+      7.983112593749993,
+      3.4245832812500083,
+      76,
+      32,
+      116880,
+      116284,
+      6
+    ],
+    [
+      8,
+      8.577158374999996,
+      1.7898041874999961,
+      82,
+      18,
+      118048,
+      117984,
+      6
+    ],
+    [
+      50,
+      41.14114925000001,
+      3.4822487500000534,
+      98,
+      7,
+      118856,
+      118136,
+      6
+    ],
+    [
+      200,
+      155.51160225000012,
+      8.175229750000085,
+      372,
+      19,
+      138528,
+      118460,
+      6
+    ]
+  ],
+  "limitations": "Exact original ZIP preserved; Python independently verified ZIP digest/CRC, JSON hash and recalculated every median and CPU aggregate. Candidate 8/50/200 CPU ticks below resolution threshold; process lifetime HWM not isolate memory or per-request peak. 0 connections wall +1.8%, equal CPU ticks. Not whole API, actual provider/client, hosted resources, independent security or production acceptance."
+}

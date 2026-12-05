@@ -119,6 +119,8 @@ ContextSeal type-only transport repair (06.12.2026): previous candidate 97e6240e
 
 ContextSeal transport and local resource research (06.12.2026): exact repaired candidate transport CI 47574892860 terminal 4/4 SUCCESS, isolated MCP 16/16 and local Combined/Public workerd checks. Supplementary resource harness Git blob f1b6871925ea34bdfa152818580a234f753368f2, research/e9/contextseal-workerd-resources.mjs. First resource CI 47575718559 failed at the pending guide identity gate before execution; registry synchronized without weakening verification. Process-level local metrics pending; no hosted acceptance, production adoption or new grant. Existing grants unchanged.
 
+ContextSeal local workerd resource evidence (06.12.2026): exact CI 47575957044 SUCCESS, resource harness f1b6871925ea34bdfa152818580a234f753368f2, original ZIP blob a21fa13bac9b4e45218c0cf2691399044368945a and recalculation receipt blob 5f5b9520a084d36469c2ae38b3c05c0d49d11182. 36 pairs, same serialized outputs, zero external network. Configured profiles improve local fixture wall; absent +1.8%; high-cardinality CPU quantization and cumulative process HWM limit interpretation. Full Combined HTTP route research harness research/e9/contextseal-combined-route-resources.mjs, Git blob e7fd44d76ee20a09cac5f95b8b620d1b3c9fab35, NOT RUN at this checkpoint. Same TECH-015 RESEARCH, no new grant or production/hosted acceptance. Existing grants unchanged.
+
 ---
 
 # Appendix A — Znect CI Bridge technology and attribution register

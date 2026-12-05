@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "0f1a681f2c3245b7820c27e8e251640be5cca259",
+    "license_git_blob_sha1": "9e4484caeb555cfdbe5cce769e425c2af3f0a1e5",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "0f1a681f2c3245b7820c27e8e251640be5cca259",
+    "license_git_blob_sha1": "9e4484caeb555cfdbe5cce769e425c2af3f0a1e5",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "b3641ee6a7726c5519f5a155fdcc721fe13cc04b",
+    "catalog_git_blob_sha1": "5c2730de96520f146db76ad876f03c277dcc6810",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "5a4db7de7c759b6fc22825f2a89e4756d1f1bb2d",
+      "guide_git_blob_sha1": "9556145087f8f4cc55df635038e343eb85e0451c",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -299,9 +299,13 @@
             {
               "path": "research/e9/contextseal-workerd-resources.mjs",
               "git_blob": "f1b6871925ea34bdfa152818580a234f753368f2"
+            },
+            {
+              "path": "research/e9/contextseal-combined-route-resources.mjs",
+              "git_blob": "e7fd44d76ee20a09cac5f95b8b620d1b3c9fab35"
             }
           ],
-          "decision": "Preferred research candidate; repaired transport CI 47574892860 terminal 4/4 SUCCESS with exact isolated MCP and local Combined/Public workerd transport. New resource measurements pending; first resource CI 47575718559 stopped at guide identity gate before experiment. No production adoption or new grant.",
+          "decision": "Preferred research candidate; exact repaired transport PASS and direct local workerd resource evidence (36 pairs, all configured profiles improve, absent +1.8%; high-cardinality CPU resolution limited). Full Combined HTTP route research requested, not yet executed; independent security, hosted resources and external client acceptance remain open. No production adoption or new grant.",
           "additional_receipts": [
             {
               "path": "research/e9/contextseal-isolation-20261206.json",
@@ -320,6 +324,18 @@
               "fixed_candidate_source_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
               "emitted_javascript_sha256": "03e3b9d1f846de4b1d5c1f54ec7c121fdc72ceb135383e4630b3d5a6169e19dd",
               "javascript_identical": true
+            },
+            {
+              "path": "research/e9/contextseal-workerd-resources-20261206.json",
+              "git_blob": "5f5b9520a084d36469c2ae38b3c05c0d49d11182",
+              "source_revision": "968136336b7411599e1e817033d99df5f469ac9d",
+              "kind": "independently recalculated local workerd resource experiment",
+              "original_archive_path": "research/e9/contextseal-workerd-resources-20261206-original.zip",
+              "original_archive_blob": "a21fa13bac9b4e45218c0cf2691399044368945a",
+              "original_archive_sha256": "a661d0be1dda71a4566f466840b3ec4bc907d2724eb79eed0a317f256c0bcf66",
+              "original_json_sha256": "03d0f62ab90ba9dbecdf0bd8be9bcafbc42428489a5d3ac3516e408e00cf1f38",
+              "pairs": 36,
+              "run_id": 47575957044
             }
           ]
         }
