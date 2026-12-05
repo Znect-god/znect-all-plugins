@@ -1,0 +1,141 @@
+{
+  "source_ref": "1dc62da4b31349333f4204f98e29b08dcf71146a",
+  "security_blob": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+  "large_log_blob": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+  "harness_commit": "1acd2b3fcbdc7b14fd2bc76452f6152ad703d351",
+  "environment": "V8 tool isolate; guarded source extraction, Date.now, not Node or Worker benchmark",
+  "kind": "isolated_exact_source_slice_redaction_microbenchmark",
+  "parity_lines": 80000,
+  "state_controls": 6,
+  "results": {
+    "plain": {
+      "lines": 20000,
+      "utf16_units": 1705580,
+      "samples_ms": {
+        "baseline": [
+          589,
+          554,
+          570,
+          532,
+          562
+        ],
+        "candidate": [
+          569,
+          586,
+          513,
+          535,
+          581
+        ],
+        "diagnostic_match_only": [
+          66,
+          66,
+          56,
+          62,
+          62
+        ]
+      },
+      "p50_ms": {
+        "baseline": 562,
+        "candidate": 569,
+        "diagnostic_match_only": 62
+      }
+    },
+    "mixed": {
+      "lines": 20000,
+      "utf16_units": 1534703,
+      "samples_ms": {
+        "baseline": [
+          575,
+          541,
+          533,
+          533,
+          588
+        ],
+        "candidate": [
+          551,
+          546,
+          530,
+          526,
+          585
+        ],
+        "diagnostic_match_only": [
+          63,
+          58,
+          58,
+          62,
+          70
+        ]
+      },
+      "p50_ms": {
+        "baseline": 541,
+        "candidate": 546,
+        "diagnostic_match_only": 62
+      }
+    },
+    "warnings": {
+      "lines": 20000,
+      "utf16_units": 1482967,
+      "samples_ms": {
+        "baseline": [
+          498,
+          485,
+          504,
+          501,
+          466
+        ],
+        "candidate": [
+          477,
+          495,
+          469,
+          470,
+          496
+        ],
+        "diagnostic_match_only": [
+          42,
+          53,
+          47,
+          49,
+          46
+        ]
+      },
+      "p50_ms": {
+        "baseline": 498,
+        "candidate": 477,
+        "diagnostic_match_only": 47
+      }
+    },
+    "secret_dense": {
+      "lines": 20000,
+      "utf16_units": 695000,
+      "samples_ms": {
+        "baseline": [
+          347,
+          298,
+          283,
+          277,
+          292
+        ],
+        "candidate": [
+          271,
+          297,
+          282,
+          275,
+          269
+        ],
+        "diagnostic_match_only": [
+          32,
+          26,
+          29,
+          27,
+          27
+        ]
+      },
+      "p50_ms": {
+        "baseline": 292,
+        "candidate": 275,
+        "diagnostic_match_only": 27
+      }
+    }
+  },
+  "limitations": "Type annotations erased at guarded anchors; undefined GitHub credential JSON only; synthetic normalized lines, no decoder/terminal normalization, hash, grouping, transport or hosted CPU/RSS; 1ms wall clock; candidate not integrated. No runtime edits."
+}
