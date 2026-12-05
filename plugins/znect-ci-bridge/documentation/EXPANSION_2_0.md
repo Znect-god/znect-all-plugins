@@ -1,3 +1,9 @@
+# Cibridge 2.0 — E8 current status 05.12.2026
+
+Exact b14efbe0be81ef5883b0a50a089ad774ca724e5f [47498827211](https://github.com/Znect-god/znect-all-plugins/actions/runs/47498827211) ALL FOUR SUCCESS: core 145607976604, Standard 145607976629, MCP 145607976375, unified 145608902459. 764/764 Vitest (55/55 security), audit 0. Local workerd 1/100 MiB binary exact SHA256, 25 MiB resume exact hash and changed-validator denial; 25 MiB streaming log Web/MCP 1858/1860 ms, 5307 B response, 6 requests across pair. Not controlled performance distribution; no general speedup claim. Prior local 3GB proof is historical, binary runtime unchanged; no additional multi-GB run necessary. Both causal buffering controls repeated, no production isolate measurements. Chromium local UI acceptance included, not physical Android. Three lockfile Git blob IDs identical to previously verified source 648d28ed. Engineering credential scan correction accepted; prior 17-stage isolated receipt predates runtime fix. Freeze branch at this documentation-only checkpoint for exact acquisition. Next repin existing guarded Build recipe to final head/tree/subtree, run one isolated engineering rehearsal for materially changed runtime, verify terminal result. Actual CircleCI quota/fresh exact approval, hosted/client/device/independent security and rights gates open. E8 remains OPEN; E9 not started. No new dependencies/branches, paid resources, deploy, 1.0 mutation, config/registry permission change or replay.
+
+---
+
 # Cibridge 2.0 — расширение продукта, согласовано 04.12.2026
 
 ## 04.12.2026 — изменение плана владельцем: E9 исследования и E10 выпуск (ДЕЙСТВУЕТ)
