@@ -4,12 +4,111 @@ import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
-const ID="e8-binary-catalog-20261205-094000";
+const ID="e8-apk-provider-oracle-20261205-094500";
 const DISCOVERY_ID="e8-staging-discovery-accepted-20261205-092500";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
-const NAME="E8 isolated binary catalog acceptance";
+const NAME="E8 isolated APK oracle acceptance";
+const APK_PIN=Object.freeze({
+ run:"1a17b75f64da9060af952c3d007afc35fb5056f6d7ef81e6bf968b039ba847c0",
+ workflow:"12e938b3ad37cc07827762afe85743539e8b0e236788fb4647f058461005a0d3",
+ job:"975b9b989a3f9219d60995566cedd27b9e930547f9023e937ca6ad6e29a37ffb",
+ path:"6ee56501276bd5958a3f217282e6f19be9610c0c8c9cc5ffdad039f0b47b7099",
+ execution:0
+});
+const ORACLE_CAP=256*1024*1024;
+const PROVIDER_SLUG="gh/Znect-god/znect-build";
+function providerSlug(v){return typeof v==="string"&&/^(?:gh|github)\/znect-god\/znect-build$/i.test(v);}
+function artifactHost(v){
+ let u;try{u=new URL(v);}catch{return null;}
+ return u.protocol==="https:"&&!u.username&&!u.password&&!u.hash&&(!u.port||u.port==="443")&&(u.hostname.endsWith(".circle-artifacts.com")||/^(?:s3|.+\.s3)(?:[.-][a-z0-9-]+){0,2}\.amazonaws\.com$/.test(u.hostname))?u:null;
+}
+// Independent read-only oracle: fixed provider project, verified job and
+// workflow, exact catalog-selected APK. No bytes persisted or published.
+async function directApkOracle({pat,job,workflow,path,execution,fetcher=fetch,progress={}}){
+ check(UUID.test(job)&&UUID.test(workflow)&&Number.isSafeInteger(execution)&&execution>=0&&typeof path==="string"&&path.length<=512&&/\.apk$/i.test(path)&&!path.split("/").some(y=>!y||y==="."||y==="..")&&!/\\|[\u0000-\u001f\u007f]|(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path),"identity_mismatch");
+ const deadline=AbortSignal.timeout(180000);let calls=0;
+ async function get(url,headers){
+  check(++calls<=12,"response_limit");
+  try{return await fetcher(url,{method:"GET",headers,redirect:"manual",cache:"no-store",credentials:"omit",signal:deadline});}catch{throw Error("network_failure");}
+ }
+ async function json(p){
+  const u=new URL("https://circleci.com/api/v2/"+p);
+  const r=await get(u.toString(),{"Circle-Token":pat,Accept:"application/json"});
+  if(r.status!==200)throw await httpFailure(r);
+  const chunks=[];let n=0;
+  for await(const c of r.body){n+=c.length;check(n<=1000000,"response_limit");chunks.push(c);}
+  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
+ }
+ progress.step="provider_project";
+ const project=await json("project/"+PROVIDER_SLUG);
+ check(UUID.test(project.id||"")&&providerSlug(project.slug),"identity_mismatch");
+ progress.step="provider_job";
+ const j=await json("jobs/"+job);
+ check(j.id===job&&j.project_id===project.id&&Number.isSafeInteger(j.job_number)&&j.job_number>0,"identity_mismatch");
+ const detail=await json("project/"+PROVIDER_SLUG+"/job/"+j.job_number);
+ check(detail.number===j.job_number&&providerSlug(detail.project?.slug)&&detail.latest_workflow?.id===workflow,"identity_mismatch");
+ progress.step="provider_artifact_catalog";
+ let cursor,rows=[],ended=false;const seen=new Set();
+ for(let i=0;i<4;i++){
+  const p="project/"+PROVIDER_SLUG+"/"+j.job_number+"/artifacts"+(cursor?"?"+new URLSearchParams({"page-token":cursor}):"");
+  const a=await json(p);check(Array.isArray(a.items)&&rows.length+a.items.length<=100&&Object.hasOwn(a,"next_page_token"),"identity_mismatch");
+  rows.push(...a.items);if(a.next_page_token===null){ended=true;break;}
+  check(typeof a.next_page_token==="string"&&a.next_page_token.length>0&&a.next_page_token.length<=4096&&!seen.has(a.next_page_token),"identity_mismatch");cursor=a.next_page_token;seen.add(cursor);
+ }
+ check(ended,"response_limit");
+ const match=rows.filter(a=>a?.path===path&&a.node_index===execution);
+ check(match.length===1&&typeof match[0].url==="string","identity_mismatch");
+ let u=artifactHost(match[0].url);check(u,"identity_mismatch");
+ progress.step="provider_artifact_headers";
+ const start=performance.now();let response;
+ for(let i=0;i<=3;i++){
+  const headers={"Accept-Encoding":"identity"};
+  if(i===0&&u.hostname==="output.circle-artifacts.com"&&u.pathname.startsWith("/output/job/"+job+"/artifacts/")&&!u.search)headers["Circle-Token"]=pat;
+  response=await get(u.toString(),headers);
+  if(![301,302,303,307,308].includes(response.status))break;
+  const loc=response.headers.get("location");await response.body?.cancel().catch(()=>{});
+  check(i<3&&loc,"identity_mismatch");
+  let next;try{next=artifactHost(new URL(loc,u).toString());}catch{}
+  check(next,"identity_mismatch");u=next;response=undefined;
+ }
+ check(response,"identity_mismatch");
+ if(response.status!==200)throw await httpFailure(response);
+ const size=response.headers.get("content-length"),enc=response.headers.get("content-encoding");
+ if(!/^[1-9][0-9]{0,9}$/.test(size||"")||Number(size)>ORACLE_CAP||response.headers.has("content-range")||(enc&&enc.toLowerCase()!=="identity")){
+  await response.body?.cancel().catch(()=>{});throw Error("response_limit");
+ }
+ const total=Number(size),firstByteStart=performance.now();let n=0,magic=Buffer.alloc(0),firstByteMs=null;
+ const digest=createHash("sha256");
+ progress.step="provider_artifact_stream";progress.declared_bytes=total;
+ for await(const chunk of response.body){
+  if(firstByteMs===null)firstByteMs=Math.round(performance.now()-start);
+  n+=chunk.length;check(n<=total&&n<=ORACLE_CAP,"response_limit");
+  if(magic.length<4)magic=Buffer.concat([magic,Buffer.from(chunk.subarray(0,4-magic.length))]);
+  digest.update(chunk);
+ }
+ check(n===total&&magic.equals(Buffer.from([0x50,0x4b,0x03,0x04])),"identity_mismatch");
+ progress.step="complete";
+ return {scope:"direct_provider_apk_oracle",bytes:n,sha256:digest.digest("hex"),zip_local_header:true,elapsed_ms:Math.round(performance.now()-start),first_byte_ms:firstByteMs,provider_requests:calls,provider_strong_etag_present:/^"[!#-~]{1,128}"$/.test(response.headers.get("etag")||""),provider_accept_ranges:response.headers.get("accept-ranges")==="bytes",client_limit_bytes:ORACLE_CAP,raw_bytes_persisted:false,bridge_binary_tested:false};
+}
+async function verifyPinnedApk({read,scope,list,pat,pin=APK_PIN,oracle=directApkOracle,progress={}}){
+ const runs=list.runs.filter(r=>UUID.test(r?.id||"")&&hashId(r.id)===pin.run);
+ check(runs.length===1,"no_evidence");progress.step="bridge_run_identity";
+ const r=await read("/api/v1/runs/"+runs[0].id);
+ check(r?.run?.id===runs[0].id&&r.response_truncated!==true&&Array.isArray(r.workflows),"identity_mismatch");
+ const matches=[];
+ for(const w of r.workflows)if(UUID.test(w?.workflow?.id||"")&&hashId(w.workflow.id)===pin.workflow)for(const j of w.jobs||[])if(UUID.test(j?.id||"")&&hashId(j.id)===pin.job)matches.push({id:j.id,workflow:w.workflow.id});
+ check(matches.length===1,"identity_mismatch");const m=matches[0],base="/api/v1/jobs/"+m.id;
+ const identity=x=>x?.job_id===m.id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
+ progress.step="bridge_job_identity";const j=await read(base);
+ check(identity(j)&&j.job?.id===m.id&&j.job.workflowId===m.workflow,"identity_mismatch");
+ progress.step="bridge_artifact_identity";const x=await read(base+"/artifacts",{download_info:"descriptor-v1"});
+ check(identity(x)&&Array.isArray(x.artifacts)&&Array.isArray(x.artifact_transfer?.candidates)&&x.artifact_transfer.raw_binary_in_mcp===false,"identity_mismatch");
+ const rows=x.artifact_transfer.candidates.filter(a=>typeof a.artifact_path==="string"&&hashText(a.artifact_path)===pin.path&&a.execution===pin.execution&&/\.apk$/i.test(a.artifact_path));
+ check(rows.length===1&&x.artifacts.filter(a=>a.path===rows[0].artifact_path&&a.execution===pin.execution).length===1,"identity_mismatch");
+ return {...await oracle({pat,job:m.id,workflow:m.workflow,path:rows[0].artifact_path,execution:pin.execution,progress}),job_sha256:pin.job,workflow_sha256:pin.workflow,path_sha256:pin.path,execution:pin.execution};
+}
 // Read-only discovery for existing authorized artifacts. Never request bytes,
 // reveal provider URLs or enable a download capability.
 async function inspectBinaryCatalog({read,rpc,scope,list,bridge}){
@@ -269,7 +368,7 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false}){
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false}){
  const report={receipt_version:2,request_id:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
@@ -293,7 +392,8 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(binaryCatalog){stage="binary_catalog";const bridge=await call("/api/v1/bridge",{token:web});report.evidence.binary_catalog=await inspectBinaryCatalog({read,rpc,scope,list,bridge});pass(stage);}
+   if(apkOracle){stage="apk_provider_oracle";report.evidence.apk_progress={};report.evidence.apk_oracle=await verifyPinnedApk({read,scope,list,pat,progress:report.evidence.apk_progress});pass(stage);}
+   else if(binaryCatalog){stage="binary_catalog";const bridge=await call("/api/v1/bridge",{token:web});report.evidence.binary_catalog=await inspectBinaryCatalog({read,rpc,scope,list,bridge});pass(stage);}
    else if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
    else{stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);}
   }else{
@@ -407,7 +507,25 @@ async function selfTest(){
  const binary=await inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>descriptors,scope:scoped,list,bridge:{}});
  assert.equal(binary.candidate_count,1);assert.equal(binary.candidates[0].size_bytes,33554432);assert(binary.selected_descriptor_web_mcp_match&&!binary.web_download_advertised&&!JSON.stringify(binary).includes(candidatePath));
  await assert.rejects(()=>inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>({...descriptors,artifact_transfer:{...descriptors.artifact_transfer,candidates:[]}}),scope:scoped,list,bridge:{}}),/identity_mismatch/);
- console.log("E8 scoped binary catalog and historical transport fixtures PASS");
+ const apkPin={run:hashId(a),workflow:hashId(b),job:hashId(c),path:hashText(candidatePath),execution:0};
+ const fakeBytes=Buffer.from([0x50,0x4b,0x03,0x04,1,2,3,4]);
+ const apCalls=[];const fixtureFetch=async(url,o)=>{
+  const u=new URL(url);apCalls.push({host:u.hostname,auth:Object.hasOwn(o.headers,"Circle-Token")});assert.equal(o.method,"GET");assert.equal(o.redirect,"manual");
+  if(u.hostname==="circleci.com"){
+   assert.equal(o.headers["Circle-Token"],pat);
+   if(u.pathname.endsWith("/project/"+PROVIDER_SLUG))return Response.json({id:a,slug:PROVIDER_SLUG});
+   if(u.pathname.endsWith("/jobs/"+c))return Response.json({id:c,project_id:a,job_number:7});
+   if(u.pathname.endsWith("/job/7"))return Response.json({number:7,project:{slug:PROVIDER_SLUG},latest_workflow:{id:b}});
+   if(u.pathname.endsWith("/7/artifacts"))return Response.json({items:[{path:candidatePath,node_index:0,url:"https://output.circle-artifacts.com/output/job/"+c+"/artifacts/0/file.apk"}],next_page_token:null});
+  }
+  if(u.hostname==="output.circle-artifacts.com"){assert.equal(o.headers["Circle-Token"],pat);return new Response(null,{status:302,headers:{location:"https://fixture.s3.amazonaws.com/file.apk?secret=DO_NOT_PRINT"}});}
+  assert.equal(u.hostname,"fixture.s3.amazonaws.com");assert(!Object.hasOwn(o.headers,"Circle-Token"));return new Response(fakeBytes,{headers:{"content-length":String(fakeBytes.length),"accept-ranges":"bytes",etag:'"opaque"'}});
+ };
+ const ap=await verifyPinnedApk({read:async p=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,scope:scoped,list,pat,pin:apkPin,oracle:q=>directApkOracle({...q,fetcher:fixtureFetch})});
+ assert.equal(ap.sha256,createHash("sha256").update(fakeBytes).digest("hex"));assert.equal(ap.bytes,8);assert.equal(ap.provider_requests,6);assert(!JSON.stringify(ap).includes("DO_NOT_PRINT"));assert(!JSON.stringify(ap).includes(candidatePath));
+ await assert.rejects(()=>directApkOracle({pat,job:c,workflow:b,path:candidatePath,execution:0,fetcher:async(u,o)=>u.startsWith("https://fixture.s3.amazonaws.com")?new Response(fakeBytes,{headers:{"content-length":String(ORACLE_CAP+1)}}):fixtureFetch(u,o)}),/response_limit/);
+ await assert.rejects(()=>directApkOracle({pat,job:c,workflow:b,path:candidatePath,execution:0,fetcher:async(u,o)=>u.startsWith("https://output.circle-artifacts.com")?new Response(null,{status:302,headers:{location:"https://example.org/file"}}):fixtureFetch(u,o)}),/identity_mismatch/);
+ console.log("E8 exact APK provider oracle and scoped transport fixtures PASS");
 }
 try{
  if(process.argv[2]==="--self-test")await selfTest();
@@ -417,8 +535,8 @@ try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,binaryCatalog:true});
-   console.log("E8_BINARY_CATALOG_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,apkOracle:true});
+   console.log("E8_APK_ORACLE_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
