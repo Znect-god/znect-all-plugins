@@ -119,3 +119,22 @@ function prepareCompactPreview(data,project,connection,run,previous){
   return {serialized:serialized,bytes:bytes,complete:!data.completeness.incomplete,profile:data.delivery==="delta"?"delta":"compact",checkpoint:data.checkpoint,baseline:previous?.checkpoint||null,unchanged:unchanged.length,full:full};
 }
 `;
+
+// Explicit, local, bounded handoff of the exact reviewed preview. No network or AI action.
+export const REVIEWED_JSON_SAVE_HELPER=String.raw`
+function requestReviewedJsonDownload(serialized,project){
+  if(typeof serialized!=="string"||!serialized||typeof project!=="string"||!project)return "Browser download could not be started.";
+  if(serialized.length>600000)return "Export exceeds the size limit.";
+  var blob,url,link;
+  try{
+    blob=new Blob([serialized],{type:"application/json"});
+    if(blob.size>600000)return "Export exceeds the size limit.";
+    url=URL.createObjectURL(blob);link=document.createElement("a");
+    link.href=url;link.download="znect-ci-report-"+project.replace(/[^A-Za-z0-9_-]/g,"-").slice(0,100)+"-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";
+    document.body.appendChild(link);link.click();
+  }catch{if(url)URL.revokeObjectURL(url);return "Browser download could not be started.";}
+  finally{if(link)link.remove();}
+  window.setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  return "Browser download requested. Check the browser download manager; completion is not confirmed.";
+}
+`;
