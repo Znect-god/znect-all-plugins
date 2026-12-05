@@ -1,0 +1,136 @@
+{
+  "source_sha": "85bae95bdd13aa823f2c9e98e8a9d6f141bb148e",
+  "engineering_run": 47561604878,
+  "terminal_jobs_success": 4,
+  "tests": {
+    "vitest": 776,
+    "relay": 92,
+    "controller": 110,
+    "parser_technology": 48,
+    "additional_node": 5,
+    "source_controls": 10
+  },
+  "packages": [
+    {
+      "edition": "unified",
+      "artifact_id": 15950870458,
+      "zip_sha256": "232b7bdf3843e1a8503a2e843aa70fca7d14187b229e51ed8635349d613ebe4d",
+      "regular_files": 259,
+      "outer_manifest_entries": 1,
+      "inner_manifest_entries": 258,
+      "license_sets_verified": 3,
+      "guide_blobs_verified": 42
+    },
+    {
+      "edition": "public",
+      "artifact_id": 15950935074,
+      "zip_sha256": "509345428d4130c4a5b04c4d9cb0049b3d65477949b440a961aa31427d55f1e7",
+      "regular_files": 99,
+      "outer_manifest_entries": 0,
+      "inner_manifest_entries": 98,
+      "license_sets_verified": 1,
+      "guide_blobs_verified": 14
+    },
+    {
+      "edition": "standard",
+      "artifact_id": 15950014741,
+      "zip_sha256": "e85b4f674c8bde681f9c42c906e8f9fd4bcbc8f9ab899821f9871828fbe5bcdf",
+      "regular_files": 139,
+      "outer_manifest_entries": 1,
+      "inner_manifest_entries": 0,
+      "license_sets_verified": 1,
+      "guide_blobs_verified": 14
+    },
+    {
+      "edition": "combined",
+      "artifact_id": 15950122169,
+      "zip_sha256": "44c5085943a74f4a8b02d7ea8675ab51ccd5aee452fe7c17e01aea39d6608c98",
+      "regular_files": 95,
+      "outer_manifest_entries": 1,
+      "inner_manifest_entries": 0,
+      "license_sets_verified": 1,
+      "guide_blobs_verified": 14
+    }
+  ],
+  "notices": [
+    {
+      "edition": "public",
+      "artifact_id": 15949954849,
+      "zip_sha256": "43e0659334eb4e1d69fd58c90f218963673dfbb423931d55f57b349fde56662f",
+      "notice_files_verified": 146,
+      "review_items": 23,
+      "not_installed_entries": 88,
+      "bundled_packages": 5,
+      "review_in_bundle": 0,
+      "bundled_missing_notice_or_license": 0
+    },
+    {
+      "edition": "standard",
+      "artifact_id": 15949104360,
+      "zip_sha256": "f041d55dac26a0b5c60b2c5fdc36a034b8432e053a9a0318805aa3cfac07d26d",
+      "notice_files_verified": 67,
+      "review_items": 18,
+      "not_installed_entries": 79,
+      "bundled_packages": 0,
+      "review_in_bundle": 0,
+      "bundled_missing_notice_or_license": 0
+    },
+    {
+      "edition": "combined",
+      "artifact_id": 15950935138,
+      "zip_sha256": "9b48a86e6af5134c67ebdedc0c234da94b0c2c75bcd3de99fd72931f7ed369f7",
+      "notice_files_verified": 146,
+      "review_items": 23,
+      "not_installed_entries": 88,
+      "bundled_packages": 4,
+      "review_in_bundle": 0,
+      "bundled_missing_notice_or_license": 0
+    },
+    {
+      "edition": "mcp",
+      "artifact_id": 15948974879,
+      "zip_sha256": "d897d9feea880d975697147baad30f2edd5832125453c9128e213fb4bc527521",
+      "notice_files_verified": 13,
+      "review_items": 1,
+      "not_installed_entries": 26,
+      "bundled_packages": null
+    }
+  ],
+  "zip_sha256_crc_verified": 8,
+  "outer_tars_verified": 3,
+  "inner_manifest_entries": 356,
+  "identical_license_sets": 6,
+  "guide_occurrences": 84,
+  "original_notice_occurrences": 372,
+  "catalog_source_package_comparison": {
+    "unique_catalog_paths": 48,
+    "unique_packaged_paths": 41,
+    "packaged_occurrences": 166,
+    "exact_blob_matches": 164,
+    "intended_derivative_occurrences": 2,
+    "derivative": {
+      "path": "src/events.ts",
+      "editions": [
+        "public",
+        "combined"
+      ],
+      "canonical_blob": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce",
+      "staged_blob": "b7dcffb5c5d242d6eb854254e739940060c4c13f",
+      "reason": "stageCombined removes legacy default project slug set, Public delegates to stageCombined"
+    },
+    "absent_research_or_operator_paths": 7
+  },
+  "token_comparison": {
+    "upstream": "CircleCI-Public/mcp-server-circleci@616a1818d23b3960cae26dbbdda58f3156c1e212",
+    "pairs": 25,
+    "max_literal": 17,
+    "max_normalized": 23,
+    "literal_review_threshold": 30,
+    "normalized_review_threshold": 80,
+    "pairs_over_threshold": 0
+  },
+  "legal_title_verified": false,
+  "patent_clearance": false,
+  "external_independent_review": false,
+  "scope": "Exact downloaded artifacts, source-origin heuristic, preliminary prior-art screen; not release, ownership or patent certification."
+}
