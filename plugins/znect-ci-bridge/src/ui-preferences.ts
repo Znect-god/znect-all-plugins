@@ -13,6 +13,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Available downloads": "Доступные загрузки",
   "Unknown size": "Размер неизвестен",
   "Search this artifact page": "Поиск на странице артефактов",
+  "View test summary": "Просмотреть сводку тестов",
   "Artifact availability": "Доступность артефакта",
   "All availability states": "Все состояния",
   "Not expired": "Срок не истёк",
