@@ -50,7 +50,11 @@ async function outboundService(request){
   if(!p||request.method!=="GET"||!u.pathname.startsWith("/repos/"+p.repository)){unexpected.push("unexpected GitHub authorization or scope");return out(403,{});}
   const path=u.pathname.slice(("/repos/"+p.repository).length);githubCalls.push({provider:p.name,path});
   if(path==="")return out(200,{id:p.repositoryId,full_name:p.repository});
-  if(path==="/actions/runs")return out(200,{total_count:binaryBrowserActive?2:1,workflow_runs:[githubRun(p),...(binaryBrowserActive?[githubRun(githubBaseline(p))]:[])]});
+  if(path==="/actions/runs"){
+   const rows=[githubRun(p),...(binaryBrowserActive?[githubRun(githubBaseline(p))]:[])],perPage=Number(u.searchParams.get("per_page")||20),page=Number(u.searchParams.get("page")||1);
+   if(!Number.isSafeInteger(perPage)||perPage<1||perPage>100||!Number.isSafeInteger(page)||page<1){unexpected.push("invalid fixture pagination");return out(400,{});}
+   return out(200,{total_count:rows.length,workflow_runs:rows.slice((page-1)*perPage,page*perPage)});
+  }
   if(binaryBrowserActive){const b=githubBaseline(p);
    if(path==="/actions/runs/"+b.run||path==="/actions/runs/"+b.run+"/attempts/2")return out(200,githubRun(b));
    if(path==="/actions/runs/"+b.run+"/attempts/2/jobs")return out(200,{total_count:1,jobs:[githubJob(b)]});
