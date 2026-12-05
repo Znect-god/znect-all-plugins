@@ -29,7 +29,8 @@ function fixtureZip(){
 }
 const githubZip=fixtureZip(),githubDigest="sha256:"+createHash("sha256").update(githubZip).digest("hex"),githubStorage="https://productionresultssa1.blob.core.windows.net";
 const githubRun=p=>({id:p.run,run_attempt:2,workflow_id:5,repository:{id:p.repositoryId,full_name:p.repository},status:"completed",conclusion:"failure",head_branch:"main"});
-const githubJob=p=>({id:p.job,run_id:p.run,run_attempt:2,status:"completed",conclusion:"failure",steps:[{number:1,name:"Unit tests",status:"completed",conclusion:"failure"}]});
+const githubJob=p=>({id:p.job,run_id:p.run,run_attempt:2,name:"Unit tests",started_at:"2026-01-01T00:00:00Z",completed_at:p.baseline?"2026-01-01T00:00:01Z":"2026-01-01T00:00:02Z",status:"completed",conclusion:"failure",steps:[{number:1,name:"Unit tests",status:"completed",conclusion:"failure"}]});
+const githubBaseline=p=>({...p,run:p.run+1000,job:p.job+1000,baseline:true});
 const githubArtifact=p=>({id:p.artifact,name:"test-results",workflow_run:{id:p.run,repository_id:p.repositoryId},size_in_bytes:githubZip.length,expired:false,digest:githubDigest});
 
 const smallBytes=new Uint8Array([0,255,1,128,42,19]),largeSize=9*1024*1024,block=new Uint8Array(64*1024);
@@ -49,7 +50,13 @@ async function outboundService(request){
   if(!p||request.method!=="GET"||!u.pathname.startsWith("/repos/"+p.repository)){unexpected.push("unexpected GitHub authorization or scope");return out(403,{});}
   const path=u.pathname.slice(("/repos/"+p.repository).length);githubCalls.push({provider:p.name,path});
   if(path==="")return out(200,{id:p.repositoryId,full_name:p.repository});
-  if(path==="/actions/runs")return out(200,{total_count:1,workflow_runs:[githubRun(p)]});
+  if(path==="/actions/runs")return out(200,{total_count:binaryBrowserActive?2:1,workflow_runs:[githubRun(p),...(binaryBrowserActive?[githubRun(githubBaseline(p))]:[])]});
+  if(binaryBrowserActive){const b=githubBaseline(p);
+   if(path==="/actions/runs/"+b.run||path==="/actions/runs/"+b.run+"/attempts/2")return out(200,githubRun(b));
+   if(path==="/actions/runs/"+b.run+"/attempts/2/jobs")return out(200,{total_count:1,jobs:[githubJob(b)]});
+   if(path==="/actions/jobs/"+b.job)return out(200,githubJob(b));
+   if(path==="/actions/jobs/"+b.job+"/logs")return new FixtureResponse(null,{status:302,headers:{location:githubStorage+"/"+p.name+"/job.txt?sig=fixture-signed-log"}});
+  }
   if(path==="/actions/runs/"+p.run||path==="/actions/runs/"+p.run+"/attempts/2")return out(200,githubRun(p));
   if(path==="/actions/runs/"+p.run+"/attempts/2/jobs")return out(200,{total_count:1,jobs:[githubJob(p)]});
   if(path==="/actions/runs/"+p.run+"/artifacts")return out(200,{total_count:1,artifacts:[githubArtifact(p)]});
@@ -351,7 +358,7 @@ try{
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1"){
   binaryBrowserActive=true;
-  await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:{...githubProjects[0],zipSize:githubZip.length,zipHash:githubDigest.slice(7)},browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
+  await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:{...githubProjects[0],baseline:githubBaseline(githubProjects[0]).run,zipSize:githubZip.length,zipHash:githubDigest.slice(7)},browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
   binaryBrowserActive=false;
  }
  assert.deepEqual(unexpected,[]);
