@@ -608,6 +608,34 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   const click=async selector=>evaluate("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");if(!n||n.disabled)return false;n.click();return true;})()",true);
   const widths=[320,360,412,560,1280];
   const layouts=[];
+  const connectedLayouts=[];
+  async function checkConnectedLayout(mode){
+   const ids=mode==="web"?["project-center","runs-panel","details-panel","job-panel","export-panel"]:["mcp-project-center","mcp-runs-panel","mcp-details-panel","mcp-comparison","mcp-analysis"];
+   for(const width of widths){
+    await call("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<600});
+    for(const language of ["en","ru"]){
+     await select("ui-language",language);
+     for(const theme of ["light","dark","angelus","daimon","necromantis","auto"]){
+      await select("ui-theme",theme);
+      const state=await evaluate("(()=>{const ids="+JSON.stringify(ids)+";const rect=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height,top:r.top,bottom:r.bottom};};const nav=document.querySelector('.workspace-nav'),panels=ids.map(id=>document.getElementById(id)).filter(n=>n&&!n.closest('[hidden]')&&n.getClientRects().length);const links=Array.from(nav.querySelectorAll('a')).filter(n=>getComputedStyle(n).display!=='none');return {width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,nav:rect(nav),direction:getComputedStyle(nav).flexDirection,panels:panels.map(n=>({id:n.id,...rect(n)})),links:links.map(n=>({id:n.dataset.workspaceLink,...rect(n)}))};})()");
+      const label=mode+" "+width+" "+language+" "+theme;
+      assert.ok(state.panels.length>=4,"Visible connected panels "+label);
+      assert.ok(state.scroll<=state.width+1,"Connected horizontal overflow "+label);
+      assert.ok(state.links.length>=4,"Connected navigation links "+label);
+      for(const link of state.links)assert.ok(link.height>=43.9&&link.left>=-1&&link.right<=state.width+1,"Navigation touch target/bounds "+label+" "+link.id);
+      for(const panel of state.panels)assert.ok(panel.left>=-1&&panel.right<=state.width+1&&panel.width>0,"Panel bounds "+label+" "+panel.id);
+      if(width>=1280){
+       assert.equal(state.direction,"column","Desktop sidebar direction "+label);
+       for(const panel of state.panels)assert.ok(state.nav.right<=panel.left+1,"Desktop sidebar overlaps content "+label+" "+panel.id);
+      }else assert.equal(state.direction,"row","Mobile nav direction "+label);
+      connectedLayouts.push({mode,width,language,theme});
+     }
+    }
+   }
+   await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
+   await select("ui-language","en");await select("ui-theme","dark");
+  }
+
   for(const width of widths){
    await call("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<600});
    for(const language of ["en","ru"]){
@@ -679,6 +707,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   assert.equal(deltaReport.delivery,"delta");assert.equal(deltaReport.run.id,fullReport.run.id);
   assert.ok(Array.isArray(deltaReport.unchanged_sections));
   assert.equal(await evaluate("document.getElementById('export-checkpoint').textContent.includes('Previous checkpoint')"),true);
+  await checkConnectedLayout("web");
   await click("#export-cancel");
   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''"),true);
 
@@ -721,6 +750,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-delta').disabled"),"MCP delta report preview");
    const deltaMcp=await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)");
    assert.equal(deltaMcp.delivery,"delta");assert.equal(deltaMcp.run.id,fullMcp.run.id);assert.ok(Array.isArray(deltaMcp.unchanged_sections));
+   await checkConnectedLayout("mcp");
    await click("#mcp-analysis-discard");
    assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled"),true);
    await select("mcp-project",secondProject);
@@ -771,7 +801,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
