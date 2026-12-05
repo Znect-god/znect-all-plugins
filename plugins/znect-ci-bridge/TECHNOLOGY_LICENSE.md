@@ -111,6 +111,8 @@ Znect ContextSeal: revalidated traversal-local structured redaction context reus
 
 ContextSeal cardinality-admission experiment (06.12.2026): bounded traversal-local prepared context reuse only for at least eight recognized distinct GitHub secrets, with revalidation and full low-cardinality masking. Harness Git blob 9e2d3972d49c3d0f20bd26acfcebd169e35d8c65; candidate security.ts SHA256 316722799af9a67eff13031185ee97d72063daf32a58f3c3ce71ba3f9b0b26ad. [Separate guide](documentation/technologies/ZNECT-CIB-TECH-015.md) and [experimental results](research/e9/contextseal-admission-20261206.json). RESEARCH, not integrated; isolated low-cardinality CPU regression remains, no new grant and no change to prior rights.
 
+ContextSeal low-cardinality studies (06.12.2026): traversal-local static rule reuse, REJECTED (harness Git blob b74dac9c0ca0a9188c6284756fd347132c1d58b3, candidate security.ts SHA256 465ea2145f936d841c2d3af041600e6a0486105b22e8f493f264f0c73ea48c95); exact raw parser reuse independent of prepared-context admission, RESEARCH preferred candidate, not integrated (harness Git blob 341bdf2576ce34e4933f3cc2b695e5b40ae31e4b, candidate security.ts SHA256 97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe; sustained zero-cost harness Git blob 4e60d2b518b68f2740adaea3dfee24fb41d1b602). [Guide](documentation/technologies/ZNECT-CIB-TECH-015.md) and [experimental results](research/e9/contextseal-low-cardinality-20261206.json). Mixed short/route CPU outcomes and near-neutral sustained absent configuration, no universal improvement or new grant. No claim to general caching or regular-expression principles; existing grants remain unchanged.
+
 ---
 
 # Appendix A — Znect CI Bridge technology and attribution register

@@ -1,0 +1,561 @@
+{
+  "kind": "ContextSeal two hypotheses and sustained zero cost, compact numerical transcription",
+  "source_revision": "6647221563d3310f9b45d98e20be07497db0b904",
+  "source_archive": {
+    "artifact_id": 15950870458,
+    "zip_sha256": "232b7bdf3843e1a8503a2e843aa70fca7d14187b229e51ed8635349d613ebe4d",
+    "inner_manifest_verified": true,
+    "source": "85bae95bdd13aa823f2c9e98e8a9d6f141bb148e"
+  },
+  "runtime": {
+    "node": "22.16.0",
+    "typescript": "5.8.3"
+  },
+  "source_blobs": {
+    "security": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network_budget": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "github_actions_config": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+    "read_api": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "standard": "c3a7f9a90cd7a964f7752204a7ee3e147f586080"
+  },
+  "prior_wrapper_blob": "9e2d3972d49c3d0f20bd26acfcebd169e35d8c65",
+  "micro_columns": [
+    "profile",
+    "baseline_wall_ms",
+    "candidate_wall_ms",
+    "baseline_host_cpu_ms",
+    "candidate_host_cpu_ms"
+  ],
+  "route_columns": [
+    "route",
+    "configured_connections",
+    "baseline_wall_ms",
+    "candidate_wall_ms",
+    "baseline_host_cpu_ms",
+    "candidate_host_cpu_ms"
+  ],
+  "raw_receipts_are_hash_references_not_byte_identical_copies": true,
+  "rule_reuse": {
+    "status": "REJECTED",
+    "harness": "research/e9/contextseal-rule-reuse.mjs",
+    "git_blob": "b74dac9c0ca0a9188c6284756fd347132c1d58b3",
+    "harness_sha256": "8bb0b83d325449614bbf1fb544735eb2083ba7b1e8f0fd6dc39c8afdb9eabe40",
+    "candidate_source_sha256": "465ea2145f936d841c2d3af041600e6a0486105b22e8f493f264f0c73ea48c95",
+    "micro_receipt": {
+      "git_blob": "7e4467d7ec1b307e7ac1ea366876c97340bb88a1",
+      "sha256": "1e468bb6235ad46c66964dcef8265556dace7bd3240e85b8af1b0e23190627fb",
+      "transformed_wrapper_blob": "0d698f063b03e1a7426c15673a3fda9a18dccccc",
+      "transformed_harness_blob": "725edcffd6b1ff3a790edd01c1ecb84d299fd9b6"
+    },
+    "route_receipt": {
+      "git_blob": "aaae8718ce68da8e077e00c8d5ed887b5661c8d0",
+      "sha256": "38d6f5e2e9d9395822ac4a44a2057751673cb289cf36909dfaeed4ea9608ef7b",
+      "transformed_wrapper_blob": "56987c7dfef51035feac785cb124e2c938055ccd",
+      "transformed_harness_blob": "f25d58a25da362817a1d0cc5aa317d79473c0f6d"
+    },
+    "first_route_wrapper_failed_before_execution": "quote escaping in generated harness; fixed, route and micro rerun on final wrapper; not a product bug",
+    "fixture_and_fuzz_comparisons": 1713,
+    "route_warmup_pairs": 16,
+    "route_timed_pairs": 80,
+    "controls_passed": 9,
+    "micro": [
+      [
+        "small-0",
+        0.153951,
+        0.140568,
+        0.25812,
+        0.31883
+      ],
+      [
+        "medium-0",
+        3.449865,
+        3.313446,
+        6.923,
+        8.654
+      ],
+      [
+        "medium-1",
+        7.036142,
+        6.714751,
+        12.288333,
+        12.458667
+      ],
+      [
+        "medium-4",
+        12.28472,
+        13.489045,
+        16.634,
+        24.934667
+      ],
+      [
+        "medium-7",
+        17.07411,
+        17.252316,
+        21.283,
+        27.733333
+      ],
+      [
+        "medium-8",
+        19.459888,
+        4.773055,
+        23.514,
+        10.298
+      ],
+      [
+        "medium-9",
+        20.538673,
+        4.887387,
+        24.493,
+        10.181667
+      ],
+      [
+        "medium-16",
+        32.57574,
+        6.585196,
+        37.420333,
+        13.329333
+      ],
+      [
+        "medium-32",
+        56.859569,
+        8.598379,
+        61.531333,
+        15.889
+      ],
+      [
+        "medium-50",
+        85.232059,
+        11.509225,
+        89.328333,
+        20.964333
+      ],
+      [
+        "medium-200",
+        327.903358,
+        32.829627,
+        333.171667,
+        43.709333
+      ]
+    ],
+    "routes": [
+      [
+        "cc",
+        0,
+        5.121787,
+        4.996849,
+        9.204,
+        10.046
+      ],
+      [
+        "cc",
+        1,
+        6.147833,
+        5.578275,
+        9.726,
+        10.889
+      ],
+      [
+        "cc",
+        7,
+        6.559575,
+        7.178526,
+        12.079,
+        12.842
+      ],
+      [
+        "cc",
+        8,
+        7.197335,
+        4.358989,
+        13.711,
+        5.423
+      ],
+      [
+        "cc",
+        9,
+        11.947998,
+        4.317124,
+        18.443,
+        7.803
+      ],
+      [
+        "cc",
+        50,
+        18.092802,
+        5.589191,
+        26.369,
+        8.959
+      ],
+      [
+        "compact",
+        0,
+        4.597267,
+        4.302473,
+        15.771,
+        11.647
+      ],
+      [
+        "compact",
+        8,
+        7.481113,
+        4.28014,
+        13.821,
+        10.924
+      ],
+      [
+        "compact",
+        50,
+        23.774154,
+        7.834305,
+        36.56,
+        13.969
+      ],
+      [
+        "gh",
+        1,
+        4.082622,
+        4.067119,
+        10.409,
+        11.059
+      ],
+      [
+        "gh",
+        7,
+        5.414769,
+        5.211352,
+        13.399,
+        10.415
+      ],
+      [
+        "gh",
+        8,
+        5.529142,
+        2.997837,
+        11.876,
+        10.317
+      ],
+      [
+        "gh",
+        50,
+        14.871799,
+        5.436913,
+        25.873,
+        9.541
+      ],
+      [
+        "compare",
+        1,
+        5.328028,
+        5.366808,
+        13.748,
+        12.566
+      ],
+      [
+        "compare",
+        8,
+        7.048381,
+        3.940178,
+        17.788,
+        6.018
+      ],
+      [
+        "compare",
+        50,
+        16.240541,
+        6.119461,
+        30.424,
+        9.286
+      ]
+    ],
+    "decision": "No justified extra rule reuse: all 5 below threshold micro CPU profiles worsened, 4 route CPU profiles worsened. No adoption."
+  },
+  "parser_reuse": {
+    "status": "RESEARCH",
+    "harness": "research/e9/contextseal-parser-reuse.mjs",
+    "git_blob": "341bdf2576ce34e4933f3cc2b695e5b40ae31e4b",
+    "harness_sha256": "618ed4a7df9e9e304a981192333e9cb272ab7cfc66736c737c834cd09944b65f",
+    "candidate_source_sha256": "97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe",
+    "micro_receipt": {
+      "git_blob": "18be88f0c8376ad5c09f13b5e8697cf870068013",
+      "sha256": "03231959266008b4bd3dddd2bc56e14b47d334692e07202c46de806fed83a301",
+      "transformed_wrapper_blob": "ca5a05fc6cbedbad0ceef9984de1216d989902e2",
+      "transformed_harness_blob": "88df2986de0a32c32ced32bedb76fab3f08648e0"
+    },
+    "route_receipt": {
+      "git_blob": "974e66276af813f7a456100279934436cfd9a5b3",
+      "sha256": "4f244f5c07dc3666a031673ce2f22097b239e9a738b57f3d19df6a261f8fa0d2",
+      "transformed_wrapper_blob": "ca5a05fc6cbedbad0ceef9984de1216d989902e2",
+      "transformed_harness_blob": "aa1a8458e6a88485b2d59d67846d9ba873d31532"
+    },
+    "fixture_and_fuzz_comparisons": 1713,
+    "route_warmup_pairs": 16,
+    "route_timed_pairs": 80,
+    "controls_passed": 9,
+    "micro": [
+      [
+        "small-0",
+        0.141488,
+        0.149916,
+        0.26983,
+        0.33012
+      ],
+      [
+        "medium-0",
+        3.63912,
+        3.710708,
+        7.166667,
+        8.950333
+      ],
+      [
+        "medium-1",
+        7.188232,
+        4.29589,
+        11.505,
+        10.500667
+      ],
+      [
+        "medium-4",
+        12.218908,
+        7.253837,
+        16.383,
+        12.397333
+      ],
+      [
+        "medium-7",
+        16.278773,
+        8.593686,
+        20.250333,
+        16.581667
+      ],
+      [
+        "medium-8",
+        18.058257,
+        5.385602,
+        22.885667,
+        10.059
+      ],
+      [
+        "medium-9",
+        20.893813,
+        5.236564,
+        24.969,
+        8.908667
+      ],
+      [
+        "medium-16",
+        30.699001,
+        5.500051,
+        35.922333,
+        12.828
+      ],
+      [
+        "medium-32",
+        56.377655,
+        7.95032,
+        60.298,
+        15.498667
+      ],
+      [
+        "medium-50",
+        84.776515,
+        12.28395,
+        88.953333,
+        21.708333
+      ],
+      [
+        "medium-200",
+        338.858216,
+        31.65967,
+        344.059667,
+        39.930667
+      ]
+    ],
+    "routes": [
+      [
+        "cc",
+        0,
+        4.96367,
+        4.63156,
+        8.997,
+        10.084
+      ],
+      [
+        "cc",
+        1,
+        5.389562,
+        3.643991,
+        9.912,
+        8.779
+      ],
+      [
+        "cc",
+        7,
+        6.462457,
+        4.138086,
+        12.742,
+        9.443
+      ],
+      [
+        "cc",
+        8,
+        7.401483,
+        3.685404,
+        13.331,
+        7.459
+      ],
+      [
+        "cc",
+        9,
+        6.761208,
+        3.538742,
+        11.978,
+        10.109
+      ],
+      [
+        "cc",
+        50,
+        20.344196,
+        6.08481,
+        30.186,
+        13.168
+      ],
+      [
+        "compact",
+        0,
+        5.75338,
+        4.30724,
+        12.107,
+        10.124
+      ],
+      [
+        "compact",
+        8,
+        8.212975,
+        4.45283,
+        16.058,
+        8.251
+      ],
+      [
+        "compact",
+        50,
+        22.639364,
+        6.647087,
+        32.789,
+        13.118
+      ],
+      [
+        "gh",
+        1,
+        4.18442,
+        3.098913,
+        9.272,
+        3.299
+      ],
+      [
+        "gh",
+        7,
+        5.508667,
+        4.074895,
+        11.044,
+        9.237
+      ],
+      [
+        "gh",
+        8,
+        5.992897,
+        3.598386,
+        14.153,
+        9.305
+      ],
+      [
+        "gh",
+        50,
+        13.218213,
+        4.792157,
+        22.563,
+        11.537
+      ],
+      [
+        "compare",
+        1,
+        4.631225,
+        4.719117,
+        13.383,
+        14.75
+      ],
+      [
+        "compare",
+        8,
+        5.742139,
+        4.293084,
+        13.173,
+        8.888
+      ],
+      [
+        "compare",
+        50,
+        15.275426,
+        6.528927,
+        32.441,
+        11.53
+      ]
+    ],
+    "zero_sustained": {
+      "harness": "research/e9/contextseal-zero-cost.mjs",
+      "git_blob": "4e60d2b518b68f2740adaea3dfee24fb41d1b602",
+      "harness_sha256": "72c62f0b80d72a746972027e72ef9302482b5a112cacdf573b9791bd9545070e",
+      "raw_receipt": {
+        "git_blob": "93e1d7cca4160a2b5fafd000aa5be4cb3923eb8f",
+        "sha256": "8f597cfadda87bc4113fbac912e5e2e26e11fec4aaf548627ae1bb309e3ca8ad"
+      },
+      "forced_gc": false,
+      "pairs_per_profile": 8,
+      "iterations_per_arm": [
+        800,
+        50,
+        50,
+        50,
+        50
+      ],
+      "rows": [
+        [
+          "absent-small",
+          0.097916,
+          0.097006,
+          0.09776,
+          0.097152
+        ],
+        [
+          "absent-medium",
+          2.242286,
+          2.258171,
+          2.24008,
+          2.25758
+        ],
+        [
+          "circle-only-medium",
+          2.709779,
+          2.703893,
+          2.71604,
+          2.71528
+        ],
+        [
+          "empty-config-medium",
+          3.697268,
+          2.747263,
+          3.73344,
+          2.76344
+        ],
+        [
+          "malformed-empty-medium",
+          13.595797,
+          2.890742,
+          13.62818,
+          2.90754
+        ]
+      ]
+    },
+    "decision": "Preferred candidate for further acceptance, no production adoption. 1/4/7 micro CPU improves; short zero micro CPU worsens; sustained absent-small/medium and Circle-only median CPU within 1% in this run; empty and malformed improve. CC0 and GH comparison1 route CPU regress. No universal improvement."
+  },
+  "shared_controls": "Both candidates pass prior mutable env/getter order/cross-threshold/malformed and duplicate controls; full route parity, 9 error/checkpoint controls each; no selected synthetic secret leakage. 7 micro and 5 route paired timing samples/profile, forced GC in earlier harnesses, 8 balanced pairs/profile no forced GC in sustained zero. Host CPU includes natural GC/JIT; no live provider/client, MCP transport or isolate CPU/memory, independent security or rights review."
+}

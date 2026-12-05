@@ -27,6 +27,16 @@ export function technologyFiles(catalog,entries){
  need(Array.isArray(catalog.pending_research),"Missing pending technology inventory.");
  for(const e of catalog.pending_research){
   need(id.test(e?.id||"")&&!seen.has(e.id)&&e.status==="RESEARCH"&&e.commercial_grant===false&&typeof e.public_name==="string"&&/^Znect [A-Za-z][A-Za-z0-9]+$/.test(e.public_name)&&!publicNames.has(e.public_name)&&e.guide==="documentation/technologies/"+e.id+".md"&&sha.test(e.guide_git_blob_sha1||"")&&sha.test(e.origin_revision||"")&&pathOk(e.origin_path)&&sha.test(e.origin_blob||"")&&pathOk(e.verification_path)&&sha.test(e.verification_blob||""),"Invalid pending technology record.");
+  need(pathOk(e.receipt_path)&&sha.test(e.receipt_blob||"")&&/^[a-f0-9]{64}$/.test(e.candidate_source_sha256||""),"Invalid pending technology evidence.");
+  const variants=e.variants??[],variantNames=new Set(),variantDigests=new Set();
+  need(Array.isArray(variants),"Invalid pending technology variant.");
+  for(const v of variants){
+   need(typeof v?.name==="string"&&v.name.trim()===v.name&&v.name.length>0&&v.name.length<=100&&!variantNames.has(v.name)&&["RESEARCH","REJECTED"].includes(v.status)&&v.commercial_grant===false&&sha.test(v.source_revision||"")&&pathOk(v.harness)&&sha.test(v.git_blob||"")&&pathOk(v.receipt)&&sha.test(v.receipt_blob||"")&&/^[a-f0-9]{64}$/.test(v.candidate_source_sha256||"")&&!variantDigests.has(v.candidate_source_sha256),"Invalid pending technology variant.");
+   variantNames.add(v.name);variantDigests.add(v.candidate_source_sha256);
+   const more=v.additional_harnesses??[],seenPaths=new Set([v.harness]);
+   need(Array.isArray(more),"Invalid pending technology variant harness.");
+   for(const h of more){need(pathOk(h?.path)&&sha.test(h.git_blob||"")&&!seenPaths.has(h.path),"Invalid pending technology variant harness.");seenPaths.add(h.path);}
+  }
   seen.add(e.id);publicNames.add(e.public_name);paths.push(e.guide);
  }
  return paths;
@@ -52,7 +62,11 @@ export function verifyTechnologyDocs(root){
  need(JSON.stringify(catalog.pending_research)===JSON.stringify(ip.pending_research),"Pending technology evidence mismatch.");
  for(const e of catalog.pending_research){
   const bytes=regular(root,e.guide),doc=bytes.toString("utf8");
-  need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — "+e.public_name+" — ")&&doc.includes("**Status:** RESEARCH")&&doc.includes(e.origin_revision)&&doc.includes(e.origin_blob)&&doc.includes(e.verification_blob)&&doc.includes(support)&&doc.includes("../../TECHNOLOGY_LICENSE.md")&&index.includes("]("+e.id+".md) | **"+e.public_name+"**")&&grant.includes("| "+e.id+" | "+e.public_name+" | RESEARCH | Pending — no new grant |"),"Pending technology guide identity mismatch.");
+  need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — "+e.public_name+" — ")&&doc.includes("**Status:** RESEARCH")&&doc.includes(e.origin_revision)&&doc.includes(e.origin_blob)&&doc.includes(e.verification_blob)&&doc.includes(e.candidate_source_sha256)&&doc.includes(support)&&doc.includes("../../TECHNOLOGY_LICENSE.md")&&index.includes("]("+e.id+".md) | **"+e.public_name+"**")&&grant.includes("| "+e.id+" | "+e.public_name+" | RESEARCH | Pending — no new grant |"),"Pending technology guide identity mismatch.");
+  for(const v of e.variants??[]){
+   need(doc.includes(v.harness)&&doc.includes(v.git_blob)&&doc.includes(v.receipt)&&doc.includes(v.candidate_source_sha256)&&grant.includes(v.git_blob)&&grant.includes(v.candidate_source_sha256),"Pending technology variant guide mismatch.");
+   for(const h of v.additional_harnesses??[])need(doc.includes(h.path)&&doc.includes(h.git_blob)&&grant.includes(h.git_blob),"Pending technology variant harness mismatch.");
+  }
  }
 
  return paths;

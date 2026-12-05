@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "7a685032d0df8269ef6a6d0e7bc3f4aec9c07092",
+    "license_git_blob_sha1": "978723714b92176d0badb095767a303841714316",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "7a685032d0df8269ef6a6d0e7bc3f4aec9c07092",
+    "license_git_blob_sha1": "978723714b92176d0badb095767a303841714316",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "e01eebb55171b7bf0bcab8d58ebbf915314d86e6",
+    "catalog_git_blob_sha1": "23e3210bc4c4fd047d9b1ecc1cd4e4fc9c755364",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -209,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "c501fd78d068ad82b57d4a148efb214089820a9b",
+    "current_document_tree": "b164fa60e207dc54536885e37da3949a42bfeb14",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "7046218c79ad06923d0b376ece3ef909c8c47ce7",
+      "guide_git_blob_sha1": "122d34c013e42209a1ddedf0b8b46a16b1a821e0",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -256,6 +256,36 @@
           "receipt_blob": "02271254022a5841e3eb4759dab153c31adceea2",
           "candidate_source_sha256": "316722799af9a67eff13031185ee97d72063daf32a58f3c3ce71ba3f9b0b26ad",
           "decision": "Not integrated; isolated low-cardinality CPU regressions remain."
+        },
+        {
+          "name": "Traversal-local static rule reuse",
+          "status": "REJECTED",
+          "commercial_grant": false,
+          "source_revision": "6647221563d3310f9b45d98e20be07497db0b904",
+          "harness": "research/e9/contextseal-rule-reuse.mjs",
+          "git_blob": "b74dac9c0ca0a9188c6284756fd347132c1d58b3",
+          "receipt": "research/e9/contextseal-low-cardinality-20261206.json",
+          "receipt_blob": "17b1c892c22f1f835709209ec80743e2be257015",
+          "candidate_source_sha256": "465ea2145f936d841c2d3af041600e6a0486105b22e8f493f264f0c73ea48c95",
+          "decision": "No justified additional complexity; low-cardinality CPU regression persists."
+        },
+        {
+          "name": "Exact parser reuse independent of admission",
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "6647221563d3310f9b45d98e20be07497db0b904",
+          "harness": "research/e9/contextseal-parser-reuse.mjs",
+          "git_blob": "341bdf2576ce34e4933f3cc2b695e5b40ae31e4b",
+          "receipt": "research/e9/contextseal-low-cardinality-20261206.json",
+          "receipt_blob": "17b1c892c22f1f835709209ec80743e2be257015",
+          "candidate_source_sha256": "97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/contextseal-zero-cost.mjs",
+              "git_blob": "4e60d2b518b68f2740adaea3dfee24fb41d1b602"
+            }
+          ],
+          "decision": "Preferred for further acceptance; no production adoption or universal performance claim."
         }
       ]
     }
