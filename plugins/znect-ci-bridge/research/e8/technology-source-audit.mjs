@@ -2,6 +2,7 @@
 import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {technologyFiles} from "../../scripts/stage-technology-docs.mjs";
 export function auditTechnologySources(license,ip,commit,tree){
   const valid=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
   const require=(v,code)=>{if(!v)throw Error(code);};
@@ -86,7 +87,13 @@ export function auditCheckout(){
   });
   const commit={sha,tree:{sha:treeSha}},snapshotTree={sha:treeSha,truncated:false,tree};
   const receipt=auditTechnologySources(license,ip,commit,snapshotTree);
-  return {...receipt,controls:runControls(auditTechnologySources,license,ip,commit,snapshotTree)};
+  const catalog=JSON.parse(readFileSync(new URL("../../TECHNOLOGY_CATALOG.json",import.meta.url),"utf8"));
+  technologyFiles(catalog,ip.technology_register.entries);
+  const commercialSnapshot=git("rev-parse","--verify",catalog.source_snapshot+"^{commit}").trim();
+  if(commercialSnapshot!==catalog.source_snapshot)throw Error("commercial_snapshot_identity");
+  const actual=new Map(git("ls-tree","--full-tree","-r","-z",commercialSnapshot).split("\0").filter(Boolean).map(row=>{const m=/^(\d+) blob ([a-f0-9]{40})\t([^\0]+)$/.exec(row);return m?[m[3],{mode:m[1],sha:m[2]}]:["",null];}));
+  let commercialPaths=0;for(const e of catalog.entries)for(const f of e.source_files){const row=actual.get("plugins/znect-ci-bridge/"+f.path);if(!row||!["100644","100755"].includes(row.mode)||row.sha!==f.git_blob_sha1)throw Error("commercial_source_blob_mismatch");commercialPaths++;}
+  return {...receipt,commercial_snapshot:commercialSnapshot,commercial_source_occurrences:commercialPaths,controls:runControls(auditTechnologySources,license,ip,commit,snapshotTree)};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(auditCheckout(),null,2));}catch(e){console.error("Technology source audit FAILED (missing history or invalid evidence)");process.exitCode=1;}

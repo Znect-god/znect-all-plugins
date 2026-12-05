@@ -1,0 +1,50 @@
+// Stage and verify the explicitly catalogued technology license and guides. No source download or new grant.
+import {readFileSync,writeFileSync,mkdirSync,lstatSync} from "node:fs";
+import {join,dirname} from "node:path";
+import {createHash} from "node:crypto";
+const id=/^ZNECT-CIB-TECH-[0-9]{3}$/;
+const pathOk=p=>typeof p==="string"&&/^(?:src|scripts|deploy|research)\/[A-Za-z0-9._/-]+$/.test(p)&&p.split("/").every(x=>x&&x!=="."&&x!=="..");
+const sha=/^[a-f0-9]{40}$/;
+const support="https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md";
+const need=(v,m)=>{if(!v)throw Error(m);};
+const blob=b=>createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");
+export function technologyFiles(catalog,entries){
+ need(catalog?.schema_version===1&&catalog.license_id==="LicenseRef-ZTAL-1.0"&&catalog.product_license==="LicenseRef-ZNCL-1.1"&&sha.test(catalog.source_snapshot||"")&&catalog.support_page===support,"Invalid technology catalog header.");
+ need(Array.isArray(entries)&&Array.isArray(catalog.entries)&&catalog.entries.length===entries.length&&entries.length>=14,"Technology catalog inventory mismatch.");
+ const paths=["TECHNOLOGY_LICENSE.md","TECHNOLOGY_CATALOG.json","documentation/technologies/README.md"];
+ const seen=new Set(),blobs=new Map();
+ for(let i=0;i<entries.length;i++){
+  const e=catalog.entries[i],r=entries[i];
+  need(id.test(e?.id||"")&&!seen.has(e.id)&&e.id===r.id&&e.name===r.name&&e.status===r.status&&e.guide==="documentation/technologies/"+e.id+".md"&&sha.test(e.guide_git_blob_sha1||""),"Technology catalog entry mismatch.");
+  seen.add(e.id);
+  need(Array.isArray(e.source_files)&&typeof e.commercial_grant==="boolean"&&e.commercial_grant===(e.source_files.length>0)&&e.commercial_grant===(e.status!=="REJECTED"),"Technology grant scope mismatch.");
+  const own=new Set();
+  for(const f of e.source_files){need(pathOk(f?.path)&&sha.test(f.git_blob_sha1||"")&&!own.has(f.path)&&(!blobs.has(f.path)||blobs.get(f.path)===f.git_blob_sha1),"Invalid technology source identity.");own.add(f.path);blobs.set(f.path,f.git_blob_sha1);}
+  need(Array.isArray(e.reference_files)&&e.reference_files.every(pathOk)&&Array.isArray(e.verification_sources)&&e.verification_sources.every(x=>typeof x==="string"&&/^test\/[A-Za-z0-9._/-]+$/.test(x)&&x.split("/").every(y=>y&&y!=="."&&y!=="..")),"Invalid technology reference.");
+  paths.push(e.guide);
+ }
+ return paths;
+}
+const regular=(root,path)=>{const file=join(root,path),s=lstatSync(file);need(s.isFile()&&!s.isSymbolicLink()&&s.size<=200000,"Invalid technology document: "+path);return readFileSync(file);};
+export function verifyTechnologyDocs(root){
+ const catalogBytes=regular(root,"TECHNOLOGY_CATALOG.json"),catalog=JSON.parse(catalogBytes),ip=JSON.parse(regular(root,"IP_RECORD.json")),reg=ip.technology_license;
+ const paths=technologyFiles(catalog,ip.technology_register?.entries);
+ const licBytes=regular(root,"LICENSE.md"),grantBytes=regular(root,"TECHNOLOGY_LICENSE.md"),lic=licBytes.toString("utf8"),grant=grantBytes.toString("utf8");
+ need(reg?.id==="LicenseRef-ZTAL-1.0"&&reg.source_snapshot===catalog.source_snapshot&&reg.support_page===support&&reg.license_git_blob_sha1===blob(grantBytes)&&reg.catalog_git_blob_sha1===blob(catalogBytes)&&ip.technology_register.license_git_blob_sha1===blob(licBytes),"Technology license evidence mismatch.");
+ need(JSON.stringify(reg.commercial_entries)===JSON.stringify(catalog.entries.filter(e=>e.commercial_grant).map(e=>e.id)),"Technology commercial inventory mismatch.");
+ need(lic.includes("# Appendix B — Separate technology commercial-use permission")&&lic.includes("TECHNOLOGY_LICENSE.md")&&grant.includes("LicenseRef-ZTAL-1.0")&&grant.includes(support),"Missing separate technology grant.");
+ for(const e of catalog.entries){
+  const bytes=regular(root,e.guide),doc=bytes.toString("utf8");
+  need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — ")&&doc.includes(catalog.source_snapshot)&&doc.includes(support)&&doc.includes("**Status:** "+e.status),"Technology guide identity mismatch.");
+  for(const f of e.source_files)need(doc.includes(f.path)&&doc.includes(f.git_blob_sha1),"Technology guide source mismatch.");
+ }
+ const indexBytes=regular(root,"documentation/technologies/README.md"),index=indexBytes.toString("utf8");
+ need(reg.guide_index_git_blob_sha1===blob(indexBytes),"Technology guide index mismatch.");
+ for(const e of catalog.entries)need(index.includes("]("+e.id+".md)"),"Technology guide missing from index.");
+ return paths;
+}
+export function stageTechnologyDocs(source,dest){
+ for(const path of ["IP_RECORD.json",...verifyTechnologyDocs(source)]){
+  const out=join(dest,path);mkdirSync(dirname(out),{recursive:true});writeFileSync(out,regular(source,path));
+ }
+}

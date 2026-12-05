@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writ
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { verifyProduct } from "./verify-product.mjs";
+import {stageTechnologyDocs} from "./stage-technology-docs.mjs";
 
 export function configureTemplate(pkg, config, worker, rate, previewRate) {
   if (!/^[a-z][a-z0-9-]{1,61}[a-z0-9]$/.test(worker) || ["znect-ci-bridge","znect-ci-bridge-standard"].includes(worker))
@@ -41,7 +42,8 @@ export function stageCloudflareTemplate(input,output,expectedSha,worker,rate,pre
     // Explicit roots only; exclude source history, combined/MCP runtime and any operator config.
     for(const name of ["src","test","scripts","tsconfig.json","package-lock.json","LICENSE.md","THIRD_PARTY_NOTICES.md"])cpSync(join(standard,name),join(dest,name),{recursive:true});
     for(const name of ["COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])cpSync(join(source,name),join(dest,name));
-    mkdirSync(join(dest,"documentation"));
+    stageTechnologyDocs(source,dest);
+    mkdirSync(join(dest,"documentation"),{recursive:true});
     cpSync(join(source,"README_FOR_AI.md"),join(dest,"README_FOR_AI.md"));
     for(const name of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","START_HERE.md","DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md"])cpSync(join(source,"documentation",name),join(dest,"documentation",name));
     writeFileSync(join(dest,"package.json"),JSON.stringify(packageJson,null,2)+"\n");

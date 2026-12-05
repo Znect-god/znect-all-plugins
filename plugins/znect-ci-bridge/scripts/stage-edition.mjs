@@ -2,6 +2,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {stageTechnologyDocs} from "./stage-technology-docs.mjs";
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const [edition, output] = process.argv.slice(2);
 if (!["standard", "mcp"].includes(edition) || !output || !isAbsolute(output)) {
@@ -23,6 +24,7 @@ mkdirSync(dest);
 for (const file of common) copy("src/"+file);
 copy("editions/"+edition+"/package.json","package.json");
 copy("LICENSE.md");
+stageTechnologyDocs(root,dest);
 copy("THIRD_PARTY_NOTICES.md");
 copy("AUTHORS.md");
 copy("SUPPORT.md");

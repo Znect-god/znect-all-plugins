@@ -44,7 +44,8 @@
         "test/registry.test.ts",
         "test/network-budget.test.ts",
         "test/providers-circleci.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "d9b0d073c6333e59461d894609e18b9e176ae0eb"
     },
     {
       "id": "ZNECT-CIB-TECH-002",
@@ -84,7 +85,8 @@
       ],
       "verification_sources": [
         "test/public-sessions.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "d05f8a188cbe9f96a50d64d8746e02156f913b9a"
     },
     {
       "id": "ZNECT-CIB-TECH-003",
@@ -126,7 +128,8 @@
         "test/connection-files.test.ts",
         "test/managed-setup.test.ts",
         "test/setup-wizard.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "86bca1064e06cf35a7a8dd94b53628d67c65def5"
     },
     {
       "id": "ZNECT-CIB-TECH-004",
@@ -162,7 +165,8 @@
         "test/intelligent-diagnostics.test.ts",
         "test/diagnostic-completeness.test.ts",
         "test/provenance.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "edf27caba77f288504363947361c252c0e37ccb0"
     },
     {
       "id": "ZNECT-CIB-TECH-005",
@@ -187,7 +191,8 @@
       "verification_sources": [
         "test/diagnostic-comparison.test.ts",
         "test/intelligent-diagnostics.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "748cb74db0283914151ad11351ce07b840a423ad"
     },
     {
       "id": "ZNECT-CIB-TECH-006",
@@ -217,7 +222,8 @@
         "test/large-log.test.ts",
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "68ae031961d02812e98b832dd47d58fa7a3d0fab"
     },
     {
       "id": "ZNECT-CIB-TECH-007",
@@ -246,7 +252,8 @@
       "verification_sources": [
         "test/security.test.ts",
         "test/standard-edition.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "f724b368502eeab7cf5c15c0814fbb5432fd0123"
     },
     {
       "id": "ZNECT-CIB-TECH-008",
@@ -267,7 +274,8 @@
       "verification_sources": [
         "test/events.test.ts",
         "test/webhook-ingress.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "d276336f08ce2a0d8887e986d5486c44336c8487"
     },
     {
       "id": "ZNECT-CIB-TECH-009",
@@ -307,7 +315,8 @@
         "test/configured-relay.node.mjs",
         "test/configured-relay-product.node.mjs",
         "test/relay-product-identity.node.mjs"
-      ]
+      ],
+      "guide_git_blob_sha1": "b248100c306c68c3193d4e4f57504f61e9433b16"
     },
     {
       "id": "ZNECT-CIB-TECH-010",
@@ -358,7 +367,8 @@
         "test/github-actions-zip.test.ts",
         "test/github-actions-config.test.ts",
         "test/github-actions-diagnostics.test.ts"
-      ]
+      ],
+      "guide_git_blob_sha1": "513d0c451cb254eda3980ef04317051cccb1e1d4"
     },
     {
       "id": "ZNECT-CIB-TECH-011",
@@ -374,7 +384,8 @@
         }
       ],
       "reference_files": [],
-      "verification_sources": []
+      "verification_sources": [],
+      "guide_git_blob_sha1": "f98099ffb7edb14a63e47eeaa9af83a0bab82ac2"
     },
     {
       "id": "ZNECT-CIB-TECH-012",
@@ -392,7 +403,8 @@
       "reference_files": [
         "research/e9/http-replay.mjs"
       ],
-      "verification_sources": []
+      "verification_sources": [],
+      "guide_git_blob_sha1": "4cd5b3d4bc1c2480ae9b1648cec42789dd0ae013"
     },
     {
       "id": "ZNECT-CIB-TECH-013",
@@ -426,7 +438,8 @@
       "reference_files": [
         "src/security.ts"
       ],
-      "verification_sources": []
+      "verification_sources": [],
+      "guide_git_blob_sha1": "d54f9538e19e23f3df6963219b2fa22836995d63"
     },
     {
       "id": "ZNECT-CIB-TECH-014",
@@ -440,7 +453,8 @@
         "research/e9/redaction-profile.mjs",
         "research/e9/projection-profile.mjs"
       ],
-      "verification_sources": []
+      "verification_sources": [],
+      "guide_git_blob_sha1": "631e56b6c049a73d24fec517a41f3c81b0c027d4"
     }
   ]
 }

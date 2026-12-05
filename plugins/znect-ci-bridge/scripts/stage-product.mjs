@@ -5,6 +5,7 @@ import { dirname,isAbsolute,join,relative,resolve,sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import {stageTechnologyDocs} from "./stage-technology-docs.mjs";
 const root=realpathSync(fileURLToPath(new URL("../",import.meta.url)));
 const output=process.argv[2];
 if(!output||!isAbsolute(output)||process.argv.length!==3)throw Error("Usage: node scripts/stage-product.mjs /absolute/new-directory");
@@ -45,8 +46,9 @@ try{
   for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
   cpSync(join(root,"README_FOR_AI.md"),join(canonical,"README_FOR_AI.md"));
   for(const name of ["LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","plugin.json","SUPPORT.md"])cpSync(join(root,name),join(canonical,name));
+  stageTechnologyDocs(root,canonical);
   mkdirSync(join(canonical,"scripts"));
-  for(const script of ["verify-product.mjs","check-edition-lock.mjs","stage-cloudflare-template.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
+  for(const script of ["verify-product.mjs","check-edition-lock.mjs","stage-cloudflare-template.mjs","stage-technology-docs.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
   const manifest={format_version:1,product_id:plugin.id,product_version:version,source_sha:sourceSha,status:"source_candidate_not_released",release_target:version,
     modes:{standard:{path:"standard",runtime:"Cloudflare Worker",requires_mcp:false,commands:["npm ci","npm run check","npm run dry-run"]},
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},

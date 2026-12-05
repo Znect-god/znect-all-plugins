@@ -3,6 +3,7 @@ import { readFileSync,readdirSync,lstatSync,realpathSync } from "node:fs";
 import { resolve,join,relative,sep } from "node:path";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
+import {verifyTechnologyDocs} from "./stage-technology-docs.mjs";
 const fail=message=>{throw new Error(message);};
 const sha=/^[a-f0-9]{40}$/;
 const hash=path=>createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -11,7 +12,7 @@ const hash=path=>createHash("sha256").update(readFileSync(path)).digest("hex");
 export function verifyTechnologyRegister(license,ip){
   const reg=ip?.technology_register;
   if(!Buffer.isBuffer(license)||!reg||reg.record_id!=="ZNECT-IP-0001-A"||
-     reg.appendix!=="LICENSE.md — Appendix A"||reg.license_terms_changed!==false||
+     reg.appendix!=="LICENSE.md — Appendix A"||reg.license_terms_changed!==true||ip?.technology_license?.id!=="LicenseRef-ZTAL-1.0"||
      !sha.test(reg.source_snapshot||"")||!sha.test(reg.license_revision||"")||!sha.test(reg.license_git_blob_sha1||""))fail("Missing or invalid technology register.");
   const text=license.toString("utf8"),marker="# Appendix A — Znect CI Bridge technology and attribution register";
   if(text.split(marker).length!==2)fail("Missing or duplicate license technology appendix.");
@@ -73,6 +74,12 @@ export function verifyProduct(directory,expectedSourceSha){
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
   const technologyRecords=verifyTechnologyRegister(readFileSync(join(root,"LICENSE.md")),json("IP_RECORD.json"));
+  const technologyDocs=verifyTechnologyDocs(root);
+  for(const mode of ["standard","mcp"]){
+    const staged=verifyTechnologyDocs(join(root,mode));
+    if(staged.length!==technologyDocs.length)fail("Runtime technology guide inventory mismatch.");
+    for(const file of ["IP_RECORD.json",...technologyDocs])if(hash(join(root,mode,file))!==hash(join(root,file)))fail("Runtime technology document mismatch: "+file);
+  }
   if(plugin.license!=="LicenseRef-ZNCL-1.1")fail("Unexpected non-commercial license.");
   if(product.format_version!==1||product.product_id!=="znect-ci-bridge"||plugin.id!==product.product_id||plugin.version!==product.product_version||product.release_target!==product.product_version||plugin.product_distribution?.release_target!==product.product_version||product.status!=="source_candidate_not_released"||product.live_verified!==false||product.contains_credentials!==false)fail("Invalid product manifest.");
   if(product.source_sha!==null&&(typeof product.source_sha!=="string"||!sha.test(product.source_sha)))fail("Invalid candidate source identity.");

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync, rmSync, lstatSync } from "node:fs";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import { fileURLToPath,pathToFileURL } from "node:url";
+import {stageTechnologyDocs} from "./stage-technology-docs.mjs";
 const root=realpathSync(fileURLToPath(new URL("../",import.meta.url)));
 const git=(args)=>execFileSync("git",args,{cwd:root,encoding:"utf8",maxBuffer:10_000_000});
 export function combinedWrangler(worker,rate,previewRate){
@@ -57,6 +58,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
    write(path,data);
   }
   for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])write(path,read(path));
+  stageTechnologyDocs(root,dest);
   write("scripts/combined-template-smoke.mjs",read("scripts/combined-template-smoke.mjs"));
   write("README_FOR_AI.md",read("README_FOR_AI.md"));
   for(const path of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","PROJECT_REGISTRY.md","MCP_REMOTE_ACCEPTANCE.md","RECOVERY_AND_ROLLBACK.md","SAVED_CONNECTIONS.md"])write("documentation/"+path,read("documentation/"+path));
