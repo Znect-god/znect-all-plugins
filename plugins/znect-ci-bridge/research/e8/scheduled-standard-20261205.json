@@ -1,0 +1,157 @@
+{
+  "kind": "E8_current_standard_scheduler_local",
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "source_blobs": {
+    "src/artifact-admission.ts": "12d3a9026c060316cce5697ce74af40649bebdbf",
+    "src/bridge-info.ts": "de1d4da78dadd522e5120c4ef949547ddc570f06",
+    "src/browser-session-ui.ts": "da6fbadffeb910347e766f7c35f60e4ae87fa665",
+    "src/browser-session.ts": "015253fbfe974bbbff893b4aca23fc8fada3886c",
+    "src/circleci-v3.ts": "9e739a3202013279951a65f17f8bde8846cd26f6",
+    "src/configured-relay.ts": "90d2a406ff071a9e7c65fe9d2533e9f539b435f2",
+    "src/connection-files.ts": "fb212cebd36f29ab184a874937f2ad0742ab187c",
+    "src/connection-panel.ts": "687e1f4926d21d3d44ca67d2c05a28a1b674d98a",
+    "src/correlation.ts": "f6631669297d4c2a834b99a0444c6d92052e5aac",
+    "src/diagnostic-artifacts.ts": "dbe2b814fba85136ae23a30cae2a8a50f6c61917",
+    "src/diagnostic-comparison.ts": "5533f47424dc45f8a776518568ac6927379d10cf",
+    "src/diagnostic-completeness.ts": "8526399e096c35431d52a602551023659d387228",
+    "src/events.ts": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce",
+    "src/github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+    "src/github-actions-diagnostics.ts": "6726fb55c8b9a0fa5673c10cec9408407df14130",
+    "src/github-actions-ui.ts": "668b253d5d576dff77ca8e6d3998a3efbecf3639",
+    "src/github-actions-zip.mjs": "4eb6c463b2da67a8a4ee0168d5e4a4eab01bc514",
+    "src/intelligent-diagnostics.ts": "67fd2d895ecff17ed81c220ee1918f5789c65ce5",
+    "src/job-diagnostics-ui.ts": "9ed28864931a0c6f1041ee25fbdd4c3d2f42b911",
+    "src/large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+    "src/managed-setup.ts": "c368898c1b55ff4444e9292d7634c0a4881f5769",
+    "src/native-artifact.ts": "c775c2b39ebf752854741a261262e5113caecf2f",
+    "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "src/normalize-test-results.ts": "191af322033af9403d819017c68041f875836a3a",
+    "src/oauth-do-storage.ts": "658dc45772afbe80c1fccade043aab0e894edbb2",
+    "src/oauth-resource.ts": "693be0dd4d24b7208f1f505e63fe48e397ca686c",
+    "src/private-pilot.ts": "7fc37cffd993819f0da14256cfc294ca18955150",
+    "src/project-discovery.ts": "e609dab44f3111d7002a3ce9fd6a10a7a5345b5a",
+    "src/provenance.ts": "cf90c9efa1e162b9c2dabe3b31b3fb10ed8ebf52",
+    "src/providers/circleci.ts": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737",
+    "src/providers/contract.ts": "20d2bc7c2b75c5d0eb61a56c008d4c4f38018890",
+    "src/providers/github-actions.mjs": "0a33de93f1d0c57866fd92b01436e794c503f52b",
+    "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "src/registry.ts": "29fdc36d38678fccea78340dbbe25d882d16c5d1",
+    "src/report-export.ts": "f620391e18ec8b8585e68934e253c8916b843b8d",
+    "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "src/setup-ui.ts": "d490cd58e231b4662703e7760628b3d717a23821",
+    "src/standard.ts": "c3a7f9a90cd7a964f7752204a7ee3e147f586080",
+    "src/ui-preferences.ts": "d86e9a4229328c7d7468d874213a1c79c8954b0a",
+    "src/ui.ts": "fe234ebbf7622efc7ae3df715921a0e4ddbf51ec",
+    "scripts/browser-acceptance.mjs": "f655ab674bca8277f7a3c53c1cb192ddb5eb1a87",
+    "scripts/configured-relay.mjs": "54a480c11ea4a45feefd97938a393350f0362d29",
+    "scripts/prepare-relay-request.mjs": "fca5b8ba3ee34b08cc0191a92c5b424f4eaa78af",
+    "scripts/private-pilot-scheduler.mjs": "24690443338d12dc46eba93345d2f44bd2058977",
+    "scripts/private-report-relay.mjs": "54d2e08588a82e114e76a3c6a733118d61ede607",
+    "scripts/relay-product-identity.mjs": "49bbac4da64798a690646ad2cdf599b10b440e0c",
+    "scripts/standard-runtime-probe.mjs": "899122f47de71ec5fc398658b1833a01b206fb4f",
+    "scripts/two-project-live-probe.mjs": "05109a26e126f8028cc74765f6d2f974f010833a",
+    "scripts/workerd-relay-smoke.mjs": "1e2fa4d5482ad088124952b5f51751240911f996"
+  },
+  "checks": [
+    {
+      "name": "disabled",
+      "calls": 0,
+      "provider_reads": 0,
+      "writes": 0,
+      "markers": [],
+      "failure": null
+    },
+    {
+      "name": "credential_conflict",
+      "calls": 0,
+      "provider_reads": 0,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: failed"
+      ],
+      "failure": "Configured private relay failed."
+    },
+    {
+      "name": "public_destination",
+      "calls": 1,
+      "provider_reads": 0,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: failed"
+      ],
+      "failure": "Configured private relay failed."
+    },
+    {
+      "name": "expired_request",
+      "calls": 3,
+      "provider_reads": 0,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: outside_window"
+      ],
+      "failure": null
+    },
+    {
+      "name": "pending_run",
+      "calls": 7,
+      "provider_reads": 3,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: awaiting_terminal"
+      ],
+      "failure": null
+    },
+    {
+      "name": "conflicting_revision",
+      "calls": 7,
+      "provider_reads": 3,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: failed"
+      ],
+      "failure": "Configured private relay failed."
+    },
+    {
+      "name": "diagnostic_rate_limited",
+      "calls": 10,
+      "provider_reads": 5,
+      "writes": 1,
+      "markers": [
+        "configured-private-relay: published"
+      ],
+      "failure": null
+    },
+    {
+      "name": "immutable_retry",
+      "calls": 4,
+      "provider_reads": 0,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: already_exists"
+      ],
+      "failure": null
+    },
+    {
+      "name": "mismatched_existing",
+      "calls": 4,
+      "provider_reads": 0,
+      "writes": 0,
+      "markers": [
+        "configured-private-relay: failed"
+      ],
+      "failure": "Configured private relay failed."
+    },
+    {
+      "name": "successful_terminal_read",
+      "calls": 12,
+      "provider_reads": 7,
+      "writes": 1,
+      "markers": [
+        "configured-private-relay: published"
+      ],
+      "failure": null
+    }
+  ],
+  "limits": "Actual staged Standard scheduled entrypoint, provider adapter, read API and publisher; synthetic fetch and in-memory GitHub receipts, not live Cron or external provider acceptance."
+}
