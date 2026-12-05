@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 
+const FIXTURE_TIME = Date.now() - 60 * 60 * 1000;
+const fixtureTime = (offset: number) => new Date(FIXTURE_TIME + offset).toISOString();
 const PROJECT_UUID = "123e4567-e89b-42d3-a456-426614174000";
 const RUN_UUID = "123e4567-e89b-42d3-a456-426614174001";
 const EVENT_ID = "3888f21b-eaa7-4383-8f3d-75a63bba0001";
@@ -91,7 +93,7 @@ describe("MCP event correlation tool", () => {
             id: EVENT_ID,
             type: "workflow-completed",
             project_slug: "gh/Znect-god/znect-forge",
-            happened_at: "2026-11-17T18:00:30.000Z",
+            happened_at: fixtureTime(30000),
             branch: "work/bridge",
             revision: REVISION
           }],
@@ -113,8 +115,8 @@ describe("MCP event correlation tool", () => {
             attributes: {
               phase: "completed",
               current_outcome: "success",
-              created_at: "2026-11-17T17:59:00.000Z",
-              ended_at: "2026-11-17T18:00:00.000Z"
+              created_at: fixtureTime(-60000),
+              ended_at: fixtureTime(0)
             },
             references: {
               project: { id: PROJECT_UUID },
