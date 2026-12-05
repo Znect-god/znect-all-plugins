@@ -609,6 +609,43 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   const widths=[320,360,412,560,1280];
   const layouts=[];
   const connectedLayouts=[];
+  // Measure actual computed colors in Chromium, not just declared palette tokens.
+  // Target normal text on known surfaces and the visible token field boundary.
+  async function checkComputedContrast(selectors,label,tokenId){
+   const samples=await evaluate("("+function(selectors,tokenId){
+    function rgba(value){
+     const m=/^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(value);
+     if(!m)throw Error("Unsupported computed color: "+value);
+     return [Number(m[1]),Number(m[2]),Number(m[3]),m[4]===undefined?1:Number(m[4])];
+    }
+    function background(n){
+     for(;n;n=n.parentElement){const c=rgba(getComputedStyle(n).backgroundColor);if(c[3]===1)return c;if(c[3]!==0)throw Error("Unexpected translucent surface");}
+     throw Error("No opaque surface");
+    }
+    function luminance(c){const v=c.slice(0,3).map(x=>{x/=255;return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4;});return v[0]*0.2126+v[1]*0.7152+v[2]*0.0722;}
+    function ratio(a,b){if(a[3]!==1||b[3]!==1)throw Error("Unexpected translucent sample");const x=luminance(a),y=luminance(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);}
+    const out=[];
+    for(const selector of selectors){
+     const nodes=Array.from(document.querySelectorAll(selector)).filter(n=>n.getClientRects().length&&!n.closest("[hidden]")&&!n.matches(":disabled")&&getComputedStyle(n).visibility==="visible");
+     for(const n of nodes){
+      const style=getComputedStyle(n);
+      out.push({selector,kind:"text",ratio:ratio(rgba(style.color),background(n)),minimum:4.5});
+     }
+    }
+    if(tokenId){
+     const n=document.getElementById(tokenId);
+     if(!n||!n.getClientRects().length||n.disabled)throw Error("Token boundary unavailable");
+     const s=getComputedStyle(n);
+     out.push({selector:"#"+tokenId,kind:"boundary",ratio:ratio(rgba(s.borderTopColor),background(n.parentElement)),minimum:3});
+    }
+    return out;
+   }.toString()+")("+JSON.stringify(selectors)+","+JSON.stringify(tokenId)+")");
+   assert.ok(samples.length>=3,"Computed contrast coverage "+label);
+   for(const s of samples)assert.ok(s.ratio>=s.minimum,"Computed "+s.kind+" contrast "+label+" "+s.selector+": "+s.ratio.toFixed(3)+" < "+s.minimum);
+   return samples.length;
+  }
+  let computedContrastSamples=0;
+
   async function checkConnectedLayout(mode){
    const ids=mode==="web"?["project-center","runs-panel","details-panel","job-panel","export-panel"]:["mcp-project-center","mcp-runs-panel","mcp-details-panel","mcp-comparison","mcp-analysis"];
    for(const width of widths){
@@ -628,6 +665,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
        assert.equal(state.direction,"column","Desktop sidebar direction "+label);
        for(const panel of state.panels)assert.ok(state.nav.right<=panel.left+1,"Desktop sidebar overlaps content "+label+" "+panel.id);
       }else assert.equal(state.direction,"row","Mobile nav direction "+label);
+      computedContrastSamples+=await checkComputedContrast([".workspace-nav a",mode==="web"?"#runs .meta":"#mcp-runs .meta",mode==="web"?"#export-preview":"#mcp-output"],label,null);
       connectedLayouts.push({mode,width,language,theme});
      }
     }
@@ -654,6 +692,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      }
      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-workspace-link=projects]')).display"),"none");
      assert.ok(state.scroll<=state.width+1,"Horizontal overflow at "+width+" "+language+" "+theme);
+     computedContrastSamples+=await checkComputedContrast(["h1","#connect","#token",".mode-tab[aria-current=page]",".ui-preferences label"],"initial "+width+" "+language+" "+theme,"token");
      layouts.push(width);
     }
    }
@@ -823,7 +862,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",two_run_comparison_web:Boolean(comparisonFixture),two_run_comparison_mcp:Boolean(comparisonFixture)&&edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",two_run_comparison_web:Boolean(comparisonFixture),two_run_comparison_mcp:Boolean(comparisonFixture)&&edition==="combined",keyboard_workspace_navigation:true,minimum_touch_target_px:44,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,connected_layout_cases:connectedLayouts.length,connected_layout_modes:edition==="combined"?2:1,desktop_sidebar_bounds:true,computed_contrast_samples:computedContrastSamples,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
