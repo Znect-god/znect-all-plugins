@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-12-05",
+  "kind": "E8 downloaded distribution and notice integrity audit",
+  "engineering_run": 47527812389,
+  "source_sha": "54ed583da458c1e415370c318f8058c0ba4fb6bf",
+  "jobs_passed": 4,
+  "vitest": 776,
+  "relay_node": 86,
+  "controller_node": 110,
+  "technology_tests": 7,
+  "archives": [
+    {
+      "kind": "unified",
+      "artifact_id": 15935504193,
+      "zip_sha256": "23a1355ae648813c6cfdc9aaf4c9d10a3b20f51091caf4de5ac5997aa79cc1b9",
+      "files": 205,
+      "inner_manifest_entries": 204,
+      "license_copies": 3,
+      "technology_records": 14,
+      "source_sha": "54ed583da458c1e415370c318f8058c0ba4fb6bf"
+    },
+    {
+      "kind": "standard-template",
+      "artifact_id": 15936465514,
+      "zip_sha256": "963e570668f852dbf22445499adc4fb3bc945e6fb224aed902e12c06951c628d",
+      "files": 122,
+      "inner_manifest_entries": null,
+      "license_copies": 1,
+      "technology_records": 14,
+      "source_sha": "54ed583da458c1e415370c318f8058c0ba4fb6bf"
+    },
+    {
+      "kind": "combined-template",
+      "artifact_id": 15935454419,
+      "zip_sha256": "12098fe1ac0cdaa225cfc746984ab16a7d266aee0372dc2e0abe6d14522af5ad",
+      "files": 78,
+      "inner_manifest_entries": null,
+      "license_copies": 1,
+      "technology_records": 14,
+      "source_sha": "54ed583da458c1e415370c318f8058c0ba4fb6bf"
+    },
+    {
+      "kind": "public-template",
+      "artifact_id": 15935429470,
+      "zip_sha256": "16ec270db835c0a0d6d00147cf48552da88b614ce6e63f1ae27c4083f6b3912f",
+      "files": 82,
+      "inner_manifest_entries": 81,
+      "license_copies": 1,
+      "technology_records": 14,
+      "source_sha": "54ed583da458c1e415370c318f8058c0ba4fb6bf"
+    }
+  ],
+  "source_package_license_sha256": "2ee000afab03540821c488ed469dbac1f1d84cdb3fef1b13fd4bf48d8b755b50",
+  "source_package_license_blob": "3cff0b4bb1ec2858375773a248cfa4c3f7c2f0b8",
+  "source_package_ip_record_blob": "dd980f381729a482310aaef6c91622c8f52374e0",
+  "notice_evidence": [
+    {
+      "edition": "mcp",
+      "artifact_id": 15936191384,
+      "zip_sha256": "4d12941b3ef6849a02f9832ce26b32b74d46ec015c39f819eb03ca55d731c4c4",
+      "locked_entries": 40,
+      "installed_entries": 14,
+      "notice_files_verified": 13,
+      "review_items": 1,
+      "bundled_packages": null,
+      "review_in_observed_bundle": null,
+      "bundled_missing_notice_or_license": null,
+      "legal_compliance_verified": false
+    },
+    {
+      "edition": "combined",
+      "artifact_id": 15935573949,
+      "zip_sha256": "bab488f7ac7f67b1ffa46936c808d0232bc9768c16186dd613bf42dc69a327f2",
+      "locked_entries": 248,
+      "installed_entries": 160,
+      "notice_files_verified": 146,
+      "review_items": 23,
+      "bundled_packages": 4,
+      "review_in_observed_bundle": 0,
+      "bundled_missing_notice_or_license": [],
+      "legal_compliance_verified": false
+    },
+    {
+      "edition": "public",
+      "artifact_id": 15935429464,
+      "zip_sha256": "4fd1a634e95d6b0f072f3ae078402d8fff72a04596cd25905bf89b0d22b3ac35",
+      "locked_entries": 248,
+      "installed_entries": 160,
+      "notice_files_verified": 146,
+      "review_items": 23,
+      "bundled_packages": 5,
+      "review_in_observed_bundle": 0,
+      "bundled_missing_notice_or_license": [],
+      "legal_compliance_verified": false
+    },
+    {
+      "edition": "standard",
+      "artifact_id": 15935429220,
+      "zip_sha256": "3c2c943ba25e892f72cd44d2ef450fdf545fe039d10af67eecce31ae92c4a026",
+      "locked_entries": 157,
+      "installed_entries": 78,
+      "notice_files_verified": 67,
+      "review_items": 18,
+      "bundled_packages": 0,
+      "review_in_observed_bundle": 0,
+      "bundled_missing_notice_or_license": [],
+      "legal_compliance_verified": false
+    }
+  ],
+  "notice_files_verified_total": 372,
+  "source_locators": {
+    "snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
+    "exact_matches_before_correction": 20,
+    "malformed_locator": {
+      "path": "src/events.ts",
+      "previous": "a1f263d68b67c2a834b99a0444b36e9434aaa59",
+      "actual": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce"
+    },
+    "corrected_license_commit": "735889d96505294275adbd9fa9ae67097097cfe0",
+    "corrected_license_blob": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+    "corrected_index_commit": "dcd884f2f9180b06c24171b84bee7930f32f9ae3",
+    "corrected_index_blob": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+    "format_guard_commit": "d23640820081f1d5c81a605dfa74f4add7f5c855",
+    "regression_test_commit": "980708854223588ab5efdf1c4b18fa13ed47e894",
+    "corrected_candidate_run": 47554327450
+  },
+  "limitations": "Local rehash of downloaded actual artifacts, not independent legal/security review; no patent or ownership conclusions. Three tar containers have verified outer checksums, two have no internal file-level manifest. Public ZIP has direct file checksums. Notice totals include overlapping packages across editions. Bundle review counts derived from CI reports, not a new independent binary analysis. Correction requires exact new CI; prior archive evidence remains historical."
+}
