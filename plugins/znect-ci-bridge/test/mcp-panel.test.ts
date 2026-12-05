@@ -148,9 +148,9 @@ it("renders the combined Worker MCP console without a web token field",()=>{
 
 it("keeps the independent MCP dashboard theme selector and semantic palette",()=>{
  const page=hybridMcpLanding(false);
- expect(page).toContain('<option value="necromantis">Necromantis</option>');
- expect(page).toContain('--ne-primary:#55e6d0');
- expect(page).toContain('--ne-secondary:#b99af9');
+ for(const name of ["angelus","daimon","necromantis"])expect(page).toContain('<option value="'+name+'">');
+ expect(page).toContain('--author-primary:#a3da79');
+ expect(page).toContain('--author-secondary:#d5cdb0');
 });
 
 it("links only existing MCP sections and never advertises an absent comparison panel",()=>{
