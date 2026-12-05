@@ -1,0 +1,410 @@
+{
+  "kind": "exact_native_node_full_projection_differential",
+  "node": "v22.16.0",
+  "typescript": "5.8.3",
+  "source_blobs": {
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "github-actions-config.mjs": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+    "large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc"
+  },
+  "rows": [
+    {
+      "kind": "plain",
+      "bytes": 1048563,
+      "lines": 12147,
+      "report_hash": "60368c0f7ae14713f9cb33e9da4ee754a81b514a4fe0a6f03fa889f2a46e8b2c",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 75.72,
+          "candidate_ms": 77.14,
+          "profile_ms": 84.87,
+          "decode_ms": 1.29,
+          "normalize_exclusive_ms": 4.21,
+          "redaction_ms": 60.48,
+          "hash_ms": 3.3,
+          "tail_ms": 3.12,
+          "diagnostics_ms": 7.4,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 3.74
+        },
+        {
+          "step": 65536,
+          "base_ms": 71.56,
+          "candidate_ms": 79.94,
+          "profile_ms": 87.51,
+          "decode_ms": 0.94,
+          "normalize_exclusive_ms": 3.97,
+          "redaction_ms": 63.21,
+          "hash_ms": 3.52,
+          "tail_ms": 3.1,
+          "diagnostics_ms": 7.82,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 4.66
+        },
+        {
+          "step": 4093,
+          "base_ms": 70.82,
+          "candidate_ms": 72.83,
+          "profile_ms": 79.43,
+          "decode_ms": 1.26,
+          "normalize_exclusive_ms": 3.59,
+          "redaction_ms": 58.13,
+          "hash_ms": 3.29,
+          "tail_ms": 2.26,
+          "diagnostics_ms": 6.47,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 3.98
+        },
+        {
+          "step": 65536,
+          "base_ms": 68.75,
+          "candidate_ms": 69.8,
+          "profile_ms": 77.32,
+          "decode_ms": 0.91,
+          "normalize_exclusive_ms": 3.5,
+          "redaction_ms": 57.03,
+          "hash_ms": 3.31,
+          "tail_ms": 3.49,
+          "diagnostics_ms": 5.04,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 3.77
+        }
+      ]
+    },
+    {
+      "kind": "plain",
+      "bytes": 2097098,
+      "lines": 24155,
+      "report_hash": "03bfe0707faf84058b9ffef0b5f9828fb8c00cbf3040f23b58ba285d354fdad9",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 140.47,
+          "candidate_ms": 142.09,
+          "profile_ms": 163.11,
+          "decode_ms": 2.87,
+          "normalize_exclusive_ms": 7.42,
+          "redaction_ms": 120.21,
+          "hash_ms": 9.08,
+          "tail_ms": 4.83,
+          "diagnostics_ms": 10.5,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 7.46
+        },
+        {
+          "step": 65536,
+          "base_ms": 148.31,
+          "candidate_ms": 141.85,
+          "profile_ms": 154.78,
+          "decode_ms": 3.45,
+          "normalize_exclusive_ms": 6.96,
+          "redaction_ms": 115.61,
+          "hash_ms": 6.25,
+          "tail_ms": 4.71,
+          "diagnostics_ms": 10.01,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 7.45
+        },
+        {
+          "step": 4093,
+          "base_ms": 141.41,
+          "candidate_ms": 140.63,
+          "profile_ms": 155.45,
+          "decode_ms": 2.21,
+          "normalize_exclusive_ms": 7.07,
+          "redaction_ms": 116.45,
+          "hash_ms": 6.45,
+          "tail_ms": 5.4,
+          "diagnostics_ms": 9.89,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 7.38
+        },
+        {
+          "step": 65536,
+          "base_ms": 139.48,
+          "candidate_ms": 142.13,
+          "profile_ms": 154.07,
+          "decode_ms": 3.41,
+          "normalize_exclusive_ms": 7,
+          "redaction_ms": 114.62,
+          "hash_ms": 6.52,
+          "tail_ms": 4.66,
+          "diagnostics_ms": 10.15,
+          "group_within_diagnostics_ms": 0,
+          "other_emit_ms": 7.36
+        }
+      ]
+    },
+    {
+      "kind": "mixed",
+      "bytes": 1042800,
+      "lines": 9284,
+      "report_hash": "4bed12f75e273f254bf84e966d30d3d87d3276be2a0d999c9b2fd7281f4eb0ae",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 65.28,
+          "candidate_ms": 69.77,
+          "profile_ms": 91.66,
+          "decode_ms": 1.22,
+          "normalize_exclusive_ms": 3.98,
+          "redaction_ms": 63.44,
+          "hash_ms": 3.31,
+          "tail_ms": 4.3,
+          "diagnostics_ms": 10.55,
+          "group_within_diagnostics_ms": 0.85,
+          "other_emit_ms": 3.81
+        },
+        {
+          "step": 65536,
+          "base_ms": 62.69,
+          "candidate_ms": 62.99,
+          "profile_ms": 71.63,
+          "decode_ms": 0.83,
+          "normalize_exclusive_ms": 2.88,
+          "redaction_ms": 53.09,
+          "hash_ms": 2.78,
+          "tail_ms": 3.68,
+          "diagnostics_ms": 5.27,
+          "group_within_diagnostics_ms": 0.52,
+          "other_emit_ms": 2.48
+        },
+        {
+          "step": 4093,
+          "base_ms": 62.76,
+          "candidate_ms": 63.9,
+          "profile_ms": 68.21,
+          "decode_ms": 1.01,
+          "normalize_exclusive_ms": 3.65,
+          "redaction_ms": 50.49,
+          "hash_ms": 3.07,
+          "tail_ms": 1.8,
+          "diagnostics_ms": 5.21,
+          "group_within_diagnostics_ms": 0.51,
+          "other_emit_ms": 2.44
+        },
+        {
+          "step": 65536,
+          "base_ms": 64.01,
+          "candidate_ms": 61.8,
+          "profile_ms": 69.3,
+          "decode_ms": 3.58,
+          "normalize_exclusive_ms": 2.88,
+          "redaction_ms": 49.96,
+          "hash_ms": 2.84,
+          "tail_ms": 1.9,
+          "diagnostics_ms": 5.29,
+          "group_within_diagnostics_ms": 0.56,
+          "other_emit_ms": 2.5
+        }
+      ]
+    },
+    {
+      "kind": "mixed",
+      "bytes": 2093960,
+      "lines": 18568,
+      "report_hash": "e23c8d0f1f90b9b32eb485d453fdfcaaa01ffcadec408a3dbe8962fca0ff1392",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 133.18,
+          "candidate_ms": 131.1,
+          "profile_ms": 144.67,
+          "decode_ms": 2.06,
+          "normalize_exclusive_ms": 5.97,
+          "redaction_ms": 108.38,
+          "hash_ms": 5.94,
+          "tail_ms": 3.68,
+          "diagnostics_ms": 12.52,
+          "group_within_diagnostics_ms": 1.34,
+          "other_emit_ms": 5.51
+        },
+        {
+          "step": 65536,
+          "base_ms": 133.54,
+          "candidate_ms": 135.02,
+          "profile_ms": 145.91,
+          "decode_ms": 11.73,
+          "normalize_exclusive_ms": 5.91,
+          "redaction_ms": 101.8,
+          "hash_ms": 6.07,
+          "tail_ms": 3.49,
+          "diagnostics_ms": 11.2,
+          "group_within_diagnostics_ms": 1.25,
+          "other_emit_ms": 5.13
+        },
+        {
+          "step": 4093,
+          "base_ms": 132.41,
+          "candidate_ms": 133.16,
+          "profile_ms": 142.89,
+          "decode_ms": 4.52,
+          "normalize_exclusive_ms": 5.67,
+          "redaction_ms": 105.56,
+          "hash_ms": 5.85,
+          "tail_ms": 3.67,
+          "diagnostics_ms": 11.41,
+          "group_within_diagnostics_ms": 1.21,
+          "other_emit_ms": 5.46
+        },
+        {
+          "step": 65536,
+          "base_ms": 133.13,
+          "candidate_ms": 133.17,
+          "profile_ms": 148.25,
+          "decode_ms": 11.04,
+          "normalize_exclusive_ms": 5.6,
+          "redaction_ms": 104.62,
+          "hash_ms": 5.87,
+          "tail_ms": 3.63,
+          "diagnostics_ms": 11.23,
+          "group_within_diagnostics_ms": 1.14,
+          "other_emit_ms": 5.94
+        }
+      ]
+    },
+    {
+      "kind": "warnings",
+      "bytes": 1048523,
+      "lines": 25993,
+      "report_hash": "8e1968df933893af258369e359f50a2b7c98f72b9180916544b7a1a0dfaff9a8",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 116.33,
+          "candidate_ms": 115,
+          "profile_ms": 131.95,
+          "decode_ms": 0.95,
+          "normalize_exclusive_ms": 7.03,
+          "redaction_ms": 93.27,
+          "hash_ms": 2.75,
+          "tail_ms": 4.88,
+          "diagnostics_ms": 15.2,
+          "group_within_diagnostics_ms": 4.27,
+          "other_emit_ms": 7.45
+        },
+        {
+          "step": 65536,
+          "base_ms": 114.37,
+          "candidate_ms": 113.83,
+          "profile_ms": 130.84,
+          "decode_ms": 0.82,
+          "normalize_exclusive_ms": 5.99,
+          "redaction_ms": 92.09,
+          "hash_ms": 2.79,
+          "tail_ms": 5.9,
+          "diagnostics_ms": 15.33,
+          "group_within_diagnostics_ms": 4.35,
+          "other_emit_ms": 7.65
+        },
+        {
+          "step": 4093,
+          "base_ms": 115.42,
+          "candidate_ms": 113.9,
+          "profile_ms": 131.41,
+          "decode_ms": 1.02,
+          "normalize_exclusive_ms": 5.98,
+          "redaction_ms": 91.74,
+          "hash_ms": 3.11,
+          "tail_ms": 4.98,
+          "diagnostics_ms": 15.93,
+          "group_within_diagnostics_ms": 4.28,
+          "other_emit_ms": 8.27
+        },
+        {
+          "step": 65536,
+          "base_ms": 113.21,
+          "candidate_ms": 114.8,
+          "profile_ms": 132.06,
+          "decode_ms": 0.81,
+          "normalize_exclusive_ms": 6.29,
+          "redaction_ms": 92.92,
+          "hash_ms": 2.94,
+          "tail_ms": 5,
+          "diagnostics_ms": 16.24,
+          "group_within_diagnostics_ms": 4.34,
+          "other_emit_ms": 7.59
+        }
+      ]
+    },
+    {
+      "kind": "warnings",
+      "bytes": 2097144,
+      "lines": 51986,
+      "report_hash": "1f251acb0e88f338fab7a6b0c24dc6a97da184f8b72eecd69499dd60093b3199",
+      "samples": [
+        {
+          "step": 4093,
+          "base_ms": 228.92,
+          "candidate_ms": 229.43,
+          "profile_ms": 261.7,
+          "decode_ms": 1.92,
+          "normalize_exclusive_ms": 11.99,
+          "redaction_ms": 183.66,
+          "hash_ms": 5.64,
+          "tail_ms": 9.77,
+          "diagnostics_ms": 31.13,
+          "group_within_diagnostics_ms": 8.7,
+          "other_emit_ms": 17.09
+        },
+        {
+          "step": 65536,
+          "base_ms": 229.3,
+          "candidate_ms": 229.16,
+          "profile_ms": 266.12,
+          "decode_ms": 2.29,
+          "normalize_exclusive_ms": 12.74,
+          "redaction_ms": 184.59,
+          "hash_ms": 7.64,
+          "tail_ms": 10.19,
+          "diagnostics_ms": 32.74,
+          "group_within_diagnostics_ms": 8.81,
+          "other_emit_ms": 15.64
+        },
+        {
+          "step": 4093,
+          "base_ms": 227.49,
+          "candidate_ms": 229.96,
+          "profile_ms": 263.44,
+          "decode_ms": 1.92,
+          "normalize_exclusive_ms": 12.6,
+          "redaction_ms": 185.11,
+          "hash_ms": 6.48,
+          "tail_ms": 9.79,
+          "diagnostics_ms": 31.37,
+          "group_within_diagnostics_ms": 8.74,
+          "other_emit_ms": 15.7
+        },
+        {
+          "step": 65536,
+          "base_ms": 226.83,
+          "candidate_ms": 227.47,
+          "profile_ms": 261.17,
+          "decode_ms": 2.38,
+          "normalize_exclusive_ms": 13.14,
+          "redaction_ms": 184.51,
+          "hash_ms": 5.55,
+          "tail_ms": 9.86,
+          "diagnostics_ms": 30.6,
+          "group_within_diagnostics_ms": 8.48,
+          "other_emit_ms": 14.84
+        }
+      ]
+    }
+  ],
+  "controls": [
+    "scan:false",
+    "scan:true",
+    "tail:false",
+    "tail:true",
+    "range:false",
+    "range:true",
+    "invalid_utf8",
+    "incomplete_ansi",
+    "overlong_line",
+    "ambiguous_credential"
+  ],
+  "limits": "Synthetic in-memory input; no network or Worker. Instrumentation timings include overhead and nested group time; final hash spans finalization. Two repetitions per chunk size; no hosted CPU/RSS or delivered TTFR."
+}
