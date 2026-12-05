@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "2f8ce01e19f702b094772a283d10dff7aa9b1889",
+    "license_git_blob_sha1": "0f1a681f2c3245b7820c27e8e251640be5cca259",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "dd272a1521ca9b14d22f84cb1b6ec13fa9b57349",
+    "catalog_git_blob_sha1": "b3641ee6a7726c5519f5a155fdcc721fe13cc04b",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "26397d3a37d2ef433dfdc29d11c6e2edd67d4d21",
+      "guide_git_blob_sha1": "5a4db7de7c759b6fc22825f2a89e4756d1f1bb2d",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -295,9 +295,13 @@
             {
               "path": "research/e9/contextseal-prepare-fixed.mjs",
               "git_blob": "73d8a5ea951fcc6ffb103fef9866308791d751ab"
+            },
+            {
+              "path": "research/e9/contextseal-workerd-resources.mjs",
+              "git_blob": "f1b6871925ea34bdfa152818580a234f753368f2"
             }
           ],
-          "decision": "Preferred research candidate; first isolated transport CI failed before candidate execution. Type-only correction preserves emitted JavaScript, dependency closure fixed; full repeat transport CI pending. No production adoption or new grant.",
+          "decision": "Preferred research candidate; repaired transport CI 47574892860 terminal 4/4 SUCCESS with exact isolated MCP and local Combined/Public workerd transport. New resource measurements pending; first resource CI 47575718559 stopped at guide identity gate before experiment. No production adoption or new grant.",
           "additional_receipts": [
             {
               "path": "research/e9/contextseal-isolation-20261206.json",

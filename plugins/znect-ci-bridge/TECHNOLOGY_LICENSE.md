@@ -117,6 +117,8 @@ ContextSeal isolation and transport acceptance research (06.12.2026), same prefe
 
 ContextSeal type-only transport repair (06.12.2026): previous candidate 97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe corrected to 286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282, same emitted JavaScript SHA256 03e3b9d1f846de4b1d5c1f54ec7c121fdc72ceb135383e4630b3d5a6169e19dd under local TypeScript 5.8.3; temporary preparation dependency closure corrected. Helper Git blob 73d8a5ea951fcc6ffb103fef9866308791d751ab. [Guide](documentation/technologies/ZNECT-CIB-TECH-015.md) and [CI failure diagnosis/local evidence](research/e9/contextseal-transport-type-repair-20261206.json). RESEARCH, no new grant or production integration. Transport revalidation pending; prior grants unchanged.
 
+ContextSeal transport and local resource research (06.12.2026): exact repaired candidate transport CI 47574892860 terminal 4/4 SUCCESS, isolated MCP 16/16 and local Combined/Public workerd checks. Supplementary resource harness Git blob f1b6871925ea34bdfa152818580a234f753368f2, research/e9/contextseal-workerd-resources.mjs. First resource CI 47575718559 failed at the pending guide identity gate before execution; registry synchronized without weakening verification. Process-level local metrics pending; no hosted acceptance, production adoption or new grant. Existing grants unchanged.
+
 ---
 
 # Appendix A — Znect CI Bridge technology and attribution register
