@@ -1,3 +1,28 @@
+# E8 — actual hosted APK binary acceptance, 05.12.2026
+
+Accepted runtime b14efbe0be81ef5883b0a50a089ad774ca724e5f remains unchanged. Prior actual central 17/17, hosted exact summary and multimegabyte log Web/MCP parity retained. No new CircleCI build or production/1.0 mutation.
+
+Actual [bounded catalog 47505647785](https://github.com/Znect-god/znect-all-plugins/actions/runs/47505647785) job145629191211 SUCCESS, ten live checks, four run details/six job catalogs/54 artifact rows, one real APK descriptor matches Web/MCP, size unknown in catalog, normal binary/native flags off, cleanup confirmed. [Independent provider oracle 47506117521](https://github.com/Znect-god/znect-all-plugins/actions/runs/47506117521) job145630665724 SUCCESS; exact authorized APK 48962243 bytes, SHA256 2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d, direct provider1197ms, first byte351ms, six calls, strong ETag and byte ranges advertised, ZIP local header checked, 256MiB client cap, no persisted bytes. Not an APK install or signature verification. Exact job/workflow/path fingerprints retained in receipts; no raw private artifact published.
+
+[Actual isolated zero-traffic preview 47506664566](https://github.com/Znect-god/znect-all-plugins/actions/runs/47506664566), job145632385152, exact command a1eb61a86cde3abf1150698be5d12f664a5a201d terminal SUCCESS. Original log: 17/17 controller tests, exact oracle/native/REST fixtures PASS, ten hosted checks PASS. Existing baseline version de7d4767-3dd0-4351-957e-356fc1ee45ea remained at 100% ordinary traffic. Exact deployed module copied and reverified SHA256 9ef984a742e6c500871a615a857447a0102d595afdcae24d0628658857ee3aae, sole additional PUBLIC_ARTIFACT_DOWNLOADS=true binding, no migration/new resource, strict inherited remaining resources. Temporary version888f58f1-de3c-4464-a51e-f8dabf3e78d0 at 0% ordinary traffic, stage deploymentc702c750-3f25-4bd7-9601-da899c6869f7. Explicit version override only for test; normal binary route remained disabled404.
+
+| Actual hosted trial | Result |
+|---|---|
+| Native POST full APK | 48962243 bytes, 2377ms, exact oracle SHA256 |
+| Native ticket replay | 409 |
+| REST interrupted prefix | 1048593 bytes |
+| REST resumed suffix | 47913650 bytes, HTTP206 |
+| Reconstructed full REST file | 48962243 bytes, exact oracle SHA256, 4537ms incl deliberate pause |
+| Invalid scoped validator | 409 |
+| Ordinary route / wrong mode / foreign scope | 404 / 401 / 404 |
+| Trial transfer client requests | 9 |
+| Disposable authorization cleanup | confirmed |
+| Restore baseline | verified |
+
+Restored deployment5b4c7e98-c2fc-4f6b-bc31-caf178394ad7 with only baseline versionde7d4767 active100%; normal binary route404 again. Uploaded trial remains inactive/latest version888f58f1; do not assume latest equals active, do not replay grant. Current old staging controller pins are historical; any later deployment must explicitly reconcile actual active and latest IDs and use fresh scoped review. No positive allocation, new service, paid plan change, raw file persistence, browser disk test or production activation. Actual provider/bridge bytes matched for this exact APK and REST continuation; elapsed values are individual external-client measurements, not cloud CPU or general latency. CPU and isolate memory remain null. E8 real hosted binary/native transfer and REST resume PASS for exact 48.96MB case. Full live multi-GB stress not established (prior local synthetic 3GB separately verified). Remaining E8 actual ChatGPT/Work OAuth and expiry, cloud CPU/memory baseline, signed external sender/scheduled delivery, physical Android/accessibility and independent security/rights review. E8 overall OPEN; E9 not started. Do not repeat accepted tests or enable binary generally solely to get another receipt.
+
+---
+
 # E8 — real multi-megabyte log v2 Web/MCP/continuation on accepted staging (05.12.2026)
 
 Actual isolated staging runtime b14efbe0be81ef5883b0a50a089ad774ca724e5f, active version de7d4767-3dd0-4351-957e-356fc1ee45ea, prior central17/17 and hosted exact summary Web/MCP parity retained (MEM-362). No product runtime, dependency, infrastructure or 1.0 change. Existing scoped temporary session on staging; exact historical authorized CircleCI job/step104 execution0 stdout, fingerprint recovered from prior successful 1.0 maintenance47304461628, no new build. Limit discovery to30 runs and <=5 candidates, exact job/workflow pins plus scoped ownership and step identity. Only normalized log projections and sanitized numeric observations/hashes; raw text and credentials not emitted.
