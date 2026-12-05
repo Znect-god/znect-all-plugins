@@ -607,3 +607,6 @@ Supersedes historical NEXT statements only; prior receipts remain immutable and 
 
 Do not treat an engineering PASS as permission to alter an active service. The remaining five acceptance areas require external conditions not supplied by successful unit/build tests. No further identical builds, archive scans, old grant replays or rejected schema requests just to advance a counter. Changes to required E8 scope (defer/waive/parallel E9) require owner agreement, not maintainer self-certification. Keep current 1.0 and existing staging unchanged.
 
+### 05.12.2026 — owner-approved E9 parallel work, separate technology grant
+
+Owner authorizes E9 research while E8 external gates remain OPEN. This supersedes the earlier prohibition on parallel E9 but does not waive any release gate. ZTAL-1.0 additional exact-file technology grant and 14 integration guides added; product remains ZNCL-1.1. Independent rights/security review must include the new grant, dependency scope, guide accuracy and exact packaged notices. Source acceptance pending new engineering run. No deployment/release.

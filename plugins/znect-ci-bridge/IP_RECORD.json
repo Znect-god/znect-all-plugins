@@ -58,9 +58,9 @@
     "appendix": "LICENSE.md — Appendix A",
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
-    "license_revision": "735889d96505294275adbd9fa9ae67097097cfe0",
-    "license_git_blob_sha1": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
-    "license_terms_changed": false,
+    "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
+    "license_git_blob_sha1": "7b4172ac8a56c4bc9a4ff85fb09ac9fa5dd02d74",
+    "license_terms_changed": true,
     "entries": [
       {
         "id": "ZNECT-CIB-TECH-001",
@@ -134,11 +134,54 @@
       }
     ],
     "scope": "Project attribution and evidence register; not worldwide novelty, patent, legal authorship, rights or release certification.",
-    "maintenance": "Update the license appendix and this index with each new original technical mechanism or change of status; retain evidence and historical grants. Assess confidentiality before publication.",
+    "maintenance": "Preserve historical Appendix A source snapshot, record each new original mechanism, detailed guide and exact commercial material grant with source provenance and tests; preserve previous grants and separate third-party rights.",
     "previous_license_evidence": {
-      "revision": "5f0c78f768cebf4e7990bbb98c95a379af6953d4",
-      "git_blob_sha1": "3cff0b4bb1ec2858375773a248cfa4c3f7c2f0b8",
-      "reason": "Historical register archived in successful engineering run 47527812389; signed-event source reference corrected subsequently."
-    }
+      "revision": "735889d96505294275adbd9fa9ae67097097cfe0",
+      "git_blob_sha1": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+      "reason": "Historical ZNCL-1.1 and Appendix A evidence preserved before separate ZTAL-1.0 grant."
+    },
+    "previous_license_evidence_history": [
+      {
+        "revision": "5f0c78f768cebf4e7990bbb98c95a379af6953d4",
+        "git_blob_sha1": "3cff0b4bb1ec2858375773a248cfa4c3f7c2f0b8",
+        "reason": "Historical register archived in successful engineering run 47527812389; signed-event source reference corrected subsequently."
+      },
+      {
+        "revision": "735889d96505294275adbd9fa9ae67097097cfe0",
+        "git_blob_sha1": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "reason": "Historical ZNCL-1.1 and Appendix A evidence preserved before separate ZTAL-1.0 grant."
+      }
+    ]
+  },
+  "technology_license": {
+    "id": "LicenseRef-ZTAL-1.0",
+    "approved_date": "2026-12-05",
+    "license_file": "TECHNOLOGY_LICENSE.md",
+    "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
+    "license_git_blob_sha1": "641ce9b24f971754960fbb5c04ee3153accaf35f",
+    "catalog_file": "TECHNOLOGY_CATALOG.json",
+    "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
+    "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9",
+    "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
+    "guide_index": "documentation/technologies/README.md",
+    "guide_index_git_blob_sha1": "6d0101483df51e3b4459dc4346c070979f6d0fdf",
+    "commercial_entries": [
+      "ZNECT-CIB-TECH-001",
+      "ZNECT-CIB-TECH-002",
+      "ZNECT-CIB-TECH-003",
+      "ZNECT-CIB-TECH-004",
+      "ZNECT-CIB-TECH-005",
+      "ZNECT-CIB-TECH-006",
+      "ZNECT-CIB-TECH-007",
+      "ZNECT-CIB-TECH-008",
+      "ZNECT-CIB-TECH-009",
+      "ZNECT-CIB-TECH-010",
+      "ZNECT-CIB-TECH-011",
+      "ZNECT-CIB-TECH-012",
+      "ZNECT-CIB-TECH-013"
+    ],
+    "support_page": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md",
+    "base_product_license": "LicenseRef-ZNCL-1.1",
+    "approval_status": "owner-approved additional grant for identified original material; independent legal rights/security verification pending"
   }
 }

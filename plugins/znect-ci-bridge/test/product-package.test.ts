@@ -50,6 +50,8 @@ describe("unified source distribution",()=>{
         const expected=readFileSync(resolve(notice),"utf8");
         for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
       }
+      const techCatalog=JSON.parse(readFileSync(resolve("TECHNOLOGY_CATALOG.json"),"utf8"));
+      for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])for(const path of ["TECHNOLOGY_LICENSE.md","TECHNOLOGY_CATALOG.json","IP_RECORD.json","documentation/technologies/README.md",...techCatalog.entries.map((e:{guide:string})=>e.guide)])expect(readFileSync(join(folder,path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
       expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZNCL-1.1");
       // All distributed copies must resolve attribution after retirement of the old working ref.
       for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])for(const name of ["LICENSE.md","AUTHORS.md","SUPPORT.md"]){

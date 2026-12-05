@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {verifyTechnologyRegister} from "../scripts/verify-product.mjs";
+import {technologyFiles,verifyTechnologyDocs} from "../scripts/stage-technology-docs.mjs";
+import {fileURLToPath} from "node:url";
 const license=readFileSync(new URL("../LICENSE.md",import.meta.url));
 const ip=JSON.parse(readFileSync(new URL("../IP_RECORD.json",import.meta.url),"utf8"));
 const clone=()=>structuredClone(ip);
@@ -21,3 +23,12 @@ test("malformed source blob locator is rejected even with recalculated license d
  assert(match);const bytes=Buffer.from(text.replace(match[0],"src/events.ts ("+match[1].slice(0,39)+")"));
  assert.throws(()=>verifyTechnologyRegister(bytes,rehash(bytes,clone())),/Invalid technology source blob locator/);
 });
+
+const catalog=JSON.parse(readFileSync(new URL("../TECHNOLOGY_CATALOG.json",import.meta.url),"utf8"));
+const root=fileURLToPath(new URL("../",import.meta.url));
+test("actual technology grant and all individual guides verified",()=>assert.equal(verifyTechnologyDocs(root).length,ip.technology_register.entries.length+3));
+test("commercial permission cannot be inferred for rejected research",()=>{const c=structuredClone(catalog);c.entries.at(-1).commercial_grant=true;assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/grant scope/);});
+test("technology guide traversal rejected",()=>{const c=structuredClone(catalog);c.entries[0].guide="../LICENSE.md";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/entry mismatch/);});
+test("invalid source path and malformed blob rejected",()=>{const c=structuredClone(catalog);c.entries[0].source_files[0].path="src/../LICENSE.md";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/source identity/);c.entries[0].source_files[0].path="src/registry.ts";c.entries[0].source_files[0].git_blob_sha1="x";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/source identity/);});
+test("shared module cannot claim inconsistent blobs",()=>{const c=structuredClone(catalog),row=c.entries.find(e=>e.id==="ZNECT-CIB-TECH-006");row.source_files.find(f=>f.path==="src/network-budget.ts").git_blob_sha1="0".repeat(40);assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/source identity/);});
+test("mandatory original support link cannot change silently",()=>{const c=structuredClone(catalog);c.support_page="https://example.test";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/catalog header/);});
