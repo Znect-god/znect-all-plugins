@@ -1099,12 +1099,17 @@ function decodeRunAnalysis(d,p,c,id){
  }
  return {findings:findings,incomplete:a.coverage.incomplete||d.completeness?.incomplete!==false};
 }
+function comparisonEvidence(items,id,count){
+ if(!Array.isArray(items)||items.length>8||items.length>(count===null?0:count)||count!==null&&count>0&&!items.length||!items.every(e=>analysisEvidence(e,id)))throw Error("Analysis unavailable or invalid.");
+ var seen=new Set();
+ return items.map(e=>{var key=JSON.stringify([e.job_id,e.step_num,e.execution??null,e.stream,e.line_start,e.line_end]);if(seen.has(key))throw Error("Analysis unavailable or invalid.");seen.add(key);return {run_id:id,job_id:e.job_id,step_num:e.step_num,...(e.execution===undefined?{}:{execution:e.execution}),stream:e.stream,line_start:e.line_start,line_end:e.line_end};});
+}
 function decodeRunComparison(d,p,c,baseline,current){
  if(!d||d.comparison_version!==1||d.baseline_run_id!==baseline||d.current_run_id!==current||baseline===current||d.scope?.project_id!==p||d.scope.connection_id!==c||d.scope.provider!=="circleci"||d.read_only!==true||d.data_trust!=="untrusted_ci_output"||d.response_truncated===true||d.resolution_verified!==false||typeof d.incomplete!=="boolean"||typeof d.compatible!=="boolean"||typeof d.diagnostics_incomplete!=="boolean"||!["same","different","unknown"].includes(d.branch_relation)||!Array.isArray(d.findings)||d.findings.length>64)throw Error("Analysis unavailable or invalid.");
  var seen=new Set(),findings=[];
  for(var f of d.findings){
   if(!f||!analysisFingerprint(f.fingerprint)||seen.has(f.fingerprint)||!["repeated","newly_observed","not_observed","baseline_unknown","current_unknown","unknown"].includes(f.status)||(!d.compatible&&f.status!=="unknown")||![f.baseline_occurrences,f.current_occurrences].every(n=>n===null||analysisNatural(n)))throw Error("Analysis unavailable or invalid.");
-  seen.add(f.fingerprint);findings.push({fingerprint:f.fingerprint,status:f.status,before:f.baseline_occurrences,after:f.current_occurrences});
+  seen.add(f.fingerprint);findings.push({fingerprint:f.fingerprint,status:f.status,before:f.baseline_occurrences,after:f.current_occurrences,baselineEvidence:comparisonEvidence(f.baseline_evidence,baseline,f.baseline_occurrences),currentEvidence:comparisonEvidence(f.current_evidence,current,f.current_occurrences)});
  }
  var m=d.job_comparison;
  if(!m||m.attempt_identity_verified!==false||m.execution_equivalence_verified!==false||m.duration_unit!=="ms"||m.test_counts_are_observed_records_not_suite_totals!==true||!Array.isArray(m.pairs)||m.pairs.length>200||typeof m.incomplete!=="boolean"||(d.branch_relation!=="same"&&m.pairs.length))throw Error("Analysis unavailable or invalid.");
