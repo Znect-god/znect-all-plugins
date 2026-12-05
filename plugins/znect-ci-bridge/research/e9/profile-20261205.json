@@ -1,0 +1,312 @@
+{
+  "date": "2026-12-05",
+  "kind": "local_loopback_research",
+  "source": "a4bdb399e2ca7518ea10c8b145db30c6b715e5f8 Standard archive",
+  "node": "22.16.0",
+  "typescript": "5.8.3",
+  "sweep": {
+    "harness_blob": "c837403efcb0df872881e89ba84b4e1a4191110b",
+    "full_local_receipt_sha256": "75ad937a0587d7830fbe4eb319906766a01da9221e0f402745cfc6fbaaf5449f",
+    "trials": 160,
+    "profiles_per_policy": 8,
+    "handler_parity": 8,
+    "warmups": 2,
+    "columns": [
+      "total_p50_ms",
+      "critical_p50_ms",
+      "host_cpu_p50_ms",
+      "requests",
+      "peak_wait_headers"
+    ],
+    "cc": {
+      "serial": [
+        336.34,
+        272.03,
+        23.45,
+        14,
+        1
+      ],
+      "eager": [
+        75.4,
+        65,
+        15.12,
+        14,
+        10
+      ],
+      "bounded2": [
+        189.33,
+        158.47,
+        19.97,
+        14,
+        2
+      ],
+      "priority2": [
+        188.66,
+        60.2,
+        19.42,
+        14,
+        2
+      ],
+      "bounded3": [
+        141.98,
+        120.46,
+        15.22,
+        14,
+        3
+      ],
+      "priority3": [
+        136.34,
+        63.07,
+        16.57,
+        14,
+        3
+      ],
+      "bounded4": [
+        121.04,
+        95.91,
+        18.09,
+        14,
+        4
+      ],
+      "priority4": [
+        122.92,
+        62.18,
+        16.86,
+        14,
+        4
+      ],
+      "bounded6": [
+        101.67,
+        84.77,
+        19.05,
+        14,
+        6
+      ],
+      "priority6": [
+        95.03,
+        63.04,
+        12.81,
+        14,
+        6
+      ]
+    },
+    "gh": {
+      "serial": [
+        389.22,
+        307.67,
+        29.08,
+        21,
+        1
+      ],
+      "eager": [
+        59.96,
+        49.16,
+        15.27,
+        21,
+        10
+      ],
+      "bounded2": [
+        206.18,
+        166.03,
+        22.1,
+        21,
+        2
+      ],
+      "priority2": [
+        204.18,
+        45.69,
+        17.62,
+        21,
+        2
+      ],
+      "bounded3": [
+        146.04,
+        122.05,
+        22.72,
+        21,
+        3
+      ],
+      "priority3": [
+        142.06,
+        46.17,
+        17.72,
+        21,
+        3
+      ],
+      "bounded4": [
+        120.71,
+        89.77,
+        18.32,
+        21,
+        4
+      ],
+      "priority4": [
+        120.72,
+        47.61,
+        16.79,
+        21,
+        4
+      ],
+      "bounded6": [
+        93.02,
+        80.44,
+        23.12,
+        21,
+        6
+      ],
+      "priority6": [
+        92.09,
+        47.91,
+        16.45,
+        21,
+        6
+      ]
+    },
+    "controls": {
+      "cc_429": {
+        "requests": 7,
+        "jobs": 3,
+        "complete": 2
+      },
+      "gh_429": {
+        "requests": 7,
+        "jobs": 3,
+        "complete": 2
+      },
+      "cc_foreign": {
+        "complete": 9
+      },
+      "cc_503": {
+        "complete": 9
+      }
+    },
+    "limits": "Nearest rank quantiles, n=8; critical completion is not delivered report; eager exceeds hosted header-wait bound; no runtime adoption."
+  },
+  "stream": {
+    "harness_blob": "8da3bc60b0e22837e28c45b4140a8b19c73307b8",
+    "full_local_receipt_sha256": "a6d7339f94aac3c4fd8664e1157eeb09f696b2ed0e776d6d62a82ccfff5ea2d6",
+    "verified_source_blobs": {
+      "src/large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+      "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+      "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+    },
+    "columns": [
+      "bytes",
+      "fixture_write_step",
+      "total_ms",
+      "projection_accept_ms",
+      "sampled_rss_delta_mib",
+      "response_bytes",
+      "lines"
+    ],
+    "rows": [
+      [
+        1048576,
+        4093,
+        66.33,
+        56.3,
+        0.88,
+        4695,
+        4096
+      ],
+      [
+        1048576,
+        16384,
+        52.95,
+        44.23,
+        0,
+        4695,
+        4096
+      ],
+      [
+        1048576,
+        65536,
+        59.8,
+        52.29,
+        0,
+        4695,
+        4096
+      ],
+      [
+        8388608,
+        4093,
+        372.79,
+        330.68,
+        0,
+        4705,
+        32768
+      ],
+      [
+        8388608,
+        16384,
+        356.13,
+        327.27,
+        0,
+        4705,
+        32768
+      ],
+      [
+        8388608,
+        65536,
+        361.86,
+        335.32,
+        0,
+        4705,
+        32768
+      ],
+      [
+        26214400,
+        4093,
+        1163.88,
+        1085.47,
+        0.13,
+        4715,
+        102400
+      ],
+      [
+        26214400,
+        16384,
+        1123.44,
+        1054.67,
+        0.25,
+        4715,
+        102400
+      ],
+      [
+        26214400,
+        65536,
+        1217.69,
+        1143.01,
+        0,
+        4715,
+        102400
+      ]
+    ],
+    "report_hashes": {
+      "1048576": "7c98c103122826d66650ff109f4e9ef86984e750b4e8881d99b429d9ab1dde16",
+      "8388608": "27ad5d5a11e20cbc322bcd49b782c9d1d0439c0b4bf9d87589e4f00bc0afc014",
+      "26214400": "19d138c0264f310d9ea26e620464d490a331a698348891b62d8aba2abd1c9b98"
+    },
+    "controls": {
+      "source_cap": {
+        "input_bytes": 27262976,
+        "accepted_bytes": 26214400,
+        "truncated": true
+      },
+      "budget_cap": {
+        "input_bytes": 1048576,
+        "accepted_bytes": 131072,
+        "truncated": true,
+        "reason": "bytes"
+      },
+      "cancel": {
+        "elapsed_ms": 61.5
+      },
+      "deadline": {
+        "elapsed_ms": 118.83,
+        "reason": "deadline"
+      }
+    },
+    "limits": "Fixture server backpressure listener accumulation corrected before final run. All rows use repetitive synthetic warnings, unknown Content-Length, UTF8/CRLF/ANSI and synthetic secret, not production log corpus. No secret in report. Projection accept includes normalization, redaction, matching, aggregation and hash; cannot attribute each subphase. Sampled host RSS delta includes fixture server, prior warmup and allocator; not proof of constant or peak isolate memory. No real providers, cloud or outer authorization. Compact transcription, not full raw receipts."
+  }
+}
