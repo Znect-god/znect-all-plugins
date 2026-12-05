@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const SOURCE="119c2385223c85b5b866958783eeb95d63e6caba";
 const ID="e6-web-staging-diagnostic-fixed-20261205";
+const DISCOVERY_ID="e8-staging-discovery-20261205-091700";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
@@ -54,7 +55,37 @@ function artifactProjection(type,x){
  return r;
 }
 function requestShape(q){
- check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.operation==="web_staging_acceptance"&&q.request_id===ID&&q.source_sha===SOURCE,"invalid_request");
+ check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.source_sha===SOURCE&&
+ ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)),"invalid_request");
+ return q;
+}
+// Fresh anonymous discovery only. No credentials, registration, session, upload or mutation.
+async function discovery(fetcher=fetch){
+ const checks={},statuses={};let stage="health";
+ const get=async(path,expected)=>{
+  const response=await fetcher(ORIGIN+path,{method:"GET",headers:{Accept:"application/json"},redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(15000)});
+  statuses[stage]=response.status;
+  check(response.status===expected,"http_"+response.status);
+  if(expected===401){
+   const challenge=response.headers.get("www-authenticate")||"";
+   await response.body?.cancel();
+   return challenge;
+  }
+  const chunks=[];let n=0;for await(const c of response.body){n+=c.length;check(n<=65536,"response_limit");chunks.push(c);}
+  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
+ };
+ try{
+  const h=await get("/health",200);
+  check(h.status==="ok"&&h.product_version==="2.0.0"&&h.configured_source_sha===SOURCE&&h.legacy_backend==="not_configured","wrong_runtime");checks.health=true;
+  stage="issuer";const a=await get("/.well-known/oauth-authorization-server",200);
+  check(a.issuer===ORIGIN&&a.authorization_endpoint===ORIGIN+"/oauth/authorize"&&a.token_endpoint===ORIGIN+"/oauth/token"&&a.authorization_response_iss_parameter_supported===true&&a.code_challenge_methods_supported?.includes("S256"),"identity_mismatch");checks.issuer=true;
+  stage="resource";const r=await get("/.well-known/oauth-protected-resource/mcp/oauth",200);
+  check(r.resource===ORIGIN+"/mcp/oauth"&&Array.isArray(r.authorization_servers)&&r.authorization_servers.length===1&&r.authorization_servers[0]===ORIGIN&&r.scopes_supported?.includes("ci:read"),"identity_mismatch");checks.resource=true;
+  stage="mcp_denial";const c=await get("/mcp/oauth",401);
+  check(/^Bearer\b/i.test(c)&&c.includes(ORIGIN+"/.well-known/oauth-protected-resource/mcp/oauth"),"identity_mismatch");checks.mcp_denial=true;
+  stage="web_denial";await get("/api/v1/projects",401);checks.web_denial=true;
+  return {request_id:DISCOVERY_ID,source_sha:SOURCE,scope:"anonymous_hosted_discovery_only",checks,statuses,complete:true,mutated:false};
+ }catch(e){return {request_id:DISCOVERY_ID,source_sha:SOURCE,scope:"anonymous_hosted_discovery_only",checks,statuses,complete:false,mutated:false,failure:{stage,code:safeCode(e)}};}
 }
 function client(fetcher=fetch){
  return async(path,{token,method="GET",body,expected=[200]}={})=>{
@@ -154,14 +185,27 @@ async function selfTest(){
  const r=await acceptance({pat,alias,call:fixture()});assert(r.complete&&r.cleanup==="confirmed"&&r.evidence.logs.length===2&&r.evidence.artifacts.length===1);assert(!JSON.stringify(r).includes(pat)&&!JSON.stringify(r).includes("private fixture")&&!JSON.stringify(r).includes(alias)&&!JSON.stringify(r).includes(c));assert(r.evidence.logs[0].signatures.includes("timeout")&&r.evidence.logs[0].job_sha256===hashId(c)&&r.evidence.artifacts[0].job_sha256===hashId(c)&&r.evidence.foreign_scope_http===404);assert.equal(artifactProjection("exit-code.txt",{content:"1\n",truncated:false}).exit_code,1);assert.equal(artifactProjection("exit-code.txt",{content:"1",truncated:true}).exit_code,undefined);await assert.rejects(()=>client(async()=>new Response("{}",{status:200}))("/api/v1/projects",{expected:[401]}),/http_200/);
  let calls=0;const bad=await acceptance({pat,alias,call:async()=>{calls++;return {status:"ok",configured_source_sha:"wrong"};}});assert(calls===1&&bad.failure.code==="wrong_runtime"&&bad.cleanup==="not_needed");
  const f=fixture();const fail=await acceptance({pat,alias,call:async(p,o)=>p.includes("/logs")?{job_id:"foreign"}:f(p,o)});assert(!fail.complete&&fail.cleanup==="confirmed"&&fail.failure.code==="identity_mismatch");
- console.log("E6 staging Web fixtures PASS");
+ const dq={operation:"web_staging_discovery",request_id:DISCOVERY_ID,source_sha:SOURCE};assert.equal(requestShape(dq),dq);assert.throws(()=>requestShape({...dq,request_id:ID}));assert.throws(()=>requestShape({...dq,source_sha:"0".repeat(40)}));
+ const discoveryFixture=async(url,o)=>{
+  assert.equal(o.method,"GET");assert.equal(o.credentials,"omit");assert(!Object.keys(o.headers).some(k=>k.toLowerCase()==="authorization"));
+  const p=new URL(url).pathname;
+  const body=p==="/health"?{status:"ok",product_version:"2.0.0",configured_source_sha:SOURCE,legacy_backend:"not_configured"}:p==="/.well-known/oauth-authorization-server"?{issuer:ORIGIN,authorization_endpoint:ORIGIN+"/oauth/authorize",token_endpoint:ORIGIN+"/oauth/token",authorization_response_iss_parameter_supported:true,code_challenge_methods_supported:["S256"]}:p==="/.well-known/oauth-protected-resource/mcp/oauth"?{resource:ORIGIN+"/mcp/oauth",authorization_servers:[ORIGIN],scopes_supported:["ci:read"]}:null;
+  return body?new Response(JSON.stringify(body),{status:200}):new Response(null,{status:401,headers:{"www-authenticate":'Bearer resource_metadata="'+ORIGIN+'/.well-known/oauth-protected-resource/mcp/oauth"'}});
+ };
+ assert((await discovery(discoveryFixture)).complete);
+ const deniedProbe=await discovery(async(u,o)=>u.endsWith("/mcp/oauth")&&!u.includes(".well-known")?new Response("{}",{status:200}):discoveryFixture(u,o));assert(!deniedProbe.complete&&deniedProbe.failure.stage==="mcp_denial");
+ console.log("E6 staging Web fixtures + E8 anonymous discovery fixtures PASS");
 }
 try{
  if(process.argv[2]==="--self-test")await selfTest();
  else{
   check(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1","invalid_request");
-  requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
-  const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client()});
-  console.log("E6_WEB_STAGING_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+  const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
+  if(q.operation==="web_staging_discovery"){
+   const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+  }else{
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client()});
+   console.log("E6_WEB_STAGING_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+  }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
