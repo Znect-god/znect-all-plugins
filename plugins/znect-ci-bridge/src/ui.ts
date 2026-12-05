@@ -140,10 +140,10 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   var exportController=null,exportMeta=document.getElementById("export-meta"),exportCheckpoint=document.getElementById("export-checkpoint");
   function discardExport(){exportRequestId++;if(exportController)exportController.abort();exportController=null;pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";if(exportMeta){exportMeta.textContent="";delete exportMeta.dataset.uiFormat;}if(exportCheckpoint){exportCheckpoint.hidden=true;exportCheckpoint.textContent="";delete exportCheckpoint.dataset.uiFormat;}document.getElementById("export-profile").disabled=false;}
   function showReportPreview(result,p,c,run){
-    pendingExport={serialized:result.serialized,project:p,connection:c,run:run||null,complete:result.complete};
+    pendingExport={serialized:result.serialized,project:p,connection:c,run:run||null,complete:result.complete,comparisonBaseline:result.comparisonBaseline||null};
     exportPreview.textContent=result.serialized;
     if(exportMeta)uiFormat(exportMeta,tr=>{
-      var profile={summary:"Summary — no logs",diagnostic:"Detailed — may contain private CI data",intelligent:"Intelligent — rule analysis and private CI details",compact:"Compact report",delta:"Report changes"}[result.profile]||"Report profile";
+      var profile={summary:"Summary — no logs",diagnostic:"Detailed — may contain private CI data",intelligent:"Intelligent — rule analysis and private CI details",compact:"Compact report",delta:"Report changes",comparison:"Comparison"}[result.profile]||"Report profile";
       var coverage=result.profile==="summary"?"Summary intentionally omits diagnostics.":result.complete?"Complete for the observed report scope.":"Coverage is incomplete.";
       return tr(profile)+" · "+tr("Report size")+": "+result.bytes.toLocaleString()+" B · "+tr(coverage)+(result.runs!==undefined?" · "+tr("Observed runs")+": "+result.runs+" · "+tr("Included diagnostic reports")+": "+result.diagnostics+"/"+result.failed:"");
     });
@@ -332,8 +332,8 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   async function runAnalysis(operation){
     if(!analysisRun||!verifiedAccess||analysisController)return;
-    var preview=operation==="compact"||operation==="delta",prior=operation==="delta"?compactSnapshot:null;if(operation==="delta"&&!prior)return;
-    if(preview){discardExport();document.getElementById("export-report").disabled=!verifiedAccess;}
+    var preview=operation==="compact"||operation==="delta"||operation==="compare",prior=operation==="delta"?compactSnapshot:null;if(operation==="delta"&&!prior)return;
+    if(preview||pendingExport?.comparisonBaseline){discardExport();document.getElementById("export-report").disabled=!verifiedAccess;}
     var id=analysisRun,p=currentProject,c=currentConnection,baseline=analysisNode("baseline").value;
     if(operation==="compare"&&(!analysisChoices.has(baseline)||baseline===id)){uiSet(analysisNode("message"),"Baseline and current run must be distinct.");return;}
     var epoch=++analysisEpoch,version=sessionVersion,previewId=exportRequestId,controller=new AbortController();analysisController=controller;analysisControls();
@@ -342,9 +342,9 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     try{
       var q=scopeQuery(),path=(operation==="diagnose"||preview)?"/api/v1/diagnostics/"+encodeURIComponent(id)+"?"+q+"&mode=observed&analysis=rules-v1&report_format=compact-v1"+(prior?"&checkpoint="+encodeURIComponent(prior.checkpoint):""):operation==="baseline"?"/api/v1/history?"+q+"&limit=5&current_run_id="+encodeURIComponent(id):"/api/v1/comparison?"+q+"&baseline_run_id="+encodeURIComponent(baseline)+"&current_run_id="+encodeURIComponent(id);
       var data=await request(path,controller.signal);if(!current())return;
-      if(preview){var result=prepareCompactPreview(data,p,c,id,prior);var decoded=decodeRunAnalysis(result.full,p,c,id);if(previewId!==exportRequestId)return;compactSnapshot=result.full;renderDiagnostic(decoded);showReportPreview(result,p,c,id);uiSet(analysisNode("message"),"Analysis loaded.");}
+      if(operation==="compact"||operation==="delta"){var result=prepareCompactPreview(data,p,c,id,prior);var decoded=decodeRunAnalysis(result.full,p,c,id);if(previewId!==exportRequestId)return;compactSnapshot=result.full;renderDiagnostic(decoded);showReportPreview(result,p,c,id);uiSet(analysisNode("message"),"Analysis loaded.");}
       else if(operation==="diagnose"){renderDiagnostic(decodeRunAnalysis(data,p,c,id));uiSet(analysisNode("message"),"Analysis loaded.");}
-      else if(operation==="compare"){renderComparison(decodeRunComparison(data,p,c,baseline,id));uiSet(analysisNode("message"),"Analysis loaded.");}
+      else if(operation==="compare"){var decodedComparison=decodeRunComparison(data,p,c,baseline,id),serialized=JSON.stringify(data,null,2),bytes=new TextEncoder().encode(serialized).length;if(bytes>600000)throw Error("Analysis unavailable or invalid.");if(previewId!==exportRequestId||analysisNode("baseline").value!==baseline)return;renderComparison(decodedComparison);showReportPreview({profile:"comparison",serialized:serialized,bytes:bytes,complete:!decodedComparison.incomplete,comparisonBaseline:baseline},p,c,id);uiSet(analysisNode("message"),"Analysis loaded.");}
       else{
         var sample=centerHistory(data,{project:p,connection:c,provider:"circleci"});
         if(data.current_run_id!==id)throw Error("Analysis unavailable or invalid.");
@@ -358,7 +358,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     }catch(error){if(current()){analysisNode("results").replaceChildren();uiSet(analysisNode("message"),error?.message==="Analysis unavailable or invalid."||error?.message==="Invalid run history response."?"Analysis unavailable or invalid.":"Analysis request failed. Retry explicitly.");}}
     finally{if(current()){analysisController=null;analysisControls();}}
   }
-  analysisNode("baseline").addEventListener("change",function(){stopAnalysis();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();});
+  analysisNode("baseline").addEventListener("change",function(){stopAnalysis();if(pendingExport?.comparisonBaseline)discardExport();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();});
   analysisNode("diagnose").addEventListener("click",()=>runAnalysis("diagnose"));
   if(analysisNode("compact"))analysisNode("compact").addEventListener("click",()=>runAnalysis("compact"));
   if(analysisNode("delta"))analysisNode("delta").addEventListener("click",()=>runAnalysis("delta"));
@@ -450,7 +450,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     }).catch(function(error){if(current())setMessage(errorKey(error),"error");}).then(function(){if(current()){exportController=null;button.disabled=false;document.getElementById("export-profile").disabled=false;}});
   }
   function saveReviewedReport(){
-    if(!pendingExport||pendingExport.project!==currentProject||pendingExport.connection!==currentConnection||(pendingExport.run&&pendingExport.run!==analysisRun)||!verifiedAccess)return;
+    if(!pendingExport||pendingExport.project!==currentProject||pendingExport.connection!==currentConnection||(pendingExport.run&&pendingExport.run!==analysisRun)||(pendingExport.comparisonBaseline&&pendingExport.comparisonBaseline!==analysisNode("baseline").value)||!verifiedAccess)return;
     var serialized=pendingExport.serialized;
     var blob=new Blob([serialized],{type:"application/json"});
     if(blob.size>600000){discardExport();setMessage("Export exceeds the size limit.","error");return;}
@@ -751,7 +751,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   document.getElementById("export-save").addEventListener("click",saveReviewedReport);
   var copyReport=document.getElementById("export-copy");
   if(copyReport)copyReport.addEventListener("click",async function(){
-    var report=pendingExport;if(!report||!verifiedAccess||report.project!==currentProject||report.connection!==currentConnection||(report.run&&report.run!==analysisRun))return;
+    var report=pendingExport;if(!report||!verifiedAccess||report.project!==currentProject||report.connection!==currentConnection||(report.run&&report.run!==analysisRun)||(report.comparisonBaseline&&report.comparisonBaseline!==analysisNode("baseline").value))return;
     try{await navigator.clipboard.writeText(report.serialized);if(report===pendingExport)uiSet(exportMeta,"Reviewed JSON copied. Nothing has been sent to an AI.");}
     catch{if(report===pendingExport)setMessage("Clipboard access is unavailable in this browser.","error");}
   });
