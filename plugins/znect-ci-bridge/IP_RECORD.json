@@ -59,73 +59,86 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "5c710cbcf10c136bb2d0b9766e8b13d9d33d5009",
+    "license_git_blob_sha1": "df5e5f9bc0f1d38dc00fc7bf23f5c31a9246b28a",
     "license_terms_changed": true,
     "entries": [
       {
         "id": "ZNECT-CIB-TECH-001",
         "name": "Project/connection-scoped read-only bridge",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect Nexus"
       },
       {
         "id": "ZNECT-CIB-TECH-002",
         "name": "Isolated expiring Web/MCP sessions and delegated consent",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect Sentinel"
       },
       {
         "id": "ZNECT-CIB-TECH-003",
         "name": "Portable protected connection configuration and setup",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect ConfigVault"
       },
       {
         "id": "ZNECT-CIB-TECH-004",
         "name": "Deterministic evidence-linked diagnostic analysis",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect CausaTrace"
       },
       {
         "id": "ZNECT-CIB-TECH-005",
         "name": "Scope-bound diagnostic comparison and compact/delta delivery",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect DeltaTrace"
       },
       {
         "id": "ZNECT-CIB-TECH-006",
         "name": "Bounded streaming log projection with privacy and evidence coordinates",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect StreamGuard"
       },
       {
         "id": "ZNECT-CIB-TECH-007",
         "name": "Scoped native artifact admission, download and resume",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect ArtifactGate"
       },
       {
         "id": "ZNECT-CIB-TECH-008",
         "name": "Signed event inbox with independent replay retention",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect EventSeal"
       },
       {
         "id": "ZNECT-CIB-TECH-009",
         "name": "Configured private immutable CI report relay",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect RelaySeal"
       },
       {
         "id": "ZNECT-CIB-TECH-010",
         "name": "GitHub Actions evidence adapters and guarded log/artifact processing",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect ActionLens"
       },
       {
         "id": "ZNECT-CIB-TECH-011",
         "name": "Privacy-limited external delivery measurement and acceptance controller",
-        "status": "IMPLEMENTED"
+        "status": "IMPLEMENTED",
+        "public_name": "Znect Pulse"
       },
       {
         "id": "ZNECT-CIB-TECH-012",
         "name": "Adaptive Core: bounded priority admission research",
-        "status": "RESEARCH"
+        "status": "RESEARCH",
+        "public_name": "Znect Chronos"
       },
       {
         "id": "ZNECT-CIB-TECH-013",
         "name": "Adaptive Core: conservative assignment-delimiter gate",
-        "status": "RESEARCH"
+        "status": "RESEARCH",
+        "public_name": "Znect Sieve"
       },
       {
         "id": "ZNECT-CIB-TECH-014",
@@ -165,13 +178,13 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "5c710cbcf10c136bb2d0b9766e8b13d9d33d5009",
+    "license_git_blob_sha1": "df5e5f9bc0f1d38dc00fc7bf23f5c31a9246b28a",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "74d2ab1c9bd70c981db8afe3f47fbd6e860b8798",
+    "catalog_git_blob_sha1": "72f6a2157ce541713d71b1fde93bb2877199b418",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
-    "guide_index_git_blob_sha1": "da03d35826a26a729cf6f63ab5438aedc7d92282",
+    "guide_index_git_blob_sha1": "dc27cb3fdd3093967e7ac54735ebf46101befba3",
     "commercial_entries": [
       "ZNECT-CIB-TECH-001",
       "ZNECT-CIB-TECH-002",
@@ -196,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "83d8b549165572bde63f0fd48d5e9de75a4da606",
+    "current_document_tree": "fcfa18604cf0c03f93443153e018601a524b44d5",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -204,6 +217,13 @@
       "minimum_reused_functional_core_percent": 75,
       "condition": "Commercial derivative product with no demonstrable independent substantive functionality requires prior written permission",
       "contact": "https://github.com/Znect-god/znect-all-plugins/issues/41"
+    },
+    "public_naming": {
+      "assigned_on": "2026-12-05",
+      "previous_revision": "1f76729314241691b8c02ff737dd7bcf582e5228",
+      "previous_license_git_blob_sha1": "5c710cbcf10c136bb2d0b9766e8b13d9d33d5009",
+      "previous_catalog_git_blob_sha1": "74d2ab1c9bd70c981db8afe3f47fbd6e860b8798",
+      "status": "Public naming only; prior grant and source scope preserved; trademark clearance not performed."
     }
   }
 }

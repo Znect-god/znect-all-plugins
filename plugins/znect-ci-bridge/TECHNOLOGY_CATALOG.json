@@ -45,7 +45,8 @@
         "test/network-budget.test.ts",
         "test/providers-circleci.test.ts"
       ],
-      "guide_git_blob_sha1": "6349dfddf7d2e0c49589668f36c0b88730e868f3"
+      "guide_git_blob_sha1": "a0d3ed2f53dbff286a0d03aa6e133c1a68290934",
+      "public_name": "Znect Nexus"
     },
     {
       "id": "ZNECT-CIB-TECH-002",
@@ -86,7 +87,8 @@
       "verification_sources": [
         "test/public-sessions.test.ts"
       ],
-      "guide_git_blob_sha1": "1e839e25e84a95c3b181d4150972250c83a5e1b5"
+      "guide_git_blob_sha1": "22b5fb15b62cf9911adb49ad56522469ce2cb117",
+      "public_name": "Znect Sentinel"
     },
     {
       "id": "ZNECT-CIB-TECH-003",
@@ -129,7 +131,8 @@
         "test/managed-setup.test.ts",
         "test/setup-wizard.test.ts"
       ],
-      "guide_git_blob_sha1": "a28452f52288d199f1d689a0f765a2fc13d9be0a"
+      "guide_git_blob_sha1": "a020286521bda1a10758910b935579a9051f7012",
+      "public_name": "Znect ConfigVault"
     },
     {
       "id": "ZNECT-CIB-TECH-004",
@@ -166,7 +169,8 @@
         "test/diagnostic-completeness.test.ts",
         "test/provenance.test.ts"
       ],
-      "guide_git_blob_sha1": "f77b95fc6b0837537fefc86656a42762f37ad3e3"
+      "guide_git_blob_sha1": "ca84eb6e9bf93bf0c46644e6f058c88cf1613417",
+      "public_name": "Znect CausaTrace"
     },
     {
       "id": "ZNECT-CIB-TECH-005",
@@ -192,7 +196,8 @@
         "test/diagnostic-comparison.test.ts",
         "test/intelligent-diagnostics.test.ts"
       ],
-      "guide_git_blob_sha1": "7196ef0d5a97d0b8936b8b45001dd2427b6fbe5d"
+      "guide_git_blob_sha1": "d39f3f5859ffc604ef3c3dbb5e54a589d2315396",
+      "public_name": "Znect DeltaTrace"
     },
     {
       "id": "ZNECT-CIB-TECH-006",
@@ -223,7 +228,8 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "efe3d75072d1d8c69743b2d7a81b09ac13ed8edb"
+      "guide_git_blob_sha1": "9869c46a17e8991c13d97ba03d1196c38ee3e31d",
+      "public_name": "Znect StreamGuard"
     },
     {
       "id": "ZNECT-CIB-TECH-007",
@@ -253,7 +259,8 @@
         "test/security.test.ts",
         "test/standard-edition.test.ts"
       ],
-      "guide_git_blob_sha1": "4fc8669e72180dd23d858065a958a4433e61ae4f"
+      "guide_git_blob_sha1": "845bc94ee61ecc3932c92773436c69d49e3c4f04",
+      "public_name": "Znect ArtifactGate"
     },
     {
       "id": "ZNECT-CIB-TECH-008",
@@ -275,7 +282,8 @@
         "test/events.test.ts",
         "test/webhook-ingress.test.ts"
       ],
-      "guide_git_blob_sha1": "cadd1c2ddb1dc2dd91ac5fe985c42feded50e59a"
+      "guide_git_blob_sha1": "537653a7148e4f2fe844cb8304636bd28e06d53b",
+      "public_name": "Znect EventSeal"
     },
     {
       "id": "ZNECT-CIB-TECH-009",
@@ -316,7 +324,8 @@
         "test/configured-relay-product.node.mjs",
         "test/relay-product-identity.node.mjs"
       ],
-      "guide_git_blob_sha1": "3ea1ff0964f9c7299618c703151266fd0dc15bf6"
+      "guide_git_blob_sha1": "f0baf63c94649d775c07fb57f519b649853a16db",
+      "public_name": "Znect RelaySeal"
     },
     {
       "id": "ZNECT-CIB-TECH-010",
@@ -368,7 +377,8 @@
         "test/github-actions-config.test.ts",
         "test/github-actions-diagnostics.test.ts"
       ],
-      "guide_git_blob_sha1": "9163b7179073ab43e41d4ccb5c092ca797d70c6b"
+      "guide_git_blob_sha1": "505ed513a82b1d4100cf01449732643610cc9de3",
+      "public_name": "Znect ActionLens"
     },
     {
       "id": "ZNECT-CIB-TECH-011",
@@ -385,7 +395,8 @@
       ],
       "reference_files": [],
       "verification_sources": [],
-      "guide_git_blob_sha1": "30908140ff97212bbd08e250e8ee8945eff57c07"
+      "guide_git_blob_sha1": "e5c80535791ecd8f79f6ab0fda873af87b0ac924",
+      "public_name": "Znect Pulse"
     },
     {
       "id": "ZNECT-CIB-TECH-012",
@@ -404,7 +415,8 @@
         "research/e9/http-replay.mjs"
       ],
       "verification_sources": [],
-      "guide_git_blob_sha1": "7bb085eb60156d88a99771d89c0147376838fc97"
+      "guide_git_blob_sha1": "9daf981e8377102b3e63f1a4209de28bc5446ebf",
+      "public_name": "Znect Chronos"
     },
     {
       "id": "ZNECT-CIB-TECH-013",
@@ -439,7 +451,8 @@
         "src/security.ts"
       ],
       "verification_sources": [],
-      "guide_git_blob_sha1": "21b243af5cbf84ad67bbff0ff39d74cd2304da32"
+      "guide_git_blob_sha1": "b6c25cf4cfc7084728213f059e15c63fc354eb66",
+      "public_name": "Znect Sieve"
     },
     {
       "id": "ZNECT-CIB-TECH-014",
@@ -463,5 +476,15 @@
     "minimum_reused_functional_core_percent": 75,
     "condition": "Commercial derivative product with no demonstrable independent substantive functionality requires prior written permission",
     "contact": "https://github.com/Znect-god/znect-all-plugins/issues/41"
+  },
+  "public_naming": {
+    "assigned_on": "2026-12-05",
+    "scope": "Owner-approved public names for existing implementations and research; historic technical names and IDs, code, grant scope and status unchanged. No trademark registration or novelty claim.",
+    "previous_catalog_revision": "1f76729314241691b8c02ff737dd7bcf582e5228",
+    "research_family": "Znect Adaptive Core",
+    "research_entries": [
+      "ZNECT-CIB-TECH-012",
+      "ZNECT-CIB-TECH-013"
+    ]
   }
 }

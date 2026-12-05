@@ -12,10 +12,11 @@ export function technologyFiles(catalog,entries){
  need(catalog?.schema_version===1&&catalog.license_id==="LicenseRef-ZTAL-1.0"&&catalog.product_license==="LicenseRef-ZNCL-1.1"&&sha.test(catalog.source_snapshot||"")&&catalog.support_page===support,"Invalid technology catalog header.");
  need(Array.isArray(entries)&&Array.isArray(catalog.entries)&&catalog.entries.length===entries.length&&entries.length>=14,"Technology catalog inventory mismatch.");
  const paths=["TECHNOLOGY_LICENSE.md","TECHNOLOGY_CATALOG.json","documentation/technologies/README.md"];
- const seen=new Set(),blobs=new Map();
+ const seen=new Set(),blobs=new Map(),publicNames=new Set();
  for(let i=0;i<entries.length;i++){
   const e=catalog.entries[i],r=entries[i];
   need(id.test(e?.id||"")&&!seen.has(e.id)&&e.id===r.id&&e.name===r.name&&e.status===r.status&&e.guide==="documentation/technologies/"+e.id+".md"&&sha.test(e.guide_git_blob_sha1||""),"Technology catalog entry mismatch.");
+  if(e.status==="REJECTED"){need(e.public_name===undefined&&r.public_name===undefined,"Rejected technology cannot have a public name.");}else{need(typeof e.public_name==="string"&&/^Znect [A-Za-z][A-Za-z0-9]+$/.test(e.public_name)&&e.public_name===r.public_name&&!publicNames.has(e.public_name),"Technology public name mismatch.");publicNames.add(e.public_name);}
   seen.add(e.id);
   need(Array.isArray(e.source_files)&&typeof e.commercial_grant==="boolean"&&e.commercial_grant===(e.source_files.length>0)&&e.commercial_grant===(e.status!=="REJECTED"),"Technology grant scope mismatch.");
   const own=new Set();
@@ -36,11 +37,13 @@ export function verifyTechnologyDocs(root){
  for(const e of catalog.entries){
   const bytes=regular(root,e.guide),doc=bytes.toString("utf8");
   need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — ")&&doc.includes(catalog.source_snapshot)&&doc.includes(support)&&doc.includes("**Status:** "+e.status)&&doc.includes("../../TECHNOLOGY_LICENSE.md"),"Technology guide identity mismatch.");
+  if(e.public_name)need(doc.startsWith("# "+e.id+" — "+e.public_name+" — ")&&doc.includes("**Public name / Публичное название:** "+e.public_name+".")&&grant.includes("| "+e.id+" | "+e.public_name+" | "+e.status+" |"),"Technology public designation evidence mismatch.");
   for(const f of e.source_files)need(doc.includes(f.path)&&doc.includes(f.git_blob_sha1),"Technology guide source mismatch.");
  }
  const indexBytes=regular(root,"documentation/technologies/README.md"),index=indexBytes.toString("utf8");
  need(reg.guide_index_git_blob_sha1===blob(indexBytes),"Technology guide index mismatch.");
  for(const e of catalog.entries)need(index.includes("]("+e.id+".md)"),"Technology guide missing from index.");
+ for(const e of catalog.entries)if(e.public_name)need(index.includes("]("+e.id+".md) | **"+e.public_name+"**"),"Technology public name missing from index.");
  return paths;
 }
 export function stageTechnologyDocs(source,dest){

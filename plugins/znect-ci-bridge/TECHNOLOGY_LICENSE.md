@@ -76,6 +76,29 @@ The original contribution is attributed to Znect / Жнец (Znect-god), only to
 
 ---
 
+## 9. Public technology names / Публичные названия технологий
+
+Owner-approved designation, 2026-12-05. These names identify the same existing technology records and do not replace their permanent IDs, historical descriptions, source snapshots, statuses, or original license terms. The underlying licensed materials and prior permissions remain unchanged. No patent, trademark license, trademark registration, or worldwide novelty is asserted. For function and benefit see [technology integration catalog](documentation/technologies/README.md).
+
+| Permanent ID | Public technology name | Status |
+|---|---|---|
+| ZNECT-CIB-TECH-001 | Znect Nexus | IMPLEMENTED |
+| ZNECT-CIB-TECH-002 | Znect Sentinel | IMPLEMENTED |
+| ZNECT-CIB-TECH-003 | Znect ConfigVault | IMPLEMENTED |
+| ZNECT-CIB-TECH-004 | Znect CausaTrace | IMPLEMENTED |
+| ZNECT-CIB-TECH-005 | Znect DeltaTrace | IMPLEMENTED |
+| ZNECT-CIB-TECH-006 | Znect StreamGuard | IMPLEMENTED |
+| ZNECT-CIB-TECH-007 | Znect ArtifactGate | IMPLEMENTED |
+| ZNECT-CIB-TECH-008 | Znect EventSeal | IMPLEMENTED |
+| ZNECT-CIB-TECH-009 | Znect RelaySeal | IMPLEMENTED |
+| ZNECT-CIB-TECH-010 | Znect ActionLens | IMPLEMENTED |
+| ZNECT-CIB-TECH-011 | Znect Pulse | IMPLEMENTED |
+| ZNECT-CIB-TECH-012 | Znect Chronos | RESEARCH |
+| ZNECT-CIB-TECH-013 | Znect Sieve | RESEARCH |
+| ZNECT-CIB-TECH-014 | No public designation — rejected research archive | REJECTED |
+
+---
+
 # Appendix A — Znect CI Bridge technology and attribution register
 # Приложение A — реестр технологических разработок и их происхождения
 
