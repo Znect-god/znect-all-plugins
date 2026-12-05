@@ -11,7 +11,7 @@
 
 **[Открыть CI Bridge](https://znect-ci-bridge-public-candidate.znect699.workers.dev/)** · [Как пользоваться и что нового / Quick start & changelog](documentation/PUBLIC_1_0_0.md) · [Поддержка автора / Support the author](SUPPORT.md)
 
-**Лицензия / License: [ZNCL-1.1](LICENSE.md).** Разрешены некоммерческое использование, изменения, распространение и публичное размещение при сохранении лицензии, указании первоначального автора и ссылки на [поддержку автора](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md). Пожертвования добровольны; коммерческое использование — только по письменному разрешению. / Non-commercial use, modification, redistribution and public hosting permitted subject to license notices, original attribution and the permanent support link.
+**Лицензия / License: [ZNCL-1.1](LICENSE.md).** [Реестр технологических разработок / Technology attribution register](LICENSE.md#appendix-a--znect-ci-bridge-technology-and-attribution-register) · [IP record](IP_RECORD.json). Разрешены некоммерческое использование, изменения, распространение и публичное размещение при сохранении лицензии, указании первоначального автора и ссылки на [поддержку автора](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md). Пожертвования добровольны; коммерческое использование — только по письменному разрешению. / Non-commercial use, modification, redistribution and public hosting permitted subject to license notices, original attribution and the permanent support link.
 
 Техническая приёмка владельцем завершена для проверенных сценариев; отдельная приёмка стабильной сборки, права и соблюдение сторонних лицензий остаются открытыми.
 
