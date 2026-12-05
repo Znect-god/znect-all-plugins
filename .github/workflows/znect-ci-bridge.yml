@@ -174,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           candidate="$RUNNER_TEMP/contextseal-worker"
-          node research/e9/contextseal-prepare.mjs worker "$PWD" "$candidate"
+          node research/e9/contextseal-prepare-fixed.mjs worker "$PWD" "$candidate"
           ln -s "$PWD/node_modules" "$candidate/node_modules"
           (
             cd "$candidate"
@@ -254,7 +254,7 @@ jobs:
         run: |
           set -euo pipefail
           candidate="$RUNNER_TEMP/contextseal-mcp"
-          node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9/contextseal-prepare.mjs" mcp "$PWD" "$candidate"
+          node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9/contextseal-prepare-fixed.mjs" mcp "$PWD" "$candidate"
           ln -s "$PWD/node_modules" "$candidate/node_modules"
           (cd "$candidate" && npm run check)
           test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca

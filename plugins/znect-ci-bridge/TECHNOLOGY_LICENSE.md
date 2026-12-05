@@ -115,6 +115,8 @@ ContextSeal low-cardinality studies (06.12.2026): traversal-local static rule re
 
 ContextSeal isolation and transport acceptance research (06.12.2026), same preferred parser-reuse candidate SHA256 97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe: four-edition shared-module audit harness 40e39a4cc19af66bfc5f0d81cce84f6f8699517a, exact result blob 9d386f9130f0056040e6216811d47635e1bd6155; temporary-copy transport preparation harness af1b4631c528ab0298e32fc3fe038575892d7c19. [Guide](documentation/technologies/ZNECT-CIB-TECH-015.md) and [shared-handler result](research/e9/contextseal-isolation-20261206.json). RESEARCH, not integrated, no new grant. Native common-handler evidence is not complete transport or independent security clearance; isolated candidate CI transport checks pending. Prior grants unchanged.
 
+ContextSeal type-only transport repair (06.12.2026): previous candidate 97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe corrected to 286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282, same emitted JavaScript SHA256 03e3b9d1f846de4b1d5c1f54ec7c121fdc72ceb135383e4630b3d5a6169e19dd under local TypeScript 5.8.3; temporary preparation dependency closure corrected. Helper Git blob 73d8a5ea951fcc6ffb103fef9866308791d751ab. [Guide](documentation/technologies/ZNECT-CIB-TECH-015.md) and [CI failure diagnosis/local evidence](research/e9/contextseal-transport-type-repair-20261206.json). RESEARCH, no new grant or production integration. Transport revalidation pending; prior grants unchanged.
+
 ---
 
 # Appendix A — Znect CI Bridge technology and attribution register

@@ -494,7 +494,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "bb7112e0bf636562365a636ab2ecaeb6887e868d",
+      "guide_git_blob_sha1": "26397d3a37d2ef433dfdc29d11c6e2edd67d4d21",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -551,9 +551,13 @@
             {
               "path": "research/e9/contextseal-prepare.mjs",
               "git_blob": "af1b4631c528ab0298e32fc3fe038575892d7c19"
+            },
+            {
+              "path": "research/e9/contextseal-prepare-fixed.mjs",
+              "git_blob": "73d8a5ea951fcc6ffb103fef9866308791d751ab"
             }
           ],
-          "decision": "Preferred for further acceptance; shared-handler isolation PASS across four archived editions, real transport CI pending; no production adoption or universal performance claim.",
+          "decision": "Preferred research candidate; first isolated transport CI failed before candidate execution. Type-only correction preserves emitted JavaScript, dependency closure fixed; full repeat transport CI pending. No production adoption or new grant.",
           "additional_receipts": [
             {
               "path": "research/e9/contextseal-isolation-20261206.json",
@@ -562,6 +566,16 @@
               "kind": "exact shared handler audit",
               "comparisons": 1236,
               "route_pairs": 40
+            },
+            {
+              "path": "research/e9/contextseal-transport-type-repair-20261206.json",
+              "git_blob": "cf15eb9806c11530eada29cb31664a4533753b40",
+              "source_revision": "9745bfbfa65d867924774a700c044cb8b71350ea",
+              "kind": "type-only repair and local prepare evidence",
+              "old_candidate_source_sha256": "97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe",
+              "fixed_candidate_source_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
+              "emitted_javascript_sha256": "03e3b9d1f846de4b1d5c1f54ec7c121fdc72ceb135383e4630b3d5a6169e19dd",
+              "javascript_identical": true
             }
           ]
         }

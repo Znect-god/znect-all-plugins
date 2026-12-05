@@ -1,0 +1,84 @@
+{
+  "kind": "ContextSeal type-only transport repair: local evidence and CI failure diagnosis",
+  "source_revision": "9745bfbfa65d867924774a700c044cb8b71350ea",
+  "failed_ci": {
+    "run_id": 47574165873,
+    "source_sha": "9745bfbfa65d867924774a700c044cb8b71350ea",
+    "standard_job": {
+      "id": 145843591661,
+      "conclusion": "success"
+    },
+    "mcp_job": {
+      "id": 145843591934,
+      "conclusion": "failure",
+      "baseline_tests": 16,
+      "baseline_tests_passed": 16,
+      "candidate_tests_started": false,
+      "diagnostic": "TS2345 src/security.ts(202,36): narrow callback (raw: string | undefined) is not assignable to inferred (raw: unknown)"
+    },
+    "worker_job": {
+      "id": 145843592012,
+      "conclusion": "failure",
+      "candidate_worker_started": false,
+      "diagnostics": [
+        "TS2345 same callback type",
+        "TS2307 missing scripts/configured-relay.mjs, private-pilot-scheduler.mjs, private-report-relay.mjs; dependent TS7006 errors"
+      ]
+    },
+    "unified_job": {
+      "id": 145844376741,
+      "conclusion": "skipped"
+    }
+  },
+  "local": {
+    "node": "v22.16.0",
+    "typescript": "5.8.3",
+    "baseline_git_blob": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "original_candidate_sha256": "97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe",
+    "fixed_candidate_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
+    "emitted_javascript_sha256": "03e3b9d1f846de4b1d5c1f54ec7c121fdc72ceb135383e4630b3d5a6169e19dd",
+    "emitted_javascript_bytes": 39610,
+    "javascript_identical": true,
+    "strict_extracted_callback_check": {
+      "old_diagnostics": [
+        2345
+      ],
+      "fixed_diagnostics": []
+    },
+    "archive_zip_sha256": "232b7bdf3843e1a8503a2e843aa70fca7d14187b229e51ed8635349d613ebe4d",
+    "inner_manifest_verified": true,
+    "helper_git_blob": "73d8a5ea951fcc6ffb103fef9866308791d751ab",
+    "helper_sha256": "e5d463a6cc11cc4cfec8e3a7b414f041b2ff1fb2b2f299311fd5b1cda34ad58f",
+    "preparation_modes": [
+      {
+        "mode": "mcp",
+        "source": "actual archived independent MCP",
+        "fixed_candidate_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
+        "baseline_unchanged": true,
+        "dependency_files": 0
+      },
+      {
+        "mode": "worker",
+        "source": "archived Standard sources with temporary build-hook/config fixture, not actual Combined/Public bundle",
+        "fixed_candidate_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
+        "baseline_unchanged": true,
+        "dependency_files": 7
+      }
+    ],
+    "dependency_git_blobs": {
+      "configured-relay.d.mts": "a7066cab5100d4ea761e0bea2815ef857cf7cc00",
+      "configured-relay.mjs": "12093b2cd3218129012b8aecc40aff571d247e15",
+      "private-pilot-scheduler.d.mts": "51d4eb4e56884b1cd4f6e4ae2ddd2475f77425a2",
+      "private-pilot-scheduler.mjs": "24690443338d12dc46eba93345d2f44bd2058977",
+      "private-report-relay.d.mts": "e9bd5dfc63cadcf7a3568d653c4d95776f5bd3a5",
+      "private-report-relay.mjs": "54d2e08588a82e114e76a3c6a733118d61ede607",
+      "relay-product-identity.mjs": "49bbac4da64798a690646ad2cdf599b10b440e0c"
+    },
+    "negative_controls": {
+      "existing_target_denied": true,
+      "inside_source_target_denied": true,
+      "missing_dependency_denied_before_creation": true
+    }
+  },
+  "decision": "Type-only correction; same emitted JS under local compiler. No new algorithm or grant, no product source change. Full MCP and Worker transport CI pending; independent security/legal, real hosted resource/client acceptance remain open."
+}

@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "d42bc58658d4698c2c1b5c7c281faf5bff83ef6e",
+    "license_git_blob_sha1": "2f8ce01e19f702b094772a283d10dff7aa9b1889",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "d42bc58658d4698c2c1b5c7c281faf5bff83ef6e",
+    "license_git_blob_sha1": "2f8ce01e19f702b094772a283d10dff7aa9b1889",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "8e87a1f675123f72855928644e99820559d87d37",
+    "catalog_git_blob_sha1": "dd272a1521ca9b14d22f84cb1b6ec13fa9b57349",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -209,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "23d2920471e80e5bc423109e75a0a80fe6e2f101",
+    "current_document_tree": "7903374b32d49a12130923d1b24b0fa6c87b09a3",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "bb7112e0bf636562365a636ab2ecaeb6887e868d",
+      "guide_git_blob_sha1": "26397d3a37d2ef433dfdc29d11c6e2edd67d4d21",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -291,9 +291,13 @@
             {
               "path": "research/e9/contextseal-prepare.mjs",
               "git_blob": "af1b4631c528ab0298e32fc3fe038575892d7c19"
+            },
+            {
+              "path": "research/e9/contextseal-prepare-fixed.mjs",
+              "git_blob": "73d8a5ea951fcc6ffb103fef9866308791d751ab"
             }
           ],
-          "decision": "Preferred for further acceptance; shared-handler isolation PASS across four archived editions, real transport CI pending; no production adoption or universal performance claim.",
+          "decision": "Preferred research candidate; first isolated transport CI failed before candidate execution. Type-only correction preserves emitted JavaScript, dependency closure fixed; full repeat transport CI pending. No production adoption or new grant.",
           "additional_receipts": [
             {
               "path": "research/e9/contextseal-isolation-20261206.json",
@@ -302,6 +306,16 @@
               "kind": "exact shared handler audit",
               "comparisons": 1236,
               "route_pairs": 40
+            },
+            {
+              "path": "research/e9/contextseal-transport-type-repair-20261206.json",
+              "git_blob": "cf15eb9806c11530eada29cb31664a4533753b40",
+              "source_revision": "9745bfbfa65d867924774a700c044cb8b71350ea",
+              "kind": "type-only repair and local prepare evidence",
+              "old_candidate_source_sha256": "97e6240e4f7b418bba923bd5c50cf243e2d565675511d32fd080511af62bf4fe",
+              "fixed_candidate_source_sha256": "286983637b9970968365f678a853ad4cb4998a449df16cc32f5041b878aff282",
+              "emitted_javascript_sha256": "03e3b9d1f846de4b1d5c1f54ec7c121fdc72ceb135383e4630b3d5a6169e19dd",
+              "javascript_identical": true
             }
           ]
         }
