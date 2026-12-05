@@ -1,0 +1,446 @@
+{
+  "schema_version": 1,
+  "license_id": "LicenseRef-ZTAL-1.0",
+  "product_license": "LicenseRef-ZNCL-1.1",
+  "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
+  "original_project": "https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge",
+  "original_attribution": "Znect / Жнец (Znect-god)",
+  "support_page": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md",
+  "scope": "Exact original source files listed per record at immutable source_snapshot, and original guide text for granted entries; no whole product, no third-party rights, accounts or credentials.",
+  "entries": [
+    {
+      "id": "ZNECT-CIB-TECH-001",
+      "name": "Project/connection-scoped read-only bridge",
+      "status": "IMPLEMENTED",
+      "title_ru": "Изоляция проекта, подключения и сетевого бюджета",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-001.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/registry.ts",
+          "git_blob_sha1": "29fdc36d38678fccea78340dbbe25d882d16c5d1"
+        },
+        {
+          "path": "src/network-budget.ts",
+          "git_blob_sha1": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+        },
+        {
+          "path": "src/providers/contract.ts",
+          "git_blob_sha1": "20d2bc7c2b75c5d0eb61a56c008d4c4f38018890"
+        },
+        {
+          "path": "src/providers/circleci.ts",
+          "git_blob_sha1": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737"
+        },
+        {
+          "path": "src/circleci-v3.ts",
+          "git_blob_sha1": "9e739a3202013279951a65f17f8bde8846cd26f6"
+        }
+      ],
+      "reference_files": [
+        "src/read-api.ts"
+      ],
+      "verification_sources": [
+        "test/registry.test.ts",
+        "test/network-budget.test.ts",
+        "test/providers-circleci.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-002",
+      "name": "Isolated expiring Web/MCP sessions and delegated consent",
+      "status": "IMPLEMENTED",
+      "title_ru": "Раздельные сессии Web/MCP и делегированное согласие",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-002.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/public-sessions.ts",
+          "git_blob_sha1": "03801a35c59bbfae0618c28eef22cf039ce4a848"
+        },
+        {
+          "path": "src/public-oauth.ts",
+          "git_blob_sha1": "b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87"
+        },
+        {
+          "path": "src/public-direct.ts",
+          "git_blob_sha1": "547949d5db61efd8ba361df42032f02a5fe87aea"
+        },
+        {
+          "path": "src/oauth-do-storage.ts",
+          "git_blob_sha1": "658dc45772afbe80c1fccade043aab0e894edbb2"
+        },
+        {
+          "path": "src/oauth-client-policy.ts",
+          "git_blob_sha1": "3d0e8da04a80c7535a7e60bb6ab6a0066a8a5027"
+        },
+        {
+          "path": "src/oauth-resource.ts",
+          "git_blob_sha1": "693be0dd4d24b7208f1f505e63fe48e397ca686c"
+        }
+      ],
+      "reference_files": [
+        "src/public-worker.ts"
+      ],
+      "verification_sources": [
+        "test/public-sessions.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-003",
+      "name": "Portable protected connection configuration and setup",
+      "status": "IMPLEMENTED",
+      "title_ru": "Переносимая защищённая конфигурация",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-003.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/connection-files.ts",
+          "git_blob_sha1": "fb212cebd36f29ab184a874937f2ad0742ab187c"
+        },
+        {
+          "path": "src/managed-setup.ts",
+          "git_blob_sha1": "c368898c1b55ff4444e9292d7634c0a4881f5769"
+        },
+        {
+          "path": "src/setup-ui.ts",
+          "git_blob_sha1": "9cd7717f3d3e1952340faddafbbb10941ff5ae35"
+        },
+        {
+          "path": "src/browser-session.ts",
+          "git_blob_sha1": "015253fbfe974bbbff893b4aca23fc8fada3886c"
+        },
+        {
+          "path": "src/browser-session-ui.ts",
+          "git_blob_sha1": "da6fbadffeb910347e766f7c35f60e4ae87fa665"
+        },
+        {
+          "path": "src/project-discovery.ts",
+          "git_blob_sha1": "e609dab44f3111d7002a3ce9fd6a10a7a5345b5a"
+        }
+      ],
+      "reference_files": [
+        "src/standard.ts"
+      ],
+      "verification_sources": [
+        "test/connection-files.test.ts",
+        "test/managed-setup.test.ts",
+        "test/setup-wizard.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-004",
+      "name": "Deterministic evidence-linked diagnostic analysis",
+      "status": "IMPLEMENTED",
+      "title_ru": "Диагностика, связанная с доказательствами",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-004.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/intelligent-diagnostics.ts",
+          "git_blob_sha1": "67fd2d895ecff17ed81c220ee1918f5789c65ce5"
+        },
+        {
+          "path": "src/diagnostic-completeness.ts",
+          "git_blob_sha1": "8526399e096c35431d52a602551023659d387228"
+        },
+        {
+          "path": "src/provenance.ts",
+          "git_blob_sha1": "cf90c9efa1e162b9c2dabe3b31b3fb10ed8ebf52"
+        },
+        {
+          "path": "src/diagnostic-artifacts.ts",
+          "git_blob_sha1": "dbe2b814fba85136ae23a30cae2a8a50f6c61917"
+        },
+        {
+          "path": "src/normalize-test-results.ts",
+          "git_blob_sha1": "191af322033af9403d819017c68041f875836a3a"
+        }
+      ],
+      "reference_files": [],
+      "verification_sources": [
+        "test/intelligent-diagnostics.test.ts",
+        "test/diagnostic-completeness.test.ts",
+        "test/provenance.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-005",
+      "name": "Scope-bound diagnostic comparison and compact/delta delivery",
+      "status": "IMPLEMENTED",
+      "title_ru": "Сопоставление диагностики и compact/delta",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-005.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/diagnostic-comparison.ts",
+          "git_blob_sha1": "5533f47424dc45f8a776518568ac6927379d10cf"
+        },
+        {
+          "path": "src/intelligent-diagnostics.ts",
+          "git_blob_sha1": "67fd2d895ecff17ed81c220ee1918f5789c65ce5"
+        }
+      ],
+      "reference_files": [
+        "src/read-api.ts"
+      ],
+      "verification_sources": [
+        "test/diagnostic-comparison.test.ts",
+        "test/intelligent-diagnostics.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-006",
+      "name": "Bounded streaming log projection with privacy and evidence coordinates",
+      "status": "IMPLEMENTED",
+      "title_ru": "Потоковая проекция логов с приватностью",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-006.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/large-log.ts",
+          "git_blob_sha1": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc"
+        },
+        {
+          "path": "src/security.ts",
+          "git_blob_sha1": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca"
+        },
+        {
+          "path": "src/network-budget.ts",
+          "git_blob_sha1": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+        }
+      ],
+      "reference_files": [
+        "src/read-api.ts"
+      ],
+      "verification_sources": [
+        "test/large-log.test.ts",
+        "test/security.test.ts",
+        "test/large-log-transport.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-007",
+      "name": "Scoped native artifact admission, download and resume",
+      "status": "IMPLEMENTED",
+      "title_ru": "Нативная загрузка, квота и возобновление артефактов",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-007.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/native-artifact.ts",
+          "git_blob_sha1": "c775c2b39ebf752854741a261262e5113caecf2f"
+        },
+        {
+          "path": "src/artifact-admission.ts",
+          "git_blob_sha1": "12d3a9026c060316cce5697ce74af40649bebdbf"
+        },
+        {
+          "path": "src/security.ts",
+          "git_blob_sha1": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca"
+        }
+      ],
+      "reference_files": [
+        "src/read-api.ts"
+      ],
+      "verification_sources": [
+        "test/security.test.ts",
+        "test/standard-edition.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-008",
+      "name": "Signed event inbox with independent replay retention",
+      "status": "IMPLEMENTED",
+      "title_ru": "Подписанные события и защита от повторной доставки",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-008.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/events.ts",
+          "git_blob_sha1": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce"
+        }
+      ],
+      "reference_files": [
+        "src/standard.ts"
+      ],
+      "verification_sources": [
+        "test/events.test.ts",
+        "test/webhook-ingress.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-009",
+      "name": "Configured private immutable CI report relay",
+      "status": "IMPLEMENTED",
+      "title_ru": "Закрытый неизменяемый Relay отчётов",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-009.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "scripts/configured-relay.mjs",
+          "git_blob_sha1": "12093b2cd3218129012b8aecc40aff571d247e15"
+        },
+        {
+          "path": "scripts/configured-relay.d.mts",
+          "git_blob_sha1": "a7066cab5100d4ea761e0bea2815ef857cf7cc00"
+        },
+        {
+          "path": "scripts/relay-product-identity.mjs",
+          "git_blob_sha1": "49bbac4da64798a690646ad2cdf599b10b440e0c"
+        },
+        {
+          "path": "scripts/prepare-relay-request.mjs",
+          "git_blob_sha1": "fca5b8ba3ee34b08cc0191a92c5b424f4eaa78af"
+        },
+        {
+          "path": "src/configured-relay.ts",
+          "git_blob_sha1": "90d2a406ff071a9e7c65fe9d2533e9f539b435f2"
+        }
+      ],
+      "reference_files": [
+        "src/private-pilot.ts",
+        "scripts/private-report-relay.mjs",
+        "src/read-api.ts"
+      ],
+      "verification_sources": [
+        "test/configured-relay.node.mjs",
+        "test/configured-relay-product.node.mjs",
+        "test/relay-product-identity.node.mjs"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-010",
+      "name": "GitHub Actions evidence adapters and guarded log/artifact processing",
+      "status": "IMPLEMENTED",
+      "title_ru": "GitHub Actions: безопасное чтение доказательств и ZIP",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-010.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "src/providers/github-actions.mjs",
+          "git_blob_sha1": "0a33de93f1d0c57866fd92b01436e794c503f52b"
+        },
+        {
+          "path": "src/providers/github-actions.d.mts",
+          "git_blob_sha1": "63653d352c9384118f8da4ff4a98bab06028293a"
+        },
+        {
+          "path": "src/github-actions-config.mjs",
+          "git_blob_sha1": "bcc04491d226740723fbbf47b0bbb5da75087f02"
+        },
+        {
+          "path": "src/github-actions-config.d.mts",
+          "git_blob_sha1": "819f059648d9087d4272dd17abae43d8f2a28460"
+        },
+        {
+          "path": "src/github-actions-zip.mjs",
+          "git_blob_sha1": "4eb6c463b2da67a8a4ee0168d5e4a4eab01bc514"
+        },
+        {
+          "path": "src/github-actions-zip.d.mts",
+          "git_blob_sha1": "a306e718644592d761cf6b84a269554e54e6ba3a"
+        },
+        {
+          "path": "src/github-actions-diagnostics.ts",
+          "git_blob_sha1": "6726fb55c8b9a0fa5673c10cec9408407df14130"
+        },
+        {
+          "path": "src/github-actions-mcp.ts",
+          "git_blob_sha1": "2963d7797aff0536f83d2ebebfd19bce992c4b04"
+        }
+      ],
+      "reference_files": [
+        "src/read-api.ts"
+      ],
+      "verification_sources": [
+        "test/providers-github-actions.test.ts",
+        "test/github-actions-zip.test.ts",
+        "test/github-actions-config.test.ts",
+        "test/github-actions-diagnostics.test.ts"
+      ]
+    },
+    {
+      "id": "ZNECT-CIB-TECH-011",
+      "name": "Privacy-limited external delivery measurement and acceptance controller",
+      "status": "IMPLEMENTED",
+      "title_ru": "Измерение доставки с приватной приёмкой",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-011.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "deploy/public/staging-route-delivery.mjs",
+          "git_blob_sha1": "4867f6edf78084e2cb4a9fc7a3ed5e4059dc31de"
+        }
+      ],
+      "reference_files": [],
+      "verification_sources": []
+    },
+    {
+      "id": "ZNECT-CIB-TECH-012",
+      "name": "Adaptive Core: bounded priority admission research",
+      "status": "RESEARCH",
+      "title_ru": "Adaptive Core: ограниченный приоритетный допуск",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-012.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "research/e9/admission-model.mjs",
+          "git_blob_sha1": "442fc0822f9de12790a6bcef56a44b3ce5713cda"
+        }
+      ],
+      "reference_files": [
+        "research/e9/http-replay.mjs"
+      ],
+      "verification_sources": []
+    },
+    {
+      "id": "ZNECT-CIB-TECH-013",
+      "name": "Adaptive Core: conservative assignment-delimiter gate",
+      "status": "RESEARCH",
+      "title_ru": "Adaptive Core: консервативный фильтр разделителей",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-013.md",
+      "commercial_grant": true,
+      "source_files": [
+        {
+          "path": "research/e9/redaction-delimiter-gate.mjs",
+          "git_blob_sha1": "6664cfdf8afca6f2034405cf4e316b1321e34565"
+        },
+        {
+          "path": "research/e9/delimiter-projection.mjs",
+          "git_blob_sha1": "e59a5d9cc992111bbd4f3aa72262e2767d73f511"
+        },
+        {
+          "path": "research/e9/delimiter-route.mjs",
+          "git_blob_sha1": "e1e36e75a22b560888999e4d2fae4da89bb493f0"
+        },
+        {
+          "path": "research/e9/delimiter-gha.mjs",
+          "git_blob_sha1": "4cd5942c72549e115e680bf1df23ae3f7fba148a"
+        },
+        {
+          "path": "research/e9/delimiter-cc-repeat.mjs",
+          "git_blob_sha1": "2fc3585bf9d1d2a86ecd562fb6c6441961758332"
+        }
+      ],
+      "reference_files": [
+        "src/security.ts"
+      ],
+      "verification_sources": []
+    },
+    {
+      "id": "ZNECT-CIB-TECH-014",
+      "name": "Adaptive Core: rejected optimization alternatives",
+      "status": "REJECTED",
+      "title_ru": "Adaptive Core: отвергнутые оптимизации",
+      "guide": "documentation/technologies/ZNECT-CIB-TECH-014.md",
+      "commercial_grant": false,
+      "source_files": [],
+      "reference_files": [
+        "research/e9/redaction-profile.mjs",
+        "research/e9/projection-profile.mjs"
+      ],
+      "verification_sources": []
+    }
+  ]
+}
