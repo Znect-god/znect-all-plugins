@@ -9,7 +9,8 @@ function fixture({fail=false}={}){
  const get=id=>nodes[id]??=node();
  const html=publicLanding(),script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes("function renderSession(data)"));
  expect(script).toBeTruthy();
- const window={bridgeTranslate:k=>k,bridgeSetUiText:(n,k)=>n.textContent=k,znectPublicTab:{read:()=>data,clear(){}},addEventListener:(event,fn)=>listeners[event]=fn};
+ // This VM fixture isolates clipboard/session behavior; the real DOM project-row helpers are exercised by Chromium acceptance.
+ const window={bridgeTranslate:k=>k,bridgeSetUiText:(n,k)=>n.textContent=k,bridgeRefreshProjectRows(){},znectPublicTab:{read:()=>data,clear(){}},addEventListener:(event,fn)=>listeners[event]=fn};
  runInNewContext(script,{window,document:{getElementById:get,createElement:node},navigator:{clipboard:{writeText:async value=>{if(fail)throw Error("denied");writes.push(value);}}},setInterval:()=>0});
  return {get,data,writes,listeners};
 }
