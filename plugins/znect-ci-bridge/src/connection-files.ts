@@ -6,7 +6,7 @@ function connectionFileCore(){
  function exact(o,keys){return !!o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(o,k));}
  function originOk(v){try{var u=new URL(v);return u.origin===v&&u.protocol==="https:"&&!u.username&&!u.password;}catch{return false;}}
  function config(o,origin,mode){
-  if(!exact(o,["version","kind","origin","mode","language","theme","project_id","connection_id"])||o.version!==1||o.kind!=="znect-connection"||!originOk(origin)||o.origin!==origin||o.mode!==mode||!["web","mcp"].includes(mode)||!["en","ru"].includes(o.language)||!["auto","light","dark"].includes(o.theme)||!(o.project_id===""&&o.connection_id===""||id.test(o.project_id)&&id.test(o.connection_id)&&typeof o.project_id==="string"&&typeof o.connection_id==="string"))throw Error("Invalid connection file.");
+  if(!exact(o,["version","kind","origin","mode","language","theme","project_id","connection_id"])||o.version!==1||o.kind!=="znect-connection"||!originOk(origin)||o.origin!==origin||o.mode!==mode||!["web","mcp"].includes(mode)||!["en","ru"].includes(o.language)||!["auto","light","dark","necromantis"].includes(o.theme)||!(o.project_id===""&&o.connection_id===""||id.test(o.project_id)&&id.test(o.connection_id)&&typeof o.project_id==="string"&&typeof o.connection_id==="string"))throw Error("Invalid connection file.");
   return o;
  }
  function tokenOk(v){return typeof v==="string"&&v.length>=1&&v.length<=512&&/^[!-~]+$/.test(v);}
