@@ -59,7 +59,7 @@ describe("emitted dashboard interaction",()=>{
         return new Response(new Uint8Array([0,255,1,128]),{headers:{"content-length":"4","x-znect-artifact-size":"4","content-type":"application/octet-stream","content-disposition":'attachment; filename="app.apk"'}});
       }
       if(url.pathname==="/api/v1/diagnostics/"+runId){
-        expect(url.searchParams.get("format")).toBe("compact-v1");expect(url.searchParams.get("project_id")).toBe("forge");expect(url.searchParams.get("connection_id")).toBe("circle");
+        expect(url.searchParams.get("report_format")).toBe("compact-v1");expect(url.searchParams.has("format")).toBe(false);expect(url.searchParams.get("project_id")).toBe("forge");expect(url.searchParams.get("connection_id")).toBe("circle");
         analysisSignal=init.signal??undefined;
         if(analysisHold)return new Promise<Response>(resolve=>{releaseAnalysis=resolve;});
         return Response.json({}, {status:503});
