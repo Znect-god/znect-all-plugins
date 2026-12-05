@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"e8-observability-settings-20261205"});
+export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"e8-observability-combined-settings-20261205"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
 const ORIGIN="https://"+WORKER+".znect699.workers.dev";
 const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
@@ -37,16 +37,16 @@ export async function inspect({account,token},fetcher=fetch){
  need(/^[a-f0-9]{32}$/i.test(account||"")&&typeof token==="string"&&token.trim(),"credential_unavailable");
  const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/scripts/"+WORKER;
  async function get(path){
-  need(["/deployments?per_page=1","/script-settings"].includes(path),"scope_denied");
+  need(["/deployments?per_page=1","/settings"].includes(path),"scope_denied");
   const x=await json(await fetcher(base+path,{method:"GET",headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)}));
   need(x?.success===true&&object(x.result),"provider_rejected");return x.result;
  }
  verifyAllocation(await get("/deployments?per_page=1"));
- const settings=summarize(await get("/script-settings"));
+ const settings=summarize(await get("/settings"));
  const health=await json(await fetcher(ORIGIN+"/health",{method:"GET",headers:{accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)}),65536);
  need(health?.status==="ok"&&health.product_version==="2.0.0"&&health.configured_source_sha===SOURCE&&health.legacy_backend==="not_configured","health_mismatch");
  verifyAllocation(await get("/deployments?per_page=1"));
- return {complete:true,source_sha:SOURCE,active_version:ACTIVE,allocation_unchanged:true,settings,mutated:false,scope:"current_script_settings_not_historical_event_attribution"};
+ return {complete:true,source_sha:SOURCE,active_version:ACTIVE,allocation_unchanged:true,settings,mutated:false,scope:"current_combined_script_version_settings_not_attributed_to_active_or_historical_version"};
 }
 export async function selfTest(){
  const creds={account:"a".repeat(32),token:"fixture-secret"},allocation={deployments:[{id:DEPLOYMENT,versions:[{version_id:ACTIVE,percentage:100}]}]};
@@ -57,7 +57,7 @@ export async function selfTest(){
    if(url===ORIGIN+"/health"){assert.equal(o.headers.authorization,undefined);return Response.json(badHealth?{}:health);}
    assert(url.startsWith("https://api.cloudflare.com/client/v4/accounts/"+creds.account+"/workers/scripts/"+WORKER+"/"));
    assert.equal(o.headers.authorization,"Bearer "+creds.token);
-   if(url.endsWith("/script-settings"))return raw!==null?new Response(raw):Response.json({success:true,result:settings},{status:settingsStatus});
+   if(url.endsWith("/settings"))return raw!==null?new Response(raw):Response.json({success:true,result:settings},{status:settingsStatus});
    assert(url.endsWith("/deployments?per_page=1"));reads++;return Response.json({success:true,result:(changed||secondChanged&&reads===2)?{deployments:[]}:allocation});
   }};
  }
