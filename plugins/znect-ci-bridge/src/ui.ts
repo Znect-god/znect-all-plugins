@@ -30,17 +30,18 @@ ${BROWSER_SESSION_PANEL}
 </section>
 ${connectionFilePanel("web")}
 ${PRIVATE_SECURITY_STATUS_PANEL}
+<details class="panel" id="project-center" hidden><summary>Project center</summary>
+<p class="small">Only the visible page is checked on demand. No background polling.</p>
+<p id="center-github-hint" class="small" hidden>GitHub Actions history is checked in its own panel.</p><label for="center-search">Search projects</label><input id="center-search" type="search" maxlength="160" placeholder="Search by project or connection">
+<div class="actions"><label for="center-provider">Provider filter</label><select id="center-provider"><option value="all">All providers</option><option value="circleci">CircleCI</option><option value="github-actions" hidden>GitHub Actions</option></select>
+<label for="center-status-filter">Status filter</label><select id="center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
+<label for="center-sort">Sort projects</label><select id="center-sort"><option value="name">Project name (A–Z)</option><option value="checked">Last observation first</option><option value="status">Status group</option></select></div>
+<div class="actions"><button id="center-refresh" type="button">Check visible CircleCI connections</button><button id="center-prev" type="button">Previous page</button><button id="center-next" type="button">Next page</button></div>
+<p id="center-page" class="meta"></p><p id="center-message" role="status" aria-live="polite"></p><div id="center-rows"></div></details>
 <section class="panel" id="runs-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
 <div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
-<details id="project-center" style="margin-top:12px"><summary>Project center</summary>
-<p class="small">Only the visible page is checked on demand. No background polling.</p>
-<label for="center-search">Search projects</label><input id="center-search" type="search" maxlength="160" placeholder="Search by project or connection">
-<div class="actions"><label for="center-provider">Provider filter</label><select id="center-provider"><option value="all">All providers</option><option value="circleci">CircleCI</option></select>
-<label for="center-status-filter">Status filter</label><select id="center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
-<label for="center-sort">Sort projects</label><select id="center-sort"><option value="name">Project name (A–Z)</option><option value="checked">Last observation first</option><option value="status">Status group</option></select></div>
-<div class="actions"><button id="center-refresh" type="button">Check visible connections</button><button id="center-prev" type="button">Previous page</button><button id="center-next" type="button">Next page</button></div>
-<p id="center-page" class="meta"></p><p id="center-message" role="status" aria-live="polite"></p><div id="center-rows"></div></details>
+
 <div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option><option value="intelligent">Intelligent — rule analysis and private CI details</option></select></div>
 <details><summary>How to connect AI</summary><h3>Option A — send a report yourself</h3><p>Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.</p><p><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a> · <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Open Claude</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p><p>Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.</p><p>The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.</p></details>
 <div id="runs" style="margin-top:12px"></div>
@@ -186,6 +187,9 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   function cancelCenter(){centerEpoch++;if(centerAbort)centerAbort.abort();centerAbort=null;centerBusy=false;centerNode("refresh").disabled=false;centerNode("message").textContent="";delete centerNode("message").dataset.uiText;}
   function resetCenter(){
     cancelCenter();centerCatalog=[];centerObservations.clear();centerPage=0;
+    var panel=document.getElementById("project-center");if(panel){panel.hidden=true;panel.open=false;}
+    var githubOption=centerNode("provider").querySelector?.('option[value="github-actions"]');if(githubOption)githubOption.hidden=true;
+    var hint=centerNode("github-hint");if(hint)hint.hidden=true;
     centerNode("search").value="";centerNode("provider").value="all";centerNode("status-filter").value="all";centerNode("sort").value="name";
     centerNode("rows").replaceChildren();centerNode("page").textContent="";delete centerNode("page").dataset.uiFormat;
   }
@@ -200,6 +204,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   function openCenterScope(row,run){
     if(!verifiedAccess||!centerCatalog.some(v=>v.key===row.key))return;
+    if(row.provider==="github-actions"){if(typeof window.bridgeOpenGithubScope==="function")window.bridgeOpenGithubScope(row.project,row.connection);return;}
     if(currentProject!==row.project||currentConnection!==row.connection){
       projectSelect.value=row.project;selectProject(row.project);
       if(!Array.from(connectionSelect.children).some(o=>o.value===row.connection))return;
@@ -209,7 +214,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   function renderCenter(){
     var view=centerView(),list=centerNode("rows");list.replaceChildren();
-    centerNode("prev").disabled=centerPage===0;centerNode("next").disabled=centerPage+1>=view.pages;centerNode("refresh").disabled=centerBusy||!verifiedAccess||!view.rows.length;
+    centerNode("prev").disabled=centerPage===0;centerNode("next").disabled=centerPage+1>=view.pages;centerNode("refresh").disabled=centerBusy||!verifiedAccess||!view.rows.some(row=>row.provider==="circleci");
     uiFormat(centerNode("page"),function(tr){return tr("Page")+" "+(centerPage+1)+"/"+view.pages+" · "+tr("Connections")+": "+view.count;});
     if(!view.rows.length){list.appendChild(uiElement("p","meta","No matching connections."));return;}
     var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",undated:"No dated run in sample",unavailable:"History unavailable"};
@@ -217,7 +222,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
       var data=centerObservations.get(row.key),group=data?.group||"unchecked",line=element("div","run"),main=element("div","run-main");
       main.appendChild(element("div","run-title",row.name));
       main.appendChild(element("div","meta",row.provider+" · "+row.connection));
-      main.appendChild(uiElement("p","status",labels[group]));
+      main.appendChild(uiElement("p","status",row.provider==="github-actions"?"Open GitHub Actions connection to inspect its history.":labels[group]));
       if(data){
         main.appendChild(formatted("p","meta",tr=>tr("Checked at")+": "+new Date(data.checked).toLocaleString()));
         if(data.observed!==undefined)main.appendChild(formatted("p","meta",tr=>tr("Observed sample")+": "+data.observed+"/5"));
@@ -231,7 +236,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   async function checkCenter(){
     if(!verifiedAccess||centerBusy)return;
-    var rows=centerView().rows;if(!rows.length)return;
+    var rows=centerView().rows.filter(row=>row.provider==="circleci");if(!rows.length)return;
     var epoch=++centerEpoch,version=sessionVersion,controller=new AbortController();centerAbort=controller;centerBusy=true;centerNode("refresh").disabled=true;
     uiSet(centerNode("message"),"Checking visible connections…");
     var current=()=>epoch===centerEpoch&&version===sessionVersion&&verifiedAccess;
@@ -384,20 +389,27 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
           return result.json();
         }});
       }
+      if(githubCatalog||registeredProjects.length){
+        centerCatalog=centerRows(data.projects,githubCatalog);verifiedAccess=true;
+        var center=document.getElementById("project-center");if(center)center.hidden=false;
+        var ghOption=centerNode("provider").querySelector?.('option[value="github-actions"]');if(ghOption)ghOption.hidden=!githubCatalog;
+        var hint=centerNode("github-hint");if(hint)hint.hidden=!githubCatalog;
+        renderCenter();
+      }
       if(!registeredProjects.length){if(githubCatalog){setMessage("Web access verified. Select a GitHub Actions connection.","good");return true;}throw new Error("No registered project has a CircleCI connection.");}
       var firstProject=registeredProjects.some(p=>p.id===preferredScope?.project)?preferredScope.project:registeredProjects[0].id;
       selectProject(firstProject);
       projectSelect.value=currentProject;
       if(preferredScope&&Array.from(connectionSelect.options||[]).some(o=>o.value===preferredScope.connection)){currentConnection=preferredScope.connection;connectionSelect.value=currentConnection;}
       preferredScope=null;verifiedAccess=true;
-      centerCatalog=centerRows(registeredProjects);renderCenter();
+      renderCenter();
       runsPanel.hidden=false;eventsPanel.hidden=false;
       eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
       setMessage("Web access verified. Checking CircleCI history…");
       loadRuns();return true;
     }).catch(function(error){
       if(version!==sessionVersion)return false;
-      resetGithubContext();if([502,503].includes(error?.status)){verifiedAccess=false;setMessage(errorKey(error),"error");return false;}
+      resetGithubContext();resetCenter();if([502,503].includes(error?.status)){verifiedAccess=false;setMessage(errorKey(error),"error");return false;}
       sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");return false;
     });
   }
