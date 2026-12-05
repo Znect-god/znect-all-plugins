@@ -83,7 +83,9 @@ function safeNumber(value: unknown): number | undefined {
 }
 
 function safeCircleCiUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 2048) return undefined;
+  // Query/fragment may carry bearer links, tracking data or redirect targets.
+  // Omit the optional URL entirely; never persist or emit these components.
+  if (typeof value !== "string" || value.length > 2048 || value.includes("?") || value.includes("#")) return undefined;
   try {
     const url = new URL(value);
     return url.protocol === "https:" && url.hostname === "app.circleci.com" && (url.port === "" || url.port === "443") && !url.username && !url.password
@@ -326,7 +328,15 @@ export class BuildEventStore {
             limit
           )).toArray() as Array<{ seq: number; event_json: string }>;
       // The database sequence is authoritative; never allow stored JSON to override its cursor.
-      const events = rows.map((row) => ({ ...JSON.parse(row.event_json) as BridgeEvent, cursor: row.seq }));
+      const events = rows.map((row) => {
+        const event = JSON.parse(row.event_json) as BridgeEvent;
+        // Older rows can predate the URL policy. Do not expose their unsafe links.
+        // This is a read projection, not a destructive history migration.
+        if (event.workflow_url !== undefined && safeCircleCiUrl(event.workflow_url) !== event.workflow_url) {
+          delete event.workflow_url;
+        }
+        return { ...event, cursor: row.seq };
+      });
       const nextCursor = rows.length ? Math.max(...rows.map((row) => row.seq)) : after;
       return Response.json({ events, next_cursor: nextCursor });
     }
