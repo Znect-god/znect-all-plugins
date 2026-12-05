@@ -189,11 +189,11 @@ it("links the Standard workspace to existing sections without introducing MCP re
  const nav=DASHBOARD_HTML.match(/<nav class="workspace-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0];
  expect(nav).toBeTruthy();
  expect(nav).toContain('data-ui-aria-label="Workspace navigation"');
- for(const id of ["access-title","runs-panel","details-panel","run-analysis","job-panel"]){
+ for(const id of ["access-title","project-center","details-panel","run-analysis","job-panel"]){
   expect(nav).toContain('href="#'+id+'"');expect(DASHBOARD_HTML).toContain('id="'+id+'"');
  }
  expect(nav).not.toContain('href="/connect/mcp"');
- expect(UI_PREFERENCES_CSS).toContain('main:has(#runs-panel:not([hidden]))');
+ expect(UI_PREFERENCES_CSS).toContain('main:has(#project-center:not([hidden]))');
  expect(UI_PREFERENCES_CSS).toContain('main:has(#details-panel:not([hidden]) #run-analysis:not([hidden]))');
  expect(UI_PREFERENCES_CSS).toContain('@media(min-width:1280px)');
 });
