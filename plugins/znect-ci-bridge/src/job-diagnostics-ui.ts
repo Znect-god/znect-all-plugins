@@ -67,6 +67,31 @@ function jobArtifactChoices(artifacts){
  }
  return choices;
 }
+// Filter existing, validated choices; retain original indexes for identity-bound reads.
+function artifactFormat(path){
+ if(diagnosticArtifactPath(path))return "text";
+ if(/\.(?:zip|tar|gz|tgz|bz2|xz|7z|rar)$/i.test(path))return "archive";
+ if(/\.(?:apk|aab)$/i.test(path))return "android";
+ return "other";
+}
+function filterArtifactChoices(choices,query,format){
+ var term=typeof query==="string"?query.slice(0,160).trim().toLowerCase():"";
+ if(!["all","text","archive","android","other"].includes(format))return [];
+ return choices.map(function(item,index){return {item:item,index:index};}).filter(function(row){return binaryArtifactPath(row.item?.path)&&(!term||row.item.path.toLowerCase().includes(term))&&(format==="all"||artifactFormat(row.item.path)===format);});
+}
+function artifactSelection(choices,value){
+ if(typeof value!=="string"||!/^(?:0|[1-9]\d{0,3})$/.test(value))return undefined;
+ return choices[Number(value)];
+}
+// Only textContent is used. Filtering does not change identities, issue requests or enable capabilities.
+function renderFilteredArtifacts(select,choices,query,format,label,create){
+ var previous=select.value,rows=filterArtifactChoices(choices,query,format);
+ select.replaceChildren();
+ for(var row of rows){var option=create("option");option.value=String(row.index);option.textContent=label(row.item);select.appendChild(option);}
+ if(rows.some(function(row){return String(row.index)===previous;}))select.value=previous;
+ else select.value=rows.length?String(rows[0].index):"";
+ return rows.length;
+}
 var BROWSER_ARTIFACT_LIMIT=3000000000, SMALL_ARTIFACT_LIMIT=8*1024*1024;
 function hasArtifactDownload(info){
  var x=info?.artifact_download;
