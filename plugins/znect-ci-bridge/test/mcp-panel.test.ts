@@ -45,7 +45,7 @@ describe("browser MCP console",()=>{
         name==="get_job_details"?{...jobScope,job}:
         name==="get_job_logs"?{...jobScope,step_num:7,execution:2,stream:"stderr",output:"test failure",truncated:false}:
         name==="get_job_test_results"?{...jobScope,results:"test report"}:
-        name==="list_job_artifacts"?{...jobScope,artifacts:[{path:"report.txt",execution:2},{path:"secrets.json"},{path:"app.apk"}]}:
+        name==="list_job_artifacts"?{...jobScope,artifacts:[{path:"report.txt",execution:2,size:14},{path:"secrets.json"},{path:"app.apk",execution:0,size:2048},{path:"archive.zip"},{path:"../unsafe.log"}],artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",requires_separately_verified_web_access:true,availability:"not_checked",raw_binary_in_mcp:false,candidates:[{artifact_path:"app.apk",execution:0,size_bytes:2048}]}}:
         name==="get_job_artifact"?{...jobScope,artifact_path:"report.txt",execution:2,content:"report content"}:
         {project:{id:"forge",provider:"circleci"},connection:{id:"circle",provider:"circleci"},run:{id:runId,projectId:"forge"},workflows:partial?[]:[{workflow:{id:workflowId},jobs:[job,{...job,id:runId,projectId:"foreign"}]}],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable",pipeline_errors:{status:"config_error_observed",error_count:1}}:{})};
       const payload={jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
@@ -104,10 +104,34 @@ describe("browser MCP console",()=>{
     expect(get("mcp-job-output").textContent).toBe("test failure");
     get("mcp-job-tests").click();await settle();expect(get("mcp-job-output").textContent).toBe("test report");
     get("mcp-job-artifacts").click();await settle();
+    expect(get("mcp-job-artifact").children).toHaveLength(3);
+    expect(get("mcp-artifact-meta").textContent).toContain("14 B");
+    expect(get("mcp-artifact-meta").textContent).toContain(jobId);
+    expect(get("mcp-artifact-meta").textContent).toContain("Expiry unknown");
+    const artifactCalls=calls.length;
+    get("mcp-artifact-format").value="android";get("mcp-artifact-format").handlers.change();
     expect(get("mcp-job-artifact").children).toHaveLength(1);
+    expect(get("mcp-artifact-meta").textContent).toContain("2048 B");
+    expect(get("mcp-artifact-meta").textContent).toContain("Download descriptor returned; access not checked");
+    expect(get("mcp-job-read-artifact").disabled).toBe(true);
+    get("mcp-job-read-artifact").click();
+    get("mcp-artifact-format").value="archive";get("mcp-artifact-format").handlers.change();
+    expect(get("mcp-artifact-meta").textContent).toContain("Unknown size");
+    expect(get("mcp-artifact-meta").textContent).toContain("Download not confirmed");
+    get("mcp-artifact-search").value="no-match";get("mcp-artifact-search").handlers.input();
+    expect(get("mcp-job-artifact").children).toHaveLength(0);
+    expect(get("mcp-artifact-meta").textContent).toBe("");
+    expect(get("mcp-job-read-artifact").disabled).toBe(true);
+    get("mcp-artifact-search").value="";get("mcp-artifact-format").value="text";get("mcp-artifact-format").handlers.change();
+    expect(get("mcp-job-artifact").children).toHaveLength(1);
+    expect(get("mcp-job-read-artifact").disabled).toBe(false);
+    expect(calls.length).toBe(artifactCalls);
     get("mcp-job-read-artifact").click();await settle();
     expect(calls.at(-1)!.body.params.arguments).toMatchObject({job_id:jobId,artifact_path:"report.txt",execution:2});
     expect(get("mcp-job-output").textContent).toBe("report content");
+    get("mcp-artifact-format").value="android";get("mcp-artifact-format").handlers.change();
+    expect(get("mcp-job-output").textContent).toBe("");
+    expect(get("mcp-job-read-artifact").disabled).toBe(true);
     wrongJob=true;get("mcp-job-read-log").click();await settle();
     expect(get("mcp-job-output").textContent).toBe("");
     expect(get("mcp-job-status").textContent).toBe("Invalid MCP response.");
