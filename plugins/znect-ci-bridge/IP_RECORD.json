@@ -51,5 +51,89 @@
       "previous_license_snapshot": "81257d98c407b70eeaff9fbdab76874b54639da0",
       "source_revision": "a94ea3e2d4554bdffe5a14f5f7711e0bd5c1f36e"
     }
-  ]
+  ],
+  "technology_register": {
+    "record_id": "ZNECT-IP-0001-A",
+    "recorded_on": "2026-12-05",
+    "appendix": "LICENSE.md — Appendix A",
+    "source_branch": "ci-bridge-2.0",
+    "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
+    "license_revision": "5f0c78f768cebf4e7990bbb98c95a379af6953d4",
+    "license_git_blob_sha1": "3cff0b4bb1ec2858375773a248cfa4c3f7c2f0b8",
+    "license_terms_changed": false,
+    "entries": [
+      {
+        "id": "ZNECT-CIB-TECH-001",
+        "name": "Project/connection-scoped read-only bridge",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-002",
+        "name": "Isolated expiring Web/MCP sessions and delegated consent",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-003",
+        "name": "Portable protected connection configuration and setup",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-004",
+        "name": "Deterministic evidence-linked diagnostic analysis",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-005",
+        "name": "Scope-bound diagnostic comparison and compact/delta delivery",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-006",
+        "name": "Bounded streaming log projection with privacy and evidence coordinates",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-007",
+        "name": "Scoped native artifact admission, download and resume",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-008",
+        "name": "Signed event inbox with independent replay retention",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-009",
+        "name": "Configured private immutable CI report relay",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-010",
+        "name": "GitHub Actions evidence adapters and guarded log/artifact processing",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-011",
+        "name": "Privacy-limited external delivery measurement and acceptance controller",
+        "status": "IMPLEMENTED"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-012",
+        "name": "Adaptive Core: bounded priority admission research",
+        "status": "RESEARCH"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-013",
+        "name": "Adaptive Core: conservative assignment-delimiter gate",
+        "status": "RESEARCH"
+      },
+      {
+        "id": "ZNECT-CIB-TECH-014",
+        "name": "Adaptive Core: rejected optimization alternatives",
+        "status": "REJECTED"
+      }
+    ],
+    "scope": "Project attribution and evidence register; not worldwide novelty, patent, legal authorship, rights or release certification.",
+    "maintenance": "Update the license appendix and this index with each new original technical mechanism or change of status; retain evidence and historical grants. Assess confidentiality before publication."
+  }
 }
