@@ -1,7 +1,4 @@
 {
-  "operation": "staging_binary_preview",
-  "request_id": "e8-apk-zero-traffic-preview-20261205",
-  "source_sha": "b14efbe0be81ef5883b0a50a089ad774ca724e5f",
-  "baseline_version": "de7d4767-3dd0-4351-957e-356fc1ee45ea",
-  "baseline_deployment": "b74b3b0c-b3b9-4678-aaa2-b176ef2550e6"
+  "operation": "staging_metrics_audit",
+  "request_id": "e8-historical-apk-metrics-20261205"
 }
