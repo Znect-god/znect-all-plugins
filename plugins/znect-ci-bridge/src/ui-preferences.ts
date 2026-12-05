@@ -154,6 +154,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "current_unknown": "текущее состояние неизвестно",
   "Matched job observations": "Сопоставленные наблюдения заданий",
   "Duration delta (ms)": "Изменение длительности (мс)",
+  "Observed duration (ms)": "Наблюдаемая длительность (мс)",
+  "Pair-relative scale": "Шкала внутри пары",
   "Failed observed test records delta": "Изменение числа неуспешных записей тестов",
   "Not available": "Недоступно",
   "Analysis unavailable or invalid.": "Анализ недоступен или некорректен.",
@@ -798,6 +800,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 `;
 export const UI_PREFERENCES_CSS=`
 .workspace-scope{margin:8px 0 12px;padding:8px 12px;border:1px solid currentColor;border-radius:10px;font-size:.85rem;overflow-wrap:anywhere;min-width:0}.workspace-scope p{margin:3px 0}.workspace-scope ul{margin:4px 0;padding-inline-start:20px}.workspace-scope li{overflow-wrap:anywhere}
+.comparison-duration{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:6px 0 12px;max-width:100%;min-width:0}.comparison-duration meter{display:block;width:100%;height:14px;accent-color:currentColor}.comparison-duration p{margin:0;overflow-wrap:anywhere}.comparison-duration meter::-webkit-meter-bar{background:transparent;border:1px solid currentColor}.comparison-duration meter::-webkit-meter-optimum-value{background:currentColor}.comparison-duration meter::-moz-meter-bar{background:currentColor}
 /* Search only the already rendered text; never request or persist additional CI data. */
 .output-tools{margin:12px 0;min-width:0}.output-tools .actions{margin:6px 0}.output-tools label{flex:1 1 160px;min-width:0;margin:0}.output-tools input{display:block;width:100%;margin-top:4px}.output-tools pre{max-height:240px}.output-tools p{margin:4px 0}
 /* Scoped artifact filters use the already verified catalog, not new requests. */
@@ -973,6 +976,22 @@ const browser=String.raw`
  var words=DICTIONARY;
  function translate(key){return root.lang==="ru"&&Object.prototype.hasOwnProperty.call(words,key)?words[key]:key;}
  window.bridgeTranslate=translate;
+ // Native meter pairs visualize only two verified nonnegative duration values.
+ // Missing values are textual, never converted to zero. Each pair has its own scale.
+ window.bridgeAppendDurationPair=function(parent,before,after){
+   var valid=n=>Number.isSafeInteger(n)&&n>=0;
+   var box=document.createElement("div");box.className="comparison-duration";
+   var heading=document.createElement("p");heading.className="small";window.bridgeSetUiText(heading,"Observed duration (ms)");box.appendChild(heading);
+   var known=valid(before)&&valid(after),max=known?Math.max(1,before,after):null;
+   for(const entry of [["Baseline run",before],["Current run",after]]){
+     const key=entry[0],value=entry[1];var label=document.createElement("p");label.className="meta";
+     window.bridgeSetUiFormat(label,tr=>tr(key)+": "+(valid(value)?String(value):tr("Not available")));
+     box.appendChild(label);
+     if(known){var meter=document.createElement("meter");meter.min=0;meter.max=max;meter.value=value;meter.setAttribute("aria-hidden","true");box.appendChild(meter);}
+   }
+   if(known){var note=document.createElement("p");note.className="small";window.bridgeSetUiFormat(note,tr=>tr("Pair-relative scale")+": 0–"+max+" ms");box.appendChild(note);}
+   parent.appendChild(box);
+ };
  var formats=new WeakMap();
  window.bridgeSetUiText=function(node,key){formats.delete(node);delete node.dataset.uiFormat;node.dataset.uiText=key;node.textContent=translate(key);};
  window.bridgeSetUiFormat=function(node,render){delete node.dataset.uiText;node.dataset.uiFormat="1";formats.set(node,render);node.textContent=render(translate);};
@@ -1223,9 +1242,10 @@ function decodeRunComparison(d,p,c,baseline,current){
  var pairs=[];
  for(var x of m.pairs){
   if(!x||typeof x.workflow_name!=="string"||x.workflow_name.length>256||typeof x.job_name!=="string"||x.job_name.length>256||!validJobId(x.baseline_job_id)||!validJobId(x.current_job_id)||!(x.delta_duration_ms===null||Number.isSafeInteger(x.delta_duration_ms)))throw Error("Analysis unavailable or invalid.");
+  if(![x.baseline_duration_ms,x.current_duration_ms].every(n=>n===null||analysisNatural(n))||x.delta_duration_ms!==(x.baseline_duration_ms===null||x.current_duration_ms===null?null:x.current_duration_ms-x.baseline_duration_ms))throw Error("Analysis unavailable or invalid.");
   var delta=x.observed_test_records===null?null:x.observed_test_records?.delta_failed;
   if(delta!==null&&!Number.isSafeInteger(delta))throw Error("Analysis unavailable or invalid.");
-  pairs.push({workflow:x.workflow_name,job:x.job_name,duration:x.delta_duration_ms,failed:delta});
+  pairs.push({workflow:x.workflow_name,job:x.job_name,duration:x.delta_duration_ms,beforeDuration:x.baseline_duration_ms,afterDuration:x.current_duration_ms,failed:delta});
  }
  return {findings:findings,pairs:pairs,incomplete:d.incomplete||d.diagnostics_incomplete||m.incomplete||!d.compatible,branch:d.branch_relation};
 }
