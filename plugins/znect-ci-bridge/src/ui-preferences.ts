@@ -119,6 +119,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Analyze observed failures": "Анализировать наблюдаемые ошибки",
   "Compare runs": "Сравнить запуски",
   "Baseline run": "Базовый запуск",
+  "Current run": "Текущий запуск",
   "Choose an observed run": "Выберите наблюдаемый запуск",
   "Find successful baseline": "Найти успешный базовый запуск",
   "No eligible baseline in the observed sample.": "В наблюдаемой выборке нет подходящего базового запуска.",
