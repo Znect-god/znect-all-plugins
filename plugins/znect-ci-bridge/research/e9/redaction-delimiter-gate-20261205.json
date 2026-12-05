@@ -1,0 +1,143 @@
+{
+  "source_ref": "4c7b1520880955de5ab30a355ea8d318c13625f0",
+  "security_blob": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+  "harness_commit": "26d35a968224f9a10e3366ed158dfd5b69ab5ec4",
+  "kind": "guarded_exact_security_source_slice_delimiter_gate",
+  "fixture_and_fuzz_comparisons": 12288,
+  "timed_profile_lines": 24000,
+  "results": {
+    "plain": {
+      "lines": 6000,
+      "checks_with_delimiters": 0,
+      "samples_ms": {
+        "baseline": [
+          135,
+          135,
+          130,
+          130,
+          135
+        ],
+        "candidate": [
+          48,
+          50,
+          49,
+          49,
+          48
+        ]
+      },
+      "p50_ms": {
+        "baseline": 135,
+        "candidate": 49
+      },
+      "instrumented_phase_ms": {
+        "pem": 7,
+        "headers": 3,
+        "quote_validation": 32,
+        "known": 8,
+        "quoted": 33,
+        "other_patterns": 35,
+        "unquoted": 32
+      }
+    },
+    "mixed": {
+      "lines": 6000,
+      "checks_with_delimiters": 1341,
+      "samples_ms": {
+        "baseline": [
+          133,
+          126,
+          123,
+          123,
+          118
+        ],
+        "candidate": [
+          64,
+          66,
+          63,
+          66,
+          60
+        ]
+      },
+      "p50_ms": {
+        "baseline": 123,
+        "candidate": 64
+      },
+      "instrumented_phase_ms": {
+        "pem": 3,
+        "headers": 2,
+        "quote_validation": 29,
+        "known": 3,
+        "quoted": 25,
+        "other_patterns": 44,
+        "unquoted": 23
+      }
+    },
+    "warnings": {
+      "lines": 6000,
+      "checks_with_delimiters": 6000,
+      "samples_ms": {
+        "baseline": [
+          107,
+          115,
+          120,
+          115,
+          109
+        ],
+        "candidate": [
+          127,
+          119,
+          119,
+          124,
+          120
+        ]
+      },
+      "p50_ms": {
+        "baseline": 115,
+        "candidate": 120
+      },
+      "instrumented_phase_ms": {
+        "pem": 2,
+        "headers": 1,
+        "quote_validation": 27,
+        "known": 1,
+        "quoted": 30,
+        "other_patterns": 29,
+        "unquoted": 23
+      }
+    },
+    "dense": {
+      "lines": 6000,
+      "checks_with_delimiters": 4000,
+      "samples_ms": {
+        "baseline": [
+          62,
+          66,
+          87,
+          65,
+          57
+        ],
+        "candidate": [
+          61,
+          53,
+          86,
+          86,
+          58
+        ]
+      },
+      "p50_ms": {
+        "baseline": 65,
+        "candidate": 61
+      },
+      "instrumented_phase_ms": {
+        "pem": 2,
+        "headers": 2,
+        "quote_validation": 6,
+        "known": 8,
+        "quoted": 20,
+        "other_patterns": 36,
+        "unquoted": 10
+      }
+    }
+  },
+  "limitations": "V8 isolate Date.now coarse clock, instrumentation overhead; synthetic normalized lines, no real secrets, no GitHub credential JSON, complete projection, Node/Worker CPU or RSS. Candidate not integrated. Gate checks current post-replacement text; multiline validation gate checks original line."
+}
