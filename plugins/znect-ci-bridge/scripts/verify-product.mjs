@@ -21,6 +21,9 @@ export function verifyTechnologyRegister(license,ip){
   if(!Array.isArray(reg.entries)||rows.length<14||rows.length!==reg.entries.length||
      new Set(rows.map(x=>x.id)).size!==rows.length||
      rows.some((row,i)=>row.id!==reg.entries[i]?.id||row.name!==reg.entries[i]?.name||row.status!==reg.entries[i]?.status))fail("Technology register inventory mismatch.");
+  // Every explicit source blob locator must be a complete Git SHA-1.
+  const sourceLocators=[...text.matchAll(/((?:src|research|scripts|deploy)\/[A-Za-z0-9_./-]+\.(?:ts|mjs)) \(([a-fA-F0-9]+)\)/g)];
+  if(!sourceLocators.length||sourceLocators.some(x=>!sha.test(x[2])))fail("Invalid technology source blob locator.");
   return rows.length;
 }
 export function verifyProduct(directory,expectedSourceSha){
