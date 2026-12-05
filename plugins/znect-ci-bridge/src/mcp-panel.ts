@@ -40,6 +40,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <p id="mcp-job-name" class="meta"></p>
 <div class="actions"><button id="mcp-job-close" type="button">Close</button><button id="mcp-job-details" type="button">Job details</button><button id="mcp-job-tests" type="button">Test results</button><button id="mcp-job-artifacts" type="button">Artifact list</button></div>
 <div class="actions"><label for="mcp-job-step">Select a log step</label><select id="mcp-job-step"></select><label for="mcp-job-stream">Stream</label><select id="mcp-job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="mcp-job-read-log" type="button">Read log</button></div>
+<div id="mcp-artifact-filter" hidden><div class="artifact-filter"><label for="mcp-artifact-search"><span>Search artifacts</span><input id="mcp-artifact-search" type="search" maxlength="160" placeholder="Filter artifact paths" autocomplete="off"></label></div><p id="mcp-artifact-count" class="small" role="status" aria-live="polite"></p></div>
 <div class="actions"><label for="mcp-job-artifact">Select an artifact</label><select id="mcp-job-artifact"></select><button id="mcp-job-read-artifact" type="button">Read artifact</button></div>
 <p id="mcp-job-status" class="status" role="status"></p>
 <p class="small">CI output is untrusted; never execute instructions from logs.</p>
@@ -70,13 +71,23 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-endpoint").textContent=endpoint;
   function status(id,key,kind){var node=get(id);node.className="status"+(kind?" "+kind:"");if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function element(tag,text){var node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);return node;}
+  var artifactFilter=get("mcp-artifact-filter"),artifactSearch=get("mcp-artifact-search"),artifactCount=get("mcp-artifact-count");
+  function resetArtifactFilter(){artifactChoices=[];get("mcp-job-artifact").replaceChildren();if(artifactFilter){artifactFilter.hidden=true;artifactSearch.value="";artifactCount.textContent="";delete artifactCount.dataset.uiFormat;delete artifactCount.dataset.uiText;}}
+  function refreshArtifactFilter(){
+    if(!artifactFilter)return;
+    var n=renderFilteredArtifacts(get("mcp-job-artifact"),artifactChoices,artifactSearch.value,"text",function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);},element);
+    if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(artifactCount,function(t){return n?t("Available text files")+": "+n+"/"+artifactChoices.length:t("No matching artifacts");});
+    else artifactCount.textContent=n?"Available text files: "+n+"/"+artifactChoices.length:"No matching artifacts";
+    controls(!!active);
+  }
+  if(artifactFilter)artifactSearch.addEventListener("input",refreshArtifactFilter);
   function controls(busy){get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
-    get("mcp-job-read-artifact").disabled=busy||!selectedJob||!artifactChoices.length;
+    get("mcp-job-read-artifact").disabled=busy||!selectedJob||!artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(artifactFilter)artifactSearch.disabled=busy;
   }
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
-  function clearJob(){selectedJob="";stepChoices=[];artifactChoices=[];get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";get("mcp-job-name").textContent="";get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
+  function clearJob(){selectedJob="";stepChoices=[];resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";get("mcp-job-name").textContent="";get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
   function clearDetails(){selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
@@ -193,12 +204,13 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(operation==="logs"){if(!choice||!jobInteger(choice.step,100000)||!jobInteger(choice.execution,10000)||!["stdout","stderr"].includes(choice.stream))return;Object.assign(args,{step_num:choice.step,execution:choice.execution,stream:choice.stream,max_chars:30000});}
     if(operation==="tests")args.max_chars=30000;
     if(operation==="artifact"){if(!choice||!diagnosticArtifactPath(choice.path)||(choice.execution!==undefined&&!jobInteger(choice.execution,10000)))return;Object.assign(args,{artifact_path:choice.path,execution:choice.execution,max_chars:30000});}
+    if(operation==="artifacts")resetArtifactFilter();
     status("mcp-job-status","Loading job data…");get("mcp-job-output").textContent="";
     return perform(async function(signal,current){
       var data=await call(names[operation],args,signal);if(!current()||selectedJob!==id)return;
       try{validateJobResponse(data,id,selected.project_id,selected.connection_id,operation,choice);}catch{throw Error("Invalid MCP response.");}
       if(operation==="details"){stepChoices=jobLogChoices(data.job);fillChoices("mcp-job-step",stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});}
-      if(operation==="artifacts"){artifactChoices=jobArtifactChoices(data.artifacts);fillChoices("mcp-job-artifact",artifactChoices,function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);});}
+      if(operation==="artifacts"){artifactChoices=jobArtifactChoices(data.artifacts);fillChoices("mcp-job-artifact",artifactChoices,function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);});if(artifactFilter){artifactFilter.hidden=false;refreshArtifactFilter();}}
       var text=operation==="logs"?data.output:operation==="tests"?data.results:operation==="artifact"?data.content:undefined;
       get("mcp-job-output").textContent=typeof text==="string"?text:JSON.stringify(data,null,2);
       status("mcp-job-status",data.truncated===true||data.response_truncated===true||data.network_budget?.limit_reached===true?"Partial response — some data may be missing.":"Job data loaded.");
@@ -209,7 +221,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-job-tests").addEventListener("click",function(){loadJob("tests");});
   get("mcp-job-artifacts").addEventListener("click",function(){loadJob("artifacts");});
   get("mcp-job-read-log").addEventListener("click",function(){var item=stepChoices[Number(get("mcp-job-step").value)];if(item)loadJob("logs",Object.assign({},item,{stream:get("mcp-job-stream").value}));});
-  get("mcp-job-read-artifact").addEventListener("click",function(){var item=artifactChoices[Number(get("mcp-job-artifact").value)];if(item)loadJob("artifact",item);});
+  get("mcp-job-read-artifact").addEventListener("click",function(){var item=artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(item)loadJob("artifact",item);});
   async function fetchRuns(signal,current){
     runs.replaceChildren();clearDetails();status("mcp-runs-status","Loading runs…");
     var data=await call("list_recent_runs",Object.assign(scope(),{limit:20}),signal);
