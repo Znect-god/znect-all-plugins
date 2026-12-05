@@ -160,11 +160,14 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
    assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
    assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden"),false);
+   assert.equal(await evaluate("document.getElementById('job-artifact').options.length===2&&document.getElementById('job-read-artifact').disabled"),true);
+   assert.ok(await evaluate("document.getElementById('job-artifact-meta').textContent.includes('6 B')&&document.getElementById('job-artifact-meta').textContent.includes('Expiry unknown')&&document.getElementById('job-artifact-meta').textContent.includes('Download descriptor returned; access not checked')"));
    const setArtifactSearch=async value=>evaluate("(()=>{const n=document.getElementById('job-artifact-search');n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('input',{bubbles:true}));return n.value;})()");
    await setArtifactSearch("fixture-no-such-artifact-7f6a");
    assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),0);
    assert.equal(await evaluate("document.getElementById('job-download').disabled&&document.getElementById('job-download-copy').disabled"),true);
    assert.equal(await evaluate("document.getElementById('job-download-choice').value"),"");
+   assert.equal(await evaluate("document.getElementById('job-artifact').options.length===0&&document.getElementById('job-artifact-meta').textContent===''"),true);
    await setArtifactSearch("");
    assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
    assert.equal(await evaluate("document.getElementById('job-download').disabled"),false);
@@ -175,11 +178,17 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await select("ui-language","en");
    // The small file still exercises actual browser disk persistence. The
    // separate large candidate uses native form POST without a Blob.
-   await select("job-download-choice","0");assert.equal(await click("#job-download"),true);
+   await select("job-artifact-format","android");
+   assert.equal(await evaluate("document.getElementById('job-artifact').options.length===1&&document.getElementById('job-artifact').selectedOptions[0].textContent.includes('large-fixture.apk')&&document.getElementById('job-download-choice').value==='1'"),true);
+   await select("job-artifact-format","all");
+   await select("job-download-choice","0");
+   assert.equal(await evaluate("document.getElementById('job-artifact').value==='0'&&document.getElementById('job-artifact-meta').textContent.includes('6 B')"),true);
+   assert.equal(await click("#job-download"),true);
    await until(()=>evaluate("document.getElementById('job-download-status').textContent.includes('Artifact passed to browser downloads')"),"browser artifact download");
    const downloaded=await until(async()=>{try{const bytes=await readFile(join(dir,binaryFixture.filename));return bytes.length===binaryFixture.bytes.length?bytes:null;}catch{return null;}},"actual on-disk artifact");
    assert.deepEqual([...downloaded],binaryFixture.bytes);
-   await select("job-download-choice","1");
+   await select("job-artifact","1");
+   assert.equal(await evaluate("document.getElementById('job-download-choice').value==='1'&&document.getElementById('job-artifact-meta').textContent.includes('Expiry unknown')"),true);
    assert.equal(await click("#job-download"),true);
    let large;
    try{
@@ -866,14 +875,25 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   }
 
   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Connected dashboard overflows mobile viewport");
-  if(binaryFixture)await verifyBrowserBinary(select,click);
+   if(binaryFixture)await verifyBrowserBinary(select,click);
+   else if(edition==="combined"){
+    assert.equal(await click("#job-artifacts"),true);
+    await until(()=>evaluate("!document.getElementById('job-artifact-filter').hidden&&!document.getElementById('job-artifacts').disabled"),"Web artifact inventory without binary capability");
+    assert.equal(await evaluate("document.getElementById('job-artifact').options.length"),2);
+    await select("job-artifact-format","android");
+    assert.equal(await evaluate("document.getElementById('job-artifact').selectedOptions[0].textContent.includes('build/catalog-fixture.apk')&&document.getElementById('job-read-artifact').disabled"),true);
+    assert.ok(await evaluate("document.getElementById('job-artifact-meta').textContent.includes('4096 B')&&document.getElementById('job-artifact-meta').textContent.includes('Download not confirmed')"));
+    await select("job-artifact-format","text");
+    assert.equal(await evaluate("document.getElementById('job-artifact').selectedOptions[0].textContent.includes('reports/catalog-fixture.txt')&&!document.getElementById('job-read-artifact').disabled"),true);
+    assert.ok(await evaluate("document.getElementById('job-artifact-meta').textContent.includes('17 B')&&document.getElementById('job-artifact-meta').textContent.includes('Text preview supported')"));
+   }
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
   await verifyOutputReset("job-output");
   assert.equal(await evaluate("document.getElementById('workspace-scope-list').textContent"),await evaluate("'CircleCI · '+document.getElementById('project').selectedOptions[0].textContent+' · '+document.getElementById('connection').value"));
   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('analysis-delta').disabled"),true);
-  assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden&&document.getElementById('job-artifact-search').value===''"),true);
+  assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden&&document.getElementById('job-artifact-search').value===''&&document.getElementById('job-artifact-meta').textContent===''&&document.getElementById('job-artifact-format').value==='all'"),true);
   assert.equal(await click("#disconnect"),true);
   assert.equal(await evaluate("document.getElementById('token').value"),"");
   assert.equal(await evaluate("document.getElementById('workspace-scope-list').hidden&&document.getElementById('workspace-scope-list').textContent===''"),true);
