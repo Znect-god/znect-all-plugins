@@ -1,0 +1,17 @@
+// Licensing/provenance regression; no network, deployment or legal certification.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {verifyTechnologyRegister} from "../scripts/verify-product.mjs";
+const license=readFileSync(new URL("../LICENSE.md",import.meta.url));
+const ip=JSON.parse(readFileSync(new URL("../IP_RECORD.json",import.meta.url),"utf8"));
+const clone=()=>structuredClone(ip);
+const rehash=(bytes,record)=>{record.technology_register.license_git_blob_sha1=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");return record;};
+test("actual technology appendix and exact machine-readable index agree",()=>assert.equal(verifyTechnologyRegister(license,ip),ip.technology_register.entries.length));
+test("missing register is rejected",()=>{const p=clone();delete p.technology_register;assert.throws(()=>verifyTechnologyRegister(license,p),/Missing or invalid technology register/);});
+test("missing appendix even with recalculated digest is rejected",()=>{const b=Buffer.from(license.toString().split("# Appendix A — Znect CI Bridge technology and attribution register")[0]);assert.throws(()=>verifyTechnologyRegister(b,rehash(b,clone())),/Missing or duplicate license technology appendix/);});
+test("license changes require a new matching evidence record",()=>assert.throws(()=>verifyTechnologyRegister(Buffer.concat([license,Buffer.from("\nchanged\n")]),ip),/License provenance digest mismatch/));
+test("missing entry is rejected",()=>{const p=clone();p.technology_register.entries.pop();assert.throws(()=>verifyTechnologyRegister(license,p),/Technology register inventory mismatch/);});
+test("false research-to-implemented index change is rejected",()=>{const p=clone();const e=p.technology_register.entries.find(x=>x.status==="RESEARCH");assert(e);e.status="IMPLEMENTED";assert.throws(()=>verifyTechnologyRegister(license,p),/Technology register inventory mismatch/);});
+test("duplicate entry in both appendix and index is rejected even with recalculated digest",()=>{const m=license.toString().match(/^### (ZNECT-CIB-TECH-\d{3}) — (.+)\nStatus: (IMPLEMENTED|RESEARCH|REJECTED)\b/m);assert(m);const b=Buffer.concat([license,Buffer.from("\n"+m[0]+"\n")]);const p=clone();p.technology_register.entries.push({id:m[1],name:m[2],status:m[3]});assert.throws(()=>verifyTechnologyRegister(b,rehash(b,p)),/Technology register inventory mismatch/);});
