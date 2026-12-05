@@ -4,7 +4,7 @@ import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
-const ID="e8-large-log-v2-20261205-093000";
+const ID="e8-large-log-v2-diagnostic-20261205-093600";
 const DISCOVERY_ID="e8-staging-discovery-accepted-20261205-092500";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
@@ -16,7 +16,8 @@ const LARGE=Object.freeze({
  job:"4d2577f0de036f7f78ce2e9edb9f62d67c61d81ff06852266f6a2e0d62a6872c",
  start:"2026-12-03T22:44:00Z",end:"2026-12-03T23:00:00Z",step:104,execution:0
 });
-async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000}){
+async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000,progress={}}){
+ const mark=(step)=>{progress.step=step;};mark("resolve_run");
  const int=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
  const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&
  ((typeof r.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)&&hashId(r.commitSha)===pin.recipe)||
@@ -24,14 +25,14 @@ async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000}){
  check(candidates.length>0&&candidates.length<=5,"no_evidence");
  const matches=[];
  for(const r of candidates){
-  const d=await read("/api/v1/runs/"+r.id);check(d?.run?.id===r.id&&Array.isArray(d.workflows)&&d.response_truncated!==true,"identity_mismatch");
+  mark("run_details");const d=await read("/api/v1/runs/"+r.id);check(d?.run?.id===r.id&&Array.isArray(d.workflows)&&d.response_truncated!==true,"identity_mismatch");
   for(const w of d.workflows)for(const j of Array.isArray(w.jobs)?w.jobs:[])
    if(UUID.test(j?.id||"")&&hashId(j.id)===pin.job&&(!w.workflow?.id||hashId(w.workflow.id)===pin.workflow))matches.push({id:j.id,run:r.id});
  }
  check(matches.length===1,"no_evidence");
  const m=matches[0],job_id=m.id,base="/api/v1/jobs/"+job_id;
  const identity=x=>x?.job_id===job_id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
- const d=await read(base);
+ mark("job_details");const d=await read(base);
  check(identity(d)&&d.job?.id===job_id&&UUID.test(d.job.workflowId||"")&&hashId(d.job.workflowId)===pin.workflow&&d.job.steps?.some(s=>s.execution===pin.execution&&s.actions?.some(a=>a.stepNumber===pin.step)),"identity_mismatch");
  const args={step_num:pin.step,execution:pin.execution,stream:"stdout",max_chars:6000,view:"scan",log_version:2};
  const validate=(v,view)=>{
@@ -40,9 +41,22 @@ async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000}){
   return v;
  };
  const measured=async fn=>{const t=performance.now(),v=await fn();return {v,ms:Math.round(performance.now()-t)};};
- const w=await measured(()=>read(base+"/logs",args));
- validate(w.v,"scan");
- const mc=await measured(()=>rpc("get_job_logs",{...scope,job_id,...args}));
+ mark("web_scan_v2");let w;
+ try{w=await measured(()=>read(base+"/logs",args));}
+ catch(e){
+  // One bounded v1 control only after a non-provider 503 in the exact v2 scan.
+  // Preserve the original failure; never report a fallback as v2 success.
+  if(e?.message==="http_503"&&e?.category==="session_unavailable"){
+   progress.v2_failure=errorProjection(e);
+   try{const {log_version,...legacy}=args;const c=await measured(()=>read(base+"/logs",legacy));
+    const v=c.v;check(identity(v)&&v.log_view_version===1&&v.step_num===pin.step&&v.execution===pin.execution&&v.stream==="stdout"&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&int(v.observed_utf16_units,minUnits,8388608),"identity_mismatch");
+    progress.v1_control={passed:true,elapsed_ms:c.ms,observed_units:v.observed_utf16_units,observed_lines:v.observed_lines};
+   }catch(other){progress.v1_control={passed:false,...errorProjection(other)};}
+  }
+  throw e;
+ }
+ validate(w.v,"scan");progress.web_scan_v2_passed=true;
+ mark("mcp_scan_v2");const mc=await measured(()=>rpc("get_job_logs",{...scope,job_id,...args}));
  validate(mc.v,"scan");
  const a=w.v,b=mc.v;
  check(a.snapshot===b.snapshot&&a.output===b.output&&a.observed_utf16_units===b.observed_utf16_units&&a.observed_lines===b.observed_lines&&a.source_bytes_read===b.source_bytes_read&&a.observed_end_reached===true&&b.observed_end_reached===true&&a.counts_are_matching_lines_not_confirmed_failures===true&&b.counts_are_matching_lines_not_confirmed_failures===true,"identity_mismatch");
@@ -51,10 +65,10 @@ async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000}){
  // Read only a small already-observed tail segment to verify scoped snapshot continuation.
  const rangeArgs={...args,view:"range",snapshot:a.snapshot,offset:a.tail_offset,max_chars:6000};
  check(int(a.tail_offset,0,a.observed_utf16_units)&&a.output.length===a.observed_utf16_units-a.tail_offset,"identity_mismatch");
- const range=await measured(()=>read(base+"/logs",rangeArgs));const r=validate(range.v,"range");
+ progress.mcp_scan_v2_passed=true;mark("web_range_v2");const range=await measured(()=>read(base+"/logs",rangeArgs));const r=validate(range.v,"range");
  check(r.snapshot===a.snapshot&&r.offset===a.tail_offset&&r.end_offset===a.observed_utf16_units&&r.output===a.output&&r.next_offset===null&&r.observed_end_reached===true,"identity_mismatch");
  const project=(x)=>({elapsed_ms:x.ms,returned_chars:x.v.output.length,response_json_bytes:Buffer.byteLength(JSON.stringify(x.v)),source_bytes_read:x.v.source_bytes_read,upstream_requests:x.v.network_budget.requests_used,accounted_bytes:x.v.network_budget.buffered_bytes});
- return {scope:"historical_exact_log_v2",job_sha256:pin.job,workflow_sha256:pin.workflow,step:pin.step,execution:pin.execution,stream:"stdout",observed_units:a.observed_utf16_units,observed_lines:a.observed_lines,coverage:a.coverage,provider_full_log_verified:false,source_truncated:false,web_mcp_snapshot_and_tail_match:true,range_match:true,diagnostics:diagnostic,web:project(w),mcp:project(mc),range:project(range),cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
+ mark("complete");return {scope:"historical_exact_log_v2",job_sha256:pin.job,workflow_sha256:pin.workflow,step:pin.step,execution:pin.execution,stream:"stdout",observed_units:a.observed_utf16_units,observed_lines:a.observed_lines,coverage:a.coverage,provider_full_log_verified:false,source_truncated:false,web_mcp_snapshot_and_tail_match:true,range_match:true,diagnostics:diagnostic,web:project(w),mcp:project(mc),range:project(range),cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
 }
 const CENTRAL=Object.freeze({
  recipe:"5f28e53d7b2d23cda0e806a8d380b78869c8b6e7a2d2a336809c58d794ef898a",
@@ -172,11 +186,31 @@ async function discovery(fetcher=fetch){
   return {request_id:DISCOVERY_ID,source_sha:SOURCE,scope:"anonymous_hosted_discovery_only",checks,statuses,complete:true,mutated:false};
  }catch(e){return {request_id:DISCOVERY_ID,source_sha:SOURCE,scope:"anonymous_hosted_discovery_only",checks,statuses,complete:false,mutated:false,failure:{stage,code:safeCode(e)}};}
 }
+// Error diagnostics are an allowlisted projection, not raw provider/Worker output.
+function errorProjection(e){
+ const out={code:safeCode(e)};
+ if(["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error","other_json","non_json","unreadable"].includes(e?.category))out.category=e.category;
+ if(Number.isInteger(e?.upstream_http)&&e.upstream_http>=500&&e.upstream_http<=599)out.upstream_http=e.upstream_http;
+ return out;
+}
+async function httpFailure(r){
+ const e=Error("http_"+r.status);
+ if(r.status!==502&&r.status!==503){await r.body?.cancel().catch(()=>{});return e;}
+ if(!r.headers.get("content-type")?.includes("application/json")){e.category="non_json";await r.body?.cancel().catch(()=>{});return e;}
+ try{
+  const parts=[];let n=0;for await(const c of r.body){n+=c.length;if(n>8192)throw Error("error_response_limit");parts.push(c);}
+  const v=JSON.parse(Buffer.concat(parts).toString("utf8"));
+  const allowed=["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error"];
+  e.category=allowed.includes(v?.error)?v.error:v?.provider_error==="circleci_upstream_error"?"circleci_upstream_error":"other_json";
+  if(e.category==="circleci_upstream_error"&&Number.isInteger(v.upstream_http)&&v.upstream_http>=500&&v.upstream_http<=599)e.upstream_http=v.upstream_http;
+ }catch{e.category="unreadable";}
+ return e;
+}
 function client(fetcher=fetch){
  return async(path,{token,method="GET",body,expected=[200]}={})=>{
   check(path.startsWith("/")&&!path.startsWith("//")&&new URL(path,ORIGIN).origin===ORIGIN,"invalid_request");
   let r;try{r=await fetcher(ORIGIN+path,{method,headers:{Origin:ORIGIN,Accept:path==="/mcp"?"application/json, text/event-stream":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{}),...(path==="/mcp"&&body?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("network_failure");}
-  if(!expected.includes(r.status)){await r.body?.cancel().catch(()=>{});throw Error("http_"+r.status);}
+  if(!expected.includes(r.status))throw await httpFailure(r);
   if(r.status!==200&&r.status!==201){await r.body?.cancel().catch(()=>{});return {http:r.status};}
   const chunks=[];let n=0;for await(const c of r.body){n+=c.length;check(n<=1000000,"response_limit");chunks.push(c);}
   try{
@@ -213,7 +247,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(large){stage="large_log_v2";report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list});pass(stage);}
+   if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
    else{stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);}
   }else{
   const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&["failed","success","succeeded"].includes(r.status)).sort((a,b)=>Number(b.status==="failed")-Number(a.status==="failed")).slice(0,3);
@@ -258,7 +292,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
   stage="evidence";check(report.evidence.logs.some(x=>x.chars>0)&&report.evidence.artifacts.some(x=>x.chars>0),"no_evidence");pass(stage);
   }
   stage="repeat_authenticated_read";const again=safe(await call("/api/v1/projects",{token:alias}));check(again.projects?.length===1&&again.projects[0].id===scope.project_id&&again.projects[0].connections?.[0]?.id===scope.connection_id,"scope_mismatch");pass(stage);
- }catch(e){report.failure={stage,code:safeCode(e)};}
+ }catch(e){report.failure={stage,...errorProjection(e)};}
  finally{
   if(possible){try{await call("/public/session",{method:"DELETE",token:alias,expected:[204,401]});await call("/api/v1/projects",{token:alias,expected:[401]});if(web)await call("/api/v1/projects",{token:web,expected:[401]});if(exact&&mcp)await call("/mcp",{token:mcp,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});report.cleanup="confirmed";}catch{report.cleanup="unconfirmed";}}
  }
@@ -314,7 +348,14 @@ async function selfTest(){
  const lpResult=await verifyLargeLog({read:lread,rpc:async()=>log,scope:scoped,list,pin:lp,minUnits:1});assert(lpResult.range_match&&lpResult.web_mcp_snapshot_and_tail_match&&!JSON.stringify(lpResult).includes(txt));
  await assert.rejects(()=>verifyLargeLog({read:lread,rpc:async()=>({...log,snapshot:"b".repeat(64)}),scope:scoped,list,pin:lp,minUnits:1}),/identity_mismatch/);
  await assert.rejects(()=>verifyLargeLog({read:lread,rpc:async()=>log,scope:scoped,list:{runs:[]},pin:lp,minUnits:1}),/no_evidence/);
- console.log("E6 baseline Web + E8 exact receipt and large-log v2 fixtures PASS");
+ const privateError=await httpFailure(Response.json({error:"session_unavailable",secret:"DO_NOT_PRINT"},{status:503}));
+ assert.deepEqual(errorProjection(privateError),{code:"http_503",category:"session_unavailable"});
+ const upstream=await httpFailure(Response.json({provider_error:"circleci_upstream_error",upstream_http:503,secret:"DO_NOT_PRINT"},{status:502}));
+ assert.deepEqual(errorProjection(upstream),{code:"http_502",category:"circleci_upstream_error",upstream_http:503});
+ const prog={};let controls=0;
+ await assert.rejects(()=>verifyLargeLog({read:async(p,x)=>{if(p.endsWith("/logs")){if(x.log_version===2)throw privateError;controls++;return {...log,log_view_version:1};}return lread(p,x);},rpc:async()=>log,scope:scoped,list,pin:lp,minUnits:1,progress:prog}),/http_503/);
+ assert.equal(controls,1);assert.equal(prog.step,"web_scan_v2");assert.equal(prog.v1_control.passed,true);
+ console.log("E8 scoped v2 diagnostics and historical transport fixtures PASS");
 }
 try{
  if(process.argv[2]==="--self-test")await selfTest();
