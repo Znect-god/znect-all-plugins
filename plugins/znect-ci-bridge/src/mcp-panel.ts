@@ -2,7 +2,8 @@ import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { MODE_NAV_CSS, modeNavigation } from "./connection-panel";
-import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, PROJECT_CENTER_HELPER, workspaceNavigation, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
+import { REPORT_EXPORT_HELPERS } from "./report-export";
+import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER, PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER, workspaceNavigation, DASHBOARD_CSS, UI_PREFERENCES_HTML, UI_PREFERENCES_CSS, UI_PREFERENCES_SCRIPT, localizeStaticMarkup } from "./ui-preferences";
 // Browser console for the existing combined Worker's stateless MCP transport.
 // No REST fallback, external destinations, token persistence or automatic AI sharing.
 export const MCP_PANEL_HTML=`
@@ -36,6 +37,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button></div>
 <p id="mcp-details-status" class="status" role="status"></p>
 <div id="mcp-details-summary"></div>
+<div class="actions"><button id="mcp-compact" type="button" disabled>Preview compact report</button><button id="mcp-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p><div id="mcp-analysis" hidden><div id="mcp-analysis-results"></div><p id="mcp-analysis-meta" role="status" class="meta"></p><p id="mcp-analysis-checkpoint" class="small" style="overflow-wrap:anywhere"></p><button id="mcp-analysis-discard" type="button">Discard</button></div>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
 <pre id="mcp-output" tabindex="0"></pre>
 <div id="mcp-job-list"></div>
@@ -66,11 +68,13 @@ export const MCP_PANEL_SCRIPT=String.raw`
   ${PIPELINE_OBSERVATION_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
   ${PROJECT_CENTER_HELPER}
+  ${RUN_ANALYSIS_HELPER}
+  ${REPORT_EXPORT_HELPERS}
   ${PRIVATE_SECURITY_STATUS_HELPER}
   var get=function(id){return document.getElementById(id);};
   var token="",epoch=0,sequence=0,active=null,projects=[],selectedRun="",raw="",selectedJob="",stepChoices=[],artifactChoices=[];
   var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
-  var catalog=[],catalogPage=0;
+  var catalog=[],catalogPage=0,compactSnapshot=null;
   function resetCatalog(){
     catalog=[];catalogPage=0;get("mcp-project-center").hidden=true;get("mcp-project-center").open=false;
     get("mcp-center-search").value="";get("mcp-center-provider").value="all";get("mcp-center-rows").replaceChildren();
@@ -120,14 +124,15 @@ export const MCP_PANEL_SCRIPT=String.raw`
     controls(!!active);
   }
   if(artifactFilter)artifactSearch.addEventListener("input",refreshArtifactFilter);
-  function controls(busy){for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;
+  function controls(busy){for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;get("mcp-compact").disabled=busy||!verifiedAccess||!selectedRun;get("mcp-delta").disabled=busy||!verifiedAccess||!selectedRun||!compactSnapshot;get("mcp-analysis-discard").disabled=busy;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
     get("mcp-job-read-artifact").disabled=busy||!selectedJob||!artifactSelection(artifactChoices,get("mcp-job-artifact").value);if(artifactFilter)artifactSearch.disabled=busy;
   }
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearJob(){selectedJob="";stepChoices=[];resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";get("mcp-job-name").textContent="";get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
-  function clearDetails(){selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
+  function clearAnalysis(reset){if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
+  function clearDetails(){clearAnalysis(true);selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
     function line(key,kind){var node=element("p");node.className=kind;if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;box.appendChild(node);}
@@ -210,7 +215,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function openRun(id,diagnose){
     if((!token&&!sessionActive)||!id||active)return;
-    clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
+    clearAnalysis(true);clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
     var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id)throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;renderSummary(data);renderJobs(data);status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
@@ -302,6 +307,43 @@ export const MCP_PANEL_SCRIPT=String.raw`
   project.addEventListener("change",function(){chooseConnections();refresh();});
   connection.addEventListener("change",refresh);
   get("mcp-refresh").addEventListener("click",function(){if(!active)refresh();});
+  function formatLine(parent,tag,fn){var n=element(tag);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,fn);else n.textContent=fn(x=>x);parent.appendChild(n);return n;}
+  function showCompact(result,decoded){
+    var box=get("mcp-analysis-results");box.replaceChildren();
+    formatLine(box,"p",tr=>tr("Root cause is unconfirmed. Rule confidence is not causal probability."));
+    formatLine(box,"p",tr=>tr(decoded.incomplete?"Coverage is incomplete.":"Coverage is limited to the inspected excerpts."));
+    if(!decoded.findings.length)formatLine(box,"p",tr=>tr("No rule matches in the observed excerpts."));
+    for(const f of decoded.findings){
+      var section=element("section");section.className="workflow";formatLine(section,"h3",()=>f.fingerprint);
+      formatLine(section,"p",tr=>tr("Possible cause")+" · "+tr("Rule confidence")+": "+tr(f.confidence)+" · "+tr("Occurrences")+": "+f.occurrences);
+      formatLine(section,"p",tr=>tr(f.recommendation));
+      var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));
+      for(const e of f.evidence)formatLine(evidence,"p",tr=>e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));
+      section.appendChild(evidence);box.appendChild(section);
+    }
+    function meta(id,fn){var n=get(id);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,fn);else n.textContent=fn(x=>x);}
+    meta("mcp-analysis-meta",tr=>tr(result.profile==="delta"?"Report changes":"Compact report")+" · "+tr("Report size")+": "+result.bytes+" B · "+tr(decoded.incomplete?"Coverage is incomplete.":"Complete for the observed report scope."));
+    meta("mcp-analysis-checkpoint",tr=>tr("Checkpoint")+": "+result.checkpoint+(result.baseline?" · "+tr("Previous checkpoint")+": "+result.baseline+" · "+tr("Unchanged sections")+": "+result.unchanged+"/2":""));
+    get("mcp-analysis").hidden=false;raw=result.serialized;output.textContent=raw;compactSnapshot=result.full;
+  }
+  function previewCompact(delta){
+    if(active||!verifiedAccess||!validJobId(selectedRun)||delta&&!compactSnapshot)return;
+    var id=selectedRun,p=project.value,c=connection.value,prior=delta?compactSnapshot:null;
+    clearAnalysis(!delta);raw="";output.textContent="";
+    status("mcp-details-status","Loading scoped analysis…");
+    perform(async function(signal,current){
+      var args={project_id:p,connection_id:c,run_id:id,mode:"observed",analysis:"rules-v1",report_format:"compact-v1"};
+      if(prior)args.checkpoint=prior.checkpoint;
+      var data=await call("diagnose_run",args,signal);
+      if(!current()||selectedRun!==id||project.value!==p||connection.value!==c)return;
+      var result,decoded;
+      try{result=prepareCompactPreview(data,p,c,id,prior);decoded=decodeRunAnalysis(result.full,p,c,id);}catch{throw Error("Invalid MCP response.");}
+      showCompact(result,decoded);status("mcp-details-status","Analysis loaded.","good");
+    },"mcp-details-status");
+  }
+  get("mcp-compact").addEventListener("click",()=>previewCompact(false));
+  get("mcp-delta").addEventListener("click",()=>previewCompact(true));
+  get("mcp-analysis-discard").addEventListener("click",()=>{clearAnalysis(false);raw="";output.textContent="";controls(!!active);});
   get("mcp-diagnose").addEventListener("click",function(){openRun(selectedRun,true);});
   get("mcp-copy-endpoint").addEventListener("click",async function(){try{await navigator.clipboard.writeText(endpoint);status("mcp-copy-status","Endpoint copied.");}catch{status("mcp-copy-status","Clipboard access is unavailable in this browser.");}});
   get("mcp-copy-json").addEventListener("click",async function(){if(!raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
