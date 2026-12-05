@@ -1,5 +1,5 @@
 {
-  "operation": "web_staging_acceptance",
-  "request_id": "e6-web-staging-diagnostic-20261205",
-  "source_sha": "3efe10b6123f9c83d7c579e4885e019237963602"
+  "operation": "staging_update_upload",
+  "request_id": "e6-staging-scope-fix-upload-20261205",
+  "source_sha": "119c2385223c85b5b866958783eeb95d63e6caba"
 }
