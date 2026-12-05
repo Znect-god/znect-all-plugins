@@ -104,6 +104,7 @@ for(const f of fixtures){
  }).persist();
  getCi(query("/api/v3/projects",{"filter[slug]":f.slug}),{data:[{id:f.project,attributes:{slug:f.slug}}]});
  getCi(query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"20"}),()=>({data:comparisonFixtureActive&&f===fixtures[0]?[f.runResource,baselineResource]:[f.runResource],page:{next:null}}));
+ getCi(query("/api/v3/runs",{"filter[project_id]":f.project,"page[limit]":"5"}),()=>({data:comparisonFixtureActive&&f===fixtures[0]?[f.runResource,baselineResource]:[f.runResource],page:{next:null}}));
  getCi("/api/v3/runs/"+f.run,{data:f.runResource});
  ci.intercept({method:"GET",path:"/api/v2/pipeline/"+f.run,headers:{"circle-token":circle}}).reply(()=>{
    providerCalls++;return result(200,{id:f.run,project_slug:f.slug,vcs:{branch:"main",revision:f.sha}});
