@@ -50,7 +50,7 @@ jobs:
       - name: Test model evidence parser (no dependencies, credentials or network)
         run: |
           node --check scripts/hosted-project-status.mjs
-          node --test test/synthetic-model-evidence.node.mjs test/openmw-executor-report.node.mjs test/central-acceptance.node.mjs
+          node --test test/synthetic-model-evidence.node.mjs test/openmw-executor-report.node.mjs test/central-acceptance.node.mjs test/technology-register.node.mjs
 
       - name: Install locked dependencies
         run: npm ci
@@ -127,6 +127,8 @@ jobs:
       - name: Stage and verify separate public candidate package (no deployment)
         run: |
           node scripts/stage-public-template.mjs "$RUNNER_TEMP/public-template" "$GITHUB_SHA" znect-ci-bridge-public-test 9876543230 9876543231
+          cmp LICENSE.md "$RUNNER_TEMP/public-template/LICENSE.md"
+          cmp IP_RECORD.json "$RUNNER_TEMP/public-template/IP_RECORD.json"
           cp -a "$RUNNER_TEMP/public-template" "$RUNNER_TEMP/public-template-build"
           cd "$RUNNER_TEMP/public-template-build"
           sha256sum -c SHA256SUMS
@@ -206,7 +208,9 @@ jobs:
           node-version: "22"
       - name: Stage only allowed sources
         working-directory: plugins/znect-ci-bridge
-        run: node scripts/stage-edition.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition"
+        run: |
+          node scripts/stage-edition.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition"
+          cmp LICENSE.md "$RUNNER_TEMP/znect-edition/LICENSE.md"
       - name: Require committed edition lock
         working-directory: ${{ runner.temp }}/znect-edition
         run: test -f package-lock.json
@@ -304,6 +308,8 @@ jobs:
         run: |
           node scripts/stage-cloudflare-template.mjs "$RUNNER_TEMP/znect-ci-bridge" "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA" ci-bridge-test-template 9876543210 9876543211
           node scripts/check-cloudflare-template.mjs "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA"
+          cmp LICENSE.md "$RUNNER_TEMP/znect-cloudflare-template/LICENSE.md"
+          cmp IP_RECORD.json "$RUNNER_TEMP/znect-cloudflare-template/IP_RECORD.json"
           node scripts/check-edition-lock.mjs standard "$RUNNER_TEMP/znect-cloudflare-template/package-lock.json"
           mkdir "$RUNNER_TEMP/znect-template-candidate"
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-cloudflare-template | gzip -n > "$RUNNER_TEMP/znect-template-candidate/znect-cloudflare-template.tar.gz"
@@ -324,6 +330,8 @@ jobs:
       - name: Stage isolated Combined interactive template (no deployment)
         run: |
           node scripts/stage-combined-template.mjs "$RUNNER_TEMP/znect-combined-template" "$GITHUB_SHA" ci-bridge-combined-test 9876543220 9876543221
+          cmp LICENSE.md "$RUNNER_TEMP/znect-combined-template/LICENSE.md"
+          cmp IP_RECORD.json "$RUNNER_TEMP/znect-combined-template/IP_RECORD.json"
           mkdir "$RUNNER_TEMP/znect-combined-template-candidate"
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-combined-template | gzip -n > "$RUNNER_TEMP/znect-combined-template-candidate/znect-combined-template.tar.gz"
           (cd "$RUNNER_TEMP/znect-combined-template-candidate" && sha256sum znect-combined-template.tar.gz > SHA256SUMS)
