@@ -4,12 +4,58 @@ import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
-const ID="e8-large-log-v2-diagnostic-20261205-093600";
+const ID="e8-binary-catalog-20261205-094000";
 const DISCOVERY_ID="e8-staging-discovery-accepted-20261205-092500";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
-const NAME="E8 isolated large log acceptance";
+const NAME="E8 isolated binary catalog acceptance";
+// Read-only discovery for existing authorized artifacts. Never request bytes,
+// reveal provider URLs or enable a download capability.
+async function inspectBinaryCatalog({read,rpc,scope,list,bridge}){
+ const int=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
+ const report={scope:"bounded_binary_catalog_only",web_download_advertised:!!bridge?.artifact_download,native_download_advertised:!!bridge?.artifact_download?.native_download,run_details_read:0,job_catalogs_read:0,artifact_rows_observed:0,candidates:[],catalog_complete:false,bytes_downloaded:0};
+ const jobs=new Map(), terminal=r=>["success","succeeded","failed"].includes(r?.status);
+ const rows=list.runs.filter(r=>UUID.test(r?.id||"")&&terminal(r)).sort((a,b)=>Number(["success","succeeded"].includes(b.status))-Number(["success","succeeded"].includes(a.status))).slice(0,4);
+ check(rows.length>0,"no_evidence");
+ for(const r of rows){
+  const d=await read("/api/v1/runs/"+r.id);report.run_details_read++;
+  check(d?.run?.id===r.id&&Array.isArray(d.workflows)&&d.response_truncated!==true,"identity_mismatch");
+  for(const w of d.workflows)for(const j of Array.isArray(w.jobs)?w.jobs:[]){
+   if(UUID.test(w?.workflow?.id||"")&&UUID.test(j?.id||""))jobs.set(j.id,{workflow:w.workflow.id,run:r.id,priority:(/apk|android|openmw|package|artifact/i.test(j.name||"")?2:0)+(["success","succeeded"].includes(j.status)?1:0)});
+  }
+ }
+ check(jobs.size>0,"no_evidence");
+ const checked=[];
+ for(const [id,m] of [...jobs].sort((a,b)=>b[1].priority-a[1].priority).slice(0,6)){
+  const base="/api/v1/jobs/"+id;
+  const identity=x=>x?.job_id===id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
+  const j=await read(base);
+  check(identity(j)&&j.job?.id===id&&j.job.workflowId===m.workflow,"identity_mismatch");
+  const x=await read(base+"/artifacts",{download_info:"descriptor-v1"});
+  check(identity(x)&&Array.isArray(x.artifacts)&&x.artifacts.length<=1000&&x.artifact_transfer?.format==="descriptor-v1"&&x.artifact_transfer?.raw_binary_in_mcp===false&&Array.isArray(x.artifact_transfer.candidates),"identity_mismatch");
+  report.job_catalogs_read++;report.artifact_rows_observed+=x.artifacts.length;
+  for(const a of x.artifact_transfer.candidates){
+   const path=a.artifact_path,ext=typeof path==="string"?path.match(/\.(apk|zip|tar\.gz|tgz|tar|7z|aab)$/i)?.[1]?.toLowerCase():undefined;
+   if(!ext||path.length>512||path.split("/").some(y=>!y||y==="."||y==="..")||/\\|[\u0000-\u001f\u007f]|(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path))continue;
+   check(a.execution===null||int(a.execution,0,10000),"identity_mismatch");
+   check(a.size_bytes===null||int(a.size_bytes,0,3000000000),"identity_mismatch");
+   const matching=x.artifacts.filter(y=>y.path===path&&(y.execution??null)===a.execution&&(y.size??null)===a.size_bytes);
+   check(matching.length===1,"identity_mismatch");
+   checked.push({id,m,path,a,ext});
+  }
+ }
+ checked.sort((x,y)=>(y.a.size_bytes??-1)-(x.a.size_bytes??-1));
+ report.candidate_count=checked.length;
+ report.candidates=checked.slice(0,8).map(({id,m,path,a,ext})=>({job_sha256:hashId(id),workflow_sha256:hashId(m.workflow),run_sha256:hashId(m.run),path_sha256:hashText(path),extension:ext,size_bytes:a.size_bytes,execution:a.execution}));
+ if(checked.length){
+  const {id,m,path,a}=checked[0],x=await rpc("list_job_artifacts",{...scope,job_id:id,download_info:"descriptor-v1"});
+  check(x?.job_id===id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true&&x.artifact_transfer?.format==="descriptor-v1"&&x.artifact_transfer.raw_binary_in_mcp===false&&Array.isArray(x.artifact_transfer.candidates),"identity_mismatch");
+  check(x.artifact_transfer.candidates.filter(y=>y.artifact_path===path&&y.execution===a.execution&&y.size_bytes===a.size_bytes).length===1,"identity_mismatch");
+  report.selected_descriptor_web_mcp_match=true;
+ }else report.selected_descriptor_web_mcp_match=null;
+ return report;
+}
 const LARGE=Object.freeze({
  recipe:"197e78cfc4131ab8e626cda01a8df4f2e1876dbcbe6c3bcc64186780007eb35c",
  workflow:"9a1fdf54a98da9fb750ec7597fb4a15ae44646eef7b1cbe67671fd5c4610d729",
@@ -223,7 +269,7 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false}){
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false}){
  const report={receipt_version:2,request_id:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
@@ -247,7 +293,8 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
+   if(binaryCatalog){stage="binary_catalog";const bridge=await call("/api/v1/bridge",{token:web});report.evidence.binary_catalog=await inspectBinaryCatalog({read,rpc,scope,list,bridge});pass(stage);}
+   else if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
    else{stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);}
   }else{
   const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&["failed","success","succeeded"].includes(r.status)).sort((a,b)=>Number(b.status==="failed")-Number(a.status==="failed")).slice(0,3);
@@ -355,7 +402,12 @@ async function selfTest(){
  const prog={};let controls=0;
  await assert.rejects(()=>verifyLargeLog({read:async(p,x)=>{if(p.endsWith("/logs")){if(x.log_version===2)throw privateError;controls++;return {...log,log_view_version:1};}return lread(p,x);},rpc:async()=>log,scope:scoped,list,pin:lp,minUnits:1,progress:prog}),/http_503/);
  assert.equal(controls,1);assert.equal(prog.step,"web_scan_v2");assert.equal(prog.v1_control.passed,true);
- console.log("E8 scoped v2 diagnostics and historical transport fixtures PASS");
+ const candidatePath="artifacts/fixture.apk";
+ const descriptors={...ar,artifacts:[{path:candidatePath,execution:0,size:33554432},{path:"private.txt",execution:0}],artifact_transfer:{format:"descriptor-v1",raw_binary_in_mcp:false,candidates:[{artifact_path:candidatePath,execution:0,size_bytes:33554432},{artifact_path:"private.txt",execution:0,size_bytes:null}]}};
+ const binary=await inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>descriptors,scope:scoped,list,bridge:{}});
+ assert.equal(binary.candidate_count,1);assert.equal(binary.candidates[0].size_bytes,33554432);assert(binary.selected_descriptor_web_mcp_match&&!binary.web_download_advertised&&!JSON.stringify(binary).includes(candidatePath));
+ await assert.rejects(()=>inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>({...descriptors,artifact_transfer:{...descriptors.artifact_transfer,candidates:[]}}),scope:scoped,list,bridge:{}}),/identity_mismatch/);
+ console.log("E8 scoped binary catalog and historical transport fixtures PASS");
 }
 try{
  if(process.argv[2]==="--self-test")await selfTest();
@@ -365,8 +417,8 @@ try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,large:true});
-   console.log("E8_LARGE_LOG_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,binaryCatalog:true});
+   console.log("E8_BINARY_CATALOG_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
