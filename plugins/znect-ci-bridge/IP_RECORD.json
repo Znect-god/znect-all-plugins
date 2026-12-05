@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "09a539fef726a9ec5fad87293dbf02d5e5c84aa7",
+    "license_git_blob_sha1": "7a685032d0df8269ef6a6d0e7bc3f4aec9c07092",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "09a539fef726a9ec5fad87293dbf02d5e5c84aa7",
+    "license_git_blob_sha1": "7a685032d0df8269ef6a6d0e7bc3f4aec9c07092",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "661b7c2b50c48bc146e2a34d83b1331f15af88e2",
+    "catalog_git_blob_sha1": "e01eebb55171b7bf0bcab8d58ebbf915314d86e6",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -209,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "cb59afc03aa41e2e49122b4b62c65c833670f251",
+    "current_document_tree": "c501fd78d068ad82b57d4a148efb214089820a9b",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -234,7 +234,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "d97b83722ea2e8e30b215474ea824e6989e8ba35",
+      "guide_git_blob_sha1": "7046218c79ad06923d0b376ece3ef909c8c47ce7",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -243,7 +243,21 @@
       "receipt_path": "research/e9/json-redaction-context-route-20261206.json",
       "receipt_blob": "8c46979d14479c2a99dbdb2f30f0cf37a49705fa",
       "candidate_source_sha256": "5b40807fdcb7c9d6ac317e281ad4cd9a0515ada328cfc2f1c1eabbb0eacf53b3",
-      "license_status": "Documented original research; new grant pending exact acceptance and explicit ZTAL-1.1 cataloguing; prior rights preserved."
+      "license_status": "Documented original research; new grant pending exact acceptance and explicit ZTAL-1.1 cataloguing; prior rights preserved.",
+      "variants": [
+        {
+          "name": "Cardinality admission",
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "6045dd2cc526a445ef02e5f585252c613ee7d49e",
+          "harness": "research/e9/contextseal-admission.mjs",
+          "git_blob": "9e2d3972d49c3d0f20bd26acfcebd169e35d8c65",
+          "receipt": "research/e9/contextseal-admission-20261206.json",
+          "receipt_blob": "02271254022a5841e3eb4759dab153c31adceea2",
+          "candidate_source_sha256": "316722799af9a67eff13031185ee97d72063daf32a58f3c3ce71ba3f9b0b26ad",
+          "decision": "Not integrated; isolated low-cardinality CPU regressions remain."
+        }
+      ]
     }
   ]
 }

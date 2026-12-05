@@ -109,6 +109,8 @@ Owner reaffirmed on 2026-12-06: record every new original project implementation
 
 Znect ContextSeal: revalidated traversal-local structured redaction context reuse. Original research harness at d2f1bfaf43a725363bab489e21a47d039da1991b, blob 95c603feb3ad2e87d6d9c348da25ad1fefc02e29; route harness blob 062a20795b0af16e4bf120dc436406ebfcae9008. Known general principles remain outside any claim. Not integrated or independently cleared. See pending_research in TECHNOLOGY_CATALOG.json for the separate evidence metadata.
 
+ContextSeal cardinality-admission experiment (06.12.2026): bounded traversal-local prepared context reuse only for at least eight recognized distinct GitHub secrets, with revalidation and full low-cardinality masking. Harness Git blob 9e2d3972d49c3d0f20bd26acfcebd169e35d8c65; candidate security.ts SHA256 316722799af9a67eff13031185ee97d72063daf32a58f3c3ce71ba3f9b0b26ad. [Separate guide](documentation/technologies/ZNECT-CIB-TECH-015.md) and [experimental results](research/e9/contextseal-admission-20261206.json). RESEARCH, not integrated; isolated low-cardinality CPU regression remains, no new grant and no change to prior rights.
+
 ---
 
 # Appendix A — Znect CI Bridge technology and attribution register

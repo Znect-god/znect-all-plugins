@@ -494,7 +494,7 @@
       "status": "RESEARCH",
       "commercial_grant": false,
       "guide": "documentation/technologies/ZNECT-CIB-TECH-015.md",
-      "guide_git_blob_sha1": "d97b83722ea2e8e30b215474ea824e6989e8ba35",
+      "guide_git_blob_sha1": "7046218c79ad06923d0b376ece3ef909c8c47ce7",
       "origin_revision": "d2f1bfaf43a725363bab489e21a47d039da1991b",
       "origin_path": "research/e9/json-redaction-context.mjs",
       "origin_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
@@ -503,7 +503,21 @@
       "receipt_path": "research/e9/json-redaction-context-route-20261206.json",
       "receipt_blob": "8c46979d14479c2a99dbdb2f30f0cf37a49705fa",
       "candidate_source_sha256": "5b40807fdcb7c9d6ac317e281ad4cd9a0515ada328cfc2f1c1eabbb0eacf53b3",
-      "license_status": "Documented original research; new grant pending exact acceptance and explicit ZTAL-1.1 cataloguing; prior rights preserved."
+      "license_status": "Documented original research; new grant pending exact acceptance and explicit ZTAL-1.1 cataloguing; prior rights preserved.",
+      "variants": [
+        {
+          "name": "Cardinality admission",
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "6045dd2cc526a445ef02e5f585252c613ee7d49e",
+          "harness": "research/e9/contextseal-admission.mjs",
+          "git_blob": "9e2d3972d49c3d0f20bd26acfcebd169e35d8c65",
+          "receipt": "research/e9/contextseal-admission-20261206.json",
+          "receipt_blob": "02271254022a5841e3eb4759dab153c31adceea2",
+          "candidate_source_sha256": "316722799af9a67eff13031185ee97d72063daf32a58f3c3ce71ba3f9b0b26ad",
+          "decision": "Not integrated; isolated low-cardinality CPU regressions remain."
+        }
+      ]
     }
   ]
 }

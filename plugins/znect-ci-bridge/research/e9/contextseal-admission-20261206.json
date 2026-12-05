@@ -1,0 +1,345 @@
+{
+  "kind": "ContextSeal cardinality admission compact transcription",
+  "source_revision": "6045dd2cc526a445ef02e5f585252c613ee7d49e",
+  "source_archive": {
+    "zip_sha256": "232b7bdf3843e1a8503a2e843aa70fca7d14187b229e51ed8635349d613ebe4d",
+    "inner_manifest_verified": true,
+    "original_candidate": "85bae95bdd13aa823f2c9e98e8a9d6f141bb148e"
+  },
+  "runtime": {
+    "node": "22.16.0",
+    "typescript": "5.8.3"
+  },
+  "source_blobs": {
+    "security": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "network_budget": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+    "github_actions_config": "bcc04491d226740723fbbf47b0bbb5da75087f02",
+    "read_api": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "standard": "c3a7f9a90cd7a964f7752204a7ee3e147f586080"
+  },
+  "harness": {
+    "path": "research/e9/contextseal-admission.mjs",
+    "git_blob": "9e2d3972d49c3d0f20bd26acfcebd169e35d8c65",
+    "sha256": "59ef58f3dcfaeb369939417b1f423412ea2ec4a5a3d9fb162475b3f67c17eed1",
+    "base_micro_blob": "95c603feb3ad2e87d6d9c348da25ad1fefc02e29",
+    "base_route_blob": "062a20795b0af16e4bf120dc436406ebfcae9008",
+    "transformed_micro_blob": "137cc4da43786862a11434f61293062949b85feb",
+    "transformed_route_blob": "e0b3ed982b874720aa24acc5d9d2d86d817c9685"
+  },
+  "candidate_source_sha256": "316722799af9a67eff13031185ee97d72063daf32a58f3c3ce71ba3f9b0b26ad",
+  "raw_receipts": {
+    "micro": {
+      "git_blob": "8acb93cccb620da7b38a8847e89c2945358fe8ac",
+      "sha256": "1f7a9407705851c2e7781370c86f10c604b79e86a2ad8fc32242073f003308ee"
+    },
+    "route": {
+      "git_blob": "8fd2d06818bd31a3cda0e87699e4de8341db86d9",
+      "sha256": "ed1cda019451e471d9275165789fb9d07e698b3331bd0464f4d01d243b1971c2"
+    },
+    "byte_identical_uploaded": false
+  },
+  "admission": ">=8 distinct recognized GitHub secrets, not necessarily connections; low branch never skips masking, rereads env in original order and discards cached context; exact input and sequence revalidation retained",
+  "micro": {
+    "fixture_and_fuzz_comparisons": 1713,
+    "mutation_cases": 4,
+    "getter_order_matches": true,
+    "threshold_crossing_control": true,
+    "malformed_and_duplicate_raw_controls": 12,
+    "samples_per_profile": 7,
+    "columns": [
+      "profile",
+      "baseline_wall_ms",
+      "candidate_wall_ms",
+      "baseline_host_cpu_ms",
+      "candidate_host_cpu_ms"
+    ],
+    "rows": [
+      [
+        "small-0",
+        0.13747467000000144,
+        0.14660542000000076,
+        0.24755,
+        0.32352
+      ],
+      [
+        "medium-0",
+        3.559931333333376,
+        3.5388429999999667,
+        6.866666666666667,
+        8.353
+      ],
+      [
+        "medium-1",
+        7.417878666666638,
+        7.1276276666666645,
+        10.921,
+        12.980333333333334
+      ],
+      [
+        "medium-4",
+        12.025946000000053,
+        12.396601333333365,
+        15.582666666666666,
+        21.95566666666667
+      ],
+      [
+        "medium-7",
+        16.951301333333202,
+        17.3580479999999,
+        20.64,
+        27.004666666666665
+      ],
+      [
+        "medium-8",
+        18.779385666666712,
+        4.962391000000025,
+        22.841333333333335,
+        9.535333333333334
+      ],
+      [
+        "medium-9",
+        19.99310133333317,
+        4.782202999999754,
+        23.819666666666667,
+        9.062
+      ],
+      [
+        "medium-16",
+        31.349641666666685,
+        5.671055999999832,
+        34.98,
+        9.085333333333333
+      ],
+      [
+        "medium-32",
+        55.12500933333346,
+        7.972026666666655,
+        58.80233333333334,
+        13.715000000000002
+      ],
+      [
+        "medium-50",
+        85.75150100000003,
+        10.343393333333248,
+        89.86766666666666,
+        16.115
+      ],
+      [
+        "medium-200",
+        321.6816980000003,
+        30.71489033333334,
+        326.38,
+        40.003
+      ]
+    ]
+  },
+  "routes": {
+    "warmup_pairs": 16,
+    "timed_pairs": 80,
+    "controls_passed": 9,
+    "complete_response_bytes_status_calls_equal": true,
+    "selected_synthetic_secrets_absent": true,
+    "samples_per_profile": 5,
+    "columns": [
+      "route",
+      "configured_connections",
+      "baseline_wall_ms",
+      "candidate_wall_ms",
+      "baseline_host_cpu_ms",
+      "candidate_host_cpu_ms"
+    ],
+    "rows": [
+      [
+        "cc",
+        0,
+        4.882918000000018,
+        4.624819000000116,
+        9.88,
+        9.831
+      ],
+      [
+        "cc",
+        1,
+        5.29717299999993,
+        4.319619999999986,
+        10.114,
+        9.235
+      ],
+      [
+        "cc",
+        7,
+        6.3995239999999285,
+        5.528791000000183,
+        13.85,
+        9.58
+      ],
+      [
+        "cc",
+        8,
+        6.606935999999905,
+        3.7920440000000326,
+        13.794,
+        8.933
+      ],
+      [
+        "cc",
+        9,
+        6.657982999999831,
+        4.349124000000074,
+        11.322,
+        9.9
+      ],
+      [
+        "cc",
+        50,
+        19.98934199999985,
+        5.79017500000009,
+        29.986,
+        9.077
+      ],
+      [
+        "compact",
+        0,
+        4.472509000000173,
+        4.143053000000236,
+        14.697,
+        10.554
+      ],
+      [
+        "compact",
+        8,
+        7.432270000000244,
+        4.076712999999927,
+        14.285,
+        10.852
+      ],
+      [
+        "compact",
+        50,
+        22.76928100000032,
+        6.710372000000007,
+        34.319,
+        11.99
+      ],
+      [
+        "gh",
+        1,
+        3.845534999999927,
+        3.652904999999919,
+        10.462,
+        10.198
+      ],
+      [
+        "gh",
+        7,
+        5.291583000000173,
+        5.2236519999996744,
+        12.117,
+        9.516
+      ],
+      [
+        "gh",
+        8,
+        5.177311999999802,
+        2.9987889999997606,
+        11.543,
+        6.726
+      ],
+      [
+        "gh",
+        50,
+        14.323995000000195,
+        4.800493000000188,
+        24.791,
+        9.858
+      ],
+      [
+        "compare",
+        1,
+        5.097381999999925,
+        4.70099399999981,
+        15.71,
+        14.796
+      ],
+      [
+        "compare",
+        8,
+        5.839299999999639,
+        3.5651419999999234,
+        16.658,
+        10.619
+      ],
+      [
+        "compare",
+        50,
+        14.69860000000017,
+        5.741312000000107,
+        30.042,
+        6.877
+      ]
+    ],
+    "control_columns": [
+      "route",
+      "control",
+      "status",
+      "provider_gets"
+    ],
+    "controls": [
+      [
+        "cc",
+        "unauth",
+        401,
+        0
+      ],
+      [
+        "cc",
+        "rate",
+        429,
+        7
+      ],
+      [
+        "cc",
+        "foreign",
+        502,
+        3
+      ],
+      [
+        "cc",
+        "invalid_analysis",
+        400,
+        0
+      ],
+      [
+        "gh",
+        "unauth",
+        401,
+        0
+      ],
+      [
+        "gh",
+        "rate",
+        429,
+        6
+      ],
+      [
+        "gh",
+        "foreign",
+        502,
+        1
+      ],
+      [
+        "gh",
+        "redirect",
+        200,
+        6
+      ],
+      [
+        "compact",
+        "checkpoint",
+        200,
+        10
+      ]
+    ]
+  },
+  "decision": "Research only. Route medians improve in all 16 profiles, but standalone redaction process CPU increases on all five below-threshold profiles. Distinguish process CPU from isolate CPU; no general low-count improvement established. Do not select or integrate threshold yet. No runtime, grant or deployment change."
+}
