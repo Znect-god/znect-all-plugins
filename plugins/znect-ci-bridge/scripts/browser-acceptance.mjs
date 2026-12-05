@@ -111,8 +111,15 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await search("no-such-fixture-output-7f6a");
    assert.equal(await evaluate(lookup("-matches")+".hidden&&"+lookup("-search-status")+".textContent.includes('Matching lines: 0')"),true);
    await call("Browser.grantPermissions",{origin,permissions:["clipboardReadWrite","clipboardSanitizedWrite"]});
-   await evaluate(lookup("-copy")+".click()",true);
-   await until(()=>evaluate(lookup("-search-status")+".textContent.includes('Displayed output copied.')"),"output clipboard "+id);
+   await call("Page.bringToFront");
+   const point=await evaluate("(()=>{const n="+lookup("-copy")+";n.scrollIntoView({block:'center',behavior:'instant'});n.focus({preventScroll:true});const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,enabled:!n.disabled&&!n.hidden};})()");
+   assert.ok(point.enabled,"Output copy enabled "+id);
+   await call("Input.dispatchMouseEvent",{type:"mousePressed",x:point.x,y:point.y,button:"left",clickCount:1});
+   await call("Input.dispatchMouseEvent",{type:"mouseReleased",x:point.x,y:point.y,button:"left",clickCount:1});
+   await until(()=>evaluate(lookup("-search-status")+".textContent.includes('Displayed output copied.')"),"output clipboard "+id).catch(async error=>{
+    const state=await evaluate("(()=>{const n="+lookup("-copy")+",status="+lookup("-search-status")+".textContent;return {disabled:n.disabled,hidden:n.hidden,focus:document.hasFocus(),secure:isSecureContext,clipboard:!!navigator.clipboard,visibility:document.visibilityState,denied:status==='Clipboard access is unavailable in this browser.'};})()");
+    throw Error(error.message+" "+JSON.stringify(state));
+   });
    assert.equal(await evaluate("navigator.clipboard.readText()",true),original);
    await search(needle);
   }
