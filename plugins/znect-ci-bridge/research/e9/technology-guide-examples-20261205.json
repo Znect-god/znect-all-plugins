@@ -1,0 +1,15 @@
+{
+  "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
+  "node": "v22.16.0",
+  "exact_source_blobs": 9,
+  "examples": [
+    "ZNECT-CIB-TECH-001",
+    "ZNECT-CIB-TECH-004",
+    "ZNECT-CIB-TECH-005",
+    "ZNECT-CIB-TECH-006",
+    "ZNECT-CIB-TECH-010"
+  ],
+  "all_passed": true,
+  "external_network": false,
+  "standalone_sdk_verified": false
+}
