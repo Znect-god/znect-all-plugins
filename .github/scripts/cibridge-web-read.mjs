@@ -6,7 +6,53 @@ const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
+// Fresh, exact read-only grant for E8; never repurpose historical requests.
+const CENTRAL_REQUEST=Object.freeze({"operation":"web_cibridge_receipt","request_id":"cibridge-web-read-20261205-090649","source_sha":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","recipe_sha256":"5f28e53d7b2d23cda0e806a8d380b78869c8b6e7a2d2a336809c58d794ef898a","workflow_sha256":"b313dd7608f864d6ff40597a2c0b6c0d2d99be6e319bbc41a075b9e8f2044cd4","job_sha256":"9d39941869093b4ce91cb1c3ba708a3a04e332cba18aaf290e1c472b21776a1d","not_before":"2026-12-05T09:03:24Z","not_after":"2026-12-05T10:03:24Z"});
+const CENTRAL_SOURCE=Object.freeze({source_commit:"5feb13462a9377e16024d44f5478e993b89cb7f6",source_tree:"085dbe64040327c2d242fb16955b3dc030b6fe9a",source_subtree:"5039e3fafea5dfec5b30fb92ff0f9e6389cf4ed0",image:"node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e"});
+const CENTRAL_REQUEST_HASH="b12313fbda920269a74e48ad6ac2182b6681b5c71acb2c65a0fd2294b1321317";
+const CENTRAL_STAGES=Object.freeze(["stage_standard","stage_mcp","standard_lock","mcp_lock","combined_install","combined_check","combined_bundle","public_bundle","combined_scheduled_fixture","public_session_fixture","public_persistence_fixture","standard_install","standard_check","standard_bundle","standard_scheduled_fixture","mcp_install","mcp_check"]);
+const CENTRAL_CHECKS=Object.freeze(["credentials","mounts","network","nonroot","privileges","resources"]);
+const CENTRAL_LOCKS=Object.freeze([
+ {edition:"combined",packages:248,lock_sha256:"1d823f0871ca1b663d7f2d31468a3ae18c5c8f708068d3d8da46444021f755ca"},
+ {edition:"standard",packages:157,lock_sha256:"785fc754bb2915bb5df3c4dfafa27e1e6afd673036809eb7032a1449303c4125"},
+ {edition:"mcp",packages:40,lock_sha256:"d30e6bc60fc48551fcd468cffa1a62ccb221991d821748985605cf380e7ab7bf"}
+]);
+function verifyCentralSummary(value,hash){
+ const need=(v)=>{if(!v)throw Error("central_summary_invalid");};
+ need(value&&value.schema_version===1&&value.scope==="cibridge-central-acceptance-only"&&value.status==="passed"&&value.stage==="complete"&&
+      typeof value.recipe_sha==="string"&&/^[a-f0-9]{40}$/.test(value.recipe_sha)&&hash(value.recipe_sha)===CENTRAL_REQUEST.recipe_sha256&&
+      typeof value.request_id==="string"&&/^cibridge-acceptance-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&hash(value.request_id)===CENTRAL_REQUEST_HASH&&
+      Object.entries(CENTRAL_SOURCE).every(([k,v])=>value[k]===v));
+ need(value.node==="v22.23.5"&&value.npm==="10.9.9"&&value.checks&&Object.keys(value.checks).sort().join(",")===CENTRAL_CHECKS.join(",")&&Object.values(value.checks).every(v=>v===true));
+ need(Array.isArray(value.stages)&&value.stages.length===CENTRAL_STAGES.length&&value.stages.every((s,i)=>s?.id===CENTRAL_STAGES[i]&&s.status==="passed"&&s.exit_code===0));
+ need(Array.isArray(value.locks)&&value.locks.length===CENTRAL_LOCKS.length&&value.locks.every((s,i)=>Object.entries(CENTRAL_LOCKS[i]).every(([k,v])=>s?.[k]===v)));
+ const c=value.cache;
+ need(c&&Number.isSafeInteger(c.files)&&c.files>0&&c.files<=50000&&Number.isSafeInteger(c.bytes)&&c.bytes>0&&c.bytes<=1073741824&&HASH.test(c.sha256||""));
+ need(value.deployment_performed===false&&["dependency_audit","live_scheduled_delivery","browser_acceptance"].every(k=>value[k]==="not_run"));
+ return {status:"passed",stage_count:17,isolation_checks:6,lock_editions:3,lock_hashes_verified:true,source_verified:true,recipe_verified:true,request_verified:true,cache:{files:c.files,bytes:c.bytes,sha256:c.sha256},node:value.node,npm:value.npm,dependency_audit:"not_run",browser_acceptance:"not_run",live_scheduled_delivery:"not_run",deployment_performed:false};
+}
+async function readCentralSummary(read,scope,m,status,hash){
+ const path="/api/v1/jobs/"+m.id;
+ const need=v=>{if(!v)throw Error("central_artifact_identity");};
+ const identity=v=>v?.job_id===m.id&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true;
+ need(["success","succeeded"].includes(status));
+ const catalog=await read(path+"/artifacts");
+ need(identity(catalog)&&Array.isArray(catalog.artifacts));
+ const hits=catalog.artifacts.filter(a=>typeof a.path==="string"&&/^(?:[0-9]+\/)?cibridge-acceptance-report\/summary\.json$/.test(a.path));
+ need(hits.length===1&&!hits[0].url&&!hits[0].download_url);
+ const a=hits[0];
+ need(a.execution===undefined||a.execution===null||(Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000));
+ const params={artifact_path:a.path,max_chars:16000,...(Number.isSafeInteger(a.execution)?{execution:a.execution}:{})};
+ const v=await read(path+"/artifact",params);
+ need(identity(v)&&v.artifact_path===a.path&&(params.execution===undefined||v.execution===params.execution)&&v.truncated===false&&typeof v.content==="string"&&v.content.length>0&&v.content.length<=16000);
+ let summary;try{summary=JSON.parse(v.content);}catch{throw Error("central_summary_invalid");}
+ return {...verifyCentralSummary(summary,hash),summary_sha256:hash(v.content)};
+}
 function requestShape(q){
+ if(q?.operation==="web_cibridge_receipt"){
+  if(Object.keys(q).sort().join(",")!==Object.keys(CENTRAL_REQUEST).sort().join(",")||!Object.entries(CENTRAL_REQUEST).every(([k,v])=>q[k]===v))throw Error("invalid_request");
+  return q;
+ }
  const keys="job_sha256,not_after,not_before,operation,recipe_sha256,request_id,source_sha,workflow_sha256";
  const date=s=>typeof s==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s.replace("Z",".000Z");
  if(!q||typeof q!=="object"||Object.keys(q).sort().join(",")!==keys||q.operation!=="web_job_read"||!/^cibridge-web-read-\d{8}-\d{6}$/.test(q.request_id)||q.source_sha!==RUNTIME||![q.recipe_sha256,q.workflow_sha256,q.job_sha256].every(x=>typeof x==="string"&&HASH.test(x))||!date(q.not_before)||!date(q.not_after)||Date.parse(q.not_after)<=Date.parse(q.not_before)||Date.parse(q.not_after)-Date.parse(q.not_before)>3600000)throw Error("invalid_request");
@@ -18,7 +64,7 @@ function causes(s){
 }
 function safeCode(e){
  const s=e?.message;
- return typeof s==="string"&&/^(?:http_[1-5]\d\d|invalid_request|wrong_runtime|scope_denied|catalog_invalid|candidate_limit|job_not_found|job_ambiguous|job_identity|log_identity|artifact_identity|response_limit|transport_failed|invalid_response)$/.test(s)?s:"read_failed";
+ return typeof s==="string"&&/^(?:http_[1-5]\d\d|invalid_request|wrong_runtime|scope_denied|catalog_invalid|candidate_limit|job_not_found|job_ambiguous|job_identity|log_identity|artifact_identity|central_artifact_identity|central_summary_invalid|response_limit|transport_failed|invalid_response)$/.test(s)?s:"read_failed";
 }
 // A 1.0 server without the opt-in view silently returns the historical head.
 // Never publish raw excerpts, snapshots, warning messages or arbitrary keys.
@@ -110,6 +156,11 @@ async function inspect(q,get,hash){
  if(d?.job_id!==m.id||d.project_id!==scope.project_id||d.connection_id!==scope.connection_id||d.read_only!==true||d.job?.id!==m.id||!UUID.test(d.job?.workflowId??"")||hash(d.job.workflowId.toLowerCase())!==q.workflow_sha256||(m.workflow&&d.job.workflowId!==m.workflow))throw Error("job_identity");
  const status=["failed","success","succeeded","started","running","queued","canceled","cancelled","ended","not_run","blocked","on_hold","error"].includes(d.job.status)?d.job.status:"unknown";
  const result={version:1,request_id:q.request_id,runtime:"1.0.0",transport:"web-rest",project:"znect-build",job_match:true,workflow_match:true,recipe_verified:m.recipe_verified,job_status:status,discovery,steps:[],artifacts:[],observed:[],partial:true};
+ if(q.operation==="web_cibridge_receipt"){
+  if(d.response_truncated===true)throw Error("job_identity");
+  const receipt=await readCentralSummary(read,scope,m,status,hash);
+  return {...result,partial:false,log_reads:0,artifact_reads:1,central_receipt:receipt};
+ }
  const observed=new Set();
  const note=(s)=>{for(const c of causes(s))observed.add(c);};
  const actions=(Array.isArray(d.job.steps)?d.job.steps:[]).flatMap(s=>(Array.isArray(s.actions)?s.actions:[]).map(a=>({...a,execution:s.execution}))).filter(a=>Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000&&Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000&&a.isInsignificant!==true);
@@ -221,7 +272,24 @@ async function selfTest(){
  const malformed=await inspect(q,async(p,x)=>p.endsWith("/logs")?{...await fixture(p,x),log_view_version:1,view:"scan",observed_lines:99999999}:fixture(p,x),hash);
  assert(malformed.log_reads===0&&malformed.steps[0].streams.stdout.error==="log_identity");
  assert(r.steps[0].streams.stdout.coverage==="legacy_head"&&r.partial);
- return 15;
+ // New exact central request, with no raw receipt or identifier output.
+ const cq=CENTRAL_REQUEST;
+ for(const k of Object.keys(cq))await reject(()=>inspect({...cq,[k]:"wrong"},fixture,hash),"invalid_request");
+ const fakeRecipe="d".repeat(40),fakeRequest="cibridge-acceptance-20261205-000000";
+ const h=v=>({[fakeRecipe]:cq.recipe_sha256,[b]:cq.workflow_sha256,[c]:cq.job_sha256,[fakeRequest]:CENTRAL_REQUEST_HASH})[v]??createHash("sha256").update(v).digest("hex");
+ const summary={schema_version:1,scope:"cibridge-central-acceptance-only",status:"passed",stage:"complete",...CENTRAL_SOURCE,recipe_sha:fakeRecipe,request_id:fakeRequest,node:"v22.23.5",npm:"10.9.9",checks:Object.fromEntries(CENTRAL_CHECKS.map(k=>[k,true])),stages:CENTRAL_STAGES.map(id=>({id,status:"passed",exit_code:0})),locks:CENTRAL_LOCKS.map(x=>({...x})),cache:{files:340,bytes:146369552,sha256:"f".repeat(64)},dependency_audit:"not_run",live_scheduled_delivery:"not_run",browser_acceptance:"not_run",deployment_performed:false,private_fixture:"DO_NOT_PRINT"};
+ const centralFixture=async(p,x)=>{
+  if(p==="/api/v1/jobs/"+c)return {...base,job:{id:c,workflowId:b,status:"success",steps:[]}};
+  if(p.endsWith("/artifacts"))return {...base,artifacts:[{path:"cibridge-acceptance-report/summary.json",execution:0}]};
+  if(p.endsWith("/artifact"))return {...base,artifact_path:x.artifact_path,execution:0,content:JSON.stringify(summary),truncated:false};
+  return fixture(p,x);
+ };
+ const cr=await inspect(cq,centralFixture,h);
+ assert(cr.central_receipt.status==="passed"&&cr.central_receipt.stage_count===17&&cr.central_receipt.lock_hashes_verified&&cr.artifact_reads===1&&!cr.partial&&!JSON.stringify(cr).includes("DO_NOT_PRINT")&&!JSON.stringify(cr).includes(fakeRecipe));
+ for(const bad of [{...summary,recipe_sha:"0".repeat(40)},{...summary,request_id:"wrong"},{...summary,source_commit:"0".repeat(40)},{...summary,stages:summary.stages.map((s,i)=>i===0?{...s,exit_code:false}:s)},{...summary,locks:summary.locks.map((s,i)=>i===0?{...s,packages:247}:s)},{...summary,deployment_performed:true}]){let rejected=false;try{verifyCentralSummary(bad,h);}catch(e){rejected=e.message==="central_summary_invalid";}assert(rejected);}
+ await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifact")?{...await centralFixture(p,x),truncated:true}:centralFixture(p,x),h),"central_artifact_identity");
+ await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifacts")?{...base,artifacts:[{path:"cibridge-acceptance-report/summary.json"},{path:"0/cibridge-acceptance-report/summary.json"}]}:centralFixture(p,x),h),"central_artifact_identity");
+ return "15/15 baseline + exact central receipt";
 }
 let lastStage="local";
 async function get(path,params){
@@ -238,12 +306,12 @@ async function get(path,params){
  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
 }
 try{
- if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+"/15 PASS");}
+ if(process.argv[2]==="--self-test"){console.log("Cibridge Web transport fixtures: "+await selfTest()+" PASS");}
  else{
   if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{64}$/.test(process.env.LEGACY_WEB_ACCEPTANCE_TOKEN??""))throw Error("invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
   const result=await inspect(q,get,v=>createHash("sha256").update(v).digest("hex"));
   console.log("CIBRIDGE_WEB_RECEIPT "+JSON.stringify(result));
-  if(!result.log_reads&&!result.artifact_reads)process.exitCode=1;
+  if((q.operation==="web_cibridge_receipt"&&result.central_receipt?.status!=="passed")||(!result.log_reads&&!result.artifact_reads))process.exitCode=1;
  }
 }catch(e){console.error("CIBRIDGE_WEB_READ_FAILED "+safeCode(e)+" stage="+lastStage);process.exitCode=1;}
