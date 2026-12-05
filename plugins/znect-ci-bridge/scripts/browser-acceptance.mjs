@@ -615,34 +615,45 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    const samples=await evaluate("("+function(selectors,tokenId){
     function rgba(value){
      const m=/^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/.exec(value);
-     if(!m)throw Error("Unsupported computed color: "+value);
+     if(!m)throw Error("Unsupported computed color");
      return [Number(m[1]),Number(m[2]),Number(m[3]),m[4]===undefined?1:Number(m[4])];
     }
+    function over(a,b){
+     const alpha=a[3]+b[3]*(1-a[3]);
+     return alpha===0?[0,0,0,0]:[...a.slice(0,3).map((v,i)=>(v*a[3]+b[i]*b[3]*(1-a[3]))/alpha),alpha];
+    }
     function background(n){
-     for(;n;n=n.parentElement){const c=rgba(getComputedStyle(n).backgroundColor);if(c[3]===1)return c;if(c[3]!==0)throw Error("Unexpected translucent surface");}
+     let top=[0,0,0,0];
+     for(;n;n=n.parentElement){top=over(top,rgba(getComputedStyle(n).backgroundColor));if(top[3]>=1-1e-10)return [...top.slice(0,3),1];}
      throw Error("No opaque surface");
     }
     function luminance(c){const v=c.slice(0,3).map(x=>{x/=255;return x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4;});return v[0]*0.2126+v[1]*0.7152+v[2]*0.0722;}
     function ratio(a,b){if(a[3]!==1||b[3]!==1)throw Error("Unexpected translucent sample");const x=luminance(a),y=luminance(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);}
-    const out=[];
+    const out=[];let active="initial";
+    try{
     for(const selector of selectors){
+     active=selector;
      const nodes=Array.from(document.querySelectorAll(selector)).filter(n=>n.getClientRects().length&&!n.closest("[hidden]")&&!n.matches(":disabled")&&getComputedStyle(n).visibility==="visible");
      for(const n of nodes){
       const style=getComputedStyle(n);
-      out.push({selector,kind:"text",ratio:ratio(rgba(style.color),background(n)),minimum:4.5});
+      const bg=background(n);out.push({selector,kind:"text",ratio:ratio(over(rgba(style.color),bg),bg),minimum:4.5});
      }
     }
     if(tokenId){
+     active="token-boundary";
      const n=document.getElementById(tokenId);
      if(!n||!n.getClientRects().length||n.disabled)throw Error("Token boundary unavailable");
      const s=getComputedStyle(n);
-     out.push({selector:"#"+tokenId,kind:"boundary",ratio:ratio(rgba(s.borderTopColor),background(n.parentElement)),minimum:3});
+     const bg=background(n.parentElement);out.push({selector:"#"+tokenId,kind:"boundary",ratio:ratio(over(rgba(s.borderTopColor),bg),bg),minimum:3});
     }
-    return out;
+    return {samples:out};
+    }catch(error){return {error:["Unsupported computed color","No opaque surface","Unexpected translucent sample","Token boundary unavailable"].includes(error.message)?error.message:"Unexpected browser sampling error",selector:active};}
    }.toString()+")("+JSON.stringify(selectors)+","+JSON.stringify(tokenId)+")");
-   assert.ok(samples.length>=3,"Computed contrast coverage "+label);
-   for(const s of samples)assert.ok(s.ratio>=s.minimum,"Computed "+s.kind+" contrast "+label+" "+s.selector+": "+s.ratio.toFixed(3)+" < "+s.minimum);
-   return samples.length;
+   assert.ok(!samples.error,"Contrast sample "+label+" "+samples.selector+": "+samples.error);
+   const values=samples.samples;
+   assert.ok(values.length>=3,"Computed contrast coverage "+label);
+   for(const s of values)assert.ok(s.ratio>=s.minimum,"Computed "+s.kind+" contrast "+label+" "+s.selector+": "+s.ratio.toFixed(3)+" < "+s.minimum);
+   return values.length;
   }
   let computedContrastSamples=0;
 
