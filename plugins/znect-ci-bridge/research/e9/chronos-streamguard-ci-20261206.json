@@ -1,0 +1,335 @@
+{
+  "recorded_on": "2026-12-06",
+  "chronos": {
+    "source_revision": "b62b2ce6dd1ba5d38c86a20f36e09270051e6d6c",
+    "run": 47581043496,
+    "conclusion": "success",
+    "jobs": [
+      145865303686,
+      145865303490
+    ],
+    "artifacts": [
+      {
+        "id": 15958756823,
+        "sha256": "9d2601153116c4b02eb4db00dc062925dd94933afb454e894fbaa2e4470724e9"
+      },
+      {
+        "id": 15958482930,
+        "sha256": "34f9f12a534e7f2bbb2cf66e58bde97b8d5222873ef40a12b8fa6d70b9035b82"
+      }
+    ],
+    "receipts": [
+      {
+        "kind": "chronos-v2-workerd-cancellation",
+        "revision": "b62b2ce6dd1ba5d38c86a20f36e09270051e6d6c",
+        "edition": "standard",
+        "bundle_sha256": [
+          "14cbbbe04e7ecfbd5709e3c75b7775825805d507092fd23691899676b07f8053",
+          "670b8f19943d9a05d0c69a667c8bf86481e15675119390ede5308c689490b1d1"
+        ],
+        "rows": [
+          {
+            "mode": "normal",
+            "baseline": {
+              "status": 200,
+              "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 200,
+              "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "rate",
+            "baseline": {
+              "status": 429,
+              "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 429,
+              "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "foreign",
+            "baseline": {
+              "status": 200,
+              "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 200,
+              "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "unauthorized",
+            "status": 401,
+            "calls": 0
+          },
+          {
+            "mode": "unknown_scope",
+            "status": 404,
+            "calls": 0
+          },
+          {
+            "mode": "pre",
+            "status": 499,
+            "calls": 0,
+            "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+          },
+          {
+            "mode": "gated",
+            "status": 499,
+            "calls": 1,
+            "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+          },
+          {
+            "mode": "actual_socket_close_flag_enabled",
+            "baseline": {
+              "supported": true,
+              "real_local_socket_closed": true,
+              "signal_observed": false,
+              "signal_probe_completed": true,
+              "provider_calls": 14,
+              "provider_calls_after_close": 13
+            },
+            "candidate": {
+              "supported": true,
+              "real_local_socket_closed": true,
+              "signal_observed": false,
+              "signal_probe_completed": true,
+              "provider_calls": 14,
+              "provider_calls_after_close": 13
+            }
+          }
+        ],
+        "external_network": false,
+        "hosted_verified": false,
+        "limitations": "Test-only wrapper injects AbortController or observes actual local socket close. Signal observation extends lifetime via waitUntil; no claim about hosted proxy or all clients. Combined enabled flag is experimental; current flags separately observed. Public session path uses actual isolated SQLite, injected cancellation only. No MCP reconstruction acceptance. No resource/latency acceptance."
+      },
+      {
+        "kind": "chronos-v2-workerd-cancellation",
+        "revision": "b62b2ce6dd1ba5d38c86a20f36e09270051e6d6c",
+        "edition": "combined",
+        "bundle_sha256": [
+          "a785eaca7d8442dfb704c04a4d678efe64125f05f111118cf8f15cf05649e73d",
+          "52abfd80b59ee91c592e49cff5404fb31aa6a13495c9ac02bbad80f4a1f21422"
+        ],
+        "rows": [
+          {
+            "mode": "normal",
+            "baseline": {
+              "status": 200,
+              "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 200,
+              "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "rate",
+            "baseline": {
+              "status": 429,
+              "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 429,
+              "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "foreign",
+            "baseline": {
+              "status": 200,
+              "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 200,
+              "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "unauthorized",
+            "status": 401,
+            "calls": 0
+          },
+          {
+            "mode": "unknown_scope",
+            "status": 404,
+            "calls": 0
+          },
+          {
+            "mode": "pre",
+            "status": 499,
+            "calls": 0,
+            "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+          },
+          {
+            "mode": "gated",
+            "status": 499,
+            "calls": 1,
+            "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+          },
+          {
+            "mode": "actual_socket_close_flag_enabled",
+            "baseline": {
+              "supported": true,
+              "real_local_socket_closed": true,
+              "signal_observed": false,
+              "signal_probe_completed": true,
+              "provider_calls": 14,
+              "provider_calls_after_close": 13
+            },
+            "candidate": {
+              "supported": true,
+              "real_local_socket_closed": true,
+              "signal_observed": false,
+              "signal_probe_completed": true,
+              "provider_calls": 14,
+              "provider_calls_after_close": 13
+            }
+          },
+          {
+            "mode": "actual_socket_close_combined_current_flags",
+            "candidate": {
+              "supported": true,
+              "real_local_socket_closed": true,
+              "signal_observed": false,
+              "signal_probe_completed": true,
+              "provider_calls": 14,
+              "provider_calls_after_close": 13
+            }
+          }
+        ],
+        "external_network": false,
+        "hosted_verified": false,
+        "limitations": "Test-only wrapper injects AbortController or observes actual local socket close. Signal observation extends lifetime via waitUntil; no claim about hosted proxy or all clients. Combined enabled flag is experimental; current flags separately observed. Public session path uses actual isolated SQLite, injected cancellation only. No MCP reconstruction acceptance. No resource/latency acceptance."
+      },
+      {
+        "kind": "chronos-v2-workerd-cancellation",
+        "revision": "b62b2ce6dd1ba5d38c86a20f36e09270051e6d6c",
+        "edition": "public",
+        "bundle_sha256": [
+          "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+          "82b6fe05d592a8248fdf77841dc167965c45e6318e19025a23bcca1e8f1e58d2"
+        ],
+        "rows": [
+          {
+            "mode": "normal",
+            "baseline": {
+              "status": 200,
+              "hash": "f45508220a72027cf9c0dad8536ea9f960a4a36e4a8cb181788d1e1d365dcbfe",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 200,
+              "hash": "f45508220a72027cf9c0dad8536ea9f960a4a36e4a8cb181788d1e1d365dcbfe",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "rate",
+            "baseline": {
+              "status": 429,
+              "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 429,
+              "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "foreign",
+            "baseline": {
+              "status": 200,
+              "hash": "11bc57446111f918ec1cb4220591afaa48ee527d23a2244912c153937e55ee5c",
+              "calls": 14
+            },
+            "candidate": {
+              "status": 200,
+              "hash": "11bc57446111f918ec1cb4220591afaa48ee527d23a2244912c153937e55ee5c",
+              "calls": 14
+            }
+          },
+          {
+            "mode": "unauthorized",
+            "status": 401,
+            "calls": 0
+          },
+          {
+            "mode": "unknown_scope",
+            "status": 404,
+            "calls": 0
+          },
+          {
+            "mode": "pre",
+            "status": 499,
+            "calls": 0,
+            "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+          },
+          {
+            "mode": "gated",
+            "status": 499,
+            "calls": 1,
+            "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+          }
+        ],
+        "external_network": false,
+        "hosted_verified": false,
+        "limitations": "Test-only wrapper injects AbortController or observes actual local socket close. Signal observation extends lifetime via waitUntil; no claim about hosted proxy or all clients. Combined enabled flag is experimental; current flags separately observed. Public session path uses actual isolated SQLite, injected cancellation only. No MCP reconstruction acceptance. No resource/latency acceptance."
+      }
+    ]
+  },
+  "streamguard": {
+    "source_revision": "b14d621bd4bca25e659b570d782d5a5f85790f7b",
+    "run": 47581416536,
+    "independent_standard_job": 145866481463,
+    "independent_standard_conclusion": "success",
+    "full_run_status": "in_progress",
+    "full_run_conclusion": null,
+    "artifact": {
+      "id": 15958367197,
+      "sha256": "a29d9efeeab225a73ee93eeb1cabb4e9df4e41afe684320edbbcb55287ff52ea"
+    },
+    "receipt": {
+      "kind": "streamguard-delivery-v1-native",
+      "node": "v22.23.5",
+      "source_blobs": {
+        "large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+        "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+      },
+      "candidate_large_log_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+      "parity": 16,
+      "rejected": 16,
+      "consumer_stop": true,
+      "cap_bytes": 26214400,
+      "cap_truncation_verified": true,
+      "large": {
+        "source_bytes": 5242880,
+        "source_reads": 80,
+        "parts": 320,
+        "source_passes": 1,
+        "elapsed_ms": 164.66587900000002,
+        "verified_snapshot": "ddb5f0dd2ea86c9d45bc4e31dc6d9c15379650ecb22887105ce655f193424e61"
+      },
+      "limitations": "Research only. Already authorized synthetic iterator; no route, hosted test, MCP client, deadline/noncooperative iterator, persistence, reconnect/resume, or new license grant. Verified observed normalized redacted content, not provider original completeness."
+    }
+  },
+  "limitations": "Receipts extracted from exact CI logs. Artifact hashes are reported by CI, not independent downloads. Local fixtures only; neither hosted nor client acceptance; no source adoption or release."
+}
