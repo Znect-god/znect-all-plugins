@@ -1,0 +1,89 @@
+{
+  "source_sha": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
+  "run_id": 47557547095,
+  "terminal_jobs_success": 4,
+  "archives": [
+    {
+      "artifact_id": 15948871458,
+      "edition": "unified",
+      "zip_sha256": "bb56f495948cf102a04d93c429763e21985313b066434e8a8a917cbd9b7f0b87",
+      "files": 205,
+      "outer_verified": 1,
+      "inner_verified": 204,
+      "git_blob_matches": {
+        "znect-ci-bridge/IP_RECORD.json": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+        "znect-ci-bridge/LICENSE.md": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "znect-ci-bridge/mcp/LICENSE.md": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "znect-ci-bridge/mcp/src/ui-preferences.ts": "0f04426c9e0c4d95506270a8851980be173af287",
+        "znect-ci-bridge/standard/LICENSE.md": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "znect-ci-bridge/standard/scripts/browser-acceptance.mjs": "35e2b8217c11e962ba8f1735c62306f761024349",
+        "znect-ci-bridge/standard/src/setup-ui.ts": "9cd7717f3d3e1952340faddafbbb10941ff5ae35",
+        "znect-ci-bridge/standard/src/ui-preferences.ts": "0f04426c9e0c4d95506270a8851980be173af287"
+      },
+      "identity_files": [
+        "znect-ci-bridge/PRODUCT.json"
+      ]
+    },
+    {
+      "artifact_id": 15948737027,
+      "edition": "standard",
+      "zip_sha256": "99774cc0ca66fb6a7d119312316c8c90cccf1886a1a2ea27e9a859196b367b24",
+      "files": 122,
+      "outer_verified": 1,
+      "inner_verified": 0,
+      "git_blob_matches": {
+        "znect-cloudflare-template/IP_RECORD.json": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+        "znect-cloudflare-template/LICENSE.md": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "znect-cloudflare-template/scripts/browser-acceptance.mjs": "35e2b8217c11e962ba8f1735c62306f761024349",
+        "znect-cloudflare-template/src/setup-ui.ts": "9cd7717f3d3e1952340faddafbbb10941ff5ae35",
+        "znect-cloudflare-template/src/ui-preferences.ts": "0f04426c9e0c4d95506270a8851980be173af287"
+      },
+      "identity_files": [
+        "znect-cloudflare-template/TEMPLATE.json"
+      ]
+    },
+    {
+      "artifact_id": 15948189054,
+      "edition": "combined",
+      "zip_sha256": "680cf09fa9204f34f51ecd8f3e05cd1dd3ad2ca9f8afb4637fcbc8e4c4e61975",
+      "files": 78,
+      "outer_verified": 1,
+      "inner_verified": 0,
+      "git_blob_matches": {
+        "znect-combined-template/IP_RECORD.json": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+        "znect-combined-template/LICENSE.md": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "znect-combined-template/src/public-ui.ts": "9923193ea1f465e886612f2cd126011473286219",
+        "znect-combined-template/src/setup-ui.ts": "9cd7717f3d3e1952340faddafbbb10941ff5ae35",
+        "znect-combined-template/src/ui-preferences.ts": "0f04426c9e0c4d95506270a8851980be173af287"
+      },
+      "identity_files": [
+        "znect-combined-template/TEMPLATE.json"
+      ]
+    },
+    {
+      "artifact_id": 15947844205,
+      "edition": "public",
+      "zip_sha256": "33f69166e64e4466d11e051b593bdb3d73d37f72dad6ad4f734682da64b3f5df",
+      "files": 82,
+      "outer_verified": 0,
+      "inner_verified": 81,
+      "git_blob_matches": {
+        "IP_RECORD.json": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+        "LICENSE.md": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+        "src/public-ui.ts": "9923193ea1f465e886612f2cd126011473286219",
+        "src/setup-ui.ts": "9cd7717f3d3e1952340faddafbbb10941ff5ae35",
+        "src/ui-preferences.ts": "0f04426c9e0c4d95506270a8851980be173af287"
+      },
+      "identity_files": [
+        "TEMPLATE.json"
+      ]
+    }
+  ],
+  "verified_zip_crc": 4,
+  "verified_regular_safe_unique_paths": true,
+  "verified_git_blob_occurrences": 23,
+  "license_copies": 6,
+  "ip_record_copies": 4,
+  "verified_changed_ui_and_browser_test_occurrences": 13,
+  "limitations": "Exact downloaded four source distributions, not new independent dependency-notice rehash, secret audit, authenticity or hosted release. Standard and Combined whole tar digests only; public clipboard VM test excluded from these source packages. Original 372/372 notice file evidence applies to 98070885, not this source."
+}
