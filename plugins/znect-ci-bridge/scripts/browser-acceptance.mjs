@@ -870,6 +870,8 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    const webComparison=await evaluate("JSON.parse(document.getElementById('export-preview').textContent)");
    assertComparison(webComparison);await verifyDurationPair("analysis-results",webComparison);
    assert.ok(await evaluate("document.getElementById('analysis-results').textContent.includes('Observed comparison only; resolution is not verified.')"));
+   await verifyReviewedDownload("export-save","export-preview");
+   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('message').textContent.includes('completion is not confirmed')"),true);
    await select("analysis-baseline","");
    assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('analysis-compare').disabled"),true);
   }
