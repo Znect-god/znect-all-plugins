@@ -41,6 +41,8 @@ const policy={version:1,destination:{repository:dest,branch:ref},report_destinat
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
 let binaryFixtureActive=false,comparisonFixtureActive=false;
+// Host-side wall clock is independent of the bundled Worker's expiry gate.
+let expiryProbe=null;
 const baseline={run:uuid(150),workflow:uuid(151),job:uuid(152)};
 const baselineResource={...fixtures[0].runResource,id:baseline.run,attributes:{...fixtures[0].runResource.attributes,created_at:new Date(Date.now()-180000).toISOString()}};
 const binaryFixturePath="build/cibridge-fixture.bin",binaryFixtureBytes=new Uint8Array([0,255,1,128,42,19]);
@@ -65,6 +67,15 @@ async function outboundService(request){
  const h=handlers.find(({origin,criteria:c})=>origin===url.origin&&c.method===request.method&&
    (typeof c.path==="function"?c.path(path):c.path===path)&&Object.entries(c.headers??{}).every(([k,v])=>request.headers.get(k)===v));
  if(!h){unexpected.push(request.method+" "+url.origin+path);return new FixtureResponse("Unexpected fixture request",{status:500});}
+ if(expiryProbe&&url.origin==="https://circleci.com"){
+   if(Date.now()>=expiryProbe.deadline)expiryProbe.providerReadsAfterExpiry++;
+   if(request.method==="GET"&&url.pathname==="/api/v3/runs"&&url.searchParams.get("filter[project_id]")===fixtures[0].project&&!expiryProbe.delayed){
+     assert.ok(Date.now()<expiryProbe.deadline,"Expiry fixture must reach the provider list while grant is valid");
+     expiryProbe.delayed=true;
+     await new Promise(resolve=>setTimeout(resolve,Math.max(0,expiryProbe.deadline-Date.now())+150));
+     assert.ok(Date.now()>=expiryProbe.deadline,"Provider fixture must actually cross the expiry deadline");
+   }
+ }
  const result=h.fn({body:request.method==="PUT"?await request.text():undefined});
  return new FixtureResponse(result.data,{status:result.statusCode,headers:result.responseOptions.headers});
 }
@@ -158,6 +169,30 @@ try{
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
  console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,report_repositories_exercised:2,unused_repository_calls:0,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));
+ // Repeat only a synthetic request with an empty fixture sink. The real
+ // scheduled handler must reach an authorized provider list, wait past the
+ // grant deadline in intercepted HTTP I/O, then start no revision, diagnostics
+ // or report publication. No provider credentials or real network are used.
+ selected=0;
+ const expiryFixture=fixtures[0],expiryPath="ci-reports/v2/"+expiryFixture.r.id+"/"+expiryFixture.request.request_id+".json";
+ const priorReport=written.get(expiryPath),priorExpiry=expiryFixture.request.expires_at;
+ assert.ok(priorReport,"Expected prior synthetic fixture report");
+ const writesBeforeExpiry=puts,readsBeforeExpiry=providerCalls;
+ expiryProbe={deadline:Date.now()+5000,delayed:false,providerReadsAfterExpiry:0};
+ expiryFixture.request.expires_at=new Date(expiryProbe.deadline).toISOString();
+ written.delete(expiryPath);
+ try{
+   assert.equal((await worker.scheduled({cron:"* * * * *"})).outcome,"ok");
+   assert.equal(expiryProbe.delayed,true,"Expiry fixture did not cross deadline during provider I/O");
+   assert.ok(providerCalls>readsBeforeExpiry,"Expiry fixture did not exercise the provider");
+   assert.equal(expiryProbe.providerReadsAfterExpiry,0,"No subsequent provider request may start after the delayed list");
+   assert.equal(puts,writesBeforeExpiry,"Expired grant must not dispatch a report PUT");
+   assert.equal(written.has(expiryPath),false,"Expired grant must not publish a report");
+   assert.deepEqual(unexpected,[]);
+   console.log(JSON.stringify({edition,e8_expiry_during_provider_io:true,provider_list_crossed_deadline:true,subsequent_provider_reads:0,new_report_puts:0,external_network:false,live_verified:false}));
+ }finally{
+   expiryFixture.request.expires_at=priorExpiry;written.set(expiryPath,priorReport);expiryProbe=null;
+ }
  if(edition==="standard"){
   binaryFixtureActive=true;
   const info=await request("/api/v1/bridge",web);assert.equal(info.status,200);assert.equal((await info.json()).artifact_download?.format,"opaque-binary-v1");
