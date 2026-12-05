@@ -1,5 +1,5 @@
 {
-  "operation": "web_staging_discovery",
-  "request_id": "e8-staging-discovery-20261205-091700",
-  "source_sha": "119c2385223c85b5b866958783eeb95d63e6caba"
+  "operation": "staging_update_upload",
+  "request_id": "e8-staging-inactive-upload-20261205-092000",
+  "source_sha": "b14efbe0be81ef5883b0a50a089ad774ca724e5f"
 }
