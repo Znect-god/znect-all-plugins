@@ -27,14 +27,17 @@ describe("browser MCP console",()=>{
     const runId="123e4567-e89b-42d3-a456-426614174001";
     const jobId="123e4567-e89b-42d3-a456-426614174002",workflowId="123e4567-e89b-42d3-a456-426614174003";
     get("mcp-job-stream").value="stderr";
-    let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,release:((response:Response)=>void)|undefined;
+    let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,badCompact=false,release:((response:Response)=>void)|undefined;
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
       const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body,credentials:init.credentials});
       const name=body.params.name;
       if(providerDown&&name==="list_recent_runs")return Response.json({jsonrpc:"2.0",id:body.id,result:{isError:true,content:[{type:"text",text:JSON.stringify({error:"private unexpected text",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true})}]}});
       const job={id:jobId,projectId:"forge",workflowId,runId,name:"unit tests",steps:[{name:"Tests",execution:2,actions:[{stepNumber:7}]}]};
       const jobScope={job_id:wrongJob?runId:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
-      const data=name==="get_bridge_info"?{service:"znect-ci-bridge",active_mode:"mcp",permissions:"read-only",transport:"bearer-https",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"}:
+      const args=body.params.arguments;
+      const h=(x:string)=>x.repeat(64),checkpoint="v1."+h("a")+"."+h("b")+"."+h("c");
+      const compact={service:"znect-ci-bridge",diagnostic_report_version:1,report_format:"compact-v1",read_only:true,data_trust:"untrusted_ci_output",project:{id:badCompact?"foreign":"forge",provider:"circleci"},connection:{id:"circle",provider:"circleci"},run:{id:runId,projectId:"forge",status:"failed"},checkpoint_kind:"client_comparison_hint",checkpoint,delivery:args.checkpoint?"delta":"full",unchanged_sections:args.checkpoint?["diagnostics_summary","intelligent_diagnostics"]:[],completeness:{checkpoint_supported:true,immutable_log_snapshot:false,raw_details_omitted:true,full_report_requires_new_read:true,incomplete:true},...(args.checkpoint?{}:{diagnostics_summary:{incomplete:true},intelligent_diagnostics:{status:"available",analysis_version:1,scope:"observed_failed_step_log_excerpts_only",fingerprint_scope:"normalized_rule_signature",evidence_reference_scope:"this_report_only",root_cause_status:"unconfirmed",coverage:{incomplete:true},findings:[],evidence:[]}})};
+      const data=name==="diagnose_run"&&args.report_format==="compact-v1"?compact:name==="get_bridge_info"?{service:"znect-ci-bridge",active_mode:"mcp",permissions:"read-only",transport:"bearer-https",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"}:
         name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
         name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:
         name==="get_job_details"?{...jobScope,job}:
@@ -53,7 +56,7 @@ describe("browser MCP console",()=>{
     const flushFrames=()=>{while(frames.length)frames.shift()!();};
     const scrollTo=vi.fn((options:ScrollToOptions)=>{get("mcp-details-panel").top=0;});
     const window={addEventListener(){},requestAnimationFrame:(fn:()=>void)=>frames.push(fn),scrollY:100,scrollTo};
-    runInNewContext(MCP_PANEL_SCRIPT,{document,window,location:{origin:"https://bridge.example"},navigator:{},fetch:fetcher,AbortController,TextDecoder,setTimeout,clearTimeout});
+    runInNewContext(MCP_PANEL_SCRIPT,{document,window,location:{origin:"https://bridge.example"},navigator:{},fetch:fetcher,AbortController,TextEncoder,TextDecoder,setTimeout,clearTimeout});
     expect(calls).toHaveLength(0);
     get("mcp-token").value="mcp-test-secret";get("mcp-connect").click();await settle();
     expect(calls.map(c=>c.body.params.name)).toEqual(["list_projects","list_recent_runs"]);
@@ -101,6 +104,18 @@ describe("browser MCP console",()=>{
     expect(get("mcp-details-summary").children.map(node=>node.textContent)).toContain("CircleCI reported a configuration error. Exact cause is not available.");
     expect(get("mcp-details-summary").children.at(-1)?.children.map(node=>node.textContent)).toEqual(["Reported pipeline errors",": 1"]);
     expect(panel.scrollCalls).toHaveLength(1);
+    expect(get("mcp-delta").disabled).toBe(true);
+    get("mcp-compact").click();await settle();
+    expect(calls.at(-1)!.body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",run_id:runId,mode:"observed",analysis:"rules-v1",report_format:"compact-v1"});
+    const full=JSON.parse(get("mcp-output").textContent);
+    expect(full.delivery).toBe("full");expect(get("mcp-analysis").hidden).toBe(false);expect(get("mcp-delta").disabled).toBe(false);
+    expect(get("mcp-analysis-meta").textContent).toContain("Report size");
+    get("mcp-delta").click();await settle();
+    expect(calls.at(-1)!.body.params.arguments.checkpoint).toBe(full.checkpoint);
+    expect(JSON.parse(get("mcp-output").textContent)).toMatchObject({delivery:"delta",unchanged_sections:["diagnostics_summary","intelligent_diagnostics"]});
+    get("mcp-analysis-discard").click();expect(get("mcp-output").textContent).toBe("");expect(get("mcp-copy-json").disabled).toBe(true);
+    badCompact=true;get("mcp-compact").click();await settle();
+    expect(get("mcp-details-status").textContent).toBe("Invalid MCP response.");expect(get("mcp-output").textContent).toBe("");expect(get("mcp-delta").disabled).toBe(true);badCompact=false;
     // Even when the browser ignores scrollIntoView, the coordinate fallback aligns the panel.
     panel.ignoreScroll=true;panel.top=600;
     get("mcp-runs").children[0].children[1].click();await settle();flushFrames();
