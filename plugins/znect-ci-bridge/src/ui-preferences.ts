@@ -1,5 +1,11 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Only validated paths from the returned catalog are shown. Binary downloads require separately verified Standard access.": "Показаны только проверенные пути из полученного каталога. Для скачивания бинарных файлов нужен отдельно подтверждённый доступ Standard.",
+  "Text preview supported": "Поддерживается текстовый просмотр",
+  "Download descriptor returned; access not checked": "Получено описание загрузки; доступ не проверен",
+  "Download not confirmed": "Загрузка не подтверждена",
+  "Unknown": "Неизвестно",
+  "Job": "Задание",
   "Selected connections": "Выбранные подключения",
   "No project selected in a verified catalog.": "В проверенном каталоге проект не выбран.",
   "Catalog access only; provider reads and external AI client are checked separately.": "Только доступ к каталогу; чтение данных провайдера и внешний ИИ проверяются отдельно.",
