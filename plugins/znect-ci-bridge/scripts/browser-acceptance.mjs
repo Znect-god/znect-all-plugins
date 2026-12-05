@@ -15,7 +15,7 @@ async function until(fn,label,ms=12000){
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture,mixedCase}){
+export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture,mixedCase}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
@@ -693,6 +693,29 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
    await call("Page.navigate",{url:origin+"/connect/mcp"});
    await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('mcp-connect')"),"MCP tab");
    assert.equal(await evaluate("document.getElementById('ui-theme').value"),"dark");
+   await evaluate("document.getElementById('mcp-token').value="+JSON.stringify(mcp));
+   assert.equal(await click("#mcp-connect"),true);
+   await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden&&!document.getElementById('mcp-connect').disabled&&!!document.querySelector('#mcp-runs button')"),"MCP authenticated runs");
+   assert.equal(await click("#mcp-runs button"),true);
+   await until(()=>evaluate("!document.getElementById('mcp-compact').disabled"),"MCP diagnostic selection");
+   assert.equal(await evaluate("document.getElementById('mcp-delta').disabled"),true);
+   await click("#mcp-compact");
+   await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-delta').disabled"),"MCP compact report preview");
+   const fullMcp=await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)");
+   assert.equal(fullMcp.delivery,"full");assert.equal(fullMcp.report_format,"compact-v1");assert.equal(fullMcp.project.id,firstProject);assert.equal(fullMcp.project.provider,"circleci");
+   assert.equal(await evaluate("document.getElementById('mcp-analysis-meta').textContent.includes('Report size')"),true);
+   await click("#mcp-delta");
+   await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-delta').disabled"),"MCP delta report preview");
+   const deltaMcp=await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)");
+   assert.equal(deltaMcp.delivery,"delta");assert.equal(deltaMcp.run.id,fullMcp.run.id);assert.ok(Array.isArray(deltaMcp.unchanged_sections));
+   await click("#mcp-analysis-discard");
+   assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled"),true);
+   await select("mcp-project",secondProject);
+   await until(()=>evaluate("!document.getElementById('mcp-connect').disabled&&document.getElementById('mcp-details-panel').hidden"),"MCP scope reset");
+   assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-delta').disabled&&document.getElementById('mcp-output').textContent===''"),true);
+   await click("#mcp-disconnect");
+   assert.equal(await evaluate("document.getElementById('mcp-token').value===''&&localStorage.length===2&&sessionStorage.length===0"),true);
+   assert.deepEqual(errors,[]);
    await select("ui-theme","light");
    await call("Page.navigate",{url:origin+"/"});
    await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('connect')"),"Standard tab");
@@ -735,7 +758,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,mcp_compact_delta_preview:edition==="combined",setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
