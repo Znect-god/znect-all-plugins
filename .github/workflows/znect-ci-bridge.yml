@@ -188,6 +188,25 @@ jobs:
           node scripts/workerd-relay-smoke.mjs "$RUNNER_TEMP/contextseal-combined-bundle/index.js" combined
           test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
 
+      - name: Research ContextSeal local workerd process resources (no deployment)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[contextseal-resources]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/contextseal-resource-worker"
+          node --check research/e9/contextseal-workerd-resources.mjs
+          node research/e9/contextseal-prepare-fixed.mjs worker "$PWD" "$candidate"
+          node research/e9/contextseal-workerd-resources.mjs "$PWD" "$candidate" "$RUNNER_TEMP/contextseal-workerd-resources.json"
+          test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
+      - name: Retain ContextSeal local resource measurements (research, not hosted)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[contextseal-resources]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: contextseal-workerd-resources-${{ github.sha }}
+          path: ${{ runner.temp }}/contextseal-workerd-resources.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
