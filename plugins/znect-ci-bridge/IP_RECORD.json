@@ -58,8 +58,8 @@
     "appendix": "LICENSE.md — Appendix A",
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
-    "license_revision": "5f0c78f768cebf4e7990bbb98c95a379af6953d4",
-    "license_git_blob_sha1": "3cff0b4bb1ec2858375773a248cfa4c3f7c2f0b8",
+    "license_revision": "735889d96505294275adbd9fa9ae67097097cfe0",
+    "license_git_blob_sha1": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
     "license_terms_changed": false,
     "entries": [
       {
@@ -134,6 +134,11 @@
       }
     ],
     "scope": "Project attribution and evidence register; not worldwide novelty, patent, legal authorship, rights or release certification.",
-    "maintenance": "Update the license appendix and this index with each new original technical mechanism or change of status; retain evidence and historical grants. Assess confidentiality before publication."
+    "maintenance": "Update the license appendix and this index with each new original technical mechanism or change of status; retain evidence and historical grants. Assess confidentiality before publication.",
+    "previous_license_evidence": {
+      "revision": "5f0c78f768cebf4e7990bbb98c95a379af6953d4",
+      "git_blob_sha1": "3cff0b4bb1ec2858375773a248cfa4c3f7c2f0b8",
+      "reason": "Historical register archived in successful engineering run 47527812389; signed-event source reference corrected subsequently."
+    }
   }
 }
