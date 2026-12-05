@@ -28,6 +28,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Available text files": "Доступные текстовые файлы",
   "Available downloads": "Доступные загрузки",
   "Unknown size": "Размер неизвестен",
+  "Only validated paths from the returned catalog are shown. Download availability is checked when requested.": "Показаны только проверенные пути из полученного каталога. Доступность скачивания проверяется при запросе.",
   "Completeness not verified": "Полнота не подтверждена",
   "Browser download could not be started.": "Не удалось запустить скачивание через браузер.",
   "Open GitHub Actions connection to inspect its history.": "Откройте подключение GitHub Actions для просмотра истории.",
