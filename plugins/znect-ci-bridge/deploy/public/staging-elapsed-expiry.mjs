@@ -91,6 +91,7 @@ async function selfTest(){
  assert.equal((await req("/health",{json:true})).status,"ok");await assert.rejects(()=>req("/outside"),/request_limit/);
  console.log("E8 elapsed-expiry start fixtures PASS");
 }
+export { aliases, client, security };
 async function main(){
  if(process.argv[2]==="--self-test"){await selfTest();return;}
  if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1")throw Error("context_denied");
