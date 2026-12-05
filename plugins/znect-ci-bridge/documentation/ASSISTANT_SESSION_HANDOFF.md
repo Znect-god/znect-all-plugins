@@ -1,3 +1,13 @@
+# E8 — actual historical Cloudflare CPU and memory aggregate, 05.12.2026
+
+Supersedes only the previously unobserved cloud aggregate CPU/memory baseline, not the remaining exact-request peak memory or load gates. Existing isolated staging Worker and accepted runtime b14efbe0 unchanged. Operator-only read-only GraphQL audit b145a876d68189737fdf370ea418642c65bc71cf; existing controller route ef424a7f81b48bf5329789273687156879a9cf22; fresh request-only head 91e306b5fb5ddc1ee8b3a1d295ac160184814c2a. [Actual workflow 47509166328](https://github.com/Znect-god/znect-all-plugins/actions/runs/47509166328), job145640215649 terminal SUCCESS. Original log at 10:24 UTC: self-test 14/14; CPU and memory queries both available; all seven other jobs skipped. Existing staging credential only, no broadened permissions, provider build, deployment, plan, new resource, or production/1.0 change.
+
+Exact historical isolated Worker window 09:54:59–09:55:36 UTC of the accepted APK trial; Cloudflare workersInvocationsAdaptive aggregate, 37 requests for both queries. cpuTimeP50=2966, cpuTimeP99=453873 (raw provider microseconds; approx 2.966 and 453.873 ms); memoryUsageBytesP50=19512386 (18.61 MiB), P99=59765740 (57.00 MiB). These are adaptive aggregate percentiles across the Worker window, not per-route/per-version attribution, peak allocation, exact individual transfer measurements, free-plan headroom or a general throughput guarantee. Memory is V8 isolate usage at invocation time, shared across invocations. P99 warrants route-level investigation before optimization; do not infer CPU-limit failure from this aggregate. No raw provider data, headers or keys output. No repeated APK or CircleCI build.
+
+Cloudflare references: https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/ and https://developers.cloudflare.com/changelog/post/2026-06-30-memory-usage-metrics/ . Existing E8 aggregate hosted metrics observation PASS; specific peak memory/route attribution unobserved. E8 overall OPEN, E9 NOT STARTED. Next: actual external ChatGPT/Work OAuth and elapsed expiry, signed sender/scheduled delivery, physical Android/accessibility, independent rights/security review, and remaining live multi-GB stress/attribution. Do not replay old grants or rerun accepted tests without material change.
+
+---
+
 # E8 — actual hosted APK binary acceptance, 05.12.2026
 
 Accepted runtime b14efbe0be81ef5883b0a50a089ad774ca724e5f remains unchanged. Prior actual central 17/17, hosted exact summary and multimegabyte log Web/MCP parity retained. No new CircleCI build or production/1.0 mutation.
