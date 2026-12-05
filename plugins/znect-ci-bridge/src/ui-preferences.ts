@@ -704,7 +704,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Endpoint": "Адрес",
   "(same origin).": "(тот же сервер)."
 };
-export const UI_PREFERENCES_HTML='<div class="ui-preferences"><label><span data-ui-text="Language">Language</span> <select id="ui-language"><option value="en">English</option><option value="ru">Русский</option></select></label><label><span data-ui-text="Theme">Theme</span> <select id="ui-theme"><option value="auto" data-ui-text="System">System</option><option value="light" data-ui-text="Light">Light</option><option value="dark" data-ui-text="Dark">Dark</option></select></label></div>';
+export const UI_PREFERENCES_HTML='<div class="ui-preferences"><label><span data-ui-text="Language">Language</span> <select id="ui-language"><option value="en">English</option><option value="ru">Русский</option></select></label><label><span data-ui-text="Theme">Theme</span> <select id="ui-theme"><option value="auto" data-ui-text="System">System</option><option value="light" data-ui-text="Light">Light</option><option value="dark" data-ui-text="Dark">Dark</option><option value="necromantis">Necromantis</option></select></label></div>';
 export const DASHBOARD_CSS=`
 :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e8eaf0;background:#11141b;font-synthesis:none}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#202b3a,#11141b 58%);color:#e8eaf0}
@@ -831,6 +831,29 @@ details[data-step-owner]>summary:focus-visible,.step-nav button:focus-visible,.d
 :root[data-theme="light"] .pill{white-space:normal}
 :root[data-theme="dark"]{color-scheme:dark;color:#e8eaf0;background:#11141b}
 :root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
+
+/* E7: independent Necromantis palette, shared by existing pages and controls. */
+:root[data-theme="necromantis"]{color-scheme:dark;--ne-bg:#100f19;--ne-surface:#1d192b;--ne-raised:#292039;--ne-text:#f1edf9;--ne-muted:#b9b0cf;--ne-primary:#55e6d0;--ne-secondary:#b99af9;--ne-border:#79658e;--ne-good:#71e1ab;--ne-warn:#f4cc85;--ne-error:#ff9bb4;color:var(--ne-text);background:var(--ne-bg)}
+:root[data-theme="necromantis"] body{background:var(--ne-bg);color:var(--ne-text)}
+:root[data-theme="necromantis"] :is(.panel,.ui-preferences,.discovery-panel,.setup-group,fieldset){background:var(--ne-surface);border-color:var(--ne-border)}
+:root[data-theme="necromantis"] .panel{box-shadow:none}
+:root[data-theme="necromantis"] :is(.sub,.small,.meta,label,.status,.job){color:var(--ne-muted)}
+:root[data-theme="necromantis"] :is(.error,[data-status="error"]){color:var(--ne-error)}
+:root[data-theme="necromantis"] .good{color:var(--ne-good)}
+:root[data-theme="necromantis"] :is(input,select,textarea,pre){background:var(--ne-bg);color:var(--ne-text);border-color:var(--ne-border)}
+:root[data-theme="necromantis"] :is(input,textarea)::placeholder{color:var(--ne-muted);opacity:1}
+:root[data-theme="necromantis"] :is(input[type="checkbox"],input[type="radio"]){accent-color:var(--ne-primary)}
+:root[data-theme="necromantis"] button{background:var(--ne-raised);color:var(--ne-text);border-color:var(--ne-border);background-image:none}
+:root[data-theme="necromantis"] button:not(:disabled):hover{background:var(--ne-surface);border-color:var(--ne-secondary)}
+:root[data-theme="necromantis"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose){background:var(--ne-primary);color:var(--ne-bg);border-color:var(--ne-primary);font-weight:650}
+:root[data-theme="necromantis"] :is(#connect,#mcp-connect,#setup-complete,#manage-save,#manage-load,#export-save,#job-read-log,#mcp-job-read-log,#mcp-diagnose):not(:disabled):hover{background:#91f2e3;color:var(--ne-bg)}
+:root[data-theme="necromantis"] a{color:var(--ne-primary)}
+:root[data-theme="necromantis"] :is(.run,.workflow,.pill,.bridge-mode){border-color:var(--ne-border)}
+:root[data-theme="necromantis"] :is(.mode-tab,.public-mode-links a){background:var(--ne-raised);color:var(--ne-secondary)!important;border-color:var(--ne-border)!important}
+:root[data-theme="necromantis"] :is(.mode-tab,.public-mode-links a)[aria-current="page"]{background:var(--ne-raised);color:var(--ne-primary)!important;border-color:var(--ne-primary)!important}
+:root[data-theme="necromantis"] .bridge-active{background:var(--ne-raised);border-color:var(--ne-primary)}
+:root[data-theme="necromantis"] :is(details[data-step-owner],.discovery-panel){--step-accent:var(--ne-secondary);--step-outline:var(--ne-border);--step-fill:var(--ne-raised);--step-ink:var(--ne-text)}
+:root[data-theme="necromantis"] :is(button,input,select,textarea,a,summary,pre):focus-visible{outline:3px solid var(--ne-primary);outline-offset:3px}
 `;
 export function localizeStaticMarkup(html:string):string{
  // Process only fixed HTML; never rewrite JavaScript/CSS, or duplicate translation attributes.
@@ -868,7 +891,7 @@ const browser=String.raw`
      document.querySelectorAll("[data-ui-"+attr+"]").forEach(function(node){node.setAttribute(attr,translate(node.getAttribute("data-ui-"+attr)));});
    });
  }
- function applyTheme(){root.dataset.theme=theme.value==="auto"?(media.matches?"dark":"light"):theme.value;}
+ function applyTheme(){var value=["auto","light","dark","necromantis"].includes(theme.value)?theme.value:"auto";root.dataset.theme=value==="auto"?(media.matches?"dark":"light"):value;}
  var systemLanguage=(navigator.language||"en").toLowerCase().startsWith("ru")?"ru":"en";
  language.value=systemLanguage;
  var languageKey="znect-ci-bridge.language";
@@ -876,9 +899,9 @@ const browser=String.raw`
  readLanguage();
  language.addEventListener("change",function(){if(["en","ru"].includes(language.value)){try{window.localStorage.setItem(languageKey,language.value);}catch{}applyLanguage();}});
  var themeKey="znect-ci-bridge.theme";
- function readTheme(){try{var value=window.localStorage.getItem(themeKey);theme.value=["auto","light","dark"].includes(value)?value:"auto";}catch{}}
+ function readTheme(){try{var value=window.localStorage.getItem(themeKey);theme.value=["auto","light","dark","necromantis"].includes(value)?value:"auto";}catch{}}
  readTheme();
- theme.addEventListener("change",function(){if(["auto","light","dark"].includes(theme.value)){try{window.localStorage.setItem(themeKey,theme.value);}catch{}applyTheme();}});
+ theme.addEventListener("change",function(){if(["auto","light","dark","necromantis"].includes(theme.value)){try{window.localStorage.setItem(themeKey,theme.value);}catch{}applyTheme();}});
  if(window.addEventListener)window.addEventListener("storage",function(event){try{if(event.storageArea!==window.localStorage)return;}catch{return;}if(event.key===themeKey||event.key===null){readTheme();applyTheme();}if(event.key===languageKey||event.key===null){readLanguage();applyLanguage();}});
  if(media.addEventListener)media.addEventListener("change",applyTheme);
  applyLanguage();applyTheme();
