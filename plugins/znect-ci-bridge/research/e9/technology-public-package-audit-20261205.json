@@ -1,0 +1,13 @@
+{
+  "artifact_id": 15949307066,
+  "source_sha": "956d98c0351cab023c61f460c4f884af3421e5d5",
+  "zip_sha256": "ace88b1c4c30f7469a5b01862e69cd6a4f5c130bc7005521b52ed1649eebf430",
+  "zip_crc_pass": true,
+  "inner_manifest_entries": 98,
+  "guide_count": 14,
+  "technology_license_and_catalog_blob_match": true,
+  "guide_index_blob_match": true,
+  "guide_blobs_match": 14,
+  "original_support_link_present_in_all_guides": true,
+  "scope": "actual Public archive from 47559645841; unified job failed old Standard root allowlist; not full release or legal certification"
+}
