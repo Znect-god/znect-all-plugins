@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {baseline,source,grant,parseGrant,metadata,fingerprint,upload,cloud} from "../deploy/public/staging-update.mjs";
-import {stagingSource,stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
+import {refresh,grant as retiredGrant,parseGrant,metadata,fingerprint,upload,cloud} from "../deploy/public/staging-update.mjs";
+import {stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
+const {baseline,source,grant,baselineSource:stagingSource}=refresh;
 const nextId="12345678-1234-4321-8765-123456789abc";
 function version(sha=stagingSource,id=baseline.version){
  const c=stagingConfig("/fixture/src/public-worker.ts");
@@ -22,8 +23,8 @@ function fixture({mutate,stale=false,existing=false}={}){
  };
  return {options:{get,verify:async()=>{},guard:()=>{},bundle:()=>Buffer.from("export default {}"),probe:async()=>{probes++;}},counts:()=>({posted,probes})};
 }
-test("exact grant only",()=>{assert.equal(parseGrant(grant),grant);for(const q of [{...grant,source_sha:stagingSource},{...grant,worker:"production"},{...grant,operation:"oauth_staging_create"},null])assert.throws(()=>parseGrant(q),/grant_denied/);});
-test("inherit all unchanged bindings strictly, no secrets or migrations",()=>{const m=metadata(version());assert.equal(m.bindings.length,version().resources.bindings.length);assert.equal(m.bindings.filter(b=>b.type==="inherit").length,m.bindings.length-1);assert.equal(m.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text,source);assert.equal(m.bindings_inherit,"strict");assert.equal(m.migrations,undefined);assert.equal(fingerprint(version(),stagingSource),fingerprint(version(source,nextId),source));});
+test("exact grant only",()=>{assert.equal(parseGrant(grant),grant);for(const q of [retiredGrant,{...grant,source_sha:stagingSource},{...grant,worker:"production"},{...grant,operation:"oauth_staging_create"},null])assert.throws(()=>parseGrant(q),/grant_denied/);});
+test("inherit all unchanged bindings strictly, no secrets or migrations",()=>{const m=metadata(version());assert.equal(m.bindings.length,version().resources.bindings.length);assert.equal(m.bindings.filter(b=>b.type==="inherit").length,m.bindings.length-1);assert.equal(m.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text,source);assert.equal(m.bindings_inherit,"strict");assert.equal(m.migrations,undefined);assert.equal(m.annotations["workers/tag"],source);assert.equal(m.annotations["workers/message"],grant.request_id);assert.equal(fingerprint(version(),stagingSource),fingerprint(version(source,nextId),source));});
 test("upload inactive, no deployment write",async()=>{const f=fixture();const r=await upload(f.options);assert.equal(r.activated,false);assert.equal(r.version_id,nextId);assert.deepEqual(f.counts(),{posted:1,probes:2});});
 test("reject changed baseline or unreviewed newer version before upload",async()=>{for(const opts of [{stale:true},{existing:true}]){const f=fixture(opts);await assert.rejects(upload(f.options),/baseline_changed|latest_changed/);assert.equal(f.counts().posted,0);}});
 test("reject changed namespace after inactive upload",async()=>{const f=fixture({mutate:v=>{v.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);}});await assert.rejects(upload(f.options),/uploaded_resources_changed/);assert.equal(f.counts().posted,1);});
