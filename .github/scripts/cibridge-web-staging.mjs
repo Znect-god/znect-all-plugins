@@ -1,15 +1,54 @@
-// Isolated 2.0 hosted Web/REST acceptance; no MCP, production keys or build dispatch.
+// Isolated 2.0 hosted Web and MCP protocol acceptance; no production keys or build dispatch.
 import {readFileSync} from "node:fs";
 import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
-const SOURCE="119c2385223c85b5b866958783eeb95d63e6caba";
-const ID="e6-web-staging-diagnostic-fixed-20261205";
-const DISCOVERY_ID="e8-staging-discovery-20261205-091700";
+const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
+const ID="e8-web-mcp-staging-receipt-20261205-092500";
+const DISCOVERY_ID="e8-staging-discovery-accepted-20261205-092500";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
-const NAME="E6 isolated Web acceptance";
+const NAME="E8 isolated Web MCP acceptance";
+const CENTRAL=Object.freeze({
+ recipe:"5f28e53d7b2d23cda0e806a8d380b78869c8b6e7a2d2a336809c58d794ef898a",
+ workflow:"b313dd7608f864d6ff40597a2c0b6c0d2d99be6e319bbc41a075b9e8f2044cd4",
+ job:"9d39941869093b4ce91cb1c3ba708a3a04e332cba18aaf290e1c472b21776a1d",
+ summary:"c2af0c8462b25b8f67ad2be6c5d2b15bd66ad31b64b9a253b3b05914b61e9e0e",
+ start:"2026-12-05T09:03:24Z",end:"2026-12-05T10:03:24Z"
+});
+const hashText=v=>createHash("sha256").update(v).digest("hex");
+const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
+async function verifyCurrentReceipt({read,rpc,scope,list,pin=CENTRAL}){
+ const success=v=>["success","succeeded"].includes(v);
+ const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&
+ ((typeof r.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)&&hashId(r.commitSha)===pin.recipe)||
+ (Date.parse(r.createdAt)>=Date.parse(pin.start)&&Date.parse(r.createdAt)<=Date.parse(pin.end)&&(r.branch===undefined||r.branch==="main"))));
+ check(candidates.length>0&&candidates.length<=5,"no_evidence");
+ const matches=[];
+ const matchedJobs=d=>{const out=[];for(const w of Array.isArray(d?.workflows)?d.workflows:[])if(UUID.test(w?.workflow?.id||"")&&hashId(w.workflow.id)===pin.workflow)for(const j of Array.isArray(w.jobs)?w.jobs:[])if(UUID.test(j?.id||"")&&hashId(j.id)===pin.job)out.push({workflow:w.workflow.id,id:j.id});return out;};
+ for(const r of candidates){
+  const d=await read("/api/v1/runs/"+r.id);check(d?.run?.id===r.id&&d.response_truncated!==true,"identity_mismatch");
+  for(const j of matchedJobs(d))matches.push({...j,run:r.id,recipe_verified:[r.commitSha,d.run.commitSha].some(v=>typeof v==="string"&&/^[a-f0-9]{40}$/i.test(v)&&hashId(v)===pin.recipe)});
+ }
+ check(matches.length===1,"identity_mismatch");
+ const m=matches[0],job_id=m.id,base="/api/v1/jobs/"+job_id;
+ const md=await rpc("get_run_details",{...scope,run_id:m.run});
+ const mj=matchedJobs(md);check(md?.run?.id===m.run&&md.response_truncated!==true&&mj.length===1&&mj[0].id===job_id&&mj[0].workflow===m.workflow,"identity_mismatch");
+ const identity=x=>x?.job_id===job_id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
+ const [w,j]=await Promise.all([read(base),rpc("get_job_details",{...scope,job_id})]);
+ check([w,j].every(x=>identity(x)&&x.job?.id===job_id&&x.job.workflowId===m.workflow&&success(x.job.status)),"identity_mismatch");
+ const [wl,ml]=await Promise.all([read(base+"/artifacts"),rpc("list_job_artifacts",{...scope,job_id})]);
+ const choose=x=>{check(identity(x)&&Array.isArray(x.artifacts),"identity_mismatch");
+  const hits=x.artifacts.filter(a=>typeof a.path==="string"&&/^(?:[0-9]+\/)?cibridge-acceptance-report\/summary\.json$/.test(a.path));
+  check(hits.length===1&&!hits[0].url&&!hits[0].download_url,"identity_mismatch");return hits[0];};
+ const a=choose(wl),b=choose(ml);check(a.path===b.path&&a.execution===b.execution&&(a.execution===undefined||a.execution===null||Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000),"identity_mismatch");
+ const params={artifact_path:a.path,max_chars:16000,...(Number.isSafeInteger(a.execution)?{execution:a.execution}:{})};
+ const [wa,ma]=await Promise.all([read(base+"/artifact",params),rpc("get_job_artifact",{...scope,job_id,...params})]);
+ check([wa,ma].every(x=>identity(x)&&x.artifact_path===a.path&&(params.execution===undefined||x.execution===params.execution)&&x.truncated===false&&typeof x.content==="string"&&x.content.length>0&&x.content.length<=16000),"identity_mismatch");
+ check(wa.content===ma.content&&hashText(wa.content)===pin.summary,"identity_mismatch");
+ return {job_status:"success",run_sha256:hashId(m.run),workflow_sha256:pin.workflow,job_sha256:pin.job,provider_catalog_recipe_verified:m.recipe_verified,web_mcp_identical:true,prior_verified_web_digest_match:true,summary_sha256:pin.summary,summary_chars:wa.content.length,artifact_reads:2};
+}
 const check=(x,code)=>{if(!x)throw Error(code);};
 const safeCode=e=>/^(?:http_[1-5]\d\d|wrong_runtime|missing_pat|invalid_request|invalid_response|response_limit|scope_mismatch|session_invalid|secret_leak|identity_mismatch|no_evidence|cleanup_failed|network_failure)$/.test(e?.message)?e.message:"probe_failed";
 const hashId=v=>createHash("sha256").update(v.toLowerCase()).digest("hex");
@@ -90,15 +129,22 @@ async function discovery(fetcher=fetch){
 function client(fetcher=fetch){
  return async(path,{token,method="GET",body,expected=[200]}={})=>{
   check(path.startsWith("/")&&!path.startsWith("//")&&new URL(path,ORIGIN).origin===ORIGIN,"invalid_request");
-  let r;try{r=await fetcher(ORIGIN+path,{method,headers:{Origin:ORIGIN,Accept:"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("network_failure");}
+  let r;try{r=await fetcher(ORIGIN+path,{method,headers:{Origin:ORIGIN,Accept:path==="/mcp"?"application/json, text/event-stream":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{}),...(path==="/mcp"&&body?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("network_failure");}
   if(!expected.includes(r.status)){await r.body?.cancel().catch(()=>{});throw Error("http_"+r.status);}
   if(r.status!==200&&r.status!==201){await r.body?.cancel().catch(()=>{});return {http:r.status};}
   const chunks=[];let n=0;for await(const c of r.body){n+=c.length;check(n<=1000000,"response_limit");chunks.push(c);}
-  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
+  try{
+   const raw=Buffer.concat(chunks).toString("utf8");
+   if(path==="/mcp"&&r.headers.get("content-type")?.includes("text/event-stream")){
+    for(const line of raw.split(/\r?\n/))if(line.startsWith("data:")){const d=JSON.parse(line.slice(5));if(d.id===1)return d;}
+    throw Error("invalid_response");
+   }
+   return JSON.parse(raw);
+  }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex")}){
- const report={receipt_version:2,request_id:ID,source_sha:SOURCE,transport:"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false}){
+ const report={receipt_version:2,request_id:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
  const secrets=[pat,alias].filter(Boolean);
@@ -117,6 +163,12 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex")}){
   stage="wrong_mode";await call("/api/v1/projects",{token:mcp,expected:[401]});pass(stage);
   stage="foreign_scope";const denied=await call("/api/v1/runs?"+new URLSearchParams({...scope,project_id:"e6-foreign-scope",limit:"1"}),{token:web,expected:[404]});check(denied.http===404,"scope_mismatch");report.evidence.foreign_scope_http=denied.http;pass(stage);
   stage="runs";const list=await read("/api/v1/runs",{limit:30});check(Array.isArray(list.runs)&&list.runs.length<=30&&list.runs.length>0,"no_evidence");report.evidence.run_count=list.runs.length;pass(stage);
+  if(exact){
+   stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
+   const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
+   stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
+   stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);
+  }else{
   const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&["failed","success","succeeded"].includes(r.status)).sort((a,b)=>Number(b.status==="failed")-Number(a.status==="failed")).slice(0,3);
   const jobs=new Map();stage="run_details";
   for(const r of candidates){
@@ -157,10 +209,11 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex")}){
    if(report.evidence.logs.some(x=>x.chars>0)&&report.evidence.artifacts.some(x=>x.chars>0))break;
   }
   stage="evidence";check(report.evidence.logs.some(x=>x.chars>0)&&report.evidence.artifacts.some(x=>x.chars>0),"no_evidence");pass(stage);
+  }
   stage="repeat_authenticated_read";const again=safe(await call("/api/v1/projects",{token:alias}));check(again.projects?.length===1&&again.projects[0].id===scope.project_id&&again.projects[0].connections?.[0]?.id===scope.connection_id,"scope_mismatch");pass(stage);
  }catch(e){report.failure={stage,code:safeCode(e)};}
  finally{
-  if(possible){try{await call("/public/session",{method:"DELETE",token:alias,expected:[204,401]});await call("/api/v1/projects",{token:alias,expected:[401]});if(web)await call("/api/v1/projects",{token:web,expected:[401]});report.cleanup="confirmed";}catch{report.cleanup="unconfirmed";}}
+  if(possible){try{await call("/public/session",{method:"DELETE",token:alias,expected:[204,401]});await call("/api/v1/projects",{token:alias,expected:[401]});if(web)await call("/api/v1/projects",{token:web,expected:[401]});if(exact&&mcp)await call("/mcp",{token:mcp,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});report.cleanup="confirmed";}catch{report.cleanup="unconfirmed";}}
  }
  report.complete=!report.failure&&report.cleanup==="confirmed";return report;
 }
@@ -194,7 +247,20 @@ async function selfTest(){
  };
  assert((await discovery(discoveryFixture)).complete);
  const deniedProbe=await discovery(async(u,o)=>u.endsWith("/mcp/oauth")&&!u.includes(".well-known")?new Response("{}",{status:200}):discoveryFixture(u,o));assert(!deniedProbe.complete&&deniedProbe.failure.stage==="mcp_denial");
- console.log("E6 staging Web fixtures + E8 anonymous discovery fixtures PASS");
+ const scoped={project_id:"project-1",connection_id:"circleci"},text='{"synthetic":"receipt"}',fakeRecipe="d".repeat(40);
+ const pins={recipe:hashId(fakeRecipe),workflow:hashId(b),job:hashId(c),summary:hashText(text),start:CENTRAL.start,end:CENTRAL.end};
+ const jobBase={...base,job:{id:c,workflowId:b,status:"success"}};
+ const artifact={...base,artifact_path:"cibridge-acceptance-report/summary.json",execution:0,content:text,truncated:false};
+ const run={run:{id:a,commitSha:fakeRecipe},workflows:[{workflow:{id:b},jobs:[{id:c}]}]};
+ const list={runs:[{id:a,commitSha:fakeRecipe,status:"success"}]};
+ const ar={...base,artifacts:[{path:artifact.artifact_path,execution:0}]};
+ const rr=async p=>p.includes("/runs/")?run:p.endsWith("/artifacts")?ar:p.endsWith("/artifact")?artifact:jobBase;
+ const rpc=async n=>n==="get_run_details"?run:n==="list_job_artifacts"?ar:n==="get_job_artifact"?artifact:jobBase;
+ const proof=await verifyCurrentReceipt({read:rr,rpc,scope:scoped,list,pin:pins});
+ assert(proof.web_mcp_identical&&proof.prior_verified_web_digest_match&&proof.artifact_reads===2&&!JSON.stringify(proof).includes(text));
+ await assert.rejects(()=>verifyCurrentReceipt({read:rr,rpc:async n=>n==="get_job_artifact"?{...artifact,content:"wrong"}:rpc(n),scope:scoped,list,pin:pins}),/identity_mismatch/);
+ await assert.rejects(()=>verifyCurrentReceipt({read:rr,rpc:async n=>n==="get_job_details"?{...jobBase,job_id:a}:rpc(n),scope:scoped,list,pin:pins}),/identity_mismatch/);
+ console.log("E6 baseline Web + E8 discovery and exact Web/MCP parity fixtures PASS");
 }
 try{
  if(process.argv[2]==="--self-test")await selfTest();
@@ -204,8 +270,9 @@ try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client()});
-   console.log("E6_WEB_STAGING_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const h=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(h));if(!h.complete)throw Error("wrong_runtime");
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true});
+   console.log("E8_WEB_MCP_STAGING_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
