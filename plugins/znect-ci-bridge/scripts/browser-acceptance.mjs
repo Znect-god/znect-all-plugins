@@ -642,11 +642,31 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   await until(()=>evaluate("document.getElementById('job-output').textContent.includes('REPOSITORY_HTTP_404')"),"log rendering");
   assert.equal(await evaluate("document.getElementById('job-output').querySelectorAll('script,img').length"),0);
   assert.equal(await evaluate("Boolean(window.fixtureExecuted)"),false);
+  // Actual compact API -> decoded structured diagnostics -> exact reviewed JSON.
+  assert.equal(await evaluate("document.getElementById('analysis-delta').disabled"),true);
+  assert.equal(await click("#analysis-compact"),true);
+  await until(()=>evaluate("!document.getElementById('export-panel').hidden&&!document.getElementById('analysis-compact').disabled"),"compact diagnostic preview");
+  const fullReport=await evaluate("JSON.parse(document.getElementById('export-preview').textContent)");
+  assert.equal(fullReport.report_format,"compact-v1");assert.equal(fullReport.delivery,"full");
+  assert.match(fullReport.checkpoint,/^v1\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/);
+  assert.equal(await evaluate("document.getElementById('export-meta').textContent.includes('Report size')"),true);
+  assert.equal(await evaluate("document.getElementById('export-checkpoint').hidden"),false);
+  assert.equal(await evaluate("document.getElementById('analysis-delta').disabled"),false);
+  assert.equal(await click("#analysis-delta"),true);
+  await until(()=>evaluate("!document.getElementById('export-panel').hidden&&!document.getElementById('analysis-delta').disabled"),"delta diagnostic preview");
+  const deltaReport=await evaluate("JSON.parse(document.getElementById('export-preview').textContent)");
+  assert.equal(deltaReport.delivery,"delta");assert.equal(deltaReport.run.id,fullReport.run.id);
+  assert.ok(Array.isArray(deltaReport.unchanged_sections));
+  assert.equal(await evaluate("document.getElementById('export-checkpoint').textContent.includes('Previous checkpoint')"),true);
+  await click("#export-cancel");
+  assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''"),true);
+
   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Connected dashboard overflows mobile viewport");
   if(binaryFixture)await verifyBrowserBinary(select,click);
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
   assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
+  assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('analysis-delta').disabled"),true);
   assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden&&document.getElementById('job-artifact-search').value===''"),true);
   assert.equal(await click("#disconnect"),true);
   assert.equal(await evaluate("document.getElementById('token').value"),"");
@@ -704,7 +724,7 @@ export async function browserAcceptance(mf,{edition,web,projectCount,firstProjec
   socket.removeEventListener("message",acceptDialog);
   assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+  console.log(JSON.stringify({edition,chromium:true,compact_delta_preview:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:6,artistic_theme_count:5,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
  }finally{
   socket?.close();if(chrome&&!chrome.killed)chrome.kill();
   server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
