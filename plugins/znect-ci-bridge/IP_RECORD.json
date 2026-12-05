@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "e9163144e1ecdde1970042e1b158c48d31f0e837",
+    "license_git_blob_sha1": "7bdc070acfbb5b9581ba0a7dc0a43e1bf745ef6a",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "e9163144e1ecdde1970042e1b158c48d31f0e837",
+    "license_git_blob_sha1": "7bdc070acfbb5b9581ba0a7dc0a43e1bf745ef6a",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "02bab33c37b21c7974dc4e271b5c237f700ab24a",
+    "catalog_git_blob_sha1": "1e6489799f652dbb060f3523561124e0e925ba9f",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -454,7 +454,17 @@
             "git_blob": "a96f9d54db0c16caa84d0d8104eea1a7f55a8801"
           }
         ],
-        "decision": "21 parity,22 negative,12 synthetic guard controls PASS; 35→1 source passes for complete 1MiB fixture, exact snapshot/output parity. Canonical JSONL and guard research only; actual provider/privacy/revocation/client/hosted gate not met."
+        "decision": "21 parity,22 negative,12 synthetic guard controls PASS; 35→1 source passes for complete 1MiB fixture, exact snapshot/output parity. Canonical JSONL and guard research only; actual provider/privacy/revocation/client/hosted gate not met. Independent Standard native rerun PASS; no production adoption. Subsequent privacy counterexample prohibits frame-only equality; no public delivery.",
+        "ci_receipt": {
+          "run_id": 47582968229,
+          "job_id": 145871430461,
+          "artifact_id": 15959296689,
+          "source_revision": "984ad16dd20a89df00baabeddaeeb9e6844d3a08",
+          "archive": "research/e9/streamguard-wire-ci-20261206-original.zip",
+          "archive_blob": "5bcbb5f21ae2f97dec12d4cec6becf2fddc6b450",
+          "archive_sha256": "60b24413ce2d81ab2523fb287d02e2b9d358c9603d6947658c8b3cedd97c18f8",
+          "independently_downloaded": true
+        }
       },
       {
         "status": "RESEARCH",
@@ -464,7 +474,27 @@
         "receipt": "research/e9/streamguard-backpressure-20261206.json",
         "receipt_blob": "6c887b6b7c8c990d36058bc8c842b959b27c17fa",
         "candidate_source_sha256": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
-        "decision": "11 native exact bounded reader cases PASS; preserves synchronous accounting, awaits async consumer with cancel/deadline. No strict TS/provider/Worker/privacy acceptance; research only."
+        "decision": "11 native exact bounded reader cases PASS; preserves synchronous accounting, awaits async consumer with cancel/deadline. No strict TS/provider/Worker/privacy acceptance; research only. Independent Standard native rerun PASS; no production adoption.",
+        "ci_receipt": {
+          "run_id": 47582968229,
+          "job_id": 145871430461,
+          "artifact_id": 15959296689,
+          "source_revision": "984ad16dd20a89df00baabeddaeeb9e6844d3a08",
+          "archive": "research/e9/streamguard-wire-ci-20261206-original.zip",
+          "archive_blob": "5bcbb5f21ae2f97dec12d4cec6becf2fddc6b450",
+          "archive_sha256": "60b24413ce2d81ab2523fb287d02e2b9d358c9603d6947658c8b3cedd97c18f8",
+          "independently_downloaded": true
+        }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/streamguard-privacy-boundary-native.mjs",
+        "git_blob": "229561b5f21259931af1a6610e23ed8c6727f521",
+        "receipt": "research/e9/streamguard-privacy-boundary-20261206.json",
+        "receipt_blob": "1b625b18b8fb471bcc0ffc9d42108e7eae453b17",
+        "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+        "decision": "6 native negative/privacy-boundary controls pass; per-frame equality is insufficient, observer-specific rejection not general proof. Do not adopt or expose candidate. Existing full envelope gates unchanged."
       }
     ]
   }

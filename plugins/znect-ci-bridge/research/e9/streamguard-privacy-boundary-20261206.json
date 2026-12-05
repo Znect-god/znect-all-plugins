@@ -1,0 +1,24 @@
+{
+  "kind": "streamguard-privacy-boundary-native",
+  "node": "v22.16.0",
+  "pins": {
+    "large-log.ts": "3e977dfaef2cd3ab1a0a2f8e16674820557af5dc",
+    "security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+    "read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+    "network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814"
+  },
+  "tests": 6,
+  "ordinary_pass": true,
+  "collision": {
+    "whole_check_rejected": true,
+    "each_frame_rejected": true
+  },
+  "split_collision": {
+    "whole_check_rejected": true,
+    "all_individual_frames_passed": true
+  },
+  "metadata_collision_rejected": true,
+  "observer_specific_collision_parts_emitted": 0,
+  "decision": "Do not expose candidate on either provider route. Per-frame privacy equality alone is insufficient; observer-side check catches specific counterexample, not general proof. Existing full envelope gates unchanged.",
+  "limitations": "Only fictional configured values and actual redactor/projector in native fixture. No real credentials or raw fixture text printed. No general privacy or transport acceptance."
+}

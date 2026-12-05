@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "6a17c698e4ffe76d15d914634638f7fb7b26e9e2",
+      "guide_git_blob_sha1": "1fb3d954dd7a82668cbf5933d9cdb47ac8eb353d",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -261,7 +261,17 @@
               "git_blob": "a96f9d54db0c16caa84d0d8104eea1a7f55a8801"
             }
           ],
-          "decision": "21 parity,22 negative,12 synthetic guard controls PASS; 35→1 source passes for complete 1MiB fixture, exact snapshot/output parity. Canonical JSONL and guard research only; actual provider/privacy/revocation/client/hosted gate not met."
+          "decision": "21 parity,22 negative,12 synthetic guard controls PASS; 35→1 source passes for complete 1MiB fixture, exact snapshot/output parity. Canonical JSONL and guard research only; actual provider/privacy/revocation/client/hosted gate not met. Independent Standard native rerun PASS; no production adoption. Subsequent privacy counterexample prohibits frame-only equality; no public delivery.",
+          "ci_receipt": {
+            "run_id": 47582968229,
+            "job_id": 145871430461,
+            "artifact_id": 15959296689,
+            "source_revision": "984ad16dd20a89df00baabeddaeeb9e6844d3a08",
+            "archive": "research/e9/streamguard-wire-ci-20261206-original.zip",
+            "archive_blob": "5bcbb5f21ae2f97dec12d4cec6becf2fddc6b450",
+            "archive_sha256": "60b24413ce2d81ab2523fb287d02e2b9d358c9603d6947658c8b3cedd97c18f8",
+            "independently_downloaded": true
+          }
         },
         {
           "status": "RESEARCH",
@@ -271,7 +281,27 @@
           "receipt": "research/e9/streamguard-backpressure-20261206.json",
           "receipt_blob": "6c887b6b7c8c990d36058bc8c842b959b27c17fa",
           "candidate_source_sha256": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
-          "decision": "11 native exact bounded reader cases PASS; preserves synchronous accounting, awaits async consumer with cancel/deadline. No strict TS/provider/Worker/privacy acceptance; research only."
+          "decision": "11 native exact bounded reader cases PASS; preserves synchronous accounting, awaits async consumer with cancel/deadline. No strict TS/provider/Worker/privacy acceptance; research only. Independent Standard native rerun PASS; no production adoption.",
+          "ci_receipt": {
+            "run_id": 47582968229,
+            "job_id": 145871430461,
+            "artifact_id": 15959296689,
+            "source_revision": "984ad16dd20a89df00baabeddaeeb9e6844d3a08",
+            "archive": "research/e9/streamguard-wire-ci-20261206-original.zip",
+            "archive_blob": "5bcbb5f21ae2f97dec12d4cec6becf2fddc6b450",
+            "archive_sha256": "60b24413ce2d81ab2523fb287d02e2b9d358c9603d6947658c8b3cedd97c18f8",
+            "independently_downloaded": true
+          }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/streamguard-privacy-boundary-native.mjs",
+          "git_blob": "229561b5f21259931af1a6610e23ed8c6727f521",
+          "receipt": "research/e9/streamguard-privacy-boundary-20261206.json",
+          "receipt_blob": "1b625b18b8fb471bcc0ffc9d42108e7eae453b17",
+          "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
+          "decision": "6 native negative/privacy-boundary controls pass; per-frame equality is insufficient, observer-specific rejection not general proof. Do not adopt or expose candidate. Existing full envelope gates unchanged."
         }
       ]
     },
