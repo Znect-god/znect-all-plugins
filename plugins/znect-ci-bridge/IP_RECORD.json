@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "c9368f97946196cafe309eff9f56359ef643a6c7",
+    "license_git_blob_sha1": "721b0b4faac01b1bb63d32cef4c00619640ed466",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "c9368f97946196cafe309eff9f56359ef643a6c7",
+    "license_git_blob_sha1": "721b0b4faac01b1bb63d32cef4c00619640ed466",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "cbe5e62bbfeec6126a36bc77b7495fa0ba4f081d",
+    "catalog_git_blob_sha1": "f5d45fede79d5cf2b1be1ca1cc75c2caae253fc4",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -394,6 +394,33 @@
         "raw_archive": "research/e9/chronos-e9-native-20261206.tar.xz",
         "raw_archive_blob": "c3c6ecaa87832c30fd83146dd87eab9ca3774ca6",
         "decision": "Promising scoped research candidate. Not adopted. Cancellation can return partial HTTP 200 without an explicit cancellation marker, or generic 502; no new public cancellation status defined. Reused consumer copies working chunks; resource effect unknown. Strict typecheck, actual Workerd client disconnect and request reconstruction paths, body/headers noncooperation and cancellation semantics require verification."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/chronos-cancel-v2-prepare.mjs",
+        "git_blob": "efad830cf708266276f7454cc45180d0ba54f067",
+        "receipt": "research/e9/chronos-cancel-v2-native-20261206.json",
+        "receipt_blob": "0e4a9d402d0d035dd2aa7a4d42af0b35e3917320",
+        "candidate_source_sha256": "4285f71228b9154c2acb44818b556d6f13f08e182a0dca4134ce594ba5481277",
+        "additional_candidate_sources": {
+          "src/read-api.ts": "4285f71228b9154c2acb44818b556d6f13f08e182a0dca4134ce594ba5481277",
+          "src/network-budget.ts": "fc932dc542b13de402a7c8bb9a38fefb1b896c3d79bcd4bdce3e80d24acd69d2",
+          "src/security.ts": "2c6480b8467d19aee2de4267193d14650d40a23c82f27c05bfdee8597dc6f26a",
+          "src/providers/circleci.ts": "d76a59278385c6eb3e248f54f0407720f99bc868d059dd2e261e6543e3817c7e",
+          "src/circleci-v3.ts": "71781fb8e52976425e24d5919f4eba7a66a3de949351b126e0b37ddec5f90500"
+        },
+        "additional_harnesses": [
+          {
+            "path": "research/e9/chronos-cancel-v2-native.mjs",
+            "git_blob": "e01580b03d853ac5618ef23b28ea3d6be5509c2a"
+          },
+          {
+            "path": "research/e9/chronos-cancel-v2-workerd.mjs",
+            "git_blob": "f80f79caf44482e5b23bf503cda65679c2a1e591"
+          }
+        ],
+        "decision": "Scoped cancellation v2 native PASS (13 scenarios, 930 decoder comparisons, 4 budget controls); strict TypeScript and local workerd transport requested, no hosted or MCP acceptance. 499 nonstandard candidate not adopted. No grant."
       }
     ]
   }

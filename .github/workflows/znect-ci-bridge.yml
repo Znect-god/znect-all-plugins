@@ -228,6 +228,38 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research Chronos scoped cancellation v2 in Combined and Public (no deployment)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-cancel-v2]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/chronos-combined"
+          node --check research/e9/chronos-cancel-v2-workerd.mjs
+          node research/e9/chronos-cancel-v2-prepare.mjs "$PWD" "$candidate" | tee "$RUNNER_TEMP/chronos-combined-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            node -e 'const fs=require("node:fs");for(const p of ["wrangler.toml","wrangler.public.toml"]){const s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));}'
+            ./node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/chronos-combined-bundle"
+            ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/chronos-public-bundle"
+          )
+          node research/e9/chronos-cancel-v2-workerd.mjs combined "$RUNNER_TEMP/combined-worker/index.js" "$RUNNER_TEMP/chronos-combined-bundle/index.js" "$RUNNER_TEMP/chronos-combined-workerd.json"
+          node research/e9/chronos-cancel-v2-workerd.mjs public "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/chronos-public-bundle/public-worker.js" "$RUNNER_TEMP/chronos-public-workerd.json"
+          test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
+          test "$(git hash-object src/read-api.ts)" = ea4cdfc5b05f186c13ca7c8223a08e9130871e65
+      - name: Retain Chronos Combined and Public cancellation research
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-cancel-v2]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-v2-combined-public-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/chronos-combined-prepare.json
+            ${{ runner.temp }}/chronos-combined-workerd.json
+            ${{ runner.temp }}/chronos-public-workerd.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
@@ -308,6 +340,37 @@ jobs:
         env:
           CIBRIDGE_BROWSER_ACCEPTANCE: "1"
         run: node scripts/workerd-relay-smoke.mjs dist/standard.js standard
+      - name: Research Chronos scoped cancellation v2 in independent Standard (no deployment)
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-cancel-v2]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
+          candidate="$RUNNER_TEMP/chronos-standard"
+          node --experimental-transform-types "$research/chronos-cancel-v2-native.mjs" "$PWD" > "$RUNNER_TEMP/chronos-standard-native.json"
+          node "$research/chronos-cancel-v2-prepare.mjs" "$PWD" "$candidate" | tee "$RUNNER_TEMP/chronos-standard-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            ./node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/chronos-standard-bundle"
+          )
+          cp "$research/chronos-cancel-v2-workerd.mjs" "$PWD/chronos-cancel-v2-workerd.mjs"
+          node "$PWD/chronos-cancel-v2-workerd.mjs" standard "$PWD/dist/standard.js" "$RUNNER_TEMP/chronos-standard-bundle/standard.js" "$RUNNER_TEMP/chronos-standard-workerd.json"
+          rm "$PWD/chronos-cancel-v2-workerd.mjs"
+      - name: Retain independent Chronos Standard cancellation research
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-cancel-v2]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-v2-standard-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/chronos-standard-native.json
+            ${{ runner.temp }}/chronos-standard-prepare.json
+            ${{ runner.temp }}/chronos-standard-workerd.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual Standard Worker bundle evidence (not legal approval)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
