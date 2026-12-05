@@ -3,6 +3,8 @@ import { describe,it,expect } from "vitest";
 import { PIPELINE_OBSERVATION_HELPER,UI_TRANSLATIONS,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "../src/ui-preferences";
 import { DASHBOARD_HTML } from "../src/ui";
 import { setupHtml,manageHtml } from "../src/setup-ui";
+import { publicLanding,publicDashboard } from "../src/public-ui";
+import { hybridMcpLanding } from "../src/mcp-panel";
 describe("language and theme UI",()=>{
  it("marks fixed UI text without modifying raw script content",()=>{
   expect(localizeStaticMarkup('<button>Connect</button><option value="x">Summary — no logs</option>')).toContain('data-ui-text="Connect"');
@@ -34,6 +36,8 @@ it("executes language and system-theme controls without storing credentials",()=
  language.value="en";handlers.language();expect(label.textContent).toBe("Connect");expect(dynamic.textContent).toBe("Loading job data…");
  media.matches=true;handlers.media();expect(root.dataset.theme).toBe("dark");
  theme.value="light";handlers.theme();expect(root.dataset.theme).toBe("light");
+ theme.value="necromantis";handlers.theme();expect(root.dataset.theme).toBe("necromantis");media.matches=false;handlers.media();expect(root.dataset.theme).toBe("necromantis");
+ theme.value="invalid";handlers.media();expect(root.dataset.theme).toBe("light");
 });
 
 it("renders only known observation codes and bounded numeric counts",()=>{
@@ -60,6 +64,8 @@ it("restores and synchronizes only allowlisted theme preference across same-orig
  events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(root.dataset.theme).toBe("dark");
  values.delete("znect-ci-bridge.theme");events.storage({key:null,storageArea:window.localStorage});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
  values.set("znect-ci-bridge.theme","untrusted");events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(theme.value).toBe("auto");
+ theme.value="necromantis";events.change({});expect(values.get("znect-ci-bridge.theme")).toBe("necromantis");
+ events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(root.dataset.theme).toBe("necromantis");
  values.set("znect-ci-bridge.theme","auto");
  expect([...values.keys()]).toEqual(["znect-ci-bridge.theme"]);
 });
@@ -157,4 +163,18 @@ it("resets removed language preference to the device language and ignores anothe
  runInNewContext(UI_PREFERENCES_SCRIPT,{window,navigator:{language:"ru-RU"},document:{documentElement:root,getElementById:(id:string)=>id==="ui-language"?language:theme,querySelectorAll:()=>[]}});
  expect(root.lang).toBe("en");values.clear();events.storage({key:null,storageArea:{}});expect(root.lang).toBe("en");
  events.storage({key:null,storageArea:window.localStorage});expect(root.lang).toBe("ru");
+});
+
+it("shares Necromantis across every existing themed route",()=>{
+ for(const page of [DASHBOARD_HTML,setupHtml(true),manageHtml(true),setupHtml(false),manageHtml(false),publicLanding(),publicDashboard("web"),publicDashboard("mcp"),hybridMcpLanding(false)]){
+  expect(page).toContain('<option value="necromantis">Necromantis</option>');
+  expect(page).toContain('--ne-primary:#55e6d0');
+  expect(page).toContain('--ne-secondary:#b99af9');
+ }
+});
+it("checks Necromantis semantic palette contrast without weakening existing gold theme",()=>{
+ const lum=(hex:string)=>hex.match(/../g)!.map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+ for(const [a,b,min] of [["f1edf9","100f19",4.5],["f1edf9","1d192b",4.5],["f1edf9","292039",4.5],["b9b0cf","1d192b",4.5],["55e6d0","292039",4.5],["b99af9","292039",4.5],["100f19","55e6d0",4.5],["71e1ab","1d192b",4.5],["f4cc85","1d192b",4.5],["ff9bb4","1d192b",4.5],["79658e","292039",3],["79658e","1d192b",3],["55e6d0","100f19",3]] as const){
+  const pair=[lum(a),lum(b)];expect((Math.max(...pair)+.05)/(Math.min(...pair)+.05)).toBeGreaterThanOrEqual(min);
+ }
 });
