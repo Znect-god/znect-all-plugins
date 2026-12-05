@@ -38,9 +38,10 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  };
  const deny=async(r,expected)=>{const actual=r.status;await r.body?.cancel().catch(()=>{});check(expected.includes(actual),"http_"+actual);return actual;};
  const metadata=(r,expected,size)=>{
-  check(r.status===expected,"http_"+r.status);
+  try{check(r.status===expected,"http_"+r.status);
   const h=r.headers,enc=h.get("content-encoding");
   check(h.get("content-type")==="application/octet-stream"&&h.get("content-length")===String(size)&&h.get("x-znect-artifact-size")===String(reference.bytes)&&(!enc||enc.toLowerCase()==="identity")&&!h.has("location")&&/^attachment; filename="[A-Za-z0-9._-]+\.apk"$/i.test(h.get("content-disposition")||""),"identity_mismatch");
+  }catch(e){void r.body?.cancel().catch(()=>{});throw e;}
  };
  async function consume(r,digest,expected){
   let bytes=0;const start=performance.now();for await(const chunk of r.body){bytes+=chunk.length;check(bytes<=expected,"response_limit");digest.update(chunk);}

@@ -127,8 +127,39 @@ jobs:
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
         run: node plugins/znect-ci-bridge/deploy/public/staging-activate.mjs
 
+  staging_binary_preview:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-binary-preview]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact binary preview request and guards
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
+          node --test plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs plugins/znect-ci-bridge/test/cloudflare-control.node.mjs
+          node .github/scripts/cibridge-web-staging.mjs --self-test
+      - name: Verify exact APK through zero-traffic isolated preview and restore
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs
+
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]')
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare

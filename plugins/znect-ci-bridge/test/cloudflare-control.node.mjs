@@ -167,10 +167,13 @@ test("staging creation uses a separate temporary token and fails closed without 
  assert.ok(update.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
  assert.ok(!update.includes("secrets.CLOUDFLARE_API_TOKEN"));
  assert.ok(update.includes("deploy/public/staging-update.mjs"));
- const activation=workflow.slice(workflow.indexOf("  staging_activate:\n"),workflow.indexOf("  control:\n"));
+ const activation=workflow.slice(workflow.indexOf("  staging_activate:\n"),workflow.indexOf("  staging_binary_preview:\n"));
  assert.ok(activation.includes("[cibridge-staging-activate]"));
  assert.ok(activation.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
  assert.ok(!activation.includes("secrets.CLOUDFLARE_API_TOKEN"));
  assert.ok(activation.includes("deploy/public/staging-activate.mjs"));
- assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,4);
+ const trial=workflow.slice(workflow.indexOf("  staging_binary_preview:\n"),workflow.indexOf("  control:\n"));
+ assert.ok(trial.includes("[cibridge-binary-preview]")&&trial.includes("deploy/public/staging-binary-preview.mjs"));
+ assert.ok(trial.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN")&&!trial.includes("secrets.CLOUDFLARE_API_TOKEN"));
+ assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,5);
 });
