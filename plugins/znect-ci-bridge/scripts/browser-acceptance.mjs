@@ -92,6 +92,16 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await call("Network.setBlockedURLs",{urls:secure?["http://*"]:["https://*","http://localhost:*/*"]});
 
 
+  async function verifyDurationPair(id,report){
+   const expected=report.job_comparison.pairs.filter(p=>p.baseline_duration_ms!==null&&p.current_duration_ms!==null).flatMap(p=>[{value:p.baseline_duration_ms,max:Math.max(1,p.baseline_duration_ms,p.current_duration_ms)},{value:p.current_duration_ms,max:Math.max(1,p.baseline_duration_ms,p.current_duration_ms)}]);
+   assert.ok(expected.length>=2,"Measured fixture duration pair");
+   const actual=await evaluate("Array.from(document.querySelectorAll('#"+id+" .comparison-duration meter'),m=>({value:m.value,max:m.max}))");
+   assert.deepEqual(actual,expected);
+   assert.ok(await evaluate("Array.from(document.querySelectorAll('#"+id+" .comparison-duration meter')).every(n=>n.getBoundingClientRect().width>0&&n.getAttribute('aria-hidden')==='true')"));
+   assert.ok(await evaluate("document.getElementById("+JSON.stringify(id)+").textContent.includes('Observed duration (ms)')"));
+   assert.ok(await evaluate("(()=>{const n=document.createElement('div');window.bridgeAppendDurationPair(n,null,1000);return n.querySelectorAll('meter').length===0&&n.textContent.includes('Not available')&&n.textContent.includes('1000');})()"));
+  }
+
   async function verifyOutputSearch(id,needle){
    const expr="document.getElementById("+JSON.stringify(id)+")",lookup=suffix=>"document.getElementById("+JSON.stringify(id+suffix)+")";
    await until(()=>evaluate("!"+lookup("-tools")+".hidden"),"output tools "+id);
@@ -430,6 +440,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      assert.equal(comparisonEnvelope.result.baseline_run_id,baselineId);assert.equal(comparisonEnvelope.result.current_run_id,currentId);
      assert.equal(comparisonEnvelope.result.resolution_verified,false);
      assert.ok(comparisonEnvelope.result.findings.some(f=>f.status==="repeated"));
+     await verifyDurationPair("gha-analysis-summary",comparisonEnvelope.result);
      await evaluate("(()=>{const n=document.getElementById('gha-baseline');n.value='';n.dispatchEvent(new Event('change',{bubbles:true}));})()");
      assert.equal(await evaluate("document.getElementById('gha-analysis').hidden&&document.getElementById('gha-analysis-summary').children.length===0&&document.getElementById('gha-analysis-copy').disabled&&document.getElementById('gha-output').textContent===''&&document.getElementById('gha-compare').disabled"),true);
      await verifyOutputReset("gha-output");
@@ -483,7 +494,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      await set("gha-key",key);await click("gha-connect");
      await until(()=>evaluate("document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled"),"GitHub revoked key "+mode);
     }
-    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,local_output_search_copy:true,accessible_search_name:true,workspace_scope_status:true,github_two_run_comparison:true,comparison_baseline_reset:true,github_summary_minimum_touch_target_px:44,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
+    console.log(JSON.stringify({e5_github_public_chromium:true,structured_diagnostics:true,local_output_search_copy:true,accessible_search_name:true,workspace_scope_status:true,github_two_run_comparison:true,measured_duration_visualization:true,comparison_baseline_reset:true,github_summary_minimum_touch_target_px:44,artifact_page_filter:true,artifact_scope_reset:true,web_and_mcp:true,mobile_viewport:360,saved_mcp:true,log_redaction:true,junit:true,ru:true,no_browser_key_storage:true,revocation:true,external_network:false,android_device_verified:false}));
    }
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({direct_provider_web:true,direct_provider_mcp:true,direct_provider_isolation:true,public_https_chromium:true,web_and_mcp_encrypted_file_restore:true,saved_and_direct_keys:true,actual_file_input:true,wrong_password_retry_without_reselect:true,native_clipboard_copy_paste:true,manual_web:true,manual_mcp:true,existing_web_and_mcp_keys:true,independent_saved_connections:true,recovery_without_circleci_reentry:true,save_confirmation:true,secure_key_generation:true,generated_key_copy_and_login:true,collapsed_key_management:true,existing_key_check_without_circleci:true,external_key_pair_import:true,external_key_retry_preserves_config:true,invalid_input_preserves_session:true,android_device_verified:false,external_network:false}));
@@ -833,7 +844,8 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    assert.equal(await click("#analysis-compare"),true);
    await until(()=>evaluate("!document.getElementById('export-panel').hidden&&!document.getElementById('analysis-compare').disabled"),"Web two-run comparison preview").catch(async error=>{const state=await evaluate("(()=>{const t=document.getElementById('analysis-message').textContent;return {message:['Analysis loaded.','Analysis unavailable or invalid.','Analysis request failed. Retry explicitly.','Loading scoped analysis…'].includes(t)?t:'unclassified',preview:!document.getElementById('export-panel').hidden,busy:document.getElementById('analysis-compare').disabled};})()");throw Error(error.message+" "+JSON.stringify(state));});
    assert.ok(await evaluate("document.querySelector('#analysis-results details')?.textContent.includes('Evidence coordinates')"));
-   assertComparison(await evaluate("JSON.parse(document.getElementById('export-preview').textContent)"));
+   const webComparison=await evaluate("JSON.parse(document.getElementById('export-preview').textContent)");
+   assertComparison(webComparison);await verifyDurationPair("analysis-results",webComparison);
    assert.ok(await evaluate("document.getElementById('analysis-results').textContent.includes('Observed comparison only; resolution is not verified.')"));
    await select("analysis-baseline","");
    assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''&&document.getElementById('analysis-compare').disabled"),true);
@@ -895,7 +907,8 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
     assert.equal(await select("mcp-baseline",comparisonFixture.baseline),comparisonFixture.baseline);
     assert.equal(await click("#mcp-compare"),true);
     await until(()=>evaluate("!document.getElementById('mcp-analysis').hidden&&!document.getElementById('mcp-compare').disabled&&document.getElementById('mcp-output').textContent.includes('comparison_version')"),"MCP two-run comparison preview");
-    assertComparison(await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)"));
+    const mcpComparison=await evaluate("JSON.parse(document.getElementById('mcp-output').textContent)");
+    assertComparison(mcpComparison);await verifyDurationPair("mcp-analysis-results",mcpComparison);
     assert.ok(await evaluate("document.querySelector('#mcp-analysis-results details')?.textContent.includes('Evidence coordinates')"));
     await select("mcp-baseline","");
     assert.equal(await evaluate("document.getElementById('mcp-analysis').hidden&&document.getElementById('mcp-output').textContent===''&&document.getElementById('mcp-copy-json').disabled&&document.getElementById('mcp-compare').disabled"),true);
