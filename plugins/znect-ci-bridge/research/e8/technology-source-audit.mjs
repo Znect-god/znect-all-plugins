@@ -55,11 +55,11 @@ export function auditCheckout(root=fileURLToPath(new URL("../../",import.meta.ur
   const license=readFileSync(new URL("../../LICENSE.md",import.meta.url),"utf8");
   const ip=JSON.parse(readFileSync(new URL("../../IP_RECORD.json",import.meta.url),"utf8"));
   const snapshot=ip?.technology_register?.source_snapshot;
-  if(typeof snapshot!=="string"||!/^\w{40}$/.test(snapshot)||!/^[a-f0-9]{40}$/.test(snapshot))throw Error("snapshot_identity");
+  if(typeof snapshot!=="string"||!/^[a-f0-9]{40}$/.test(snapshot))throw Error("snapshot_identity");
   const git=(...args)=>execFileSync("git",["-C",root,...args],{encoding:"utf8",maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
   const sha=git("rev-parse","--verify",snapshot+"^{commit}").trim();
   const treeSha=git("rev-parse","--verify",snapshot+"^{tree}").trim();
-  const tree=git("ls-tree","-r","-z",treeSha).split("\0").filter(Boolean).map(row=>{
+  const tree=git("ls-tree","--full-tree","-r","-z",treeSha).split("\0").filter(Boolean).map(row=>{
     const m=/^(\d+) (\w+) ([a-f0-9]{40})\t([^\0]+)$/.exec(row);
     if(!m)throw Error("tree_entry_shape");
     return {mode:m[1],type:m[2],sha:m[3],path:m[4]};
