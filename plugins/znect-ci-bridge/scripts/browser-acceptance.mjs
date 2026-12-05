@@ -358,7 +358,10 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
      await set("gha-repository",fixture.repository);await set("gha-repository-id",String(fixture.repositoryId));await set("gha-pat",fixture.token);
      if(mode==="mcp")await evaluate("document.getElementById('gha-retain').checked=true");
      await click("gha-create");
-     await until(()=>evaluate("!document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled&&document.getElementById('gha-runs').children.length===2"),"GitHub UI "+mode,20000);
+     await until(()=>evaluate("!document.getElementById('gha-browser').hidden&&!document.getElementById('gha-connect').disabled&&document.getElementById('gha-runs').children.length===2"),"GitHub UI "+mode,20000).catch(async error=>{
+      const state=await evaluate("(()=>{const t=document.getElementById('gha-status').textContent;return {status:['Checking access…','GitHub data loaded.','Invalid GitHub response.','GitHub request failed.','GitHub connection created. Copy your key.','Invalid GitHub key or configuration.','GitHub request cancelled.','GitHub access or report could not be verified.','Rate limited. Wait before requesting again.'].includes(t)?t:'unclassified',visible:!document.getElementById('gha-browser').hidden,busy:document.getElementById('gha-connect').disabled,runs:document.getElementById('gha-runs').children.length};})()");
+      throw Error(error.message+" "+JSON.stringify(state));
+     });
      const key=await evaluate("document.getElementById('gha-key').value");
      assert.ok(key.startsWith(mode==="mcp"?"gha-saved-mcp:":"gha-web:"));assert.ok(await evaluate("document.getElementById('gha-pat').value===''"));
      assert.equal(await evaluate("document.getElementById('gha-scope').textContent"),fixture.repository);
