@@ -1,4 +1,4 @@
-import { REPORT_EXPORT_HELPERS } from "./report-export";
+import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,workspaceNavigation,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
@@ -84,6 +84,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   ${CONNECTION_FILE_SCRIPT}
   ${BROWSER_SESSION_SCRIPT}
   ${REPORT_EXPORT_HELPERS}
+  ${REVIEWED_JSON_SAVE_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
   ${PIPELINE_OBSERVATION_HELPER}
   ${PROJECT_CENTER_HELPER}
@@ -465,20 +466,12 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     }).catch(function(error){if(current())setMessage(errorKey(error),"error");}).then(function(){if(current()){exportController=null;button.disabled=false;document.getElementById("export-profile").disabled=false;}});
   }
   function saveReviewedReport(){
-    if(!pendingExport||pendingExport.project!==currentProject||pendingExport.connection!==currentConnection||(pendingExport.run&&pendingExport.run!==analysisRun)||(pendingExport.comparisonBaseline&&pendingExport.comparisonBaseline!==analysisNode("baseline").value)||!verifiedAccess)return;
-    var serialized=pendingExport.serialized;
-    var blob=new Blob([serialized],{type:"application/json"});
-    if(blob.size>600000){discardExport();setMessage("Export exceeds the size limit.","error");return;}
-    var objectUrl=URL.createObjectURL(blob);
-    var link=document.createElement("a");
-    var safeProject=pendingExport.project.replace(/[^A-Za-z0-9_-]/g,"-");
-    var stamp=new Date().toISOString().replace(/[:.]/g,"-");
-    link.href=objectUrl;
-    link.download="znect-ci-report-"+safeProject+"-"+stamp+".json";
-    document.body.appendChild(link);link.click();link.remove();
-    window.setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);
-    discardExport();
-    setMessage("Reviewed JSON saved. Attach it manually to your chosen AI if desired.","good");
+    var report=pendingExport;
+    if(!report||report.project!==currentProject||report.connection!==currentConnection||(report.run&&report.run!==analysisRun)||(report.comparisonBaseline&&report.comparisonBaseline!==analysisNode("baseline").value)||!verifiedAccess||exportPreview.textContent!==report.serialized)return;
+    var result=requestReviewedJsonDownload(report.serialized,report.project);
+    var handedOff=result==="Browser download requested. Check the browser download manager; completion is not confirmed.";
+    if(handedOff)discardExport();
+    setMessage(result,handedOff?"good":"error");
   }
   function loadRuns(){
     if(!token&&!sessionActive||!currentProject||!currentConnection||runsPending)return;
@@ -761,7 +754,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   document.getElementById("export-save").addEventListener("click",saveReviewedReport);
   var copyReport=document.getElementById("export-copy");
   if(copyReport)copyReport.addEventListener("click",async function(){
-    var report=pendingExport;if(!report||!verifiedAccess||report.project!==currentProject||report.connection!==currentConnection||(report.run&&report.run!==analysisRun)||(report.comparisonBaseline&&report.comparisonBaseline!==analysisNode("baseline").value))return;
+    var report=pendingExport;if(!report||!verifiedAccess||report.project!==currentProject||report.connection!==currentConnection||(report.run&&report.run!==analysisRun)||(report.comparisonBaseline&&report.comparisonBaseline!==analysisNode("baseline").value)||exportPreview.textContent!==report.serialized)return;
     try{await navigator.clipboard.writeText(report.serialized);if(report===pendingExport)uiSet(exportMeta,"Reviewed JSON copied. Nothing has been sent to an AI.");}
     catch{if(report===pendingExport)setMessage("Clipboard access is unavailable in this browser.","error");}
   });
