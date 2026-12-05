@@ -1,5 +1,8 @@
 // Only allowlisted theme and language preferences persist across pages/tabs. No credentials or diagnostics.
 export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
+  "Workspace navigation": "Навигация рабочей области",
+  "Diagnostics": "Диагностика",
+  "Comparison": "Сравнение",
 "Check Bridge authorization":"Проверить авторизацию моста",
 "Private connection security":"Безопасность приватного подключения",
 "Check the current credential without requesting CI logs or project data.":"Проверить текущие учётные данные без запроса журналов CI и данных проектов.",
@@ -705,6 +708,11 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "(same origin).": "(тот же сервер)."
 };
 export const UI_PREFERENCES_HTML='<div class="ui-preferences"><label><span data-ui-text="Language">Language</span> <select id="ui-language"><option value="en">English</option><option value="ru">Русский</option></select></label><label><span data-ui-text="Theme">Theme</span> <select id="ui-theme"><option value="auto" data-ui-text="System">System</option><option value="light" data-ui-text="Light">Light</option><option value="dark" data-ui-text="Dark">Dark</option><option value="necromantis">Necromantis</option></select></label></div>';
+// Local section navigation only: no API calls, credential state, or cloned panels.
+export function workspaceNavigation(mode:"web"|"mcp"):string{
+ const links=mode==="web"?[["access","access-title","Connections"],["projects","runs-panel","Projects"],["diagnostics","details-panel","Diagnostics"],["comparison","run-analysis","Comparison"],["artifacts","job-panel","Job diagnostics"]]:[["access","mcp-access-title","Connections"],["projects","mcp-runs-panel","Projects"],["diagnostics","mcp-details-panel","Diagnostics"],["artifacts","mcp-job-panel","Job diagnostics"]];
+ return '<nav class="workspace-nav" aria-label="Workspace navigation" data-workspace-mode="'+mode+'">'+links.map(([kind,id,label])=>'<a data-workspace-link="'+kind+'" href="#'+id+'">'+label+'</a>').join("")+'<a data-workspace-link="github" href="#gha-panel">GitHub Actions</a></nav>';
+}
 export const DASHBOARD_CSS=`
 :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e8eaf0;background:#11141b;font-synthesis:none}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#202b3a,#11141b 58%);color:#e8eaf0}
@@ -729,6 +737,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;b
 @media(max-width:560px){main{padding:20px 12px 40px}.panel{padding:14px}.run{align-items:flex-start}.pill{margin-top:2px}}
 `;
 export const UI_PREFERENCES_CSS=`
+/* Workspace links target existing DOM, and appear only for available sections. */
+.workspace-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:stretch}
+.workspace-nav a{min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;padding:8px 12px;border:1px solid currentColor;border-radius:10px;text-decoration:none;overflow-wrap:anywhere;line-height:1.35;font-size:.9rem}
+.workspace-nav a:hover{text-decoration:underline}
+.workspace-nav [data-workspace-link]:not([data-workspace-link="access"]){display:none}
+main:has(#runs-panel:not([hidden])) .workspace-nav[data-workspace-mode="web"] [data-workspace-link="projects"],main:has(#mcp-runs-panel:not([hidden])) .workspace-nav[data-workspace-mode="mcp"] [data-workspace-link="projects"],main:has(#details-panel:not([hidden])) .workspace-nav[data-workspace-mode="web"] [data-workspace-link="diagnostics"],main:has(#mcp-details-panel:not([hidden])) .workspace-nav[data-workspace-mode="mcp"] [data-workspace-link="diagnostics"],main:has(#details-panel:not([hidden]) #run-analysis:not([hidden])) .workspace-nav[data-workspace-mode="web"] [data-workspace-link="comparison"],main:has(#job-panel:not([hidden])) .workspace-nav[data-workspace-mode="web"] [data-workspace-link="artifacts"],main:has(#mcp-job-panel:not([hidden])) .workspace-nav[data-workspace-mode="mcp"] [data-workspace-link="artifacts"],main:has(#gha-panel:not([hidden])) .workspace-nav [data-workspace-link="github"]{display:flex}
+:where(#access-title,#mcp-access-title,#runs-panel,#mcp-runs-panel,#details-panel,#mcp-details-panel,#run-analysis,#job-panel,#mcp-job-panel,#gha-panel){scroll-margin-top:16px}
+@media(max-width:560px){.workspace-nav a{flex:1 1 124px;padding:8px}}
+@media(min-width:1280px){main:has(>.workspace-nav){max-width:1180px;display:grid;grid-template-columns:184px minmax(0,1fr);column-gap:20px;align-items:start}main:has(>.workspace-nav)>:not(.workspace-nav){grid-column:2;min-width:0}main:has(>.workspace-nav)>.workspace-nav{grid-column:1;grid-row:1 / span 20;position:sticky;top:16px;flex-direction:column;margin:0}main:has(>.workspace-nav)>.workspace-nav a{justify-content:flex-start}}
+
 .ui-preferences{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}
 .ui-preferences label{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ui-preferences select{min-width:0;max-width:100%;min-height:44px}
