@@ -24,8 +24,8 @@ const jobId=p=>p.name==="Original"?uuid(21):uuid(22);
 const logSizes=new Map();
 const binaryPath="build/app.apk",binarySizes=new Map(),binaryBlock=new Uint8Array(64*1024);
 for(let i=0;i<binaryBlock.length;i++)binaryBlock[i]=(i*31+17)&255;
-let binaryTag='"fixture-stable-object"';
-function binaryBody(size,start=0){
+let binaryTag='"fixture-stable-object"',binaryObservation=null;
+function binaryBody(size,start=0,observation=null){
  let emitted=start;return new ReadableStream({pull(c){
   if(emitted===size){c.close();return;}
   const offset=emitted%binaryBlock.length;
@@ -34,7 +34,7 @@ function binaryBody(size,start=0){
   const block=binaryBlock.slice();
   new DataView(block.buffer).setUint32(0,Math.floor(emitted/binaryBlock.length),true);
   const bytes=block.subarray(offset,Math.min(block.length,offset+size-emitted));
-  emitted+=bytes.length;c.enqueue(bytes);
+  emitted+=bytes.length;if(observation){observation.generated+=bytes.length;observation.chunks++;}c.enqueue(bytes);
  }},{highWaterMark:0});
 }
 function expectedBinaryHash(size){
@@ -68,7 +68,7 @@ async function outboundService(request){
   if(request.headers.has("if-range")){unexpected.push("bridge validator forwarded");return out({},403);}
   const start=range===null?0:Number(/^bytes=([1-9][0-9]*)-$/.exec(range)?.[1]);
   if(!Number.isSafeInteger(start)||start<0||start>=size){unexpected.push("unexpected binary range");return out({},416);}
-  return new R(binaryBody(size,start),{status:range===null?200:206,headers:{"content-length":String(size-start),"content-type":"text/html","set-cookie":"fixture=secret","x-private-header":"secret","accept-ranges":"bytes","etag":binaryTag,...(range===null?{}:{"content-range":"bytes "+start+"-"+(size-1)+"/"+size})}});
+  return new R(binaryBody(size,start,binaryObservation),{status:range===null?200:206,headers:{"content-length":String(size-start),"content-type":"text/html","set-cookie":"fixture=secret","x-private-header":"secret","accept-ranges":"bytes","etag":binaryTag,...(range===null?{}:{"content-range":"bytes "+start+"-"+(size-1)+"/"+size})}});
  }
  if(u.origin!=="https://circleci.com"||request.method!=="GET"||!owner){unexpected.push("unexpected network");return out({},403);}
  providerCalls.push(owner.name);
@@ -163,29 +163,32 @@ try{
  const binaryMetrics=[],stress=process.env.ZNECT_ARTIFACT_STRESS==="1";
  // Large boundary tests are opt-in per first-attempt exact engineering push;
  // never perform repeated multi-GB transfers on every unrelated source edit.
- for(const size of [1024*1024,100*1024*1024,...(stress?[1024*1024*1024,3_000_000_000]:[])]){
+ for(const size of [1024*1024,...(stress?[25*1024*1024]:[]),100*1024*1024,...(stress?[1024*1024*1024,3_000_000_000]:[])]){
   binarySizes.set("Independent",size);
-  const started=performance.now(),calls=providerCalls.length;
+  const started=performance.now(),calls=providerCalls.length,observation={generated:0,chunks:0};
+  binaryObservation=observation;
+  const cpuStart=stress?process.cpuUsage():null;
   // Sample before dispatch as well as during headers/body; the old baseline
   // started after dispatchFetch resolved and could miss fixture-bridge buffering.
   const measure=()=>{const {rss,heapUsed,external,arrayBuffers}=process.memoryUsage();return {rss,heapUsed,external,arrayBuffers};};
   const baseline=stress?measure():null,peak=baseline?{...baseline}:null;
   const sample=()=>{if(!peak)return;const m=measure();for(const key of Object.keys(peak))peak[key]=Math.max(peak[key],m[key]);};
   const timer=stress?setInterval(sample,100):null;
-  let atHeaders=null,headerMs=0,bytes=0,nextSample=64*1024*1024;
+  let atHeaders=null,atFirstByte=null,headerMs=0,firstByteMs=null,producerAtHeaders=0,producerAtFirstByte=null,bytes=0,nextSample=64*1024*1024;
   const digest=createHash("sha256");
   try{
-   const r=await req(binaryRoute,savedWeb);headerMs=Math.round(performance.now()-started);atHeaders=stress?measure():null;sample();
+   const r=await req(binaryRoute,savedWeb);headerMs=Math.round(performance.now()-started);producerAtHeaders=observation.generated;atHeaders=stress?measure():null;sample();
    if(r.status!==200){await r.body?.cancel();throw Error("Binary download HTTP "+r.status);}
    assert.equal(r.headers.get("content-length"),String(size));assert.equal(r.headers.get("x-znect-artifact-size"),String(size));
    assert.equal(r.headers.get("content-type"),"application/octet-stream");assert.equal(r.headers.get("content-disposition"),'attachment; filename="app.apk"');
    assert.equal(r.headers.get("set-cookie"),null);assert.equal(r.headers.get("x-private-header"),null);
-   for await(const chunk of r.body){digest.update(chunk);bytes+=chunk.length;if(bytes>=nextSample){sample();nextSample=bytes+64*1024*1024;}}
-  }finally{if(timer!==null)clearInterval(timer);sample();}
-  const elapsed=Math.round(performance.now()-started);
+   for await(const chunk of r.body){if(chunk.length&&firstByteMs===null){firstByteMs=Math.round(performance.now()-started);producerAtFirstByte=observation.generated;atFirstByte=stress?measure():null;sample();}digest.update(chunk);bytes+=chunk.length;if(bytes>=nextSample){sample();nextSample=bytes+64*1024*1024;}}
+  }finally{binaryObservation=null;if(timer!==null)clearInterval(timer);sample();}
+  const elapsed=Math.round(performance.now()-started),cpu=cpuStart?process.cpuUsage(cpuStart):null;
+  assert.equal(observation.generated,size);assert.ok(observation.chunks>0);assert.ok(firstByteMs!==null&&firstByteMs>=headerMs&&elapsed>=firstByteMs);
   assert.equal(bytes,size);assert.equal(digest.digest("hex"),expectedBinaryHash(size));
   assert.ok(providerCalls.slice(calls).every(x=>x==="Independent"));
-  binaryMetrics.push({bytes,elapsed_ms:elapsed,provider_requests:providerCalls.length-calls,...(stress?{headers_elapsed_ms:headerMs,node_fixture_host_rss_start:baseline.rss,node_fixture_host_rss_peak_sampled:peak.rss,node_fixture_host_memory_before_request:baseline,node_fixture_host_memory_at_headers:atHeaders,node_fixture_host_memory_peak_sampled:peak,worker_isolate_memory_measured:false}:{})});
+  binaryMetrics.push({bytes,elapsed_ms:elapsed,provider_requests:providerCalls.length-calls,...(stress?{headers_elapsed_ms:headerMs,first_byte_elapsed_ms:firstByteMs,provider_fixture_generated_at_headers:producerAtHeaders,provider_fixture_generated_at_first_byte:producerAtFirstByte,provider_fixture_chunks:observation.chunks,node_fixture_host_cpu_user_ms:Math.round(cpu.user/1000),node_fixture_host_cpu_system_ms:Math.round(cpu.system/1000),node_fixture_host_rss_start:baseline.rss,node_fixture_host_rss_peak_sampled:peak.rss,node_fixture_host_memory_before_request:baseline,node_fixture_host_memory_at_headers:atHeaders,node_fixture_host_memory_at_first_byte:atFirstByte,node_fixture_host_memory_peak_sampled:peak,worker_isolate_memory_measured:false}:{})});
   if(stress)console.log(JSON.stringify({e3_artifact_stress_sample:true,...binaryMetrics.at(-1),sha256_match:true,provider_live_verified:false,worker_isolate_memory_measured:false}));
  }
  console.log(JSON.stringify({e3_workerd_binary:true,stress,metrics:binaryMetrics,exact_sha256_match:true,fixed_content_length:true,provider_live_verified:false,cloudflare_cpu_memory_measured:false}));
