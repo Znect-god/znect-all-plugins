@@ -34,7 +34,7 @@ it("executes language and system-theme controls without storing credentials",()=
  language.value="en";handlers.language();expect(label.textContent).toBe("Connect");expect(dynamic.textContent).toBe("Loading job data…");
  media.matches=true;handlers.media();expect(root.dataset.theme).toBe("dark");
  theme.value="light";handlers.theme();expect(root.dataset.theme).toBe("light");
- theme.value="necromantis";handlers.theme();expect(root.dataset.theme).toBe("necromantis");media.matches=false;handlers.media();expect(root.dataset.theme).toBe("necromantis");
+ for(const name of ["angelus","daimon","necromantis"]){theme.value=name;handlers.theme();expect(root.dataset.theme).toBe(name);media.matches=false;handlers.media();expect(root.dataset.theme).toBe(name);}
  theme.value="invalid";handlers.media();expect(root.dataset.theme).toBe("light");
 });
 
@@ -62,7 +62,7 @@ it("restores and synchronizes only allowlisted theme preference across same-orig
  events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(root.dataset.theme).toBe("dark");
  values.delete("znect-ci-bridge.theme");events.storage({key:null,storageArea:window.localStorage});expect(theme.value).toBe("auto");expect(root.dataset.theme).toBe("light");
  values.set("znect-ci-bridge.theme","untrusted");events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(theme.value).toBe("auto");
- theme.value="necromantis";events.change({});expect(values.get("znect-ci-bridge.theme")).toBe("necromantis");
+ for(const name of ["angelus","daimon","necromantis"]){theme.value=name;events.change({});expect(values.get("znect-ci-bridge.theme")).toBe(name);}
  events.storage({key:"znect-ci-bridge.theme",storageArea:window.localStorage});expect(root.dataset.theme).toBe("necromantis");
  values.set("znect-ci-bridge.theme","auto");
  expect([...values.keys()]).toEqual(["znect-ci-bridge.theme"]);
@@ -165,16 +165,24 @@ it("resets removed language preference to the device language and ignores anothe
 
 it("shares Necromantis across Standard themed routes",()=>{
  for(const page of [DASHBOARD_HTML,setupHtml(true),manageHtml(true),setupHtml(false),manageHtml(false)]){
-  expect(page).toContain('<option value="necromantis">Necromantis</option>');
-  expect(page).toContain('--ne-primary:#55e6d0');
-  expect(page).toContain('--ne-secondary:#b99af9');
+  for(const name of ["angelus","daimon","necromantis"])expect(page).toContain('<option value="'+name+'">');
+  expect(page).toContain('--author-primary:#a3da79');
+  expect(page).toContain('--author-secondary:#d5cdb0');
  }
 });
-it("checks Necromantis semantic palette contrast without weakening existing gold theme",()=>{
+it("checks all author theme token pairs and distinct ornaments",()=>{
  const lum=(hex:string)=>hex.match(/../g)!.map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
- for(const [a,b,min] of [["f1edf9","100f19",4.5],["f1edf9","1d192b",4.5],["f1edf9","292039",4.5],["b9b0cf","1d192b",4.5],["55e6d0","292039",4.5],["b99af9","292039",4.5],["100f19","55e6d0",4.5],["71e1ab","1d192b",4.5],["f4cc85","1d192b",4.5],["ff9bb4","1d192b",4.5],["89769e","292039",3],["89769e","1d192b",3],["55e6d0","100f19",3]] as const){
-  const pair=[lum(a),lum(b)];expect((Math.max(...pair)+.05)/(Math.min(...pair)+.05)).toBeGreaterThanOrEqual(min);
+ for(const theme of ["angelus","daimon","necromantis"]){
+  const block=UI_PREFERENCES_CSS.split(':root[data-theme="'+theme+'"]{')[1].split("}")[0];
+  const colors=Object.fromEntries([...block.matchAll(/--author-([a-z-]+):#([0-9a-f]{6})/g)].map(m=>[m[1],m[2]]));
+  for(const [a,b,min] of [["text","bg",4.5],["text","surface",4.5],["text","raised",4.5],["muted","surface",4.5],["primary","surface",4.5],["secondary","raised",4.5],["border","raised",3],["border","bg",3],["good","surface",4.5],["warn","surface",4.5],["error","surface",4.5],["action-ink","action",4.5]] as const){
+   const pair=[lum(colors[a]),lum(colors[b])];expect((Math.max(...pair)+.05)/(Math.min(...pair)+.05)).toBeGreaterThanOrEqual(min);
+  }
+  expect(UI_PREFERENCES_CSS).toContain(':root[data-theme="'+theme+'"] .panel{background-image:url("data:image/svg+xml,');
  }
+ expect(UI_PREFERENCES_CSS).toContain('--author-bg:#17090c');
+ expect(UI_PREFERENCES_CSS).toContain('--author-bg:#091b15');
+ expect(UI_PREFERENCES_CSS).toContain('@media(forced-colors:active)');
 });
 
 it("links the Standard workspace to existing sections without introducing MCP requirements",()=>{
