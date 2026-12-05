@@ -54,13 +54,14 @@ export async function inspectNewTarget(credentials,fetcher=fetch){
  }
  return {workers:names.length,target_absent:true,rate_ids_distinct:true,subdomain_verified:true};
 }
-export function validateStagingVersion(version){
+export function validateStagingVersion(version,source=stagingSource){
+ if(!/^[a-f0-9]{40}$/.test(source))throw Error("Invalid staging source");
  const raw=version.resources?.bindings,bindings=Array.isArray(raw)?raw:raw&&typeof raw==="object"?Object.entries(raw).map(([name,b])=>({...b,name})):null;
  if(!bindings||new Set(bindings.map(b=>b.name)).size!==bindings.length)throw Error("Staging binding inventory invalid");
  const cfg=stagingConfig("/fixture/src/public-worker.ts"),allowed=new Set([...Object.keys(cfg.vars),"PUBLIC_SESSION_KEY","PUBLIC_SESSION_STORE","PUBLIC_QUOTA_STORE","PUBLIC_ADMISSION_LIMITER","PUBLIC_READ_LIMITER"]);
  if(bindings.length!==allowed.size||bindings.some(b=>!allowed.has(b.name)))throw Error("Unexpected staging binding");
  const find=name=>bindings.find(b=>b.name===name);
- for(const [name,value] of Object.entries(cfg.vars)){const b=find(name);if(b?.type!=="plain_text"||b.text!==value)throw Error("Staging variable mismatch");}
+ for(const [name,value] of Object.entries(cfg.vars)){const b=find(name);if(b?.type!=="plain_text"||b.text!==(name==="ZNECT_PUBLIC_SOURCE_SHA"?source:value))throw Error("Staging variable mismatch");}
  if(find("PUBLIC_SESSION_KEY")?.type!=="secret_text")throw Error("Staging secret missing");
  const objects=cfg.durable_objects.bindings.map(x=>find(x.name));
  if(objects.some((b,i)=>b?.type!=="durable_object_namespace"||b.class_name!==cfg.durable_objects.bindings[i].class_name||!hex.test(b.namespace_id||"")||b.script_name&&b.script_name!==stagingWorker||b.environment&&b.environment!=="production")||objects[0].namespace_id===objects[1].namespace_id)throw Error("Staging namespace isolation invalid");
