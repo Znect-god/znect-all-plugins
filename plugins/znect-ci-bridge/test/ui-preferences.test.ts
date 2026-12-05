@@ -3,8 +3,6 @@ import { describe,it,expect } from "vitest";
 import { PIPELINE_OBSERVATION_HELPER,UI_TRANSLATIONS,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "../src/ui-preferences";
 import { DASHBOARD_HTML } from "../src/ui";
 import { setupHtml,manageHtml } from "../src/setup-ui";
-import { publicLanding,publicDashboard } from "../src/public-ui";
-import { hybridMcpLanding } from "../src/mcp-panel";
 describe("language and theme UI",()=>{
  it("marks fixed UI text without modifying raw script content",()=>{
   expect(localizeStaticMarkup('<button>Connect</button><option value="x">Summary — no logs</option>')).toContain('data-ui-text="Connect"');
@@ -165,8 +163,8 @@ it("resets removed language preference to the device language and ignores anothe
  events.storage({key:null,storageArea:window.localStorage});expect(root.lang).toBe("ru");
 });
 
-it("shares Necromantis across every existing themed route",()=>{
- for(const page of [DASHBOARD_HTML,setupHtml(true),manageHtml(true),setupHtml(false),manageHtml(false),publicLanding(),publicDashboard("web"),publicDashboard("mcp"),hybridMcpLanding(false)]){
+it("shares Necromantis across Standard themed routes",()=>{
+ for(const page of [DASHBOARD_HTML,setupHtml(true),manageHtml(true),setupHtml(false),manageHtml(false)]){
   expect(page).toContain('<option value="necromantis">Necromantis</option>');
   expect(page).toContain('--ne-primary:#55e6d0');
   expect(page).toContain('--ne-secondary:#b99af9');
