@@ -162,5 +162,10 @@ test("staging creation uses a separate temporary token and fails closed without 
  assert.ok(!staging.includes("secrets.CLOUDFLARE_API_TOKEN"));
  assert.ok(staging.includes('if [[ -z "$CLOUDFLARE_API_TOKEN" ]]; then'));
  assert.ok(staging.indexOf("exit 1")<staging.indexOf("node plugins/znect-ci-bridge/deploy/public/github-control.mjs"));
- assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,2);
+ const update=workflow.slice(workflow.indexOf("  staging_update_upload:\n"),workflow.indexOf("  control:\n"));
+ assert.ok(update.includes("[cibridge-staging-update]"));
+ assert.ok(update.includes("secrets.CLOUDFLARE_STAGING_API_TOKEN"));
+ assert.ok(!update.includes("secrets.CLOUDFLARE_API_TOKEN"));
+ assert.ok(update.includes("deploy/public/staging-update.mjs"));
+ assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,3);
 });
