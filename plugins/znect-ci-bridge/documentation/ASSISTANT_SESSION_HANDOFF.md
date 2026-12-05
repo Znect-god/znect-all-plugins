@@ -1,4 +1,12 @@
 # CURRENT continuation — 05.12.2026 (supersedes historical entries below)
+Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`; E7 final integration gate open. See EXPANSION_2_0.md and DESIGN_2_0.md.
+
+## E7 — confirmed Standard artifact catalog; last integrated candidate (05.12)
+Exact 04dbc85b CI 47492343938 all four SUCCESS, 757/757 Vitest; actual Chromium MCP and GitHub reviewed downloads. Shared catalog + Standard path/execution synchronization source 46b1a32ebd0993b7c4b741f4aa18f49ab2dba98f CI 47492901372 all four SUCCESS; independent Standard actual disk bytes and combined Web/MCP catalog acceptance passed, no new transport. Design reconciliation bb4f7c15 records exact evidence/limits. Final Standard common reviewed JSON handoff fdf32f02 and real Chromium exact download 9389c596, UI guard test 6411ddbf88078f798dc1b331b6968b26910f87c1; exact CI 47493243330 independent Standard and MCP SUCCESS, main public package step running at observation. Read exact result, fix failures, mark E7 source integration complete only if warranted; E8 comprehensive audit next. AI Core scoped checkpoint ci-bridge MEM-338 atomically saved and verified at dfa1d2de298a7e615a754f9557687fdfb25afc75 on main, records/index with lease/no force, no raw secrets. E8 device/screen-reader/hosted client/cloud measurements and remaining E6 Work/expiry gates not confirmed; E9/E9.5 research/automation planned, E10 release. No 1.0 mutation, cloud deployment, extra branches or paid resources.
+
+---
+
+# CURRENT continuation — 05.12.2026 (supersedes historical entries below)
 Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`; E7 remains open. See EXPANSION_2_0.md and DESIGN_2_0.md for exact evidence and pending gates.
 
 ## E7 — Standard catalog parity and reviewed export consistency (05.12)
