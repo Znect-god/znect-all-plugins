@@ -40,6 +40,7 @@ describe("browser MCP console",()=>{
       const data=name==="diagnose_run"&&args.report_format==="compact-v1"?compact:name==="get_bridge_info"?{service:"znect-ci-bridge",active_mode:"mcp",permissions:"read-only",transport:"bearer-https",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"}:
         name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
         name==="list_recent_runs"?{project:{id:"forge",provider:"circleci"},runs:[{id:runId,projectId:"forge",status:"failed"},{id:baselineId,projectId:"forge",status:"success"}]}:
+        name==="get_run_history"?{history_version:1,source:"circleci_verified_run_window",project_id:"forge",connection_id:"circle",provider:"circleci",read_only:true,history_complete:false,requested_limit:5,observed_runs:1,runs:[{run_id:runId,status:"failed",phase:"ended",created_at:"2026-01-01T00:00:00Z"}]}:
         name==="compare_runs"?{comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,scope:{project_id:"forge",connection_id:"circle",provider:"circleci"},read_only:true,data_trust:"untrusted_ci_output",resolution_verified:false,incomplete:true,compatible:true,diagnostics_incomplete:true,branch_relation:"same",findings:[],job_comparison:{attempt_identity_verified:false,execution_equivalence_verified:false,duration_unit:"ms",test_counts_are_observed_records_not_suite_totals:true,incomplete:true,pairs:[]}}:
         name==="get_job_details"?{...jobScope,job}:
         name==="get_job_logs"?{...jobScope,step_num:7,execution:2,stream:"stderr",output:"test failure",truncated:false}:
@@ -65,6 +66,19 @@ describe("browser MCP console",()=>{
     expect(calls[1].body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",limit:20});
     expect(get("mcp-token").value).toBe("");
     expect(get("mcp-message").textContent).toContain("MCP access verified.");
+    const beforeHistory=calls.length;
+    expect(get("mcp-center-refresh").disabled).toBe(false);
+    await get("mcp-center-refresh").click();
+    expect(calls.length).toBe(beforeHistory+1);
+    expect(calls.at(-1)!.body.params).toMatchObject({name:"get_run_history",arguments:{project_id:"forge",connection_id:"circle",limit:5}});
+    expect(get("mcp-center-message").textContent).toBe("Page check finished. Other connections were not refreshed.");
+    expect(get("mcp-center-rows").children[0].children[0].children.some(n=>n.textContent==="Observed failure")).toBe(true);
+    get("mcp-center-status-filter").value="success";get("mcp-center-status-filter").handlers.change();
+    expect(get("mcp-center-refresh").disabled).toBe(true);
+    get("mcp-center-status-filter").value="failed";get("mcp-center-status-filter").handlers.change();
+    expect(get("mcp-center-refresh").disabled).toBe(false);
+    expect(calls.length).toBe(beforeHistory+1);
+    get("mcp-center-status-filter").value="all";get("mcp-center-status-filter").handlers.change();
     await get("private-security-check").click();
     expect(calls.at(-1)).toMatchObject({path:"/mcp",credentials:"omit",body:{params:{name:"get_bridge_info",arguments:{}}}});
     expect(calls.at(-1)!.headers.get("Authorization")).toBe("Bearer mcp-test-secret");
