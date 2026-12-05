@@ -20,11 +20,11 @@ const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
 describe("browser MCP console",()=>{
   it("uses actual MCP protocol shape, scoped tools, no REST fallback, and clears stale responses",async()=>{
     const nodes:Record<string,Node>={};
-    const get=(id:string)=>nodes[id]??=new Node(["mcp-project","mcp-connection","mcp-job-step","mcp-job-artifact","mcp-job-stream"].includes(id)?"select":"div");
+    const get=(id:string)=>nodes[id]??=new Node(["mcp-project","mcp-connection","mcp-job-step","mcp-job-artifact","mcp-job-stream","mcp-baseline"].includes(id)?"select":"div");
     const document={getElementById:get,createElement:(tag:string)=>new Node(tag)};
     const calls:{path:string;headers:Headers;body:any;credentials?:RequestCredentials}[]=[];
     get("private-security").dataset.enabled="true";
-    const runId="123e4567-e89b-42d3-a456-426614174001";
+    const runId="123e4567-e89b-42d3-a456-426614174001",baselineId="123e4567-e89b-42d3-a456-426614174004";
     const jobId="123e4567-e89b-42d3-a456-426614174002",workflowId="123e4567-e89b-42d3-a456-426614174003";
     get("mcp-job-stream").value="stderr";
     let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,badCompact=false,release:((response:Response)=>void)|undefined;
@@ -39,13 +39,14 @@ describe("browser MCP console",()=>{
       const compact={service:"znect-ci-bridge",diagnostic_report_version:1,report_format:"compact-v1",read_only:true,data_trust:"untrusted_ci_output",project:{id:badCompact?"foreign":"forge",provider:"circleci"},connection:{id:"circle",provider:"circleci"},run:{id:runId,projectId:"forge",status:"failed"},checkpoint_kind:"client_comparison_hint",checkpoint,delivery:args.checkpoint?"delta":"full",unchanged_sections:args.checkpoint?["diagnostics_summary","intelligent_diagnostics"]:[],completeness:{checkpoint_supported:true,immutable_log_snapshot:false,raw_details_omitted:true,full_report_requires_new_read:true,incomplete:true},...(args.checkpoint?{}:{diagnostics_summary:{incomplete:true},intelligent_diagnostics:{status:"available",analysis_version:1,scope:"observed_failed_step_log_excerpts_only",fingerprint_scope:"normalized_rule_signature",evidence_reference_scope:"this_report_only",root_cause_status:"unconfirmed",coverage:{incomplete:true},findings:[],evidence:[]}})};
       const data=name==="diagnose_run"&&args.report_format==="compact-v1"?compact:name==="get_bridge_info"?{service:"znect-ci-bridge",active_mode:"mcp",permissions:"read-only",transport:"bearer-https",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked",ai_client_connection:"not_checked"}:
         name==="list_projects"?{projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]}]}:
-        name==="list_recent_runs"?{runs:[{id:runId,status:"failed"}]}:
+        name==="list_recent_runs"?{project:{id:"forge",provider:"circleci"},runs:[{id:runId,projectId:"forge",status:"failed"},{id:baselineId,projectId:"forge",status:"success"}]}:
+        name==="compare_runs"?{comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,scope:{project_id:"forge",connection_id:"circle",provider:"circleci"},read_only:true,data_trust:"untrusted_ci_output",resolution_verified:false,incomplete:true,compatible:true,diagnostics_incomplete:true,branch_relation:"same",findings:[],job_comparison:{attempt_identity_verified:false,execution_equivalence_verified:false,duration_unit:"ms",test_counts_are_observed_records_not_suite_totals:true,incomplete:true,pairs:[]}}:
         name==="get_job_details"?{...jobScope,job}:
         name==="get_job_logs"?{...jobScope,step_num:7,execution:2,stream:"stderr",output:"test failure",truncated:false}:
         name==="get_job_test_results"?{...jobScope,results:"test report"}:
         name==="list_job_artifacts"?{...jobScope,artifacts:[{path:"report.txt",execution:2},{path:"secrets.json"},{path:"app.apk"}]}:
         name==="get_job_artifact"?{...jobScope,artifact_path:"report.txt",execution:2,content:"report content"}:
-        {run:{id:runId},workflows:partial?[]:[{workflow:{id:workflowId},jobs:[job,{...job,id:runId,projectId:"foreign"}]}],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable",pipeline_errors:{status:"config_error_observed",error_count:1}}:{})};
+        {project:{id:"forge",provider:"circleci"},connection:{id:"circle",provider:"circleci"},run:{id:runId,projectId:"forge"},workflows:partial?[]:[{workflow:{id:workflowId},jobs:[job,{...job,id:runId,projectId:"foreign"}]}],...(partial?{diagnostics_summary:{incomplete:true},workflows_status:"unavailable",pipeline_errors:{status:"config_error_observed",error_count:1}}:{})};
       const payload={jsonrpc:"2.0",id:body.id,result:{content:[{type:"text",text:JSON.stringify(data)}]}};
       const response=name==="list_recent_runs"?new Response("data: "+JSON.stringify(payload)+"\n\n",{headers:{"content-type":"text/event-stream"}}):Response.json(payload);
       if(hold)return new Promise<Response>(resolve=>{release=resolve;});
@@ -116,6 +117,13 @@ describe("browser MCP console",()=>{
     get("mcp-analysis-discard").click();expect(get("mcp-output").textContent).toBe("");expect(get("mcp-copy-json").disabled).toBe(true);
     badCompact=true;get("mcp-compact").click();await settle();
     expect(get("mcp-details-status").textContent).toBe("Invalid MCP response.");expect(get("mcp-output").textContent).toBe("");expect(get("mcp-delta").disabled).toBe(true);badCompact=false;
+    expect(get("mcp-comparison").hidden).toBe(false);expect(get("mcp-compare").disabled).toBe(true);
+    get("mcp-baseline").value=baselineId;get("mcp-baseline").handlers.change();
+    expect(get("mcp-compare").disabled).toBe(false);get("mcp-compare").click();await settle();
+    expect(calls.at(-1)!.body.params).toMatchObject({name:"compare_runs",arguments:{project_id:"forge",connection_id:"circle",baseline_run_id:baselineId,current_run_id:runId}});
+    expect(get("mcp-analysis").hidden).toBe(false);expect(JSON.parse(get("mcp-output").textContent)).toMatchObject({resolution_verified:false,incomplete:true});
+    get("mcp-baseline").value=runId;get("mcp-baseline").handlers.change();
+    expect(get("mcp-output").textContent).toBe("");expect(get("mcp-compare").disabled).toBe(true);expect(get("mcp-copy-json").disabled).toBe(true);
     // Even when the browser ignores scrollIntoView, the coordinate fallback aligns the panel.
     panel.ignoreScroll=true;panel.top=600;
     get("mcp-runs").children[0].children[1].click();await settle();flushFrames();
@@ -168,9 +176,9 @@ it("keeps the independent MCP dashboard theme selector and semantic palette",()=
  expect(page).toContain('--author-secondary:#d5cdb0');
 });
 
-it("links only existing MCP sections and never advertises an absent comparison panel",()=>{
+it("links existing MCP sections including the observed-run comparison panel",()=>{
  const page=hybridMcpLanding(false),nav=page.match(/<nav class="workspace-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0];
  expect(nav).toBeTruthy();
- for(const id of ["mcp-access-title","mcp-project-center","mcp-details-panel","mcp-job-panel"]){expect(nav).toContain('href="#'+id+'"');expect(page).toContain('id="'+id+'"');}
+ for(const id of ["mcp-access-title","mcp-project-center","mcp-details-panel","mcp-comparison","mcp-job-panel"]){expect(nav).toContain('href="#'+id+'"');expect(page).toContain('id="'+id+'"');}
  expect(nav).not.toContain('href="#run-analysis"');
 });
