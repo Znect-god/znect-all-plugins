@@ -1,4 +1,4 @@
 {
-  "operation": "staging_auth_lifecycle",
-  "request_id": "e8-auth-lifecycle-20261205"
+  "operation": "staging_expiry_start",
+  "request_id": "e8-elapsed-expiry-start-20261205"
 }
