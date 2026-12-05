@@ -1,0 +1,87 @@
+{
+  "source_sha": "554219f0ffda88e37bf901c9180e590949dd0c2a",
+  "engineering_run": 47555700411,
+  "terminal_jobs_success": 4,
+  "archives": [
+    {
+      "artifact_id": 15948091391,
+      "edition": "combined_template",
+      "zip_sha256": "44d9dfff94dabbfffbd532d5cba6d6095d8411ab2952b18c1c277c487d2d19d4",
+      "files": 78,
+      "inner_manifest_entries": null,
+      "license_copies": 1,
+      "private_relay_script_present": false
+    },
+    {
+      "artifact_id": 15947518871,
+      "edition": "unified",
+      "zip_sha256": "a4c9c7d9d4452032d56de54a38a292dfe0568aa13fd262ea3d1139724a9c96a5",
+      "files": 205,
+      "inner_manifest_entries": 204,
+      "license_copies": 3,
+      "private_relay_script_present": true
+    },
+    {
+      "artifact_id": 15947434141,
+      "edition": "standard_template",
+      "zip_sha256": "1446c39b214792badfcdeca1cb0cd8c8559dc7a1e3966aa2b3f06b325695b347",
+      "files": 122,
+      "inner_manifest_entries": null,
+      "license_copies": 1,
+      "private_relay_script_present": true
+    },
+    {
+      "artifact_id": 15947387352,
+      "edition": "public",
+      "zip_sha256": "5b97b213d2f9d13aed36fbebdbbb3954106f131e61863ba3b576d63c912540f4",
+      "files": 82,
+      "inner_manifest_entries": 81,
+      "license_copies": 1,
+      "private_relay_script_present": false
+    }
+  ],
+  "archive_checks": {
+    "zip_sha256_matches": 4,
+    "zip_crc_pass": 4,
+    "outer_tar_sha256_matches": 3,
+    "inner_manifest_entries": 285,
+    "license_blob": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
+    "ip_record_blob": "f3b47fc00274d8d8faf1e4591eccf1e0c276f305",
+    "patch_blobs_per_applicable_package": {
+      "scripts/configured-relay.mjs": "12093b2cd3218129012b8aecc40aff571d247e15",
+      "scripts/configured-relay.d.mts": "a7066cab5100d4ea761e0bea2815ef857cf7cc00",
+      "test/configured-relay.node.mjs": "a84af4f2992c606eadda52bc7fbc89738e4e048e"
+    },
+    "patch_blob_occurrences_verified": 6
+  },
+  "limited_credential_format_scan": {
+    "files_utf8_scanned": 487,
+    "nontext": 0,
+    "synthetic_positive_controls": 8,
+    "suspicious_sensitive_path_count": 0,
+    "example_config_count": 3,
+    "patterns": [
+      "GitHub classic/app tokens",
+      "GitHub fine-grained PAT",
+      "PEM private-key header",
+      "AWS access-key ID",
+      "Slack token",
+      "Google API key",
+      "JWT-shaped value",
+      "literal uppercase credential assignment"
+    ],
+    "raw_match_occurrences": 20,
+    "raw_matches_per_applicable_package": {
+      "private_key_pem": 4,
+      "aws_access_key_id": 2,
+      "slack_token": 2,
+      "jwt_like": 2
+    },
+    "match_paths": [
+      "test/large-log.test.ts",
+      "test/security.test.ts"
+    ],
+    "review": "All matched lines are explicit redaction test fixtures or assertions using dummy material; duplicated in two packages. Three example configs inspected: only assignment key ZNECT_SETUP_ADMIN_TOKEN is empty. No confirmed credential from these patterns; cannot establish absence of other token formats, encoded secrets, generic high-entropy values, or malicious content."
+  },
+  "limitations": "Checks performed on exact downloaded 554219f0 archives. Public/Combined exclusion is limited to the configured-relay.mjs path; no claim that all private functionality or all possible credentials were audited. Standard/Combined outer tar manifests only. Prior 372 notices not redundantly rehashed for this runtime patch. Not independent security or legal certification."
+}
