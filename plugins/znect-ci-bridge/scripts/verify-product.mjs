@@ -6,6 +6,23 @@ import { pathToFileURL } from "node:url";
 const fail=message=>{throw new Error(message);};
 const sha=/^[a-f0-9]{40}$/;
 const hash=path=>createHash("sha256").update(readFileSync(path)).digest("hex");
+// Verify the machine-readable provenance index against the actual license appendix.
+// This detects missing/inconsistent records, not legal title or authenticity.
+export function verifyTechnologyRegister(license,ip){
+  const reg=ip?.technology_register;
+  if(!Buffer.isBuffer(license)||!reg||reg.record_id!=="ZNECT-IP-0001-A"||
+     reg.appendix!=="LICENSE.md — Appendix A"||reg.license_terms_changed!==false||
+     !sha.test(reg.source_snapshot||"")||!sha.test(reg.license_revision||"")||!sha.test(reg.license_git_blob_sha1||""))fail("Missing or invalid technology register.");
+  const text=license.toString("utf8"),marker="# Appendix A — Znect CI Bridge technology and attribution register";
+  if(text.split(marker).length!==2)fail("Missing or duplicate license technology appendix.");
+  const blob=createHash("sha1").update("blob "+license.length+"\0").update(license).digest("hex");
+  if(blob!==reg.license_git_blob_sha1)fail("License provenance digest mismatch.");
+  const rows=[...text.matchAll(/^### (ZNECT-CIB-TECH-\d{3}) — (.+)\nStatus: (IMPLEMENTED|RESEARCH|REJECTED)\b/gm)].map(x=>({id:x[1],name:x[2],status:x[3]}));
+  if(!Array.isArray(reg.entries)||rows.length<14||rows.length!==reg.entries.length||
+     new Set(rows.map(x=>x.id)).size!==rows.length||
+     rows.some((row,i)=>row.id!==reg.entries[i]?.id||row.name!==reg.entries[i]?.name||row.status!==reg.entries[i]?.status))fail("Technology register inventory mismatch.");
+  return rows.length;
+}
 export function verifyProduct(directory,expectedSourceSha){
   if(typeof directory!=="string"||!directory)fail("Specify the extracted candidate directory.");
   if(expectedSourceSha!==undefined&&!sha.test(expectedSourceSha))fail("Invalid expected source SHA.");
@@ -52,6 +69,7 @@ export function verifyProduct(directory,expectedSourceSha){
   if([...files].some(p=>p.endsWith("/MAINTAINER_AI.md")))fail("Internal AI instructions are not a public package entry.");
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
+  const technologyRecords=verifyTechnologyRegister(readFileSync(join(root,"LICENSE.md")),json("IP_RECORD.json"));
   if(plugin.license!=="LicenseRef-ZNCL-1.1")fail("Unexpected non-commercial license.");
   if(product.format_version!==1||product.product_id!=="znect-ci-bridge"||plugin.id!==product.product_id||plugin.version!==product.product_version||product.release_target!==product.product_version||plugin.product_distribution?.release_target!==product.product_version||product.status!=="source_candidate_not_released"||product.live_verified!==false||product.contains_credentials!==false)fail("Invalid product manifest.");
   if(product.source_sha!==null&&(typeof product.source_sha!=="string"||!sha.test(product.source_sha)))fail("Invalid candidate source identity.");
@@ -64,7 +82,7 @@ export function verifyProduct(directory,expectedSourceSha){
     if(lock.lockfileVersion!==3||Object.keys(lock.packages??{}).some(path=>forbidden.test(path)))fail("Runtime lock isolation mismatch.");
   }
   for(const path of files)if(path.startsWith("standard/editions/mcp/")||path==="standard/src/index.ts"||path==="mcp/wrangler.toml")fail("Runtime isolation mismatch.");
-  return {product_id:product.product_id,product_version:product.product_version,source_sha:product.source_sha,files_verified:files.size,integrity:"passed",authenticity_verified:false,live_verified:false};
+  return {product_id:product.product_id,product_version:product.product_version,source_sha:product.source_sha,files_verified:files.size,technology_records_verified:technologyRecords,integrity:"passed",authenticity_verified:false,live_verified:false};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{if(process.argv.length<3||process.argv.length>4)fail("Usage: node verify-product.mjs /path/to/candidate [expected-source-sha]");console.log(JSON.stringify(verifyProduct(process.argv[2],process.argv[3]),null,2));}
