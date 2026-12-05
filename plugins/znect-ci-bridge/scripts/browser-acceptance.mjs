@@ -284,6 +284,22 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
     assert.ok(await evaluate("document.getElementById('public-key-diagnostic').textContent.includes('129')"));
    };
    await prepare();
+   // Check the native accessible group names, not merely visible legend text.
+   const publicGroup=async(n,name)=>{
+    const tree=await call("DOM.getDocument",{depth:0}),node=await call("DOM.querySelector",{nodeId:tree.root.nodeId,selector:"#public-rows fieldset:nth-child("+n+")"});
+    assert.ok(node.nodeId);
+    const ax=await call("Accessibility.getPartialAXTree",{nodeId:node.nodeId,fetchRelatives:false});
+    assert.ok(ax.nodes.some(x=>x.role?.value==="group"&&x.name?.value===name),"Public project group accessible name");
+   };
+   await publicGroup(1,"Project number 1");
+   await click("public-add");
+   await publicGroup(2,"Project number 2");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#public-rows fieldset:nth-child(2) input')"),true);
+   await evaluate("document.getElementById('ui-language').value='ru';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
+   await publicGroup(2,"Проект № 2");
+   await evaluate("document.getElementById('ui-language').value='en';document.getElementById('ui-language').dispatchEvent(new Event('change'))");
+   await evaluate("document.querySelector('#public-rows fieldset:nth-child(2) button').click()");
+   assert.equal(await evaluate("document.querySelectorAll('#public-rows fieldset').length===1&&document.activeElement===document.getElementById('public-add')"),true);
    // Only intercept the discovery endpoint: saved-session and auth tests below remain real workerd requests.
    await evaluate("window.__originalDiscoveryFetch=window.fetch;window.fetch=async(url,init)=>String(url)==='/public/discover'?Response.json({organizations:[{id:'org',name:'Example',slug:'gh/Example'}],projects:JSON.parse(init.body).orgId?[{id:'one',name:'One',circleProject:'gh/Example/one',repository:'https://github.com/Example/one'},{id:'two',name:'Two',circleProject:'gh/Example/two',repository:''},{id:'bad',name:'Unresolved',circleProject:'',repository:''}]:[],complete:true}):window.__originalDiscoveryFetch(url,init)");
    await click("public-org-find");
@@ -297,6 +313,9 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await click("public-project-append");
    assert.equal(await evaluate("document.querySelectorAll('#public-rows fieldset').length"),3);
    assert.equal(await evaluate("document.querySelectorAll('#public-rows fieldset')[2].querySelectorAll('input')[1].value"),"");
+   await publicGroup(3,"Project number 3");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#public-rows fieldset:nth-child(2) input')"),true);
+   console.log(JSON.stringify({e8_public_project_groups:true,localized_accessible_names:true,manual_add_focus:true,remove_focus:true,discovery_focus:true,android_device_verified:false}));
    await click("public-project-find");
    await until(()=>evaluate("document.querySelectorAll('#public-results input').length===3&&!document.getElementById('public-project-find').disabled"),"public discovery before credential change");
    await evaluate("document.getElementById('public-circle').dispatchEvent(new Event('input'))");
@@ -593,7 +612,20 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    await choose("ui-theme","light");
    await evaluate("document.querySelector('[data-field=name]').value='Keep this name';document.getElementById('setup-add').click()");
    assert.equal(await evaluate("document.querySelectorAll('#setup-projects fieldset').length"),2);
+   const managedGroup=async(container,n,name)=>{
+    const tree=await call("DOM.getDocument",{depth:0}),node=await call("DOM.querySelector",{nodeId:tree.root.nodeId,selector:"#"+container+" fieldset:nth-child("+n+")"});
+    assert.ok(node.nodeId);
+    const ax=await call("Accessibility.getPartialAXTree",{nodeId:node.nodeId,fetchRelatives:false});
+    assert.ok(ax.nodes.some(x=>x.role?.value==="group"&&x.name?.value===name),"Managed project group accessible name "+container);
+   };
+   await managedGroup("setup-projects",2,"Проект № 2");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#setup-projects fieldset:nth-child(2) input')"),true);
    await choose("ui-language","en");
+   await managedGroup("setup-projects",2,"Project number 2");
+   await evaluate("document.querySelector('#setup-projects fieldset:nth-child(2) button').click()");
+   assert.equal(await evaluate("document.querySelectorAll('#setup-projects fieldset').length===1&&document.activeElement===document.getElementById('setup-add')"),true);
+   await evaluate("document.getElementById('setup-add').click()");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#setup-projects fieldset:nth-child(2) input')"),true);
    assert.equal(await evaluate("document.querySelector('[data-field=name]').value"),"Keep this name");
    assert.equal(await evaluate("document.querySelector('#setup-projects label span').textContent"),"Project name");
    await choose("ui-language","ru");
@@ -608,6 +640,8 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    assert.equal(await evaluate("document.getElementById('setup-discover-append').disabled"),false);
    await evaluate("document.getElementById('setup-discover-append').click()");
    assert.equal(await evaluate("[...document.querySelectorAll('#setup-projects [data-field=circleProject]')].some(x=>x.value==='gh/Example/build')"),true);
+   await managedGroup("setup-projects",2,"Проект № 2");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#setup-projects fieldset:nth-child(2) input')"),true);
    assert.equal(await evaluate("document.getElementById('setup-complete').disabled"),true);
    await evaluate("document.getElementById('setup-step-credentials').open=true;document.getElementById('setup-ack').click()");
    assert.equal(await evaluate("document.getElementById('setup-complete').disabled"),false);
@@ -628,6 +662,16 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    assert.equal(await evaluate("document.querySelector('#manage-projects label span').textContent"),"Название проекта");
    await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('manage-status').textContent"),"Loaded");
    assert.equal(await evaluate("document.querySelector('#manage-projects input').value"),"Test");
+   await managedGroup("manage-projects",1,"Project number 1");
+   await evaluate("document.getElementById('manage-add').click()");
+   await managedGroup("manage-projects",2,"Project number 2");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#manage-projects fieldset:nth-child(2) input')"),true);
+   await evaluate("document.getElementById('manage-add').click();document.querySelector('#manage-projects fieldset:nth-child(2) button').click()");
+   await managedGroup("manage-projects",2,"Project number 2");
+   assert.equal(await evaluate("document.activeElement===document.querySelector('#manage-projects fieldset:nth-child(2) button')"),true);
+   await evaluate("document.querySelector('#manage-projects fieldset:nth-child(2) button').click()");
+   assert.equal(await evaluate("document.activeElement===document.getElementById('manage-add')&&document.querySelector('#manage-projects input').value==='Test'"),true);
+   console.log(JSON.stringify({edition,e8_managed_project_groups:true,localized_accessible_names:true,manual_add_focus:true,remove_focus:true,discovery_focus:true,android_device_verified:false}));
    assert.ok(await evaluate("localStorage.length===2 && sessionStorage.length===0"));
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({edition,hosted_setup_localization:true,hosted_manage_localization:true,dynamic_input_preserved:true,language_persistence:true,theme_persistence:true,fixture_only:true}));

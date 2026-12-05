@@ -1004,6 +1004,25 @@ const browser=String.raw`
  var formats=new WeakMap();
  window.bridgeSetUiText=function(node,key){formats.delete(node);delete node.dataset.uiFormat;node.dataset.uiText=key;node.textContent=translate(key);};
  window.bridgeSetUiFormat=function(node,render){delete node.dataset.uiText;node.dataset.uiFormat="1";formats.set(node,render);node.textContent=render(translate);};
+ // Native fieldset names distinguish repeated project editors in assistive technology.
+ // Only intentional user actions move focus; initial hydration never does.
+ window.bridgeRefreshProjectRows=function(container){
+   Array.from(container.children).forEach(function(box,index){
+     var legend=box.querySelector(":scope > legend");
+     if(!legend){legend=document.createElement("legend");box.prepend(legend);}
+     window.bridgeSetUiFormat(legend,tr=>tr("Project number")+" "+(index+1));
+   });
+ };
+ window.bridgeFocusProjectRow=function(box){
+   if(box)box.querySelector("input")?.focus();
+ };
+ window.bridgeRemoveProjectRow=function(container,box,addButton){
+   var neighbor=box.nextElementSibling||box.previousElementSibling;
+   box.remove();window.bridgeRefreshProjectRows(container);
+   // Prefer an adjacent control without opening the mobile keyboard.
+   var target=neighbor&&container.children.length>1?neighbor.querySelector("button"):null;
+   (target||addButton)?.focus();
+ };
  function applyLanguage(){
    root.lang=language.value==="ru"?"ru":"en";
    document.querySelectorAll("[data-ui-text]").forEach(function(node){node.textContent=translate(node.dataset.uiText);});
