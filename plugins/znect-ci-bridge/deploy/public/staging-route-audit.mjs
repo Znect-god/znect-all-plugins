@@ -27,7 +27,7 @@ export function summarize(data){
  for(const e of rows){
   const w=e?.["$workers"],meta=e?.["$metadata"];
   if(!Number.isSafeInteger(e?.timestamp)||e.timestamp<window.from||e.timestamp>window.to||w?.scriptName!==scope.worker||w.eventType!=="fetch"||w.truncated===true){ignored++;continue;}
-  const version=versions[w.scriptVersion?.id];if(!version){ignored++;continue;}
+  const version=Object.hasOwn(versions,w.scriptVersion?.id)?versions[w.scriptVersion.id]:null;if(!version){ignored++;continue;}
   const requestId=w.requestId;
   if(typeof requestId!=="string"||!requestId||requestId.length>256){missing++;continue;}
   const name=route(w.event?.request,meta);
@@ -63,6 +63,7 @@ async function selfTest(){
  assert.equal(summarize(fixture(e({cpuTimeMs:null}))).missing,1);
  assert.equal(summarize(fixture(e({requestId:null}))).missing,1);
  assert.equal(summarize(fixture(e({scriptVersion:{id:"foreign"}}))).ignored,1);
+ assert.equal(summarize(fixture(e({scriptVersion:{id:"__proto__"}}))).ignored,1);
  assert.equal(summarize(fixture({...e(),timestamp:window.to+1})).ignored,1);
  assert.equal(summarize(fixture(e({truncated:true}))).ignored,1);
  assert.equal(summarize(fixture(e({event:{request:{url:"https://evil.example/x",method:"GET"},response:{status:200}}}))).missing,1);
