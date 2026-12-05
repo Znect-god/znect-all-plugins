@@ -145,3 +145,10 @@ it("renders the combined Worker MCP console without a web token field",()=>{
     expect(mcp).toContain(DASHBOARD_CSS);
     expect(DASHBOARD_HTML).toContain(DASHBOARD_CSS);
 });
+
+it("keeps the independent MCP dashboard theme selector and semantic palette",()=>{
+ const page=hybridMcpLanding(false);
+ expect(page).toContain('<option value="necromantis">Necromantis</option>');
+ expect(page).toContain('--ne-primary:#55e6d0');
+ expect(page).toContain('--ne-secondary:#b99af9');
+});
