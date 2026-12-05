@@ -114,7 +114,7 @@ for(const f of fixtures){
  const job={id:f.job,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify",phase:"completed",outcome:"failed",started_at:"2026-01-01T00:00:00Z",ended_at:"2026-01-01T00:00:03Z"}};
  getCi(query("/api/v3/jobs",{"filter[workflow_id]":f.workflow}),{data:[job]});
  getCi("/api/v3/jobs/"+f.job,{data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
- getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
+ getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nAssertionError\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
  getCi("/api/v3/jobs/"+f.job+"/artifacts",{data:[]});
@@ -124,7 +124,7 @@ for(const f of fixtures){
   getCi(p=>p.startsWith("/api/v3/workflows?")&&new URLSearchParams(p.split("?")[1]).get("filter[run_id]")===baseline.run,{data:[{id:baseline.workflow,references:{run:{id:baseline.run}},attributes:{name:"verify",phase:"ended",current_outcome:"failed"}}],page:{next:null}});
   getCi(query("/api/v3/jobs",{"filter[workflow_id]":baseline.workflow}),{data:[baselineJob]});
   getCi("/api/v3/jobs/"+baseline.job,{data:{...baselineJob,attributes:{...baselineJob.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
-  getCi(query("/api/v3/jobs/"+baseline.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\n");
+  getCi(query("/api/v3/jobs/"+baseline.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nAssertionError\n");
   getCi(query("/api/v3/jobs/"+baseline.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"");
   getCi("/api/v3/jobs/"+baseline.job+"/tests","");
  }
