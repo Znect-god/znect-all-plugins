@@ -92,6 +92,31 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   }
   if(encoder.encode(serialized).length>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.");
   check();
-  return {serialized:serialized,complete:report.completeness.export_complete===true,profile:profile};
+  return {serialized:serialized,complete:report.completeness.export_complete===true,profile:profile,bytes:encoder.encode(serialized).length,runs:items.length,failed:failed.length,diagnostics:profile==="summary"?0:report.completeness.diagnostics_returned,diagnosticsOmitted:profile==="summary"};
+}
+// Compact snapshots are scoped to a single run. Delta is a comparison hint,
+// not an immutable log snapshot. Never combine unrelated sections or scopes.
+function prepareCompactPreview(data,project,connection,run,previous){
+  var fail=function(){throw Error("Analysis unavailable or invalid.");};
+  var pattern=/^v1\.[a-f0-9]{64}\.[a-f0-9]{64}\.[a-f0-9]{64}$/;
+  if(!data||data.service!=="znect-ci-bridge"||data.report_format!=="compact-v1"||data.diagnostic_report_version!==1||data.read_only!==true||data.data_trust!=="untrusted_ci_output"||data.response_truncated===true||data.project?.id!==project||data.project.provider!=="circleci"||data.connection?.id!==connection||data.connection.provider!=="circleci"||data.run?.id!==run||data.run.projectId!==project||data.checkpoint_kind!=="client_comparison_hint"||!pattern.test(data.checkpoint)||data.completeness?.checkpoint_supported!==true||data.completeness.immutable_log_snapshot!==false||data.completeness.raw_details_omitted!==true||data.completeness.full_report_requires_new_read!==true||typeof data.completeness.incomplete!=="boolean")fail();
+  var sections=["diagnostics_summary","intelligent_diagnostics"],unchanged=data.unchanged_sections;
+  if(!Array.isArray(unchanged)||unchanged.length>2||new Set(unchanged).size!==unchanged.length||!unchanged.every(x=>sections.includes(x)))fail();
+  var parts=data.checkpoint.split("."),prior;
+  if(previous){
+    if(previous.project?.id!==project||previous.connection?.id!==connection||previous.run?.id!==run||!pattern.test(previous.checkpoint)||data.delivery!=="delta")fail();
+    prior=previous.checkpoint.split(".");if(parts[1]!==prior[1])fail();
+  }else if(data.delivery!=="full"||unchanged.length)fail();
+  var full={...data,delivery:"full",unchanged_sections:[]};
+  for(var i=0;i<sections.length;i++){
+    var key=sections[i],same=unchanged.includes(key);
+    if(previous&&(parts[i+2]===prior[i+2])!==same)fail();
+    if(same){if(!previous||Object.prototype.hasOwnProperty.call(data,key)||!previous[key])fail();full[key]=previous[key];}
+    else if(!data[key]||typeof data[key]!=="object"||Array.isArray(data[key]))fail();
+  }
+  var serialized=JSON.stringify(data,null,2),bytes=new TextEncoder().encode(serialized).length;
+  if(bytes>600000)fail();
+  return {serialized:serialized,bytes:bytes,complete:!data.completeness.incomplete,profile:data.delivery==="delta"?"delta":"compact",checkpoint:data.checkpoint,baseline:previous?.checkpoint||null,unchanged:unchanged.length,full:full};
+}
 }
 `;
