@@ -1,4 +1,12 @@
 # CURRENT continuation — 05.12.2026 (supersedes historical entries below)
+Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`; E7 remains open. See EXPANSION_2_0.md and DESIGN_2_0.md for exact evidence and pending gates.
+
+## E7 — Standard catalog parity and reviewed export consistency (05.12)
+Exact 04dbc85b225277d179a6810b182860e6048f3079 CI 47492343938 all four SUCCESS, 757/757 Vitest, Chromium MCP catalog and exact reviewed downloads in both modes. Common inventory f57b5000, MCP reuse fca69948, Standard 0f71bd24 and RU/EN fea40f86: display safe returned text/archive/APK/other regardless of binary capability; exact path+execution synchronization of catalog and authorized descriptor selection, known size/unknown, project/connection/job/execution and unknown expiry; no new network on filters, disabled unsupported reads, stale artifact output and download status cleared. Browser 0b3b5bdb covers combined Web catalog without binary capability and independent Standard actual disk downloads with selection synchronization; unit 46b1a32e checks safe metadata, separate capability and parallel execution identity. Exact 46b1a32ebd0993b7c4b741f4aa18f49ab2dba98f CI 47492901372 main and both independent jobs SUCCESS, unified compiling at last observation. Design reconciliation bb4f7c15. Standard's old save message inaccurately implied disk completion; fdf32f02 shares tested local JSON helper, exact preview guard for save/copy, keeps preview on failure, discards only after browser handoff; browser exact file and status regression 9389c596 (both intermediate [skip ci]). Need final source engineering trigger/check and fix evidenced failures; no full pass claim for this last save change yet. E7 source reconciliation next, then E8 baseline only after required source integration. Actual Android, real screen reader, complete cloud/client and E6 Work/expiry gates remain open; E9.5 planned. No 1.0 mutation, cloud deployment, extra branches or paid resources.
+
+---
+
+# CURRENT continuation — 05.12.2026 (supersedes historical entries below)
 Canonical branch `ci-bridge-2.0`, project `plugins/znect-ci-bridge/`; E7 remains open. See EXPANSION_2_0.md for exact evidence and pending gates.
 
 ## E7 — MCP artifact inventory accepted, reviewed JSON downloads in progress (05.12)
