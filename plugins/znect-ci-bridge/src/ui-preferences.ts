@@ -12,6 +12,9 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Available text files": "Доступные текстовые файлы",
   "Available downloads": "Доступные загрузки",
   "Unknown size": "Размер неизвестен",
+  "Open GitHub Actions connection to inspect its history.": "Откройте подключение GitHub Actions для просмотра истории.",
+  "Check visible CircleCI connections": "Проверить видимые подключения CircleCI",
+  "GitHub Actions history is checked in its own panel.": "История GitHub Actions проверяется в собственной панели.",
   "Search this artifact page": "Поиск на странице артефактов",
   "View test summary": "Просмотреть сводку тестов",
   "Artifact availability": "Доступность артефакта",
@@ -1010,12 +1013,12 @@ function pipelineObservation(value){
 
 export const PROJECT_CENTER_HELPER=String.raw`
 
-function centerRows(projects){
+function centerRows(projects,includeGithub=false){
  var rows=[],seen=new Set();
  for(var p of projects){
   if(!p||typeof p.id!=="string"||typeof p.name!=="string"||!Array.isArray(p.connections))continue;
   for(var c of p.connections){
-   if(!c||typeof c.id!=="string"||c.provider!=="circleci")continue;
+   if(!c||typeof c.id!=="string"||!(c.provider==="circleci"||includeGithub&&c.provider==="github-actions"))continue;
    var key=JSON.stringify([p.id,c.id,c.provider]);if(seen.has(key))continue;seen.add(key);
    rows.push({key:key,project:p.id,name:p.name,connection:c.id,provider:c.provider});
   }
