@@ -1,4 +1,10 @@
 # CURRENT continuation — 05.12.2026 (supersedes historical entries below)
+
+Canonical branch ci-bridge-2.0, project plugins/znect-ci-bridge. E8 remains OPEN; E9 not started. The previous frozen source 648d28ed and Build a71a43f6 engineering 47497693525 passed 17/17 isolated stages, 6/6 boundary checks, exact locks, 14+7 tests and official config validation; MEM-345 verified. However a new targeted E8 source audit reproduced a CPU amplification issue in the unanchored credential-name regex on ordinary hyphenated log lines: Node22.16.0, exact two regexes, 4097/8193/16385/32769 units ~23/93/370/1454ms, all text unchanged. The streaming limit is 65536 units, so this is reachable on authorized log input; not a measured hosted Worker incident or CPU time. Proposed start-of-name-run guard and conservative ASCII prefix scan tested with 109760 synthetic single-assignment cases, no previously masked fixture value exposed in that test, additional malformed-prefix masking (3505 different outputs); local regex-only max-size ordinary scan under 1ms. Not a complete equivalence proof. This commit applies the correction to shared text and streaming quote checks, keeps exact structured-key grammar, adds long-line and malformed-prefix/ambiguous quote regressions. Engineering acceptance pending: inspect exact four jobs and fix failures; do not claim prior isolated receipt covers this changed runtime. Previous freeze superseded by material security/performance correction. Repin existing guarded Build recipe only after source acceptance, then freeze through acquisition. Actual CircleCI included capacity/fresh approval still required; no dispatch, old grant replay, registry enablement, production/1.0 mutation, new branch, dependency or paid resource. Update scoped Core after validation.
+
+---
+
+# CURRENT continuation — 05.12.2026 (supersedes historical entries below)
 Canonical branch ci-bridge-2.0; project plugins/znect-ci-bridge. E7 engineering complete, E8 OPEN, E9 not begun. Current exact metrics/evidence in RELEASE_ACCEPTANCE_MATRIX.md.
 
 ## E8 — local buffering localization and final reviewed source freeze

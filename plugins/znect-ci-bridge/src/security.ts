@@ -69,10 +69,15 @@ export async function safeEqual(a: string, b: string): Promise<boolean> {
 }
 
 // Credential names, including prefixed environment variables such as CIRCLECI_TOKEN.
-const credentialName = "(?:[A-Za-z][A-Za-z0-9]*[_-])*(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|token|password|passwd|secret|private[_-]?key|authorization|cookie|set-cookie)";
+const credentialSuffix = "(?:api[_-]?key|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|token|password|passwd|secret|private[_-]?key|authorization|cookie|set-cookie)";
+const credentialName = "(?:[A-Za-z][A-Za-z0-9]*[_-])*"+credentialSuffix;
+// Scan only at the start of an ASCII name run, never at every hyphen.
+// Conservative text masking also covers malformed prefixes; structured keys
+// keep the exact historical credential-name grammar.
+const textCredentialName = "(?<![A-Za-z0-9_-])[\"']?(?:[A-Za-z0-9_-]*[_-])?"+credentialSuffix+"\\b";
 const sensitiveField = new RegExp("^"+credentialName+"$", "i");
-const quotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)(\"(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])*(?:\"|(?=\\r?\\n|$))|'(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])*(?:'|(?=\\r?\\n|$)))", "gi");
-const unquotedCredential = new RegExp("([\"']?\\b"+credentialName+"\\b[\"']?[ \\t]*[:=][ \\t]*)([^\"'\\s,;&}]+)", "gi");
+const quotedCredential = new RegExp("("+textCredentialName+"[\"']?[ \\t]*[:=][ \\t]*)(\"(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])*(?:\"|(?=\\r?\\n|$))|'(?:\\\\[^\\r\\n]|[^'\\\\\\r\\n])*(?:'|(?=\\r?\\n|$)))", "gi");
+const unquotedCredential = new RegExp("("+textCredentialName+"[\"']?[ \\t]*[:=][ \\t]*)([^\"'\\s,;&}]+)", "gi");
 
 function secretValues(env:SecretEnv):(string|undefined)[] {
   return [env.CIRCLECI_TOKEN, env.ZNECT_SETUP_ADMIN_TOKEN, env.MCP_ACCESS_TOKEN, env.WEB_ACCESS_TOKEN, env.CIRCLECI_WEBHOOK_SECRET, env.ZNECT_BUILD_GITHUB_TOKEN, env.MCP_INTROSPECTION_CLIENT_SECRET, env.MCP_REQUEST_ACCESS_TOKEN, ...githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS), ...(env.redactionOnlySecrets??[])];

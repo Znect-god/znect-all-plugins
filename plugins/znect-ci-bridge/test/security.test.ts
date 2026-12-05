@@ -13,6 +13,7 @@ import {
   boundedArtifactStream,
   artifactDownloadResponse,
   redactKnownSecrets,
+  createStreamingLineRedactor,
   safeEqual
 } from "../src/security";
 
@@ -144,6 +145,32 @@ describe("redactKnownSecrets", () => {
   it("does not leave a suffix when configured secrets overlap", () => {
     expect(redactKnownSecrets("output common-private-tail", {CIRCLECI_TOKEN:"common",WEB_ACCESS_TOKEN:"common-private-tail"})).toBe("output [REDACTED]");
   });
+  it("keeps credential scanning bounded on long hyphenated noncredential names", () => {
+    const prefix = "a-".repeat(32750);
+    const ordinary = prefix + "ordinary=visible";
+    const quoted = prefix + 'TOKEN="fixture value"';
+    const plain = prefix + "TOKEN=fixture-value";
+    const start = performance.now();
+    expect(redactKnownSecrets(ordinary, {})).toBe(ordinary);
+    expect(redactKnownSecrets(quoted, {})).toBe(prefix + 'TOKEN="[REDACTED]"');
+    expect(redactKnownSecrets(plain, {})).toBe(prefix + "TOKEN=[REDACTED]");
+    const stream = createStreamingLineRedactor({});
+    expect(stream(ordinary)).toBe(ordinary);
+    expect(stream(quoted)).toBe(prefix + 'TOKEN="[REDACTED]"');
+    // Generous regression ceiling, not a throughput or Cloudflare CPU claim.
+    expect(performance.now() - start).toBeLessThan(2000);
+  }, 20000);
+
+  it("preserves conservative text masking and multiline credential rejection", () => {
+    expect(redactKnownSecrets("9bad-TOKEN=fixture-value normal=visible", {}))
+      .toBe("9bad-TOKEN=[REDACTED] normal=visible");
+    expect(redactKnownSecrets('BUILD__TOKEN="fixture value"', {}))
+      .toBe('BUILD__TOKEN="[REDACTED]"');
+    expect(redactKnownSecrets("x-ordinary=visible", {})).toBe("x-ordinary=visible");
+    expect(() => createStreamingLineRedactor({})('9bad-TOKEN="unterminated fixture'))
+      .toThrow("Ambiguous multiline credential.");
+  });
+
   it("leaves unrelated text unchanged when secrets are absent", () => {
     expect(redactKnownSecrets("ordinary output", {})).toBe("ordinary output");
   });
