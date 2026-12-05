@@ -1,4 +1,4 @@
 {
-  "operation": "staging_expiry_finish",
-  "request_id": "e8-elapsed-expiry-finish-20261205"
+  "operation": "staging_observability_inspect",
+  "request_id": "e8-observability-settings-20261205"
 }
