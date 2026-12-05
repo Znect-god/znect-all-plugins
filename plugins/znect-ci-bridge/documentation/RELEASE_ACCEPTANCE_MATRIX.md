@@ -610,3 +610,7 @@ Do not treat an engineering PASS as permission to alter an active service. The r
 ### 05.12.2026 — owner-approved E9 parallel work, separate technology grant
 
 Owner authorizes E9 research while E8 external gates remain OPEN. This supersedes the earlier prohibition on parallel E9 but does not waive any release gate. ZTAL-1.0 additional exact-file technology grant and 14 integration guides added; product remains ZNCL-1.1. Independent rights/security review must include the new grant, dependency scope, guide accuracy and exact packaged notices. Source acceptance pending new engineering run. No deployment/release.
+
+## 05.12.2026 — technology license separation and provenance gate
+
+Owner requested full technology originality audit before further development, separate technology license/register, 75% anti-cloning condition and public comments. [Current technical audit](IP_TECHNOLOGY_AUDIT_2026-12-05.md): 51/51 pinned source occurrences (48 distinct), 14/14 guides; no absolute novelty or legal-title certification. Historical origin evidence preserved. Register moved to TECHNOLOGY_LICENSE.md, prospective ZTAL-1.1 condition for newly expressly catalogued material, existing ZTAL-1.0 grants unchanged; 014 rejected. Public contact https://github.com/Znect-god/znect-all-plugins/issues/41. Product ZNCL-1.1 preserved. Updated license verifier and tests require exact new revision acceptance. E8 independent rights/title, legal review and package/CI checks remain OPEN; no new runtime, deployment or E9 progression in this checkpoint.

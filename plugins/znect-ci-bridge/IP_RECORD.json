@@ -55,11 +55,11 @@
   "technology_register": {
     "record_id": "ZNECT-IP-0001-A",
     "recorded_on": "2026-12-05",
-    "appendix": "LICENSE.md — Appendix A",
+    "appendix": "TECHNOLOGY_LICENSE.md — Appendix A",
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "7b4172ac8a56c4bc9a4ff85fb09ac9fa5dd02d74",
+    "license_git_blob_sha1": "5c710cbcf10c136bb2d0b9766e8b13d9d33d5009",
     "license_terms_changed": true,
     "entries": [
       {
@@ -134,7 +134,7 @@
       }
     ],
     "scope": "Project attribution and evidence register; not worldwide novelty, patent, legal authorship, rights or release certification.",
-    "maintenance": "Preserve historical Appendix A source snapshot, record each new original mechanism, detailed guide and exact commercial material grant with source provenance and tests; preserve previous grants and separate third-party rights.",
+    "maintenance": "Preserve historical TECHNOLOGY_LICENSE.md Appendix A source snapshot, record each new original mechanism, detailed guide and exact commercial material grant with source provenance and tests; preserve previous grants and separate third-party rights.",
     "previous_license_evidence": {
       "revision": "735889d96505294275adbd9fa9ae67097097cfe0",
       "git_blob_sha1": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
@@ -150,21 +150,28 @@
         "revision": "735889d96505294275adbd9fa9ae67097097cfe0",
         "git_blob_sha1": "ac7bfd4329a395693c2f5120d2296e6dbea29946",
         "reason": "Historical ZNCL-1.1 and Appendix A evidence preserved before separate ZTAL-1.0 grant."
+      },
+      {
+        "revision": "90f33bb927d6a849b3054ce71b4b9ccf7d3d3797",
+        "git_blob_sha1": "7b4172ac8a56c4bc9a4ff85fb09ac9fa5dd02d74",
+        "reason": "Product license before register relocation; prior grants preserved."
       }
-    ]
+    ],
+    "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree recorded below.",
+    "current_document_tree": "83d8b549165572bde63f0fd48d5e9de75a4da606"
   },
   "technology_license": {
     "id": "LicenseRef-ZTAL-1.0",
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "641ce9b24f971754960fbb5c04ee3153accaf35f",
+    "license_git_blob_sha1": "5c710cbcf10c136bb2d0b9766e8b13d9d33d5009",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9",
+    "catalog_git_blob_sha1": "74d2ab1c9bd70c981db8afe3f47fbd6e860b8798",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
-    "guide_index_git_blob_sha1": "6d0101483df51e3b4459dc4346c070979f6d0fdf",
+    "guide_index_git_blob_sha1": "da03d35826a26a729cf6f63ab5438aedc7d92282",
     "commercial_entries": [
       "ZNECT-CIB-TECH-001",
       "ZNECT-CIB-TECH-002",
@@ -182,6 +189,21 @@
     ],
     "support_page": "https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md",
     "base_product_license": "LicenseRef-ZNCL-1.1",
-    "approval_status": "owner-approved additional grant for identified original material; independent legal rights/security verification pending"
+    "approval_status": "Existing owner-approved ZTAL-1.0 grant unchanged; prospective ZTAL-1.1 owner decision documented; independent title, legal and exact package acceptance pending.",
+    "previous_grant_evidence": {
+      "revision": "90f33bb927d6a849b3054ce71b4b9ccf7d3d3797",
+      "git_blob_sha1": "641ce9b24f971754960fbb5c04ee3153accaf35f",
+      "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
+    },
+    "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
+    "current_document_tree": "83d8b549165572bde63f0fd48d5e9de75a4da606",
+    "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
+    "prospective_license": {
+      "id": "LicenseRef-ZTAL-1.1",
+      "scope": "Only newly expressly catalogued revisions/material; current entries remain ZTAL-1.0",
+      "minimum_reused_functional_core_percent": 75,
+      "condition": "Commercial derivative product with no demonstrable independent substantive functionality requires prior written permission",
+      "contact": "https://github.com/Znect-god/znect-all-plugins/issues/41"
+    }
   }
 }

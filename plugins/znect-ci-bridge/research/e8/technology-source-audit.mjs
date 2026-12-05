@@ -73,7 +73,7 @@ export function runControls(audit,license,ip,commit,tree){
 // Does not fetch, write refs, call providers, or change the working tree.
 export function auditCheckout(){
   const root=fileURLToPath(new URL("../../",import.meta.url));
-  const license=readFileSync(new URL("../../LICENSE.md",import.meta.url),"utf8");
+  const license=readFileSync(new URL("../../TECHNOLOGY_LICENSE.md",import.meta.url),"utf8");
   const ip=JSON.parse(readFileSync(new URL("../../IP_RECORD.json",import.meta.url),"utf8"));
   const snapshot=ip?.technology_register?.source_snapshot;
   if(typeof snapshot!=="string"||!/^[a-f0-9]{40}$/.test(snapshot))throw Error("snapshot_identity");

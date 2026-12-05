@@ -6,7 +6,8 @@ import {createHash} from "node:crypto";
 import {verifyTechnologyRegister} from "../scripts/verify-product.mjs";
 import {technologyFiles,verifyTechnologyDocs} from "../scripts/stage-technology-docs.mjs";
 import {fileURLToPath} from "node:url";
-const license=readFileSync(new URL("../LICENSE.md",import.meta.url));
+const license=readFileSync(new URL("../TECHNOLOGY_LICENSE.md",import.meta.url));
+const productLicense=readFileSync(new URL("../LICENSE.md",import.meta.url),"utf8");
 const ip=JSON.parse(readFileSync(new URL("../IP_RECORD.json",import.meta.url),"utf8"));
 const clone=()=>structuredClone(ip);
 const rehash=(bytes,record)=>{record.technology_register.license_git_blob_sha1=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");return record;};
@@ -32,3 +33,5 @@ test("technology guide traversal rejected",()=>{const c=structuredClone(catalog)
 test("invalid source path and malformed blob rejected",()=>{const c=structuredClone(catalog);c.entries[0].source_files[0].path="src/../LICENSE.md";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/source identity/);c.entries[0].source_files[0].path="src/registry.ts";c.entries[0].source_files[0].git_blob_sha1="x";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/source identity/);});
 test("shared module cannot claim inconsistent blobs",()=>{const c=structuredClone(catalog),row=c.entries.find(e=>e.id==="ZNECT-CIB-TECH-006");row.source_files.find(f=>f.path==="src/network-budget.ts").git_blob_sha1="0".repeat(40);assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/source identity/);});
 test("mandatory original support link cannot change silently",()=>{const c=structuredClone(catalog);c.support_page="https://example.test";assert.throws(()=>technologyFiles(c,ip.technology_register.entries),/catalog header/);});
+
+test("technology register is separate from unchanged product grant",()=>{assert(!productLicense.includes("# Appendix A — Znect CI Bridge technology and attribution register"));assert(productLicense.includes("TECHNOLOGY_LICENSE.md"));assert(license.toString().includes("LicenseRef-ZTAL-1.1"));assert(license.toString().includes("No retroactive restrictions"));});

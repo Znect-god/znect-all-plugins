@@ -12,7 +12,7 @@ const hash=path=>createHash("sha256").update(readFileSync(path)).digest("hex");
 export function verifyTechnologyRegister(license,ip){
   const reg=ip?.technology_register;
   if(!Buffer.isBuffer(license)||!reg||reg.record_id!=="ZNECT-IP-0001-A"||
-     reg.appendix!=="LICENSE.md — Appendix A"||reg.license_terms_changed!==true||ip?.technology_license?.id!=="LicenseRef-ZTAL-1.0"||
+     reg.appendix!=="TECHNOLOGY_LICENSE.md — Appendix A"||reg.license_terms_changed!==true||ip?.technology_license?.id!=="LicenseRef-ZTAL-1.0"||
      !sha.test(reg.source_snapshot||"")||!sha.test(reg.license_revision||"")||!sha.test(reg.license_git_blob_sha1||""))fail("Missing or invalid technology register.");
   const text=license.toString("utf8"),marker="# Appendix A — Znect CI Bridge technology and attribution register";
   if(text.split(marker).length!==2)fail("Missing or duplicate license technology appendix.");
@@ -73,7 +73,7 @@ export function verifyProduct(directory,expectedSourceSha){
   if([...files].some(p=>p.endsWith("/MAINTAINER_AI.md")))fail("Internal AI instructions are not a public package entry.");
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
-  const technologyRecords=verifyTechnologyRegister(readFileSync(join(root,"LICENSE.md")),json("IP_RECORD.json"));
+  const technologyRecords=verifyTechnologyRegister(readFileSync(join(root,"TECHNOLOGY_LICENSE.md")),json("IP_RECORD.json"));
   const technologyDocs=verifyTechnologyDocs(root);
   for(const mode of ["standard","mcp"]){
     const staged=verifyTechnologyDocs(join(root,mode));

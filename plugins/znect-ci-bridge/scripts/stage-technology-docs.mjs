@@ -30,12 +30,12 @@ export function verifyTechnologyDocs(root){
  const catalogBytes=regular(root,"TECHNOLOGY_CATALOG.json"),catalog=JSON.parse(catalogBytes),ip=JSON.parse(regular(root,"IP_RECORD.json")),reg=ip.technology_license;
  const paths=technologyFiles(catalog,ip.technology_register?.entries);
  const licBytes=regular(root,"LICENSE.md"),grantBytes=regular(root,"TECHNOLOGY_LICENSE.md"),lic=licBytes.toString("utf8"),grant=grantBytes.toString("utf8");
- need(reg?.id==="LicenseRef-ZTAL-1.0"&&reg.source_snapshot===catalog.source_snapshot&&reg.support_page===support&&reg.license_git_blob_sha1===blob(grantBytes)&&reg.catalog_git_blob_sha1===blob(catalogBytes)&&ip.technology_register.license_git_blob_sha1===blob(licBytes),"Technology license evidence mismatch.");
+ need(reg?.id==="LicenseRef-ZTAL-1.0"&&reg.source_snapshot===catalog.source_snapshot&&reg.support_page===support&&reg.license_git_blob_sha1===blob(grantBytes)&&reg.catalog_git_blob_sha1===blob(catalogBytes)&&ip.technology_register.license_git_blob_sha1===blob(grantBytes)&&reg.product_license_git_blob_sha1===blob(licBytes),"Technology license evidence mismatch.");
  need(JSON.stringify(reg.commercial_entries)===JSON.stringify(catalog.entries.filter(e=>e.commercial_grant).map(e=>e.id)),"Technology commercial inventory mismatch.");
- need(lic.includes("# Appendix B — Separate technology commercial-use permission")&&lic.includes("TECHNOLOGY_LICENSE.md")&&grant.includes("LicenseRef-ZTAL-1.0")&&grant.includes(support),"Missing separate technology grant.");
+ need(!lic.includes("# Appendix A — Znect CI Bridge technology and attribution register")&&!lic.includes("# Appendix B — Separate technology commercial-use permission")&&lic.includes("TECHNOLOGY_LICENSE.md")&&grant.includes("# Appendix A — Znect CI Bridge technology and attribution register")&&grant.includes("LicenseRef-ZTAL-1.0")&&grant.includes("LicenseRef-ZTAL-1.1")&&grant.includes(support)&&grant.includes("https://github.com/Znect-god/znect-all-plugins/issues/41"),"Missing separate technology grant.");
  for(const e of catalog.entries){
   const bytes=regular(root,e.guide),doc=bytes.toString("utf8");
-  need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — ")&&doc.includes(catalog.source_snapshot)&&doc.includes(support)&&doc.includes("**Status:** "+e.status),"Technology guide identity mismatch.");
+  need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — ")&&doc.includes(catalog.source_snapshot)&&doc.includes(support)&&doc.includes("**Status:** "+e.status)&&doc.includes("../../TECHNOLOGY_LICENSE.md"),"Technology guide identity mismatch.");
   for(const f of e.source_files)need(doc.includes(f.path)&&doc.includes(f.git_blob_sha1),"Technology guide source mismatch.");
  }
  const indexBytes=regular(root,"documentation/technologies/README.md"),index=indexBytes.toString("utf8");
