@@ -901,6 +901,8 @@ details[data-step-owner]>summary:focus-visible,.step-nav button:focus-visible,.d
 :root[data-theme="light"] .pill{white-space:normal}
 :root[data-theme="dark"]{color-scheme:dark;color:#e8eaf0;background:#11141b}
 :root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
+/* Preserve the classic palette; make enabled form boundaries distinguishable from the panel. */
+:root[data-theme="dark"] :is(input,select,textarea,button):not(:disabled){border-color:#687a91}
 
 /* E7: shared author theme layer; static original corner ornaments, no external assets. */
 :root[data-theme="angelus"]{color-scheme:light;--author-bg:#fff9ec;--author-surface:#fffdf7;--author-raised:#e9eef4;--author-text:#302a21;--author-muted:#635442;--author-primary:#805711;--author-secondary:#365c7b;--author-border:#9b8054;--author-good:#176a45;--author-warn:#815000;--author-error:#a21d2b;--author-action:#805711;--author-action-ink:#ffffff;color:var(--author-text);background:var(--author-bg)}
