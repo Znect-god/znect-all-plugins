@@ -1,6 +1,6 @@
 import { describe,it,expect,vi } from "vitest";
 import { runInNewContext } from "node:vm";
-import { REPORT_EXPORT_HELPERS } from "../src/report-export";
+import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER } from "../src/report-export";
 const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean;bytes:number;runs:number;failed:number;diagnostics:number;diagnosticsOmitted:boolean}>;
 const id="123e4567-e89b-42d3-a456-426614174001",id2="123e4567-e89b-42d3-a456-426614174002";
 const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}]},completeness:{runs_limited:false,events_limited:false}});
@@ -136,5 +136,33 @@ describe("reviewed report preview metadata and compact delivery",()=>{
    expect(()=>compact(full,"forge","other",id)).toThrow("invalid");
    expect(()=>compact({...full,diagnostics_summary:null},"forge","circle",id)).toThrow("invalid");
    expect(()=>compact({...full,completeness:{...full.completeness,immutable_log_snapshot:true}},"forge","circle",id)).toThrow("invalid");
+ });
+});
+
+describe("explicit bounded reviewed JSON download",()=>{
+ function fixture(fail=false){
+   const link={href:"",download:"",click:vi.fn(()=>{if(fail)throw Error("browser blocked");}),remove:vi.fn()};
+   const append=vi.fn(),create=vi.fn((_blob:Blob)=>"blob:fixture"),revoke=vi.fn(),timers:(()=>void)[]=[];
+   const save=runInNewContext(REVIEWED_JSON_SAVE_HELPER+"\nrequestReviewedJsonDownload;",{Blob,URL:{createObjectURL:create,revokeObjectURL:revoke},document:{createElement:()=>link,body:{appendChild:append}},window:{setTimeout:(fn:()=>void)=>timers.push(fn)}}) as (serialized:string,project:string)=>string;
+   return {save,link,append,create,revoke,timers};
+ }
+ it("hands off exact UTF-8 bytes and a safe local filename only after an explicit action",async()=>{
+   const f=fixture(),preview=JSON.stringify({result:"проверка"},null,2);
+   expect(f.save(preview,"../project name")).toContain("completion is not confirmed");
+   expect(f.create).toHaveBeenCalledTimes(1);
+   const blob=f.create.mock.calls[0][0];
+   expect(blob.type).toBe("application/json");expect(await blob.text()).toBe(preview);
+   expect(f.link.download).toMatch(/^znect-ci-report-[A-Za-z0-9_-]+\.json$/);
+   expect(f.link.href).toBe("blob:fixture");expect(f.append).toHaveBeenCalledWith(f.link);expect(f.link.click).toHaveBeenCalledOnce();expect(f.link.remove).toHaveBeenCalledOnce();
+   expect(f.revoke).not.toHaveBeenCalled();f.timers[0]();expect(f.revoke).toHaveBeenCalledWith("blob:fixture");
+ });
+ it("rejects oversized UTF-8 bytes, missing preview and blocked downloads",()=>{
+   const f=fixture();
+   expect(f.save("я".repeat(300001),"forge")).toBe("Export exceeds the size limit.");
+   expect(f.save("","forge")).toBe("Browser download could not be started.");
+   expect(f.create).not.toHaveBeenCalled();
+   const blocked=fixture(true);expect(blocked.save("{}","forge")).toBe("Browser download could not be started.");
+   expect(blocked.revoke).toHaveBeenCalledWith("blob:fixture");expect(blocked.link.remove).toHaveBeenCalledOnce();
+   expect(blocked.timers).toHaveLength(0);
  });
 });
