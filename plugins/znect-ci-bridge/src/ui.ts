@@ -1,7 +1,7 @@
 import { REPORT_EXPORT_HELPERS } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
-import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,workspaceNavigation,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
@@ -19,6 +19,7 @@ ${UI_PREFERENCES_CSS}
 <main>
 <header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only CircleCI dashboard · registered Znect projects</p></div><span class="pill">FREE WEB ACCESS</span></header>
 ${UI_PREFERENCES_HTML}
+${workspaceNavigation("web")}
 <section class="panel" aria-labelledby="access-title">
 <h2 id="access-title" style="font-size:1.05rem;margin:0 0 12px">Secure access</h2>
 <label for="token">Web access token</label>
