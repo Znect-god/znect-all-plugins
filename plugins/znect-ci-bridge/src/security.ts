@@ -674,6 +674,14 @@ export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:Artif
         if(finished)return;
         if(lease.signal.aborted){abort();return;}
         if(r.done){await cleanup(false);c.close();return;}
+        // A provider read may have been pending across the authorization
+        // interval. Recheck before releasing late bytes, not just before read.
+        if(Date.now()-lastCheck>=30_000||sinceCheck+r.value.byteLength>64*1024*1024){
+          if(!await lease.check()){fail("Artifact authorization expired or revoked.");return;}
+          lastCheck=Date.now();sinceCheck=0;
+        }
+        if(finished)return;
+        if(lease.signal.aborted){abort();return;}
         sinceCheck+=r.value.byteLength;c.enqueue(r.value);
       }catch{fail("Artifact transfer interrupted.");}
     },

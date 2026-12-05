@@ -11,6 +11,7 @@ import {
   readBoundedText,
   consumeBoundedBytes,
   boundedArtifactStream,
+  artifactDownloadResponse,
   redactKnownSecrets,
   safeEqual
 } from "../src/security";
@@ -442,5 +443,51 @@ describe("full binary transfer integrity fence",()=>{
   const stream=await boundedArtifactStream(response([data],data.length,{"accept-ranges":"bytes",etag:'"legacy"'}),data.length,signal(),{resourceIdentity:"legacy"});
   expect(stream.validator).toMatch(/^"zb1-[a-f0-9]{64}"$/);
   expect(new Uint8Array(await new Response(stream.body).arrayBuffer())).toEqual(data);
+ });
+});
+
+describe("streamed artifact authorization after delayed reads",()=>{
+ const fixture=(allowed:boolean)=>{
+  let now=1000,controller!:ReadableStreamDefaultController<Uint8Array>,entered!:()=>void;
+  const start=new Promise<void>(resolve=>{entered=resolve;});
+  const time=vi.spyOn(Date,"now").mockImplementation(()=>now);
+  const ac=new AbortController(),cancel=vi.fn(),release=vi.fn(async()=>{}),check=vi.fn(async()=>allowed);
+  const body=new ReadableStream<Uint8Array>({start(c){controller=c;},pull(){entered();},cancel},{highWaterMark:0});
+  const response=artifactDownloadResponse({size:1,body},{signal:ac.signal,reserve:async()=>{},check,release},"demo.apk");
+  return {start,time,controller,ac,cancel,release,check,reader:response.body!.getReader(),advance:(n:number)=>{now+=n;}};
+ };
+ it("withholds late bytes after a persisted grant was revoked while awaiting the provider",async()=>{
+  const f=fixture(false);
+  try{
+   const pending=f.reader.read();const denied=expect(pending).rejects.toThrow("Artifact authorization expired or revoked.");
+   await f.start;f.advance(31_000);f.controller.enqueue(new Uint8Array([42]));
+   await denied;expect(f.check).toHaveBeenCalledOnce();expect(f.release).toHaveBeenCalledOnce();expect(f.cancel).toHaveBeenCalledOnce();
+  }finally{f.time.mockRestore();}
+ });
+ it("delivers a late chunk only after a fresh successful check, without extra checks on fast reads",async()=>{
+  for(const [delay,checks] of [[31_000,1],[1000,0]]){
+   const f=fixture(true);
+   try{
+    const pending=f.reader.read();await f.start;f.advance(delay);f.controller.enqueue(new Uint8Array([42]));f.controller.close();
+    expect((await pending).value).toEqual(new Uint8Array([42]));expect(f.check).toHaveBeenCalledTimes(checks);
+    expect((await f.reader.read()).done).toBe(true);expect(f.release).toHaveBeenCalledOnce();
+   }finally{f.time.mockRestore();}
+  }
+ });
+ it("cancels a pending source read and releases the lease exactly once",async()=>{
+  const f=fixture(false);
+  try{
+   const pending=f.reader.read(),denied=expect(pending).rejects.toThrow("Artifact transfer cancelled.");
+   await f.start;f.ac.abort();await denied;expect(f.cancel).toHaveBeenCalledOnce();expect(f.release).toHaveBeenCalledOnce();
+  }finally{f.time.mockRestore();}
+ });
+ it("rechecks before a chunk would cross the byte interval",async()=>{
+  const chunk=new Uint8Array(32*1024*1024+1),ac=new AbortController();
+  const check=vi.fn(async()=>false),release=vi.fn(async()=>{}),cancel=vi.fn();
+  const body=new ReadableStream<Uint8Array>({start(c){c.enqueue(chunk);c.enqueue(chunk);},cancel},{highWaterMark:0});
+  const reader=artifactDownloadResponse({body,size:2*chunk.byteLength},{signal:ac.signal,reserve:async()=>{},check,release},"fixture.bin").body!.getReader();
+  expect((await reader.read()).value?.byteLength).toBe(chunk.byteLength);expect(check).not.toHaveBeenCalled();
+  await expect(reader.read()).rejects.toThrow("Artifact authorization expired or revoked.");
+  expect(check).toHaveBeenCalledOnce();expect(release).toHaveBeenCalledOnce();expect(cancel).toHaveBeenCalledOnce();
  });
 });
