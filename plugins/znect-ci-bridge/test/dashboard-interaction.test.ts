@@ -17,12 +17,12 @@ class Node {
   setAttribute(key:string,value:string){(this as any)[key]=value;}
   getAttribute(key:string){return (this as any)[key]??null;}
 }
-const runId="123e4567-e89b-42d3-a456-426614174001",jobId="123e4567-e89b-42d3-a456-426614174002";
+const runId="123e4567-e89b-42d3-a456-426614174001",jobId="123e4567-e89b-42d3-a456-426614174002",baselineId="123e4567-e89b-42d3-a456-426614174004";
 const settle=()=>new Promise<void>(resolve=>setImmediate(resolve));
 describe("emitted dashboard interaction",()=>{
   it("loads a selected job, reads only scoped logs, suppresses duplicate and stale requests",async()=>{
     const nodes:Record<string,Node>={};
-    const get=(id:string)=>nodes[id]??=(new Node(["project","connection","job-step","job-stream","job-artifact","job-download-choice","ui-language","ui-theme"].includes(id)?"select":"div"));
+    const get=(id:string)=>nodes[id]??=(new Node(["project","connection","job-step","job-stream","job-artifact","job-download-choice","ui-language","ui-theme","analysis-baseline"].includes(id)?"select":"div"));
     get("ui-theme").value="auto";get("job-stream").value="stdout";
     const root={lang:"en",dataset:{}};
     const media={matches:true,addEventListener(){}};
@@ -64,6 +64,10 @@ describe("emitted dashboard interaction",()=>{
         if(analysisHold)return new Promise<Response>(resolve=>{releaseAnalysis=resolve;});
         return Response.json({}, {status:503});
       }
+      if(url.pathname==="/api/v1/comparison"){
+        expect(url.searchParams.get("baseline_run_id")).toBe(baselineId);expect(url.searchParams.get("current_run_id")).toBe(runId);expect(url.searchParams.get("project_id")).toBe("forge");expect(url.searchParams.get("connection_id")).toBe("circle");expect(url.searchParams.has("report_format")).toBe(false);
+        return Response.json({comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,scope:{project_id:"forge",connection_id:"circle",provider:"circleci"},read_only:true,data_trust:"untrusted_ci_output",resolution_verified:false,incomplete:true,compatible:true,diagnostics_incomplete:true,branch_relation:"same",findings:[],job_comparison:{attempt_identity_verified:false,execution_equivalence_verified:false,duration_unit:"ms",test_counts_are_observed_records_not_suite_totals:true,incomplete:true,pairs:[]}});
+      }
       if(url.pathname==="/api/v1/history"){
         expect(url.searchParams.get("limit")).toBe("5");
         if(centerThrottle)return Response.json({}, {status:429});
@@ -74,7 +78,7 @@ describe("emitted dashboard interaction",()=>{
       if(url.pathname==="/api/v1/runs"){
         if(providerDown)return Response.json({provider_error:"circleci_upstream_error",upstream_http:500,retryable:true},{status:503});
         if(holdRuns)return new Promise<Response>(resolve=>{releaseRuns=resolve;});
-        return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"}]:[]});
+        return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"},{id:baselineId,status:"success",commitMessage:"baseline"}]:[]});
       }
       if(url.pathname==="/api/v1/event-correlations")return Response.json({correlations:[]});
       if(url.pathname==="/api/v1/runs/"+runId)return Response.json(partialRun?{run:{id:runId,status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{reason:"missing_cursor"},pipeline_errors:{status:"config_error_observed",error_count:1},diagnostics_summary:{incomplete:true}}:{run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
@@ -129,6 +133,13 @@ describe("emitted dashboard interaction",()=>{
     expect(get("analysis-message").textContent).toBe("Analysis cancelled.");
     expect(get("analysis-results").children).toHaveLength(0);
     analysisHold=false;
+    get("analysis-baseline").value=baselineId;get("analysis-baseline").handlers.change();
+    expect(get("analysis-compare").disabled).toBe(false);get("analysis-compare").click();await settle();
+    expect(new URL(calls.at(-1)!.path,"https://bridge.example").pathname).toBe("/api/v1/comparison");
+    expect(get("export-panel").hidden).toBe(false);
+    expect(JSON.parse(get("export-preview").textContent)).toMatchObject({comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,resolution_verified:false});
+    get("analysis-baseline").value="";get("analysis-baseline").handlers.change();
+    expect(get("export-panel").hidden).toBe(true);expect(get("export-preview").textContent).toBe("");expect(get("analysis-compare").disabled).toBe(true);
     const workflow=get("details").children[1],line=workflow.children[1];
     line.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("job-panel").hidden).toBe(false);
