@@ -833,7 +833,7 @@ details[data-step-owner]>summary:focus-visible,.step-nav button:focus-visible,.d
 :root[data-theme="dark"] body{background:#11141b;color:#e8eaf0}
 
 /* E7: independent Necromantis palette, shared by existing pages and controls. */
-:root[data-theme="necromantis"]{color-scheme:dark;--ne-bg:#100f19;--ne-surface:#1d192b;--ne-raised:#292039;--ne-text:#f1edf9;--ne-muted:#b9b0cf;--ne-primary:#55e6d0;--ne-secondary:#b99af9;--ne-border:#79658e;--ne-good:#71e1ab;--ne-warn:#f4cc85;--ne-error:#ff9bb4;color:var(--ne-text);background:var(--ne-bg)}
+:root[data-theme="necromantis"]{color-scheme:dark;--ne-bg:#100f19;--ne-surface:#1d192b;--ne-raised:#292039;--ne-text:#f1edf9;--ne-muted:#b9b0cf;--ne-primary:#55e6d0;--ne-secondary:#b99af9;--ne-border:#89769e;--ne-good:#71e1ab;--ne-warn:#f4cc85;--ne-error:#ff9bb4;color:var(--ne-text);background:var(--ne-bg)}
 :root[data-theme="necromantis"] body{background:var(--ne-bg);color:var(--ne-text)}
 :root[data-theme="necromantis"] :is(.panel,.ui-preferences,.discovery-panel,.setup-group,fieldset){background:var(--ne-surface);border-color:var(--ne-border)}
 :root[data-theme="necromantis"] .panel{box-shadow:none}
