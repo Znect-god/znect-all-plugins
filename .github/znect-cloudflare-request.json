@@ -1,4 +1,8 @@
 {
-  "operation": "staging_observability_inspect",
-  "request_id": "p2-shared-repair-module-preflight-20261206-02"
+  "operation": "staging_binary_inactive_upload",
+  "request_id": "p2-shared-repair-binary-upload-20261206-01",
+  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d",
+  "baseline_version": "da7c1f8c-28af-423d-b57f-17f361eab011",
+  "baseline_deployment": "0f27cad8-10a6-450b-8575-b5a03800166a",
+  "module_sha256": "c3f8ac726304d69b7b994fbbaecb025daa4554ff1dfe822be5a6457e68fe3ce6"
 }
