@@ -1,0 +1,456 @@
+{
+  "run_id": 47622150329,
+  "job_id": 145995416815,
+  "source_revision": "7bfff9113aa9599bed1e9266ed6361f658116e48",
+  "run_conclusion": "failure",
+  "core_conclusion": "failure",
+  "cancellation_subexperiment": "pass",
+  "expiry_subexperiment": "failed_before_first_scenario_token_exchange_400",
+  "artifact_id": null,
+  "origin": "exact job stdout JSON; upload skipped after combined step failed",
+  "prepared": {
+    "kind": "streamguard-oauth-dual-observation-prepare",
+    "mode": "normal",
+    "pins": {
+      "src/public-sessions.ts": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+      "src/public-worker.ts": "4da148c4cfd18304ee328abfdacb20dc44bb9916",
+      "src/index.ts": "5a13924294140f24080ac1a6cee58890d944af27",
+      "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+      "src/github-actions-mcp.ts": "2963d7797aff0536f83d2ebebfd19bce992c4b04",
+      "src/public-oauth.ts": "b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87"
+    },
+    "candidate_sha256": {
+      "src/public-sessions.ts": "c0959ceef5609dd4e0f975eefe416955ae13af4bd61ed21c52c7c72c80a7e733",
+      "src/index.ts": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21",
+      "src/read-api.ts": "44c759034fe723bbd6d69307cad3387b6767ca13a0cc40b819da5839f08d88c3",
+      "src/public-worker.ts": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70",
+      "src/public-oauth.ts": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350"
+    },
+    "prior_candidate_sha256": {
+      "src/public-sessions.ts": "5aaba309795337c1ae1ebdaef407466282424acd146d5f4de9f3c6b6c0e688e7",
+      "src/read-api.ts": "90081779077beb42cca292a3f3e1e59d65ccc43bc6eacb565c14f43b9f63ec33",
+      "src/index.ts": "ae464b105af56b6feed0b80e8d641a4fdb97c4a49a82f1359d412cd18b0142cc",
+      "src/github-actions-mcp.ts": "e7effc5d76458092b3afb45e5268c7e49e147477295190c5c459d803100e9937",
+      "src/public-oauth.ts": "ec4fdd78eff577f7afbc97b8af3e6035884ef35c39f3689ff00015bd2bc2303f"
+    },
+    "temporary_copy": true,
+    "product_unchanged": true,
+    "deploy": false
+  },
+  "cancellation": {
+    "kind": "streamguard-oauth-cancel-workerd",
+    "source": "7bfff9113aa9599bed1e9266ed6361f658116e48",
+    "bundle_sha256": [
+      "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+      "5156e3fb001f4d20c541f2b55ba6b5e1ed09150cc41e7e4839d6b79597aa1d9a"
+    ],
+    "rows": [
+      {
+        "kind": "circleci-temporary",
+        "arm": "baseline",
+        "scenario": "abort_final_grant",
+        "elapsed_ms": 61,
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "baseline",
+        "scenario": "abort_final_parent",
+        "elapsed_ms": 35,
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "baseline",
+        "scenario": "abort_final_grant",
+        "elapsed_ms": 22,
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "baseline",
+        "scenario": "abort_final_parent",
+        "elapsed_ms": 225,
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "candidate",
+        "scenario": "abort_final_grant",
+        "elapsed_ms": 20,
+        "result": {
+          "status": 503,
+          "marker": false,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 1,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 1
+          }
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "candidate",
+        "scenario": "abort_final_parent",
+        "elapsed_ms": 13,
+        "result": {
+          "status": 503,
+          "marker": false,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 1,
+            "parents": 2,
+            "other": 0,
+            "finished": 0,
+            "aborted": 1
+          }
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "candidate",
+        "scenario": "abort_final_grant",
+        "elapsed_ms": 18,
+        "result": {
+          "status": 503,
+          "marker": false,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 1,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 1
+          }
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "candidate",
+        "scenario": "abort_final_parent",
+        "elapsed_ms": 15,
+        "result": {
+          "status": 503,
+          "marker": false,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 1,
+            "parents": 2,
+            "other": 0,
+            "finished": 0,
+            "aborted": 1
+          }
+        }
+      }
+    ],
+    "controls": [
+      {
+        "kind": "circleci-temporary",
+        "arm": "baseline",
+        "scenario": "normal",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "baseline",
+        "scenario": "recovery",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "baseline",
+        "scenario": "normal",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "baseline",
+        "scenario": "recovery",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 1,
+            "writes": 0,
+            "injected": 0,
+            "parents": 1,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "candidate",
+        "scenario": "normal",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 0,
+            "parents": 2,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "candidate",
+        "scenario": "recovery",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 3,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 0,
+            "parents": 2,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "candidate",
+        "scenario": "normal",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 0,
+            "parents": 2,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+        }
+      },
+      {
+        "kind": "github-saved",
+        "arm": "candidate",
+        "scenario": "recovery",
+        "result": {
+          "status": 200,
+          "marker": true,
+          "provider_calls": 5,
+          "content_type": "application/json",
+          "invalid_token": false,
+          "storage": {
+            "gets": 2,
+            "writes": 0,
+            "injected": 0,
+            "parents": 2,
+            "other": 0,
+            "finished": 0,
+            "aborted": 0
+          },
+          "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+        }
+      }
+    ],
+    "hosted_verified": false,
+    "external_network": false,
+    "limitations": "Actual local OAuth Worker and real request-local AbortSignal injected by fixture when second grant or parent lookup starts. Delay allows asserting response returned before blocked operation finished. Not external client disconnect, physical DO cancellation, late completion proof or hosted acceptance."
+  },
+  "expiry_preparation": [
+    {
+      "kind": "streamguard-oauth-expiry-prepare",
+      "arm": "baseline",
+      "pins": {
+        "src/public-sessions.ts": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+        "src/public-oauth.ts": "b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "c40cdb075192834f841c9cea21a81f59da38e694d0cdd3337ccaa9e696736a29",
+        "src/public-oauth.ts": "6128d1a7ba49c819a751537310db7636d9670292ae1dd1f978f9097357be6d9b"
+      },
+      "temporary_parent_ms": 10000,
+      "saved_access_token_seconds": 4,
+      "minimum_consent_ms": 2000,
+      "minimum_exchange_seconds": 1,
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-oauth-expiry-prepare",
+      "arm": "candidate",
+      "pins": {
+        "src/public-sessions.ts": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+        "src/public-oauth.ts": "b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "649dc319550faf888fe92a10afb1da0ec1ccebcc9c0d92e66af0f6e8caaf7915",
+        "src/public-oauth.ts": "62ab64042c8d972e9e6a3e3e23b05638f13d5975bd9cbcc562bb7ea9d7be0fdd"
+      },
+      "temporary_parent_ms": 10000,
+      "saved_access_token_seconds": 4,
+      "minimum_consent_ms": 2000,
+      "minimum_exchange_seconds": 1,
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    }
+  ],
+  "diagnosis": {
+    "observed": "grant() expected 200, got 400; test requested TTL below library minimum",
+    "public_reference": "https://github.com/cloudflare/workers-oauth-provider/blob/main/docs/advanced-configuration.md",
+    "correction": "60-second minimum preserved; temporary parent 75s, saved access 60s, consent minimum65s, actual elapsed near-expiry request, four independent fixture workers per arm"
+  }
+}

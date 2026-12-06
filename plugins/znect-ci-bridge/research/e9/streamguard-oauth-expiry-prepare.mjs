@@ -20,13 +20,12 @@ if(arm==='candidate'){
 }
 const changed={},replace=(s,a,b)=>{assert.equal(s.split(a).length,2,a);return s.replace(a,b);};
 const patch=(p,fn)=>{const f=join(dest,p),s=fn(readFileSync(f,'utf8'));writeFileSync(f,s);changed[p]=sha(s);};
-patch('src/public-sessions.ts',s=>replace(s,'const SHORT=60*60*1000,LONG=7*24*60*60*1000;','const SHORT=10000,LONG=7*24*60*60*1000;'));
+patch('src/public-sessions.ts',s=>replace(s,'const SHORT=60*60*1000,LONG=7*24*60*60*1000;','const SHORT=75000,LONG=7*24*60*60*1000;'));
 patch('src/public-oauth.ts',s=>{
- s=replace(s,'g.expiresAt-Date.now()<120000','g.expiresAt-Date.now()<2000');
- s=replace(s,'if(left<60)','if(left<1)');
- // Saved grant: 4s TTL. Temporary parent: original clamp to remaining time.
- s=replace(s,'accessTokenTTL:Math.min(900,left)','accessTokenTTL:Math.min(verified.grant.expiresAt===null?4:900,left)');
+ s=replace(s,'g.expiresAt-Date.now()<120000','g.expiresAt-Date.now()<65000');
+ // Keep the pinned library's minimum 60-second access/refresh TTL intact.
+ s=replace(s,'accessTokenTTL:Math.min(900,left)','accessTokenTTL:Math.min(verified.grant.expiresAt===null?60:900,left)');
  return s;
 });
 for(const [p,h] of Object.entries(pins))assert.equal(blob(readFileSync(join(source,p))),h);
-console.log(JSON.stringify({kind:'streamguard-oauth-expiry-prepare',arm,pins,candidate_sha256:changed,temporary_parent_ms:10000,saved_access_token_seconds:4,minimum_consent_ms:2000,minimum_exchange_seconds:1,temporary_copy:true,product_unchanged:true,deploy:false}));
+console.log(JSON.stringify({kind:'streamguard-oauth-expiry-prepare',arm,pins,candidate_sha256:changed,temporary_parent_ms:75000,saved_access_token_seconds:60,minimum_consent_ms:65000,minimum_exchange_seconds:60,temporary_copy:true,product_unchanged:true,deploy:false}));

@@ -1,3 +1,16 @@
+# 06.12.2026 — E9 cancellation verified, expiry correction
+
+
+## 06.12.2026 — verified request-local cancellation, correct expiry fixture
+
+[CI47622150329](https://github.com/Znect-god/znect-all-plugins/actions/runs/47622150329), exact source 7bfff9113aa9599bed1e9266ed6361f658116e48, terminal FAILURE: cancellation subexperiment passed, later expiry fixture rejected first token exchange400 vs expected200, so combined core job145995416815 failed and artifact upload skipped. Both independent packages PASS. Exact cancellation stdout retained research/e9/streamguard-oauth-cancel-ci-20261206.json blob7a1e530a1a4669b95abdfbbae3d49deced0afa4f, no artifact claimed. Unchanged dual candidate bundle SHA256 5156e3fb001f4d20c541f2b55ba6b5e1ed09150cc41e7e4839d6b79597aa1d9a, 8 comparison rows+8 controls, all4 injected candidate aborts at final grant or parent lookup return503 with no marker before 700ms blocked operation finishes; elapsed candidate20/13/18/15ms, initial provider calls3/5 unchanged, normal/recovery semantic SHA parity, no storage writes. This is actual request-local AbortSignal injection in local workerd, not external client disconnect, proof of physical DO cancellation, or late operation completion.
+
+Expiry fixture failure cause: pinned library rejects token lifetime below60s, as documented in [advanced configuration](https://github.com/cloudflare/workers-oauth-provider/blob/main/docs/advanced-configuration.md) and [changelog](https://github.com/cloudflare/workers-oauth-provider/blob/main/CHANGELOG.md); old 4s/10s test policy was invalid. Correct fixture research/e9/streamguard-oauth-expiry-prepare.mjs blob8c9a7de41be5f04c9d6a534e17546a4861ff76bc, research/e9/streamguard-oauth-expiry-workerd.mjs blob9315eee1214862512791d78dabc4f95e507fb402: temporary parent75s, saved access60s, consent minimum65s, original minimum exchange60s preserved, no library/clock modification. Start pending log near deadline instead of holding provider longer than its existing60s operation budget; four independent local fixtures per arm to reduce test wall time, two arms sequential. No repeat of passed cancellation subexperiment, retry expiry only. Expected8 rows+28 controls; not yet executed. Default product TTL, source, grant, deployment and quotas unchanged.
+
+Additional next candidate drafted but NOT executed/adopted: research/e9/streamguard-oauth-manual-prepare.mjs blobbe2ccbfc24fe7d93764f3850ef29faa9d1fa7fd8 and research/e9/streamguard-oauth-manual-count-workerd.mjs blob0b4c11e727343b68fe64ead6e7864cde97a12829. Replace full public proof fallback for authorized manual aliases with exact shared-first locator/record/pointer verification, one-shot final closure receives deadline signal, no duplicate admission/read/manual quota charges. Aim manual temporary observed13→17 rather than20, not measured yet. Require unchanged initial quotas, provider calls, scope, lifecycle/legacy/abort/storage controls. Draft only; no new architecture/deployment, E9 open; E8/E10 unchanged.
+
+---
+
 # 06.12.2026 — E9 legacy verified, cancellation and expiry trial
 
 
