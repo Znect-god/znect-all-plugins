@@ -1032,6 +1032,35 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Research StreamGuard late fixed-error grant and parent transitions
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-late-error]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          node --check research/e9/streamguard-late-error-prepare.mjs
+          node --check research/e9/streamguard-late-error-workerd.mjs
+          for mode in normal both-omitted; do
+            candidate="$RUNNER_TEMP/streamguard-late-error-$mode"
+            node research/e9/streamguard-late-error-prepare.mjs "$PWD" "$candidate" "$mode" | tee "$RUNNER_TEMP/streamguard-late-error-prepare-$mode.json"
+            ln -s "$PWD/node_modules" "$candidate/node_modules"
+            (
+              cd "$candidate"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+            )
+          done
+          node research/e9/streamguard-late-error-workerd.mjs "$RUNNER_TEMP/streamguard-late-error-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-late-error-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-late-error-result.json"
+          git diff --exit-code -- src research/e9
+      - name: Retain StreamGuard late fixed-error receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-late-error]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-late-error-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-late-error-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3
