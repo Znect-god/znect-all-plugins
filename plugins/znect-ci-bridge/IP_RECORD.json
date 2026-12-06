@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "385653c2ef32c2f3dd1b5045404598fbefbb5731",
+    "license_git_blob_sha1": "b3902688e280c77987a2da37350e8b0a642600e5",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "385653c2ef32c2f3dd1b5045404598fbefbb5731",
+    "license_git_blob_sha1": "b3902688e280c77987a2da37350e8b0a642600e5",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
-    "catalog_git_blob_sha1": "4b0c5c90aaf0a9342b37f22310bdcabbb6b3cda3",
+    "catalog_git_blob_sha1": "169bd964feb64da218e93e461683557bf76d7524",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -907,6 +907,39 @@
           "artifact_id": 15975721602,
           "source_revision": "8c68cfaaaff4fabc93dd1c8eba0c32da42b4ad5a",
           "archive_sha256": "8badc643b387a6e45f0d43a05cc09c9d3b65f724684827c33a9fe5fffaa3e523",
+          "independently_downloaded": false
+        }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "38534e69cc9de086535057f49d5f685d72523787",
+        "harness": "research/e9/streamguard-oauth-legacy-workerd.mjs",
+        "git_blob": "639d09f5b7de13deb6df41fe196597f491d1d3ec",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-dual-prepare.mjs",
+            "git_blob": "0a04352cf8f4bc451f1c28974995d5fb06401d67"
+          }
+        ],
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "4 comparison rows+16 controls, both candidate stale in-flight log denials401, legacy normal reads and current shared precedence, public conflict409 and fresh grant200. Seeded inconsistent historical state is not a public exploit. No new grant or adoption.",
+        "receipt": "research/e9/streamguard-oauth-legacy-ci-20261206.json",
+        "receipt_blob": "08edb635bb0c20c0fc2db58ae8c45aece6b86b5b",
+        "candidate_source_sha256": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350",
+        "additional_candidate_sources": {
+          "src/public-sessions.ts": "c0959ceef5609dd4e0f975eefe416955ae13af4bd61ed21c52c7c72c80a7e733",
+          "src/index.ts": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21",
+          "src/read-api.ts": "44c759034fe723bbd6d69307cad3387b6767ca13a0cc40b819da5839f08d88c3",
+          "src/public-worker.ts": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70",
+          "src/public-oauth.ts": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350"
+        },
+        "ci_receipt": {
+          "run_id": 47621714571,
+          "job_id": 145994052665,
+          "artifact_id": 15976096754,
+          "source_revision": "38534e69cc9de086535057f49d5f685d72523787",
+          "archive_sha256": "5b4430699d201f8a54f6b62bcebbc945f2fd30d37bea1d72048a0ce1f6276af9",
           "independently_downloaded": false
         }
       }

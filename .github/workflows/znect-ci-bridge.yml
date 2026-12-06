@@ -605,6 +605,49 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research StreamGuard OAuth final cancellation and real elapsed expiry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-oauth-expiry]')
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          for script in streamguard-oauth-cancel-workerd streamguard-oauth-expiry-prepare streamguard-oauth-expiry-workerd; do
+            node --check "research/e9/$script.mjs"
+          done
+          candidate="$RUNNER_TEMP/streamguard-oauth-cancel"
+          node research/e9/streamguard-oauth-dual-prepare.mjs "$PWD" "$candidate" | tee "$RUNNER_TEMP/streamguard-oauth-cancel-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+            ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+          )
+          node research/e9/streamguard-oauth-cancel-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$candidate/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-oauth-cancel-workerd.json"
+          for arm in baseline candidate; do
+            target="$RUNNER_TEMP/streamguard-oauth-expiry-$arm"
+            node research/e9/streamguard-oauth-expiry-prepare.mjs "$PWD" "$target" "$arm" | tee "$RUNNER_TEMP/streamguard-oauth-expiry-$arm-prepare.json"
+            ln -s "$PWD/node_modules" "$target/node_modules"
+            (
+              cd "$target"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$target/bundle"
+            )
+          done
+          node research/e9/streamguard-oauth-expiry-workerd.mjs "$RUNNER_TEMP/streamguard-oauth-expiry-baseline/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-oauth-expiry-candidate/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-oauth-expiry-workerd.json"
+          test "$(git hash-object src/public-sessions.ts)" = 03801a35c59bbfae0618c28eef22cf039ce4a848
+          test "$(git hash-object src/public-oauth.ts)" = b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87
+      - name: Retain StreamGuard cancellation and expiry receipts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-oauth-expiry]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-oauth-expiry-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/streamguard-oauth-cancel-*.json
+            ${{ runner.temp }}/streamguard-oauth-expiry-*.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
