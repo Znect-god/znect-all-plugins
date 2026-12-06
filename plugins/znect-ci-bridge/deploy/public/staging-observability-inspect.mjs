@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {fingerprint,refresh} from "./staging-update.mjs";
+import {SOURCE,BASE,TRIAL,binaryFingerprint} from "./staging-binary-preview.mjs";
 import {stagingConfig} from "./oauth-staging-create.mjs";
-export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"e9-staging-catalog-theme-reconcile-20261206-01"});
+export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"p2-shared-repair-staging-preflight-20261206-01"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
 const ORIGIN="https://"+WORKER+".znect699.workers.dev";
-const SOURCE=refresh.baselineSource;
-const ACTIVE=refresh.baseline.version;
-const DEPLOYMENT=refresh.baseline.deployment;
+const ACTIVE=BASE.version;
+const DEPLOYMENT=BASE.deployment;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const sha=/^[a-f0-9]{40}$/;
 const need=(v,code)=>{if(!v)throw Error(code);};
@@ -55,7 +55,11 @@ export async function inspect({account,token},fetcher=fetch){
  need(sha.test(latestSource||""),"latest_source_unknown");
  const activeFingerprint=fingerprint(active,SOURCE);
  let latestCompatible=false;try{latestCompatible=fingerprint(candidate,latestSource)===activeFingerprint;}catch{}
- const versions={latest_version:latest,latest_source:latestSource,latest_is_active:latest===ACTIVE,metadata_matches_active:latestCompatible,active_metadata_verified:true,latest_upload_matches:latest!==ACTIVE&&latestSource===refresh.source&&candidate.annotations?.["workers/message"]===refresh.grant.request_id&&latestCompatible};
+ let exactTrial=false;
+ if(latest===TRIAL.version&&latestSource===SOURCE&&candidate.annotations?.["workers/message"]===TRIAL.message){
+  try{exactTrial=binaryFingerprint(candidate,true)===binaryFingerprint(active,false);}catch{}
+ }
+ const versions={latest_trial_verified:exactTrial,latest_version:latest,latest_source:latestSource,latest_is_active:latest===ACTIVE,metadata_matches_active:latestCompatible,active_metadata_verified:true,latest_upload_matches:latest!==ACTIVE&&latestSource===refresh.source&&candidate.annotations?.["workers/message"]===refresh.grant.request_id&&latestCompatible};
  const health=await json(await fetcher(ORIGIN+"/health",{method:"GET",headers:{accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)}),65536);
  need(health?.status==="ok"&&health.product_version==="2.0.0"&&health.configured_source_sha===SOURCE&&health.legacy_backend==="not_configured","health_mismatch");
  verifyAllocation(await get("/deployments?per_page=1"));
@@ -68,14 +72,15 @@ export async function selfTest(){
  const health={status:"ok",product_version:"2.0.0",configured_source_sha:SOURCE,legacy_backend:"not_configured"};
  const newest="12345678-1234-4321-8765-123456789abc",newSource=refresh.source;
  function ver(id,source){const c=stagingConfig("/fixture/src/public-worker.ts");return {id,annotations:{"workers/tag":source},resources:{bindings:[...Object.entries(c.vars).map(([name,text])=>({name,type:"plain_text",text:name==="ZNECT_PUBLIC_SOURCE_SHA"?source:text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text"},...c.durable_objects.bindings.map((b,i)=>({...b,type:"durable_object_namespace",namespace_id:String(i+1).repeat(32)})),...c.ratelimits.map(b=>({...b,type:"ratelimit"}))],script_runtime:{migration_tag:"public-v2",compatibility_flags:c.compatibility_flags,compatibility_date:c.compatibility_date}}};}
- function mock({changed=false,secondChanged=false,badHealth=false,settingsStatus=200,raw=null,different=false,latestDrift=false,resourceDrift=false,unknown=false,wrongMessage=false}={}){
+ function mock({changed=false,secondChanged=false,badHealth=false,settingsStatus=200,raw=null,different=false,latestDrift=false,resourceDrift=false,unknown=false,wrongMessage=false,trial=false,trialFlagMissing=false}={}){
   let reads=0,lists=0;const calls=[];return {calls,fetcher:async(url,o)=>{calls.push(url);assert.equal(o.method,"GET");assert.equal(o.redirect,"error");
    if(url===ORIGIN+"/health"){assert.equal(o.headers.authorization,undefined);return Response.json(badHealth?{}:health);}
    assert(url.startsWith("https://api.cloudflare.com/client/v4/accounts/"+creds.account+"/workers/scripts/"+WORKER+"/"));
    assert.equal(o.headers.authorization,"Bearer "+creds.token);
    if(url.endsWith("/settings"))return raw!==null?new Response(raw):Response.json({success:true,result:settings},{status:settingsStatus});
-   if(url.endsWith("/versions?per_page=1")){lists++;return Response.json({success:true,result:{items:[{id:different&&!(latestDrift&&lists===2)?newest:ACTIVE}]}});}
+   if(url.endsWith("/versions?per_page=1")){lists++;return Response.json({success:true,result:{items:[{id:trial?TRIAL.version:different&&!(latestDrift&&lists===2)?newest:ACTIVE}]}});}
    if(url.endsWith("/versions/"+ACTIVE))return Response.json({success:true,result:ver(ACTIVE,SOURCE)});
+   if(url.endsWith("/versions/"+TRIAL.version)){const v=ver(TRIAL.version,SOURCE);v.annotations["workers/message"]=TRIAL.message;if(!trialFlagMissing)v.resources.bindings.push({name:"PUBLIC_ARTIFACT_DOWNLOADS",type:"plain_text",text:"true"});return Response.json({success:true,result:v});}
    if(url.endsWith("/versions/"+newest)){const v=ver(newest,newSource);v.annotations["workers/message"]=wrongMessage?"other":refresh.grant.request_id;if(resourceDrift)v.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);if(unknown)delete v.annotations["workers/tag"];return Response.json({success:true,result:v});}
    assert(url.endsWith("/deployments?per_page=1"));reads++;return Response.json({success:true,result:(changed||secondChanged&&reads===2)?{deployments:[]}:allocation});
   }};
@@ -95,7 +100,9 @@ export async function selfTest(){
  m=mock({different:true,resourceDrift:true});r=await inspect(creds,m.fetcher);assert.equal(r.versions.metadata_matches_active,false);
  m=mock({different:true,latestDrift:true});await assert.rejects(inspect(creds,m.fetcher),/latest_changed/);
  m=mock({different:true,unknown:true});await assert.rejects(inspect(creds,m.fetcher),/latest_source_unknown/);
- console.log("E9 read-only staging version reconciliation fixtures PASS");
+ m=mock({trial:true});r=await inspect(creds,m.fetcher);assert.equal(r.versions.latest_trial_verified,true);assert.equal(r.versions.latest_is_active,false);assert.equal(r.mutated,false);
+ m=mock({trial:true,trialFlagMissing:true});r=await inspect(creds,m.fetcher);assert.equal(r.versions.latest_trial_verified,false);
+ console.log("P2 read-only staging version reconciliation fixtures PASS");
 }
 async function main(){
  if(process.argv[2]==="--self-test"){await selfTest();return;}
