@@ -1,0 +1,23 @@
+// Isolated protocol discriminator correction; do not alter the accepted OAuth guard.
+import assert from 'node:assert/strict';
+import {readFileSync,copyFileSync} from 'node:fs';
+import {join,resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+const [source,dest]=process.argv.slice(2,4).map(p=>resolve(p)),mode=process.argv[4]??'normal';
+assert(source&&dest&&['normal','both-omitted'].includes(mode));
+const root=dirname(fileURLToPath(import.meta.url)),prior=join(root,'streamguard-oauth-error-projection-v2-prepare.mjs');
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha=b=>createHash('sha256').update(b).digest('hex');
+assert.equal(blob(readFileSync(prior)),'98201f915141a98088ddce34e340b01630a08305');
+const failed=join(root,'streamguard-client-sdk-v2-failed-ci-20261206.json');
+assert.equal(blob(readFileSync(failed)),'71e697a1383a31d2f1d32004a0d964b4537cf899');
+const proof=JSON.parse(readFileSync(failed,'utf8'));assert.equal(proof.run_conclusion,'failure');assert.equal(proof.observation.rows.length,26);assert(proof.observation.rows.at(-1).client_rejected);
+const old=JSON.parse(execFileSync(process.execPath,[prior,source,dest,mode],{encoding:'utf8'}));
+assert.equal(old.kind,'streamguard-oauth-error-projection-v2-prepare');assert.equal(old.mode,mode);
+const path=join(dest,'src/streamguard-oauth-error-projection.ts'),oauth=join(dest,'src/public-oauth.ts');
+assert.equal(blob(readFileSync(path)),'33fd006beadec5045be0614cf84a631fd3bca6bf');
+assert.equal(sha(readFileSync(oauth)),'f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889');
+copyFileSync(join(root,'streamguard-oauth-error-projection-v3.ts'),path);
+assert.equal(sha(readFileSync(oauth)),old.prior_oauth_sha256);
+console.log(JSON.stringify({kind:'streamguard-oauth-error-projection-v3-prepare',mode,prior_oauth_sha256:old.prior_oauth_sha256,projection_module_sha256:sha(readFileSync(path)),response_cap:8192,response_deadline_ms:1000,temporary_copy:true,product_unchanged:true,deploy:false}));
