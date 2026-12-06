@@ -34,7 +34,9 @@ export function projectArtifactCatalog(inventory:{items:CiArtifact[];paginationV
  const safe:Row[]=[],seen=new Set<string>(),pathCounts=new Map<string,number>(),exactCounts=new Map<string,number>();
  const exact=(a:CiArtifact)=>JSON.stringify([a.path,a.execution??null]);
  for(const a of inventory.items){
-  if(typeof a.id!=="string"||!a.id||seen.has(a.id)||typeof a.path!=="string"||!a.path)throw new ArtifactCatalogError("artifact_catalog_identity_invalid",409);
+  if(typeof a.id!=="string"||!a.id||seen.has(a.id)||typeof a.path!=="string"||!a.path||
+    (a.size!==undefined&&(!Number.isSafeInteger(a.size)||a.size<0))||
+    (a.execution!==undefined&&(!Number.isSafeInteger(a.execution)||a.execution<0||a.execution>10000)))throw new ArtifactCatalogError("artifact_catalog_identity_invalid",409);
   seen.add(a.id);pathCounts.set(a.path,(pathCounts.get(a.path)??0)+1);exactCounts.set(exact(a),(exactCounts.get(exact(a))??0)+1);
   // Only metadata that is safe to disclose and usable as an exact path.
   // Never emit an upstream URL, a redacted alias, or an unsafe artifact path.
