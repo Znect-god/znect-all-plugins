@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "467a2198fe6c328b6ad6246000126dca7f50a419",
+    "license_git_blob_sha1": "06ce9edc420fbb22447522f1a793bd011c740aa8",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "467a2198fe6c328b6ad6246000126dca7f50a419",
+    "license_git_blob_sha1": "06ce9edc420fbb22447522f1a793bd011c740aa8",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "c803632efa62ad62adf12fde2cf72509d026d506",
+    "catalog_git_blob_sha1": "3cfbd0493c140ac9bbde7634fe731bd7b410efca",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -643,8 +643,25 @@
             "git_blob": "af53886d0f04dfb0c344cfd751497850935fa11e"
           }
         ],
-        "evidence_status": "CI_PENDING",
-        "decision": "Request-local internal observation of exact materialized successful bounded v2 REST Response, same final session reauthorization, fail closed for unmatched identity, no explicit final gate body read/reconstruction. Prior exact workerd fixture extended with 20 large character-profile comparisons. CI47615642981 pending. Research-only header; no hosted, resource, CPU, memory, or zero-copy claim. No new grant or adoption."
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "Strict isolated TS and actual local workerd 46 scenario rows pass. 24 exact body hashes/security header parity comparisons; request-local observed Response reuse, one extra session lookup, no extra provider calls; 20 large character-profile pairs 31294–91327 bytes. Revocation/429/error/abort/deadline preserved, after-final-snapshot race remains. No runtime zero-copy, peak memory, CPU or latency claim. No new grant or adoption.",
+        "receipt": "research/e9/streamguard-materialized-response-ci-20261206.json",
+        "receipt_blob": "bcfe01ad860caa22f6be0b62b09a5394d147241e",
+        "candidate_source_sha256": "02f90edba9ad06ddb1ed0c6192c92d6b4fc71bf80c3cd0d43020986e8a957601",
+        "additional_candidate_sources": {
+          "src/read-api.ts": "b9f228faf329b903a72d3fb568b0106f2a7dc39054aebb5ceb582ef0f00e5412",
+          "src/index.ts": "75ea7f2c10b12c89bc486a5136deb5f56537076cf0d130b61c7d4d831f65967a",
+          "src/public-worker.ts": "c4822dba9316bab17a53ebd2c9dc8d9b4bf79d8e46429040700d7a14eb4171f1",
+          "src/public-sessions.ts": "02f90edba9ad06ddb1ed0c6192c92d6b4fc71bf80c3cd0d43020986e8a957601"
+        },
+        "ci_receipt": {
+          "run_id": 47615642981,
+          "job_id": 145975052013,
+          "artifact_id": 15972814774,
+          "source_revision": "93e73672da1d9d558d884ace8a3f9484a8350b06",
+          "archive_sha256": "4f491a7ce9a5044f81808733eb033f046fc93ef53694eb52639784174d9bc818",
+          "independently_downloaded": false
+        }
       }
     ]
   }

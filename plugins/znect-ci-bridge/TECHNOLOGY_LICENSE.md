@@ -283,3 +283,6 @@ StreamGuard final OAuth local Worker research (06.12.2026): research/e9/streamgu
 
 
 StreamGuard materialized response reuse research (06.12.2026): research/e9/streamguard-materialized-response-prepare.mjs blob 057ac19e97f48ba77ef45eb91aa8bcf9184b9052, research/e9/streamguard-materialized-response-workerd.mjs blob af53886d0f04dfb0c344cfd751497850935fa11e; CI evidence pending. Supplemental experimental source and guide text recorded as research only, no new commercial grant or adoption. Previous source allowlist and ZTAL-1.0 permissions unchanged.
+
+
+StreamGuard materialized response local research evidence (06.12.2026): research/e9/streamguard-materialized-response-ci-20261206.json blob bcfe01ad860caa22f6be0b62b09a5394d147241e, 46 expected-outcome rows, no product adoption or new commercial grant. Supplemental code, output and guide text remain research only; prior source allowlist and ZTAL-1.0 permissions unchanged.

@@ -1,0 +1,1764 @@
+{
+  "kind": "streamguard-materialized-response-ci-evidence",
+  "source_revision": "93e73672da1d9d558d884ace8a3f9484a8350b06",
+  "run_id": 47615642981,
+  "job_id": 145975052013,
+  "jobs": [
+    {
+      "name": "Independent mcp package",
+      "id": 145975051816,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Independent standard package",
+      "id": 145975051985,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "TypeScript, tests, audit and Worker dry-run",
+      "id": 145975052013,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Unified verified source candidate (not release)",
+      "id": 145975795934,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "artifact": {
+    "id": 15972814774,
+    "bytes": 3291,
+    "reported_sha256": "4f491a7ce9a5044f81808733eb033f046fc93ef53694eb52639784174d9bc818",
+    "independently_downloaded": false
+  },
+  "origin": "Exact JSON from CI job stdout, not independently downloaded archive",
+  "prepare": {
+    "kind": "streamguard-materialized-response-prepare",
+    "pins": {
+      "src/public-sessions.ts": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+      "src/public-worker.ts": "4da148c4cfd18304ee328abfdacb20dc44bb9916",
+      "src/index.ts": "5a13924294140f24080ac1a6cee58890d944af27",
+      "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65"
+    },
+    "prior_candidate_sha256": "041483bbc0273108e1f655d7cefee94d927641852c21ed03f4f745f4dc304739",
+    "candidate_sha256": {
+      "src/read-api.ts": "b9f228faf329b903a72d3fb568b0106f2a7dc39054aebb5ceb582ef0f00e5412",
+      "src/index.ts": "75ea7f2c10b12c89bc486a5136deb5f56537076cf0d130b61c7d4d831f65967a",
+      "src/public-worker.ts": "c4822dba9316bab17a53ebd2c9dc8d9b4bf79d8e46429040700d7a14eb4171f1",
+      "src/public-sessions.ts": "02f90edba9ad06ddb1ed0c6192c92d6b4fc71bf80c3cd0d43020986e8a957601"
+    },
+    "request_local_observation": true,
+    "product_unchanged": true,
+    "temporary_copy": true,
+    "deploy": false
+  },
+  "workerd": {
+    "kind": "streamguard-materialized-response-workerd",
+    "source": "93e73672da1d9d558d884ace8a3f9484a8350b06",
+    "bundle_sha256": [
+      "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+      "b399d154d7ae753c1fbab7dbb894ec92fd76954adc1327f443aaf50f23ce8c59"
+    ],
+    "rows": [
+      {
+        "kind": "circleci-temporary",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "large_profile",
+        "profile": "ascii",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "427bf8bffe8e7243a83fd7abae3d48541883d1bcc4e2302caf039e3fc8f52bc0",
+          "body_bytes": 31294,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "427bf8bffe8e7243a83fd7abae3d48541883d1bcc4e2302caf039e3fc8f52bc0",
+          "body_bytes": 31294,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "large_profile",
+        "profile": "cjk",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "d8ee7af94c535a3daece7b7e89e3bcb1ccbeb137a53f5adabadaad4f2c900adc",
+          "body_bytes": 91114,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "d8ee7af94c535a3daece7b7e89e3bcb1ccbeb137a53f5adabadaad4f2c900adc",
+          "body_bytes": 91114,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "large_profile",
+        "profile": "emoji",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "5999fb970be02a0d845f7057b705ffe8cfbb711f492dfeb0599b22ca39ac8c93",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "5999fb970be02a0d845f7057b705ffe8cfbb711f492dfeb0599b22ca39ac8c93",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "large_profile",
+        "profile": "escaped",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "b0b27213c9929ea6761fe84a524ba0636ec8dea2164e6cb35acd36ad8482f5f6",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "b0b27213c9929ea6761fe84a524ba0636ec8dea2164e6cb35acd36ad8482f5f6",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "large_profile",
+        "profile": "newlines",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "2cf2b6d0ea6ed8bf4c43264975d693ec328934e8aa2776af1f148a456d258e8f",
+          "body_bytes": 46257,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "2cf2b6d0ea6ed8bf4c43264975d693ec328934e8aa2776af1f148a456d258e8f",
+          "body_bytes": 46257,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "body_bytes": 128,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "body_bytes": 128,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "body_bytes": 38,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "large_profile",
+        "profile": "ascii",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "427bf8bffe8e7243a83fd7abae3d48541883d1bcc4e2302caf039e3fc8f52bc0",
+          "body_bytes": 31294,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "427bf8bffe8e7243a83fd7abae3d48541883d1bcc4e2302caf039e3fc8f52bc0",
+          "body_bytes": 31294,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "large_profile",
+        "profile": "cjk",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "d8ee7af94c535a3daece7b7e89e3bcb1ccbeb137a53f5adabadaad4f2c900adc",
+          "body_bytes": 91114,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "d8ee7af94c535a3daece7b7e89e3bcb1ccbeb137a53f5adabadaad4f2c900adc",
+          "body_bytes": 91114,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "large_profile",
+        "profile": "emoji",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "5999fb970be02a0d845f7057b705ffe8cfbb711f492dfeb0599b22ca39ac8c93",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "5999fb970be02a0d845f7057b705ffe8cfbb711f492dfeb0599b22ca39ac8c93",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "large_profile",
+        "profile": "escaped",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "b0b27213c9929ea6761fe84a524ba0636ec8dea2164e6cb35acd36ad8482f5f6",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "b0b27213c9929ea6761fe84a524ba0636ec8dea2164e6cb35acd36ad8482f5f6",
+          "body_bytes": 61204,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "large_profile",
+        "profile": "newlines",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "2cf2b6d0ea6ed8bf4c43264975d693ec328934e8aa2776af1f148a456d258e8f",
+          "body_bytes": 46257,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "2cf2b6d0ea6ed8bf4c43264975d693ec328934e8aa2776af1f148a456d258e8f",
+          "body_bytes": 46257,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "body_bytes": 128,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "body_bytes": 128,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "body_bytes": 38,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "body_bytes": 1561,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "body_bytes": 1561,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "large_profile",
+        "profile": "ascii",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "bd8db4ac97acab2919cea465349f04f34185aa7c6e702e1584c22867fc4eea59",
+          "body_bytes": 31491,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "bd8db4ac97acab2919cea465349f04f34185aa7c6e702e1584c22867fc4eea59",
+          "body_bytes": 31491,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "large_profile",
+        "profile": "cjk",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "bea3879bc27a1bf734aa13499a983e7a1df7ad67cec962285e4947e743dcd200",
+          "body_bytes": 91327,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "bea3879bc27a1bf734aa13499a983e7a1df7ad67cec962285e4947e743dcd200",
+          "body_bytes": 91327,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "large_profile",
+        "profile": "emoji",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "54fe687bb848367aeee7d62aaa6c13d55efc14d47ea65dbd08571b79365ef3f4",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "54fe687bb848367aeee7d62aaa6c13d55efc14d47ea65dbd08571b79365ef3f4",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "large_profile",
+        "profile": "escaped",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "46017dee6093aec99160b2d38a28b9e445c97067d7288131fa6c7e64a9e0ca83",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "46017dee6093aec99160b2d38a28b9e445c97067d7288131fa6c7e64a9e0ca83",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "large_profile",
+        "profile": "newlines",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "76ed824722a43063a492f87dd975d54e60ca220bf5a61e0fd4b57edde6ac3c11",
+          "body_bytes": 46458,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "76ed824722a43063a492f87dd975d54e60ca220bf5a61e0fd4b57edde6ac3c11",
+          "body_bytes": 46458,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "body_bytes": 56,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "body_bytes": 1561,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "body_bytes": 56,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "body_bytes": 38,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "body_bytes": 1561,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "body_bytes": 1561,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "large_profile",
+        "profile": "ascii",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "bd8db4ac97acab2919cea465349f04f34185aa7c6e702e1584c22867fc4eea59",
+          "body_bytes": 31491,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "bd8db4ac97acab2919cea465349f04f34185aa7c6e702e1584c22867fc4eea59",
+          "body_bytes": 31491,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "large_profile",
+        "profile": "cjk",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "bea3879bc27a1bf734aa13499a983e7a1df7ad67cec962285e4947e743dcd200",
+          "body_bytes": 91327,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "bea3879bc27a1bf734aa13499a983e7a1df7ad67cec962285e4947e743dcd200",
+          "body_bytes": 91327,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "large_profile",
+        "profile": "emoji",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "54fe687bb848367aeee7d62aaa6c13d55efc14d47ea65dbd08571b79365ef3f4",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "54fe687bb848367aeee7d62aaa6c13d55efc14d47ea65dbd08571b79365ef3f4",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "large_profile",
+        "profile": "escaped",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "46017dee6093aec99160b2d38a28b9e445c97067d7288131fa6c7e64a9e0ca83",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "46017dee6093aec99160b2d38a28b9e445c97067d7288131fa6c7e64a9e0ca83",
+          "body_bytes": 61409,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "large_profile",
+        "profile": "newlines",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "76ed824722a43063a492f87dd975d54e60ca220bf5a61e0fd4b57edde6ac3c11",
+          "body_bytes": 46458,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "76ed824722a43063a492f87dd975d54e60ca220bf5a61e0fd4b57edde6ac3c11",
+          "body_bytes": 46458,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "body_bytes": 56,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "body_bytes": 1561,
+          "marker": true,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "body_bytes": 56,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "body_bytes": 38,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "before",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "body_bytes": 38,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "after",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "body_bytes": 1372,
+          "marker": true,
+          "reused": true,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "store-error",
+        "result": {
+          "status": 503,
+          "retry": null,
+          "hash": "e7237031c09a81a759850b5289187f879fcbff0cae4b6ad0da391cdb4c26fe64",
+          "body_bytes": 31,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "abort",
+        "result": {
+          "status": 499,
+          "retry": null,
+          "hash": "30e97378c1aa2ff0da8e8793e12ac4da451ab2a6c89af5e8eb0d72ef87c814d1",
+          "body_bytes": 29,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "deadline",
+        "result": {
+          "status": 503,
+          "retry": null,
+          "hash": "e7237031c09a81a759850b5289187f879fcbff0cae4b6ad0da391cdb4c26fe64",
+          "body_bytes": 31,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "replacement",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "body_bytes": 38,
+          "marker": false,
+          "reused": false,
+          "headers": {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-content-type-options": "nosniff"
+          },
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "provider_calls_before_replacement": 3
+      }
+    ],
+    "fixture_deadline_ms": 1500,
+    "external_network": false,
+    "hosted_verified": false,
+    "limitations": "Actual local SQLite DO and bounded v2 REST routes; synthetic providers. Research marker proves exact request-local observed Response reused without body reading or explicit reconstruction in final gate. Does not prove runtime zero-copy, peak memory, CPU or latency improvements. Existing provider/full-envelope checks retained. Race after final snapshot remains. No hosted, actual socket cancellation, billed calls, MCP, OAuth, direct PAT or legacy acceptance."
+  }
+}

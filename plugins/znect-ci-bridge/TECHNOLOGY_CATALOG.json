@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "2b4b79b5cc74378d81e5fa2877756ed96e505744",
+      "guide_git_blob_sha1": "0adaeb017b97008bd8446cd696e0015593f79472",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -450,8 +450,25 @@
               "git_blob": "af53886d0f04dfb0c344cfd751497850935fa11e"
             }
           ],
-          "evidence_status": "CI_PENDING",
-          "decision": "Request-local internal observation of exact materialized successful bounded v2 REST Response, same final session reauthorization, fail closed for unmatched identity, no explicit final gate body read/reconstruction. Prior exact workerd fixture extended with 20 large character-profile comparisons. CI47615642981 pending. Research-only header; no hosted, resource, CPU, memory, or zero-copy claim. No new grant or adoption."
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "Strict isolated TS and actual local workerd 46 scenario rows pass. 24 exact body hashes/security header parity comparisons; request-local observed Response reuse, one extra session lookup, no extra provider calls; 20 large character-profile pairs 31294–91327 bytes. Revocation/429/error/abort/deadline preserved, after-final-snapshot race remains. No runtime zero-copy, peak memory, CPU or latency claim. No new grant or adoption.",
+          "receipt": "research/e9/streamguard-materialized-response-ci-20261206.json",
+          "receipt_blob": "bcfe01ad860caa22f6be0b62b09a5394d147241e",
+          "candidate_source_sha256": "02f90edba9ad06ddb1ed0c6192c92d6b4fc71bf80c3cd0d43020986e8a957601",
+          "additional_candidate_sources": {
+            "src/read-api.ts": "b9f228faf329b903a72d3fb568b0106f2a7dc39054aebb5ceb582ef0f00e5412",
+            "src/index.ts": "75ea7f2c10b12c89bc486a5136deb5f56537076cf0d130b61c7d4d831f65967a",
+            "src/public-worker.ts": "c4822dba9316bab17a53ebd2c9dc8d9b4bf79d8e46429040700d7a14eb4171f1",
+            "src/public-sessions.ts": "02f90edba9ad06ddb1ed0c6192c92d6b4fc71bf80c3cd0d43020986e8a957601"
+          },
+          "ci_receipt": {
+            "run_id": 47615642981,
+            "job_id": 145975052013,
+            "artifact_id": 15972814774,
+            "source_revision": "93e73672da1d9d558d884ace8a3f9484a8350b06",
+            "archive_sha256": "4f491a7ce9a5044f81808733eb033f046fc93ef53694eb52639784174d9bc818",
+            "independently_downloaded": false
+          }
         }
       ]
     },
