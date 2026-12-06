@@ -85,17 +85,18 @@ test("do not allocate when preflight consumed the reserved testing window",async
 test("do not overwrite concurrent allocation",async()=>{const f=fixture({competing:true});const r=await previewBinary(f.opts);assert(!r.preview_passed&&!r.restored_verified&&r.manual_inspection_required);assert.equal(f.writes.length,1);});
 test("adapter forbids nonstaging destinations and positive candidate allocation",async()=>{let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});});for(const [p,b] of [["/subdomain",{}],["/module/"+stage,undefined],["/versions",new FormData()],["/versions/"+stage,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:next,percentage:100}]}],["/deployments",{strategy:"percentage",versions:[{version_id:BASE.version,percentage:99},{version_id:next,percentage:1}]}]])await assert.rejects(get(p,b));assert.equal(calls,0);});
 
-import {P2_UPLOAD,P2_UPLOAD_GRANT,P2_UPLOAD_PINS,parseP2UploadGrant,verifyP2UploadDelta,p2UploadCloud,uploadP2Inactive} from "../deploy/public/staging-binary-preview.mjs";
+import {P2_UPLOAD,P2_UPLOAD_GRANT,P2_UPLOAD_PINS,parseP2UploadGrant,verifyP2UploadDelta,p2UploadCloud,uploadP2Inactive,DEADLINE_UPLOAD,DEADLINE_UPLOAD_GRANT,DEADLINE_UPLOAD_PINS,verifyDeadlineUploadDelta} from "../deploy/public/staging-binary-preview.mjs";
 const p2next="42345678-1234-4321-8765-123456789abc";
 function p2Fixture(o={}){
+ const profile=o.profile||P2_UPLOAD,grant=profile===DEADLINE_UPLOAD?DEADLINE_UPLOAD_GRANT:P2_UPLOAD_GRANT;
  const old=version(BASE.version),trial=version(next,true);
- for(const [v,id,message] of [[old,P2_UPLOAD.version,P2_UPLOAD.message],[trial,p2next,P2_UPLOAD_GRANT.request_id]]){
-  v.id=id;v.annotations={"workers/tag":P2_UPLOAD.source,"workers/message":message};v.resources.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text=P2_UPLOAD.source;
+ for(const [v,id,message] of [[old,profile.version,profile.message],[trial,p2next,grant.request_id]]){
+  v.id=id;v.annotations={"workers/tag":profile.source,"workers/message":message};v.resources.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text=profile.source;
  }
  if(o.wrongProvenance)old.annotations["workers/message"]="wrong";if(o.drift)trial.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);
  let latest=o.wrongLatest?p2next:old.id,attempts=0,reads=0;const writes=[],probes=[];
  const get=async(path,body)=>{
-  if(path==="/deployments?per_page=1"){reads++;return {deployments:[{id:o.changedAllocation&&reads>2?"wrong":P2_UPLOAD.deployment,versions:[{version_id:old.id,percentage:100}]}]};}
+  if(path==="/deployments?per_page=1"){reads++;return {deployments:[{id:o.changedAllocation&&reads>2?"wrong":profile.deployment,versions:[{version_id:old.id,percentage:100}]}]};}
   if(path==="/versions?per_page=1")return {items:[{id:latest}]};
   if(path==="/subdomain")return {enabled:true,previews_enabled:false};
   if(path==="/schedules")return {schedules:[]};
@@ -105,7 +106,7 @@ function p2Fixture(o={}){
   if(path==="/versions"&&body){writes.push(path);if(o.unknown)throw Error("cloud_outcome_unknown");const m=JSON.parse(await body.get("metadata").text());assert.equal(m.bindings_inherit,"strict");assert.equal(m.bindings.filter(b=>b.type!=="inherit").length,1);assert.equal(m.bindings.find(b=>b.name==="PUBLIC_ARTIFACT_DOWNLOADS").text,"true");assert.deepEqual(Buffer.from(await body.get("index.js").arrayBuffer()),bytes);latest=trial.id;return {id:trial.id};}
   throw Error("unexpected_path");
  };
- return {writes,probes,opts:{get,current:()=>{},verify:async()=>{},probe:async()=>probes.push(true),expectedSha:o.wrongDigest?"0".repeat(64):createHash("sha256").update(bytes).digest("hex"),expectedBytes:bytes.length}};
+ return {writes,probes,opts:{profile,get,current:()=>{},verify:async()=>{},probe:async()=>probes.push(true),expectedSha:o.wrongDigest?"0".repeat(64):createHash("sha256").update(bytes).digest("hex"),expectedBytes:bytes.length}};
 }
 test("P2 upload-only exact grant and source delta",()=>{
  assert.equal(parseP2UploadGrant(P2_UPLOAD_GRANT),P2_UPLOAD_GRANT);
@@ -159,3 +160,27 @@ test("P2 reject stale receipt and rate-limit failure while restoring own deploym
 test("P2 reject provenance, latest, module mismatch before allocation",async()=>{for(const o of [{wrongProvenance:true},{wrongLatest:true},{wrongBytes:true}]){const f=p2TrialFixture(o),r=await previewBinary(f.opts);assert(!r.preview_passed);assert.equal(f.writes.length,0);}});
 test("P2 competing allocation never overwritten",async()=>{const f=p2TrialFixture({competing:true}),r=await previewBinary(f.opts);assert(!r.preview_passed&&!r.restored_verified&&r.manual_inspection_required);assert.equal(f.writes.length,1);});
 test("P2 adapter rejects all uploads and historical IDs, only exact zero-traffic body allowed",async()=>{let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});},P2_PROFILE);for(const [path,body] of [["/versions",new FormData()],["/module/"+TRIAL.version,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:P2_PROFILE.base.version,percentage:99},{version_id:P2_TRIAL.version,percentage:1}]}]])await assert.rejects(get(path,body));assert.equal(calls,0);await get("/deployments",{strategy:"percentage",versions:[{version_id:P2_PROFILE.base.version,percentage:100},{version_id:P2_TRIAL.version,percentage:0}]});assert.equal(calls,1);});
+
+test("deadline upload admits only exact current grant and reviewed operator delta",()=>{
+ assert.equal(parseP2UploadGrant(DEADLINE_UPLOAD_GRANT,DEADLINE_UPLOAD),DEADLINE_UPLOAD_GRANT);
+ for(const q of [P2_UPLOAD_GRANT,{...DEADLINE_UPLOAD_GRANT,source_sha:P2_UPLOAD.source},{...DEADLINE_UPLOAD_GRANT,module_sha256:"0".repeat(64)},{...DEADLINE_UPLOAD_GRANT,activate:true}])assert.throws(()=>parseP2UploadGrant(q,DEADLINE_UPLOAD),/grant_denied/);
+ const names=[...Object.keys(DEADLINE_UPLOAD_PINS),".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ verifyDeadlineUploadDelta(names,p=>DEADLINE_UPLOAD_PINS[p]);
+ assert.throws(()=>verifyDeadlineUploadDelta([...names,"plugins/znect-ci-bridge/src/security.ts"],p=>DEADLINE_UPLOAD_PINS[p]),/source_changed/);
+ assert.throws(()=>verifyDeadlineUploadDelta(names,()=>"0".repeat(40)),/reviewed_delta_changed/);
+});
+test("deadline upload preserves exact allocation and copies module only once",async()=>{
+ const f=p2Fixture({profile:DEADLINE_UPLOAD,readFailures:2}),r=await uploadP2Inactive(f.opts);
+ assert(r.complete&&r.resources_verified&&r.allocation_unchanged&&!r.activated&&!r.production_changed);
+ assert.equal(r.source_sha,DEADLINE_UPLOAD.source);assert.equal(r.baseline_version,DEADLINE_UPLOAD.version);assert.deepEqual(f.writes,["/versions"]);
+ for(const o of [{wrongProvenance:true},{wrongLatest:true},{wrongDigest:true}]){const x=p2Fixture({profile:DEADLINE_UPLOAD,...o});assert(!(await uploadP2Inactive(x.opts)).complete);assert.equal(x.writes.length,0);}
+});
+test("deadline upload rejects unexpected changes and ambiguous writes without replay",async()=>{
+ for(const o of [{wrongBytes:true},{drift:true},{readFailures:5},{readFailures:1,readError:"cloud_http_403"},{changedAllocation:true},{unknown:true}]){
+  const f=p2Fixture({profile:DEADLINE_UPLOAD,...o}),r=await uploadP2Inactive(f.opts);
+  assert(!r.complete&&r.manual_inspection_required);assert.deepEqual(f.writes,["/versions"]);
+ }
+ let calls=0;const get=p2UploadCloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;throw Error("ambiguous");},DEADLINE_UPLOAD);
+ for(const [path,body] of [["/deployments",{}],["/versions/"+P2_UPLOAD.version,undefined],["/module/"+P2_UPLOAD.version,undefined],["/subdomain",{}]])await assert.rejects(get(path,body),/path_denied/);
+ assert.equal(calls,0);await assert.rejects(get("/versions",new FormData()),/cloud_outcome_unknown/);await assert.rejects(get("/versions",new FormData()),/path_denied/);assert.equal(calls,1);
+});

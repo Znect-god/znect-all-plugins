@@ -150,12 +150,11 @@ jobs:
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
           node --test plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs plugins/znect-ci-bridge/test/cloudflare-control.node.mjs
           node .github/scripts/cibridge-web-staging.mjs --self-test
-      - name: Verify exact APK through zero-traffic isolated preview and restore
+      - name: Upload exact inactive module with binary flag (no allocation changes)
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
-          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs
 
   staging_expiry_finish:
