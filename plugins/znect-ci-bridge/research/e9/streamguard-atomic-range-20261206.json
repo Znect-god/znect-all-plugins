@@ -1,0 +1,88 @@
+{
+  "kind": "streamguard-atomic-range-research",
+  "status": "RESEARCH",
+  "commercial_grant": false,
+  "source": "b17395ea281ce3455bd734f166cbb1435d295d66",
+  "previous_cycle": {
+    "run_id": 47611949746,
+    "jobs": 4,
+    "conclusion": "success",
+    "typecheck": "5.9.3",
+    "node": "v22.23.5",
+    "archive_id": 15971487362,
+    "archive_sha256": "d33ef4dfb3642e2954ac1d1dd620b6446d79ffd1a3002b4a63c60e649e7d7173",
+    "independent_download_crc_verified": true,
+    "replay_sha256": "6cbdf65c3b450d4bf94a2fa1273d321aedceb981b3ef518ec89ef7888e07fd6b",
+    "receipt_sha256": [
+      "af1391b3349e5a8d99e8ad2256db700031fac2811362050ab40fff84a238d2d5",
+      "af865963c3de15886160243fd776d769f26020deac886a089caa8196a575bb64",
+      "7737cf12308ba9531611aabdc0814c5e560db038c5052f77b10bbf0f588e2685"
+    ]
+  },
+  "archive": {
+    "path": "research/e9/streamguard-atomic-range-20261206.tar.xz",
+    "git_blob": "9122091ef10e1950354fc0e5483b93c29362b0b4",
+    "sha256": "da928bfcda06005de9398d3b37a8be60a09205d0697026faf67e73354ab1e2c4",
+    "bytes": 5156
+  },
+  "members": [
+    {
+      "path": "streamguard-atomic-range-native.mjs",
+      "git_blob": "d83d8b4dfedd4fc2ee0650ab7a09e533a263a076",
+      "sha256": "d5dee7cad86a0e0a438bde2461755fcf87facd89c360ecbdc4aeb42508d5de2a"
+    },
+    {
+      "path": "atomic-range.json",
+      "git_blob": "a13015ba5b4c64fba1bfab261afcdc5fd9909930",
+      "sha256": "3f3f11c181015ad4fe42b3fc96b4a3f6b86cb9f09a442b9557ea9a065fa0c070"
+    }
+  ],
+  "candidate_sha256": {
+    "large-log.ts": "1233ec5f7f7b87f3b44fb69270053569e6d46eeac152f5415df1da38a74179de",
+    "read-api.ts": "d389bfe3ec7adcd58b20fa1f956ae43e76fa6d95159cc8eb7c6ece07e5a63840"
+  },
+  "native": {
+    "node": "v22.16.0",
+    "tests": 26,
+    "profiles": 8,
+    "moderate_ascii36k": {
+      "logs": [
+        2,
+        1
+      ],
+      "circleci_calls": [
+        6,
+        3
+      ],
+      "github_actions_calls": [
+        10,
+        5
+      ],
+      "source_bytes": [
+        72000,
+        36000
+      ]
+    },
+    "moderate_ascii62k": {
+      "logs": [
+        3,
+        1
+      ],
+      "circleci_calls": [
+        9,
+        3
+      ],
+      "github_actions_calls": [
+        15,
+        5
+      ],
+      "source_bytes": [
+        186000,
+        62000
+      ]
+    },
+    "unchanged_profiles": 4,
+    "full_output_hash_and_snapshot_equal": true
+  },
+  "decision": "Research only. Explicit wider range 64000 units; existing full-envelope checks unchanged. Additional CircleCI byte cap only for wider ranges. No final revocation recheck implemented, large logs require existing range continuation. API behavior changes for wider max_chars, not adopted. Existing output gate kept. No hosted/worker or real provider acceptance."
+}

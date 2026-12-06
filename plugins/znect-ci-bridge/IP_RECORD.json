@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "f0a097f53ad15dacb63c8c34c5844168a4ca47fc",
+    "license_git_blob_sha1": "9850b77230c3805a68ad0a985d552d2ed3acd9f7",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "f0a097f53ad15dacb63c8c34c5844168a4ca47fc",
+    "license_git_blob_sha1": "9850b77230c3805a68ad0a985d552d2ed3acd9f7",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "b2e2b49bda95ef8cfe9c117dcb592d0fdd37481a",
+    "catalog_git_blob_sha1": "63c0ff44531add902802320c311bef47e0153736",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -522,7 +522,23 @@
           "providers/circleci.ts": "aace413da1f5531eea3ea9a84bbcb36db22ba8d610e6958ac44c459a3f976d70",
           "providers/github-actions.d.mts": "c769a83b8f46e8cb3decdf46f67db0b4f6313bf76c1c618ca9c82f4775adbf82"
         },
-        "decision": "Exact grouped native replay: 2353 arm-case privacy checks (accepted subset 1291, denied1062; no unexpected mismatches), 1312 virtual revocation cases,19 actual adapter fixture controls. No strict build/Worker or public privacy acceptance; no revocation window adopted. Archive holds exact source and receipts. No grant. Archived receipts replayed in CI; strict staging failed due to missing scripts; corrected runner requires fresh check."
+        "decision": "Exact grouped native replay: 2353 arm-case privacy checks (accepted subset 1291, denied1062; no unexpected mismatches), 1312 virtual revocation cases,19 actual adapter fixture controls. No strict build/Worker or public privacy acceptance; no revocation window adopted. Archive holds exact source and receipts. No grant. Archived receipts replayed in CI; strict staging failed due to missing scripts; corrected runner requires fresh check. Corrected staging CI47611949746 4/4 PASS; strict TypeScript5.9.3 of prior backpressure candidate PASS, no public acceptance."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/streamguard-atomic-range-20261206.tar.xz",
+        "git_blob": "9122091ef10e1950354fc0e5483b93c29362b0b4",
+        "receipt": "research/e9/streamguard-atomic-range-20261206.json",
+        "receipt_blob": "05224c2c97e7c36d108f8fe406013fbb03da720e",
+        "candidate_source_sha256": "d389bfe3ec7adcd58b20fa1f956ae43e76fa6d95159cc8eb7c6ece07e5a63840",
+        "additional_candidate_sources": {
+          "large-log.ts": "1233ec5f7f7b87f3b44fb69270053569e6d46eeac152f5415df1da38a74179de",
+          "read-api.ts": "d389bfe3ec7adcd58b20fa1f956ae43e76fa6d95159cc8eb7c6ece07e5a63840"
+        },
+        "raw_archive": "research/e9/streamguard-atomic-range-20261206.tar.xz",
+        "raw_archive_blob": "9122091ef10e1950354fc0e5483b93c29362b0b4",
+        "decision": "26 native actual Standard route fixture controls PASS; 2/3→1 source reads for moderate ASCII logs with exact full snapshot/output parity. Existing full envelope gates retained. Wider range API not adopted, no final reauthorization or strict new candidate/hosted/client acceptance."
       }
     ]
   }

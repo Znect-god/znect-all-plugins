@@ -430,6 +430,31 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research StreamGuard bounded full response in independent Standard
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-atomic-range]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
+          archive="$research/streamguard-atomic-range-20261206.tar.xz"
+          echo 'da928bfcda06005de9398d3b37a8be60a09205d0697026faf67e73354ab1e2c4  '"$archive" | sha256sum -c -
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          tar -xJf "$archive" -C "$work" --no-same-owner --no-same-permissions
+          (cd "$work"; printf '%s\n' 'd5dee7cad86a0e0a438bde2461755fcf87facd89c360ecbdc4aeb42508d5de2a  streamguard-atomic-range-native.mjs' '3f3f11c181015ad4fe42b3fc96b4a3f6b86cb9f09a442b9557ea9a065fa0c070  atomic-range.json' | sha256sum -c -)
+          node --experimental-transform-types "$work/streamguard-atomic-range-native.mjs" "$PWD" > "$RUNNER_TEMP/streamguard-atomic-range-native.json"
+          node --input-type=module -e 'import assert from "node:assert/strict";import {readFileSync} from "node:fs";const omit=({node,...rest})=>rest;assert.deepEqual(omit(JSON.parse(readFileSync(process.argv[1]))),omit(JSON.parse(readFileSync(process.argv[2]))));' "$work/atomic-range.json" "$RUNNER_TEMP/streamguard-atomic-range-native.json"
+          test "$(git hash-object src/read-api.ts)" = ea4cdfc5b05f186c13ca7c8223a08e9130871e65
+      - name: Retain StreamGuard bounded full response research
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-atomic-range]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-atomic-range-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-atomic-range-native.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual Standard Worker bundle evidence (not legal approval)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
