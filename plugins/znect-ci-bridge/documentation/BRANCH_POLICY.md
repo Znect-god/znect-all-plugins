@@ -1,6 +1,9 @@
 # Cibridge — каноническая структура версии 2.0
 
-**Действующее решение 03.12.2026: `ci-bridge-2.0` — единственная каноническая рабочая ветка; `ci-bridge-experimental` сохраняется для экспериментов.** Остальные четыре Cibridge refs — исторические до проверки внешних привязок и удаления. Ниже сохранён предыдущий контрольный документ как историческое доказательство, а не активная схема.
+**07.12.2026 — current owner decision / действующее решение владельца.** For Znect Cibridge development, acceptance and deployment use only `ci-bridge-2.0`, path `plugins/znect-ci-bridge`; verify actual 2.0 runtime identity and authorization before reading. Astra and other agents must not automatically fall back to 1.0/Public Candidate, replay legacy requests, or develop from main/archive/old refs. If a valid 2.0 connection is unavailable, record a blocker; use only separately authorized evidence, never guess credentials. Existing live 1.0 infrastructure is not shut down by source archival; migration and rollback verification are separate release gates. External users choose their own authorized deployment. All five obsolete refs, including experimental, are frozen and prepared for later deletion, not deleted. Other projects are unaffected. [Archive and deletion queue](https://github.com/Znect-god/znect-all-plugins/blob/main/archives/cibridge/README.md).
+
+
+**Историческое решение от 03.12.2026, заменённое решением от 07.12.2026.**
 
 
 ## 03.12.2026 — окончательная структура Cibridge 2.0

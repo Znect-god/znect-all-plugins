@@ -1,5 +1,8 @@
 # Znect All Plugins
 
+**07.12.2026 — current owner decision / действующее решение владельца.** For Znect Cibridge development, acceptance and deployment use only `ci-bridge-2.0`, path `plugins/znect-ci-bridge`; verify actual 2.0 runtime identity and authorization before reading. Astra and other agents must not automatically fall back to 1.0/Public Candidate, replay legacy requests, or develop from main/archive/old refs. If a valid 2.0 connection is unavailable, record a blocker; use only separately authorized evidence, never guess credentials. Existing live 1.0 infrastructure is not shut down by source archival; migration and rollback verification are separate release gates. External users choose their own authorized deployment. All five obsolete refs, including experimental, are frozen and prepared for later deletion, not deleted. Other projects are unaffected. [Archive and deletion queue](https://github.com/Znect-god/znect-all-plugins/blob/main/archives/cibridge/README.md).
+
+
 **The shared plugin library for the Znect ecosystem.**
 
 This repository is the central home for Znect plugins, integrations, developer tools, experiments, and reusable components. It intentionally keeps projects at different maturity levels in one place, while clearly identifying their status and limitations.
@@ -31,7 +34,7 @@ A status describes maturity, not a guarantee of security. Each plugin must docum
 
 | Plugin | Status | Current version | Purpose |
 |---|---|---:|---|
-| [Znect CI Bridge](plugins/znect-ci-bridge/) | `in-development` | `0.1.0` | Read-only CircleCI diagnostics, webhook inbox and private assistant-report API |
+| [Znect CI Bridge](plugins/znect-ci-bridge/) | `in-development` | `2.0.0` | Read-only CircleCI diagnostics, webhook inbox and private assistant-report API |
 
 ## Required information for every plugin
 

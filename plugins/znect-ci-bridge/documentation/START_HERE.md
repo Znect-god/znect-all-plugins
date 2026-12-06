@@ -1,5 +1,8 @@
 # Znect CI Bridge — универсальное руководство пользователя и администратора
 
+**07.12.2026 — current owner decision / действующее решение владельца.** For Znect Cibridge development, acceptance and deployment use only `ci-bridge-2.0`, path `plugins/znect-ci-bridge`; verify actual 2.0 runtime identity and authorization before reading. Astra and other agents must not automatically fall back to 1.0/Public Candidate, replay legacy requests, or develop from main/archive/old refs. If a valid 2.0 connection is unavailable, record a blocker; use only separately authorized evidence, never guess credentials. Existing live 1.0 infrastructure is not shut down by source archival; migration and rollback verification are separate release gates. External users choose their own authorized deployment. All five obsolete refs, including experimental, are frozen and prepared for later deletion, not deleted. Other projects are unaffected. [Archive and deletion queue](https://github.com/Znect-god/znect-all-plugins/blob/main/archives/cibridge/README.md).
+
+
 **Настройка через ИИ / AI setup:** [Полная универсальная инструкция для ИИ 2.0](AUTONOMOUS_CIRCLECI_FOR_AI.md). Передайте инструкцию своему ИИ; он адаптирует шаблон под ваш клиент и разрешённые проекты. / Give these instructions to your AI assistant; configure your own secure connection.
 
 Актуально на 03.12.2026. Исходный кандидат 2.0.0 проходит контрольную приёмку; действующая размещённая версия 1.0.0 сохраняется. [Критерии 2.0.0](RELEASE_2_0_0.md). [Публичный режим](PUBLIC_SESSIONS.md) — отдельная архитектура, без регистрации, с личными сессиями. Ниже описан существующий самостоятельный режим установки; не вводите токены на старом общем тестовом сервере.
@@ -8,9 +11,9 @@
 Если экземпляр уже развёрнут вашим администратором, начните с раздела 2. Для самостоятельной установки и настройки следуйте разделам 3–8.
 
 
-## Проверка размещённого кандидата (Web и MCP)
+## Проверка размещённой версии 2.0 (Web и MCP)
 
-Откройте https://znect-ci-bridge-public-candidate.znect699.workers.dev/. На основной странице можно использовать собственный токен CircleCI, выбрать проекты и получить два независимых ключа. Если у вас уже есть ключи оригинального моста, откройте [Без MCP](https://znect-ci-bridge-public-candidate.znect699.workers.dev/connect/web) или [MCP](https://znect-ci-bridge-public-candidate.znect699.workers.dev/connect/mcp) и используйте соответствующий существующий ключ. Дополнительный GitHub-репозиторий или Cloudflare-аккаунт для обычного пользователя размещённого кандидата не требуются. Создавать новые ключи без необходимости не нужно. Если личный токен действует, но проектов нет, проверьте авторизацию интеграции CircleCI в GitHub и доступ к репозиторию. Скачивайте/копируйте отчёт только после просмотра его содержимого. Отметка «частично» означает, что полнота данных CircleCI не подтверждена. Не отправляйте токены в чат.
+Используйте только подтверждённый администратором адрес 2.0 и проверяйте идентичность фактической версии и поддерживаемые возможности. Не переключайтесь автоматически на исторический Public Candidate 1.0. Если авторизованный 2.0 endpoint недоступен, зафиксируйте блокер. Не создавайте ключи без необходимости и не передавайте токены в чат.
 
 ## Быстрый старт — для тех, кто впервые пользуется мостом (самостоятельная установка)
 

@@ -1,5 +1,8 @@
 # Znect CI Bridge — 2.0.0 (engineering candidate)
 
+**07.12.2026 — current owner decision / действующее решение владельца.** For Znect Cibridge development, acceptance and deployment use only `ci-bridge-2.0`, path `plugins/znect-ci-bridge`; verify actual 2.0 runtime identity and authorization before reading. Astra and other agents must not automatically fall back to 1.0/Public Candidate, replay legacy requests, or develop from main/archive/old refs. If a valid 2.0 connection is unavailable, record a blocker; use only separately authorized evidence, never guess credentials. Existing live 1.0 infrastructure is not shut down by source archival; migration and rollback verification are separate release gates. External users choose their own authorized deployment. All five obsolete refs, including experimental, are frozen and prepared for later deletion, not deleted. Other projects are unaffected. [Archive and deletion queue](https://github.com/Znect-god/znect-all-plugins/blob/main/archives/cibridge/README.md).
+
+
 **Разработка расширенной 2.0 (04.12.2026):** [утверждённая дорожная карта E1–E9](documentation/EXPANSION_2_0.md) · [дизайн Light/Dark/Necromantis](documentation/DESIGN_2_0.md). E1: исходный код правил интеллектуальной диагностики, опциональные REST/MCP и ручной экспорт реализованы, точечные проверки ядра пройдены. E2: сравнение сборок и ограниченная история реализованы в исходниках; проверка идентичности и диагностических координат усилена, новые интеграционные fixtures ещё не исполнены. E3: чтение больших логов реализовано, компактный AI-протокол и дельты открыты. Далее центр проектов и безопасности, GitHub Actions наряду с CircleCI. Интеграционные проверки и окончательная приёмка открыты. Рабочий 1.0 сохраняется. Единая итоговая приёмка после всего функционала.
 
 
@@ -9,7 +12,7 @@
 
 **Мост между CircleCI и ИИ.** Просматривайте сборки, диагностируйте ошибки, получайте доступные логи и текстовые артефакты, готовьте отчёты для ИИ. Работает с вашими собственными проектами и не изменяет сборки.
 
-**[Открыть CI Bridge](https://znect-ci-bridge-public-candidate.znect699.workers.dev/)** · [Как пользоваться и что нового / Quick start & changelog](documentation/PUBLIC_1_0_0.md) · [Поддержка автора / Support the author](SUPPORT.md)
+**[Руководство 2.0 / 2.0 guide](documentation/START_HERE.md)** · [Поддержка автора / Support the author](SUPPORT.md)
 
 **Лицензия / License: [ZNCL-1.1](LICENSE.md).** [Реестр технологических разработок / Technology attribution register](LICENSE.md#appendix-a--znect-ci-bridge-technology-and-attribution-register) · [IP record](IP_RECORD.json). Разрешены некоммерческое использование, изменения, распространение и публичное размещение при сохранении лицензии, указании первоначального автора и ссылки на [поддержку автора](https://github.com/Znect-god/znect-all-plugins/blob/main/SUPPORT.md). Пожертвования добровольны; коммерческое использование — только по письменному разрешению. / Non-commercial use, modification, redistribution and public hosting permitted subject to license notices, original attribution and the permanent support link.
 
