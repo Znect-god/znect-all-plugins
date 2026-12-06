@@ -106,7 +106,7 @@ function unitTestProjection(v,scan,scope,job,step,execution){
  need(Number.isSafeInteger(v.observed_utf16_units)&&v.observed_utf16_units===scan.observed_utf16_units&&v.observed_utf16_units>0&&v.observed_utf16_units<=30000&&v.offset===0&&v.end_offset===v.observed_utf16_units&&typeof v.output==="string"&&v.output.length===v.end_offset);
  const failures=[],seen=new Set();let pending=null,counts=null,omitted=0;
  for(const line of v.output.split("\n")){
-  const m=/^\s*((?:com\.znect\.clockwork\.)?(?:[A-Za-z][A-Za-z0-9_]*\.)*[A-Z][A-Za-z0-9_]{0,100}Test)\s+>\s+([A-Za-z_][A-Za-z0-9_]{0,119})(?:\(\))?\s+FAILED\s*$/.exec(line);
+  const m=/^\s*((?:com\.znect\.clockwork\.(?:[A-Za-z][A-Za-z0-9_]*\.)*)?[A-Z][A-Za-z0-9_]{0,100}Test)\s+>\s+([A-Za-z_][A-Za-z0-9_]{0,119})(?:\(\))?\s+FAILED\s*$/.exec(line);
   if(m){
    pending=null;const key=m[1]+"#"+m[2];
    if(seen.has(key))continue;seen.add(key);
