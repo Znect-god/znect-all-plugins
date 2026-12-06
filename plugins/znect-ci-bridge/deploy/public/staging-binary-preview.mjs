@@ -1,6 +1,6 @@
 // Maintainer-only exact zero-traffic binary resume diagnosis on the existing
-// isolated Worker. Reuse the previously verified inactive trial; never upload
-// a new version or allocate positive candidate traffic.
+// isolated Worker. Upload and trial are separately admitted; never allocate
+// positive candidate traffic.
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
@@ -36,13 +36,15 @@ export function moduleBytes(v,id){
  const b=v.modules[0].content_base64;need(typeof b==="string"&&b.length>0&&b.length<=14*1024*1024&&/^[A-Za-z0-9+/]+={0,2}$/.test(b),"module_encoding_invalid");
  const buf=Buffer.from(b,"base64");need(buf.length>0&&buf.length<=10*1024*1024&&buf.toString("base64").replace(/=+$/,"")===b.replace(/=+$/,""),"module_encoding_invalid");return buf;
 }
-const oldOnly=()=>({strategy:"percentage",versions:[{version_id:BASE.version,percentage:100}]});
-const stageBody=id=>({strategy:"percentage",versions:[{version_id:BASE.version,percentage:100},{version_id:id,percentage:0}]});
-export function allocation(v,id,next){
+const LEGACY_PROFILE=Object.freeze({source:SOURCE,base:BASE,baseMessage:BASE_MESSAGE,trial:TRIAL,grant:GRANT});
+const oldOnly=(profile=LEGACY_PROFILE)=>({strategy:"percentage",versions:[{version_id:profile.base.version,percentage:100}]});
+const stageBody=(id,profile=LEGACY_PROFILE)=>({strategy:"percentage",versions:[{version_id:profile.base.version,percentage:100},{version_id:id,percentage:0}]});
+export function allocation(v,id,next,profile=LEGACY_PROFILE){
  const d=v.deployments?.[0],rows=d?.versions;
- need(d?.id===id&&Array.isArray(rows)&&rows.length===(next?2:1)&&rows.filter(x=>x.version_id===BASE.version&&x.percentage===100).length===1&&(!next||rows.filter(x=>x.version_id===next&&x.percentage===0).length===1),"allocation_changed");
+ need(d?.id===id&&Array.isArray(rows)&&rows.length===(next?2:1)&&rows.filter(x=>x.version_id===profile.base.version&&x.percentage===100).length===1&&(!next||rows.filter(x=>x.version_id===next&&x.percentage===0).length===1),"allocation_changed");
 }
-export function cloud(credentials,fetcher=fetch){
+export function cloud(credentials,fetcher=fetch,profile=LEGACY_PROFILE){
+ const {base:BASE,trial:TRIAL}=profile;
  need(/^[a-f0-9]{32}$/i.test(credentials.account||"")&&typeof credentials.token==="string"&&credentials.token.length>0,"credentials_missing");
  const prefix="https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers",base=prefix+"/scripts/"+stagingWorker;
  return async(path,body)=>{
@@ -50,7 +52,7 @@ export function cloud(credentials,fetcher=fetch){
   const target=mod?prefix+"/workers/"+stagingWorker+"/versions/"+mod[1]+"?include=modules":base+path;
   const allowedRead=["/deployments?per_page=1","/versions?per_page=1","/versions/"+BASE.version,"/versions/"+TRIAL.version,"/subdomain","/schedules"];
   need(mod?(!body&&[BASE.version,TRIAL.version].includes(mod[1])):body?path==="/deployments":allowedRead.includes(path),"path_denied");
-  if(body)need(JSON.stringify(body)===JSON.stringify(oldOnly())||JSON.stringify(body)===JSON.stringify(stageBody(TRIAL.version)),"allocation_denied");
+  if(body)need(JSON.stringify(body)===JSON.stringify(oldOnly(profile))||JSON.stringify(body)===JSON.stringify(stageBody(TRIAL.version,profile)),"allocation_denied");
   let r;try{r=await fetcher(target,{method:body?"POST":"GET",headers:{authorization:"Bearer "+credentials.token,accept:"application/json",...(body&&path==="/deployments"?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("cloud_outcome_unknown");}
   if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("cloud_http_"+r.status);}
   const parts=[];let n=0;for await(const p of r.body){n+=p.length;need(n<=(mod?20*1024*1024:2*1024*1024),"cloud_response_limit");parts.push(p);}
@@ -60,12 +62,12 @@ export function cloud(credentials,fetcher=fetch){
  };
 }
 // Independently validate the bounded receipt, not just its self-reported PASS.
-export function validateBatchReceipt(r){
+export function validateBatchReceipt(r,profile=LEGACY_PROFILE){
  const fail=()=>{throw Error("binary_acceptance_failed");};
  const n=(x,lo,hi)=>Number.isSafeInteger(x)&&x>=lo&&x<=hi;
  const hex=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
  const a=r?.evidence?.apk_trial,c=r?.evidence?.size_census,z=c?.size_census;
- if(r?.receipt_version!==2||r?.request_id!==GRANT.request_id||r?.source_sha!==SOURCE||r?.transport!=="web-rest+mcp-protocol"||r?.direct_chat_http!==false||r?.complete!==true||r?.cleanup!=="confirmed"||r.failure!==undefined||
+ if(r?.receipt_version!==2||r?.request_id!==profile.grant.request_id||r?.source_sha!==profile.source||r?.transport!=="web-rest+mcp-protocol"||r?.direct_chat_http!==false||r?.complete!==true||r?.cleanup!=="confirmed"||r.failure!==undefined||
   !["health","anonymous_denied","session","scope","wrong_mode","foreign_scope","runs","mcp_catalog","mcp_wrong_mode","apk_binary_preview","existing_artifact_size_census","repeat_authenticated_read"].every(k=>r.checks?.[k]===true))fail();
  if(a?.scope!=="isolated_zero_traffic_rest_resume_only"||a.native_tested_this_run!==false||a.native_bytes!==undefined||a.provider_oracle_match!==true||a.job_sha256!=="975b9b989a3f9219d60995566cedd27b9e930547f9023e937ca6ad6e29a37ffb"||a.workflow_sha256!=="12e938b3ad37cc07827762afe85743539e8b0e236788fb4647f058461005a0d3"||a.path_sha256!=="6ee56501276bd5958a3f217282e6f19be9610c0c8c9cc5ffdad039f0b47b7099"||a.execution!==0||a.rest_prefix_bytes!==1048593||
   a.rest_resumed_bytes!==48962243-1048593||a.rest_sha256!=="2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d"||a.rest_resume_http!==206||a.changed_validator_http!==409||a.ordinary_route_disabled_http!==404||a.wrong_mode_http!==401||a.foreign_scope_http!==404||a.client_requests!==6||a.raw_bytes_persisted!==false||a.actual_browser_disk_tested!==false)fail();
@@ -85,36 +87,40 @@ export function validateBatchReceipt(r){
  return true;
 }
 
-export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},expectedModuleSha=TRIAL.moduleSha256,now=()=>performance.now()}){
+export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},profile=LEGACY_PROFILE,expectedModuleSha=profile.trial.moduleSha256,now=()=>performance.now()}){
+ const {source:SOURCE,base:BASE,baseMessage:BASE_MESSAGE,trial:TRIAL}=profile;
+ const fpFor=profile===LEGACY_PROFILE?binaryFingerprint:p2Fingerprint;
+ const moduleFor=(v,id)=>profile===LEGACY_PROFILE?moduleBytes(v,id):p2ModuleBytes(v,id,id===BASE.version?BASE_MESSAGE:TRIAL.message);
  const started=now();
  const out={source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,uploaded_version:null,reused_version:null,module_sha256:null,stage_deployment:null,restored_deployment:null,restored_verified:false,preview_passed:false,activated:false,production_changed:false,ordinary_traffic_percent:100,preview_traffic_percent:0,evidence:null,failure:null,restore_failure:null};
- const alloc=(id,next)=>get("/deployments?per_page=1").then(v=>allocation(v,id,next));
+ const alloc=(id,next)=>get("/deployments?per_page=1").then(v=>allocation(v,id,next,profile));
  const readResources=async()=>{
   const [v,l,h,c]=await Promise.all([get("/versions/"+BASE.version),get("/versions?per_page=1"),get("/subdomain"),get("/schedules")]);
   need(v.id===BASE.version&&v.annotations?.["workers/message"]===BASE_MESSAGE&&l.items?.[0]?.id===TRIAL.version&&h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"baseline_changed");
-  const fp=binaryFingerprint(v,false);
-  const n=await get("/versions/"+TRIAL.version);need(n.id===TRIAL.version&&n.annotations?.["workers/message"]===TRIAL.message&&binaryFingerprint(n,true)===fp,"trial_resources_changed");
+  const fp=fpFor(v,false);
+  const n=await get("/versions/"+TRIAL.version);need(n.id===TRIAL.version&&n.annotations?.["workers/message"]===TRIAL.message&&fpFor(n,true)===fp,"trial_resources_changed");
   return {v,fp};
  };
  let stage=null;
  try{
   current();await verify();await alloc(BASE.deployment);const before=await readResources();await probe(null,404);
-  const baselineDigest=sha(moduleBytes(await get("/module/"+BASE.version),BASE.version));
-  const trialDigest=sha(moduleBytes(await get("/module/"+TRIAL.version),TRIAL.version));
+  const baselineModule=moduleFor(await get("/module/"+BASE.version),BASE.version),trialModule=moduleFor(await get("/module/"+TRIAL.version),TRIAL.version);
+  need(profile===LEGACY_PROFILE||(baselineModule.length===profile.trial.moduleBytes&&trialModule.length===profile.trial.moduleBytes),"trial_module_changed");
+  const baselineDigest=sha(baselineModule),trialDigest=sha(trialModule);
   need(/^[a-f0-9]{64}$/.test(expectedModuleSha)&&baselineDigest===expectedModuleSha&&trialDigest===baselineDigest,"trial_module_changed");
   out.module_sha256=baselineDigest;out.reused_version=TRIAL.version;
   current();await alloc(BASE.deployment);need((await readResources()).fp===before.fp,"baseline_resources_changed");await probe(null,404);
-  current();const elapsed=now()-started;need(Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=120000,"preview_preflight_budget");const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
+  current();const elapsed=now()-started;need(Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=120000,"preview_preflight_budget");const d=await get("/deployments",stageBody(TRIAL.version,profile));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
   await alloc(stage,TRIAL.version);await pause();await probe(null,404);await probe(TRIAL.version,405);
   out.evidence=await accept(TRIAL.version);
-  validateBatchReceipt(out.evidence);
+  validateBatchReceipt(out.evidence,profile);
   await alloc(stage,TRIAL.version);need((await readResources()).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
  }catch(e){out.failure=code(e);}
  finally{
   if(stage){
    try{
     await alloc(stage,TRIAL.version); // Never overwrite another operator.
-    const d=await get("/deployments",oldOnly());need(uuid.test(d.id||""),"restore_identity_invalid");out.restored_deployment=d.id;
+    const d=await get("/deployments",oldOnly(profile));need(uuid.test(d.id||""),"restore_identity_invalid");out.restored_deployment=d.id;
     await alloc(d.id);await pause();await probe(null,404);out.restored_verified=true;
    }catch(e){out.restore_failure=code(e);}
   }
@@ -155,11 +161,11 @@ function current(){
  git(["merge-base","--is-ancestor",SOURCE,head]);
  verifySourceDelta(git(["diff","--name-only",SOURCE,head]).split("\n"),path=>git(["rev-parse",head+":"+path]));
 }
-async function probe(version,expected){
+async function probe(version,expected,source=SOURCE){
  const headers={Accept:"application/json",...(version?{"Cloudflare-Workers-Version-Overrides":stagingWorker+'="'+version+'"'}:{})};
  for(let attempt=0;attempt<5;attempt++){
   const h=await fetch(stagingOrigin+"/health",{headers,redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(15000)});
-  const x=await h.json();need(h.ok&&x.status==="ok"&&x.product_version==="2.0.0"&&x.configured_source_sha===SOURCE&&x.legacy_backend==="not_configured","health_mismatch");
+  const x=await h.json();need(h.ok&&x.status==="ok"&&x.product_version==="2.0.0"&&x.configured_source_sha===source&&x.legacy_backend==="not_configured","health_mismatch");
   const r=await fetch(stagingOrigin+"/artifact-transfer/ticket",{headers,redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(15000)});
   const status=r.status;await r.body?.cancel();
   if(status===expected)return;
@@ -275,10 +281,31 @@ async function probeP2Upload(){
  const t=await fetch(stagingOrigin+"/artifact-transfer/ticket",{headers,redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(15000)});
  const status=t.status;await t.body?.cancel();need(status===404,"binary_route_mismatch");
 }
-async function main(){
- currentP2Upload();
- const get=p2UploadCloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN}),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
- const r=await uploadP2Inactive({get,current:currentP2Upload,verify:()=>verifyChecks(P2_UPLOAD.source,reader),probe:probeP2Upload,pause:()=>new Promise(r=>setTimeout(r,2000))});
- console.log(JSON.stringify({P2_BINARY_INACTIVE_UPLOAD_RECEIPT:r}));if(!r.complete)process.exitCode=1;
+
+export const P2_TRIAL=Object.freeze({version:"88219a29-cfd8-4569-84b3-609c82cd64ce",message:P2_UPLOAD_GRANT.request_id,moduleSha256:P2_UPLOAD.moduleSha256,moduleBytes:P2_UPLOAD.moduleBytes});
+export const P2_TRIAL_GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"p2-shared-repair-rest-census-20261206-01",source_sha:P2_UPLOAD.source,baseline_version:P2_UPLOAD.version,baseline_deployment:P2_UPLOAD.deployment,trial_version:P2_TRIAL.version,module_sha256:P2_TRIAL.moduleSha256});
+export const P2_PROFILE=Object.freeze({source:P2_UPLOAD.source,base:Object.freeze({version:P2_UPLOAD.version,deployment:P2_UPLOAD.deployment}),baseMessage:P2_UPLOAD.message,trial:P2_TRIAL,grant:P2_TRIAL_GRANT});
+export const P2_TRIAL_PINS=Object.freeze({...P2_UPLOAD_PINS,".github/scripts/cibridge-web-staging.mjs":"87b44693d3e8ebbbb502408aac08e4000b1adf26"});
+export function parseP2TrialGrant(q){need(q&&Object.keys(q).sort().join(",")===Object.keys(P2_TRIAL_GRANT).sort().join(",")&&Object.entries(P2_TRIAL_GRANT).every(([k,v])=>q[k]===v),"grant_denied");return q;}
+export function verifyP2TrialDelta(paths,blob){
+ const names=[...Object.keys(P2_TRIAL_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ need(Array.isArray(paths)&&paths.length===names.length&&new Set(paths).size===names.length&&paths.every(p=>names.includes(p)),"source_changed");
+ for(const [p,hash] of Object.entries(P2_TRIAL_PINS))need(blob(p)===hash,"reviewed_delta_changed");
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("P2_BINARY_UPLOAD_FAILED "+code(e));process.exitCode=1;});
+function currentP2Trial(){
+ requireElapsed();
+ const head=git(["rev-parse","HEAD"]);
+ need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
+ parseP2TrialGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
+ need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");
+ need(git(["diff","--name-only",head+"^",head])===".github/znect-cloudflare-request.json","request_only_required");
+ git(["merge-base","--is-ancestor",P2_UPLOAD.source,head]);
+ verifyP2TrialDelta(git(["diff","--name-only",P2_UPLOAD.source,head]).split("\n"),path=>git(["rev-parse",head+":"+path]));
+}
+async function main(){
+ currentP2Trial();const pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;need(/^[!-~]{8,512}$/.test(pat||""),"acceptance_token_missing");
+ const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},fetch,P2_PROFILE),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+ const r=await previewBinary({get,current:currentP2Trial,verify:()=>verifyChecks(P2_PROFILE.source,reader),probe:(v,e)=>probe(v,e,P2_PROFILE.source),accept:v=>runBinaryPreview(v,pat,{restOnly:true,batchCensus:true,p2Binary:true}),profile:P2_PROFILE,pause:()=>new Promise(r=>setTimeout(r,4000))});
+ console.log(JSON.stringify({P2_BINARY_BATCH_RECEIPT:r}));if(!r.preview_passed||!r.restored_verified)process.exitCode=1;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("P2_BINARY_BATCH_FAILED "+code(e));process.exitCode=1;});

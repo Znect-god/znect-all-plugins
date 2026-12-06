@@ -31,6 +31,8 @@ const APK_REFERENCE=Object.freeze({bytes:48962243,sha256:"2a4a2e16bdf4d0494b0b45
 const TRIAL_ID="e9-corroboration-apk-resume-diagnosis-20261206-02";
 const REST_TRIAL_ID="e9-corroboration-apk-rest-only-20261206-03";
 const BATCH_TRIAL_ID="e9-corroboration-rest-census-batch-20261206-04";
+const P2_BINARY_ID="p2-shared-repair-rest-census-20261206-01";
+const P2_BINARY_VERSION="88219a29-cfd8-4569-84b3-609c82cd64ce";
 const APK_ORACLE_ID="e9-corroboration-apk-oracle-20261206-01";
 const APK_JOB=Object.freeze({id:"41ba850b-079d-472b-988a-aa19c2bb855f",workflow:"b72b45bc-f83b-4c85-af54-8c83b41ebdb1"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
@@ -754,8 +756,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false}){
- const report={receipt_version:2,request_id:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:p2?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false}){
+ const report={receipt_version:2,request_id:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:p2||p2Binary?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  const rawCall=call,workSignal=batchCensus?AbortSignal.timeout(240000):null;
  if(workSignal)call=(path,options={})=>{check(!workSignal.aborted,"network_failure");return rawCall(path,{...options,signal:options.signal?AbortSignal.any([workSignal,options.signal]):workSignal});};
@@ -764,7 +766,8 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  const safe=v=>{check(!secrets.some(s=>JSON.stringify(v).includes(s)),"secret_leak");return v;};
  try{
   check(!batchCensus||(exact&&apkTrialVersion&&restOnly),"invalid_request");
-  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(p2?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
+  check(!p2Binary||(!p2&&exact&&restOnly&&batchCensus&&apkTrialVersion===P2_BINARY_VERSION),"invalid_request");
+  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(p2||p2Binary?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
   check(typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat)&&KEY.test(alias),"missing_pat");
   stage="anonymous_denied";await call("/api/v1/projects",{expected:[401]});pass(stage);
   stage="session";possible=true;
@@ -1047,10 +1050,12 @@ async function selfTest(){
  await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:a,workflow:b}}),/identity_mismatch/);
  await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:c,workflow:a}}),/identity_mismatch/);
  assert.equal(safeCode(Error("binary_stream_interrupted")),"binary_stream_interrupted");assert.equal(safeCode(Error("binary_digest_mismatch")),"binary_digest_mismatch");assert.equal(safeCode(Error("SECRET_PRIVATE_BODY")),"probe_failed");
+ for(const options of [{apkTrialVersion:"wrong",restOnly:true,batchCensus:true},{apkTrialVersion:P2_BINARY_VERSION,restOnly:false,batchCensus:true},{apkTrialVersion:P2_BINARY_VERSION,restOnly:true,batchCensus:false},{apkTrialVersion:P2_BINARY_VERSION,restOnly:true,batchCensus:true,p2:true}]){let calls=0;const r=await acceptance({pat,exact:true,p2Binary:true,call:async()=>{calls++;throw Error("must not fetch");},...options});assert.equal(calls,0);assert.equal(r.failure.code,"invalid_request");assert.equal(r.source_sha,P2_SOURCE);assert.equal(r.request_id,P2_BINARY_ID);}
+ {let calls=0;const r=await acceptance({pat,exact:true,p2Binary:true,apkTrialVersion:P2_BINARY_VERSION,restOnly:true,batchCensus:true,call:async()=>{calls++;return {service:"znect-ci-bridge-public",status:"ok",configured_source_sha:SOURCE,legacy_backend:"not_configured"};}});assert.equal(calls,1);assert.equal(r.failure.code,"wrong_runtime");assert.equal(r.source_sha,P2_SOURCE);}
  await p2CoreSelfTest();const pq={operation:"web_staging_p2",request_id:P2_ID,source_sha:P2_SOURCE};assert.equal(requestShape(pq),pq);assert.throws(()=>requestShape({...pq,source_sha:SOURCE}));
  console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
-export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus});}
+export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false,p2Binary=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus,p2Binary});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  if(process.argv[2]==="--self-test")await selfTest();
  else{

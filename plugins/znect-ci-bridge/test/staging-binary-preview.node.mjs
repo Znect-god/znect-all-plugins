@@ -124,3 +124,38 @@ test("P2 upload adapter rejects deployment writes, unrelated IDs and repeat ambi
  for(const [path,body] of [["/deployments",{}],["/versions/"+BASE.version,undefined],["/module/"+p2next,undefined],["/subdomain",{}]])await assert.rejects(get(path,body),/path_denied/);
  assert.equal(calls,0);await assert.rejects(get("/versions",new FormData()),/cloud_outcome_unknown/);await assert.rejects(get("/versions",new FormData()),/path_denied/);assert.equal(calls,1);
 });
+
+import {P2_PROFILE,P2_TRIAL,P2_TRIAL_GRANT,P2_TRIAL_PINS,parseP2TrialGrant,verifyP2TrialDelta} from "../deploy/public/staging-binary-preview.mjs";
+function p2TrialFixture(o={}){
+ const profile={...P2_PROFILE,trial:{...P2_TRIAL,moduleBytes:bytes.length}},base=profile.base,trial=profile.trial;
+ const old=version(BASE.version),candidate=version(next,true);
+ for(const [v,id,message] of [[old,base.version,profile.baseMessage],[candidate,trial.version,trial.message]]){
+  v.id=id;v.annotations={"workers/tag":profile.source,"workers/message":message};v.resources.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text=profile.source;
+ }
+ if(o.wrongProvenance)candidate.annotations["workers/message"]="wrong";
+ let id=base.deployment,rows=[{version_id:base.version,percentage:100}],writes=[],probes=[];
+ const get=async(path,body)=>{
+  if(path==="/deployments?per_page=1")return {deployments:[{id,versions:rows}]};
+  if(path==="/versions?per_page=1")return {items:[{id:o.wrongLatest?base.version:trial.version}]};
+  if(path==="/subdomain")return {enabled:true,previews_enabled:false};
+  if(path==="/schedules")return {schedules:[]};
+  if(path==="/versions/"+base.version)return old;
+  if(path==="/versions/"+trial.version)return candidate;
+  if(path==="/module/"+base.version||path==="/module/"+trial.version){const v=path.endsWith(trial.version)?candidate:old;return {...v,modules:[{name:"index.js",content_base64:(o.wrongBytes&&v===candidate?Buffer.from("changed"):bytes).toString("base64")}]};}
+  if(path==="/deployments"&&body){rows=body.versions;id=rows.length===2?stage:restore;writes.push(rows.map(x=>[x.version_id,x.percentage]));return {id};}
+  throw Error("unexpected_path");
+ };
+ const accept=async()=>{if(o.competing)id=restore;const r=batchReceipt();r.source_sha=o.oldReceipt?SOURCE:profile.source;r.request_id=o.oldReceipt?GRANT.request_id:profile.grant.request_id;if(o.fail){r.complete=false;r.failure={code:"http_429"};}return r;};
+ return {writes,probes,opts:{profile,get,current:()=>{},verify:async()=>{},probe:async(v,s)=>probes.push([v,s]),accept,expectedModuleSha:createHash("sha256").update(bytes).digest("hex")}};
+}
+test("P2 trial grant binds exact new inactive version, digest and reader",()=>{
+ assert.equal(parseP2TrialGrant(P2_TRIAL_GRANT),P2_TRIAL_GRANT);
+ for(const q of [{...P2_TRIAL_GRANT,request_id:GRANT.request_id},{...P2_TRIAL_GRANT,trial_version:TRIAL.version},{...P2_TRIAL_GRANT,module_sha256:"0".repeat(64)},P2_UPLOAD_GRANT])assert.throws(()=>parseP2TrialGrant(q),/grant_denied/);
+ const names=[...Object.keys(P2_TRIAL_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ assert.doesNotThrow(()=>verifyP2TrialDelta(names,p=>P2_TRIAL_PINS[p]));assert.throws(()=>verifyP2TrialDelta(names,p=>P2_UPLOAD_PINS[p]),/reviewed_delta_changed/);
+});
+test("P2 exact trial accepts only current receipt and restores zero-percent allocation",async()=>{const f=p2TrialFixture();const r=await previewBinary(f.opts);assert(r.preview_passed&&r.restored_verified&&!r.activated&&r.uploaded_version===null&&r.reused_version===P2_TRIAL.version);assert.deepEqual(f.writes,[[[P2_PROFILE.base.version,100],[P2_TRIAL.version,0]],[[P2_PROFILE.base.version,100]]]);});
+test("P2 reject stale receipt and rate-limit failure while restoring own deployment",async()=>{for(const o of [{oldReceipt:true},{fail:true}]){const f=p2TrialFixture(o),r=await previewBinary(f.opts);assert(!r.preview_passed&&r.restored_verified);assert.equal(f.writes.length,2);}});
+test("P2 reject provenance, latest, module mismatch before allocation",async()=>{for(const o of [{wrongProvenance:true},{wrongLatest:true},{wrongBytes:true}]){const f=p2TrialFixture(o),r=await previewBinary(f.opts);assert(!r.preview_passed);assert.equal(f.writes.length,0);}});
+test("P2 competing allocation never overwritten",async()=>{const f=p2TrialFixture({competing:true}),r=await previewBinary(f.opts);assert(!r.preview_passed&&!r.restored_verified&&r.manual_inspection_required);assert.equal(f.writes.length,1);});
+test("P2 adapter rejects all uploads and historical IDs, only exact zero-traffic body allowed",async()=>{let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});},P2_PROFILE);for(const [path,body] of [["/versions",new FormData()],["/module/"+TRIAL.version,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:P2_PROFILE.base.version,percentage:99},{version_id:P2_TRIAL.version,percentage:1}]}]])await assert.rejects(get(path,body));assert.equal(calls,0);await get("/deployments",{strategy:"percentage",versions:[{version_id:P2_PROFILE.base.version,percentage:100},{version_id:P2_TRIAL.version,percentage:0}]});assert.equal(calls,1);});
