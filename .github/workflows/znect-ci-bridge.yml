@@ -1003,6 +1003,35 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Research StreamGuard SDK response boundary faults
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-response-boundary]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          node --check research/e9/streamguard-boundary-prepare.mjs
+          node --check research/e9/streamguard-boundary-workerd.mjs
+          for mode in normal both-omitted; do
+            candidate="$RUNNER_TEMP/streamguard-boundary-$mode"
+            node research/e9/streamguard-boundary-prepare.mjs "$PWD" "$candidate" "$mode" | tee "$RUNNER_TEMP/streamguard-boundary-prepare-$mode.json"
+            ln -s "$PWD/node_modules" "$candidate/node_modules"
+            (
+              cd "$candidate"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+            )
+          done
+          node research/e9/streamguard-boundary-workerd.mjs "$RUNNER_TEMP/streamguard-boundary-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-boundary-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-boundary-result.json"
+          git diff --exit-code -- src research/e9
+      - name: Retain StreamGuard SDK boundary receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-response-boundary]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-boundary-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-boundary-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3

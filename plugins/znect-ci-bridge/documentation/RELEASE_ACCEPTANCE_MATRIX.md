@@ -1,5 +1,12 @@
 
 
+## 06.12.2026 — E9 StreamGuard actual SDK response boundary trial prepared
+
+Continuation MEM-514; Chronos direct MCP zero-benefit decision retained. Isolated candidate only: streamguard-boundary-prepare.mjs pins prior v2 preparation and exact OAuth SHA256, copies test-only streamguard-boundary-fixture.ts into temporary source, substitutes guard response/signal inputs reversibly. It requires the real SDK error before injecting synthetic chunks; no production import or new route. streamguard-boundary-workerd.mjs reuses pinned local OAuth/SQLite fixture with normal and dual omission arms, CircleCI temporary and GitHub saved sessions, 13 cases each (52 expected): genuine invalid schema, exact8192/8193 and open overflow, hung empty/prefix, injected pre/during abort, invalid UTF8, wrong content type/ID, synthetic success shape and actual authorized success control. Fixed-only errors, no raw marker or credentials, zero provider reads for invalid schema, actual success control provider counts, bounded elapsed observations and partial receipts. V8 syntax and reversible exact guard input transformation checked; helper strict TS, real local SDK/Worker, timing and cancellation not yet executed. Fixture abort is NOT real disconnect; late actual grant mutation and hosted/client/resource acceptance remain open. No product runtime edit, deployment, provider build, extra branch, new license grant or paid infrastructure. E8 external five and E10 open. New opt-in engineering [streamguard-response-boundary] only.
+
+---
+
+
 ## 06.12.2026 — E9 Chronos direct MCP zero incremental benefit; StreamGuard response boundary native proof
 
 [CI47634406477](https://github.com/Znect-god/znect-all-plugins/actions/runs/47634406477), exact fe392e4b74c193de5982df53f3aeb5bd0479e2f8, terminal SUCCESS4/4. Actual Combined/Public local bundled SDK direct bearer 9+9 observations: normalized normal/429/foreign parity; pre HTTP499, zero provider calls on baseline AND candidate; gated HTTP499, one call on both after 900ms post-response observation; unauthorized and unknown scope zero; unrelated normal catalog parity and pre transport499 on both. Incremental saving zero for these scopes, so do NOT adopt MCP forwarding here. This does not invalidate REST Chronos, demonstrate hosted disconnect or establish private OAuth or SDK notification behavior. Exact safe stdout receipt research/e9/chronos-mcp-ingress-ci-20261206.json (artifact15981037532, reported SHA256 56073301039959be5df7b9e71a075d66be4d2fe5ad0df3e1dc5661d03fa16cbb, not independently downloaded).
