@@ -15,7 +15,7 @@ async function until(fn,label,ms=12000){
  while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
  throw Error("Browser acceptance timeout: "+label);
 }
-export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture,mixedCase,comparisonFixture}){
+export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp,publicCase,binaryFixture,mixedCase,comparisonFixture,setArtifactPagingFixture}){
  const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
  const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
  // Loopback only. Forward the browser's real HTTP requests into the same
@@ -904,6 +904,34 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await checkConnectedLayout("web");
   await click("#export-cancel");
   assert.equal(await evaluate("document.getElementById('export-panel').hidden&&document.getElementById('export-preview').textContent===''"),true);
+  async function verifyArtifactPaging(prefix){
+   if(!setArtifactPagingFixture)return;
+   setArtifactPagingFixture(true);
+   const id=prefix==="job"?"job":"mcp-job",filterPrefix=prefix==="job"?"job":"mcp",lookup=x=>"document.getElementById("+JSON.stringify(filterPrefix+"-artifact-"+x)+")";
+   const status="document.getElementById("+JSON.stringify(id+"-status")+")";
+   try{
+    await click("#"+id+"-artifacts");
+    await until(()=>evaluate("!"+lookup("pagination")+".hidden&&!"+lookup("next")+".disabled"),"first artifact page "+prefix);
+    assert.ok(await evaluate(lookup("page")+".textContent.includes('1/4')&&"+lookup("page")+".textContent.includes('121')"));
+    assert.equal(await evaluate("document.getElementById("+JSON.stringify(id+"-artifact")+").options.length"),40);
+    assert.equal(await evaluate(lookup("prev")+".disabled"),true);
+    for(let page=2;page<=4;page++){
+     assert.equal(await click("#"+filterPrefix+"-artifact-next"),true);
+     await until(()=>evaluate(lookup("page")+".textContent.includes('"+page+"/4')&&!"+lookup("prev")+".disabled"),"artifact page "+page+" "+prefix);
+    }
+    assert.equal(await evaluate(lookup("next")+".disabled"),true);
+    assert.equal(await evaluate("document.getElementById("+JSON.stringify(id+"-artifact")+").options.length"),1);
+    assert.ok(await evaluate("document.getElementById("+JSON.stringify(id+"-artifact")+").selectedOptions[0].textContent.includes('reports/catalog-fixture.txt')"));
+    await click("#"+filterPrefix+"-artifact-prev");
+    await until(()=>evaluate(lookup("page")+".textContent.includes('3/4')&&!"+lookup("next")+".disabled"),"previous artifact page "+prefix);
+    setArtifactPagingFixture(false);
+    await click("#"+filterPrefix+"-artifact-next");
+    await until(()=>evaluate(lookup("pagination")+".hidden&&!document.getElementById("+JSON.stringify(id+"-artifacts")+").disabled"),"changed catalog discarded "+prefix);
+    assert.equal(await evaluate("document.getElementById("+JSON.stringify(id+"-artifact")+").options.length"),0);
+    assert.ok(await evaluate(status+".textContent.includes('Reload artifacts')||"+status+".textContent.includes('MCP tool failed')"));
+    console.log(JSON.stringify({kind:"artifact-catalog-browser",mode:prefix,observed_rows:121,pages:4,reverse_navigation:true,changed_snapshot_discarded:true,external_network:false,android_device_verified:false}));
+   }finally{setArtifactPagingFixture(false);}
+  }
   function assertComparison(report){assert.equal(report.baseline_run_id,comparisonFixture.baseline);assert.equal(report.current_run_id,comparisonFixture.current);assert.equal(report.scope.project_id,firstProject);assert.equal(report.scope.connection_id,"fixture-ci");assert.equal(report.scope.provider,"circleci");assert.equal(report.resolution_verified,false);assert.equal(report.job_comparison.execution_equivalence_verified,false);assert.equal(report.branch_relation,"same");const repeated=report.findings.find(f=>f.status==="repeated");assert.ok(repeated);assert.ok(repeated.baseline_evidence.length&&repeated.baseline_evidence.every(e=>e.run_id===comparisonFixture.baseline));assert.ok(repeated.current_evidence.length&&repeated.current_evidence.every(e=>e.run_id===comparisonFixture.current));assert.ok(report.job_comparison.pairs.some(p=>p.delta_duration_ms===1000));}
   if(comparisonFixture){
    assert.equal(fullReport.run.id,comparisonFixture.current);
@@ -932,6 +960,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
     await select("job-artifact-format","text");
     assert.equal(await evaluate("document.getElementById('job-artifact').selectedOptions[0].textContent.includes('reports/catalog-fixture.txt')&&!document.getElementById('job-read-artifact').disabled"),true);
     assert.ok(await evaluate("document.getElementById('job-artifact-meta').textContent.includes('17 B')&&document.getElementById('job-artifact-meta').textContent.includes('Text preview supported')"));
+    await verifyArtifactPaging("job");
    }
   await select("project",secondProject);
   await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
@@ -977,6 +1006,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    assert.ok(await evaluate("document.getElementById('mcp-artifact-meta').textContent.includes('17 B')&&document.getElementById('mcp-artifact-meta').textContent.includes('Text preview supported')"));
    await evaluate("(()=>{const n=document.getElementById('mcp-artifact-search');n.value='no-such-artifact';n.dispatchEvent(new Event('input',{bubbles:true}));})()");
    assert.equal(await evaluate("document.getElementById('mcp-job-artifact').options.length===0&&document.getElementById('mcp-job-read-artifact').disabled&&document.getElementById('mcp-artifact-meta').textContent===''"),true);
+   await verifyArtifactPaging("mcp");
    assert.equal(await click("#mcp-job-close"),true);
    assert.equal(await evaluate("document.getElementById('mcp-artifact-filter').hidden&&document.getElementById('mcp-artifact-search').value===''&&document.getElementById('mcp-artifact-format').value==='all'&&document.getElementById('mcp-artifact-meta').textContent===''"),true);
    await verifyOutputReset("mcp-job-output");
