@@ -295,3 +295,6 @@ StreamGuard provenance and OAuth accounting local research evidence (06.12.2026)
 
 
 StreamGuard scoped OAuth parent verification research (06.12.2026): research/e9/streamguard-oauth-scoped-prepare.mjs blob 1d5491823fab424106d59621f1c7b6ae38e0f04e, research/e9/streamguard-oauth-scoped-workerd.mjs blob cfbacd0136eeeec8cd1aff115fd0315b3dec5aca. Research only, evidence pending; no new commercial grant or product adoption. Existing source allowlist and ZTAL-1.0 permissions unchanged.
+
+
+StreamGuard scoped OAuth research evidence (06.12.2026): research/e9/streamguard-oauth-scoped-ci-20261206.json blob ad88c8e4b6a6c2aa8c42fe1e437418fb3d9bb181, 30 outcome and 30 scope-control rows. Supplemental candidate, output and guide text research only, no new commercial grant or product adoption. Existing source allowlist and ZTAL-1.0 permissions unchanged.

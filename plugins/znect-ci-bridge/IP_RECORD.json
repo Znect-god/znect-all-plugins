@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "06b89ea461ec2dc16ec18b9e865ad00e448b6387",
+    "license_git_blob_sha1": "656f51e892f7f60f0dd83551eafbbf4153ee13cb",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "06b89ea461ec2dc16ec18b9e865ad00e448b6387",
+    "license_git_blob_sha1": "656f51e892f7f60f0dd83551eafbbf4153ee13cb",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "1e380648e54708d7ca333541442ee0bae7d4d10d",
+    "catalog_git_blob_sha1": "2b5a18486fcf56e7c3995036add9cc30352cc2e8",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -715,8 +715,27 @@
             "git_blob": "cfbacd0136eeeec8cd1aff115fd0315b3dec5aca"
           }
         ],
-        "evidence_status": "CI_PENDING",
-        "decision": "Scoped SDK log success observation and one-shot internal exact parent check after fresh OAuth library grant verification. Original initial quota/admission preserved; reserve one extra session storage read per supported admitted operation. Temporary manual aliases and legacy mode-specific saved locator use broad fallback. Non-log or failed SDK tools remain baseline. 30 paired outcome rows and 30 scope controls targeted; actual local Worker CI pending. No new grant or adoption."
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "30 local OAuth outcome rows and30 scope controls pass. Four common managed variants normal calls10→12,11→13,12→14,12→14 vs previous broad14/16/16/16; unchanged initial quota/admission/read counts, one extra session and OAuth storage call. Temporary manual fallback13→20. All ten candidate revocation scenarios401 no marker, normal normalized SHA parity, provider calls unchanged. Catalog/wrong header/foreign scope parity with no extra verification. Further expiry binding, missing completion provenance, alias promotion and aggregate budget gates remain. No adoption/grant/hosted clearance.",
+        "receipt": "research/e9/streamguard-oauth-scoped-ci-20261206.json",
+        "receipt_blob": "ad88c8e4b6a6c2aa8c42fe1e437418fb3d9bb181",
+        "candidate_source_sha256": "c4736385984f67773931a9d80e6e14cb3233960c45d3ff0e74ed4151d35a24c1",
+        "additional_candidate_sources": {
+          "src/public-sessions.ts": "e6216d9efaa7a091a3bf4ea7b7a27592998a003a914b36dd27b8272819f2bab0",
+          "src/read-api.ts": "e6ef804dde8cfb21048c7a24dca95579bb70e60987f2ecc3bd60357e3fd5d859",
+          "src/index.ts": "7894ab1aa8d3b9bddddf3e86ede6b7115fc9c9b9f61229ae2708dfe6db0fe39c",
+          "src/github-actions-mcp.ts": "05ff2e16b27494d0465dcf5f4b2140d920f763f1f0b639c0f8cac787d9a509aa",
+          "src/public-worker.ts": "1d1acf43f0a04b6d65c3a61b0960ea3c73261e7ab0b592b27942047eef6fbd05",
+          "src/public-oauth.ts": "c4736385984f67773931a9d80e6e14cb3233960c45d3ff0e74ed4151d35a24c1"
+        },
+        "ci_receipt": {
+          "run_id": 47617251049,
+          "job_id": 145980097771,
+          "artifact_id": 15973903300,
+          "source_revision": "a5b3f4886bd6a2ed164d58063d84ca4ee1229a0b",
+          "archive_sha256": "20f3d0f55b71dae816246dc698b0e894d2508ddf56e69c659699333f6e12c402",
+          "independently_downloaded": false
+        }
       }
     ]
   }
