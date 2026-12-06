@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "scope": "cibridge-central-acceptance-verified-projection",
+  "observed_on": "2026-12-06",
+  "source_commit": "e853a8d11faaf8d9e1c9f974fdfa71ce3dea6355",
+  "source_tree": "f44dd6db2d5040f7590a429b42882ac5269c0fa1",
+  "source_subtree": "a65d3df48d9e95a9908d8b51cc7ecacacc2398d2",
+  "build_recipe": "ec09bdb83c5c9343ab4c0363d4b00c08c34716dc",
+  "build_request": "cibridge-acceptance-20261206-123727",
+  "provider_job_url": "https://app.circleci.com/workflow/5e332ed3-d189-4692-a544-e33a6555654d/job/6236a078-bfda-45d6-9bf3-232f8b4a079d",
+  "reader_commit": "2d4eb4f045b9046e2a5b2c5adad6c45e2b2b5011",
+  "read_request_commit": "3f4c01e8a67836266b194fb338858eab1fbc70c9",
+  "read_run": 47651167572,
+  "read_job": 146087313989,
+  "receipt": {
+    "version": 1,
+    "request_id": "cibridge-web-read-20261206-124300",
+    "runtime": "1.0.0",
+    "transport": "web-rest",
+    "project": "znect-build",
+    "job_match": true,
+    "workflow_match": true,
+    "recipe_verified": false,
+    "job_status": "succeeded",
+    "discovery": {
+      "catalog_count": 30,
+      "candidate_count": 5,
+      "recipe_matches": 0,
+      "window_matches": 5,
+      "run_details": 5,
+      "workflows": 2,
+      "jobs": 3,
+      "workflow_matches": 1,
+      "job_hash_matches": 1,
+      "observed_fallback": false
+    },
+    "steps": [],
+    "artifacts": [],
+    "observed": [],
+    "partial": false,
+    "log_reads": 0,
+    "artifact_reads": 1,
+    "central_receipt": {
+      "status": "passed",
+      "stage_count": 21,
+      "isolation_checks": 6,
+      "lock_editions": 3,
+      "lock_hashes_verified": true,
+      "source_verified": true,
+      "recipe_verified": true,
+      "request_verified": true,
+      "cache": {
+        "files": 340,
+        "bytes": 146369552,
+        "sha256": "d7ceb11460df497f814c757e0583515d97dd13e13c95d264e737779cbd01340f"
+      },
+      "node": "v22.23.5",
+      "npm": "10.9.9",
+      "dependency_audit": "not_run",
+      "browser_acceptance": "not_run",
+      "live_scheduled_delivery": "not_run",
+      "deployment_performed": false,
+      "summary_sha256": "201ee075bbfe6056db43fcf9ee697194ebad670d0a51c4fe61af7b4fc3ff9c48"
+    }
+  },
+  "limitations": [
+    "Projection from actual CI stdout, not the raw artifact.",
+    "Provider run metadata did not expose matching recipe SHA; recipe, request and source were verified independently in the exact scoped artifact.",
+    "No hosted 2.0, browser, online dependency audit, live scheduled delivery, credit balance or deployment evidence."
+  ]
+}
