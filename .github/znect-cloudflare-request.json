@@ -1,6 +1,5 @@
 {
-  "operation": "staging_activate",
-  "request_id": "p2-shared-repair-staging-activate-20261206-01",
-  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d",
-  "version_id": "da7c1f8c-28af-423d-b57f-17f361eab011"
+  "operation": "web_staging_p2",
+  "request_id": "p2-shared-repair-staging-web-mcp-20261206-01",
+  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d"
 }
