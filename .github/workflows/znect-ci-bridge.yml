@@ -1128,7 +1128,7 @@ jobs:
           (
             cd "$candidate"
             ./node_modules/.bin/tsc --noEmit
-            node -e 'const fs=require("node:fs"),p="wrangler.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+            cmp -- "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/wrangler.standard.toml" wrangler.toml
             ./node_modules/.bin/wrangler deploy --dry-run --outdir "$candidate/dist"
           )
           cp "$research/event-slug-workerd.mjs" "$PWD/e8-event-slug-workerd.mjs"
