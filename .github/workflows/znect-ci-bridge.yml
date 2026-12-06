@@ -879,6 +879,36 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Research StreamGuard wire intent rebased on verified E8 source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-e8-rebase]')
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          node --check research/e9/streamguard-oauth-wire-intent-e8-rebase.mjs
+          for mode in normal both-omitted; do
+            candidate="$RUNNER_TEMP/streamguard-e8-rebase-$mode"
+            node research/e9/streamguard-oauth-wire-intent-e8-rebase.mjs "$PWD" "$candidate" "$mode" | tee "$RUNNER_TEMP/streamguard-e8-rebase-prepare-$mode.json"
+            ln -s "$PWD/node_modules" "$candidate/node_modules"
+            (
+              cd "$candidate"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+            )
+          done
+          node research/e9/streamguard-oauth-manual-count-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-normal.json"
+          node research/e9/streamguard-oauth-gate-fault-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-both-omitted.json"
+          node research/e9/streamguard-oauth-wire-intent-compat-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-e8-rebase-compat.json"
+          git diff --exit-code -- src research/e9
+      - name: Retain StreamGuard E8 rebase receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-e8-rebase]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-e8-rebase-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-e8-rebase-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
