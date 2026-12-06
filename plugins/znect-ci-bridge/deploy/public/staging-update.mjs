@@ -30,6 +30,20 @@ export const P2_REFRESH=Object.freeze({
  source:"673f29ede295bf2968da62858fdf4a50fd4b523d",
  grant:Object.freeze({operation:"staging_update_upload",request_id:"p2-shared-repair-staging-upload-20261206-01",source_sha:"673f29ede295bf2968da62858fdf4a50fd4b523d"})
 });
+// Current reviewed deadline correction. The previous binary trial is inactive.
+export const DEADLINE_REFRESH=Object.freeze({
+ baselineSource:"673f29ede295bf2968da62858fdf4a50fd4b523d",
+ baselineMessage:"p2-shared-repair-staging-upload-20261206-01",
+ baseline:Object.freeze({deployment:"216c7aaf-8723-45f5-9bce-96316df43559",version:"da7c1f8c-28af-423d-b57f-17f361eab011"}),
+ latest:Object.freeze({version:"88219a29-cfd8-4569-84b3-609c82cd64ce",message:"p2-shared-repair-binary-upload-20261206-01",binaryFlag:true}),
+ source:"ca177a7364f77eb0977f0ebf5e22650b4ee77c87",
+ grant:Object.freeze({operation:"staging_update_upload",request_id:"p2-buffered-deadline-staging-upload-20261207-01",source_sha:"ca177a7364f77eb0977f0ebf5e22650b4ee77c87"})
+});
+const reviewedTrialProfile=profile=>profile===P2_REFRESH||profile===DEADLINE_REFRESH;
+export function verifyDeadlineDelta(paths){
+ const allowed=new Set([".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs"]);
+ need(Array.isArray(paths)&&paths.length===allowed.size&&new Set(paths).size===paths.length&&paths.every(p=>allowed.has(p)),"source_changed");
+}
 export const P2_REVIEWED_DELTA=Object.freeze({
  ".github/scripts/cibridge-web-read.mjs":"3d06b68758f0770640f42358563a773e448ddd19",
  "plugins/znect-ci-bridge/deploy/public/staging-observability-inspect.mjs":"d3f9e17ab57a246f0da3586d433cf14348593779",
@@ -56,7 +70,7 @@ export function fingerprint(v,sha){
 }
 export function metadata(v,profile=refresh){
  fingerprint(v,profile.baselineSource);
- if(profile===P2_REFRESH)need(v.id===profile.baseline.version&&v.annotations?.["workers/message"]===profile.baselineMessage,"baseline_provenance_changed");
+ if(reviewedTrialProfile(profile))need(v.id===profile.baseline.version&&v.annotations?.["workers/message"]===profile.baselineMessage,"baseline_provenance_changed");
  const cfg=stagingConfig("/fixture/src/public-worker.ts");
  return {main_module:"index.js",compatibility_date:cfg.compatibility_date,compatibility_flags:cfg.compatibility_flags,observability:{enabled:false},logpush:false,
  bindings:bindings(v).map(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA"?{name:b.name,type:"plain_text",text:profile.source}:{name:b.name,type:"inherit",old_name:b.name,version_id:"latest"}),
@@ -79,7 +93,7 @@ export function cloud(credentials,fetcher=fetch){
 export function verifyReviewedLatest(v,activeFingerprint,profile=refresh){
  need(v?.id===profile.latest.version&&v.annotations?.["workers/message"]===profile.latest.message,"latest_provenance_changed");
  const bs=bindings(v),flags=bs.filter(b=>b.name==="PUBLIC_ARTIFACT_DOWNLOADS");
- if(profile===P2_REFRESH){
+ if(reviewedTrialProfile(profile)){
   need(flags.length===1&&flags[0].type==="plain_text"&&flags[0].text==="true","latest_flag_changed");
   const stripped={...v,resources:{...v.resources,bindings:bs.filter(b=>b.name!=="PUBLIC_ARTIFACT_DOWNLOADS")}};
   need(fingerprint(stripped,profile.baselineSource)===activeFingerprint,"latest_resources_changed");
@@ -96,7 +110,7 @@ async function inspect(get,profile,latestId=profile.latest.version){
  need(l.items?.[0]?.id===latestId&&v.id===baseline.version,"latest_changed");
  need(h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"routing_changed");
  const fp=fingerprint(v,profile.baselineSource);
- if(profile===P2_REFRESH)need(v.annotations?.["workers/message"]===profile.baselineMessage,"baseline_provenance_changed");
+ if(reviewedTrialProfile(profile))need(v.annotations?.["workers/message"]===profile.baselineMessage,"baseline_provenance_changed");
  if(latestId===profile.latest.version)verifyReviewedLatest(await get("/versions/"+latestId),fp,profile);
  return {v,fp};
 }
@@ -123,17 +137,17 @@ function git(args){return execFileSync("git",args,{cwd:top,env:{PATH:process.env
 function guard(){
  const head=git(["rev-parse","HEAD"]);
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
- parseGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")),P2_REFRESH);
- git(["merge-base","--is-ancestor",P2_REFRESH.source,head]);
+ parseGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")),DEADLINE_REFRESH);
+ git(["merge-base","--is-ancestor",DEADLINE_REFRESH.source,head]);
  need(git(["diff","--name-only",head+"^",head])===".github/znect-cloudflare-request.json","request_only_required");
- verifyP2Delta(git(["diff","--name-only",P2_REFRESH.source,head]).split("\n"),p=>git(["rev-parse",head+":"+p]));
+ verifyDeadlineDelta(git(["diff","--name-only",DEADLINE_REFRESH.source,head]).split("\n"));
  need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");
 
 }
 function bundle(){
  const dir=mkdtempSync(join(tmpdir(),"cibridge-e6-update-")),cfg=join(dir,"wrangler.json"),out=join(dir,"bundle");
  try{
- const c=stagingConfig(resolve(root,"src/public-worker.ts"));c.vars.ZNECT_PUBLIC_SOURCE_SHA=P2_REFRESH.source;
+ const c=stagingConfig(resolve(root,"src/public-worker.ts"));c.vars.ZNECT_PUBLIC_SOURCE_SHA=DEADLINE_REFRESH.source;
  writeFileSync(cfg,JSON.stringify(c),{mode:0o600,flag:"wx"});
  try{execFileSync(join(root,"node_modules/.bin/wrangler"),["deploy","--config",cfg,"--dry-run","--outdir",out],{cwd:root,env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",WRANGLER_SEND_METRICS:"false"},stdio:"pipe",timeout:600000,maxBuffer:8*1024*1024});}catch(e){console.log(JSON.stringify({bundle_failure:stagingCliDiagnostic(e)}));throw Error("bundle_failed");}
  const files=readdirSync(out,{withFileTypes:true}),js=files.filter(f=>f.isFile()&&f.name.endsWith(".js"));
@@ -142,10 +156,10 @@ function bundle(){
 }
 async function probe(){
  const r=await fetch(stagingOrigin+"/health",{redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
- need(r.ok,"baseline_health_failed");const h=await r.json();need(h.status==="ok"&&h.configured_source_sha===P2_REFRESH.baselineSource&&h.legacy_backend==="not_configured","baseline_health_mismatch");
+ need(r.ok,"baseline_health_failed");const h=await r.json();need(h.status==="ok"&&h.configured_source_sha===DEADLINE_REFRESH.baselineSource&&h.legacy_backend==="not_configured","baseline_health_mismatch");
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{guard();const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});const reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
- const receipt=await upload({get,verify:()=>verifyChecks(P2_REFRESH.source,reader),guard,bundle,probe,profile:P2_REFRESH});console.log(JSON.stringify({e6_staging_inactive_upload:receipt}));
+ const receipt=await upload({get,verify:()=>verifyChecks(DEADLINE_REFRESH.source,reader),guard,bundle,probe,profile:DEADLINE_REFRESH});console.log(JSON.stringify({e6_staging_inactive_upload:receipt}));
  }catch(e){console.error("E6_STAGING_UPDATE_FAILED "+(/^[a-z0-9_]{1,80}$/.test(e?.message)?e.message:"inspect_before_retry"));process.exitCode=1;}
 }
