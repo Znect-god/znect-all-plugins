@@ -103,6 +103,59 @@ describe("bounded upstream artifact inventory",()=>{
   });vi.stubGlobal("fetch",f);
   const inv=await listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope);expect(inv.items).toHaveLength(121);expect(inv.paginationVerified).toBe(true);expect(f).toHaveBeenCalledTimes(5);
  });
+ it("corroborates 308 observed v3 rows with independently scoped terminal v2 pages; preserves exact metadata and enables exact selection",async()=>{
+  const slug="gh/Znect-god/znect-forge",legacyScope={projectId,projectSlug:slug,workflowId},source=providerRows(308);
+  const legacy=source.map(x=>({path:x.attributes.path,node_index:0,url:"https://fixture.s3.amazonaws.com/verified?signature=rotates"})).reverse();
+  const f=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input));
+   if(u.origin!=="https://circleci.com"){expect(u.origin).toBe("https://fixture.s3.amazonaws.com");expect(new Headers(init?.headers).has("Circle-Token")).toBe(false);return new Response("verified");}
+   if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:source});
+   if(u.pathname==="/api/v2/jobs/"+jobId)return Response.json({id:jobId,project_id:projectId,job_number:123});
+   if(u.pathname==="/api/v2/project/"+slug+"/job/123")return Response.json({number:123,project:{slug},latest_workflow:{id:workflowId}});
+   if(u.pathname==="/api/v2/project/"+slug+"/123/artifacts"){const next=u.searchParams.has("page-token");return Response.json({items:next?legacy.slice(200):legacy.slice(0,200),next_page_token:next?null:"opaque"});}
+   throw Error("unexpected fetch");
+  });vi.stubGlobal("fetch",f);
+  const inv=await listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope);expect(inv.paginationVerified).toBe(true);expect(inv.items).toEqual(source);expect(f).toHaveBeenCalledTimes(5);
+  await expect(getCircleCiJobArtifact("token",jobId,source[307].attributes.path,100,0,new NetworkBudget(),legacyScope)).resolves.toMatchObject({path:source[307].attributes.path,execution:0,text:"verified",truncated:false});
+  expect(f).toHaveBeenCalledTimes(11);
+ });
+ it("keeps mismatched large observations non-authoritative; rejects duplicates, missing execution and unsafe URLs",async()=>{
+  const slug="gh/Znect-god/znect-forge",legacyScope={projectId,projectSlug:slug,workflowId};
+  const source=providerRows(121),legacy=source.map(x=>({path:x.attributes.path,node_index:0,url:x.attributes.url}));
+  const missing=source.map((x,i)=>i===0?{...x,attributes:{...x.attributes,execution:undefined}}:x);
+  const unsafe=source.map((x,i)=>i===0?{...x,attributes:{...x.attributes,url:"https://attacker.example/file"}}:x);
+  const duplicate=source.map((x,i)=>i===120?{...x,attributes:{...source[0].attributes}}:x);
+  for(const [observed,verified] of [[source,legacy.slice(1)],[source,legacy.map((x,i)=>i===120?{...x,path:"other.zip"}:x)],[missing,legacy],[unsafe,legacy],[duplicate,legacy]] as const){
+   const f=vi.fn(async(input:RequestInfo|URL)=>{
+    const u=new URL(String(input));expect(u.origin).toBe("https://circleci.com");
+    if(u.pathname.startsWith("/api/v3/"))return Response.json({data:observed});
+    if(u.pathname==="/api/v2/jobs/"+jobId)return Response.json({id:jobId,project_id:projectId,job_number:123});
+    if(u.pathname.endsWith("/job/123"))return Response.json({number:123,project:{slug},latest_workflow:{id:workflowId}});
+    return Response.json({items:verified,next_page_token:null});
+   });vi.stubGlobal("fetch",f);
+   const inv=await listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope);expect(inv.items).toHaveLength(121);expect(inv.paginationVerified).toBe(false);
+   await expect(getCircleCiJobArtifact("token",jobId,source[120].attributes.path,100,0,new NetworkBudget(),legacyScope)).rejects.toThrow("completeness is not verified");expect(f).toHaveBeenCalledTimes(8);
+  }
+ });
+ it("propagates v2 auth/throttle, wrong scope, malformed cursor and duplicates without authorizing a large selection",async()=>{
+  const slug="gh/Znect-god/znect-forge",legacyScope={projectId,projectSlug:slug,workflowId},source=providerRows(121),legacy=source.map(x=>({path:x.attributes.path,node_index:0,url:x.attributes.url}));
+  for(const kind of ["401","403","429","foreign-project","foreign-workflow","missing-terminal","duplicate","empty-continuation"]){
+   const f=vi.fn(async(input:RequestInfo|URL)=>{
+    const u=new URL(String(input));expect(u.origin).toBe("https://circleci.com");
+    if(u.pathname.startsWith("/api/v3/"))return Response.json({data:source});
+    if(u.pathname==="/api/v2/jobs/"+jobId){
+     if(["401","403","429"].includes(kind))return new Response(null,{status:Number(kind)});
+     return Response.json({id:jobId,project_id:kind==="foreign-project"?workflowId:projectId,job_number:123});
+    }
+    if(u.pathname.endsWith("/job/123"))return Response.json({number:123,project:{slug},latest_workflow:{id:kind==="foreign-workflow"?projectId:workflowId}});
+    if(kind==="missing-terminal")return Response.json({items:legacy});
+    if(kind==="duplicate")return Response.json({items:[...legacy,legacy[0]],next_page_token:null});
+    return Response.json({items:[],next_page_token:"repeat"});
+   });vi.stubGlobal("fetch",f);
+   await expect(getCircleCiJobArtifact("token",jobId,source[120].attributes.path,100,0,new NetworkBudget(),legacyScope)).rejects.toThrow();
+   expect(f.mock.calls.length).toBeLessThanOrEqual(5);
+  }
+ });
  it("rejects duplicated resource IDs, repeated cursors, missing continuation metadata, count limit and throttle",async()=>{
   for(const pages of [
     [{data:[...providerRows(1),...providerRows(1)],page:{next:null}}],

@@ -790,7 +790,7 @@ async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactSc
     }
     const next=result.next_page_token;
     if(next===null)return rows;
-    if(typeof next!=="string"||!next||next.length>4096||cursors.has(next))throw Error("Invalid CircleCI legacy artifact cursor.");
+    if(typeof next!=="string"||!next||next.length>4096||cursors.has(next)||result.items.length===0)throw Error("Invalid CircleCI legacy artifact cursor.");
     cursors.add(next);cursor=next;
   }
   throw Error("CircleCI legacy artifact pagination limit.");
@@ -821,12 +821,34 @@ export async function listCircleCiJobArtifacts(
 
 
 // Opt-in inventory. The original <=100-item API remains unchanged.
-// Missing v3 pagination metadata is an observation, never completeness proof.
+// Missing v3 pagination metadata alone is never completeness proof.
+// A large scoped observation may be corroborated by the complete independently verified v2 list.
 // Every fetch shares the existing network budget and 1MB per-response cap.
 export interface CircleCiArtifactInventory {
   items:CircleCiArtifact[];
   paginationVerified:boolean;
 }
+// Compare the entire exact path/execution set, not just row counts or the selected path.
+// Keep v3 resource IDs and sizes; use its already allowlisted URL only when the exact
+// identity is also present in the independently scoped, terminal v2 enumeration.
+function matchingArtifactIdentities(observed:CircleCiArtifact[],verified:CircleCiArtifact[]):boolean{
+  if(observed.length!==verified.length)return false;
+  const keys=(rows:CircleCiArtifact[])=>{
+    const result=new Set<string>();
+    for(const row of rows){
+      const a=row.attributes;
+      if(typeof a?.path!=="string"||!Number.isSafeInteger(a.execution)||a.execution===undefined||a.execution<0||a.execution>10000||
+        typeof a.url!=="string"||!allowedArtifactUrl(a.url))return null;
+      const key=JSON.stringify([a.path,a.execution]);
+      if(result.has(key))return null;
+      result.add(key);
+    }
+    return result;
+  };
+  const a=keys(observed),b=keys(verified);
+  return a!==null&&b!==null&&a.size===b.size&&[...a].every(k=>b.has(k));
+}
+
 export async function listCircleCiArtifactInventory(token:string,jobId:string,budget?:NetworkBudget,scope?:ArtifactScope):Promise<CircleCiArtifactInventory>{
   assertUuid(jobId,"job ID");
   const items:CircleCiArtifact[]=[],ids=new Set<string>(),cursors=new Set<string>();
@@ -852,6 +874,13 @@ export async function listCircleCiArtifactInventory(token:string,jobId:string,bu
     }
     if(!Object.hasOwn(data,"page")){
       if(page!==0)throw Error("Artifact inventory pagination metadata disappeared.");
+      // Only a scoped large inventory needs independent enumeration. Do not query
+      // v2 after auth/throttle/provider errors or replace mismatching metadata.
+      // All provider failures propagate through the normal guarded error path.
+      if(scope&&items.length>MAX_ARTIFACTS){
+        const verified=await listLegacyJobArtifacts(token,jobId,scope,budget,true);
+        return {items,paginationVerified:matchingArtifactIdentities(items,verified)};
+      }
       return {items,paginationVerified:false};
     }
     const next=readNextCursor(data,"artifact");
