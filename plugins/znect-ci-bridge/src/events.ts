@@ -1,4 +1,4 @@
-import { isCircleCiProjectSlug, loadProjectRegistry } from "./registry";
+import { isCircleCiProjectSlug, loadProjectRegistry, registeredCircleCiSlug } from "./registry";
 
 export interface BridgeEvent {
   id: string;
@@ -157,8 +157,8 @@ export function normalizeCircleCiWebhook(
   if (type !== headerEventType) throw new Error("CircleCI webhook event type mismatch.");
 
   const project = record(root.project);
-  const projectSlug = safeString(project.slug, 256);
-  if (!projectSlug || !isCircleCiProjectSlug(projectSlug) || !acceptedProjectSlugs.has(projectSlug)) return null;
+  const projectSlug = registeredCircleCiSlug(project.slug, acceptedProjectSlugs);
+  if (!projectSlug) return null;
 
   const id = safeString(root.id, 64);
   if (!id || !UUID_RE.test(id)) throw new Error("Invalid CircleCI webhook event ID.");

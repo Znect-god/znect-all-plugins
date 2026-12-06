@@ -6,7 +6,7 @@ import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeL
 import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget } from "./network-budget";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
-import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
+import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection, registeredCircleCiSlug } from "./registry";
 import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
 import { CircleCiV3HttpError, isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
 import { correlateEventsWithRuns } from "./correlation";
@@ -176,13 +176,14 @@ async function readEventPage(
       throw new Error("Event storage returned an invalid event page.");
     }
     const event = item as Record<string, unknown>;
+    const registeredSlug=registeredCircleCiSlug(event.project_slug,acceptedProjectSlugs);
     if (Object.keys(event).some((key) => !EVENT_PAGE_FIELDS.has(key)) ||
         !Number.isSafeInteger(event.cursor) || (event.cursor as number) < 1 ||
         (event.cursor as number) > (page.next_cursor as number) ||
         typeof event.id !== "string" || !EVENT_PAGE_ID_RE.test(event.id) ||
         (event.type !== "workflow-completed" && event.type !== "job-completed") ||
         typeof event.project_slug !== "string" || event.project_slug.length > 256 ||
-        !acceptedProjectSlugs.has(event.project_slug) ||
+        registeredSlug===undefined ||
         typeof event.happened_at !== "string" || !Number.isFinite(Date.parse(event.happened_at)) ||
         new Date(event.happened_at).toISOString() !== event.happened_at ||
         Date.parse(event.happened_at) < now - EVENT_PAGE_MAX_AGE_MS ||
@@ -220,6 +221,8 @@ async function readEventPage(
     if (cursors.has(cursor)) throw new Error("Event storage returned duplicate cursors.");
     cursors.add(cursor);
     parsedCursors.push(cursor);
+    // Read projection only: retain SQLite row, event ID and cursor unchanged.
+    event.project_slug=registeredSlug;
   }
 
   if (parsedCursors.length > 0) {

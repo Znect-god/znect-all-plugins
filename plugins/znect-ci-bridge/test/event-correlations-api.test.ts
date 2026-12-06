@@ -176,6 +176,17 @@ describe("read-only browser event correlation API", () => {
     });
   });
 
+  it("projects a historical alias onto the configured identity without changing ID or cursor", async () => {
+    const old={cursor:7,id:EVENT_ID,type:"workflow-completed",project_slug:"github/ZNECT-GOD/ZNECT-FORGE",happened_at:fixtureTime(30000)};
+    const eventStore={idFromName:()=>"forge",get:()=>({fetch:async()=>Response.json({events:[old],next_cursor:7})})};
+    const upstream=vi.fn();vi.stubGlobal("fetch",upstream);
+    const response=await worker.fetch(new Request("https://bridge.example/api/v1/events?project_id=znect-forge&after=6",{headers:{authorization:"Bearer web-test-token"}}),{...env,EVENT_STORE:eventStore} as Parameters<typeof worker.fetch>[1],ctx);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({events:[{...old,project_slug:"gh/Znect-god/znect-forge"}],next_cursor:7});
+    expect(old.project_slug).toBe("github/ZNECT-GOD/ZNECT-FORGE");
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
   it("rejects event records owned by a different registered project slug", async () => {
     const eventStore = {
       idFromName: () => "forge",

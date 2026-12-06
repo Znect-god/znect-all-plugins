@@ -20,6 +20,14 @@ const workflowPayload = {
 };
 
 describe("CircleCI webhook verification", () => {
+  it("canonicalizes signed-event aliases only to a unique configured slug", () => {
+    const exact="gh/Znect-god/znect-forge";
+    for(const slug of ["github/znect-god/ZNECT-FORGE","gh/ZNECT-GOD/znect-forge"]) {
+      expect(normalizeCircleCiWebhook({...workflowPayload,project:{slug}},"workflow-completed",new Set([exact]))?.project_slug).toBe(exact);
+    }
+    for(const slug of ["gh/Znect-god/znect-\u0000forge","gh/Znect-god/znect-forge\n","gh/Znect-god/other"]) expect(normalizeCircleCiWebhook({...workflowPayload,project:{slug}},"workflow-completed",new Set([exact]))).toBeNull();
+    expect(normalizeCircleCiWebhook(workflowPayload,"workflow-completed",new Set([exact,"github/znect-god/znect-forge"]))).toBeNull();
+  });
   it("accepts an opaque GitHub App project slug only if explicitly registered",()=>{
     const slug="circleci/34R3kN5RtfEE7v4sa4nWAU/4nYdoKGkb6RXn7JGt8SQtg";
     const payload={...workflowPayload,project:{slug}};

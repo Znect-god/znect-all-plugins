@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   findCircleCiProject,
+  registeredCircleCiSlug,
   findProject,
   parseProjectRegistry,
   loadProjectRegistry,
@@ -18,6 +19,14 @@ const forge = {
 };
 
 describe("project registry", () => {
+  it("resolves only one valid registered event identity without rewriting opaque IDs", () => {
+    const exact="gh/Example/Repo", opaque="circleci/AbC/DeF";
+    const allowed=new Set([exact,opaque]);
+    for(const slug of [exact,"github/example/repo","gh/EXAMPLE/REPO"]) expect(registeredCircleCiSlug(slug,allowed)).toBe(exact);
+    expect(registeredCircleCiSlug(opaque,allowed)).toBe(opaque);
+    for(const value of [null,{}, "circleci/abc/DeF","gh/Example/Other","gh/Example/..","gh/Example/Re\u0000po","gh/Example/Repo\n"," gh/Example/Repo"]) expect(registeredCircleCiSlug(value,allowed)).toBeUndefined();
+    expect(registeredCircleCiSlug(exact,new Set([exact,"github/example/repo"]))).toBeUndefined();
+  });
   it("supports opaque GitHub App slugs without changing their identity",()=>{
     const slug="circleci/34R3kN5RtfEE7v4sa4nWAU/4nYdoKGkb6RXn7JGt8SQtg";
     const entry={...forge,connections:[{id:"circleci-main",provider:"circleci",projectSlug:slug}]};

@@ -130,6 +130,19 @@ describe("CircleCI webhook ingress integration", () => {
     expect(stored).not.toHaveProperty("author_email");
   });
 
+  it("stores an authenticated alias under the configured slug and ignores malformed raw identity", async () => {
+    const append=vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit)=>Response.json({accepted:true,duplicate:false}));
+    const alias=JSON.stringify(makePayload("github/znect-god/ZNECT-FORGE"));
+    const r=await postWebhook(alias,await signBody(alias),makeNamespace(append));
+    expect(r.status).toBe(202);
+    expect(JSON.parse(String(append.mock.calls[0][1]?.body)).project_slug).toBe("gh/Znect-god/znect-forge");
+    const bad=JSON.stringify(makePayload("gh/Znect-god/znect-\u0000forge"));
+    const denied=await postWebhook(bad,await signBody(bad),makeNamespace(append));
+    expect(denied.status).toBe(202);
+    expect(await denied.json()).toMatchObject({accepted:true,ignored:true});
+    expect(append).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects an invalid signature before accessing event storage", async () => {
     const body = JSON.stringify(makePayload());
     const append = vi.fn(async () => new Response(

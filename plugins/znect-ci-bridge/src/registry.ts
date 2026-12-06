@@ -57,6 +57,17 @@ export function sameCircleCiProjectSlug(a:string,b:string):boolean {
   return isCircleCiProjectSlug(a)&&isCircleCiProjectSlug(b)&&canonicalCircleCiProjectSlug(a)===canonicalCircleCiProjectSlug(b);
 }
 
+// Resolve only an unambiguous registered identity, preserving configured spelling.
+export function registeredCircleCiSlug(value:unknown,allowed:ReadonlySet<string>):string|undefined {
+  if(typeof value!=="string"||!isCircleCiProjectSlug(value))return undefined;
+  let match:string|undefined;
+  for(const slug of allowed)if(sameCircleCiProjectSlug(slug,value)){
+    if(match!==undefined)return undefined;
+    match=slug;
+  }
+  return match;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }

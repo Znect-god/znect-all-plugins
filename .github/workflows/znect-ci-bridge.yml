@@ -78,6 +78,17 @@ jobs:
       - name: Validate Cloudflare Worker bundle without deploying
         run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker" --metafile "$RUNNER_TEMP/combined-worker-meta.json"
 
+      - name: Exercise adopted event identity in Combined Worker (local only)
+        run: node scripts/workerd-event-identity-smoke.mjs combined "$RUNNER_TEMP/combined-worker/index.js" "$RUNNER_TEMP/e8-adopted-combined-events.json"
+      - name: Retain Combined event identity receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e8-adopted-combined-events-${{ github.sha }}
+          path: ${{ runner.temp }}/e8-adopted-combined-events.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Validate isolated public Worker bundle (no deployment)
         run: npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/public-worker"
 
@@ -1114,6 +1125,23 @@ jobs:
           path: ${{ runner.temp }}/e8-signed-event-concurrency.json
           retention-days: 14
           if-no-files-found: warn
+
+      - name: Exercise adopted event identity in independent Standard (local only)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/scripts/workerd-event-identity-smoke.mjs" "$PWD/e8-adopted-events.mjs"
+          trap 'rm -f "$PWD/e8-adopted-events.mjs"' EXIT
+          node "$PWD/e8-adopted-events.mjs" standard "$PWD/dist/standard.js" "$RUNNER_TEMP/e8-adopted-standard-events.json"
+      - name: Retain Standard event identity receipt
+        if: always() && matrix.edition == 'standard'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e8-adopted-standard-events-${{ github.sha }}
+          path: ${{ runner.temp }}/e8-adopted-standard-events.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: E8 isolated CircleCI event identity compatibility
         if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-slug]')

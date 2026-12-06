@@ -1,0 +1,204 @@
+{
+  "source": "199a28e25022f0d5a7413b843cbd3c58b3315c18",
+  "run_id": 47629855478,
+  "job_id": 146019651265,
+  "job_conclusion": "success",
+  "run_conclusion": "success",
+  "origin": "Exact JSON observations extracted from job stdout; reserialized, artifact not independently downloaded",
+  "artifact": {
+    "id": 15978548425,
+    "reported_digest": "sha256:ddda7b5a8ba75b6366b26e86021d46ebfc3c9decd19e31a1f9cc69f53ef2a44d",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "e8-event-slug-prepare",
+      "pins": {
+        "src/events.ts": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce",
+        "src/registry.ts": "29fdc36d38678fccea78340dbbe25d882d16c5d1",
+        "src/read-api.ts": "ea4cdfc5b05f186c13ca7c8223a08e9130871e65",
+        "src/standard.ts": "c3a7f9a90cd7a964f7752204a7ee3e147f586080"
+      },
+      "changed": {
+        "src/registry.ts": "09611d75fda6c3a58161dfac1b185052efffa1d30ac84f0f91ac4277c24a1e55",
+        "src/events.ts": "6e3fe0a7adbfac82f80088ef00e7e83b7f923f84cb8f76f98fb7a466b3e9044a",
+        "src/read-api.ts": "4188f6ad37688a4a24afb524f88afc2ffb155bfdf053952720e840faa92e58de"
+      },
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "e8-event-slug-workerd",
+      "source": "199a28e25022f0d5a7413b843cbd3c58b3315c18",
+      "bundle_sha256": [
+        "14cbbbe04e7ecfbd5709e3c75b7775825805d507092fd23691899676b07f8053",
+        "e2cbafc402361643bc05b5902dc65763a7ec1f1ffc800d582770770a25feb132"
+      ],
+      "rows": [
+        {
+          "arm": "baseline",
+          "scenario": "exact",
+          "actual": "new"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "prefix",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "case",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "foreign",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "invalid_dot",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "control",
+          "actual": "new"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "opaque_exact",
+          "actual": "new"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "opaque_case",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "reverse_prefix",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "alias_retry",
+          "actual": "ignored"
+        },
+        {
+          "arm": "baseline",
+          "scenario": "tampered_signature",
+          "status": 401
+        },
+        {
+          "arm": "baseline",
+          "scenario": "unauthenticated_read",
+          "status": 401
+        },
+        {
+          "arm": "candidate",
+          "scenario": "exact",
+          "actual": "new"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "prefix",
+          "actual": "new"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "case",
+          "actual": "new"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "foreign",
+          "actual": "ignored"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "invalid_dot",
+          "actual": "ignored"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "control",
+          "actual": "ignored"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "opaque_exact",
+          "actual": "new"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "opaque_case",
+          "actual": "ignored"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "reverse_prefix",
+          "actual": "new"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "alias_retry",
+          "actual": "duplicate"
+        },
+        {
+          "arm": "candidate",
+          "scenario": "tampered_signature",
+          "status": 401
+        },
+        {
+          "arm": "candidate",
+          "scenario": "unauthenticated_read",
+          "status": 401
+        }
+      ],
+      "checks": [
+        {
+          "arm": "baseline",
+          "scenario": "isolated_history",
+          "alpha": 2,
+          "beta": 1,
+          "gamma": 0
+        },
+        {
+          "arm": "baseline",
+          "scenario": "historical_alias_and_new_delivery",
+          "status": 503
+        },
+        {
+          "arm": "baseline",
+          "scenario": "different_repository_historical_rows_denied",
+          "status": 503
+        },
+        {
+          "arm": "candidate",
+          "scenario": "isolated_history",
+          "alpha": 3,
+          "beta": 1,
+          "gamma": 1
+        },
+        {
+          "arm": "candidate",
+          "scenario": "historical_alias_and_new_delivery",
+          "status": 200,
+          "old_cursor": 3,
+          "new_cursor": 4,
+          "duplicate_denied": true
+        },
+        {
+          "arm": "candidate",
+          "scenario": "different_repository_historical_rows_denied",
+          "status": 503
+        }
+      ],
+      "external_requests": 0,
+      "hosted_verified": false,
+      "limitations": "Actual local Standard bundled Worker, synthetic HMAC sender, real SQLite. Proposed alias correction only; no hosted CircleCI sender or scheduler, production deployment or independent security certification. Registry identity change to a different repository fails closed, not a migration."
+    }
+  ]
+}
