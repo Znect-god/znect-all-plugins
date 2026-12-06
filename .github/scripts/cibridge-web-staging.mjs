@@ -67,7 +67,7 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  let ticket;try{ticket=JSON.parse(Buffer.concat(pieces).toString("utf8"));}catch{throw Error("invalid_response");}
  check(ticket.format==="native-post-v1"&&ticket.expires_in_seconds===60&&typeof ticket.ticket==="string"&&ticket.ticket.length<=8192&&/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/.test(ticket.ticket),"identity_mismatch");
  const redeem=()=>ask("/artifact-transfer/redeem",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"ticket="+ticket.ticket});
- progress.step="native_stream";const native=await redeem();metadata(native,200,reference.bytes);check(native.headers.get("accept-ranges")==="none"&&!native.headers.has("etag"),"identity_mismatch");
+ progress.step="native_stream";const native=await redeem();if(native.status!==200)throw await httpFailure(native);metadata(native,200,reference.bytes);check(native.headers.get("accept-ranges")==="none"&&!native.headers.has("etag"),"identity_mismatch");
  const h1=createHash("sha256"),n=await consume(native,h1,reference.bytes);
  check(h1.digest("hex")===reference.sha256,"identity_mismatch");progress.native_bytes=n.bytes;progress.native_sha256_verified=true;
  const nativeElapsed=Math.round(performance.now()-start);
@@ -75,7 +75,7 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  await pause();
  progress.step="rest_prefix";
  const interrupted=new AbortController(),stop=AbortSignal.any([signal,interrupted.signal]);
- const restStart=performance.now(),initial=await ask(query({}),{token:web,stop});metadata(initial,200,reference.bytes);
+ const restStart=performance.now(),initial=await ask(query({}),{token:web,stop});if(initial.status!==200)throw await httpFailure(initial);metadata(initial,200,reference.bytes);
  const tag=initial.headers.get("etag");check(initial.headers.get("accept-ranges")==="bytes"&&/^"zb1-[a-f0-9]{64}"$/.test(tag||""),"identity_mismatch");
  const h2=createHash("sha256");let reader;try{reader=initial.body.getReader();}catch{throw Error("binary_body_unavailable");}let retained=0;
  try{while(retained<prefixBytes){
@@ -603,6 +603,7 @@ const ARTIFACT_ERROR_CLASSES=new Map([
  ["CircleCI API v3 returned an invalid artifacts collection.","v3_collection_invalid"],
  ["CircleCI job returned more than 100 artifacts; refusing an unbounded response.","v3_artifact_limit"]
 ]);
+const BINARY_HTTP_ERROR_CODES=new Set(["native_ticket_limit","native_artifact_download_unavailable","native_artifact_scope_unavailable","artifact_quota_exhausted","circleci_rate_limited","artifact_restart_required"]);
 const JOB_ERROR_CODES=new Set(["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable"]);
 function errorProjection(e){
  const out={code:safeCode(e)};
@@ -610,16 +611,20 @@ function errorProjection(e){
  if([...ARTIFACT_ERROR_CLASSES.values()].includes(e?.artifact_class))out.artifact_class=e.artifact_class;
  if(["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error","other_json","non_json","unreadable"].includes(e?.category))out.category=e.category;
  if(Number.isInteger(e?.upstream_http)&&e.upstream_http>=500&&e.upstream_http<=599)out.upstream_http=e.upstream_http;
+ if(BINARY_HTTP_ERROR_CODES.has(e?.binary_http_code))out.binary_http_code=e.binary_http_code;
+ if(e?.message==="http_429"&&Number.isSafeInteger(e.retry_after_seconds)&&e.retry_after_seconds>=0&&e.retry_after_seconds<=99999999)out.retry_after_seconds=e.retry_after_seconds;
  return out;
 }
 async function httpFailure(r){
  const e=Error("http_"+r.status);
- if(r.status!==502&&r.status!==503){await r.body?.cancel().catch(()=>{});return e;}
+ if(r.status===429){const retry=r.headers.get("retry-after");if(retry!==null&&/^\d{1,8}$/.test(retry))e.retry_after_seconds=Number(retry);}
+ if(r.status!==502&&r.status!==503&&r.status!==429&&r.status!==409){await r.body?.cancel().catch(()=>{});return e;}
  if(!r.headers.get("content-type")?.includes("application/json")){e.category="non_json";await r.body?.cancel().catch(()=>{});return e;}
  try{
   const parts=[];let n=0;for await(const c of r.body){n+=c.length;if(n>8192)throw Error("error_response_limit");parts.push(c);}
   const v=JSON.parse(Buffer.concat(parts).toString("utf8"));
   if(JOB_ERROR_CODES.has(v?.code))e.job_code=v.code;
+  if(r.status===429||r.status===409){if(BINARY_HTTP_ERROR_CODES.has(v?.code))e.binary_http_code=v.code;else if(BINARY_HTTP_ERROR_CODES.has(v?.error))e.binary_http_code=v.error;return e;}
   if(ARTIFACT_ERROR_CLASSES.has(v?.error))e.artifact_class=ARTIFACT_ERROR_CLASSES.get(v.error);
   const allowed=["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error"];
   e.category=allowed.includes(v?.error)?v.error:v?.provider_error==="circleci_upstream_error"?"circleci_upstream_error":"other_json";
@@ -794,6 +799,13 @@ async function selfTest(){
  const lpResult=await verifyLargeLog({read:lread,rpc:async()=>log,scope:scoped,list,pin:lp,minUnits:1});assert(lpResult.range_match&&lpResult.web_mcp_snapshot_and_tail_match&&!JSON.stringify(lpResult).includes(txt));
  await assert.rejects(()=>verifyLargeLog({read:lread,rpc:async()=>({...log,snapshot:"b".repeat(64)}),scope:scoped,list,pin:lp,minUnits:1}),/identity_mismatch/);
  await assert.rejects(()=>verifyLargeLog({read:lread,rpc:async()=>log,scope:scoped,list:{runs:[]},pin:lp,minUnits:1}),/no_evidence/);
+ const nativeLimit=await httpFailure(Response.json({error:"native_artifact_download_unavailable",secret:"DO_NOT_PRINT"},{status:429,headers:{"retry-after":"1240"}}));
+ assert.deepEqual(errorProjection(nativeLimit),{code:"http_429",binary_http_code:"native_artifact_download_unavailable",retry_after_seconds:1240});
+ const restLimit=await httpFailure(Response.json({code:"circleci_rate_limited",error:"PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:429,headers:{"retry-after":"invalid"}}));
+ assert.deepEqual(errorProjection(restLimit),{code:"http_429",binary_http_code:"circleci_rate_limited"});
+ const restRestart=await httpFailure(Response.json({error:"artifact_restart_required",restart_required:true},{status:409}));
+ assert.deepEqual(errorProjection(restRestart),{code:"http_409",binary_http_code:"artifact_restart_required"});
+ const unknownLimit=await httpFailure(Response.json({error:"PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:429}));assert.deepEqual(errorProjection(unknownLimit),{code:"http_429"});
  const privateError=await httpFailure(Response.json({error:"session_unavailable",secret:"DO_NOT_PRINT"},{status:503}));
  assert.deepEqual(errorProjection(privateError),{code:"http_503",category:"session_unavailable"});
  const upstream=await httpFailure(Response.json({provider_error:"circleci_upstream_error",upstream_http:503,secret:"DO_NOT_PRINT"},{status:502}));
