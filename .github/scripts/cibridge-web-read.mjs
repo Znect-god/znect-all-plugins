@@ -8,10 +8,10 @@ const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
 // Fresh, exact read-only grant for E8; never repurpose historical requests.
-const CENTRAL_REQUEST=Object.freeze({"operation":"web_cibridge_receipt","request_id":"cibridge-web-read-20261205-090649","source_sha":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","recipe_sha256":"5f28e53d7b2d23cda0e806a8d380b78869c8b6e7a2d2a336809c58d794ef898a","workflow_sha256":"b313dd7608f864d6ff40597a2c0b6c0d2d99be6e319bbc41a075b9e8f2044cd4","job_sha256":"9d39941869093b4ce91cb1c3ba708a3a04e332cba18aaf290e1c472b21776a1d","not_before":"2026-12-05T09:03:24Z","not_after":"2026-12-05T10:03:24Z"});
-const CENTRAL_SOURCE=Object.freeze({source_commit:"5feb13462a9377e16024d44f5478e993b89cb7f6",source_tree:"085dbe64040327c2d242fb16955b3dc030b6fe9a",source_subtree:"5039e3fafea5dfec5b30fb92ff0f9e6389cf4ed0",image:"node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e"});
-const CENTRAL_REQUEST_HASH="b12313fbda920269a74e48ad6ac2182b6681b5c71acb2c65a0fd2294b1321317";
-const CENTRAL_STAGES=Object.freeze(["stage_standard","stage_mcp","standard_lock","mcp_lock","combined_install","combined_check","combined_bundle","public_bundle","combined_scheduled_fixture","public_session_fixture","public_persistence_fixture","standard_install","standard_check","standard_bundle","standard_scheduled_fixture","mcp_install","mcp_check"]);
+const CENTRAL_REQUEST=Object.freeze({"operation":"web_cibridge_receipt","request_id":"cibridge-web-read-20261206-124300","source_sha":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","recipe_sha256":"c47bb0fb3998d2d4115e2e55b834eec7b7d100a6ee2e6484b65e332c9743f521","workflow_sha256":"3c7ee96c6dd507adc42379c497cfb1d6d74303aa88d0d0e787f213c9fdf92e0d","job_sha256":"c8abe50bc46a7e03c0ef0975f28815fd276b765f09369f3ea2a9a8072aa9c251","not_before":"2026-12-06T12:38:50Z","not_after":"2026-12-06T12:45:00Z"});
+const CENTRAL_SOURCE=Object.freeze({source_commit:"e853a8d11faaf8d9e1c9f974fdfa71ce3dea6355",source_tree:"f44dd6db2d5040f7590a429b42882ac5269c0fa1",source_subtree:"a65d3df48d9e95a9908d8b51cc7ecacacc2398d2",image:"node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e"});
+const CENTRAL_REQUEST_HASH="7761b77811398b702eb01f7cc58cfd4cc9dd57a625c5c466ac9c22a07d0954da";
+const CENTRAL_STAGES=Object.freeze(["stage_standard","stage_mcp","standard_lock","mcp_lock","combined_install","combined_check","combined_bundle","public_bundle","combined_scheduled_fixture","public_session_fixture","public_persistence_fixture","direct_log_node","direct_artifact_node","direct_log_worker","direct_cli_https","standard_install","standard_check","standard_bundle","standard_scheduled_fixture","mcp_install","mcp_check"]);
 const CENTRAL_CHECKS=Object.freeze(["credentials","mounts","network","nonroot","privileges","resources"]);
 const CENTRAL_LOCKS=Object.freeze([
  {edition:"combined",packages:248,lock_sha256:"1d823f0871ca1b663d7f2d31468a3ae18c5c8f708068d3d8da46444021f755ca"},
@@ -25,12 +25,12 @@ function verifyCentralSummary(value,hash){
       typeof value.request_id==="string"&&/^cibridge-acceptance-[0-9]{8}-[0-9]{6}$/.test(value.request_id)&&hash(value.request_id)===CENTRAL_REQUEST_HASH&&
       Object.entries(CENTRAL_SOURCE).every(([k,v])=>value[k]===v));
  need(value.node==="v22.23.5"&&value.npm==="10.9.9"&&value.checks&&Object.keys(value.checks).sort().join(",")===CENTRAL_CHECKS.join(",")&&Object.values(value.checks).every(v=>v===true));
- need(Array.isArray(value.stages)&&value.stages.length===CENTRAL_STAGES.length&&value.stages.every((s,i)=>s?.id===CENTRAL_STAGES[i]&&s.status==="passed"&&s.exit_code===0));
+ need(Array.isArray(value.stages)&&value.stages.length===CENTRAL_STAGES.length&&value.stages.every((s,i)=>s?.id===CENTRAL_STAGES[i]&&s.status==="passed"&&s.exit_code===0&&Object.keys(s).sort().join(",")==="exit_code,id,status"));
  need(Array.isArray(value.locks)&&value.locks.length===CENTRAL_LOCKS.length&&value.locks.every((s,i)=>Object.entries(CENTRAL_LOCKS[i]).every(([k,v])=>s?.[k]===v)));
  const c=value.cache;
  need(c&&Number.isSafeInteger(c.files)&&c.files>0&&c.files<=50000&&Number.isSafeInteger(c.bytes)&&c.bytes>0&&c.bytes<=1073741824&&HASH.test(c.sha256||""));
  need(value.deployment_performed===false&&["dependency_audit","live_scheduled_delivery","browser_acceptance"].every(k=>value[k]==="not_run"));
- return {status:"passed",stage_count:17,isolation_checks:6,lock_editions:3,lock_hashes_verified:true,source_verified:true,recipe_verified:true,request_verified:true,cache:{files:c.files,bytes:c.bytes,sha256:c.sha256},node:value.node,npm:value.npm,dependency_audit:"not_run",browser_acceptance:"not_run",live_scheduled_delivery:"not_run",deployment_performed:false};
+ return {status:"passed",stage_count:CENTRAL_STAGES.length,isolation_checks:6,lock_editions:3,lock_hashes_verified:true,source_verified:true,recipe_verified:true,request_verified:true,cache:{files:c.files,bytes:c.bytes,sha256:c.sha256},node:value.node,npm:value.npm,dependency_audit:"not_run",browser_acceptance:"not_run",live_scheduled_delivery:"not_run",deployment_performed:false};
 }
 async function readCentralSummary(read,scope,m,status,hash){
  const path="/api/v1/jobs/"+m.id;
@@ -321,8 +321,8 @@ async function selfTest(){
   return fixture(p,x);
  };
  const cr=await inspect(cq,centralFixture,h);
- assert(cr.central_receipt.status==="passed"&&cr.central_receipt.stage_count===17&&cr.central_receipt.lock_hashes_verified&&cr.artifact_reads===1&&!cr.partial&&!JSON.stringify(cr).includes("DO_NOT_PRINT")&&!JSON.stringify(cr).includes(fakeRecipe));
- for(const bad of [{...summary,recipe_sha:"0".repeat(40)},{...summary,request_id:"wrong"},{...summary,source_commit:"0".repeat(40)},{...summary,stages:summary.stages.map((s,i)=>i===0?{...s,exit_code:false}:s)},{...summary,locks:summary.locks.map((s,i)=>i===0?{...s,packages:247}:s)},{...summary,deployment_performed:true}]){let rejected=false;try{verifyCentralSummary(bad,h);}catch(e){rejected=e.message==="central_summary_invalid";}assert(rejected);}
+ assert(cr.central_receipt.status==="passed"&&cr.central_receipt.stage_count===21&&cr.central_receipt.lock_hashes_verified&&cr.artifact_reads===1&&!cr.partial&&!JSON.stringify(cr).includes("DO_NOT_PRINT")&&!JSON.stringify(cr).includes(fakeRecipe));
+ for(const bad of [{...summary,stages:summary.stages.filter(s=>!s.id.startsWith("direct_"))},{...summary,stages:summary.stages.slice(0,-1)},{...summary,stages:summary.stages.map((s,i)=>i===11?summary.stages[12]:i===12?summary.stages[11]:s)},{...summary,stages:summary.stages.map((s,i)=>i===11?{...s,status:"not_run"}:s)},{...summary,recipe_sha:"0".repeat(40)},{...summary,request_id:"wrong"},{...summary,source_commit:"0".repeat(40)},{...summary,stages:summary.stages.map((s,i)=>i===0?{...s,exit_code:false}:s)},{...summary,locks:summary.locks.map((s,i)=>i===0?{...s,packages:247}:s)},{...summary,deployment_performed:true}]){let rejected=false;try{verifyCentralSummary(bad,h);}catch(e){rejected=e.message==="central_summary_invalid";}assert(rejected);}
  await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifact")?{...await centralFixture(p,x),truncated:true}:centralFixture(p,x),h),"central_artifact_identity");
  await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifacts")?{...base,artifacts:[{path:"cibridge-acceptance-report/summary.json"},{path:"0/cibridge-acceptance-report/summary.json"}]}:centralFixture(p,x),h),"central_artifact_identity");
  const unitScope={project_id:"znect-build",connection_id:"circleci-main"};
@@ -334,7 +334,7 @@ async function selfTest(){
  for(const bad of [{...unitTail,snapshot:"b".repeat(64)},{...unitTail,offset:1},{...unitTail,truncated:true},{...unitTail,source_truncated:true},{...unitTail,step_num:105},{...unitTail,job_id:b}]){
   let rejected=false;try{unitTestProjection(bad,unitScan,unitScope,c,104,0);}catch(e){rejected=e.message==="log_identity";}assert(rejected);
  }
- return "15/15 baseline + exact central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest();
+ return "15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
