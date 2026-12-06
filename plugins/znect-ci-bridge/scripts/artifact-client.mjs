@@ -52,6 +52,58 @@ async function readMetadata(response,signal,token){
  }finally{if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
 }
 const scopeMatches=(v,s)=>record(v)&&v.read_only===true&&v.data_trust==="untrusted_ci_output"&&v.project_id===s.projectId&&v.connection_id===s.connectionId;
+const catalogCap=cap=>{
+ const p=cap?.diagnostic_protocol,c=p?.artifact_catalog_v2;
+ if(!Array.isArray(p?.artifact_catalog_versions)||!p.artifact_catalog_versions.includes(2))return false;
+ if(c?.max_observed_rows!==1000||c.max_page_rows!==40||c.stateless_refetch!==true||c.snapshot_required_for_continuation!==true)deny("invalid_catalog_capability");
+ return true;
+};
+function descriptorPage(v,scope,route){
+ const d=v?.artifact_transfer;
+ if(!scopeMatches(v,scope)||v.job_id!==scope.jobId||v.response_truncated===true||d?.format!=="descriptor-v1"||d.method!=="GET"||d.route_template!==route||d.availability!=="not_checked"||d.catalog_completeness!=="not_verified"||d.requires_separately_verified_web_access!==true||d.raw_binary_in_mcp!==false||!Array.isArray(d.candidates)||!Array.isArray(v.artifacts))deny("invalid_descriptor");
+ return d;
+}
+function exactDescriptor(rows,candidates,scope){
+ const matches=candidates.filter(x=>x?.artifact_path===scope.artifactPath&&(scope.execution===null||x.execution===scope.execution));
+ const inventory=rows.filter(x=>x?.path===scope.artifactPath&&(scope.execution===null||x.execution===scope.execution));
+ if(matches.length!==1||matches[0].execution!==scope.execution||inventory.length!==1||(inventory[0].execution??null)!==scope.execution)deny("artifact_identity_mismatch");
+ const size=matches[0].size_bytes;
+ if(size!==null&&!int(size,0,MAX)||(inventory[0].size??null)!==size)deny("invalid_descriptor");
+ return size;
+}
+async function pagedDescriptor(metadata,path,scope,route){
+ let prior=null,offset=0;
+ const rows=[],candidates=[],ids=new Set(),limit=40;
+ for(let page=0;page<25;page++){
+  const query=new URLSearchParams({catalog_version:"2",catalog_limit:String(limit),catalog_offset:String(offset)});
+  if(prior)query.set("catalog_snapshot",prior.snapshot);
+  const v=await metadata(path+"&"+query.toString()),d=descriptorPage(v,scope,route),c=v.artifact_catalog;
+  if(!record(c)||c.format!=="artifact-catalog-v2"||!HEX.test(c.snapshot??"")||c.offset!==offset||c.page_limit!==limit||
+   !int(c.observed_total,0,1000)||!int(c.source_observed_rows,0,1000)||!int(c.excluded_rows,0,1000)||
+   c.source_observed_rows!==c.observed_total+c.excluded_rows||offset>c.observed_total||(offset===c.observed_total&&offset!==0)||
+   v.artifacts.length!==Math.min(limit,c.observed_total-offset)||d.candidates.length>v.artifacts.length||
+   c.end_offset!==offset+v.artifacts.length||c.next_offset!==(c.end_offset<c.observed_total?c.end_offset:null)||
+   c.stateless_refetch!==true||c.selection_authority!==false||c.provider_catalog_complete!==false||
+   typeof c.provider_pagination_verified!=="boolean"||
+   c.coverage!==(c.provider_pagination_verified?"provider_pagination_end_observed":"provider_response_observed"))deny("invalid_catalog_page");
+  if(prior&&(c.snapshot!==prior.snapshot||c.observed_total!==prior.observed_total||c.source_observed_rows!==prior.source_observed_rows||c.excluded_rows!==prior.excluded_rows||c.coverage!==prior.coverage))deny("restart_required");
+  if(!c.provider_pagination_verified)deny("artifact_catalog_unverified");
+  prior=c;
+  for(const item of v.artifacts){
+   if(!record(item)||typeof item.id!=="string"||!item.id||ids.has(item.id)||typeof item.path!=="string"||!item.path||
+    (item.execution!==undefined&&!int(item.execution,0,10000))||(item.size!==undefined&&!int(item.size,0,Number.MAX_SAFE_INTEGER)))deny("invalid_catalog_page");
+   ids.add(item.id);rows.push(item);
+  }
+  for(const candidate of d.candidates){
+   const match=v.artifacts.filter(x=>x.path===candidate?.artifact_path&&(candidate.execution===null||x.execution===candidate.execution));
+   if(match.length!==1||(match[0].execution??null)!==candidate.execution||(match[0].size??null)!==candidate.size_bytes)deny("invalid_descriptor");
+   candidates.push(candidate);
+  }
+  if(c.next_offset===null)return exactDescriptor(rows,candidates,scope);
+  offset=c.next_offset;
+ }
+ deny("catalog_page_limit");
+}
 export async function collectArtifact({origin,scope,token,sink,fetcher=globalThis.fetch,signal,maxBytes=100*MiB,deadlineMs=120000,expectedSha256,allowUnverifiedDigest=false}){
  let committed=false,response,reader,ended=false;
  try{
@@ -64,6 +116,7 @@ export async function collectArtifact({origin,scope,token,sink,fetcher=globalThi
   const check=()=>{if(stop.aborted||performance.now()>=deadline)deny("cancelled_or_deadline");};
   async function get(path,accept){
    check();const url=t.origin+path;let r;
+   if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
    try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:accept},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:stop}),stop,discard);}catch(e){if(e instanceof ArtifactClientError)throw e;deny("network_or_tls_failure");}
    try{check();if(r.redirected||(r.url&&r.url!==url))deny("unexpected_response_origin");if(r.status===200)return r;
     if(r.status===429){const retry=r.headers.get("retry-after");deny("rate_limited",retry!==null&&/^\d{1,5}$/.test(retry)?Number(retry):null);}
@@ -76,14 +129,8 @@ export async function collectArtifact({origin,scope,token,sink,fetcher=globalThi
    const cap=await metadata("/api/v1/bridge"),a=cap?.artifact_download;
    if(cap?.service!=="znect-ci-bridge"||cap.product_version!=="2.0.0"||cap.active_mode!=="standard"||cap.client_authentication!=="verified_for_this_request"||cap.permissions!=="read-only"||a?.format!=="opaque-binary-v1"||a.method!=="GET"||a.route!=="/api/v1/jobs/{job_id}/artifact-download"||!int(a.max_bytes,0,MAX)||a.credentials_in_url!==false)deny("artifact_capability_unavailable");
    maxBytes=Math.min(maxBytes,a.max_bytes);
-   const v=await metadata(t.descriptor),d=v?.artifact_transfer;
-   if(!scopeMatches(v,scope)||v.job_id!==scope.jobId||d?.format!=="descriptor-v1"||d.method!=="GET"||d.route_template!==a.route||d.availability!=="not_checked"||d.catalog_completeness!=="not_verified"||d.requires_separately_verified_web_access!==true||d.raw_binary_in_mcp!==false||!Array.isArray(d.candidates)||!Array.isArray(v.artifacts))deny("invalid_descriptor");
-   const matches=d.candidates.filter(x=>x?.artifact_path===scope.artifactPath&&(scope.execution===null||x.execution===scope.execution));
-   if(matches.length!==1||matches[0].execution!==scope.execution)deny("artifact_identity_mismatch");
-   const inventory=v.artifacts.filter(x=>x?.path===scope.artifactPath&&(scope.execution===null||x.execution===scope.execution));
-   if(inventory.length!==1||(inventory[0].execution??null)!==scope.execution)deny("artifact_identity_mismatch");
-   size=matches[0].size_bytes;
-   if(size!==null&&!int(size,0,MAX)||(inventory[0].size??null)!==size)deny("invalid_descriptor");
+   if(catalogCap(cap))size=await pagedDescriptor(metadata,t.descriptor,scope,a.route);
+   else{const v=await metadata(t.descriptor),d=descriptorPage(v,scope,a.route);size=exactDescriptor(v.artifacts,d.candidates,scope);}
    if(!digest&&!allowUnverifiedDigest)deny("trusted_digest_required");
   }else{
    const v=await metadata(t.descriptor),d=v?.result;
