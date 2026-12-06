@@ -3,21 +3,20 @@ import assert from "node:assert/strict";
 import {refresh,parseGrant,metadata,fingerprint,upload,cloud,verifyReviewedLatest} from "../deploy/public/staging-update.mjs";
 import {stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
 const {baseline,source,grant,baselineSource:stagingSource}=refresh;
-const retiredGrant={operation:"staging_update_upload",request_id:"e6-staging-scope-fix-upload-20261205",source_sha:stagingSource};
+const retiredGrant={operation:"staging_update_upload",request_id:"e9-staging-inactive-upload-20261206-02",source_sha:stagingSource};
 const nextId="12345678-1234-4321-8765-123456789abc";
 function version(sha=stagingSource,id=baseline.version){
  const c=stagingConfig("/fixture/src/public-worker.ts");
  return {id,annotations:{"workers/tag":sha,...(sha===source?{"workers/message":grant.request_id}:{})},resources:{bindings:[...Object.entries(c.vars).map(([name,text])=>({name,type:"plain_text",text:name==="ZNECT_PUBLIC_SOURCE_SHA"?sha:text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text"},...c.durable_objects.bindings.map((b,i)=>({...b,type:"durable_object_namespace",namespace_id:String(i+1).repeat(32)})),...c.ratelimits.map(b=>({...b,type:"ratelimit"}))],script_runtime:{migration_tag:"public-v2",compatibility_flags:c.compatibility_flags,compatibility_date:c.compatibility_date}}};
 }
-function reviewedLatest(){const v=version(stagingSource,refresh.latest.version);v.annotations["workers/message"]=refresh.latest.message;v.resources.bindings.push({name:"PUBLIC_ARTIFACT_DOWNLOADS",type:"plain_text",text:"true"});return v;}
+function reviewedLatest(){const v=version(stagingSource,refresh.latest.version);v.annotations["workers/message"]=refresh.latest.message;return v;}
 function fixture({mutate,mutateLatest,stale=false,existing=false}={}){
- let posted=0,probes=0,latest=existing?nextId:refresh.latest.version;
- const old=version(),next=version(source,nextId),prior=reviewedLatest();if(mutate)mutate(next);if(mutateLatest)mutateLatest(prior);
+ let posted=0,probes=0,baselineReads=0,latest=existing?nextId:refresh.latest.version;
+ const old=reviewedLatest(),next=version(source,nextId),prior=reviewedLatest();if(mutate)mutate(next);if(mutateLatest)mutateLatest(prior);
  const get=async(p,body)=>{
   if(p==="/deployments?per_page=1")return {deployments:[{id:stale?nextId:baseline.deployment,versions:[{version_id:baseline.version,percentage:100}]}]};
   if(p==="/versions?per_page=1")return {items:[{id:latest}]};
-  if(p==="/versions/"+baseline.version)return old;
-  if(p==="/versions/"+refresh.latest.version)return prior;
+  if(p==="/versions/"+baseline.version)return ++baselineReads%2===1?old:prior;
   if(p==="/versions/"+nextId)return next;
   if(p==="/subdomain")return {enabled:true,previews_enabled:false};
   if(p==="/schedules")return {schedules:[]};
@@ -34,4 +33,4 @@ test("reject changed namespace after inactive upload",async()=>{const f=fixture(
 test("reject changed migration and source annotation",async()=>{for(const mutate of [v=>{v.resources.script_runtime.migration_tag="other";},v=>{v.annotations["workers/tag"]=stagingSource;}]){const f=fixture({mutate});await assert.rejects(upload(f.options));assert.equal(f.counts().posted,1);}});
 test("cloud adapter denies activation, route changes and arbitrary paths",async()=>{let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});});for(const p of ["/deployments","/subdomain","/schedules","/versions/../../other"])await assert.rejects(get(p,new FormData()),/path_denied/);assert.equal(calls,0);});
 
-test("only exact reviewed latest preview flag may differ; no POST on provenance or resource drift",async()=>{verifyReviewedLatest(reviewedLatest(),fingerprint(version(),stagingSource));for(const mutateLatest of [v=>{v.annotations["workers/message"]="other";},v=>{v.annotations["workers/tag"]="a".repeat(40);},v=>{v.resources.bindings.find(b=>b.name==="PUBLIC_ARTIFACT_DOWNLOADS").text="false";},v=>{v.resources.bindings.push({name:"UNREVIEWED",type:"plain_text",text:"true"});},v=>{v.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);},v=>{v.resources.bindings=v.resources.bindings.filter(b=>b.name!=="PUBLIC_ARTIFACT_DOWNLOADS");}]){const f=fixture({mutateLatest});await assert.rejects(upload(f.options));assert.equal(f.counts().posted,0);}});
+test("latest must be exact active; reject flag or provenance/resource drift before POST",async()=>{verifyReviewedLatest(reviewedLatest(),fingerprint(version(),stagingSource));for(const mutateLatest of [v=>{v.annotations["workers/message"]="other";},v=>{v.annotations["workers/tag"]="a".repeat(40);},v=>{v.resources.bindings.push({name:"PUBLIC_ARTIFACT_DOWNLOADS",type:"plain_text",text:"true"});},v=>{v.resources.bindings.push({name:"UNREVIEWED",type:"plain_text",text:"true"});},v=>{v.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);},v=>{v.id=nextId;}]){const f=fixture({mutateLatest});await assert.rejects(upload(f.options));assert.equal(f.counts().posted,0);}});
