@@ -56,7 +56,7 @@ const gh=fixturePool("https://api.github.com"),ci=fixturePool("https://circleci.
 async function outboundService(request){
  const url=new URL(request.url),path=url.pathname+url.search;
  if(binaryFixtureActive&&request.method==="GET"&&url.origin==="https://circleci.com"&&url.pathname==="/api/v3/jobs/"+fixtures[0].job+"/artifacts"&&request.headers.get("authorization")==="Bearer "+circle){
-  providerCalls++;return new FixtureResponse(JSON.stringify({data:[{attributes:{path:binaryFixturePath,size:binaryFixtureBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/fixture.bin?signature=private"}},{attributes:{path:"build/large-fixture.apk",size:largeFixtureSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}]}),{headers:{"content-type":"application/json"}});
+  providerCalls++;return new FixtureResponse(JSON.stringify({data:[{attributes:{path:binaryFixturePath,size:binaryFixtureBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/fixture.bin?signature=private"}},{attributes:{path:"build/large-fixture.apk",size:largeFixtureSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}],page:{next:null}}),{headers:{"content-type":"application/json"}});
  }
  if(binaryFixtureActive&&request.method==="GET"&&url.href==="https://fixture.s3.amazonaws.com/fixture.bin?signature=private"&&!request.headers.has("authorization")&&!request.headers.has("circle-token")){
   providerCalls++;return new FixtureResponse(binaryFixtureBytes,{headers:{"content-length":String(binaryFixtureBytes.length),"content-type":"text/html","x-private-header":"fixture"}});
@@ -129,7 +129,7 @@ for(const f of fixtures){
  getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nAssertionError\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
- getCi("/api/v3/jobs/"+f.job+"/artifacts",()=>({data:edition==="combined"&&comparisonFixtureActive&&f===fixtures[0]?[{attributes:{path:"build/catalog-fixture.apk",size:4096,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.apk"}},{attributes:{path:"reports/catalog-fixture.txt",size:17,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.txt"}}]:[]}));
+ getCi("/api/v3/jobs/"+f.job+"/artifacts",()=>({data:edition==="combined"&&comparisonFixtureActive&&f===fixtures[0]?[{attributes:{path:"build/catalog-fixture.apk",size:4096,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.apk"}},{attributes:{path:"reports/catalog-fixture.txt",size:17,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.txt"}},...Array.from({length:119},(_,i)=>({attributes:{path:"build/extra-"+String(i).padStart(3,"0")+".zip",size:i+1,execution:0}}))]:[],page:{next:null}}));
  if(f===fixtures[0]){
   const baselineJob={...job,id:baseline.job,references:{project:{id:f.project},workflow:{id:baseline.workflow}},attributes:{...job.attributes,ended_at:"2026-01-01T00:00:02Z"}};
   getCi("/api/v3/runs/"+baseline.run,{data:baselineResource});
