@@ -769,3 +769,26 @@ describe("artifact transfer descriptors",()=>{
   const legacy=await call("");expect(await legacy.json()).not.toHaveProperty("artifact_transfer");
  });
 });
+
+describe("authenticated artifact catalog v2",()=>{
+ it("requires Web scope and pages 121 rows without exposing provider URLs",async()=>{
+  const projectId="123e4567-e89b-42d3-a456-426614174000";let total=121;
+  const provider=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+   if(u.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",outcome:"success"}}});
+   if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:Array.from({length:total},(_,i)=>({id:"row-"+i,attributes:{path:"build/"+String(i).padStart(4,"0")+".zip",execution:0,url:"https://fixture.s3.amazonaws.com/object?signature=private"}})),page:{next:null}});
+   throw Error("unexpected fetch");
+  });vi.stubGlobal("fetch",provider);
+  const url="https://bridge.example/api/v1/jobs/"+jobId+"/artifacts?project_id=znect-forge&connection_id=forge-circleci&catalog_version=2&catalog_limit=40&download_info=descriptor-v1";
+  const call=(suffix="",token="web-test-token")=>worker.fetch(new Request(url+suffix,{headers:{authorization:"Bearer "+token}}),env,ctx);
+  expect((await call("","wrong-token")).status).toBe(401);expect(provider).not.toHaveBeenCalled();
+  expect((await call("&catalog_offset=40")).status).toBe(400);expect(provider).not.toHaveBeenCalled();
+  const first=await call();expect(first.status).toBe(200);const raw=await first.text(),p=JSON.parse(raw);
+  expect(p.artifacts).toHaveLength(40);expect(p.artifact_catalog).toMatchObject({observed_total:121,next_offset:40,provider_pagination_verified:true});
+  expect(raw).not.toContain("signature=private");
+  const next="&catalog_offset=40&catalog_snapshot="+p.artifact_catalog.snapshot;
+  const second=await call(next);expect(second.status).toBe(200);expect((await second.json()).artifact_catalog.offset).toBe(40);
+  total++;expect((await call(next)).status).toBe(409);
+ });
+});
