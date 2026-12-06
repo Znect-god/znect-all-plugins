@@ -1,4 +1,5 @@
 {
-  "operation": "staging_observability_inspect",
-  "request_id": "p2-shared-repair-staging-preflight-20261206-01"
+  "operation": "staging_update_upload",
+  "request_id": "p2-shared-repair-staging-upload-20261206-01",
+  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d"
 }
