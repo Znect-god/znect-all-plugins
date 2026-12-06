@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "60cba6f9d462a9a7e4d5452048778b36ef37998c",
+      "guide_git_blob_sha1": "fe3f9f287d9552b83bb65704bc44b816d94bb595",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -577,6 +577,36 @@
             "job_id": 145984047402,
             "artifact_id": 15974064472,
             "source_revision": "5f9451512e876c8df84574db1ff98e5bf5fba5e9",
+            "independently_downloaded": false
+          }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "f3777aa2b4d4fa954a63122806988ca793a7b451",
+          "harness": "research/e9/streamguard-oauth-gate-fault-prepare.mjs",
+          "git_blob": "4efed0888349b130aa26ac813f95a3f2fd4f3e67",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-oauth-gate-fault-workerd.mjs",
+              "git_blob": "58765e7953afb97aac4aa5e151ee290a014cec8a"
+            }
+          ],
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "Intentional missing success callback: 15/15 candidate responses 503 no marker; 30 rows, catalog controls pass. Not production exploit; no new grant or adoption.",
+          "receipt": "research/e9/streamguard-oauth-gate-fault-ci-20261206.json",
+          "receipt_blob": "1150e78356f3fa6af2196798ffc0284cbaf9b1c4",
+          "candidate_source_sha256": "64908ac3e7847f0fdaa0d52a400ab196fa9cbe29cc230282c5cf20a105884106",
+          "additional_candidate_sources": {
+            "src/index.ts": "64908ac3e7847f0fdaa0d52a400ab196fa9cbe29cc230282c5cf20a105884106",
+            "src/github-actions-mcp.ts": "b4127190464cea5ffc7b3ad1c564a51bc854292b93168d9424c4604c8aad550f"
+          },
+          "ci_receipt": {
+            "run_id": 47619097715,
+            "job_id": 145985877051,
+            "artifact_id": 15974263519,
+            "source_revision": "f3777aa2b4d4fa954a63122806988ca793a7b451",
+            "archive_sha256": "8b869ef3137070fbd3cd8ca2157d7729c0e3192cb6d37bf941b1a3118e4ee33c",
             "independently_downloaded": false
           }
         }

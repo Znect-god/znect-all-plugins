@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "255e81e280d96399e73b304c3477d634203f9c99",
+    "license_git_blob_sha1": "980f6ee9f3fe8eef30af4b691889affa1ee46878",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "255e81e280d96399e73b304c3477d634203f9c99",
+    "license_git_blob_sha1": "980f6ee9f3fe8eef30af4b691889affa1ee46878",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
-    "catalog_git_blob_sha1": "7d50b74c37c34000ad8206209b578278d6b2d4ec",
+    "catalog_git_blob_sha1": "7e09f13b084e4d050ac5ffad04e82e80bb52a906",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -770,6 +770,36 @@
           "job_id": 145984047402,
           "artifact_id": 15974064472,
           "source_revision": "5f9451512e876c8df84574db1ff98e5bf5fba5e9",
+          "independently_downloaded": false
+        }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "f3777aa2b4d4fa954a63122806988ca793a7b451",
+        "harness": "research/e9/streamguard-oauth-gate-fault-prepare.mjs",
+        "git_blob": "4efed0888349b130aa26ac813f95a3f2fd4f3e67",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-gate-fault-workerd.mjs",
+            "git_blob": "58765e7953afb97aac4aa5e151ee290a014cec8a"
+          }
+        ],
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "Intentional missing success callback: 15/15 candidate responses 503 no marker; 30 rows, catalog controls pass. Not production exploit; no new grant or adoption.",
+        "receipt": "research/e9/streamguard-oauth-gate-fault-ci-20261206.json",
+        "receipt_blob": "1150e78356f3fa6af2196798ffc0284cbaf9b1c4",
+        "candidate_source_sha256": "64908ac3e7847f0fdaa0d52a400ab196fa9cbe29cc230282c5cf20a105884106",
+        "additional_candidate_sources": {
+          "src/index.ts": "64908ac3e7847f0fdaa0d52a400ab196fa9cbe29cc230282c5cf20a105884106",
+          "src/github-actions-mcp.ts": "b4127190464cea5ffc7b3ad1c564a51bc854292b93168d9424c4604c8aad550f"
+        },
+        "ci_receipt": {
+          "run_id": 47619097715,
+          "job_id": 145985877051,
+          "artifact_id": 15974263519,
+          "source_revision": "f3777aa2b4d4fa954a63122806988ca793a7b451",
+          "archive_sha256": "8b869ef3137070fbd3cd8ca2157d7729c0e3192cb6d37bf941b1a3118e4ee33c",
           "independently_downloaded": false
         }
       }
