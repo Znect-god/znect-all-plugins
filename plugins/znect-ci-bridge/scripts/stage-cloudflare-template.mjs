@@ -45,7 +45,7 @@ export function stageCloudflareTemplate(input,output,expectedSha,worker,rate,pre
     stageTechnologyDocs(source,dest);
     mkdirSync(join(dest,"documentation"),{recursive:true});
     cpSync(join(source,"README_FOR_AI.md"),join(dest,"README_FOR_AI.md"));
-    for(const name of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","START_HERE.md","DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md","E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md"])cpSync(join(source,"documentation",name),join(dest,"documentation",name));
+    for(const name of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","START_HERE.md","DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md","E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","SHARED_REPAIR_CONTRIBUTION.md"])cpSync(join(source,"documentation",name),join(dest,"documentation",name));
     writeFileSync(join(dest,"package.json"),JSON.stringify(packageJson,null,2)+"\n");
     writeFileSync(join(dest,"wrangler.toml"),wrangler);
     writeFileSync(join(dest,".dev.vars.example"),"ZNECT_SETUP_ADMIN_TOKEN=\n");
