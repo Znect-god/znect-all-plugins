@@ -1,3 +1,12 @@
+# 06.12.2026 — dual observation research
+
+
+## 06.12.2026 — dual independent observations (research candidate)
+
+Prior lifecycle CI47619912066 is terminal 4/4 SUCCESS and receipt23216365cd9d5ba14c557013e6ec35d6e574dcf4 retained in commit80c8c5e48723e4d5504156e0d997bf095d827615. The next candidate research/e9/streamguard-oauth-dual-prepare.mjs blob 0a04352cf8f4bc451f1c28974995d5fb06401d67 requires agreement between actual SDK completion and independent successful bounded read-API response materialization after existing whole-envelope privacy/size checks; request-local provider/count only, no additional request parsing, no client header, no added external calls. A single observed materialized log with idle/error SDK state, wrong provider, duplicate, or SDK success without exactly one independent observation fails closed; repeat agreement before release. Ordinary non-log/failed operations retain baseline when neither boundary reports successful log. If BOTH independent boundaries are removed or lie consistently, still no independent proof: this is defense-in-depth, not absolute provenance or atomic revocation. Test three temporary bundles (normal, both SDK markers omitted, read API observation omitted), strict TS/dry-run, existing scoped 30+30 and lifecycle 20+16 fixture regressions, and two fault variants each 30 rows including 15 denied candidate calls. Test targets not executed yet. Production source and license grants unchanged, no new branch/deploy/paid resources. E9 open; E8/E10 unchanged. OAuth grant storage, legacy locator, natural expiry, deadline/cancel, aggregate budget and hosted/client gates remain.
+
+---
+
 # 06.12.2026 — E9 lifecycle verified
 
 
