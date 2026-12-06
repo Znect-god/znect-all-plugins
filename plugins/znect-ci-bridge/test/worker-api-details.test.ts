@@ -792,3 +792,23 @@ describe("authenticated artifact catalog v2",()=>{
   total++;expect((await call(next)).status).toBe(409);
  });
 });
+
+describe("native ticket catalog page hint",()=>{
+ it("rereads the exact page under existing authorization, rejects drift and malformed hints",async()=>{
+  const {handleNativeArtifact}=await import("../src/native-artifact");
+  const scope={project_id:"fixture-project",connection_id:"fixture-ci",job_id:jobId,artifact_path:"build/file-120.zip",execution:0};
+  const snapshot="a".repeat(64),origin="https://fixture.example",binding="b".repeat(64);
+  let changed=false;
+  const dispatch=vi.fn(async(req:Request,gate:{capture?:(value:string)=>void})=>{
+   const url=new URL(req.url);expect(url.origin).toBe(origin);expect(url.pathname).toBe("/api/v1/jobs/"+jobId+"/artifacts");expect(req.headers.get("authorization")).toBe("Bearer fixture-web");
+   expect(url.searchParams.get("catalog_version")).toBe("2");expect(url.searchParams.get("catalog_offset")).toBe("120");expect(url.searchParams.get("catalog_snapshot")).toBe(snapshot);
+   if(changed)return Response.json({error:"artifact_catalog_snapshot_changed"},{status:409});
+   gate.capture?.(binding);
+   return Response.json({job_id:jobId,project_id:scope.project_id,connection_id:scope.connection_id,read_only:true,artifacts:[{id:"row-120",path:scope.artifact_path,execution:0}],artifact_catalog:{format:"artifact-catalog-v2",snapshot,offset:120,page_limit:40,provider_pagination_verified:true,coverage:"provider_pagination_end_observed",selection_authority:false},artifact_transfer:{format:"descriptor-v1",candidates:[{artifact_path:scope.artifact_path,execution:0,size_bytes:null}]}});
+  });
+  const call=(value:unknown)=>handleNativeArtifact(new Request(origin+"/artifact-transfer/ticket",{method:"POST",headers:{origin,authorization:"Bearer fixture-web","content-type":"application/json"},body:JSON.stringify(value)}),{edition:"standard",secret:"c".repeat(64),namespace:{} as DurableObjectNamespace,dispatch});
+  expect((await call({...scope,catalog:{snapshot,offset:121}})).status).toBe(400);expect(dispatch).not.toHaveBeenCalled();
+  const ok=await call({...scope,catalog:{snapshot,offset:120}});expect(ok.status).toBe(201);expect(await ok.json()).toMatchObject({format:"native-post-v1",expires_in_seconds:60});
+  changed=true;expect((await call({...scope,catalog:{snapshot,offset:120}})).status).toBe(409);expect(dispatch).toHaveBeenCalledTimes(2);
+ });
+});
