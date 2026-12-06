@@ -92,3 +92,16 @@ it("keeps optional public OAuth separate from static MCP and does not promise li
  expect(AI_TUTOR_PROMPTS.en).toContain("do not establish external-client OAuth acceptance");
  expect(AI_TUTOR_PROMPTS.ru).toContain("не подтверждают внешнюю OAuth-авторизацию");
 });
+
+
+it("keeps repair contributions optional and separate from user CI authority in both languages",()=>{
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS)){
+  expect(prompt).toContain("SHARED_REPAIR_CONTRIBUTION.md");
+  expect(prompt).toContain("Node 22+");
+  expect(prompt).toContain("Web/MCP/CI/GitHub");
+ }
+ expect(AI_TUTOR_PROMPTS.en).toContain("No automatic submission or public enrollment");
+ expect(AI_TUTOR_PROMPTS.ru).toContain("нет автоматической отправки или публичной регистрации");
+ expect(AI_TUTOR_PROMPTS.en).toContain("A quarantine receipt is not verified admission");
+ expect(AI_TUTOR_PROMPTS.ru).toContain("Квитанция карантина не означает принятие проверенного знания");
+});
