@@ -1,5 +1,6 @@
 {
-  "operation": "staging_update_upload",
-  "request_id": "p2-buffered-deadline-staging-upload-20261207-01",
-  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87"
+  "operation": "staging_activate",
+  "request_id": "p2-buffered-deadline-staging-activate-20261207-01",
+  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87",
+  "version_id": "13921e5f-e599-4653-9515-2fb10afef702"
 }
