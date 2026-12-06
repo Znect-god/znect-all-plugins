@@ -80,7 +80,7 @@ test("actual isolated Public Worker: binary client scope, integrity and revocati
  replace("const log=marker+'\\nprogress '+cc+'\\nwarning: '+gh+'\\nlast\\n';","const log=marker;const artifactBytes=Buffer.from(Array.from({length:64},(_,i)=>(i*31)%256)),artifactDigest=sha(artifactBytes),artifactPath='reports/build.bin';");
  replace("if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();",
  "if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();\n"+
- "     if(p==='/api/v3/jobs/'+jobId+'/artifacts')return json({data:[{id:uuid(4),attributes:{path:artifactPath,execution:0,size:artifactBytes.length,url:'https://fixture-artifacts.s3.amazonaws.com/build.bin?X-Amz-Signature=fixture-signature'}}]});");
+ "     if(p==='/api/v3/jobs/'+jobId+'/artifacts')return json({data:[{id:uuid(4),attributes:{path:artifactPath,execution:0,size:artifactBytes.length,url:'https://fixture-artifacts.s3.amazonaws.com/build.bin?X-Amz-Signature=fixture-signature'}}],page:{next:null}});");
  replace("if(suffix==='/actions/jobs/200')return json(job);",
  "if(suffix==='/actions/jobs/200')return json(job);\n"+
  "     if(suffix==='/actions/runs/100')return json(run);\n"+
@@ -136,3 +136,37 @@ test("actual isolated Public Worker: binary client scope, integrity and revocati
 test("Web credential accidentally used as URL scope or host is rejected before transport",async()=>{for(const opts of [{scope:{...cc,projectId:token}},{scope:{...cc,artifactPath:"reports/fixture-web-auth-123456.bin"},token:"fixture-web-auth-123456"},{origin:"https://"+token+".example"},{origin:"https://Fixture-Web-Credential-123456.example",token:"Fixture-Web-Credential-123456"}]){const f=fixture(cc),s=sink();await assert.rejects(collectArtifact({origin,scope:cc,token,sink:s,fetcher:f.fetcher,expectedSha256:digest,...opts}),{code:"credential_in_target"});assert.equal(f.calls.length,0);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);}});
 
 test("forbidden credential-like artifact filenames remain denied before transport",async()=>{const f=fixture(cc),s=sink();await assert.rejects(run({...cc,artifactPath:"reports/"+token+".bin"},f,s,{expectedSha256:digest}),{code:"invalid_scope"});assert.equal(f.calls.length,0);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);});
+
+function pagedFixture({change=false,unverified=false,duplicate=false,wrongCandidate=false,throttle=false}={}){
+ const calls=[],rows=Array.from({length:121},(_,i)=>({id:"row-"+i,path:i===120?cc.artifactPath:"build/file-"+i+".zip",execution:0,size:i===120?bytes.length:1}));
+ const cap={service:"znect-ci-bridge",product_version:"2.0.0",active_mode:"standard",client_authentication:"verified_for_this_request",permissions:"read-only",artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,credentials_in_url:false},diagnostic_protocol:{artifact_catalog_versions:[1,2],artifact_catalog_v2:{max_observed_rows:1000,max_page_rows:40,stateless_refetch:true,snapshot_required_for_continuation:true}}};
+ const json=x=>Response.json(x);
+ return {calls,fetcher:async(url,init)=>{
+  const u=new URL(url);assert.equal(u.origin,origin);assert.equal(init.method,"GET");assert.equal(init.headers.Authorization,"Bearer "+token);calls.push(u.pathname);
+  if(u.pathname==="/api/v1/bridge")return json(cap);
+  const base="/api/v1/jobs/"+cc.jobId;
+  if(u.pathname===base+"/artifact-download")return new Response(bytes,{headers:{"content-type":"application/octet-stream","content-length":String(bytes.length),"x-znect-artifact-size":String(bytes.length)}});
+  assert.equal(u.pathname,base+"/artifacts");assert.equal(u.searchParams.get("catalog_version"),"2");assert.equal(u.searchParams.get("catalog_limit"),"40");
+  assert.equal(u.searchParams.get("project_id"),cc.projectId);assert.equal(u.searchParams.get("connection_id"),cc.connectionId);assert.equal(u.searchParams.get("download_info"),"descriptor-v1");
+  const offset=Number(u.searchParams.get("catalog_offset"));assert.equal(u.searchParams.get("catalog_snapshot"),offset?"a".repeat(64):null);
+  if(offset&&throttle)return new Response("private", {status:429,headers:{"retry-after":"17"}});
+  const data=rows.slice(offset,offset+40),end=offset+data.length;
+  if(duplicate&&offset===40)data[0]={...data[0],id:"row-0"};
+  const candidates=end===121?[{artifact_path:wrongCandidate?"build/other.zip":cc.artifactPath,execution:0,size_bytes:bytes.length}]:[];
+  return json({project_id:cc.projectId,connection_id:cc.connectionId,job_id:cc.jobId,read_only:true,data_trust:"untrusted_ci_output",artifacts:data,artifact_catalog:{format:"artifact-catalog-v2",snapshot:change&&offset?"b".repeat(64):"a".repeat(64),offset,end_offset:end,next_offset:end<121?end:null,page_limit:40,observed_total:121,source_observed_rows:121,excluded_rows:0,coverage:unverified?"provider_response_observed":"provider_pagination_end_observed",provider_pagination_verified:!unverified,provider_catalog_complete:false,stateless_refetch:true,selection_authority:false},artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",availability:"not_checked",catalog_completeness:"not_verified",requires_separately_verified_web_access:true,raw_binary_in_mcp:false,candidates}});
+ }};
+}
+test("CLI negotiates catalog v2 and finds exact artifact on fourth page",async()=>{
+ const f=pagedFixture(),s=sink();const r=await run(cc,f,s,{expectedSha256:digest});
+ assert.equal(r.digest_verified,true);assert.deepEqual(s.state().published,bytes);assert.equal(f.calls.length,6);
+});
+for(const [name,opts,code,calls] of [
+ ["snapshot drift",{change:true},"restart_required",3],
+ ["unverified provider coverage",{unverified:true},"artifact_catalog_unverified",2],
+ ["duplicate resource across pages",{duplicate:true},"invalid_catalog_page",3],
+ ["candidate not in its page",{wrongCandidate:true},"invalid_descriptor",5],
+ ["throttled continuation",{throttle:true},"rate_limited",3],
+])test("CLI paged catalog rejects "+name+" without publishing",async()=>{
+ const f=pagedFixture(opts),s=sink();await assert.rejects(run(cc,f,s,{expectedSha256:digest}),{code});
+ assert.equal(f.calls.length,calls);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);assert(!f.calls.some(p=>p.endsWith("/artifact-download")));
+});
