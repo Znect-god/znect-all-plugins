@@ -1,5 +1,4 @@
 {
-  "operation": "web_staging_deadline",
-  "request_id": "p2-deadline-current-web-mcp-log-20261207-01",
-  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87"
+  "operation": "staging_observability_inspect",
+  "request_id": "p2-deadline-module-preflight-20261207-01"
 }
