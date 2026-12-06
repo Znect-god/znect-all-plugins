@@ -255,13 +255,14 @@ function nativePhaseProjection(raw,s){
   need(typeof raw==='string'&&raw.length>0&&raw.length<=40000);
   const codes=[],final=[],ok=[],exceptions=new Set(),source_lines=new Set();
   const allowedExceptions=['AssertionError','IllegalStateException','IllegalArgumentException','SecurityException','NullPointerException','ActivityNotFoundException','IOException','OperationCanceledException','TestTimedOutException'];
-  let bundle={},unknown=0,runner_failure=false,stack=false,valid=true;
+  let bundle={},unknown=0,runner_failure=false,stack=false,valid=true,ended=false;
   const file=s.cls.split('.').pop()+'.kt';
   for(const l of raw.split(/\r?\n/)){
     const field=/^INSTRUMENTATION_STATUS: (class|test|numtests)=(.*)$/.exec(l);
-    if(field){if(Object.hasOwn(bundle,field[1]))valid=false;bundle[field[1]]=field[2];continue;}
+    if(field){if(ended||Object.hasOwn(bundle,field[1]))valid=false;bundle[field[1]]=field[2];continue;}
     const code=/^INSTRUMENTATION_STATUS_CODE: (-?\d{1,2})$/.exec(l.trimEnd());
     if(code){
+      if(ended)valid=false;
       const n=Number(code[1]);
       if(bundle.class!==s.cls||bundle.test!==s.method||bundle.numtests!=='1'||![-4,-3,-2,-1,0,1,2].includes(n)||codes.length>=4)unknown++;
       else codes.push(n);
@@ -274,7 +275,7 @@ function nativePhaseProjection(raw,s){
       if(m&&m[1]===file&&source_lines.size<8)source_lines.add(Number(m[2]));
     }
     const end=/^INSTRUMENTATION_CODE: (-?\d{1,3})$/.exec(l.trimEnd());
-    if(end){if(final.length<4)final.push(Number(end[1]));else valid=false;}
+    if(end){if(ended||Object.keys(bundle).length||codes.length!==2)valid=false;ended=true;if(final.length<4)final.push(Number(end[1]));else valid=false;}
     if(/^OK \(\d+ tests?\)$/.test(l.trim())){if(ok.length<4)ok.push(l.trim()==='OK (1 test)');else valid=false;}
     if(/^(?:INSTRUMENTATION_FAILED:|INSTRUMENTATION_ABORTED:|INSTRUMENTATION_RESULT: (?:shortMsg|longMsg)=)/.test(l))runner_failure=true;
   }
@@ -298,6 +299,7 @@ export async function readLegacyNativeReport(read,jobPath,scope,jobId,catalog,wo
     }catch(e){if(e?.message==='http_429')throw e;rec.error='artifact_identity';return null;}
   };
   const matrix=await get('legacy-native-matrix',LEGACY_NAME,16000,v=>parseLegacyNativeMatrix(v,workflow,recipeHash,hash));
+  const checked=[];
   for(const api of [26,28]){
     const prefix='api'+api+'/run/instrumentation/';
     const row=matrix?.devices.find(d=>d.api===api);
@@ -305,11 +307,11 @@ export async function readLegacyNativeReport(read,jobPath,scope,jobId,catalog,wo
     // The verified Build matrix already reparses all ten raw phase receipts.
     // Avoid re-reading successful transcripts. On incomplete/failed devices,
     // read only existing phase artifacts in order through the first failure.
-    if(matrix?.status==='passed'&&row?.native_saf?.status==='passed'&&device?.status==='passed'){
+    if(row?.native_saf?.status==='passed'&&device?.status==='passed'){
       const r=records[records.length-1];
       if(JSON.stringify(row.native_saf.phases)!==JSON.stringify(device.phases)){
         r.read=false;r.error='artifact_identity';delete r.summary;
-      }
+      }else checked.push(api);
       continue;
     }
     for(const s of LEGACY_PHASES){
@@ -317,6 +319,7 @@ export async function readLegacyNativeReport(read,jobPath,scope,jobId,catalog,wo
       if(!raw?.passed)break;
     }
   }
+  if(matrix){matrix.cross_checked_apis=checked;matrix.all_device_receipts_verified=matrix.status==='passed'&&checked.length===2;}
   return records;
 }
 export async function legacyNativeSelfTest(){
@@ -337,12 +340,15 @@ export async function legacyNativeSelfTest(){
   check(parseLegacyNativeDevice(JSON.stringify(failed),26,pair).failure==='other');
   const s=LEGACY_PHASES[0],bundle=n=>'INSTRUMENTATION_STATUS: class='+s.cls+'\nINSTRUMENTATION_STATUS: test='+s.method+'\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: '+n+'\n',raw=bundle(1)+bundle(0)+'OK (1 test)\nINSTRUMENTATION_CODE: -1\n';
   check(nativePhaseProjection(raw,s).passed);
-  for(const bad of [raw.replace('CODE: 0','CODE: -2'),raw.replace('OK (1 test)','OK (2 tests)'),raw.replaceAll(s.cls,'foreign.Class'),raw+bundle(1),raw.replace('numtests=1','numtests=2')])check(!nativePhaseProjection(bad,s).passed);
+  for(const bad of [raw.replace('CODE: 0','CODE: -2'),raw.replace('OK (1 test)','OK (2 tests)'),raw.replaceAll(s.cls,'foreign.Class'),raw+bundle(1),raw.replace('numtests=1','numtests=2'),'INSTRUMENTATION_CODE: -1\n'+bundle(1)+bundle(0)+'OK (1 test)\n',bundle(1)+'INSTRUMENTATION_CODE: -1\n'+bundle(0)+'OK (1 test)\n'])check(!nativePhaseProjection(bad,s).passed);
   const scope={project_id:'znect-build',connection_id:'circleci-main'},jobId='fixture',path='0/android-smoke-report/'+LEGACY_NAME,paths=[path,...[26,28].map(api=>'0/android-smoke-report/api'+api+'/run/instrumentation/instrumentation-summary.json')],rows=paths.map(path=>({path,execution:0}));
   let calls=0;
   const read=async(p,x)=>{calls++;return {...scope,job_id:jobId,read_only:true,execution:0,artifact_path:x.artifact_path,truncated:false,content:JSON.stringify(x.artifact_path===path?base:device(x.artifact_path.includes('/api26/')?26:28))};};
   const get=(r,a,w=workflow,h=recipeHash)=>readLegacyNativeReport(r,'/job',scope,jobId,a,w,h,hash);
-  check((await get(read,rows)).every(r=>r.read)&&calls===3);
+  const good=await get(read,rows);
+  check(good.every(r=>r.read)&&calls===3&&good[0].summary.all_device_receipts_verified===true);
+  const altered=await get(async(p,x)=>{const v=await read(p,x);if(x.artifact_path.includes('/api28/')){const d=JSON.parse(v.content);d.phases[0].result_sha256='0'.repeat(64);v.content=JSON.stringify(d);}return v;},rows);
+  check(altered[0].summary.all_device_receipts_verified===false&&altered[0].summary.cross_checked_apis.join(',')==='26'&&!altered[2].read);calls=3;
   check((await get(read,rows,'foreign')).length===0&&calls===3);
   check((await get(read,rows,workflow,'0'.repeat(64))).length===0&&calls===3);
   check(!(await get(read,[...rows,rows[0]]))[0].read);
