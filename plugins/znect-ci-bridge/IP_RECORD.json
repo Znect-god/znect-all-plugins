@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "589e4ac60abdf2c240a591452878dbff3e0ce4e5",
+    "license_git_blob_sha1": "20008f71a41b4817aa51fc2361745019d1b182de",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "589e4ac60abdf2c240a591452878dbff3e0ce4e5",
+    "license_git_blob_sha1": "20008f71a41b4817aa51fc2361745019d1b182de",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
-    "catalog_git_blob_sha1": "d2157f1c8377180e188fb1a9d4f8397b07e86aa6",
+    "catalog_git_blob_sha1": "472b75f5718b188b2f4ef27576b0bbfacd882a4b",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -225,7 +225,9 @@
       "previous_catalog_git_blob_sha1": "74d2ab1c9bd70c981db8afe3f47fbd6e860b8798",
       "status": "Public naming only; prior grant and source scope preserved; trademark clearance not performed."
     },
-    "research_record_policy": "Immediately document new original research with guide and provenance; no new grant unless explicitly granted exact scope, existing ZTAL-1.0 entries unchanged."
+    "research_record_policy": "Immediately document new original research with guide and provenance; no new grant unless explicitly granted exact scope, existing ZTAL-1.0 entries unchanged.",
+    "implementation_evidence_revision": "4bc70c52fa30913cb4b175889fb1d0e3f31561ac",
+    "implementation_evidence_status": "Integrated StreamGuard v3 attribution only; existing grant scope unchanged; exact document digests updated."
   },
   "pending_research": [
     {
@@ -1011,6 +1013,78 @@
           "archive_sha256": "90b678e4abd2105e67f9b00b662f37460122dbeb1692bbb92916d5e842bc3470",
           "independently_downloaded": false
         }
+      }
+    ]
+  },
+  "implemented_extensions": {
+    "ZNECT-CIB-TECH-006": [
+      {
+        "id": "ZNECT-CIB-TECH-006-V3-OAUTH",
+        "name": "StreamGuard v3 — OAuth final-delivery protection",
+        "status": "IMPLEMENTED",
+        "commercial_grant": false,
+        "source_revision": "4bc70c52fa30913cb4b175889fb1d0e3f31561ac",
+        "source_files": [
+          {
+            "path": "src/github-actions-mcp.ts",
+            "git_blob_sha1": "c5fb879dfc2376cf5370b1f8ddc08af2bbaa4b82",
+            "sha256": "e7effc5d76458092b3afb45e5268c7e49e147477295190c5c459d803100e9937"
+          },
+          {
+            "path": "src/index.ts",
+            "git_blob_sha1": "7b13ff9c1ff1f609500af3690545319bf25b374e",
+            "sha256": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21"
+          },
+          {
+            "path": "src/public-oauth.ts",
+            "git_blob_sha1": "766be811a292fe3b461ae416992318830654e22f",
+            "sha256": "f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889"
+          },
+          {
+            "path": "src/public-sessions.ts",
+            "git_blob_sha1": "917d1817376505dda2b15dd27a97af46061cf887",
+            "sha256": "6ea2e5656a836dd4574fcbbff0834be49dfa229aa3239f2bf68ce6db6bf21c82"
+          },
+          {
+            "path": "src/public-worker.ts",
+            "git_blob_sha1": "bae79c804482b24fbee3b58f932baeb4aebf4f12",
+            "sha256": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70"
+          },
+          {
+            "path": "src/read-api.ts",
+            "git_blob_sha1": "7ebff464d0a0bbf95019ff04a0a91c067c50996b",
+            "sha256": "79960487bac0cf8bc7714343a846d1a083f63292952d3e6f32fcd16075955adf"
+          },
+          {
+            "path": "src/streamguard-oauth-error-projection.ts",
+            "git_blob_sha1": "e515ef0cfcff771d4891a400acfcc45f8e12b070",
+            "sha256": "d12bceee9a92be5eeec0ee94562f291b59d2581080b04dc4883caa41669f01df"
+          },
+          {
+            "path": "src/streamguard-oauth-gate.ts",
+            "git_blob_sha1": "d52e3b56bf8b2816747939dcb4a3d8fe12971e20",
+            "sha256": "2181655ecc84e8c4ac2cccec14cd60cb6222c7573763b3ab09e71fb5fa84a2f4"
+          },
+          {
+            "path": "src/streamguard-oauth-read-allowance.ts",
+            "git_blob_sha1": "ac309f4e7fd97d6742d5343a1b639820f13dcb12",
+            "sha256": "5ccaec3e16ba4a1bfe8d7d43509a5e0e50da499a1c895f095a06ddc47463e914"
+          },
+          {
+            "path": "src/streamguard-oauth-wire-intent.ts",
+            "git_blob_sha1": "f047326a9acac7ad95e32dab5b7a901e3951edb3",
+            "sha256": "bc312b988d66f1f6c4a45b296fa0321168035038c7c5a052eb0aa9d799d6efa6"
+          }
+        ],
+        "verification": {
+          "regression_run": 47639019996,
+          "integrated_run": 47640037862,
+          "receipt_path": "research/e9/streamguard-v3-regression-ci-20261206.json",
+          "receipt_blob": "7d6749a6caf58122e37693a737be9527a5dcffdb",
+          "client_receipt_path": "research/e9/streamguard-client-sdk-v3-ci-20261206.json",
+          "client_receipt_blob": "7c8d84d40e1b2bf715653eab8191db8e5375a62d"
+        },
+        "license_scope": "Attribution and implementation evidence only; no new commercial grant. Existing ZTAL-1.0 exact historical material unchanged; ZTAL-1.1 prospective terms require explicit cataloguing."
       }
     ]
   }

@@ -1201,6 +1201,25 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Verify integrated StreamGuard on actual Public Worker and production helper imports
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types test/streamguard-oauth-model.node.mjs | tee "$RUNNER_TEMP/streamguard-integrated-model.jsonl"
+          node --check research/e9/streamguard-integrated-client-workerd.mjs
+          node research/e9/streamguard-integrated-client-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-integrated-client.json"
+          git diff --exit-code -- src research/e9 test
+      - name: Retain integrated StreamGuard regression receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-integrated-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/streamguard-integrated-model.jsonl
+            ${{ runner.temp }}/streamguard-integrated-client.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3

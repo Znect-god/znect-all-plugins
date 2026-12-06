@@ -1,5 +1,6 @@
 // Maintainer-only offline E8 provenance audit; does not establish legal title or novelty.
 import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {technologyFiles} from "../../scripts/stage-technology-docs.mjs";
@@ -93,7 +94,14 @@ export function auditCheckout(){
   if(commercialSnapshot!==catalog.source_snapshot)throw Error("commercial_snapshot_identity");
   const actual=new Map(git("ls-tree","--full-tree","-r","-z",commercialSnapshot).split("\0").filter(Boolean).map(row=>{const m=/^(\d+) blob ([a-f0-9]{40})\t([^\0]+)$/.exec(row);return m?[m[3],{mode:m[1],sha:m[2]}]:["",null];}));
   let commercialPaths=0;for(const e of catalog.entries)for(const f of e.source_files){const row=actual.get("plugins/znect-ci-bridge/"+f.path);if(!row||!["100644","100755"].includes(row.mode)||row.sha!==f.git_blob_sha1)throw Error("commercial_source_blob_mismatch");commercialPaths++;}
-  return {...receipt,commercial_snapshot:commercialSnapshot,commercial_source_occurrences:commercialPaths,controls:runControls(auditTechnologySources,license,ip,commit,snapshotTree)};
+  let implementedPaths=0;
+  for(const e of catalog.entries)for(const x of e.implemented_extensions??[]){
+   if(git("rev-parse","--verify",x.source_revision+"^{commit}").trim()!==x.source_revision)throw Error("extension_snapshot_identity");
+   for(const f of x.source_files){const path="plugins/znect-ci-bridge/"+f.path;const row=git("ls-tree","--full-tree",x.source_revision,"--",path).trim();if(row!=="100644 blob "+f.git_blob_sha1+"\t"+path)throw Error("extension_source_blob_mismatch");
+    const bytes=execFileSync("git",["-C",root,"cat-file","blob",f.git_blob_sha1],{maxBuffer:8*1024*1024});if(createHash("sha256").update(bytes).digest("hex")!==f.sha256)throw Error("extension_source_sha256_mismatch");implementedPaths++;}
+   for(const [path,hash] of [[x.verification.receipt_path,x.verification.receipt_blob],[x.verification.client_receipt_path,x.verification.client_receipt_blob]]){if(git("rev-parse",x.source_revision+":plugins/znect-ci-bridge/"+path).trim()!==hash)throw Error("extension_receipt_blob_mismatch");}
+  }
+  return {...receipt,commercial_snapshot:commercialSnapshot,commercial_source_occurrences:commercialPaths,implemented_extension_sources:implementedPaths,controls:runControls(auditTechnologySources,license,ip,commit,snapshotTree)};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(auditCheckout(),null,2));}catch(e){console.error("Technology source audit FAILED (missing history or invalid evidence)");process.exitCode=1;}

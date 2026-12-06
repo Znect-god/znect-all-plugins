@@ -22,6 +22,12 @@ export function technologyFiles(catalog,entries){
   const own=new Set();
   for(const f of e.source_files){need(pathOk(f?.path)&&sha.test(f.git_blob_sha1||"")&&!own.has(f.path)&&(!blobs.has(f.path)||blobs.get(f.path)===f.git_blob_sha1),"Invalid technology source identity.");own.add(f.path);blobs.set(f.path,f.git_blob_sha1);}
   need(Array.isArray(e.reference_files)&&e.reference_files.every(pathOk)&&Array.isArray(e.verification_sources)&&e.verification_sources.every(x=>typeof x==="string"&&/^test\/[A-Za-z0-9._/-]+$/.test(x)&&x.split("/").every(y=>y&&y!=="."&&y!=="..")),"Invalid technology reference.");
+  const ext=e.implemented_extensions??[];need(Array.isArray(ext),"Invalid implemented extension inventory.");
+  const extIds=new Set();for(const x of ext){
+   need(typeof x?.id==="string"&&x.id.startsWith(e.id+"-")&&!extIds.has(x.id)&&x.status==="IMPLEMENTED"&&x.commercial_grant===false&&sha.test(x.source_revision||"")&&Array.isArray(x.source_files)&&x.source_files.length>0&&typeof x.license_scope==="string","Invalid implemented extension.");extIds.add(x.id);
+   const extPaths=new Set();for(const f of x.source_files){need(pathOk(f?.path)&&f.path.startsWith("src/")&&sha.test(f.git_blob_sha1||"")&&/^[a-f0-9]{64}$/.test(f.sha256||"")&&!extPaths.has(f.path),"Invalid implemented extension source.");extPaths.add(f.path);}
+   const v=x.verification;need(Number.isSafeInteger(v?.regression_run)&&v.regression_run>0&&Number.isSafeInteger(v.integrated_run)&&v.integrated_run>0&&pathOk(v.receipt_path)&&sha.test(v.receipt_blob||"")&&pathOk(v.client_receipt_path)&&sha.test(v.client_receipt_blob||""),"Invalid implemented extension evidence.");
+  }
   paths.push(e.guide);
  }
  need(Array.isArray(catalog.pending_research),"Missing pending technology inventory.");
@@ -54,6 +60,12 @@ export function verifyTechnologyDocs(root){
   need(blob(bytes)===e.guide_git_blob_sha1&&doc.startsWith("# "+e.id+" — ")&&doc.includes(catalog.source_snapshot)&&doc.includes(support)&&doc.includes("**Status:** "+e.status)&&doc.includes("../../TECHNOLOGY_LICENSE.md"),"Technology guide identity mismatch.");
   if(e.public_name)need(doc.startsWith("# "+e.id+" — "+e.public_name+" — ")&&doc.includes("**Public name / Публичное название:** "+e.public_name+".")&&grant.includes("| "+e.id+" | "+e.public_name+" | "+e.status+" |"),"Technology public designation evidence mismatch.");
   for(const f of e.source_files)need(doc.includes(f.path)&&doc.includes(f.git_blob_sha1),"Technology guide source mismatch.");
+ }
+ const implemented=Object.fromEntries(catalog.entries.filter(e=>e.implemented_extensions?.length).map(e=>[e.id,e.implemented_extensions]));
+ need(JSON.stringify(implemented)===JSON.stringify(ip.implemented_extensions??{}),"Implemented extension evidence mismatch.");
+ for(const e of catalog.entries)for(const x of e.implemented_extensions??[]){
+  const doc=regular(root,e.guide).toString("utf8");
+  for(const s of [x.id,x.source_revision,x.verification.receipt_blob,x.verification.client_receipt_blob,...x.source_files.flatMap(f=>[f.path,f.git_blob_sha1,f.sha256])])need(doc.includes(s)&&grant.includes(s),"Implemented extension document mismatch.");
  }
  const indexBytes=regular(root,"documentation/technologies/README.md"),index=indexBytes.toString("utf8");
  need(reg.guide_index_git_blob_sha1===blob(indexBytes),"Technology guide index mismatch.");
