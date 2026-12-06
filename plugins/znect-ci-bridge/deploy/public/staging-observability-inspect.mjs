@@ -1,11 +1,12 @@
 // E8 read-only current staging observability inspection. No raw metadata or log events emitted.
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {fingerprint,refresh} from "./staging-update.mjs";
 import {SOURCE,BASE,TRIAL,binaryFingerprint} from "./staging-binary-preview.mjs";
 import {stagingConfig} from "./oauth-staging-create.mjs";
-export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"p2-shared-repair-staging-preflight-20261206-01"});
+export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"p2-shared-repair-module-preflight-20261206-02"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
 const ORIGIN="https://"+WORKER+".znect699.workers.dev";
 const ACTIVE=BASE.version;
@@ -104,10 +105,86 @@ export async function selfTest(){
  m=mock({trial:true,trialFlagMissing:true});r=await inspect(creds,m.fetcher);assert.equal(r.versions.latest_trial_verified,false);
  console.log("P2 read-only staging version reconciliation fixtures PASS");
 }
+
+// New exact active P2 baseline. Historical binary trial uses different module
+// bytes and must never be selected or reused for the shared-repair candidate.
+export const P2_MODULE=Object.freeze({
+ source:"673f29ede295bf2968da62858fdf4a50fd4b523d",
+ version:"da7c1f8c-28af-423d-b57f-17f361eab011",
+ deployment:"0f27cad8-10a6-450b-8575-b5a03800166a",
+ message:"p2-shared-repair-staging-upload-20261206-01"
+});
+export function moduleDigest(v){
+ need(v?.id===P2_MODULE.version&&v.annotations?.["workers/tag"]===P2_MODULE.source&&v.annotations?.["workers/message"]===P2_MODULE.message&&Array.isArray(v.modules)&&v.modules.length===1&&v.modules[0].name==="index.js","module_identity_mismatch");
+ const b=v.modules[0].content_base64;
+ need(typeof b==="string"&&b.length>0&&b.length<=14*1024*1024&&/^[A-Za-z0-9+/]+={0,2}$/.test(b),"module_encoding_invalid");
+ const buf=Buffer.from(b,"base64");
+ need(buf.length>0&&buf.length<=10*1024*1024&&buf.toString("base64").replace(/=+$/,"")===b.replace(/=+$/,""),"module_encoding_invalid");
+ return {module_sha256:createHash("sha256").update(buf).digest("hex"),module_bytes:buf.length};
+}
+export async function inspectP2Module({account,token},fetcher=fetch){
+ need(/^[a-f0-9]{32}$/i.test(account||"")&&typeof token==="string"&&token.trim(),"credential_unavailable");
+ const prefix="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers";
+ const base=prefix+"/scripts/"+WORKER;
+ const moduleUrl=prefix+"/workers/"+WORKER+"/versions/"+P2_MODULE.version+"?include=modules";
+ const headers={authorization:"Bearer "+token,accept:"application/json"};
+ async function get(path){
+  need(["/deployments?per_page=1","/versions?per_page=1","/versions/"+P2_MODULE.version,"/subdomain","/schedules","module"].includes(path),"scope_denied");
+  const x=await json(await fetcher(path==="module"?moduleUrl:base+path,{method:"GET",headers,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(30000)}),path==="module"?20*1024*1024:1048576);
+  need(x?.success===true&&object(x.result),"provider_rejected");return x.result;
+ }
+ async function verify(){
+  const d=(await get("/deployments?per_page=1")).deployments?.[0];
+  need(d?.id===P2_MODULE.deployment&&d.versions?.length===1&&d.versions[0].version_id===P2_MODULE.version&&d.versions[0].percentage===100,"allocation_changed");
+  need((await get("/versions?per_page=1")).items?.[0]?.id===P2_MODULE.version,"latest_changed");
+  const v=await get("/versions/"+P2_MODULE.version);
+  need(v.id===P2_MODULE.version&&v.annotations?.["workers/message"]===P2_MODULE.message,"latest_identity");
+  const bs=v.resources?.bindings;
+  const names=Array.isArray(bs)?bs.map(b=>b.name):Object.keys(bs||{});
+  need(!names.includes("PUBLIC_ARTIFACT_DOWNLOADS"),"binary_flag_mismatch");
+  const fp=fingerprint(v,P2_MODULE.source);
+  const h=await get("/subdomain"),c=await get("/schedules");
+  need(h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"routing_changed");
+  const health=await json(await fetcher(ORIGIN+"/health",{method:"GET",headers:{accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)}),65536);
+  need(health?.status==="ok"&&health.product_version==="2.0.0"&&health.configured_source_sha===P2_MODULE.source&&health.legacy_backend==="not_configured","health_mismatch");
+  return fp;
+ }
+ const before=await verify();
+ const digest=moduleDigest(await get("module"));
+ need(await verify()===before,"resource_changed");
+ return {complete:true,source_sha:P2_MODULE.source,active_version:P2_MODULE.version,deployment_id:P2_MODULE.deployment,...digest,allocation_unchanged:true,latest_is_active:true,resources_verified:true,ordinary_binary_flag_absent:true,mutated:false,raw_module_emitted:false};
+}
+async function moduleSelfTest(){
+ const creds={account:"a".repeat(32),token:"fixture-secret"};
+ const p=P2_MODULE,code=Buffer.from("export default {};"),digest=createHash("sha256").update(code).digest("hex");
+ const cfg=stagingConfig("/fixture/src/public-worker.ts");
+ function version(){return {id:p.version,annotations:{"workers/tag":p.source,"workers/message":p.message},resources:{bindings:[...Object.entries(cfg.vars).map(([name,text])=>({name,type:"plain_text",text:name==="ZNECT_PUBLIC_SOURCE_SHA"?p.source:text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text"},...cfg.durable_objects.bindings.map((b,i)=>({...b,type:"durable_object_namespace",namespace_id:String(i+1).repeat(32)})),...cfg.ratelimits.map(b=>({...b,type:"ratelimit"}))],script_runtime:{migration_tag:"public-v2",compatibility_flags:cfg.compatibility_flags,compatibility_date:cfg.compatibility_date}}};}
+ function mock(o={}){
+  let reads=0,modules=0;
+  const fetcher=async(url,opt)=>{
+   assert.equal(opt.method,"GET");assert.equal(opt.redirect,"error");assert(!opt.body);
+   if(url===ORIGIN+"/health"){assert.equal(opt.headers.authorization,undefined);return Response.json({status:"ok",product_version:"2.0.0",configured_source_sha:o.health?"bad":p.source,legacy_backend:"not_configured"});}
+   assert.equal(opt.headers.authorization,"Bearer "+creds.token);
+   const v=version();let result;
+   if(url.endsWith("/deployments?per_page=1")){reads++;result={deployments:[{id:o.drift&&reads>1?"wrong":p.deployment,versions:[{version_id:p.version,percentage:100}]}]};}
+   else if(url.endsWith("/versions?per_page=1"))result={items:[{id:o.latest?"wrong":p.version}]};
+   else if(url.endsWith("?include=modules")){modules++;assert.equal(url,"https://api.cloudflare.com/client/v4/accounts/"+creds.account+"/workers/workers/"+WORKER+"/versions/"+p.version+"?include=modules");if(o.moduleHttp)return new Response("",{status:403});result={...v,modules:[{name:"index.js",content_base64:o.badEncoding?"!":code.toString("base64")}]};if(o.badTag)result.annotations["workers/tag"]="bad";if(o.badMessage)result.annotations["workers/message"]="bad";if(o.extraModule)result.modules.push(result.modules[0]);}
+   else if(url.endsWith("/versions/"+p.version)){result=v;if(o.flag)result.resources.bindings.push({name:"PUBLIC_ARTIFACT_DOWNLOADS",type:"plain_text",text:"true"});}
+   else if(url.endsWith("/subdomain"))result={enabled:true,previews_enabled:!!o.routing};
+   else if(url.endsWith("/schedules"))result={schedules:[]};
+   else throw Error("unexpected_path");
+   return Response.json({success:true,result});
+  };return {fetcher,modules:()=>modules};
+ }
+ let m=mock(),r=await inspectP2Module(creds,m.fetcher);assert.equal(r.module_sha256,digest);assert.equal(r.module_bytes,code.length);assert.equal(m.modules(),1);assert.equal(r.mutated,false);assert(!JSON.stringify(r).includes(creds.token)&&!JSON.stringify(r).includes(code.toString()));
+ for(const [opt,reason] of [[{latest:true},/latest_changed/],[{drift:true},/allocation_changed/],[{health:true},/health_mismatch/],[{routing:true},/routing_changed/],[{flag:true},/binary_flag_mismatch/],[{badTag:true},/module_identity_mismatch/],[{badMessage:true},/module_identity_mismatch/],[{extraModule:true},/module_identity_mismatch/],[{badEncoding:true},/module_encoding_invalid/],[{moduleHttp:true},/http_403/]]){m=mock(opt);await assert.rejects(inspectP2Module(creds,m.fetcher),reason);}
+ console.log("P2 exact active module read-only preflight 11/11 fixtures PASS");
+}
+
 async function main(){
- if(process.argv[2]==="--self-test"){await selfTest();return;}
+ if(process.argv[2]==="--self-test"){await selfTest();await moduleSelfTest();return;}
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1","context_denied");
  parseGrant(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
- console.log(JSON.stringify({e8_observability_settings:await inspect({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN})}));
+ console.log(JSON.stringify({p2_module_preflight:await inspectP2Module({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN})}));
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{const code=/^(?:http_[1-5][0-9]{2}|grant_denied|context_denied|settings_shape|response_missing|response_limit|response_json|allocation_changed|credential_unavailable|scope_denied|provider_rejected|health_mismatch|latest_identity|latest_source_unknown|latest_changed)$/.test(e?.message||"")?e.message:"inspection_failed";console.error(JSON.stringify({e8_observability_settings:{complete:false,reason:code,mutated:false}}));process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{const code=/^(?:http_[1-5][0-9]{2}|grant_denied|context_denied|settings_shape|response_missing|response_limit|response_json|allocation_changed|credential_unavailable|scope_denied|provider_rejected|health_mismatch|latest_identity|latest_source_unknown|latest_changed|module_identity_mismatch|module_encoding_invalid|binary_flag_mismatch|routing_changed|resource_changed)$/.test(e?.message||"")?e.message:"inspection_failed";console.error(JSON.stringify({p2_module_preflight:{complete:false,reason:code,mutated:false}}));process.exitCode=1;});
