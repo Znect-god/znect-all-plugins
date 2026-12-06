@@ -1,0 +1,433 @@
+{
+  "source": "ad623fbce077a7fc5655102231be45bde60b8bec",
+  "run_id": 47625893884,
+  "job_id": 146007136747,
+  "run_conclusion": "success",
+  "origin": "Exact JSON observations extracted from job stdout; reserialized, not downloaded artifact",
+  "artifact": {
+    "id": 15977786954,
+    "reported_digest": "sha256:4f31c254f8e6831330f6ac0686bf79340f37880c6c352d0dae17cf0a8fa395fc",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "streamguard-oauth-read-allowance-prepare",
+      "mode": "normal",
+      "prior_candidate_sha256": {
+        "src/public-sessions.ts": "81d8bc73914cb9d720264a5dcff50e0b6e5a0894d47d22a25b3d4cd7fb82b5e0",
+        "src/public-oauth.ts": "e8da209d79e1fcc6fbe9eb939e913adb5728dd8b7e4a59e0652f7a1dd1e8f06c"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "6ea2e5656a836dd4574fcbbff0834be49dfa229aa3239f2bf68ce6db6bf21c82",
+        "src/public-oauth.ts": "217bb9fb61fc98ff6b85967c75c3885237d45622f5bd3308771074b37cd35e27"
+      },
+      "allowance_blob": "ac309f4e7fd97d6742d5343a1b639820f13dcb12",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-oauth-cohort-workerd",
+      "source": "ad623fbce077a7fc5655102231be45bde60b8bec",
+      "bundle_sha256": "529fc33344b207fef8fde6f6a240d34a54b3317a227586401881fe17a8335584",
+      "utc_day": 20793,
+      "prefilled_private_admissions": 2985,
+      "initial_public_admissions": 7,
+      "concurrent_admitted": 8,
+      "concurrent_denied": 8,
+      "post_saturation_denied": 5,
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "circleci-saved",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "github-temporary",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "github-saved",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "status": 200,
+          "counts": {
+            "session": 6,
+            "oauthStorage": 2,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "circleci-temporary",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "circleci-saved",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "github-temporary",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "kind": "github-saved",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "circleci-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "circleci-saved",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "github-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "github-saved",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "kind": "circleci-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        }
+      ],
+      "controls": [
+        {
+          "scenario": "normal",
+          "kind": "circleci-temporary",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "scenario": "normal",
+          "kind": "circleci-saved",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "scenario": "normal",
+          "kind": "github-temporary",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "scenario": "normal",
+          "kind": "github-saved",
+          "status": 200,
+          "counts": {
+            "session": 2,
+            "oauthStorage": 2,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "scenario": "normal",
+          "kind": "circleci-manual-temporary",
+          "status": 200,
+          "counts": {
+            "session": 6,
+            "oauthStorage": 2,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "marker": true,
+          "retry_after": null
+        },
+        {
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          }
+        },
+        {
+          "scenario": "invalid_grant_consumes_admission",
+          "status": 401,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          }
+        },
+        {
+          "scenario": "after_saturation",
+          "kind": "circleci-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "scenario": "after_saturation",
+          "kind": "circleci-saved",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "scenario": "after_saturation",
+          "kind": "github-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "scenario": "after_saturation",
+          "kind": "github-saved",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        },
+        {
+          "scenario": "after_saturation",
+          "kind": "circleci-manual-temporary",
+          "status": 429,
+          "counts": {
+            "session": 0,
+            "oauthStorage": 0,
+            "quota": 1,
+            "admission": 1,
+            "read": 0
+          },
+          "marker": false,
+          "retry_after": 57228
+        }
+      ],
+      "accepted_observations": {
+        "session": 20,
+        "oauthStorage": 16,
+        "quota": 19,
+        "admission": 16,
+        "read": 8
+      },
+      "denied_observations": {
+        "session": 0,
+        "oauthStorage": 0,
+        "quota": 8,
+        "admission": 8,
+        "read": 0
+      },
+      "concurrent_provider_calls": 30,
+      "hosted_verified": false,
+      "external_network": false,
+      "limitations": "Unmodified quota3000 in local real DO; private fill is not public traffic. Single UTC day, one local instance, synthetic providers. Not a hosted scale or cost benchmark, SQL row count, cross-day or global traffic limit. Denial traffic still reaches quota object."
+    }
+  ]
+}
