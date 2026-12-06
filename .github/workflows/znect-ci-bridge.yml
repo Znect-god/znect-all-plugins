@@ -972,6 +972,21 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Observe actual SDK error envelope structure only
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          node research/e9/streamguard-sdk-error-shape-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-sdk-error-shape.json"
+      - name: Retain sanitized SDK error structure
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-sdk-error-shape-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-sdk-error-shape.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
