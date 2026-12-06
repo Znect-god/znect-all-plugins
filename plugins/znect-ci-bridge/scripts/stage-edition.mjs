@@ -30,7 +30,7 @@ copy("AUTHORS.md");
 copy("SUPPORT.md");
 copy("documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md");
 copy("README_FOR_AI.md");
-for(const doc of ["DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md"])copy("documentation/"+doc);
+for(const doc of ["DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","ARTIFACT_CATALOG_V2.md"])copy("documentation/"+doc);
 for(const doc of edition==="mcp"?["MCP_REMOTE_ACCEPTANCE.md"]:["SETUP_WIZARD.md","SAVED_CONNECTIONS.md","STANDARD_RUNTIME_ACCEPTANCE.md","CONFIGURED_RELAY.md"])copy("documentation/"+doc);
 writeFileSync(join(dest,"README.md"),"# Cibridge "+edition+" — independent package\n\nRead README_FOR_AI.md for the complete universal AI instructions, then documentation/DUAL_EDITION_SETUP.md and documentation/PROJECT_REGISTRY.md. Use only your own authorized CircleCI projects. This package is an engineering candidate, not an installed or released service. Review LICENSE.md and THIRD_PARTY_NOTICES.md.\n");
 const lock = "editions/"+edition+"/package-lock.json";
