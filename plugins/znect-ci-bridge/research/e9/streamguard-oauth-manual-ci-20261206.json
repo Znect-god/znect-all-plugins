@@ -1,0 +1,3178 @@
+{
+  "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+  "run_id": 47623578961,
+  "job_id": 145999890473,
+  "run_conclusion": "success",
+  "origin": "Exact JSON observations extracted from GitHub Actions job stdout; reserialized, not downloaded artifact",
+  "artifact": {
+    "id": 15976323868,
+    "reported_digest": "sha256:0d26a45cd8bd45b2212cd16c435e1961c342ec8e557f3806b9091bce2615108e",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "streamguard-oauth-manual-prepare",
+      "pins": {
+        "src/public-sessions.ts": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+        "src/public-oauth.ts": "b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "81d8bc73914cb9d720264a5dcff50e0b6e5a0894d47d22a25b3d4cd7fb82b5e0",
+        "src/public-oauth.ts": "e8da209d79e1fcc6fbe9eb939e913adb5728dd8b7e4a59e0652f7a1dd1e8f06c"
+      },
+      "prior_candidate_sha256": {
+        "src/public-sessions.ts": "c0959ceef5609dd4e0f975eefe416955ae13af4bd61ed21c52c7c72c80a7e733",
+        "src/index.ts": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21",
+        "src/read-api.ts": "44c759034fe723bbd6d69307cad3387b6767ca13a0cc40b819da5839f08d88c3",
+        "src/public-worker.ts": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70",
+        "src/public-oauth.ts": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350"
+      },
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-oauth-scoped-workerd",
+      "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+      "controls": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 1,
+            "oauthStorage": 1,
+            "quota": 2,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 3,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 3,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 3,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "catalog",
+          "status": 200,
+          "counts": {
+            "session": 3,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "wrong_header",
+          "status": 400,
+          "counts": {
+            "session": 3,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "invalid_log_args",
+          "status": 200,
+          "counts": {
+            "session": 3,
+            "oauthStorage": 1,
+            "quota": 3,
+            "admission": 2,
+            "read": 1
+          },
+          "provider_calls": 0
+        }
+      ],
+      "library": "@cloudflare/workers-oauth-provider@1.4.0",
+      "bundle_sha256": [
+        "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+        "7d42e409e7f7665f9684c17cac70740a3f610a1b5237bf2c62095a755fa9dd01"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 10,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 10,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 10,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 11,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 11,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 11,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 11,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 2,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 14,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 14,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 12,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 14,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "counts": {
+              "session": 2,
+              "oauthStorage": 2,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 14,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 3,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 3,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 3,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 13,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "counts": {
+              "session": 6,
+              "oauthStorage": 2,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 17,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "oauth_grant_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "counts": {
+              "session": 3,
+              "oauthStorage": 2,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 14,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "parent_revoked_during_provider",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "counts": {
+              "session": 5,
+              "oauthStorage": 2,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            },
+            "observed_calls": 16,
+            "content_type": "application/json",
+            "invalid_token": true
+          },
+          "next_request_denied": true
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Observed per-request binding calls and synthetic provider requests. OAuth storage DO calls counted separately from quota namespace other paths. Limiter calls included as observations, not billed subrequests or SQL row usage. Concurrent revoke/setup calls excluded by per-request wrappers; client metadata service excluded by original fixture provider counter. No hosted/atomic revocation/resource claim."
+    },
+    {
+      "kind": "streamguard-oauth-lifecycle-workerd",
+      "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+      "bundle_sha256": [
+        "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+        "7d42e409e7f7665f9684c17cac70740a3f610a1b5237bf2c62095a755fa9dd01"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "alias_promotion",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "baseline",
+          "scenario": "saved_replacement",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_unavailable",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_throw",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_malformed",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_expired-record",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_unavailable",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_throw",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_malformed",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "baseline",
+          "scenario": "parent_read_expired-record",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "alias_promotion",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": true,
+            "parent_reads": 3,
+            "injected": 0
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "candidate",
+          "scenario": "saved_replacement",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": true,
+            "parent_reads": 2,
+            "injected": 0
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_unavailable",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_throw",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_malformed",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_expired-record",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": true,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_unavailable",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_throw",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_malformed",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "candidate",
+          "scenario": "parent_read_expired-record",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": true,
+            "parent_reads": 2,
+            "injected": 1
+          }
+        }
+      ],
+      "controls": [
+        {
+          "arm": "baseline",
+          "scenario": "alias_promotion_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "baseline",
+          "scenario": "alias_promotion_new_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "source_generated_capability_still_valid",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "saved_independent_of_source_revoke",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "saved_replacement_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "baseline",
+          "scenario": "saved_replacement_new_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "normal_after_transient_fault_circleci-temporary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "normal_after_transient_fault_github-temporary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 1,
+            "injected": 0,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "alias_promotion_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "candidate",
+          "scenario": "alias_promotion_new_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "source_generated_capability_still_valid",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "saved_independent_of_source_revoke",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "saved_replacement_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "candidate",
+          "scenario": "saved_replacement_new_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "normal_after_transient_fault_circleci-temporary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "normal_after_transient_fault_github-temporary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "parent_reads": 2,
+            "injected": 0,
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        }
+      ],
+      "hosted_verified": false,
+      "external_network": false,
+      "limitations": "Actual local Worker/SQLite/OAuth SDK with synthetic provider. Actual API alias promotion and same-key saved recreation. Final parent read failures injected in request-local binding wrapper; expired-record is synthetic returned metadata, not natural elapsed expiry. No legacy locator, OAuth storage fault, clock, client, hosted, budget or atomic delivery acceptance."
+    },
+    {
+      "kind": "streamguard-oauth-legacy-workerd",
+      "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+      "bundle_sha256": [
+        "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+        "7d42e409e7f7665f9684c17cac70740a3f610a1b5237bf2c62095a755fa9dd01"
+      ],
+      "rows": [
+        {
+          "arm": "baseline",
+          "scenario": "legacy_delete_then_shared",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "shared_precedence_seeded_conflict",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "legacy_delete_then_shared",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": true
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "shared_precedence_seeded_conflict",
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": true
+          }
+        }
+      ],
+      "controls": [
+        {
+          "arm": "baseline",
+          "scenario": "legacy_delete_then_shared_legacy_normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "legacy_delete_then_shared_public_registration_conflict",
+          "status": 409
+        },
+        {
+          "arm": "baseline",
+          "scenario": "legacy_delete_then_shared_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "baseline",
+          "scenario": "legacy_delete_then_shared_fresh_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "shared_precedence_seeded_conflict_legacy_normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "baseline",
+          "scenario": "shared_precedence_seeded_conflict_public_registration_conflict",
+          "status": 409
+        },
+        {
+          "arm": "baseline",
+          "scenario": "shared_precedence_seeded_conflict_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "baseline",
+          "scenario": "shared_precedence_seeded_conflict_fresh_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "legacy_delete_then_shared_legacy_normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "legacy_delete_then_shared_public_registration_conflict",
+          "status": 409
+        },
+        {
+          "arm": "candidate",
+          "scenario": "legacy_delete_then_shared_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "candidate",
+          "scenario": "legacy_delete_then_shared_fresh_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "shared_precedence_seeded_conflict_legacy_normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "arm": "candidate",
+          "scenario": "shared_precedence_seeded_conflict_public_registration_conflict",
+          "status": 409
+        },
+        {
+          "arm": "candidate",
+          "scenario": "shared_precedence_seeded_conflict_old_grant",
+          "status": 401,
+          "provider_calls": 0
+        },
+        {
+          "arm": "candidate",
+          "scenario": "shared_precedence_seeded_conflict_fresh_grant",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Actual local Worker/SQLite/OAuth. Legacy encrypted record migrated into test DO via private fixture namespace; seeded conflict is deliberately inconsistent historical state, not public API exploit. Candidate unchanged. No client/hosted/atomicity or natural expiry acceptance."
+    },
+    {
+      "kind": "streamguard-oauth-storage-workerd",
+      "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+      "bundle_sha256": [
+        "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+        "7d42e409e7f7665f9684c17cac70740a3f610a1b5237bf2c62095a755fa9dd01"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "final_grant_missing",
+          "elapsed_ms": 18,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "final_grant_unavailable",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "final_grant_throw",
+          "elapsed_ms": 160,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "final_grant_malformed",
+          "elapsed_ms": 19,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "final_grant_invalid-json",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "final_grant_delay",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "final_grant_missing",
+          "elapsed_ms": 18,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "final_grant_unavailable",
+          "elapsed_ms": 19,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "final_grant_throw",
+          "elapsed_ms": 23,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "final_grant_malformed",
+          "elapsed_ms": 15,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "final_grant_invalid-json",
+          "elapsed_ms": 16,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "final_grant_delay",
+          "elapsed_ms": 15,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "final_grant_missing",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": true,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "final_grant_unavailable",
+          "elapsed_ms": 18,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "final_grant_throw",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "final_grant_malformed",
+          "elapsed_ms": 16,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "final_grant_invalid-json",
+          "elapsed_ms": 21,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "final_grant_delay",
+          "elapsed_ms": 5016,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "final_grant_missing",
+          "elapsed_ms": 20,
+          "result": {
+            "status": 401,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": true,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "final_grant_unavailable",
+          "elapsed_ms": 23,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "final_grant_throw",
+          "elapsed_ms": 118,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "final_grant_malformed",
+          "elapsed_ms": 15,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "final_grant_invalid-json",
+          "elapsed_ms": 30,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "final_grant_delay",
+          "elapsed_ms": 5017,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0
+            }
+          }
+        }
+      ],
+      "controls": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        }
+      ],
+      "hosted_verified": false,
+      "external_network": false,
+      "limitations": "Actual local OAuth library and DO adapter; deliberate fault on second actual get only. Missing return is synthetic, no actual natural expiry. Delay exercises real elapsed post-dispatch deadline, not caller cancellation or physical DO abort. No cloud/client/atomicity or budget claim."
+    },
+    {
+      "kind": "streamguard-oauth-cancel-workerd",
+      "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+      "bundle_sha256": [
+        "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+        "7d42e409e7f7665f9684c17cac70740a3f610a1b5237bf2c62095a755fa9dd01"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "abort_final_grant",
+          "elapsed_ms": 20,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "abort_final_parent",
+          "elapsed_ms": 16,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "abort_final_grant",
+          "elapsed_ms": 16,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "abort_final_parent",
+          "elapsed_ms": 23,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "abort_final_grant",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "abort_final_parent",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 2,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "abort_final_grant",
+          "elapsed_ms": 19,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "abort_final_parent",
+          "elapsed_ms": 17,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 2,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1
+            }
+          }
+        }
+      ],
+      "controls": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "baseline",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "baseline",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 1,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "candidate",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "candidate",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 2,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        }
+      ],
+      "hosted_verified": false,
+      "external_network": false,
+      "limitations": "Actual local OAuth Worker and real request-local AbortSignal injected by fixture when second grant or parent lookup starts. Delay allows asserting response returned before blocked operation finished. Not external client disconnect, physical DO cancellation, late completion proof or hosted acceptance."
+    },
+    {
+      "kind": "streamguard-oauth-manual-late-workerd",
+      "source": "4be435a3f97447782be6ca2619efdde30e08918c",
+      "bundle_sha256": [
+        "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+        "7d42e409e7f7665f9684c17cac70740a3f610a1b5237bf2c62095a755fa9dd01"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "abort_final_grant",
+          "elapsed_ms": 18,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 3,
+              "after_gets": 1,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "abort_final_locator",
+          "elapsed_ms": 18,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 3,
+              "after_gets": 1,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "abort_final_pointer",
+          "elapsed_ms": 16,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 3,
+              "after_gets": 1,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "abort_final_session",
+          "elapsed_ms": 18,
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 3,
+              "after_gets": 1,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "abort_final_grant",
+          "elapsed_ms": 910,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1,
+              "after_parents": 3,
+              "after_gets": 2,
+              "after_writes": 0,
+              "after_finished": 1
+            }
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "abort_final_locator",
+          "elapsed_ms": 746,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 4,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1,
+              "after_parents": 4,
+              "after_gets": 2,
+              "after_writes": 0,
+              "after_finished": 1
+            }
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "abort_final_pointer",
+          "elapsed_ms": 747,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 5,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1,
+              "after_parents": 5,
+              "after_gets": 2,
+              "after_writes": 0,
+              "after_finished": 1
+            }
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "abort_final_session",
+          "elapsed_ms": 747,
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 1,
+              "parents": 6,
+              "other": 0,
+              "finished": 0,
+              "aborted": 1,
+              "after_parents": 6,
+              "after_gets": 2,
+              "after_writes": 0,
+              "after_finished": 1
+            }
+          }
+        }
+      ],
+      "controls": [
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 3,
+              "after_gets": 1,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "baseline",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 1,
+              "writes": 0,
+              "injected": 0,
+              "parents": 3,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 3,
+              "after_gets": 1,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "normal",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 6,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 6,
+              "after_gets": 2,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-manual-temporary",
+          "arm": "candidate",
+          "scenario": "recovery",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "gets": 2,
+              "writes": 0,
+              "injected": 0,
+              "parents": 6,
+              "other": 0,
+              "finished": 0,
+              "aborted": 0,
+              "after_parents": 6,
+              "after_gets": 2,
+              "after_writes": 0,
+              "after_finished": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        }
+      ],
+      "hosted_verified": false,
+      "external_network": false,
+      "limitations": "Actual local OAuth Worker; hold actual successful DO response at final grant, locator, pointer or session read, inject request-local abort, snapshot response before release, await late completion plus settling window, assert no subsequent lookup/write. No physical DO cancellation, external client disconnect, hosted or unbounded late-time proof."
+    }
+  ]
+}
