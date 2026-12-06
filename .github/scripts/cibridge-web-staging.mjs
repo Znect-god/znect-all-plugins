@@ -7,9 +7,10 @@ import {pathToFileURL} from "node:url";
 import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
-const SOURCE="4a03d15e2a78c51e027383c64bd021263941fbf9";
-const ID="e9-staging-central-21-receipt-20261206-01";
-const DISCOVERY_ID="e9-staging-discovery-20261206-01";
+const SOURCE="54a47a28b2bcf3a149ddd8275612f6d0788835ab";
+const ID="e9-staging-theme-central-20261206-01";
+const CATALOG_V2_ID="e9-staging-catalog-v2-real-20261206-01";
+const DISCOVERY_ID="e9-staging-theme-discovery-20261206-01";
 const DIRECT_ID="e9-hosted-direct-log-20261206-01";
 const BINARY_CATALOG_ID="e9-hosted-binary-catalog-20261206-02";
 const BINARY_PIN_ID="e9-hosted-binary-pinned-preflight-20261206-01";
@@ -293,11 +294,11 @@ async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000,pr
  mark("complete");return {scope:"historical_exact_log_v2",job_sha256:pin.job,workflow_sha256:pin.workflow,step:pin.step,execution:pin.execution,stream:"stdout",observed_units:a.observed_utf16_units,observed_lines:a.observed_lines,coverage:a.coverage,provider_full_log_verified:false,source_truncated:false,web_mcp_snapshot_and_tail_match:true,range_match:true,diagnostics:diagnostic,web:project(w),mcp:project(mc),range:project(range),cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
 }
 const CENTRAL=Object.freeze({
- recipe:"c47bb0fb3998d2d4115e2e55b834eec7b7d100a6ee2e6484b65e332c9743f521",
- workflow:"3c7ee96c6dd507adc42379c497cfb1d6d74303aa88d0d0e787f213c9fdf92e0d",
- job:"c8abe50bc46a7e03c0ef0975f28815fd276b765f09369f3ea2a9a8072aa9c251",
- summary:"201ee075bbfe6056db43fcf9ee697194ebad670d0a51c4fe61af7b4fc3ff9c48",
- start:"2026-12-06T12:38:50Z",end:"2026-12-06T12:45:00Z"
+ recipe:"137413252a5f55b4e61c1d57ad51a7eca555116b8bf38f03bea597fdaf4c682a",
+ workflow:"ca7d35fa29387679833716df63623be861ea9eb0ac13c5c96dae4d19d882295c",
+ job:"8072c6dd66105a5c7bdaebd9ee30f1f6f90cea35801f4b3d61237251520e2012",
+ summary:"c5d7f7accb2c5988154dafa642236056de7471fd92a53b01e94846a5acf414f4",
+ start:"2026-12-06T15:23:09Z",end:"2026-12-06T15:28:00Z"
 });
 const hashText=v=>createHash("sha256").update(v).digest("hex");
 const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
@@ -460,9 +461,57 @@ async function diagnoseBinaryFailures({read,scope,list,pins=BINARY_FAILURE_PINS}
  result.complete=result.results.every(x=>x.found&&["recovered","unavailable"].includes(x.status));return result;
 }
 
+// Read-only exact known high-cardinality job, under the existing session and page bounds.
+// Do not publish raw paths/IDs, grant a download, or reinterpret unknown provider coverage.
+async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8}){
+ const int=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
+ const report={scope:"exact_previously_limited_artifact_catalog_v2",job_sha256:pin,run_details_read:0,pages:0,observed_rows:0,complete_observed_view:false,bytes_downloaded:0};
+ progress.catalog=report;progress.step="resolve_exact_job";
+ const rows=list.runs.filter(r=>UUID.test(r?.id||"")&&["success","succeeded","failed"].includes(r.status)).sort((a,b)=>Number(["success","succeeded"].includes(b.status))-Number(["success","succeeded"].includes(a.status))).slice(0,12);
+ const matches=[];
+ for(const r of rows){
+  const d=await read("/api/v1/runs/"+r.id);report.run_details_read++;
+  check(d?.run?.id===r.id&&Array.isArray(d.workflows)&&d.response_truncated!==true,"identity_mismatch");
+  for(const w of d.workflows)for(const j of w.jobs||[])if(UUID.test(j?.id||"")&&hashId(j.id)===pin&&UUID.test(w?.workflow?.id||""))matches.push({id:j.id,workflow:w.workflow.id});
+  if(matches.length)break;
+ }
+ report.exact_job_found=matches.length===1;
+ check(matches.length===1,"no_evidence");const m=matches[0],job_id=m.id,base="/api/v1/jobs/"+job_id;
+ const identity=x=>x?.job_id===job_id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
+ progress.step="verify_job";const j=await read(base);
+ check(identity(j)&&j.job?.id===job_id&&j.job.workflowId===m.workflow,"identity_mismatch");
+ const seen=new Set(),args={catalog_version:2,catalog_limit:40,download_info:"descriptor-v1"};
+ const validate=(x,offset)=>{
+  check(identity(x)&&Array.isArray(x.artifacts)&&x.artifacts.length<=40,"identity_mismatch");
+  const a=x.artifact_catalog,d=x.artifact_transfer;
+  check(a?.format==="artifact-catalog-v2"&&KEY.test(a.snapshot||"")&&a.offset===offset&&a.page_limit===40&&a.end_offset===offset+x.artifacts.length&&int(a.observed_total,0,1000)&&int(a.source_observed_rows,a.observed_total,1000)&&a.excluded_rows===a.source_observed_rows-a.observed_total&&a.end_offset<=a.observed_total&&a.next_offset===(a.end_offset<a.observed_total?a.end_offset:null)&&a.provider_catalog_complete===false&&a.stateless_refetch===true&&a.selection_authority===false&&typeof a.provider_pagination_verified==="boolean"&&a.coverage===(a.provider_pagination_verified?"provider_pagination_end_observed":"provider_response_observed")&&d?.format==="descriptor-v1"&&d.raw_binary_in_mcp===false&&Array.isArray(d.candidates)&&d.candidates.length<=x.artifacts.length,"identity_mismatch");
+  check(a.next_offset===null||a.end_offset>offset,"identity_mismatch");
+  for(const row of x.artifacts)check(typeof row.id==="string"&&row.id.length>0&&row.id.length<=1024&&typeof row.path==="string"&&row.path.length>0&&!Object.keys(row).some(k=>!["id","path","size","execution"].includes(k)),"identity_mismatch");
+  for(const row of d.candidates)check(a.provider_pagination_verified&&x.artifacts.filter(y=>y.path===row.artifact_path&&(y.execution??null)===row.execution&&(y.size??null)===row.size_bytes).length===1,"identity_mismatch");
+  return {a,rows:x.artifacts.map(y=>[y.id,y.path,y.size??null,y.execution??null]),candidates:d.candidates.map(y=>[y.artifact_path,y.execution,y.size_bytes])};
+ };
+ let offset=0,first;
+ for(let page=0;page<maxPages;page++){
+  progress.step="read_page_"+(page+1);
+  const q={...args,catalog_offset:offset,...(first?{catalog_snapshot:first.snapshot}:{})};
+  const w=validate(await read(base+"/artifacts",q),offset),mc=validate(await rpc("list_job_artifacts",{...scope,job_id,...q}),offset);
+  check(JSON.stringify(w)===JSON.stringify(mc),"identity_mismatch");
+  if(!first){first=w.a;report.source_observed_rows=first.source_observed_rows;report.safe_observed_total=first.observed_total;report.excluded_rows=first.excluded_rows;report.coverage=first.coverage;report.provider_pagination_verified=first.provider_pagination_verified;report.provider_catalog_complete=false;report.snapshot=first.snapshot;}
+  else check(w.a.snapshot===first.snapshot&&w.a.observed_total===first.observed_total&&w.a.source_observed_rows===first.source_observed_rows&&w.a.coverage===first.coverage,"identity_mismatch");
+  for(const row of w.rows){check(!seen.has(row[0]),"identity_mismatch");seen.add(row[0]);}
+  report.pages++;report.observed_rows=seen.size;report.descriptors_observed=(report.descriptors_observed??0)+w.candidates.length;
+  if(w.a.next_offset===null){report.complete_observed_view=seen.size===first.observed_total;break;}
+  offset=w.a.next_offset;
+ }
+ report.web_mcp_pages_identical=true;
+ check(report.source_observed_rows>=minRows&&report.complete_observed_view,"no_evidence");
+ progress.step="wrong_snapshot_denial";let rejected=false;try{await read(base+"/artifacts",{...args,catalog_offset:0,catalog_snapshot:first.snapshot==="0".repeat(64)?"1".repeat(64):"0".repeat(64)});}catch(e){if(safeCode(e)!=="http_409")throw e;rejected=true;}
+ check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;progress.step="complete";return report;
+}
+
 function requestShape(q){
  check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.source_sha===SOURCE&&
- ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_direct_log"&&q.request_id===DIRECT_ID)||(q.operation==="web_staging_binary_catalog"&&q.request_id===BINARY_CATALOG_ID)||(q.operation==="web_staging_binary_pinned"&&q.request_id===BINARY_PIN_ID)||(q.operation==="web_staging_binary_diagnose"&&q.request_id===BINARY_DIAG_ID)),"invalid_request");
+ ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_catalog_v2"&&q.request_id===CATALOG_V2_ID)),"invalid_request");
  return q;
 }
 // Fresh anonymous discovery only. No credentials, registration, session, upload or mutation.
@@ -549,8 +598,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false}){
- const report={receipt_version:2,request_id:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
+ const report={receipt_version:2,request_id:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
  const secrets=[pat,alias].filter(Boolean);
@@ -589,6 +638,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
     report.evidence.historical_apk_in_bounded_catalog=prior.length===1;
     if(prior.length===1){stage="historical_apk_descriptor";report.evidence.historical_apk=await verifyPinnedApk({read,scope,list,pat,oracle:async()=>({descriptor_matched:true,bytes_downloaded:0,previous_verified_bytes:APK_REFERENCE.bytes,previous_verified_sha256:APK_REFERENCE.sha256})});pass(stage);}
     check(!report.evidence.binary_catalog.web_download_advertised&&!report.evidence.binary_catalog.native_download_advertised,"identity_mismatch");pass("ordinary_binary_disabled");check(report.evidence.binary_catalog.bounded_scan_complete,"catalog_partial");pass("binary_catalog");}
+   else if(catalogV2){stage="catalog_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});const dp=bridge?.diagnostic_protocol;check(dp?.artifact_catalog_versions?.includes(2)&&dp.artifact_catalog_v2?.max_observed_rows===1000&&dp.artifact_catalog_v2.max_page_rows===40&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="catalog_v2";report.evidence.catalog_progress={};report.evidence.catalog_v2=await verifyCatalogV2({read,rpc,scope,list,progress:report.evidence.catalog_progress});pass(stage);}
    else if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
    else{stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);}
   }else{
@@ -756,7 +806,14 @@ async function selfTest(){
  const tr=await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:transferFixture});
  assert.equal(tr.native_bytes,blob.length);assert.equal(tr.rest_resumed_bytes,7);assert.equal(tr.rest_sha256,ref.sha256);assert.equal(tr.native_one_use_http,409);assert.equal(tr.changed_validator_http,409);assert.equal(partial,1);
  await assert.rejects(()=>bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:{...ref,bytes:ORACLE_CAP+1},prefixBytes:5,pause:async()=>{},fetcher:transferFixture}),/identity_mismatch/);
- console.log("E9 scoped central receipt, discovery and retained historical binary transport fixtures PASS");
+ const cq={operation:"web_staging_catalog_v2",request_id:CATALOG_V2_ID,source_sha:SOURCE};assert.equal(requestShape(cq),cq);assert.throws(()=>requestShape({...cq,request_id:BINARY_CATALOG_ID}));assert.throws(()=>requestShape({operation:"web_staging_binary_catalog",request_id:BINARY_CATALOG_ID,source_sha:SOURCE}));
+ const items=Array.from({length:121},(_,i)=>({id:"row-"+i,path:"PRIVATE_FIXTURE/"+i+".txt",execution:0,size:i})),snap2="d".repeat(64);
+ const page2=q=>{const off=q.catalog_offset,end=Math.min(off+40,items.length);if(q.catalog_snapshot&&q.catalog_snapshot!==snap2)throw Error("http_409");return {...base,artifacts:items.slice(off,end),artifact_catalog:{format:"artifact-catalog-v2",snapshot:snap2,offset:off,end_offset:end,next_offset:end<items.length?end:null,page_limit:40,observed_total:items.length,source_observed_rows:items.length,excluded_rows:0,coverage:"provider_response_observed",provider_pagination_verified:false,provider_catalog_complete:false,stateless_refetch:true,selection_authority:false},artifact_transfer:{format:"descriptor-v1",raw_binary_in_mcp:false,candidates:[]}};};
+ const read2=async(p,q)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?page2(q):jobBase;
+ const cat2=await verifyCatalogV2({read:read2,rpc:async(n,q)=>page2(q),scope:scoped,list,pin:hashId(c)});assert(cat2.pages===4&&cat2.observed_rows===121&&cat2.complete_observed_view&&cat2.wrong_snapshot_http===409&&!cat2.provider_pagination_verified&&!JSON.stringify(cat2).includes("PRIVATE_FIXTURE"));
+ await assert.rejects(()=>verifyCatalogV2({read:read2,rpc:async(n,q)=>({...page2(q),job_id:a}),scope:scoped,list,pin:hashId(c)}),/identity_mismatch/);
+ await assert.rejects(()=>verifyCatalogV2({read:read2,rpc:async(n,q)=>page2(q),scope:scoped,list,pin:hashId(c),maxPages:1}),/no_evidence/);
+ console.log("E9 scoped central receipt, discovery, exact catalog v2 and historical binary transport fixtures PASS");
 }
 export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
@@ -767,9 +824,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const directLog=q.operation==="web_staging_direct_log",binaryCatalog=q.operation==="web_staging_binary_catalog",binaryPinned=q.operation==="web_staging_binary_pinned",binaryDiagnose=q.operation==="web_staging_binary_diagnose";
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,directLog,binaryCatalog,binaryPinned,binaryDiagnose});
-   console.log((binaryDiagnose?"E9_HOSTED_BINARY_DIAG_RECEIPT ":binaryPinned?"E9_HOSTED_BINARY_PINNED_RECEIPT ":binaryCatalog?"E9_HOSTED_BINARY_CATALOG_RECEIPT ":directLog?"E9_HOSTED_DIRECT_LOG_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const catalogV2=q.operation==="web_staging_catalog_v2";
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,catalogV2});
+   console.log((catalogV2?"E9_HOSTED_CATALOG_V2_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
