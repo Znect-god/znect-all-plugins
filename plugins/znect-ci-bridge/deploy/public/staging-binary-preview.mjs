@@ -98,6 +98,17 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"../.."),top=resolve(root,"../..");
 function git(args){return execFileSync("git",args,{cwd:top,env:{PATH:process.env.PATH,HOME:process.env.HOME,LANG:"C.UTF-8",GIT_TERMINAL_PROMPT:"0"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000}).trim();}
 export function requireElapsed(now=Date.now()){need(Number.isSafeInteger(now)&&now>=NOT_BEFORE,"rate_limit_observation_window");}
+// E8 review-only evidence is admitted by exact Git blob identity, not a
+// wildcard documentation or legal-material exception.
+export const REVIEW_DOCS=Object.freeze({
+ "plugins/znect-ci-bridge/THIRD_PARTY_NOTICES.md":"feaa92de9a2551eb4aac9a1ebaf764ecbec886e6",
+ "plugins/znect-ci-bridge/documentation/RELEASE_AUDIT.md":"d59d499aaf4e131df1e4c545f2cb76dc5be6ec40"
+});
+export function verifySourceDelta(paths,blob){
+ const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","scripts/workerd-public-smoke.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
+ need(Array.isArray(paths)&&paths.every(p=>allow.has(p)||Object.hasOwn(REVIEW_DOCS,p)),"source_changed");
+ for(const [path,expected] of Object.entries(REVIEW_DOCS))need(blob(path)===expected,"review_doc_changed");
+}
 function current(){
  requireElapsed();const head=git(["rev-parse","HEAD"]);
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
@@ -105,8 +116,7 @@ function current(){
  need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");
  need(git(["diff","--name-only",head+"^",head])===".github/znect-cloudflare-request.json","request_only_required");
  git(["merge-base","--is-ancestor",SOURCE,head]);
- const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","scripts/workerd-public-smoke.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
- need(git(["diff","--name-only",SOURCE,head]).split("\n").every(p=>allow.has(p)),"source_changed");
+ verifySourceDelta(git(["diff","--name-only",SOURCE,head]).split("\n"),path=>git(["rev-parse",head+":"+path]));
 }
 async function probe(version,expected){
  const headers={Accept:"application/json",...(version?{"Cloudflare-Workers-Version-Overrides":stagingWorker+'="'+version+'"'}:{})};
