@@ -1,3 +1,12 @@
+# 06.12.2026 — E9 harness discovery correction
+
+
+## 06.12.2026 — research harness discovery correction
+
+Exact run [47618382397](https://github.com/Znect-god/znect-all-plugins/actions/runs/47618382397), source eb5d715dd52db7b5a3fbe279ac2a7e8473141a4f, failed engineering suite discovery only: Vitest found standalone research/e9/streamguard-oauth-gate.test.mjs and reported no Vitest test suite. All 776 ordinary tests, 55 ordinary suites and both independent packages passed; new Worker experiment skipped, so no integration acceptance. Rename standalone model to -model.mjs and keep the explicit opt-in Node invocation with identical assertions; no Vitest filter changes, no runtime changes. Exact fresh CI required. E9 open.
+
+---
+
 # 06.12.2026 — E9 scoped OAuth provenance/parent-binding continuation
 
 Previous branch head 30caf0fb1182d1b144bfc7c6401401bf179e9961; previous confirmed CI47617251049 4/4. Added research-only gate, exact parent provider/expiry binding and final expiry recheck, strict local gate PASS 12,440+72 checks. New opt-in full engineering CI pending; inspect exact candidate run and receipts before further claims. See E9_FINAL_AUTHORIZATION_CONTRACT.md for limitations and next acceptance gates. E9 remains OPEN; no changes to live 1.0 or staging credentials, no deployment or new branch.

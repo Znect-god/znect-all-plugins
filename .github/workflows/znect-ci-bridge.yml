@@ -425,7 +425,7 @@ jobs:
         run: |
           set -euo pipefail
           candidate="$RUNNER_TEMP/streamguard-oauth-gate"
-          node --experimental-strip-types research/e9/streamguard-oauth-gate.test.mjs | tee "$RUNNER_TEMP/streamguard-oauth-gate-model.json"
+          node --experimental-strip-types research/e9/streamguard-oauth-gate-model.mjs | tee "$RUNNER_TEMP/streamguard-oauth-gate-model.json"
           node --check research/e9/streamguard-oauth-gate-prepare.mjs
           node --check research/e9/streamguard-oauth-scoped-workerd.mjs
           node research/e9/streamguard-oauth-gate-prepare.mjs "$PWD" "$candidate" | tee "$RUNNER_TEMP/streamguard-oauth-gate-prepare.json"
