@@ -123,6 +123,38 @@ function unitTestProjection(v,scan,scope,job,step,execution){
  }
  return {read:true,observed_chars:v.observed_utf16_units,provider_full_log_verified:false,failures,omitted,counts};
 }
+// Exact failed Clockwork legacy pilot only. Never print raw range content.
+const LEGACY_FAILED_JOB="87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7";
+function clockworkErrorRange(v,scan,scope,job,step,execution,start){
+ const need=x=>{if(!x)throw Error("log_identity");};
+ need(v?.job_id===job&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.step_num===step&&v.execution===execution&&v.stream==="stdout");
+ need(v.log_view_version===1&&v.view==="range"&&v.coordinate_space==="normalized_redacted_utf16"&&v.snapshot===scan.snapshot&&HASH.test(v.snapshot??"")&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&v.provider_full_log_verified===false&&v.source_byte_cap===7*1024*1024);
+ need(v.observed_utf16_units===scan.observed_utf16_units&&v.observed_lines===scan.observed_lines&&v.start_line===start&&Number.isSafeInteger(v.offset)&&v.offset>=0&&Number.isSafeInteger(v.end_offset)&&v.end_offset<=v.observed_utf16_units&&v.end_offset>v.offset&&typeof v.output==="string"&&v.output.length===v.end_offset-v.offset&&v.output.length<=30000);
+ need(Number.isSafeInteger(v.end_line)&&v.end_line>=start&&v.end_line<=v.observed_lines);
+ const tasks=new Set(),diagnostics=[],tests=[],seen=new Set();let counts=null,omitted=0;
+ const source=/\b(app\/src\/(?:main|test|androidTest)\/(?:java|kotlin)\/com\/znect\/clockwork\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.kt):(\d{1,6}):(\d{1,5})\b/;
+ const lint=/\b(app\/src\/(?:main|test|androidTest)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:kt|xml|java)):(\d{1,6}):\s*Error:.*\[([A-Za-z][A-Za-z0-9_]{0,80})\]\s*$/;
+ function add(arr,key,value){if(seen.has(key))return;seen.add(key);if(arr.length>=20){omitted++;return;}arr.push(value);}
+ const lines=v.output.split("\n");if(v.end_offset<v.observed_utf16_units&&!v.output.endsWith("\n"))lines.pop();
+ for(const line of lines){
+  const task=/^\s*(?:> Task |Execution failed for task ')(:app:[A-Za-z0-9_]{1,100})(?: FAILED|'[.]?)\s*$/.exec(line);if(task&&tasks.size<20)tasks.add(task[1]);
+  const k=source.exec(line);if(k&&/(?:^|\s)e:\s|error:/i.test(line)){const category=/unresolved reference/i.test(line)?"unresolved_reference":/type mismatch|argument type mismatch/i.test(line)?"type_mismatch":/cannot infer/i.test(line)?"type_inference":"other";add(diagnostics,k[1]+":"+k[2]+":"+k[3],{path:k[1],line:Number(k[2]),column:Number(k[3]),category});}
+  const l=lint.exec(line);if(l)add(diagnostics,l[1]+":"+l[2]+":"+l[3],{path:l[1],line:Number(l[2]),lint_id:l[3]});
+  const t=/^\s*((?:com\.znect\.clockwork\.(?:[A-Za-z][A-Za-z0-9_]*\.)*)?[A-Z][A-Za-z0-9_]{0,100}Test)\s+>\s+([A-Za-z_][A-Za-z0-9_]{0,119})(?:\(\))?\s+FAILED\s*$/.exec(line);if(t)add(tests,t[1]+"#"+t[2],{class:t[1],method:t[2]});
+  const c=/^\s*(\d{1,6}) tests? completed, (\d{1,6}) failed(?:, (\d{1,6}) skipped)?\s*$/.exec(line);if(c&&Number(c[2])+Number(c[3]??0)<=Number(c[1]))counts={completed:Number(c[1]),failed:Number(c[2]),skipped:Number(c[3]??0)};
+ }
+ return {read:true,start_line:start,end_line:v.end_line,chars:v.output.length,provider_full_log_verified:false,failed_tasks:[...tasks],diagnostics,tests,counts,omitted};
+}
+function clockworkRangeSelfTest(){
+ const scope={project_id:"znect-build",connection_id:"circleci-main"},scan={snapshot:"a".repeat(64),observed_utf16_units:74501,observed_lines:670};
+ const output="> Task :app:lintDebug FAILED\napp/src/main/AndroidManifest.xml:42: Error: PRIVATE_FIXTURE [NewApi]\n2 tests completed, 1 failed\n";
+ const v={...scope,job_id:"fixture",step_num:103,execution:0,stream:"stdout",log_view_version:1,view:"range",coordinate_space:"normalized_redacted_utf16",snapshot:scan.snapshot,coverage:"provider_response_eof",source_truncated:false,provider_full_log_verified:false,source_byte_cap:7*1024*1024,observed_utf16_units:74501,observed_lines:670,start_line:430,end_line:432,offset:30000,end_offset:30000+output.length,output};
+ const parse=x=>clockworkErrorRange(x,scan,scope,"fixture",103,0,430);
+ const result=parse(v);if(result.failed_tasks[0]!==":app:lintDebug"||result.diagnostics[0]?.lint_id!=="NewApi"||result.counts?.failed!==1||JSON.stringify(result).includes("PRIVATE_FIXTURE"))throw Error("clockwork_range_self_test_failed");
+ for(const bad of [{...v,snapshot:"b".repeat(64)},{...v,start_line:431},{...v,job_id:"foreign"},{...v,source_truncated:true},{...v,end_offset:v.end_offset+1}]){let rejected=false;try{parse(bad);}catch(e){rejected=e.message==="log_identity";}if(!rejected)throw Error("clockwork_range_self_test_failed");}
+ return "6/6";
+}
+
 async function inspect(q,get,hash){
  requestShape(q);
  const health=await get("/health",null);
@@ -189,7 +221,7 @@ async function inspect(q,get,hash){
   const receipt=await readCentralSummary(read,scope,m,status,hash);
   return {...result,partial:false,log_reads:0,artifact_reads:1,central_receipt:receipt};
  }
- const observed=new Set(),unitScans=new Map();
+ const observed=new Set(),unitScans=new Map();let legacyScan=null;
  const note=(s)=>{for(const c of causes(s))observed.add(c);};
  const actions=(Array.isArray(d.job.steps)?d.job.steps:[]).flatMap(s=>(Array.isArray(s.actions)?s.actions:[]).map(a=>({...a,execution:s.execution}))).filter(a=>Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000&&Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000&&a.isInsignificant!==true);
  const failed=actions.filter(a=>a.status==="failed"||a.outcome==="failed"||(Number.isInteger(a.exitCode)&&a.exitCode!==0));
@@ -202,6 +234,7 @@ async function inspect(q,get,hash){
     const p={step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000,view:"scan"},v=await read(jobPath+"/logs",p);
     if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.step_num!==p.step_num||v.execution!==p.execution||v.stream!==stream||typeof v.output!=="string"||v.output.length>40000)throw Error("log_identity");
     rec.streams[stream]=logReceipt(v,note,observed);
+    if(q.job_sha256===LEGACY_FAILED_JOB&&status==="failed"&&a.stepNumber===103&&stream==="stdout"&&v.log_view_version===1&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&HASH.test(v.snapshot??"")&&v.diagnostic_matches?.error&&Number.isSafeInteger(v.diagnostic_matches.error.first_line))legacyScan={rec,scan:v};
     if(stream==="stdout"&&v.log_view_version===1&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&Number.isSafeInteger(v.observed_utf16_units)&&v.observed_utf16_units>0&&v.observed_utf16_units<=30000&&/^[a-f0-9]{64}$/.test(v.snapshot??""))unitScans.set(rec,v);
    }catch(e){if(safeCode(e)==="http_429")throw e;rec.streams[stream]={read:false,error:safeCode(e)};}
   }
@@ -250,6 +283,7 @@ async function inspect(q,get,hash){
   try{const p={step_num:rec.step,execution:rec.execution,stream:"stdout",max_chars:30000,view:"tail",snapshot:scan.snapshot},v=await read(jobPath+"/logs",p);result.unit_test_diagnostics=unitTestProjection(v,scan,scope,m.id,rec.step,rec.execution);}
   catch(e){if(safeCode(e)==="http_429")throw e;result.unit_test_diagnostics={read:false,error:safeCode(e)};}
  }
+ if(legacyScan){const {rec,scan}=legacyScan;const start=Math.max(1,scan.diagnostic_matches.error.first_line-20);try{const p={step_num:rec.step,execution:rec.execution,stream:"stdout",max_chars:30000,view:"range",snapshot:scan.snapshot,start_line:start};const v=await read(jobPath+"/logs",p);result.clockwork_error_range=clockworkErrorRange(v,scan,scope,m.id,rec.step,rec.execution,start);}catch(e){if(safeCode(e)==="http_429")throw e;result.clockwork_error_range={read:false,error:safeCode(e)};}}
  result.observed=[...observed].sort();
  result.log_reads=result.steps.flatMap(x=>Object.values(x.streams)).filter(x=>x.read&&x.chars>0).length;
  result.artifact_reads=result.artifacts.filter(x=>x.read&&x.chars>0).length;
@@ -334,7 +368,7 @@ async function selfTest(){
  for(const bad of [{...unitTail,snapshot:"b".repeat(64)},{...unitTail,offset:1},{...unitTail,truncated:true},{...unitTail,source_truncated:true},{...unitTail,step_num:105},{...unitTail,job_id:b}]){
   let rejected=false;try{unitTestProjection(bad,unitScan,unitScope,c,104,0);}catch(e){rejected=e.message==="log_identity";}assert(rejected);
  }
- return "15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest();
+ return "15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest()+" + Clockwork range "+clockworkRangeSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
