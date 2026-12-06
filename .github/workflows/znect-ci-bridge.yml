@@ -1220,6 +1220,23 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Verify direct observed-log client and actual Public REST scope
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          node --test test/observed-log-client.node.mjs
+          node --check research/e9/observed-log-client-workerd.mjs
+          node research/e9/observed-log-client-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/observed-log-client-workerd.json"
+          git diff --exit-code -- src research/e9 scripts test
+      - name: Retain observed-log client REST regression receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: observed-log-client-${{ github.sha }}
+          path: ${{ runner.temp }}/observed-log-client-workerd.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3
