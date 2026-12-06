@@ -1,3 +1,9 @@
+## 06.12.2026 — E9 v3 inventory harness correction (regression pending)
+
+Continuation MEM-525. Exact [CI47638665540](https://github.com/Znect-god/znect-all-plugins/actions/runs/47638665540) source e26e51388e3e3510c67c8da25ca1f1309a437f08: independent Standard and MCP jobs SUCCESS, main FAILURE at inventory harness; unified skipped. The normal v3 preparation completed, but the new inventory code incorrectly read nonexistent optional vitest.config.ts (ENOENT). Neither 52 boundary nor 32 late-state Worker scenarios reached execution; no failure of the product runtime or v3 projection demonstrated. Correct the harness: require the five existing package/config files as regular files, check optional Vitest config presence parity and include/hash if present. All exact runtime-path and SHA assertions, strict TS, dry-run, fault scenario and fixed modern discriminator checks remain unchanged. Review of staging scripts: Combined/Public include tracked runtime TS automatically (excluding existing private modules); Standard and standalone MCP use explicit allowlists and share read-api.ts / github-actions-mcp.ts, respectively. Their scoped callbacks do not require copying the Public OAuth-only modules into independent packages. Full actual packaging/test acceptance required after any integration. New exact CI first attempt required. No runtime source, deployment, dependency, grant, new branch or provider build changes. E8 external five and E9.5/E10 remain OPEN.
+
+---
+
 
 
 ## 06.12.2026 — E9 StreamGuard v3 actual pinned modern client acceptance

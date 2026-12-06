@@ -1129,14 +1129,18 @@ jobs:
           node research/e9/streamguard-oauth-error-projection-v3-prepare.mjs "$PWD" "$normal" normal | tee "$RUNNER_TEMP/streamguard-v3-regression-prepare.json"
           node --input-type=module - "$PWD" "$normal" "$RUNNER_TEMP/streamguard-v3-regression-inventory.json" <<'NODE'
           import assert from 'node:assert/strict';
-          import {readFileSync,readdirSync,lstatSync,writeFileSync} from 'node:fs';
+          import {readFileSync,readdirSync,lstatSync,writeFileSync,existsSync} from 'node:fs';
           import {join} from 'node:path';
           import {createHash} from 'node:crypto';
           const [base,candidate,receipt]=process.argv.slice(2);
           const sha=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
           const blob=p=>{const b=readFileSync(p);return createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');};
           const walk=(root,dir)=>readdirSync(join(root,dir)).sort().flatMap(n=>{const p=dir+'/'+n,s=lstatSync(join(root,p));assert(s.isFile()||s.isDirectory(),p);return s.isDirectory()?walk(root,p):[p];});
-          const files=r=>[...walk(r,'src'),'package.json','package-lock.json','tsconfig.json','wrangler.toml','wrangler.public.toml','vitest.config.ts'].sort();
+          const configs=['package.json','package-lock.json','tsconfig.json','wrangler.toml','wrangler.public.toml'];
+          for(const p of configs)for(const r of [base,candidate])assert(lstatSync(join(r,p)).isFile(),p);
+          const optional='vitest.config.ts';assert.equal(existsSync(join(base,optional)),existsSync(join(candidate,optional)),optional);
+          if(existsSync(join(base,optional))){for(const r of [base,candidate])assert(lstatSync(join(r,optional)).isFile(),optional);configs.push(optional);}
+          const files=r=>[...walk(r,'src'),...configs].sort();
           const a=files(base),b=files(candidate),changed=a.filter(p=>b.includes(p)&&sha(join(base,p))!==sha(join(candidate,p))),added=b.filter(p=>!a.includes(p)),removed=a.filter(p=>!b.includes(p));
           assert.deepEqual(changed,['src/github-actions-mcp.ts','src/index.ts','src/public-oauth.ts','src/public-sessions.ts','src/public-worker.ts','src/read-api.ts']);
           assert.deepEqual(added,['src/streamguard-oauth-error-projection.ts','src/streamguard-oauth-gate.ts','src/streamguard-oauth-read-allowance.ts','src/streamguard-oauth-wire-intent.ts']);
