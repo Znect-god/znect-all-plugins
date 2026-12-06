@@ -6,7 +6,7 @@ import {pathToFileURL} from "node:url";
 import {fingerprint,refresh} from "./staging-update.mjs";
 import {SOURCE,BASE,TRIAL,binaryFingerprint} from "./staging-binary-preview.mjs";
 import {stagingConfig} from "./oauth-staging-create.mjs";
-export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"p2-shared-repair-module-preflight-20261206-02"});
+export const GRANT=Object.freeze({operation:"staging_observability_inspect",request_id:"p2-deadline-module-preflight-20261207-01"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
 const ORIGIN="https://"+WORKER+".znect699.workers.dev";
 const ACTIVE=BASE.version;
@@ -106,13 +106,13 @@ export async function selfTest(){
  console.log("P2 read-only staging version reconciliation fixtures PASS");
 }
 
-// New exact active P2 baseline. Historical binary trial uses different module
-// bytes and must never be selected or reused for the shared-repair candidate.
+// Exact corrected staging baseline. Historical binary trial is not eligible.
+// This controller performs GET requests only and emits a digest, never module bytes.
 export const P2_MODULE=Object.freeze({
- source:"673f29ede295bf2968da62858fdf4a50fd4b523d",
- version:"da7c1f8c-28af-423d-b57f-17f361eab011",
- deployment:"0f27cad8-10a6-450b-8575-b5a03800166a",
- message:"p2-shared-repair-staging-upload-20261206-01"
+ source:"ca177a7364f77eb0977f0ebf5e22650b4ee77c87",
+ version:"13921e5f-e599-4653-9515-2fb10afef702",
+ deployment:"1d9cf32d-f3c2-4807-a834-911a04e07e42",
+ message:"p2-buffered-deadline-staging-upload-20261207-01"
 });
 export function moduleDigest(v){
  need(v?.id===P2_MODULE.version&&v.annotations?.["workers/tag"]===P2_MODULE.source&&v.annotations?.["workers/message"]===P2_MODULE.message&&Array.isArray(v.modules)&&v.modules.length===1&&v.modules[0].name==="index.js","module_identity_mismatch");
@@ -178,7 +178,7 @@ async function moduleSelfTest(){
  }
  let m=mock(),r=await inspectP2Module(creds,m.fetcher);assert.equal(r.module_sha256,digest);assert.equal(r.module_bytes,code.length);assert.equal(m.modules(),1);assert.equal(r.mutated,false);assert(!JSON.stringify(r).includes(creds.token)&&!JSON.stringify(r).includes(code.toString()));
  for(const [opt,reason] of [[{latest:true},/latest_changed/],[{drift:true},/allocation_changed/],[{health:true},/health_mismatch/],[{routing:true},/routing_changed/],[{flag:true},/binary_flag_mismatch/],[{badTag:true},/module_identity_mismatch/],[{badMessage:true},/module_identity_mismatch/],[{extraModule:true},/module_identity_mismatch/],[{badEncoding:true},/module_encoding_invalid/],[{moduleHttp:true},/http_403/]]){m=mock(opt);await assert.rejects(inspectP2Module(creds,m.fetcher),reason);}
- console.log("P2 exact active module read-only preflight 11/11 fixtures PASS");
+ console.log("P2 corrected active module read-only preflight 11/11 fixtures PASS");
 }
 
 async function main(){
