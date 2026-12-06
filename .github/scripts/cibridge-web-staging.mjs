@@ -28,7 +28,7 @@ const APK_PIN=Object.freeze({
 });
 const ORACLE_CAP=256*1024*1024;
 const APK_REFERENCE=Object.freeze({bytes:48962243,sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d"});
-const TRIAL_ID="e9-corroboration-apk-zero-traffic-20261206-01";
+const TRIAL_ID="e9-corroboration-apk-resume-diagnosis-20261206-02";
 const APK_ORACLE_ID="e9-corroboration-apk-oracle-20261206-01";
 const APK_JOB=Object.freeze({id:"41ba850b-079d-472b-988a-aa19c2bb855f",workflow:"b72b45bc-f83b-4c85-af54-8c83b41ebdb1"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
@@ -54,8 +54,8 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
   }catch(e){void r.body?.cancel().catch(()=>{});throw e;}
  };
  async function consume(r,digest,expected){
-  let bytes=0;const start=performance.now();for await(const chunk of r.body){bytes+=chunk.length;check(bytes<=expected,"response_limit");digest.update(chunk);}
-  check(bytes===expected,"identity_mismatch");return {bytes,body_elapsed_ms:Math.round(performance.now()-start)};
+  let bytes=0;const start=performance.now();try{for await(const chunk of r.body){bytes+=chunk.length;check(bytes<=expected,"response_limit");digest.update(chunk);progress.stream_bytes=bytes;}}catch(e){if(e?.message==="response_limit")throw e;throw Error("binary_stream_interrupted");}
+  check(bytes===expected,"binary_length_mismatch");return {bytes,body_elapsed_ms:Math.round(performance.now()-start)};
  }
  progress.step="normal_disabled";const normal=await deny(await ask(query({}),{token:web,normal:true}),[404]);
  progress.step="wrong_mode";const wrongMode=await deny(await ask(query({}),{token:mcp}),[401]);
@@ -69,7 +69,7 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  const redeem=()=>ask("/artifact-transfer/redeem",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"ticket="+ticket.ticket});
  progress.step="native_stream";const native=await redeem();metadata(native,200,reference.bytes);check(native.headers.get("accept-ranges")==="none"&&!native.headers.has("etag"),"identity_mismatch");
  const h1=createHash("sha256"),n=await consume(native,h1,reference.bytes);
- check(h1.digest("hex")===reference.sha256,"identity_mismatch");progress.native_bytes=n.bytes;
+ check(h1.digest("hex")===reference.sha256,"identity_mismatch");progress.native_bytes=n.bytes;progress.native_sha256_verified=true;
  const nativeElapsed=Math.round(performance.now()-start);
  progress.step="native_replay";const replay=await deny(await redeem(),[409]);
  await pause();
@@ -77,16 +77,20 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  const interrupted=new AbortController(),stop=AbortSignal.any([signal,interrupted.signal]);
  const restStart=performance.now(),initial=await ask(query({}),{token:web,stop});metadata(initial,200,reference.bytes);
  const tag=initial.headers.get("etag");check(initial.headers.get("accept-ranges")==="bytes"&&/^"zb1-[a-f0-9]{64}"$/.test(tag||""),"identity_mismatch");
- const h2=createHash("sha256"),reader=initial.body.getReader();let retained=0;
+ const h2=createHash("sha256");let reader;try{reader=initial.body.getReader();}catch{throw Error("binary_body_unavailable");}let retained=0;
  try{while(retained<prefixBytes){
   const r=await reader.read();check(!r.done&&r.value?.length>0,"identity_mismatch");
   const part=r.value.subarray(0,Math.min(r.value.length,prefixBytes-retained));h2.update(part);retained+=part.length;
  }}finally{try{await reader.cancel();}finally{interrupted.abort();reader.releaseLock();}}
  progress.prefix_bytes=retained;check(retained===prefixBytes,"identity_mismatch");await pause();
- progress.step="rest_resume";const resumed=await ask(query({}),{token:web,headers:{Range:"bytes="+retained+"-","If-Range":tag}});
- metadata(resumed,206,reference.bytes-retained);check(resumed.headers.get("etag")===tag&&resumed.headers.get("content-range")==="bytes "+retained+"-"+(reference.bytes-1)+"/"+reference.bytes,"identity_mismatch");
- const suffix=await consume(resumed,h2,reference.bytes-retained);
- check(retained+suffix.bytes===reference.bytes&&h2.digest("hex")===reference.sha256,"identity_mismatch");
+ progress.step="rest_resume_headers";const resumed=await ask(query({}),{token:web,headers:{Range:"bytes="+retained+"-","If-Range":tag}});
+ progress.resume_http=resumed.status;
+ if(resumed.status!==206)throw await httpFailure(resumed);
+ progress.resume_headers={content_length_matches:resumed.headers.get("content-length")===String(reference.bytes-retained),content_range_matches:resumed.headers.get("content-range")==="bytes "+retained+"-"+(reference.bytes-1)+"/"+reference.bytes,validator_matches:resumed.headers.get("etag")===tag,artifact_size_matches:resumed.headers.get("x-znect-artifact-size")===String(reference.bytes),identity_encoding:!resumed.headers.get("content-encoding")||resumed.headers.get("content-encoding").toLowerCase()==="identity"};
+ metadata(resumed,206,reference.bytes-retained);check(progress.resume_headers.validator_matches&&progress.resume_headers.content_range_matches,"identity_mismatch");
+ progress.step="rest_resume_body";progress.stream_bytes=0;
+ const suffix=await consume(resumed,h2,reference.bytes-retained);progress.step="rest_resume_digest";
+ check(retained+suffix.bytes===reference.bytes&&h2.digest("hex")===reference.sha256,"binary_digest_mismatch");
  const resumeElapsed=Math.round(performance.now()-restStart);await pause();
  progress.step="changed_validator";const changed='"zb1-'+(tag==='"zb1-'+"0".repeat(64)+'"'?"1":"0").repeat(64)+'"';
  const conflict=await deny(await ask(query({}),{token:web,headers:{Range:"bytes="+retained+"-","If-Range":changed}}),[409]);
@@ -338,7 +342,7 @@ async function verifyCurrentReceipt({read,rpc,scope,list,pin=CENTRAL}){
  return {job_status:"success",run_sha256:hashId(m.run),workflow_sha256:pin.workflow,job_sha256:pin.job,provider_catalog_recipe_verified:m.recipe_verified,web_mcp_identical:true,prior_verified_web_digest_match:true,summary_sha256:pin.summary,summary_chars:wa.content.length,artifact_reads:2};
 }
 const check=(x,code)=>{if(!x)throw Error(code);};
-const safeCode=e=>/^(?:http_[1-5]\d\d|wrong_runtime|missing_pat|invalid_request|invalid_response|response_limit|scope_mismatch|session_invalid|secret_leak|identity_mismatch|no_evidence|cleanup_failed|network_failure|cli_execution_failed|cli_cleanup_failed|catalog_partial)$/.test(e?.message)?e.message:"probe_failed";
+const safeCode=e=>/^(?:http_[1-5]\d\d|wrong_runtime|missing_pat|invalid_request|invalid_response|response_limit|scope_mismatch|session_invalid|secret_leak|identity_mismatch|no_evidence|cleanup_failed|network_failure|cli_execution_failed|cli_cleanup_failed|catalog_partial|binary_stream_interrupted|binary_body_unavailable|binary_length_mismatch|binary_digest_mismatch)$/.test(e?.message)?e.message:"probe_failed";
 const hashId=v=>createHash("sha256").update(v.toLowerCase()).digest("hex");
 const status=v=>["failed","success","succeeded","started","running","queued","canceled","cancelled","ended","not_run","blocked","on_hold","error"].includes(v)?v:"unknown";
 const signatures=[
@@ -879,7 +883,8 @@ async function selfTest(){
  assert.equal(pinnedAp.sha256,ap.sha256);
  await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:a,workflow:b}}),/identity_mismatch/);
  await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:c,workflow:a}}),/identity_mismatch/);
- console.log("E9 scoped central receipt, discovery, pinned catalog and exact historical APK oracle fixtures PASS");
+ assert.equal(safeCode(Error("binary_stream_interrupted")),"binary_stream_interrupted");assert.equal(safeCode(Error("binary_digest_mismatch")),"binary_digest_mismatch");assert.equal(safeCode(Error("SECRET_PRIVATE_BODY")),"probe_failed");
+ console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
 export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
