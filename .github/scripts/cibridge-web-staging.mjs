@@ -34,6 +34,22 @@ const BATCH_TRIAL_ID="e9-corroboration-rest-census-batch-20261206-04";
 const APK_ORACLE_ID="e9-corroboration-apk-oracle-20261206-01";
 const APK_JOB=Object.freeze({id:"41ba850b-079d-472b-988a-aa19c2bb855f",workflow:"b72b45bc-f83b-4c85-af54-8c83b41ebdb1"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
+async function cancelTrialPrefix(reader,interrupted,signal,waitMs=3000){
+ let pending,timer;
+ try{pending=Promise.resolve(reader.cancel());}catch(e){pending=Promise.reject(e);}
+ // Trigger transport cancellation immediately; do not wait for the stream's
+ // cancellation promise, which may depend on the very same abort signal.
+ interrupted.abort();
+ try{
+  const limit=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("binary_cancel_timeout")),waitMs);});
+  await Promise.race([pending,limit]);
+ }catch(e){
+  if(e?.name==="AbortError"&&!signal.aborted)return;
+  if(e?.message==="binary_cancel_timeout")throw e;
+  throw Error("binary_stream_interrupted");
+ }finally{clearTimeout(timer);reader.releaseLock();}
+}
+
 // This function never selects a URL or artifact from caller-provided cloud
 // metadata. The only destination is the existing isolated worker.
 async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress={},fetcher=fetch,reference=APK_REFERENCE,prefixBytes=1048593,pause=()=>new Promise(r=>setTimeout(r,1500)),restOnly=false,workSignal}){
@@ -45,10 +61,11 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  const signal=workSignal?AbortSignal.any([workSignal,AbortSignal.timeout(240000)]):AbortSignal.timeout(240000);
  let calls=0;
  const ask=async(p,{method="GET",token,body,headers={},normal=false,stop=signal}={})=>{
+  check(!stop.aborted,"network_failure");
   check(++calls<=12&&p.startsWith("/")&&!p.startsWith("//")&&new URL(p,ORIGIN).origin===ORIGIN,"invalid_request");
   try{return await fetcher(ORIGIN+p,{method,headers:{Origin:ORIGIN,"Accept-Encoding":"identity",...(normal?{}:override),...(token?{Authorization:"Bearer "+token}:{}),...headers},...(body===undefined?{}:{body}),redirect:"error",cache:"no-store",credentials:"omit",signal:stop});}catch{throw Error("network_failure");}
  };
- const deny=async(r,expected)=>{const actual=r.status;await r.body?.cancel().catch(()=>{});check(expected.includes(actual),"http_"+actual);return actual;};
+ const deny=async(r,expected)=>{const actual=r.status;if(!expected.includes(actual))throw await httpFailure(r);await r.body?.cancel().catch(()=>{});return actual;};
  const metadata=(r,expected,size)=>{
   try{check(r.status===expected,"http_"+r.status);
   const h=r.headers,enc=h.get("content-encoding");
@@ -81,19 +98,25 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  }
  progress.step="rest_prefix";
  const interrupted=new AbortController(),stop=AbortSignal.any([signal,interrupted.signal]);
- const restStart=performance.now(),initial=await ask(query({}),{token:web,stop});if(initial.status!==200)throw await httpFailure(initial);metadata(initial,200,reference.bytes);
- const tag=initial.headers.get("etag");check(initial.headers.get("accept-ranges")==="bytes"&&/^"zb1-[a-f0-9]{64}"$/.test(tag||""),"identity_mismatch");
- const h2=createHash("sha256");let reader;try{reader=initial.body.getReader();}catch{throw Error("binary_body_unavailable");}let retained=0;
- try{while(retained<prefixBytes){
+ const restStart=performance.now(),initial=await ask(query({}),{token:web,stop});if(initial.status!==200){try{throw await httpFailure(initial);}finally{interrupted.abort();}}
+ let tag,reader,retained=0;const h2=createHash("sha256");
+ try{
+  metadata(initial,200,reference.bytes);
+  tag=initial.headers.get("etag");check(initial.headers.get("accept-ranges")==="bytes"&&/^"zb1-[a-f0-9]{64}"$/.test(tag||""),"identity_mismatch");
+  try{reader=initial.body.getReader();}catch{throw Error("binary_body_unavailable");}
+  while(retained<prefixBytes){
   const r=await reader.read();check(!r.done&&r.value?.length>0,"identity_mismatch");
   const part=r.value.subarray(0,Math.min(r.value.length,prefixBytes-retained));h2.update(part);retained+=part.length;
- }}finally{try{await reader.cancel();}finally{interrupted.abort();reader.releaseLock();}}
+ }}finally{
+  if(reader)await cancelTrialPrefix(reader,interrupted,signal);
+  else{interrupted.abort();void initial.body?.cancel().catch(()=>{});}
+ }
  progress.prefix_bytes=retained;check(retained===prefixBytes,"identity_mismatch");await pause();
  progress.step="rest_resume_headers";const resumed=await ask(query({}),{token:web,headers:{Range:"bytes="+retained+"-","If-Range":tag}});
  progress.resume_http=resumed.status;
  if(resumed.status!==206)throw await httpFailure(resumed);
  progress.resume_headers={content_length_matches:resumed.headers.get("content-length")===String(reference.bytes-retained),content_range_matches:resumed.headers.get("content-range")==="bytes "+retained+"-"+(reference.bytes-1)+"/"+reference.bytes,validator_matches:resumed.headers.get("etag")===tag,artifact_size_matches:resumed.headers.get("x-znect-artifact-size")===String(reference.bytes),identity_encoding:!resumed.headers.get("content-encoding")||resumed.headers.get("content-encoding").toLowerCase()==="identity"};
- metadata(resumed,206,reference.bytes-retained);check(progress.resume_headers.validator_matches&&progress.resume_headers.content_range_matches,"identity_mismatch");
+ try{metadata(resumed,206,reference.bytes-retained);check(progress.resume_headers.validator_matches&&progress.resume_headers.content_range_matches,"identity_mismatch");}catch(e){void resumed.body?.cancel().catch(()=>{});throw e;}
  progress.step="rest_resume_body";progress.stream_bytes=0;
  const suffix=await consume(resumed,h2,reference.bytes-retained);progress.step="rest_resume_digest";
  check(retained+suffix.bytes===reference.bytes&&h2.digest("hex")===reference.sha256,"binary_digest_mismatch");
@@ -348,7 +371,7 @@ async function verifyCurrentReceipt({read,rpc,scope,list,pin=CENTRAL}){
  return {job_status:"success",run_sha256:hashId(m.run),workflow_sha256:pin.workflow,job_sha256:pin.job,provider_catalog_recipe_verified:m.recipe_verified,web_mcp_identical:true,prior_verified_web_digest_match:true,summary_sha256:pin.summary,summary_chars:wa.content.length,artifact_reads:2};
 }
 const check=(x,code)=>{if(!x)throw Error(code);};
-const safeCode=e=>/^(?:http_[1-5]\d\d|wrong_runtime|missing_pat|invalid_request|invalid_response|response_limit|scope_mismatch|session_invalid|secret_leak|identity_mismatch|no_evidence|cleanup_failed|network_failure|cli_execution_failed|cli_cleanup_failed|catalog_partial|binary_stream_interrupted|binary_body_unavailable|binary_length_mismatch|binary_digest_mismatch)$/.test(e?.message)?e.message:"probe_failed";
+const safeCode=e=>/^(?:http_[1-5]\d\d|wrong_runtime|missing_pat|invalid_request|invalid_response|response_limit|scope_mismatch|session_invalid|secret_leak|identity_mismatch|no_evidence|cleanup_failed|network_failure|cli_execution_failed|cli_cleanup_failed|catalog_partial|binary_stream_interrupted|binary_cancel_timeout|binary_body_unavailable|binary_length_mismatch|binary_digest_mismatch)$/.test(e?.message)?e.message:"probe_failed";
 const hashId=v=>createHash("sha256").update(v.toLowerCase()).digest("hex");
 const status=v=>["failed","success","succeeded","started","running","queued","canceled","cancelled","ended","not_run","blocked","on_hold","error"].includes(v)?v:"unknown";
 const signatures=[
@@ -905,6 +928,28 @@ async function selfTest(){
   if(o.headers.Range){if(o.headers["If-Range"]!==etag)return new Response(null,{status:409});return transferResponse(5);}
   partial++;return transferResponse();
  };
+ // Native ReadableStream regression: cancel can depend on transport abort.
+ const cancelControl=()=>({interrupted:new AbortController(),signal:new AbortController().signal});
+ {
+  const {interrupted,signal}=cancelControl();let observed=false;
+  const stream=new ReadableStream({cancel(){return new Promise(resolve=>interrupted.signal.addEventListener("abort",()=>{observed=true;resolve();},{once:true}));}});
+  await cancelTrialPrefix(stream.getReader(),interrupted,signal,1000);assert(observed&&interrupted.signal.aborted&&!stream.locked);
+ }
+ {
+  const {interrupted,signal}=cancelControl(),stream=new ReadableStream({cancel(){return new Promise(()=>{});}});
+  await assert.rejects(cancelTrialPrefix(stream.getReader(),interrupted,signal,25),/binary_cancel_timeout/);assert(interrupted.signal.aborted&&!stream.locked);
+ }
+ for(const overall of [false,true]){
+  const {interrupted}=cancelControl(),all=new AbortController();if(overall)all.abort();
+  const stream=new ReadableStream({cancel(){throw new DOMException("fixture","AbortError");}});
+  const result=cancelTrialPrefix(stream.getReader(),interrupted,all.signal,1000);
+  if(overall)await assert.rejects(result,/binary_stream_interrupted/);else await result;assert(!stream.locked&&interrupted.signal.aborted);
+ }
+ {
+  const {interrupted,signal}=cancelControl(),stream=new ReadableStream({cancel(){throw Error("PRIVATE_FIXTURE_SECRET");}});
+  await assert.rejects(cancelTrialPrefix(stream.getReader(),interrupted,signal,1000),{message:"binary_stream_interrupted"});assert(!stream.locked&&interrupted.signal.aborted);
+ }
+ assert.equal(safeCode(Error("binary_cancel_timeout")),"binary_cancel_timeout");
  const tr=await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:transferFixture});
  assert.equal(tr.native_bytes,blob.length);assert.equal(tr.rest_resumed_bytes,7);assert.equal(tr.rest_sha256,ref.sha256);assert.equal(tr.native_one_use_http,409);assert.equal(tr.changed_validator_http,409);assert.equal(partial,1);assert.equal(tr.native_tested_this_run,true);
  const restFixture=async(url,o)=>{assert(!new URL(url).pathname.startsWith("/artifact-transfer/"),"REST-only must never issue/redeem a native ticket");return transferFixture(url,o);};
@@ -912,6 +957,8 @@ async function selfTest(){
  assert.equal(rest.scope,"isolated_zero_traffic_rest_resume_only");assert.equal(rest.native_tested_this_run,false);assert.equal(rest.native_bytes,undefined);assert.equal(rest.rest_sha256,ref.sha256);assert.equal(rest.client_requests,6);assert.equal(rest.changed_validator_http,409);assert.equal(partial,2);
  const limited=async(url,o)=>{const u=new URL(url);if(o.headers["Cloudflare-Workers-Version-Overrides"]&&o.headers.Authorization==="Bearer "+web&&u.searchParams.get("project_id")===scoped.project_id)return Response.json({error:"artifact_quota_exhausted"},{status:429,headers:{"retry-after":"123"}});return restFixture(url,o);};
  const lpProgress={};try{await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:limited,restOnly:true,progress:lpProgress});assert.fail("expected rate limit");}catch(e){assert.deepEqual(errorProjection(e),{code:"http_429",binary_http_code:"artifact_quota_exhausted",retry_after_seconds:123});assert.equal(lpProgress.step,"rest_prefix");}
+ const early429=async()=>Response.json({code:"circleci_rate_limited"},{status:429,headers:{"retry-after":"77"}});
+ try{await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:early429,restOnly:true});assert.fail("expected early rate limit");}catch(e){assert.deepEqual(errorProjection(e),{code:"http_429",binary_http_code:"circleci_rate_limited",retry_after_seconds:77});}
  await assert.rejects(()=>bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:{...ref,bytes:ORACLE_CAP+1},prefixBytes:5,pause:async()=>{},fetcher:transferFixture}),/identity_mismatch/);
  const cq={operation:"web_staging_catalog_v2",request_id:CATALOG_V2_ID,source_sha:SOURCE};assert.equal(requestShape(cq),cq);assert.throws(()=>requestShape({...cq,request_id:BINARY_CATALOG_ID}));assert.throws(()=>requestShape({operation:"web_staging_binary_catalog",request_id:BINARY_CATALOG_ID,source_sha:SOURCE}));
  const items=Array.from({length:121},(_,i)=>({id:"row-"+i,path:"PRIVATE_FIXTURE/"+i+".txt",execution:0,size:i})),snap2="d".repeat(64);
