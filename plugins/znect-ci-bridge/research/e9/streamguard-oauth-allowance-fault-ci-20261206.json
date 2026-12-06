@@ -1,0 +1,430 @@
+{
+  "source": "9c450a1c8bb55088be0d33a31e00bcd758f79b6a",
+  "run_id": 47625430307,
+  "job_id": 146005728483,
+  "run_conclusion": "success",
+  "origin": "Exact JSON observations extracted from job stdout; reserialized, not downloaded artifact",
+  "artifact": {
+    "id": 15977860784,
+    "reported_digest": "sha256:92cd316fd670d00c3a4b1653e15e735ecb4b39a24c1c15be31e499c90725dabb",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "streamguard-oauth-read-allowance-prepare",
+      "mode": "normal",
+      "prior_candidate_sha256": {
+        "src/public-sessions.ts": "81d8bc73914cb9d720264a5dcff50e0b6e5a0894d47d22a25b3d4cd7fb82b5e0",
+        "src/public-oauth.ts": "e8da209d79e1fcc6fbe9eb939e913adb5728dd8b7e4a59e0652f7a1dd1e8f06c"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "6ea2e5656a836dd4574fcbbff0834be49dfa229aa3239f2bf68ce6db6bf21c82",
+        "src/public-oauth.ts": "217bb9fb61fc98ff6b85967c75c3885237d45622f5bd3308771074b37cd35e27"
+      },
+      "allowance_blob": "ac309f4e7fd97d6742d5343a1b639820f13dcb12",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-oauth-read-allowance-prepare",
+      "mode": "fault",
+      "prior_candidate_sha256": {
+        "src/public-sessions.ts": "81d8bc73914cb9d720264a5dcff50e0b6e5a0894d47d22a25b3d4cd7fb82b5e0",
+        "src/public-oauth.ts": "e8da209d79e1fcc6fbe9eb939e913adb5728dd8b7e4a59e0652f7a1dd1e8f06c"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "1df03901f1c1b1f09e4800d2f0af73e852d0185310af74b1a625cf97e30365ea",
+        "src/public-oauth.ts": "10b0e056d260fbf393d11164d09eeed74955ddd2ebd1aa453c7af18519ea7055"
+      },
+      "allowance_blob": "ac309f4e7fd97d6742d5343a1b639820f13dcb12",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-oauth-read-allowance-prepare",
+      "mode": "fault-mutations",
+      "prior_candidate_sha256": {
+        "src/public-sessions.ts": "81d8bc73914cb9d720264a5dcff50e0b6e5a0894d47d22a25b3d4cd7fb82b5e0",
+        "src/public-oauth.ts": "e8da209d79e1fcc6fbe9eb939e913adb5728dd8b7e4a59e0652f7a1dd1e8f06c"
+      },
+      "candidate_sha256": {
+        "src/public-sessions.ts": "6ea2e5656a836dd4574fcbbff0834be49dfa229aa3239f2bf68ce6db6bf21c82",
+        "src/public-oauth.ts": "035f96d3650c8041a142f7c35c9025b79b65414f5f6ecfcd551fe0dc767a381b"
+      },
+      "allowance_blob": "ac309f4e7fd97d6742d5343a1b639820f13dcb12",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-oauth-read-allowance-fault-workerd",
+      "source": "9c450a1c8bb55088be0d33a31e00bcd758f79b6a",
+      "bundle_sha256": [
+        "529fc33344b207fef8fde6f6a240d34a54b3317a227586401881fe17a8335584",
+        "29704cce57681817c024b0a536d10e2139f07b4c34e8c8426923556d17f6e0f7",
+        "172e7837b2492489b2ad0728311cb4f51dd0d103fbc57b38d47513eaf94e1b2b"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 2,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "overrun",
+          "scenario": "grant_extra_read",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 1,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "mutation",
+          "scenario": "grant_delete",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 1,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 2,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            },
+            "payload_sha256": "5819764c9ae23c937de5b2455856ecb8deb265dc8b2d0bdc0a21ab6723ae5e1d"
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "overrun",
+          "scenario": "grant_extra_read",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 1,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "mutation",
+          "scenario": "grant_put",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 3,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 1,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 2,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "overrun",
+          "scenario": "parent_extra_read",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 2,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "mutation",
+          "scenario": "grant_list",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 1,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 2,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            },
+            "payload_sha256": "9463735faef0b4a3326bb1dec22bdb6e9a7446ccadb865fa3f3de4dcc9fbc153"
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "overrun",
+          "scenario": "parent_extra_read",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 2,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        },
+        {
+          "kind": "github-saved",
+          "arm": "mutation",
+          "scenario": "grant_list",
+          "result": {
+            "status": 503,
+            "marker": false,
+            "provider_calls": 5,
+            "content_type": "application/json",
+            "invalid_token": false,
+            "storage": {
+              "parents": 1,
+              "gets": 2,
+              "puts": 0,
+              "deletes": 0,
+              "lists": 0,
+              "other": 0
+            }
+          }
+        }
+      ],
+      "controls": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "overrun",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "mutation",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "overrun",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "mutation",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "overrun",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "mutation",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "github-saved",
+          "arm": "overrun",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        },
+        {
+          "kind": "github-saved",
+          "arm": "mutation",
+          "scenario": "catalog",
+          "status": 200,
+          "provider_calls": 0,
+          "parents": 1,
+          "gets": 1
+        }
+      ],
+      "hosted_verified": false,
+      "external_network": false,
+      "limitations": "Temporary source injection attempts extra final get/parent fetch or forbidden put/delete/list; catches rejection deliberately. Actual adapter/DO fetch counts, not billed SQL rows or account budgets. No real production defects or client/hosted proof asserted."
+    }
+  ]
+}
