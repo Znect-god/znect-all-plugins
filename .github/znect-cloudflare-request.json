@@ -1,6 +1,5 @@
 {
-  "operation": "staging_activate",
-  "request_id": "p2-buffered-deadline-staging-activate-20261207-01",
-  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87",
-  "version_id": "13921e5f-e599-4653-9515-2fb10afef702"
+  "operation": "web_staging_deadline",
+  "request_id": "p2-deadline-current-web-mcp-log-20261207-01",
+  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87"
 }
