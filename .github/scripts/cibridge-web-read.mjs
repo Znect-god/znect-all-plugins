@@ -96,6 +96,33 @@ function logReceipt(v,note,observed){
   observed_chars:v.observed_utf16_units,observed_lines:v.observed_lines,
   provider_full_log_verified:false,diagnostic_matches:matches};
 }
+// Read one bounded, snapshot-bound observed tail after structured Clockwork unit-test failure.
+// Publish only exact Gradle test identifiers, whitelisted exception types/locations, and counts.
+function unitTestProjection(v,scan,scope,job,step,execution){
+ const need=x=>{if(!x)throw Error("log_identity");};
+ need(v?.job_id===job&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.step_num===step&&v.execution===execution&&v.stream==="stdout");
+ need(v.log_view_version===1&&v.view==="tail"&&v.coordinate_space==="normalized_redacted_utf16"&&v.snapshot===scan.snapshot&&/^[a-f0-9]{64}$/.test(v.snapshot??""));
+ need(v.coverage==="provider_response_eof"&&v.source_truncated===false&&v.provider_full_log_verified===false&&v.source_byte_cap===7*1024*1024&&v.observed_end_reached===true&&v.truncated===false);
+ need(Number.isSafeInteger(v.observed_utf16_units)&&v.observed_utf16_units===scan.observed_utf16_units&&v.observed_utf16_units>0&&v.observed_utf16_units<=30000&&v.offset===0&&v.end_offset===v.observed_utf16_units&&typeof v.output==="string"&&v.output.length===v.end_offset);
+ const failures=[],seen=new Set();let pending=null,counts=null,omitted=0;
+ for(const line of v.output.split("\n")){
+  const m=/^\s*((?:com\.znect\.clockwork\.)?(?:[A-Za-z][A-Za-z0-9_]*\.)*[A-Z][A-Za-z0-9_]{0,100}Test)\s+>\s+([A-Za-z_][A-Za-z0-9_]{0,119})(?:\(\))?\s+FAILED\s*$/.exec(line);
+  if(m){
+   pending=null;const key=m[1]+"#"+m[2];
+   if(seen.has(key))continue;seen.add(key);
+   if(failures.length>=20){omitted++;continue;}
+   pending={class:m[1],method:m[2]};failures.push(pending);continue;
+  }
+  if(pending){
+   const e=/^\s*(?:java\.lang\.|kotlin\.)?(AssertionError|IllegalStateException|IllegalArgumentException|NullPointerException|ClassCastException|UnsupportedOperationException|IndexOutOfBoundsException)(?:\s+at\s+([A-Za-z][A-Za-z0-9_]{0,100}\.(?:kt|java)):(\d{1,6}))?\s*$/.exec(line);
+   if(e){pending.exception=e[1];if(e[2]){pending.file=e[2];pending.line=Number(e[3]);}}
+   pending=null;
+  }
+  const c=/^\s*(\d{1,6}) tests? completed, (\d{1,6}) failed(?:, (\d{1,6}) skipped)?\s*$/.exec(line);
+  if(c){const n={completed:Number(c[1]),failed:Number(c[2]),skipped:Number(c[3]??0)};if(n.failed<=n.completed&&n.skipped<=n.completed)counts=n;}
+ }
+ return {read:true,observed_chars:v.observed_utf16_units,provider_full_log_verified:false,failures,omitted,counts};
+}
 async function inspect(q,get,hash){
  requestShape(q);
  const health=await get("/health",null);
@@ -162,7 +189,7 @@ async function inspect(q,get,hash){
   const receipt=await readCentralSummary(read,scope,m,status,hash);
   return {...result,partial:false,log_reads:0,artifact_reads:1,central_receipt:receipt};
  }
- const observed=new Set();
+ const observed=new Set(),unitScans=new Map();
  const note=(s)=>{for(const c of causes(s))observed.add(c);};
  const actions=(Array.isArray(d.job.steps)?d.job.steps:[]).flatMap(s=>(Array.isArray(s.actions)?s.actions:[]).map(a=>({...a,execution:s.execution}))).filter(a=>Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000&&Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000&&a.isInsignificant!==true);
  const failed=actions.filter(a=>a.status==="failed"||a.outcome==="failed"||(Number.isInteger(a.exitCode)&&a.exitCode!==0));
@@ -175,6 +202,7 @@ async function inspect(q,get,hash){
     const p={step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000,view:"scan"},v=await read(jobPath+"/logs",p);
     if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.step_num!==p.step_num||v.execution!==p.execution||v.stream!==stream||typeof v.output!=="string"||v.output.length>40000)throw Error("log_identity");
     rec.streams[stream]=logReceipt(v,note,observed);
+    if(stream==="stdout"&&v.log_view_version===1&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&Number.isSafeInteger(v.observed_utf16_units)&&v.observed_utf16_units>0&&v.observed_utf16_units<=30000&&/^[a-f0-9]{64}$/.test(v.snapshot??""))unitScans.set(rec,v);
    }catch(e){if(safeCode(e)==="http_429")throw e;rec.streams[stream]={read:false,error:safeCode(e)};}
   }
   result.steps.push(rec);
@@ -216,6 +244,11 @@ async function inspect(q,get,hash){
   }
   result.artifacts.push(...await readCacheReports(read,jobPath,scope,m.id,a.artifacts));
  }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
+ if(status==="failed"&&result.artifacts.some(a=>a.type==="gradle-cache-online.json"&&a.read&&a.summary?.failed_tasks?.includes(":app:testDebugUnitTest"))&&unitScans.size===1){
+  const [rec,scan]=unitScans.entries().next().value;
+  try{const p={step_num:rec.step,execution:rec.execution,stream:"stdout",max_chars:30000,view:"tail",snapshot:scan.snapshot},v=await read(jobPath+"/logs",p);result.unit_test_diagnostics=unitTestProjection(v,scan,scope,m.id,rec.step,rec.execution);}
+  catch(e){if(safeCode(e)==="http_429")throw e;result.unit_test_diagnostics={read:false,error:safeCode(e)};}
+ }
  result.observed=[...observed].sort();
  result.log_reads=result.steps.flatMap(x=>Object.values(x.streams)).filter(x=>x.read&&x.chars>0).length;
  result.artifact_reads=result.artifacts.filter(x=>x.read&&x.chars>0).length;
@@ -291,7 +324,16 @@ async function selfTest(){
  for(const bad of [{...summary,recipe_sha:"0".repeat(40)},{...summary,request_id:"wrong"},{...summary,source_commit:"0".repeat(40)},{...summary,stages:summary.stages.map((s,i)=>i===0?{...s,exit_code:false}:s)},{...summary,locks:summary.locks.map((s,i)=>i===0?{...s,packages:247}:s)},{...summary,deployment_performed:true}]){let rejected=false;try{verifyCentralSummary(bad,h);}catch(e){rejected=e.message==="central_summary_invalid";}assert(rejected);}
  await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifact")?{...await centralFixture(p,x),truncated:true}:centralFixture(p,x),h),"central_artifact_identity");
  await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifacts")?{...base,artifacts:[{path:"cibridge-acceptance-report/summary.json"},{path:"0/cibridge-acceptance-report/summary.json"}]}:centralFixture(p,x),h),"central_artifact_identity");
- return "15/15 baseline + exact central receipt + cache "+await cacheDiagnosticsSelfTest();
+ const unitScope={project_id:"znect-build",connection_id:"circleci-main"};
+ const unitText="com.znect.clockwork.packs.ExampleTest > failsSafely FAILED\n    java.lang.IllegalStateException at ExampleTest.kt:17\nPRIVATE_FIXTURE_DO_NOT_PRINT\n50 tests completed, 1 failed\n";
+ const unitScan={snapshot:"a".repeat(64),observed_utf16_units:unitText.length};
+ const unitTail={...base,step_num:104,execution:0,stream:"stdout",log_view_version:1,view:"tail",coordinate_space:"normalized_redacted_utf16",snapshot:unitScan.snapshot,coverage:"provider_response_eof",source_truncated:false,provider_full_log_verified:false,source_byte_cap:7*1024*1024,observed_end_reached:true,truncated:false,observed_utf16_units:unitText.length,offset:0,end_offset:unitText.length,output:unitText};
+ const unitResult=unitTestProjection(unitTail,unitScan,unitScope,c,104,0);
+ assert(unitResult.failures.length===1&&unitResult.failures[0].method==="failsSafely"&&unitResult.failures[0].line===17&&unitResult.counts.failed===1&&!JSON.stringify(unitResult).includes("PRIVATE_FIXTURE"));
+ for(const bad of [{...unitTail,snapshot:"b".repeat(64)},{...unitTail,offset:1},{...unitTail,truncated:true},{...unitTail,source_truncated:true},{...unitTail,step_num:105},{...unitTail,job_id:b}]){
+  let rejected=false;try{unitTestProjection(bad,unitScan,unitScope,c,104,0);}catch(e){rejected=e.message==="log_identity";}assert(rejected);
+ }
+ return "15/15 baseline + exact central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
