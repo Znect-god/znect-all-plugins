@@ -45,7 +45,7 @@ const bad=[
  ["missing progress",v=>({...v,output:"",end_offset:v.offset,next_offset:v.offset}),"invalid_continuation"],
  ["unpaired UTF16",v=>({...v,output:"\ud800"+v.output.slice(1)}),"invalid_coordinates"],
  ["credential echo",v=>({...v,metadata:token}),"credential_echo"],
- ["tampered output",v=>({...v,output:"X"+v.output.slice(1)}),"snapshot_integrity_failed"],
+ ["tampered output",(v,n)=>n===1?({...v,output:"X"+v.output.slice(1)}):v,"snapshot_integrity_failed"],
  ["second page snapshot change",(v,n)=>n===2?{...v,snapshot:"a".repeat(64)}:v,"snapshot_changed"]
 ];
 for(const [name,mutate,code] of bad)test(name+" leaves no published data",async()=>{const s=sink();await assert.rejects(run(fixture(cc,text,{mutate}),s),{code});assert.equal(s.state().published,null);assert.equal(s.state().staged,"");assert.equal(s.state().aborts,1);});
