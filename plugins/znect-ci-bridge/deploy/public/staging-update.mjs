@@ -10,10 +10,10 @@ import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 // One current inactive-upload review. Historical grants are retired.
 export const refresh=Object.freeze({
- baselineSource:"119c2385223c85b5b866958783eeb95d63e6caba",
- baseline:Object.freeze({deployment:"f7f6b805-e511-49fb-a000-c36b0458a2b5",version:"4fe6549d-8a4b-4dba-9df4-2ea4eb41d371"}),
- source:"b14efbe0be81ef5883b0a50a089ad774ca724e5f",
- grant:Object.freeze({operation:"staging_update_upload",request_id:"e8-staging-inactive-upload-20261205-092000",source_sha:"b14efbe0be81ef5883b0a50a089ad774ca724e5f"})
+ baselineSource:"b14efbe0be81ef5883b0a50a089ad774ca724e5f",
+ baseline:Object.freeze({deployment:"5b4c7e98-c2fc-4f6b-bc31-caf178394ad7",version:"de7d4767-3dd0-4351-957e-356fc1ee45ea"}),
+ source:"4a03d15e2a78c51e027383c64bd021263941fbf9",
+ grant:Object.freeze({operation:"staging_update_upload",request_id:"e9-staging-inactive-upload-20261206-01",source_sha:"4a03d15e2a78c51e027383c64bd021263941fbf9"})
 });
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(v,code)=>{if(!v)throw Error(code);};
@@ -73,8 +73,10 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
  parseGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
  git(["merge-base","--is-ancestor",refresh.source,head]);
- const allow=new Set([".github/znect-cloudflare-request.json",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md","plugins/znect-ci-bridge/documentation/RELEASE_ACCEPTANCE_MATRIX.md"]);
+ const allow=new Set([".github/znect-cloudflare-request.json",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-cache-diagnostics.mjs","plugins/znect-ci-bridge/documentation/E9_RESEARCH_AND_ACCELERATION.md","plugins/znect-ci-bridge/documentation/IMPLEMENTATION_ROADMAP.md","plugins/znect-ci-bridge/research/e9/central-21-stage-offline-ci-20261206.json","plugins/znect-ci-bridge/research/e9/central-21-stage-circleci-20261206.json",".github/scripts/cibridge-web-staging.mjs","plugins/znect-ci-bridge/deploy/public/staging-update.mjs","plugins/znect-ci-bridge/test/staging-update.node.mjs","plugins/znect-ci-bridge/documentation/EXPANSION_2_0.md","plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md","plugins/znect-ci-bridge/documentation/RELEASE_ACCEPTANCE_MATRIX.md"]);
  need(git(["diff","--name-only",refresh.source,head]).split("\n").every(p=>allow.has(p)),"source_changed");
+ // The verified runtime source is exact; only enumerated operator and evidence files may differ.
+ need(git(["diff","--name-only",refresh.source,head,"--","plugins/znect-ci-bridge/src","plugins/znect-ci-bridge/package.json","plugins/znect-ci-bridge/package-lock.json","plugins/znect-ci-bridge/editions","plugins/znect-ci-bridge/scripts","plugins/znect-ci-bridge/deploy/public/oauth-staging-create.mjs"])==="","runtime_source_changed");
 }
 function bundle(){
  const dir=mkdtempSync(join(tmpdir(),"cibridge-e6-update-")),cfg=join(dir,"wrangler.json"),out=join(dir,"bundle");
