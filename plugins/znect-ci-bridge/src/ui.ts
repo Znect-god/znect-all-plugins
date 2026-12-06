@@ -3,6 +3,7 @@ import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,workspaceNavigation,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
+import { REPAIR_REVIEW_HELPERS, REPAIR_REVIEW_PANEL } from "./repair-review-ui";
 const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
 <head>
@@ -45,6 +46,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option><option value="intelligent">Intelligent — rule analysis and private CI details</option></select></div>
 <details><summary>How to connect AI</summary><h3>Option A — send a report yourself</h3><p>Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.</p><p><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a> · <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Open Claude</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p><p>Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.</p><p>The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.</p></details>
 <div id="runs" style="margin-top:12px"></div>
+${REPAIR_REVIEW_PANEL}
 </section>
 <section class="panel" id="export-panel" hidden aria-labelledby="export-title">
 <h2 id="export-title">Review report before sharing</h2>
@@ -86,6 +88,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   ${REPORT_EXPORT_HELPERS}
   ${REVIEWED_JSON_SAVE_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
+  ${REPAIR_REVIEW_HELPERS}
   ${PIPELINE_OBSERVATION_HELPER}
   ${PROJECT_CENTER_HELPER}
   ${RUN_ANALYSIS_HELPER}
@@ -191,6 +194,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   }
   var privateSecurity=mountPrivateSecurityStatus("standard",function(){var key=tokenInput.value.trim()||(verifiedAccess?token:"");return {key,session:sessionActive&&!tokenInput.value.trim(),generation:sessionVersion};},function(s,signal){return request("/api/v1/bridge",signal,s);});
   if(document.getElementById("private-security")?.dataset?.enabled==="true")tokenInput.addEventListener("input",privateSecurity.reset);
+  var repairReview=mountRepairReview(function(){return verifiedAccess&&currentProject&&currentConnection?{project:currentProject,connection:currentConnection,version:sessionVersion}:null;},function(path,signal){return request(path,signal);},uiT);
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
   function selectProject(projectId){
     currentProject=projectId;
@@ -391,6 +395,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   function resetGithubContext(){githubEpoch++;publishGithubContext(null);}
 
   function connect(resume){
+    repairReview.reset();
     privateSecurity.reset();resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
     if(sessionControl&&resume!==true)sessionControl.changed();
     sessionActive=resume===true;
@@ -750,7 +755,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload()))uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
     catch{if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload())){artifactReadPreview=true;jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
   });
-  if(window.addEventListener)window.addEventListener("pagehide",function(){if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();discardExport();compactSnapshot=null;});
+  if(window.addEventListener)window.addEventListener("pagehide",function(){repairReview.reset();if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();discardExport();compactSnapshot=null;});
   document.getElementById("job-close").addEventListener("click",clearJob);
   document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
   document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
@@ -771,6 +776,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
   document.getElementById("export-cancel").addEventListener("click",discardExport);
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
+    repairReview.reset();
     clearAnalysis();observedRuns=[];cancelCenter();renderCenter();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();resetReadControls();
@@ -789,6 +795,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
     refreshSelectedScope();
   });
   function disconnect(revokeRemembered){
+    repairReview.reset();
     privateSecurity.reset();resetGithubContext();clearAnalysis();observedRuns=[];resetCenter();
     var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
