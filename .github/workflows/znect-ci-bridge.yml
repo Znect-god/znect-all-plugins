@@ -1225,6 +1225,7 @@ jobs:
         run: |
           set -euo pipefail
           node --test test/observed-log-client.node.mjs
+          node --test test/artifact-client.node.mjs
           node --check research/e9/observed-log-client-workerd.mjs
           node research/e9/observed-log-client-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/observed-log-client-workerd.json"
           git diff --exit-code -- src research/e9 scripts test

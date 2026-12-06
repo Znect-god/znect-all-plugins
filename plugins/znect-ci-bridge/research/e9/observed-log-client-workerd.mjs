@@ -13,6 +13,13 @@ let s=bytes.toString("utf8");const replace=(a,b)=>{assert.equal(s.split(a).lengt
 replace("import miniflare from 'miniflare';","import miniflare from 'miniflare';\nimport {collectObservedLog} from '../../scripts/observed-log-client.mjs';");
 replace("const [baselineArg,candidateArg,receipt]=process.argv.slice(2);\nassert(baselineArg&&candidateArg&&receipt);","const [baselineArg,receipt]=process.argv.slice(2);\nassert(baselineArg&&receipt);");
 replace("const bundles=[resolve(baselineArg),resolve(candidateArg)],bundleHashes=bundles.map(p=>sha(readFileSync(p)));\nassert.notEqual(...bundleHashes);","const bundles=[resolve(baselineArg)],bundleHashes=bundles.map(p=>sha(readFileSync(p)));");
+// The fixture's other-provider value is not a configured secret. Test explicit
+// credential syntax for both providers, plus an unlabeled configured secret.
+replace("const log=marker+'\\nprogress '+cc+'\\nwarning: '+gh+'\\nlast\\n';","const log=marker+'\\nprogress token='+cc+'\\nwarning: token='+gh+'\\nlast\\n';");
+replace("const logResponse=async()=>{","const logResponse=async known=>{");
+replace("return new FixtureResponse(log,{headers:{'content-type':'text/plain'}});","return new FixtureResponse(log+'configured fixture value '+known+'\\n',{headers:{'content-type':'text/plain'}});");
+replace("if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();","if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse(cc);");
+replace("assert.equal(request.headers.get('cookie'),null);return await logResponse();","assert.equal(request.headers.get('cookie'),null);return await logResponse(gh);");
 const pos=s.indexOf("const rows=[];");assert(pos>0&&s.split("const rows=[];").length===2);
 s=s.slice(0,pos)+String.raw`
 const rows=[];
