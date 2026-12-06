@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "scope": "actual_current_hosted_binary_preflight",
+  "source_commit": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+  "observed_on": "2026-12-06",
+  "binary_bytes_downloaded": 0,
+  "activation_performed": false,
+  "receipts": {
+    "wide_catalog": {
+      "workflow_run": 47652895514,
+      "job_id": 146092705506,
+      "data": {
+        "receipt_version": 2,
+        "request_id": "e9-hosted-binary-catalog-20261206-01",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "transport": "web-rest+mcp-protocol",
+        "executor": "protected-github-actions",
+        "direct_chat_http": false,
+        "checks": {
+          "health": true,
+          "anonymous_denied": true,
+          "session": true,
+          "scope": true,
+          "wrong_mode": true,
+          "foreign_scope": true,
+          "runs": true,
+          "mcp_catalog": true,
+          "mcp_wrong_mode": true
+        },
+        "evidence": {
+          "foreign_scope_http": 404,
+          "run_count": 30
+        },
+        "cleanup": "confirmed",
+        "complete": false,
+        "failure": {
+          "stage": "binary_catalog",
+          "code": "http_502",
+          "category": "other_json"
+        }
+      }
+    },
+    "pinned_preflight": {
+      "workflow_run": 47652998615,
+      "job_id": 146093026913,
+      "data": {
+        "receipt_version": 2,
+        "request_id": "e9-hosted-binary-pinned-preflight-20261206-01",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "transport": "web-rest+mcp-protocol",
+        "executor": "protected-github-actions",
+        "direct_chat_http": false,
+        "checks": {
+          "health": true,
+          "anonymous_denied": true,
+          "session": true,
+          "scope": true,
+          "wrong_mode": true,
+          "foreign_scope": true,
+          "runs": true,
+          "mcp_catalog": true,
+          "mcp_wrong_mode": true,
+          "ordinary_binary_disabled": true,
+          "pinned_apk_catalog": true,
+          "repeat_authenticated_read": true
+        },
+        "evidence": {
+          "foreign_scope_http": 404,
+          "run_count": 30,
+          "historical_apk_in_bounded_catalog": false,
+          "historical_apk": {
+            "descriptor_matched": false,
+            "reason": "not_in_bounded_current_catalog",
+            "bytes_downloaded": 0
+          }
+        },
+        "cleanup": "confirmed",
+        "complete": true
+      }
+    }
+  }
+}
