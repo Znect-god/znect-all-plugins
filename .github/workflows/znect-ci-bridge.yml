@@ -410,6 +410,26 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research StreamGuard grouped privacy revocation and adapter cycle
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-cycle-research]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
+          node "$research/streamguard-cycle-run.mjs" "$PWD" "$RUNNER_TEMP/streamguard-cycle-receipts" --typecheck
+          test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
+          test "$(git hash-object src/providers/circleci.ts)" = 4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737
+          test "$(git hash-object src/providers/github-actions.mjs)" = 0a33de93f1d0c57866fd92b01436e794c503f52b
+      - name: Retain StreamGuard grouped research cycle receipts
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-cycle-research]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-cycle-research-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-cycle-receipts/
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual Standard Worker bundle evidence (not legal approval)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition

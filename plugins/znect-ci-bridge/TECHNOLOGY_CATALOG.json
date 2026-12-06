@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "1fb3d954dd7a82668cbf5933d9cdb47ac8eb353d",
+      "guide_git_blob_sha1": "8f3c4da0a2124532952e0f5befbfd2126ffe5903",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -302,6 +302,30 @@
           "receipt_blob": "1b625b18b8fb471bcc0ffc9d42108e7eae453b17",
           "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
           "decision": "6 native negative/privacy-boundary controls pass; per-frame equality is insufficient, observer-specific rejection not general proof. Do not adopt or expose candidate. Existing full envelope gates unchanged."
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "harness": "research/e9/streamguard-cycle-run.mjs",
+          "git_blob": "1c424af808a17543a381466291cfe76bbfc2e771",
+          "receipt": "research/e9/streamguard-cycle-20261206.json",
+          "receipt_blob": "bbfc83eb5ab1ef9caff478ca067ba3362bc1f380",
+          "candidate_source_sha256": "90454d3b55925f27047072a861a8162e865e6a6a7a99bf3f852e64fa4f06dd60",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-cycle-20261206.tar.xz",
+              "git_blob": "5531463b145098ae4e8ed6e4a4f5b402172cd81c"
+            }
+          ],
+          "raw_archive": "research/e9/streamguard-cycle-20261206.tar.xz",
+          "raw_archive_blob": "5531463b145098ae4e8ed6e4a4f5b402172cd81c",
+          "additional_candidate_sources": {
+            "security.ts": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
+            "circleci-v3.ts": "31f87b44aab255c243b79717283d186227803132d5020bfb07cde94a9a6465ed",
+            "providers/circleci.ts": "aace413da1f5531eea3ea9a84bbcb36db22ba8d610e6958ac44c459a3f976d70",
+            "providers/github-actions.d.mts": "c769a83b8f46e8cb3decdf46f67db0b4f6313bf76c1c618ca9c82f4775adbf82"
+          },
+          "decision": "Exact grouped native replay: 2353 arm-case privacy checks (accepted subset 1291, denied1062; no unexpected mismatches), 1312 virtual revocation cases,19 actual adapter fixture controls. No strict build/Worker or public privacy acceptance; no revocation window adopted. Archive holds exact source and receipts. No grant."
         }
       ]
     },

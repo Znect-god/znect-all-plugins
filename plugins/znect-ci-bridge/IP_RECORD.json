@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "7bdc070acfbb5b9581ba0a7dc0a43e1bf745ef6a",
+    "license_git_blob_sha1": "06df62ceb7053f716bb36d0e978adce9eafe9eea",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "7bdc070acfbb5b9581ba0a7dc0a43e1bf745ef6a",
+    "license_git_blob_sha1": "06df62ceb7053f716bb36d0e978adce9eafe9eea",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "1e6489799f652dbb060f3523561124e0e925ba9f",
+    "catalog_git_blob_sha1": "a5af9d7c00c04fbe22bdfe22ca159d27189b4cf9",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -495,6 +495,30 @@
         "receipt_blob": "1b625b18b8fb471bcc0ffc9d42108e7eae453b17",
         "candidate_source_sha256": "741d4b83c8e3b583828986bd1d1d65eb493c3701e99401e33b0e4b36409dd7ce",
         "decision": "6 native negative/privacy-boundary controls pass; per-frame equality is insufficient, observer-specific rejection not general proof. Do not adopt or expose candidate. Existing full envelope gates unchanged."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "harness": "research/e9/streamguard-cycle-run.mjs",
+        "git_blob": "1c424af808a17543a381466291cfe76bbfc2e771",
+        "receipt": "research/e9/streamguard-cycle-20261206.json",
+        "receipt_blob": "bbfc83eb5ab1ef9caff478ca067ba3362bc1f380",
+        "candidate_source_sha256": "90454d3b55925f27047072a861a8162e865e6a6a7a99bf3f852e64fa4f06dd60",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-cycle-20261206.tar.xz",
+            "git_blob": "5531463b145098ae4e8ed6e4a4f5b402172cd81c"
+          }
+        ],
+        "raw_archive": "research/e9/streamguard-cycle-20261206.tar.xz",
+        "raw_archive_blob": "5531463b145098ae4e8ed6e4a4f5b402172cd81c",
+        "additional_candidate_sources": {
+          "security.ts": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
+          "circleci-v3.ts": "31f87b44aab255c243b79717283d186227803132d5020bfb07cde94a9a6465ed",
+          "providers/circleci.ts": "aace413da1f5531eea3ea9a84bbcb36db22ba8d610e6958ac44c459a3f976d70",
+          "providers/github-actions.d.mts": "c769a83b8f46e8cb3decdf46f67db0b4f6313bf76c1c618ca9c82f4775adbf82"
+        },
+        "decision": "Exact grouped native replay: 2353 arm-case privacy checks (accepted subset 1291, denied1062; no unexpected mismatches), 1312 virtual revocation cases,19 actual adapter fixture controls. No strict build/Worker or public privacy acceptance; no revocation window adopted. Archive holds exact source and receipts. No grant."
       }
     ]
   }

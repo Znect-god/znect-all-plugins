@@ -1,0 +1,158 @@
+{
+  "kind": "streamguard-grouped-cycle-e9",
+  "date": "2026-12-06",
+  "previous_source": "d9a59ddb6db971ce3b19a1b4d29f97840e2c9829",
+  "previous_ci": {
+    "run": 47582968229,
+    "jobs": 4,
+    "conclusion": "success"
+  },
+  "archive": {
+    "path": "research/e9/streamguard-cycle-20261206.tar.xz",
+    "git_blob": "5531463b145098ae4e8ed6e4a4f5b402172cd81c",
+    "sha256": "edee70ebde7d294c5c5e9d74917d376daa2271d332e9ae8f51e2efd25de3e19c",
+    "bytes": 10524
+  },
+  "runner": {
+    "path": "research/e9/streamguard-cycle-run.mjs",
+    "git_blob": "1c424af808a17543a381466291cfe76bbfc2e771",
+    "sha256": "73c94158c7837b19bec76502bf2b221539bb02d0e408c6cc5c3c33ad4ddb6320"
+  },
+  "source_archive": {
+    "artifact_id": 15956725168,
+    "zip_sha256": "ae58677f8d5fba61ea037f9b0dc7517085737cfd5840b08993499c0affd3a42c",
+    "tar_sha256": "4455b6ee9c4d87ccaf6a077faf06e22080a58eb79a702160710b57ba51ed40a4"
+  },
+  "files": [
+    {
+      "path": "streamguard-privacy-fixedpoint-native.mjs",
+      "git_blob": "181ec28e66d3a1b180c9f4b58a2ed048a715778e",
+      "sha256": "a26897afc005880ef819a09d00e3f615ea81d2bdaa18a9701c381d12567e4ed1"
+    },
+    {
+      "path": "fixedpoint.json",
+      "git_blob": "021c5369bc2a8064874de98323aeec9480c42faa",
+      "sha256": "a557d96eabf0796f2597870cb629ccf341bdf4596cce21ecfa15915926c5f8e3"
+    },
+    {
+      "path": "streamguard-revocation-budget-model.mjs",
+      "git_blob": "98185203a8ceef601b7afca38f060530e0c4f08c",
+      "sha256": "949aa851bb81c58fe381181c053affab7237a4e8117172256fe7dece60241416"
+    },
+    {
+      "path": "revocation.json",
+      "git_blob": "dfdc4f2d88860b0522c9845101a14980ac120966",
+      "sha256": "217e5c3bb9fe6673c625554c43481e8579a9b40448215bfde5fe3a684c965ab3"
+    },
+    {
+      "path": "streamguard-adapter-backpressure-native.mjs",
+      "git_blob": "d780a5eb14de702d6695e38e0fa19b6ba2e00432",
+      "sha256": "a5bdc0aa9a5ef8b3af584953da7d8f4b15d964c5b21092e620dafacc8f1d1df2"
+    },
+    {
+      "path": "adapter.json",
+      "git_blob": "aa4cc061e060e28955f6339db61322bc725c3d94",
+      "sha256": "2ddc00f97dfd03788c312a1df040b11ff92cb169cf7e64ca04e534d889715f0d"
+    }
+  ],
+  "privacy": {
+    "candidate_sha256": "90454d3b55925f27047072a861a8162e865e6a6a7a99bf3f852e64fa4f06dd60",
+    "arbitrary_31_units": {
+      "accepted": 598,
+      "denied": 599
+    },
+    "line_aligned_16384_units": {
+      "accepted": 693,
+      "denied": 463
+    },
+    "unexpected": 0,
+    "profiles": [
+      [
+        "ordinary",
+        32,
+        32
+      ],
+      [
+        "warning",
+        32,
+        32
+      ],
+      [
+        "authorization",
+        0,
+        32
+      ],
+      [
+        "credential",
+        0,
+        32
+      ]
+    ],
+    "profile_repeats": 32,
+    "limitations": "Different frame sizes and unequal overall arm counts; no causal or statistical generalization. Accepted cases match exact modeled whole-output and frame redaction oracle. Not full route equivalence."
+  },
+  "revocation": {
+    "virtual_checks": 1312,
+    "policies": [
+      [
+        "per_frame",
+        402,
+        0
+      ],
+      [
+        "tight_8",
+        8,
+        4082125
+      ],
+      [
+        "balanced_6",
+        5,
+        8262221
+      ],
+      [
+        "wide_6",
+        3,
+        12642168
+      ]
+    ],
+    "columns": [
+      "policy",
+      "checks_on_25MiB_fast",
+      "max_post_revocation_bytes_in_sweep"
+    ],
+    "decision": "No policy adopted; stale access and total subrequest budget unresolved. Tight policy exhausts budget on time-then-bytes case."
+  },
+  "adapter": {
+    "tests": 19,
+    "candidate_sha256": {
+      "security.ts": "a1508490c5aa976ade1ee43d11cad3f9aec37ffca1f064864194bb890e2481cb",
+      "circleci-v3.ts": "31f87b44aab255c243b79717283d186227803132d5020bfb07cde94a9a6465ed",
+      "providers/circleci.ts": "aace413da1f5531eea3ea9a84bbcb36db22ba8d610e6958ac44c459a3f976d70",
+      "providers/github-actions.d.mts": "c769a83b8f46e8cb3decdf46f67db0b4f6313bf76c1c618ca9c82f4775adbf82"
+    },
+    "paused_pulls": {
+      "baseline": 4,
+      "candidate": 1
+    },
+    "paused_callbacks": {
+      "baseline": 3,
+      "candidate": 1
+    },
+    "provider_calls": {
+      "circleci": 3,
+      "github_actions": 5
+    },
+    "strict_typecheck": "requested_in_CI_not_yet_run",
+    "hosted_verified": false
+  },
+  "local_replay": {
+    "node": "v22.16.0",
+    "all_three_exact_receipts": true,
+    "typecheck": "not_requested"
+  },
+  "status": "RESEARCH",
+  "commercial_grant": false,
+  "product_source_unchanged": true,
+  "external_network": false,
+  "decision": "Preserve current full-envelope privacy checks and read-only routes. No public activation or new revocation policy."
+}
