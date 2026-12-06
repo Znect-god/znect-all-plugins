@@ -76,6 +76,33 @@ describe("bounded upstream artifact inventory",()=>{
   vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:duplicate,page:{next:null}})));
   await expect(getCircleCiJobArtifact("token",jobId,duplicate[0].attributes.path,100,0)).rejects.toThrow("ambiguous");
  });
+ it("selects an exact artifact beyond the first 100 only after verified enumeration",async()=>{
+  const selected=providerRows(1,120)[0],f=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input));
+   if(u.origin==="https://circleci.com")return Response.json({data:providerRows(121),page:{next:null}});
+   expect(u.origin).toBe("https://fixture.s3.amazonaws.com");expect(new Headers(init?.headers).has("Circle-Token")).toBe(false);expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+   return new Response("verified");
+  });vi.stubGlobal("fetch",f);
+  await expect(getCircleCiJobArtifact("token",jobId,selected.attributes.path,100,0,new NetworkBudget())).resolves.toMatchObject({path:selected.attributes.path,execution:0,text:"verified",truncated:false});
+  expect(f).toHaveBeenCalledTimes(2);
+ });
+ it("accepts exactly 1000 bounded source rows and retains verified v2 fallback pagination",async()=>{
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({data:providerRows(1000),page:{next:null}})));
+  const boundary=await listCircleCiArtifactInventory("token",jobId,new NetworkBudget());expect(boundary.items).toHaveLength(1000);expect(boundary.paginationVerified).toBe(true);
+  const slug="gh/Znect-god/znect-forge",legacyScope={projectId,projectSlug:slug,workflowId};
+  const f=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return new Response(null,{status:404});
+   if(u.pathname==="/api/v2/jobs/"+jobId)return Response.json({id:jobId,project_id:projectId,job_number:123});
+   if(u.pathname==="/api/v2/project/"+slug+"/job/123")return Response.json({number:123,project:{slug},latest_workflow:{id:workflowId}});
+   if(u.pathname==="/api/v2/project/"+slug+"/123/artifacts"){
+    const next=u.searchParams.get("page-token")==="opaque";
+    return Response.json({items:providerRows(next?21:100,next?100:0).map(x=>({path:x.attributes.path,node_index:0,url:x.attributes.url})),next_page_token:next?null:"opaque"});
+   }
+   throw Error("unexpected fetch");
+  });vi.stubGlobal("fetch",f);
+  const inv=await listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope);expect(inv.items).toHaveLength(121);expect(inv.paginationVerified).toBe(true);expect(f).toHaveBeenCalledTimes(5);
+ });
  it("rejects duplicated resource IDs, repeated cursors, missing continuation metadata, count limit and throttle",async()=>{
   for(const pages of [
     [{data:[...providerRows(1),...providerRows(1)],page:{next:null}}],
