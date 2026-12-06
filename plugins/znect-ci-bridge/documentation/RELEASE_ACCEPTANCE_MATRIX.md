@@ -1,4 +1,8 @@
 
+## P0-K follow-up — local revocation and evidence validation
+
+Targeted Python 15/15, Node 17/17, V8 37 negative cases, synthetic local TLS PASS; exact evidence in roadmap and Core runbook. Actual full Core API/Outbox/Git regression NOT RUN (new Core workflow no registered run), full exact Bridge P1 pending; release/hosted gates remain OPEN. No deployment or data collection.
+
 
 
 ## 06.12.2026 — P0-K protected enrollment and cross-session integration checkpoint
