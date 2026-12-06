@@ -99,7 +99,7 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
    if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
    let r;
    try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:stop}),stop,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
-   check();pages++;
+   try{check();}catch(e){discard(r);throw e;}pages++;
    if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
    if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===409)deny("snapshot_changed");if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,5}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");deny("bridge_response_unavailable");}
    const {value,bytes}=await readJson(r,scope.provider==="circleci"?85000:120000,stop,token);responseBytes+=bytes;

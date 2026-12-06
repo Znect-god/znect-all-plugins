@@ -81,3 +81,13 @@ test("optimistic page lower bound does not change valid Unicode boundaries or ex
  const body="x".repeat(255)+"🌍"+"y".repeat(255),f=fixture(cc,body),s=sink();const r=await run(f,s,cc,{maxPages:3});assert.equal(r.pages,3);assert.equal(s.state().published,body);
  const empty=fixture(gh,""),out=sink();const e=await run(empty,out,gh,{maxPages:1});assert.equal(e.pages,1);assert.equal(out.state().published,"");
 });
+
+// A fetcher may resolve after the monotonic deadline but before the timer callback.
+// Discard the response even when no reader was acquired and no data was staged.
+for(const scope of [cc,gh])for(const status of [200,429])test(scope.provider+" discards late HTTP "+status+" body before parsing",async t=>{
+ let clock=0,calls=0,cancelled=0;const s=sink();
+ t.mock.method(performance,"now",()=>clock);
+ const fetcher=async()=>{calls++;clock=120001;return new Response(new ReadableStream({cancel(){cancelled++;}}),{status,headers:{"content-type":"application/json"}});};
+ await assert.rejects(run({fetcher},s,scope,{deadlineMs:120000}),{code:"cancelled_or_deadline"});
+ assert.equal(calls,1);assert.equal(cancelled,1);assert.deepEqual(s.state(),{staged:"",published:null,aborts:1});
+});

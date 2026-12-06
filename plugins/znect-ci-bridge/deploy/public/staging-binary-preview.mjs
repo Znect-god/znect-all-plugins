@@ -59,6 +59,32 @@ export function cloud(credentials,fetcher=fetch){
   return d.result;
  };
 }
+// Independently validate the bounded receipt, not just its self-reported PASS.
+export function validateBatchReceipt(r){
+ const fail=()=>{throw Error("binary_acceptance_failed");};
+ const n=(x,lo,hi)=>Number.isSafeInteger(x)&&x>=lo&&x<=hi;
+ const hex=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+ const a=r?.evidence?.apk_trial,c=r?.evidence?.size_census,z=c?.size_census;
+ if(r?.receipt_version!==2||r?.request_id!==GRANT.request_id||r?.source_sha!==SOURCE||r?.transport!=="web-rest+mcp-protocol"||r?.direct_chat_http!==false||r?.complete!==true||r?.cleanup!=="confirmed"||r.failure!==undefined||
+  !["health","anonymous_denied","session","scope","wrong_mode","foreign_scope","runs","mcp_catalog","mcp_wrong_mode","apk_binary_preview","existing_artifact_size_census","repeat_authenticated_read"].every(k=>r.checks?.[k]===true))fail();
+ if(a?.scope!=="isolated_zero_traffic_rest_resume_only"||a.native_tested_this_run!==false||a.native_bytes!==undefined||a.provider_oracle_match!==true||a.rest_prefix_bytes!==1048593||
+  a.rest_resumed_bytes!==48962243-1048593||a.rest_sha256!=="2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d"||a.rest_resume_http!==206||a.changed_validator_http!==409||a.ordinary_route_disabled_http!==404||a.wrong_mode_http!==401||a.foreign_scope_http!==404||a.client_requests!==6||a.raw_bytes_persisted!==false||a.actual_browser_disk_tested!==false)fail();
+ if(c?.scope!=="exact_existing_job_size_census"||c.job_sha256!=="87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7"||c.discovery!=="exact_prior_provider_status"||c.exact_job_found!==true||c.run_details_read!==0||c.complete_observed_view!==true||
+  c.provider_pagination_verified!==true||c.provider_catalog_complete!==false||c.coverage!=="provider_pagination_end_observed"||c.web_mcp_pages_identical!==null||c.wrong_snapshot_http!==null||c.provider_oracle!==undefined||c.download_authority!==false||c.bytes_downloaded!==0||!hex(c.snapshot)||
+  !n(c.source_observed_rows,101,1000)||!n(c.observed_rows,0,320)||c.safe_observed_total!==c.observed_rows||!n(c.excluded_rows,0,1000)||c.source_observed_rows!==c.observed_rows+c.excluded_rows||!n(c.pages,1,8)||c.pages!==Math.max(1,Math.ceil(c.observed_rows/40))||!n(c.descriptors_observed,0,c.observed_rows))fail();
+ if(z?.scope!=="observed_known_sizes_only"||z.rows!==c.observed_rows||z.multi_gb_transfer_tested!==false||z.artifact_bytes_downloaded!==0||z.download_authority!==false||!n(z.known_size_rows,0,z.rows)||!n(z.unknown_size_rows,0,z.rows)||z.known_size_rows+z.unknown_size_rows!==z.rows||
+  !n(z.known_multi_gb_rows,0,z.known_size_rows)||!n(z.above_transfer_cap_rows,0,z.known_multi_gb_rows)||!n(z.eligible_multi_gb_rows,0,Math.min(c.descriptors_observed,z.known_multi_gb_rows-z.above_transfer_cap_rows))||
+  (z.known_size_rows===0?z.max_known_size_bytes!==null:!n(z.max_known_size_bytes,0,Number.MAX_SAFE_INTEGER))||
+  (z.known_multi_gb_rows>0)!==(z.max_known_size_bytes>=2000000000)||(z.above_transfer_cap_rows>0)!==(z.max_known_size_bytes>3000000000)||
+  !Array.isArray(z.candidates)||z.candidates.length!==Math.min(4,z.eligible_multi_gb_rows))fail();
+ const seen=new Set();let previous=Infinity;
+ for(const x of z.candidates){
+  if(!x||Object.keys(x).sort().join(",")!=="execution,path_sha256,size_bytes"||!hex(x.path_sha256)||!n(x.execution,0,10000)||!n(x.size_bytes,2000000000,3000000000)||x.size_bytes>z.max_known_size_bytes||x.size_bytes>previous)fail();
+  const key=x.path_sha256+":"+x.execution;if(seen.has(key))fail();seen.add(key);previous=x.size_bytes;
+ }
+ return true;
+}
+
 export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},expectedModuleSha=TRIAL.moduleSha256,now=()=>performance.now()}){
  const started=now();
  const out={source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,uploaded_version:null,reused_version:null,module_sha256:null,stage_deployment:null,restored_deployment:null,restored_verified:false,preview_passed:false,activated:false,production_changed:false,ordinary_traffic_percent:100,preview_traffic_percent:0,evidence:null,failure:null,restore_failure:null};
@@ -81,7 +107,7 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
   current();const elapsed=now()-started;need(Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=120000,"preview_preflight_budget");const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
   await alloc(stage,TRIAL.version);await pause();await probe(null,404);await probe(TRIAL.version,405);
   out.evidence=await accept(TRIAL.version);
-  need(out.evidence?.complete===true&&out.evidence.request_id===GRANT.request_id&&out.evidence.source_sha===SOURCE&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true&&out.evidence.evidence.apk_trial.scope==="isolated_zero_traffic_rest_resume_only"&&out.evidence.evidence.apk_trial.native_tested_this_run===false&&out.evidence.evidence.apk_trial.rest_resume_http===206&&out.evidence.evidence.apk_trial.changed_validator_http===409&&out.evidence.evidence?.size_census?.scope==="exact_existing_job_size_census"&&out.evidence.evidence.size_census.complete_observed_view===true&&out.evidence.evidence.size_census.provider_pagination_verified===true&&out.evidence.evidence.size_census.web_mcp_pages_identical===null&&out.evidence.evidence.size_census.download_authority===false&&out.evidence.evidence.size_census.size_census?.multi_gb_transfer_tested===false&&out.evidence.evidence.size_census.size_census.artifact_bytes_downloaded===0&&out.evidence.evidence.size_census.size_census.download_authority===false,"binary_acceptance_failed");
+  validateBatchReceipt(out.evidence);
   await alloc(stage,TRIAL.version);need((await readResources()).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
  }catch(e){out.failure=code(e);}
  finally{
@@ -107,11 +133,18 @@ export const REVIEW_DOCS=Object.freeze({
 });
 // Exact peer read-only operator blob; never import or execute it in this trial.
 export const PEER_OPERATOR_BLOBS=Object.freeze({".github/scripts/cibridge-cache-diagnostics.mjs":"5752072d3d67cf95ef33f5f4dc2649302597be28"});
+// Reviewed shipping-client cleanup fix; separate package validation required.
+// This trial exercises the existing hosted module, not a newly installed client.
+export const REVIEWED_CLIENT_BLOBS=Object.freeze({
+ "plugins/znect-ci-bridge/scripts/observed-log-client.mjs":"f222403c033e351a66a422fcf80079e783d8db0f",
+ "plugins/znect-ci-bridge/test/observed-log-client.node.mjs":"976a845f7fe2e5859357c118337a3689128cc697"
+});
 export function verifySourceDelta(paths,blob){
  const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","scripts/workerd-public-smoke.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
- need(Array.isArray(paths)&&paths.every(p=>allow.has(p)||Object.hasOwn(REVIEW_DOCS,p)||Object.hasOwn(PEER_OPERATOR_BLOBS,p)),"source_changed");
+ need(Array.isArray(paths)&&paths.every(p=>allow.has(p)||Object.hasOwn(REVIEW_DOCS,p)||Object.hasOwn(PEER_OPERATOR_BLOBS,p)||Object.hasOwn(REVIEWED_CLIENT_BLOBS,p)),"source_changed");
  for(const [path,expected] of Object.entries(REVIEW_DOCS))need(blob(path)===expected,"review_doc_changed");
  for(const [path,expected] of Object.entries(PEER_OPERATOR_BLOBS))need(blob(path)===expected,"peer_operator_changed");
+ for(const [path,expected] of Object.entries(REVIEWED_CLIENT_BLOBS))need(blob(path)===expected,"reviewed_client_changed");
 }
 function current(){
  requireElapsed();const head=git(["rev-parse","HEAD"]);

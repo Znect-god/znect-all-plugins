@@ -1,10 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {SOURCE,BASE,TRIAL,GRANT,NOT_BEFORE,requireElapsed,REVIEW_DOCS,PEER_OPERATOR_BLOBS,verifySourceDelta,parseGrant,binaryFingerprint,moduleBytes,previewBinary,cloud} from "../deploy/public/staging-binary-preview.mjs";
+import {SOURCE,BASE,TRIAL,GRANT,NOT_BEFORE,requireElapsed,REVIEW_DOCS,PEER_OPERATOR_BLOBS,REVIEWED_CLIENT_BLOBS,verifySourceDelta,validateBatchReceipt,parseGrant,binaryFingerprint,moduleBytes,previewBinary,cloud} from "../deploy/public/staging-binary-preview.mjs";
 import {stagingConfig} from "../deploy/public/oauth-staging-create.mjs";
 const next=TRIAL.version,stage="22345678-1234-4321-8765-123456789abc",restore="32345678-1234-4321-8765-123456789abc",bytes=Buffer.from("export default {}");
 function version(id,enabled=false){const cfg=stagingConfig("/fixture/src/public-worker.ts");return {id,annotations:{"workers/tag":SOURCE,"workers/message":enabled?TRIAL.message:"e9-staging-corroboration-upload-20261206-01"},resources:{bindings:[...Object.entries(cfg.vars).map(([name,text])=>({name,type:"plain_text",text:name==="ZNECT_PUBLIC_SOURCE_SHA"?SOURCE:text})),{name:"PUBLIC_SESSION_KEY",type:"secret_text"},...cfg.durable_objects.bindings.map((b,i)=>({...b,type:"durable_object_namespace",namespace_id:String(i+1).repeat(32)})),...cfg.ratelimits.map(b=>({...b,type:"ratelimit"})),...(enabled?[{name:"PUBLIC_ARTIFACT_DOWNLOADS",type:"plain_text",text:"true"}]:[])],script_runtime:{migration_tag:"public-v2",compatibility_flags:cfg.compatibility_flags,compatibility_date:cfg.compatibility_date}}};}
+function batchReceipt(){
+ return {receipt_version:2,request_id:GRANT.request_id,source_sha:SOURCE,transport:"web-rest+mcp-protocol",direct_chat_http:false,complete:true,cleanup:"confirmed",
+  checks:Object.fromEntries(["health","anonymous_denied","session","scope","wrong_mode","foreign_scope","runs","mcp_catalog","mcp_wrong_mode","apk_binary_preview","existing_artifact_size_census","repeat_authenticated_read"].map(k=>[k,true])),
+  evidence:{apk_trial:{provider_oracle_match:true,scope:"isolated_zero_traffic_rest_resume_only",native_tested_this_run:false,rest_prefix_bytes:1048593,rest_resumed_bytes:48962243-1048593,rest_sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d",rest_resume_http:206,changed_validator_http:409,ordinary_route_disabled_http:404,wrong_mode_http:401,foreign_scope_http:404,client_requests:6,raw_bytes_persisted:false,actual_browser_disk_tested:false},
+  size_census:{scope:"exact_existing_job_size_census",job_sha256:"87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",discovery:"exact_prior_provider_status",exact_job_found:true,run_details_read:0,complete_observed_view:true,provider_pagination_verified:true,provider_catalog_complete:false,coverage:"provider_pagination_end_observed",web_mcp_pages_identical:null,wrong_snapshot_http:null,download_authority:false,bytes_downloaded:0,snapshot:"a".repeat(64),source_observed_rows:308,observed_rows:308,safe_observed_total:308,excluded_rows:0,pages:8,descriptors_observed:308,size_census:{scope:"observed_known_sizes_only",rows:308,known_size_rows:0,unknown_size_rows:308,known_multi_gb_rows:0,above_transfer_cap_rows:0,eligible_multi_gb_rows:0,max_known_size_bytes:null,candidates:[],multi_gb_transfer_tested:false,artifact_bytes_downloaded:0,download_authority:false}}}};
+}
+
 function fixture({drift=false,fail=false,competing=false,wrongBytes=false,readFailures=0,readError="cloud_http_404",wrongProvenance=false,wrongTrialProvenance=false,wrongLatest=false,wrongDigest=false,wrongReceipt=false,wrongCensus=false}={}){
  let id=BASE.deployment,rows=[{version_id:BASE.version,percentage:100}],latest=wrongLatest?BASE.version:next;const writes=[],probes=[],old=version(BASE.version),newVersion=version(next,true);
  if(wrongProvenance)old.annotations["workers/message"]="wrong";if(wrongTrialProvenance)newVersion.annotations["workers/message"]="wrong";
@@ -18,13 +25,47 @@ function fixture({drift=false,fail=false,competing=false,wrongBytes=false,readFa
   if(p==="/deployments"&&b){rows=b.versions;id=rows.length===2?stage:restore;writes.push(rows.map(x=>[x.version_id,x.percentage]));return {id};}
   throw Error("unexpected_path");
  };
- const accept=async()=>{if(competing)id=restore;return {complete:!fail,request_id:GRANT.request_id,source_sha:SOURCE,cleanup:"confirmed",evidence:{apk_trial:{provider_oracle_match:!fail,scope:wrongReceipt?"isolated_zero_traffic_binary_trial":"isolated_zero_traffic_rest_resume_only",native_tested_this_run:false,rest_resume_http:206,changed_validator_http:409},size_census:wrongCensus?null:{scope:"exact_existing_job_size_census",complete_observed_view:true,provider_pagination_verified:true,web_mcp_pages_identical:null,download_authority:false,size_census:{multi_gb_transfer_tested:false,artifact_bytes_downloaded:0,download_authority:false}}}};};
+ const accept=async()=>{if(competing)id=restore;const r=batchReceipt();r.complete=!fail;r.evidence.apk_trial.provider_oracle_match=!fail;if(wrongReceipt)r.evidence.apk_trial.scope="isolated_zero_traffic_binary_trial";if(wrongCensus)r.evidence.size_census=null;return r;};
  return {opts:{get,current:()=>{},verify:async()=>{},probe:async(v,s)=>probes.push([v,s]),accept,expectedModuleSha:wrongDigest?"0".repeat(64):createHash("sha256").update(bytes).digest("hex")},writes,probes};
 }
+const receiptMutations=[
+ r=>delete r.evidence.apk_trial.rest_sha256,
+ r=>r.evidence.apk_trial.rest_sha256="b".repeat(64),
+ r=>r.evidence.apk_trial.rest_resumed_bytes--,
+ r=>r.evidence.apk_trial.rest_prefix_bytes++,
+ r=>r.evidence.apk_trial.client_requests=7,
+ r=>r.evidence.apk_trial.raw_bytes_persisted=true,
+ r=>r.evidence.apk_trial.foreign_scope_http=200,
+ r=>r.evidence.apk_trial.native_bytes=1,
+ r=>r.checks.repeat_authenticated_read=false,
+ r=>r.cleanup="unconfirmed",
+ r=>r.request_id="stale",
+ r=>r.failure={code:"http_429"},
+ r=>r.evidence.size_census.job_sha256="b".repeat(64),
+ r=>r.evidence.size_census.observed_rows=307,
+ r=>r.evidence.size_census.pages=7,
+ r=>r.evidence.size_census.provider_catalog_complete=true,
+ r=>r.evidence.size_census.web_mcp_pages_identical=true,
+ r=>r.evidence.size_census.size_census.unknown_size_rows=307,
+ r=>r.evidence.size_census.size_census.max_known_size_bytes=0,
+ r=>r.evidence.size_census.size_census.eligible_multi_gb_rows=1,
+ r=>r.evidence.size_census.size_census.download_authority=true,
+ r=>r.evidence.size_census.size_census.artifact_bytes_downloaded=1,
+ r=>r.evidence.size_census.size_census.candidates=[{path_sha256:"a".repeat(64),execution:0,size_bytes:2000000000}]
+];
+test("batch receipt requires byte proof, scope, cleanup and consistent bounded size census",()=>{
+ assert.equal(validateBatchReceipt(batchReceipt()),true);
+ for(const mutate of receiptMutations){const r=batchReceipt();mutate(r);assert.throws(()=>validateBatchReceipt(r),/binary_acceptance_failed/);}
+ const r=batchReceipt(),z=r.evidence.size_census.size_census;
+ Object.assign(z,{known_size_rows:3,unknown_size_rows:305,known_multi_gb_rows:3,above_transfer_cap_rows:1,eligible_multi_gb_rows:2,max_known_size_bytes:3000000001,candidates:[{path_sha256:"a".repeat(64),execution:0,size_bytes:3000000000},{path_sha256:"b".repeat(64),execution:1,size_bytes:2000000000}]});
+ assert.equal(validateBatchReceipt(r),true);
+ z.candidates.reverse();assert.throws(()=>validateBatchReceipt(r),/binary_acceptance_failed/);
+});
 test("do not admit before the full cooldown window",()=>{assert.throws(()=>requireElapsed(NOT_BEFORE-1),/rate_limit_observation_window/);assert.throws(()=>requireElapsed(NaN),/rate_limit_observation_window/);assert.doesNotThrow(()=>requireElapsed(NOT_BEFORE));});
 test("source delta admits only exact audited E8 document blobs",()=>{
- const docs=Object.keys(REVIEW_DOCS),peers=Object.keys(PEER_OPERATOR_BLOBS),read=p=>REVIEW_DOCS[p]??PEER_OPERATOR_BLOBS[p];
- assert.doesNotThrow(()=>verifySourceDelta([".github/znect-cloudflare-request.json",...docs,...peers],read));
+ const docs=Object.keys(REVIEW_DOCS),peers=Object.keys(PEER_OPERATOR_BLOBS),clients=Object.keys(REVIEWED_CLIENT_BLOBS),read=p=>REVIEW_DOCS[p]??PEER_OPERATOR_BLOBS[p]??REVIEWED_CLIENT_BLOBS[p];
+ assert.doesNotThrow(()=>verifySourceDelta([".github/znect-cloudflare-request.json",...docs,...peers,...clients],read));
+ for(const path of clients)assert.throws(()=>verifySourceDelta([...docs,...peers,...clients],p=>p===path?"0".repeat(40):read(p)),/reviewed_client_changed/);
  for(const path of peers)assert.throws(()=>verifySourceDelta([...docs,...peers],p=>p===path?"0".repeat(40):read(p)),/peer_operator_changed/);
  for(const path of ["plugins/znect-ci-bridge/src/security.ts","plugins/znect-ci-bridge/LICENSE.md","plugins/znect-ci-bridge/TECHNOLOGY_CATALOG.json","plugins/znect-ci-bridge/package-lock.json","plugins/znect-ci-bridge/documentation/new.md"])assert.throws(()=>verifySourceDelta([...docs,path],read),/source_changed/);
  for(const path of docs)assert.throws(()=>verifySourceDelta(docs,p=>p===path?"0".repeat(40):read(p)),/review_doc_changed/);
