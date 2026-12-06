@@ -24,7 +24,7 @@ try{
  replace("return new FixtureResponse(log,{headers:{'content-type':'text/plain'}});","return new FixtureResponse(log+'configured fixture value '+known+'\\n'+('fixture ordinary output 🌍\\n').repeat(20),{headers:{'content-type':'text/plain'}});");
  replace("if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();",
  "if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse(cc);\n"+
- "     if(p==='/api/v3/jobs/'+jobId+'/artifacts')return json({data:[{id:uuid(4),attributes:{path:artifactPath,execution:0,size:artifactBytes.length,url:'https://fixture-artifacts.s3.amazonaws.com/build.bin?X-Amz-Signature=fixture-signature'}}]});");
+ "     if(p==='/api/v3/jobs/'+jobId+'/artifacts')return json({data:[{id:uuid(4),attributes:{path:artifactPath,execution:0,size:artifactBytes.length,url:'https://fixture-artifacts.s3.amazonaws.com/build.bin?X-Amz-Signature=fixture-signature'}}],page:{next:null}});");
  replace("if(suffix==='/actions/jobs/200')return json(job);",
  "if(suffix==='/actions/jobs/200')return json(job);\n"+
  "     if(suffix==='/actions/runs/100')return json(run);\n"+
