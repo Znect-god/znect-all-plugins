@@ -8,7 +8,7 @@ function version(id,enabled=false){const cfg=stagingConfig("/fixture/src/public-
 function batchReceipt(){
  return {receipt_version:2,request_id:GRANT.request_id,source_sha:SOURCE,transport:"web-rest+mcp-protocol",direct_chat_http:false,complete:true,cleanup:"confirmed",
   checks:Object.fromEntries(["health","anonymous_denied","session","scope","wrong_mode","foreign_scope","runs","mcp_catalog","mcp_wrong_mode","apk_binary_preview","existing_artifact_size_census","repeat_authenticated_read"].map(k=>[k,true])),
-  evidence:{apk_trial:{provider_oracle_match:true,scope:"isolated_zero_traffic_rest_resume_only",native_tested_this_run:false,rest_prefix_bytes:1048593,rest_resumed_bytes:48962243-1048593,rest_sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d",rest_resume_http:206,changed_validator_http:409,ordinary_route_disabled_http:404,wrong_mode_http:401,foreign_scope_http:404,client_requests:6,raw_bytes_persisted:false,actual_browser_disk_tested:false},
+  evidence:{apk_trial:{job_sha256:"975b9b989a3f9219d60995566cedd27b9e930547f9023e937ca6ad6e29a37ffb",workflow_sha256:"12e938b3ad37cc07827762afe85743539e8b0e236788fb4647f058461005a0d3",path_sha256:"6ee56501276bd5958a3f217282e6f19be9610c0c8c9cc5ffdad039f0b47b7099",execution:0,provider_oracle_match:true,scope:"isolated_zero_traffic_rest_resume_only",native_tested_this_run:false,rest_prefix_bytes:1048593,rest_resumed_bytes:48962243-1048593,rest_sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d",rest_resume_http:206,changed_validator_http:409,ordinary_route_disabled_http:404,wrong_mode_http:401,foreign_scope_http:404,client_requests:6,raw_bytes_persisted:false,actual_browser_disk_tested:false},
   size_census:{scope:"exact_existing_job_size_census",job_sha256:"87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",discovery:"exact_prior_provider_status",exact_job_found:true,run_details_read:0,complete_observed_view:true,provider_pagination_verified:true,provider_catalog_complete:false,coverage:"provider_pagination_end_observed",web_mcp_pages_identical:null,wrong_snapshot_http:null,download_authority:false,bytes_downloaded:0,snapshot:"a".repeat(64),source_observed_rows:308,observed_rows:308,safe_observed_total:308,excluded_rows:0,pages:8,descriptors_observed:308,size_census:{scope:"observed_known_sizes_only",rows:308,known_size_rows:0,unknown_size_rows:308,known_multi_gb_rows:0,above_transfer_cap_rows:0,eligible_multi_gb_rows:0,max_known_size_bytes:null,candidates:[],multi_gb_transfer_tested:false,artifact_bytes_downloaded:0,download_authority:false}}}};
 }
 
@@ -29,6 +29,10 @@ function fixture({drift=false,fail=false,competing=false,wrongBytes=false,readFa
  return {opts:{get,current:()=>{},verify:async()=>{},probe:async(v,s)=>probes.push([v,s]),accept,expectedModuleSha:wrongDigest?"0".repeat(64):createHash("sha256").update(bytes).digest("hex")},writes,probes};
 }
 const receiptMutations=[
+ r=>r.evidence.apk_trial.job_sha256="b".repeat(64),
+ r=>r.evidence.apk_trial.workflow_sha256="b".repeat(64),
+ r=>r.evidence.apk_trial.path_sha256="b".repeat(64),
+ r=>r.evidence.apk_trial.execution=1,
  r=>delete r.evidence.apk_trial.rest_sha256,
  r=>r.evidence.apk_trial.rest_sha256="b".repeat(64),
  r=>r.evidence.apk_trial.rest_resumed_bytes--,
