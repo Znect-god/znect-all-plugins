@@ -159,7 +159,8 @@ function clockworkRangeSelfTest(){
 const API31_TIMEOUT=Object.freeze({job:"3f650cddecb8ab8a30fde50176f1eb851cb06ffd8bb3179f35abf9c051d77a0b",workflow:"c1d2189500571d121b99e67ed86e55c461f0fee1d6bce392d1624c5b4aedf9d4",recipe:"0ecf46d25892bedb25a09d7c90c4bab637bd2eaac126a04c173f1ec2a34caadb",source:"435ed3077b16db65eadf5bedb545255966616c1b",request:"clockwork-p4-audio-20261206-01"});
 const API31_STARTUP=Object.freeze({"job":"af7177650fa78187071b097113dcbe0db3afb99bd87ee75489ef138f4d43c372","workflow":"abb1d6a1c9f24fb83694de7652d29a52e7f2dc8f216b1544734180b6f506075b","recipe":"d20565b821e2663dcdd506665d3783fc52911a407bf2afebd01747ff93b2659b","source":"d0fcc62ee8368fdc6751a25f47b9b8ef1353cb99","request":"clockwork-p4-startup-diagnostics-validation-20261206"});
 const API31_UID_RETEST=Object.freeze({"job":"c54fdbc5b945eea9165f960022bea85657afa4f1ca402ad52f652ef5f04ec938","workflow":"950b8230dc1d3598aea7b96a90ea60154c9644cb9ae7695a19dd758bdcf5906d","recipe":"7e7b2357bd6e046cfc3e02f3f4a7b8ac561067f453f9f21664ec6e7c520fefcb","source":"3e51729d4668a196861566ed58a01c2d76c1f70e","request":"clockwork-p4-playlist-uid-retest-20261206"});
-function api31Pin(q){return [API31_TIMEOUT,API31_STARTUP,API31_UID_RETEST].find(p=>q.job_sha256===p.job&&q.workflow_sha256===p.workflow&&q.recipe_sha256===p.recipe);}
+const API31_LAZY_TTS=Object.freeze({"job":"d0abc14a95883dd2ce4039d4d435f4bd7b0333ea2921013a3fd165b168120f2e","workflow":"578837e687a17a1c485f05b8f5900357c54a24442a1c24eeb5f3f46304b58a66","recipe":"9d012bfd16b76dc3d35d09a1382d43a545c38ba4c8b20d2d008c730a0a19ee64","source":"f507d2b219ee4c5831c3eefc549a29c61bf533cd","request":"clockwork-p4-lazy-tts-startup-retest-20261206"});
+function api31Pin(q){return [API31_TIMEOUT,API31_STARTUP,API31_UID_RETEST,API31_LAZY_TTS].find(p=>q.job_sha256===p.job&&q.workflow_sha256===p.workflow&&q.recipe_sha256===p.recipe);}
 const API31_PATHS=Object.freeze({job:"job-exit-code.txt",runner:"run/runner-exit-code.txt",sdk:"sdk-install.log",avd:"run/avd-create.log",emulator:"run/emulator.log",adb:"run/adb-start.log",api:"run/smoke/android-api.txt",install:"run/smoke/install.txt",launch:"run/smoke/launch.txt",screenshot:"run/smoke/screenshot.png",ui_dump:"run/smoke/ui-dump.txt",ui_xml:"run/smoke/ui.xml",process_final:"run/smoke/process-final.txt",smoke_exit:"run/smoke/exit-code.txt",crash:"run/smoke/crash.log",scenario:"run/ui-scenario/scenario-result.json",capture:"run/ui-scenario/01-capture/screen.png",memory:"run/ui-scenario/02-memory/meminfo.txt",test_install:"run/instrumentation/test-install.txt",native_raw:"run/instrumentation/instrumentation-raw.txt",native_summary:"run/instrumentation/instrumentation-summary.json"});
 const API31_FAILURES=new Set(["job_nonzero_exit","runner_nonzero_exit","smoke_nonzero_exit","target_crash_marker","scenario_failed","scenario_step_failed"]);
 const API31_INVALID=new Set(["ci_identity","input_provenance","source_sha","expected_apk_hash","observed_apk_hash","ui_profile","pilot_device","smoke_evidence_screenshot.png","smoke_evidence_ui.xml","smoke_evidence_install.txt","smoke_evidence_launch.txt","smoke_evidence_process-final.txt","smoke_crash_log_collection","scenario_identity","scenario_status","scenario_step_sequence","scenario_step_status","scenario_step_count","scenario_steps","scenario_crash_log_collection","scenario_evidence_1_screen.png","scenario_evidence_1_ui.xml","scenario_evidence_2_screen.png","scenario_evidence_2_ui.xml","scenario_evidence_2_meminfo.txt",...Object.values(API31_PATHS)]);
@@ -167,7 +168,7 @@ function projectApi31Summary(raw,workflow,recipeHash,hash,catalog,pin=API31_TIME
  const need=v=>{if(!v)throw Error("artifact_identity");};
  need(typeof raw==="string"&&raw.length>0&&raw.length<=16000);
  const v=JSON.parse(raw),ci=v?.ci_run;
- need(v?.version===1&&v.project_id==="znect-clockwork"&&v.package==="com.znect.clockwork"&&v.source_sha===pin.source&&v.request_id===pin.request&&v.profile==="baseline"&&["failed","incomplete"].includes(v.status));
+ need(v?.version===1&&v.project_id==="znect-clockwork"&&v.package==="com.znect.clockwork"&&v.source_sha===pin.source&&v.request_id===pin.request&&v.profile==="baseline"&&(["failed","incomplete"].includes(v.status)||(pin===API31_LAZY_TTS&&v.status==="passed")));
  need(ci?.workflow_id===workflow&&ci.job==="central-android-smoke"&&typeof ci.recipe_sha==="string"&&/^[a-f0-9]{40}$/.test(ci.recipe_sha)&&hash(ci.recipe_sha)===recipeHash&&typeof ci.build_number==="string"&&/^[0-9]{1,15}$/.test(ci.build_number));
  need((v.api===null||v.api===31)&&(v.abi===null||v.abi==="x86_64"));
  need(v.exit_codes&&typeof v.exit_codes==="object"&&!Array.isArray(v.exit_codes)&&Object.entries(v.exit_codes).every(([k,n])=>["job","runner","smoke"].includes(k)&&Number.isSafeInteger(n)&&n>=0&&n<=255));
@@ -181,6 +182,7 @@ function projectApi31Summary(raw,workflow,recipeHash,hash,catalog,pin=API31_TIME
  const ins=v.instrumentation;
  let instrumentation=null;
  if(ins!==undefined){need(ins&&ins.profile==="clockwork-p4-audio"&&["failed","incomplete","passed"].includes(ins.status));instrumentation={status:ins.status};}
+ if(v.status==="passed")need(v.api===31&&v.abi==="x86_64"&&["job","runner","smoke"].every(k=>v.exit_codes[k]===0)&&v.steps.length===2&&v.steps.every(x=>x.status==="passed")&&["missing","invalid","failures"].every(k=>v[k].length===0)&&instrumentation?.status==="passed");
  return {status:v.status,api:v.api,abi:v.abi,build_number:ci.build_number,exit_codes:{...v.exit_codes},steps:v.steps.map(x=>({index:x.index,action:x.action,status:x.status})),missing:Object.entries(API31_PATHS).filter(([,p])=>v.missing.includes(p)).map(([label])=>label),missing_count:v.missing.length,invalid:v.invalid.filter(x=>API31_INVALID.has(x)),invalid_count:v.invalid.length,failures:v.failures.filter(x=>API31_FAILURES.has(x)),instrumentation,artifact_presence:presence};
 }
 function api31TimeoutSelfTest(){
@@ -190,7 +192,13 @@ function api31TimeoutSelfTest(){
  for(const bad of [{...fixture,source_sha:"b".repeat(40)},{...fixture,request_id:"other"},{...fixture,ci_run:{...fixture.ci_run,workflow_id:"other"}},{...fixture,exit_codes:{job:"124"}},{...fixture,status:"passed"},{...fixture,steps:[{index:2,action:"memory",status:"passed"}]},{...fixture,instrumentation:{profile:"other",status:"passed"}}]){
   let rejected=false;try{read(bad);}catch(e){rejected=e.message==="artifact_identity";}if(!rejected)throw Error("api31_self_test_failed");
  }
- return "8/8";
+ const pass={...fixture,source_sha:API31_LAZY_TTS.source,request_id:API31_LAZY_TTS.request,status:"passed",exit_codes:{job:0,runner:0,smoke:0},steps:[{index:1,action:"capture",status:"passed"},{index:2,action:"memory",status:"passed"}],missing:[],invalid:[],failures:[],instrumentation:{profile:"clockwork-p4-audio",status:"passed"}};
+ const readPass=v=>projectApi31Summary(JSON.stringify(v),"fixture",API31_LAZY_TTS.recipe,()=>API31_LAZY_TTS.recipe,cat,API31_LAZY_TTS);
+ if(readPass(pass).status!=="passed")throw Error("api31_self_test_failed");
+ for(const bad of [{...pass,api:null},{...pass,exit_codes:{job:0,runner:0,smoke:1}},{...pass,exit_codes:{job:0,smoke:0}},{...pass,steps:[]},{...pass,missing:["PRIVATE_FIXTURE"]},{...pass,instrumentation:{profile:"clockwork-p4-audio",status:"failed"}}]){
+  let rejected=false;try{readPass(bad);}catch(e){rejected=e.message==="artifact_identity";}if(!rejected)throw Error("api31_self_test_failed");
+ }
+ return "15/15";
 }
 
 // Narrow follow-up: project only fixed states and numeric times, never raw lines.
@@ -340,7 +348,10 @@ async function api31DetailSelfTest(){
  check(!api31Pin({job_sha256:API31_UID_RETEST.job,workflow_sha256:API31_STARTUP.workflow,recipe_sha256:API31_UID_RETEST.recipe}));
  check(projectNativeDetail("native_summary",JSON.stringify({...ns,source_sha:API31_UID_RETEST.source}),API31_UID_RETEST).source_verified);
  let wrongPin=false;try{projectNativeDetail("native_summary",JSON.stringify(ns),API31_UID_RETEST);}catch(e){wrongPin=e.message==="artifact_identity";}check(wrongPin);
- return "30/30";
+ check(api31Pin({job_sha256:API31_LAZY_TTS.job,workflow_sha256:API31_LAZY_TTS.workflow,recipe_sha256:API31_LAZY_TTS.recipe})===API31_LAZY_TTS);
+ check(!api31Pin({job_sha256:API31_LAZY_TTS.job,workflow_sha256:API31_UID_RETEST.workflow,recipe_sha256:API31_LAZY_TTS.recipe}));
+ check(projectNativeDetail("native_summary",JSON.stringify({...ns,source_sha:API31_LAZY_TTS.source}),API31_LAZY_TTS).source_verified);
+ return "33/33";
 }
 
 async function inspect(q,get,hash){
@@ -469,7 +480,7 @@ async function inspect(q,get,hash){
   }
   result.artifacts.push(...await readCacheReports(read,jobPath,scope,m.id,a.artifacts));
   result.artifacts.push(...await readLegacySmokeReport(read,jobPath,scope,m.id,a.artifacts,d.job.workflowId,q.recipe_sha256,hash));
-  if(api31Pin(q)&&result.artifacts.some(x=>x.api31_timeout))result.artifacts.push(...await readApi31Details(read,jobPath,scope,m.id,a.artifacts,api31Pin(q)===API31_UID_RETEST?"all-native":api31Pin(q)===API31_STARTUP?(q.request_id==="cibridge-web-read-20261206-151800"?"native":true):false,api31Pin(q)));
+  if(api31Pin(q)&&result.artifacts.some(x=>x.api31_timeout))result.artifacts.push(...await readApi31Details(read,jobPath,scope,m.id,a.artifacts,[API31_UID_RETEST,API31_LAZY_TTS].includes(api31Pin(q))?"all-native":api31Pin(q)===API31_STARTUP?(q.request_id==="cibridge-web-read-20261206-151800"?"native":true):false,api31Pin(q)));
  }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
  if(status==="failed"&&result.artifacts.some(a=>a.type==="gradle-cache-online.json"&&a.read&&a.summary?.failed_tasks?.includes(":app:testDebugUnitTest"))&&unitScans.size===1){
   const [rec,scan]=unitScans.entries().next().value;
