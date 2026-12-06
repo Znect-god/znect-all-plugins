@@ -311,14 +311,15 @@ export const P2_TRIAL=Object.freeze({version:"88219a29-cfd8-4569-84b3-609c82cd64
 export const P2_TRIAL_GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"p2-shared-repair-rest-census-20261206-01",source_sha:P2_UPLOAD.source,baseline_version:P2_UPLOAD.version,baseline_deployment:P2_UPLOAD.deployment,trial_version:P2_TRIAL.version,module_sha256:P2_TRIAL.moduleSha256});
 export const P2_PROFILE=Object.freeze({source:P2_UPLOAD.source,base:Object.freeze({version:P2_UPLOAD.version,deployment:P2_UPLOAD.deployment}),baseMessage:P2_UPLOAD.message,trial:P2_TRIAL,grant:P2_TRIAL_GRANT});
 export const DEADLINE_TRIAL=Object.freeze({version:"8d804737-4842-4383-be2c-602327d5ccbf",message:DEADLINE_UPLOAD_GRANT.request_id,moduleSha256:DEADLINE_UPLOAD.moduleSha256,moduleBytes:DEADLINE_UPLOAD.moduleBytes});
-export const DEADLINE_TRIAL_GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"p2-deadline-binary-rest-census-20261207-01",source_sha:DEADLINE_UPLOAD.source,baseline_version:DEADLINE_UPLOAD.version,baseline_deployment:DEADLINE_UPLOAD.deployment,trial_version:DEADLINE_TRIAL.version,module_sha256:DEADLINE_TRIAL.moduleSha256});
+export const DEADLINE_TRIAL_GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"p2-deadline-binary-rest-census-20261207-02",source_sha:DEADLINE_UPLOAD.source,baseline_version:DEADLINE_UPLOAD.version,baseline_deployment:DEADLINE_UPLOAD.deployment,trial_version:DEADLINE_TRIAL.version,module_sha256:DEADLINE_TRIAL.moduleSha256});
 export const DEADLINE_PROFILE=Object.freeze({source:DEADLINE_UPLOAD.source,base:Object.freeze({version:DEADLINE_UPLOAD.version,deployment:DEADLINE_UPLOAD.deployment}),baseMessage:DEADLINE_UPLOAD.message,trial:DEADLINE_TRIAL,grant:DEADLINE_TRIAL_GRANT});
-export const DEADLINE_TRIAL_PINS=Object.freeze({...DEADLINE_UPLOAD_PINS,".github/scripts/cibridge-web-staging.mjs":"e2657843c3f1b0e6cc783cc5e7bea321735bfc49",".github/workflows/znect-cloudflare-control.yml":"2dc7e998c8916c8215e72188d5d76928770ef1a8"});
+export const DEADLINE_TRIAL_PINS=Object.freeze({...DEADLINE_UPLOAD_PINS,".github/scripts/cibridge-web-staging.mjs":"45e7471df377f6a71ba27e50b8a5a023fbc3e5ef",".github/workflows/znect-cloudflare-control.yml":"2dc7e998c8916c8215e72188d5d76928770ef1a8"});
 export const DEADLINE_NOT_BEFORE=Date.parse("2026-12-06T20:42:00Z");
 export function requireDeadlineElapsed(now=Date.now()){need(Number.isSafeInteger(now)&&now>=DEADLINE_NOT_BEFORE,"rate_limit_observation_window");}
 export function parseDeadlineTrialGrant(q){const g=DEADLINE_TRIAL_GRANT;need(q&&Object.keys(q).sort().join(",")===Object.keys(g).sort().join(",")&&Object.entries(g).every(([k,v])=>q[k]===v),"grant_denied");return q;}
+// Workflow is restored byte-for-byte to the runtime source. It is an invariant, not a changed path.
 export function verifyDeadlineTrialDelta(paths,blob){
- const names=[...Object.keys(DEADLINE_TRIAL_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ const names=[...Object.keys(DEADLINE_TRIAL_PINS).filter(p=>p!==".github/workflows/znect-cloudflare-control.yml"),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
  need(Array.isArray(paths)&&paths.length===names.length&&new Set(paths).size===names.length&&paths.every(p=>names.includes(p)),"source_changed");
  for(const [p,hash] of Object.entries(DEADLINE_TRIAL_PINS))need(blob(p)===hash,"reviewed_delta_changed");
 }

@@ -430,7 +430,7 @@ const P3_LOG_ID="p3-current-hosted-core-log-20261206-02";
 // One current protected smoke grant; earlier requests remain test fixtures.
 const DEADLINE_SOURCE="ca177a7364f77eb0977f0ebf5e22650b4ee77c87";
 const DEADLINE_ID="p2-deadline-current-web-mcp-log-20261207-01";
-const DEADLINE_BINARY_ID="p2-deadline-binary-rest-census-20261207-01";
+const DEADLINE_BINARY_ID="p2-deadline-binary-rest-census-20261207-02";
 const DEADLINE_BINARY_VERSION="8d804737-4842-4383-be2c-602327d5ccbf";
 function runHostedLogCLI(config,token){
  const dir=mkdtempSync(join(tmpdir(),"cibridge-hosted-log-"));

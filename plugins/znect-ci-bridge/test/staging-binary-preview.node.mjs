@@ -188,8 +188,8 @@ test("deadline upload rejects unexpected changes and ambiguous writes without re
 test("deadline trial admits only exact new inactive version and exact reviewed runtime",()=>{
  assert.equal(parseDeadlineTrialGrant(DEADLINE_TRIAL_GRANT),DEADLINE_TRIAL_GRANT);
  for(const q of [P2_TRIAL_GRANT,DEADLINE_UPLOAD_GRANT,{...DEADLINE_TRIAL_GRANT,trial_version:P2_TRIAL.version},{...DEADLINE_TRIAL_GRANT,module_sha256:"0".repeat(64)}])assert.throws(()=>parseDeadlineTrialGrant(q),/grant_denied/);
- const names=[...Object.keys(DEADLINE_TRIAL_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
- verifyDeadlineTrialDelta(names,p=>DEADLINE_TRIAL_PINS[p]);assert.throws(()=>verifyDeadlineTrialDelta([...names,"plugins/znect-ci-bridge/src/security.ts"],p=>DEADLINE_TRIAL_PINS[p]),/source_changed/);assert.throws(()=>verifyDeadlineTrialDelta(names,()=>"0".repeat(40)),/reviewed_delta_changed/);
+ const names=[...Object.keys(DEADLINE_TRIAL_PINS).filter(p=>p!==".github/workflows/znect-cloudflare-control.yml"),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ verifyDeadlineTrialDelta(names,p=>DEADLINE_TRIAL_PINS[p]);assert.throws(()=>verifyDeadlineTrialDelta([...names,".github/workflows/znect-cloudflare-control.yml"],p=>DEADLINE_TRIAL_PINS[p]),/source_changed/);assert.throws(()=>verifyDeadlineTrialDelta(names,p=>p===".github/workflows/znect-cloudflare-control.yml"?"0".repeat(40):DEADLINE_TRIAL_PINS[p]),/reviewed_delta_changed/);assert.throws(()=>verifyDeadlineTrialDelta([...names,"plugins/znect-ci-bridge/src/security.ts"],p=>DEADLINE_TRIAL_PINS[p]),/source_changed/);assert.throws(()=>verifyDeadlineTrialDelta(names,()=>"0".repeat(40)),/reviewed_delta_changed/);
  assert.throws(()=>requireDeadlineElapsed(DEADLINE_NOT_BEFORE-1),/rate_limit_observation_window/);requireDeadlineElapsed(DEADLINE_NOT_BEFORE);
 });
 test("deadline trial accepts only current receipt and restores the original 100 percent allocation",async()=>{
