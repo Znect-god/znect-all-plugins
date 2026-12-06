@@ -25,7 +25,7 @@ function target(origin,scope){
  let path,scopeKey,runId;
  const q=new URLSearchParams({project_id:projectId,connection_id:connectionId,view:"range",log_version:"2"});
  if(provider==="circleci"){
-  if(typeof jobId!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(jobId)||!int(scope.step,0,100000)||!int(scope.execution,0,100000)||!["stdout","stderr"].includes(scope.stream))deny("invalid_scope");
+  if(typeof jobId!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(jobId)||!int(scope.step,0,100000)||!int(scope.execution,0,10000)||!["stdout","stderr"].includes(scope.stream))deny("invalid_scope");
   path="/api/v1/jobs/"+jobId+"/logs";
   q.set("step_num",String(scope.step));q.set("execution",String(scope.execution));q.set("stream",scope.stream);
   scopeKey=JSON.stringify([projectId,connectionId,jobId,scope.step,scope.execution,scope.stream]);
@@ -83,7 +83,7 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
  let committed=false;
  try{
  if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
- if(!int(maxChars,2,30000)||!int(maxPages,1,128)||!int(maxSourceBytes,SOURCE_CAP,1024*MiB)||!int(deadlineMs,1,300000)||typeof allowPrefix!=="boolean"||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
+ if(!int(maxChars,256,30000)||!int(maxPages,1,128)||!int(maxSourceBytes,SOURCE_CAP,1024*MiB)||!int(deadlineMs,1,300000)||typeof allowPrefix!=="boolean"||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
  if(!record(scope))deny("invalid_scope");scope=Object.freeze({...scope});
  const t=target(origin,scope);
  const deadline=performance.now()+deadlineMs;
