@@ -11,9 +11,10 @@ import {stagingConfig,stagingOrigin} from "./oauth-staging-create.mjs";
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {runBinaryPreview} from "../../../../.github/scripts/cibridge-web-staging.mjs";
-export const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
-export const BASE=Object.freeze({version:"de7d4767-3dd0-4351-957e-356fc1ee45ea",deployment:"b74b3b0c-b3b9-4678-aaa2-b176ef2550e6"});
-export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e8-apk-zero-traffic-preview-20261205",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment});
+export const SOURCE="fe0227b463dbe2673d34e06ebffdab6713d38869";
+export const BASE=Object.freeze({version:"589c2229-1ce3-4e44-a151-b7b7c77a7a64",deployment:"7c8f137d-ecff-4c19-8691-42b8f3dd9dc0"});
+const BASE_MESSAGE="e9-staging-corroboration-upload-20261206-01";
+export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-apk-zero-traffic-20261206-01",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(v,code)=>{if(!v)throw Error(code);};
 const code=e=>/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed";
@@ -68,7 +69,7 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
  const alloc=(id,next)=>get("/deployments?per_page=1").then(v=>allocation(v,id,next));
  const readResources=async(next)=>{
   const [v,l,h,c]=await Promise.all([get("/versions/"+BASE.version),get("/versions?per_page=1"),get("/subdomain"),get("/schedules")]);
-  need(v.id===BASE.version&&l.items?.[0]?.id===(next||BASE.version)&&h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"baseline_changed");
+  need(v.id===BASE.version&&v.annotations?.["workers/message"]===BASE_MESSAGE&&l.items?.[0]?.id===(next||BASE.version)&&h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"baseline_changed");
   const fp=binaryFingerprint(v,false);
   if(next){const n=await get("/versions/"+next);need(n.id===next&&n.annotations?.["workers/message"]===GRANT.request_id&&binaryFingerprint(n,true)===fp,"trial_resources_changed");}
   return {v,fp};
@@ -80,7 +81,14 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
   current();await alloc(BASE.deployment);need((await readResources()).fp===before.fp,"baseline_resources_changed");
   const form=new FormData();form.append("metadata",new Blob([JSON.stringify(trialMetadata(before.v))],{type:"application/json"}),"metadata.json");form.append("index.js",new Blob([buf],{type:"application/javascript+module"}),"index.js");
   current();const n=await get("/versions",form);need(uuid.test(n.id||"")&&n.id!==BASE.version,"upload_identity_invalid");out.uploaded_version=n.id;
-  need((await readResources(n.id)).fp===before.fp&&sha(moduleBytes(await get("/module/"+n.id),n.id))===digest,"trial_module_changed");
+  // A successful POST is never replayed; retry only exact read-after-write 404s.
+  let reconciled=false;
+  for(let attempt=0;attempt<5;attempt++){
+   current();
+   try{need((await readResources(n.id)).fp===before.fp&&sha(moduleBytes(await get("/module/"+n.id),n.id))===digest,"trial_module_changed");reconciled=true;break;}
+   catch(e){if(e?.message!=="cloud_http_404"||attempt===4)throw e;await pause();}
+  }
+  need(reconciled,"trial_module_changed");
   await alloc(BASE.deployment);await probe(null,404);
   current();const d=await get("/deployments",stageBody(n.id));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
   await alloc(stage,n.id);await pause();await probe(null,404);await probe(n.id,405);
@@ -109,7 +117,7 @@ function current(){
  need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");
  need(git(["diff","--name-only",head+"^",head])===".github/znect-cloudflare-request.json","request_only_required");
  git(["merge-base","--is-ancestor",SOURCE,head]);
- const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
+ const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
  need(git(["diff","--name-only",SOURCE,head]).split("\n").every(p=>allow.has(p)),"source_changed");
 }
 async function probe(version,expected){
