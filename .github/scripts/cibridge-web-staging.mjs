@@ -30,6 +30,7 @@ const ORACLE_CAP=256*1024*1024;
 const APK_REFERENCE=Object.freeze({bytes:48962243,sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d"});
 const TRIAL_ID="e9-corroboration-apk-resume-diagnosis-20261206-02";
 const REST_TRIAL_ID="e9-corroboration-apk-rest-only-20261206-03";
+const BATCH_TRIAL_ID="e9-corroboration-rest-census-batch-20261206-04";
 const APK_ORACLE_ID="e9-corroboration-apk-oracle-20261206-01";
 const APK_JOB=Object.freeze({id:"41ba850b-079d-472b-988a-aa19c2bb855f",workflow:"b72b45bc-f83b-4c85-af54-8c83b41ebdb1"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
@@ -507,11 +508,39 @@ async function compareProviderCatalog({pat,job,workflow,observed,fetcher=fetch,p
  return {...report,bridge_rows:observed.length,bridge_missing_execution:missingExecution,bridge_duplicate_exact:duplicates,only_bridge_exact:onlyObserved,only_provider_exact:onlyProvider,path_set_matches:paths.size===providerPaths.size&&[...paths].every(k=>providerPaths.has(k)),exact_identity_set_matches:missingExecution===0&&duplicates===0&&onlyObserved===0&&onlyProvider===0,provider_json_bytes:totalBytes,download_authority:false};
 }
 
+function summarizeCatalogSizes(rows,descriptors,hashPath){
+ const need=x=>{if(!x)throw Error("identity_mismatch");};
+ const low=2000000000,cap=3000000000;
+ const known=x=>Number.isSafeInteger(x)&&x>=0;
+ const execution=x=>Number.isSafeInteger(x)&&x>=0&&x<=10000;
+ const key=(path,e)=>JSON.stringify([path,e]);
+ need(Array.isArray(rows)&&rows.length<=1000&&Array.isArray(descriptors)&&descriptors.length<=rows.length&&typeof hashPath==="function");
+ const identities=new Map(),ids=new Set(),selected=new Set(),eligible=[];
+ let knownRows=0,multi=0,above=0,max=null;
+ for(const r of rows){
+  need(Array.isArray(r)&&r.length===4&&typeof r[0]==="string"&&r[0].length>0&&!ids.has(r[0])&&typeof r[1]==="string"&&r[1].length>0&&(r[2]===null||known(r[2]))&&(r[3]===null||execution(r[3])));
+  ids.add(r[0]);const k=key(r[1],r[3]),old=identities.get(k);identities.set(k,{count:(old?.count??0)+1,size:r[2]});
+  if(r[2]!==null){knownRows++;max=max===null?r[2]:Math.max(max,r[2]);if(r[2]>=low)multi++;if(r[2]>cap)above++;}
+ }
+ for(const d of descriptors){
+  need(Array.isArray(d)&&d.length===3&&typeof d[0]==="string"&&d[0].length>0&&(d[1]===null||execution(d[1]))&&(d[2]===null||known(d[2])));
+  const k=key(d[0],d[1]),r=identities.get(k);
+  need(!selected.has(k)&&r?.count===1&&r.size===d[2]&&(d[2]===null||d[2]<=cap));selected.add(k);
+  if(d[1]!==null&&d[2]!==null&&d[2]>=low&&d[2]<=cap){
+   const path_sha256=hashPath(d[0]);need(typeof path_sha256==="string"&&/^[a-f0-9]{64}$/.test(path_sha256));
+   eligible.push({path_sha256,execution:d[1],size_bytes:d[2]});
+  }
+ }
+ eligible.sort((a,b)=>b.size_bytes-a.size_bytes||a.path_sha256.localeCompare(b.path_sha256)||a.execution-b.execution);
+ return {scope:"observed_known_sizes_only",rows:rows.length,known_size_rows:knownRows,unknown_size_rows:rows.length-knownRows,known_multi_gb_rows:multi,above_transfer_cap_rows:above,eligible_multi_gb_rows:eligible.length,max_known_size_bytes:max,candidates:eligible.slice(0,4),multi_gb_transfer_tested:false,artifact_bytes_downloaded:0,download_authority:false};
+}
+
 // Read-only exact known high-cardinality job, under the existing session and page bounds.
 // Do not publish raw paths/IDs, grant a download, or reinterpret unknown provider coverage.
-async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8,oracle,requireCorroborated=false,exactJob}){
+async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8,oracle,requireCorroborated=false,exactJob,metadataOnly=false}){
+ check(!metadataOnly||(exactJob&&requireCorroborated&&!rpc&&!oracle),"invalid_request");
  const int=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
- const report={scope:"exact_previously_limited_artifact_catalog_v2",job_sha256:pin,run_details_read:0,pages:0,observed_rows:0,complete_observed_view:false,bytes_downloaded:0};
+ const report={scope:metadataOnly?"exact_existing_job_size_census":"exact_previously_limited_artifact_catalog_v2",job_sha256:pin,run_details_read:0,pages:0,observed_rows:0,complete_observed_view:false,bytes_downloaded:0};
  progress.catalog=report;progress.step="resolve_exact_job";
  const rows=list.runs.filter(r=>UUID.test(r?.id||"")&&["success","succeeded","failed"].includes(r.status)).sort((a,b)=>Number(["success","succeeded"].includes(b.status))-Number(["success","succeeded"].includes(a.status))).slice(0,12);
  const matches=[];
@@ -530,7 +559,7 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
  const identity=x=>x?.job_id===job_id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
  progress.step="verify_job";const j=await read(base);
  check(identity(j)&&j.job?.id===job_id&&j.job.workflowId===m.workflow,"identity_mismatch");
- const seen=new Set(),observed=[],args={catalog_version:2,catalog_limit:40,download_info:"descriptor-v1"};
+ const seen=new Set(),observed=[],descriptors=[],args={catalog_version:2,catalog_limit:40,download_info:"descriptor-v1"};
  const validate=(x,offset)=>{
   check(identity(x)&&Array.isArray(x.artifacts)&&x.artifacts.length<=40,"identity_mismatch");
   const a=x.artifact_catalog,d=x.artifact_transfer;
@@ -544,18 +573,20 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
  for(let page=0;page<maxPages;page++){
   progress.step="read_page_"+(page+1);
   const q={...args,catalog_offset:offset,...(first?{catalog_snapshot:first.snapshot}:{})};
-  const w=validate(await read(base+"/artifacts",q),offset),mc=validate(await rpc("list_job_artifacts",{...scope,job_id,...q}),offset);
-  check(JSON.stringify(w)===JSON.stringify(mc),"identity_mismatch");
+  const w=validate(await read(base+"/artifacts",q),offset);
+  if(!metadataOnly){const mc=validate(await rpc("list_job_artifacts",{...scope,job_id,...q}),offset);check(JSON.stringify(w)===JSON.stringify(mc),"identity_mismatch");}
   if(!first){first=w.a;report.source_observed_rows=first.source_observed_rows;report.safe_observed_total=first.observed_total;report.excluded_rows=first.excluded_rows;report.coverage=first.coverage;report.provider_pagination_verified=first.provider_pagination_verified;report.provider_catalog_complete=false;report.snapshot=first.snapshot;}
   else check(w.a.snapshot===first.snapshot&&w.a.observed_total===first.observed_total&&w.a.source_observed_rows===first.source_observed_rows&&w.a.coverage===first.coverage,"identity_mismatch");
   for(const row of w.rows){check(!seen.has(row[0]),"identity_mismatch");seen.add(row[0]);observed.push(row);}
+  if(metadataOnly)descriptors.push(...w.candidates);
   report.pages++;report.observed_rows=seen.size;report.descriptors_observed=(report.descriptors_observed??0)+w.candidates.length;
   if(w.a.next_offset===null){report.complete_observed_view=seen.size===first.observed_total;break;}
   offset=w.a.next_offset;
  }
- report.web_mcp_pages_identical=true;
+ report.web_mcp_pages_identical=metadataOnly?null:true;
  check(report.source_observed_rows>=minRows&&report.complete_observed_view,"no_evidence");
  if(requireCorroborated)check(report.provider_pagination_verified===true&&report.coverage==="provider_pagination_end_observed"&&report.descriptors_observed>0,"identity_mismatch");
+ if(metadataOnly){report.size_census=summarizeCatalogSizes(observed,descriptors,hashText);report.wrong_snapshot_http=null;report.download_authority=false;progress.step="complete";return report;}
  progress.step="wrong_snapshot_denial";let rejected=false;try{await read(base+"/artifacts",{...args,catalog_offset:0,catalog_snapshot:first.snapshot==="0".repeat(64)?"1".repeat(64):"0".repeat(64)});}catch(e){if(safeCode(e)!=="http_409")throw e;rejected=true;}
  check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;if(oracle){progress.step="provider_v2_oracle";report.provider_oracle=await oracle({job:job_id,workflow:m.workflow,observed,progress});if(requireCorroborated)check(report.provider_oracle.provider_end_observed===true&&report.provider_oracle.exact_identity_set_matches===true,"identity_mismatch");}progress.step="complete";return report;
 }
@@ -638,9 +669,9 @@ async function httpFailure(r){
  return e;
 }
 function client(fetcher=fetch){
- return async(path,{token,method="GET",body,expected=[200]}={})=>{
+ return async(path,{token,method="GET",body,expected=[200],signal}={})=>{
   check(path.startsWith("/")&&!path.startsWith("//")&&new URL(path,ORIGIN).origin===ORIGIN,"invalid_request");
-  let r;try{r=await fetcher(ORIGIN+path,{method,headers:{Origin:ORIGIN,Accept:path==="/mcp"?"application/json, text/event-stream":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{}),...(path==="/mcp"&&body?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("network_failure");}
+  let r;try{r=await fetcher(ORIGIN+path,{method,headers:{Origin:ORIGIN,Accept:path==="/mcp"?"application/json, text/event-stream":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{}),...(path==="/mcp"&&body?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:signal?AbortSignal.any([signal,AbortSignal.timeout(60000)]):AbortSignal.timeout(60000)});}catch{throw Error("network_failure");}
   if(!expected.includes(r.status))throw await httpFailure(r);
   if(r.status!==200&&r.status!==201){await r.body?.cancel().catch(()=>{});return {http:r.status};}
   const chunks=[];let n=0;for await(const c of r.body){n+=c.length;check(n<=1000000,"response_limit");chunks.push(c);}
@@ -654,13 +685,14 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
- const report={receipt_version:2,request_id:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
+ const report={receipt_version:2,request_id:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
  const secrets=[pat,alias].filter(Boolean);
  const safe=v=>{check(!secrets.some(s=>JSON.stringify(v).includes(s)),"secret_leak");return v;};
  try{
+  check(!batchCensus||(exact&&apkTrialVersion&&restOnly),"invalid_request");
   const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===SOURCE&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
   check(typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat)&&KEY.test(alias),"missing_pat");
   stage="anonymous_denied";await call("/api/v1/projects",{expected:[401]});pass(stage);
@@ -678,7 +710,12 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference,restOnly})});pass(stage);}
+   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference,restOnly})});pass(stage);
+    if(batchCensus){stage="existing_artifact_size_census";report.evidence.size_census_progress={};const deadline=AbortSignal.timeout(45000);
+     const censusRead=async(path,params={})=>{check(!deadline.aborted,"network_failure");return safe(await call(path+"?"+new URLSearchParams({...scope,...params}),{token:web,signal:deadline}));};
+     report.evidence.size_census=await verifyCatalogV2({read:censusRead,scope,list,progress:report.evidence.size_census_progress,requireCorroborated:true,metadataOnly:true,exactJob:{id:"33632520-fcb0-433c-b54b-c366e9e8bbed",workflow:"5e3fcdb8-987c-44a8-a385-744c7280e930"}});pass(stage);
+    }
+   }
    else if(directLog){stage="hosted_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyHostedDirectLog({read,scope,list,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
    else if(apkOracle){stage="apk_provider_oracle";report.evidence.apk_progress={};report.evidence.apk_oracle=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress});check(report.evidence.apk_oracle.bytes===APK_REFERENCE.bytes&&report.evidence.apk_oracle.sha256===APK_REFERENCE.sha256,"identity_mismatch");pass(stage);}
    else if(binaryDiagnose){stage="binary_failure_diagnosis";report.evidence.failure_diagnosis=await diagnoseBinaryFailures({read,scope,list});check(report.evidence.failure_diagnosis.complete,"no_evidence");pass(stage);}
@@ -897,6 +934,12 @@ async function selfTest(){
  const confirmed=await verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list,pin:hashId(c),requireCorroborated:true,oracle:async()=>({provider_end_observed:true,exact_identity_set_matches:true})});
  assert(confirmed.provider_pagination_verified&&confirmed.descriptors_observed===121&&confirmed.complete_observed_view);
  await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list,pin:hashId(c),requireCorroborated:true,oracle:async()=>({provider_end_observed:true,exact_identity_set_matches:false})}),/identity_mismatch/);
+ const census=await verifyCatalogV2({read:confirmedRead,scope:scoped,list:{runs:[]},pin:hashId(c),requireCorroborated:true,metadataOnly:true,exactJob:{id:c,workflow:b}});
+ assert.equal(census.scope,"exact_existing_job_size_census");assert.equal(census.pages,4);assert.equal(census.web_mcp_pages_identical,null);assert.equal(census.wrong_snapshot_http,null);assert.equal(census.size_census.known_size_rows,121);assert.equal(census.size_census.eligible_multi_gb_rows,0);assert.equal(census.size_census.download_authority,false);assert(!JSON.stringify(census).includes("PRIVATE_FIXTURE"));
+ await assert.rejects(()=>verifyCatalogV2({read:read2,scope:scoped,list,pin:hashId(c),requireCorroborated:true,metadataOnly:true,exactJob:{id:c,workflow:b}}),/identity_mismatch/);
+ await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async()=>{throw Error("must not call");},scope:scoped,list,pin:hashId(c),requireCorroborated:true,metadataOnly:true,exactJob:{id:c,workflow:b}}),/invalid_request/);
+ const sizes=summarizeCatalogSizes([["a","PRIVATE_A",null,0],["b","PRIVATE_B",2000000000,0],["c","PRIVATE_C",3000000001,0]],[["PRIVATE_A",0,null],["PRIVATE_B",0,2000000000]],hashText);assert.equal(sizes.unknown_size_rows,1);assert.equal(sizes.known_multi_gb_rows,2);assert.equal(sizes.eligible_multi_gb_rows,1);assert.equal(sizes.above_transfer_cap_rows,1);assert.equal(sizes.candidates[0].path_sha256,hashText("PRIVATE_B"));assert(!JSON.stringify(sizes).includes("PRIVATE_B"));
+ assert.equal(summarizeCatalogSizes([["a","p",2000000000,null]],[["p",null,2000000000]],hashText).eligible_multi_gb_rows,0);assert.throws(()=>summarizeCatalogSizes([["a","p",1,0]],[["p",0,2]],hashText),/identity_mismatch/);assert.throws(()=>summarizeCatalogSizes([["a","p",1,0],["b","p",1,0]],[["p",0,1]],hashText),/identity_mismatch/);
  const pinned=await verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list:{runs:[]},pin:hashId(c),requireCorroborated:true,oracle:async()=>({provider_end_observed:true,exact_identity_set_matches:true}),exactJob:{id:c,workflow:b}});assert(pinned.run_details_read===0&&pinned.discovery==="exact_prior_provider_status"&&pinned.observed_rows===121);
  await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list:{runs:[]},pin:hashId(c),exactJob:{id:a,workflow:b}}),/identity_mismatch/);
  await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list:{runs:[]},pin:hashId(c),exactJob:{id:c,workflow:a}}),/identity_mismatch/);
@@ -908,7 +951,7 @@ async function selfTest(){
  assert.equal(safeCode(Error("binary_stream_interrupted")),"binary_stream_interrupted");assert.equal(safeCode(Error("binary_digest_mismatch")),"binary_digest_mismatch");assert.equal(safeCode(Error("SECRET_PRIVATE_BODY")),"probe_failed");
  console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
-export async function runBinaryPreview(version,pat,{restOnly=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly});}
+export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  if(process.argv[2]==="--self-test")await selfTest();
  else{

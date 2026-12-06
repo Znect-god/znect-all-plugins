@@ -15,7 +15,7 @@ export const SOURCE="fe0227b463dbe2673d34e06ebffdab6713d38869";
 export const BASE=Object.freeze({version:"589c2229-1ce3-4e44-a151-b7b7c77a7a64",deployment:"504a19ca-ffdb-4bad-a030-584073b0fe04"});
 const BASE_MESSAGE="e9-staging-corroboration-upload-20261206-01";
 export const TRIAL=Object.freeze({version:"564214cb-6052-4e38-8fe5-c3d3ae70c160",message:"e9-corroboration-apk-zero-traffic-20261206-01",moduleSha256:"27b4b250ade7b1cbe8b2ae7044296971074173797a4c857592aca4028cda40a2"});
-export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-apk-rest-only-20261206-03",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,trial_version:TRIAL.version});
+export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-rest-census-batch-20261206-04",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,trial_version:TRIAL.version});
 // Last trial finished 16:20:51Z; full 31-minute lease lifetime plus margin.
 export const NOT_BEFORE=Date.parse("2026-12-06T16:53:00Z");
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -80,7 +80,7 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
   current();const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
   await alloc(stage,TRIAL.version);await pause();await probe(null,404);await probe(TRIAL.version,405);
   out.evidence=await accept(TRIAL.version);
-  need(out.evidence?.complete===true&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true&&out.evidence.evidence.apk_trial.scope==="isolated_zero_traffic_rest_resume_only"&&out.evidence.evidence.apk_trial.native_tested_this_run===false&&out.evidence.evidence.apk_trial.rest_resume_http===206&&out.evidence.evidence.apk_trial.changed_validator_http===409,"binary_acceptance_failed");
+  need(out.evidence?.complete===true&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true&&out.evidence.evidence.apk_trial.scope==="isolated_zero_traffic_rest_resume_only"&&out.evidence.evidence.apk_trial.native_tested_this_run===false&&out.evidence.evidence.apk_trial.rest_resume_http===206&&out.evidence.evidence.apk_trial.changed_validator_http===409&&out.evidence.evidence?.size_census?.scope==="exact_existing_job_size_census"&&out.evidence.evidence.size_census.complete_observed_view===true&&out.evidence.evidence.size_census.provider_pagination_verified===true&&out.evidence.evidence.size_census.size_census?.multi_gb_transfer_tested===false&&out.evidence.evidence.size_census.size_census.artifact_bytes_downloaded===0&&out.evidence.evidence.size_census.size_census.download_authority===false,"binary_acceptance_failed");
   await alloc(stage,TRIAL.version);need((await readResources()).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
  }catch(e){out.failure=code(e);}
  finally{
@@ -104,10 +104,13 @@ export const REVIEW_DOCS=Object.freeze({
  "plugins/znect-ci-bridge/THIRD_PARTY_NOTICES.md":"feaa92de9a2551eb4aac9a1ebaf764ecbec886e6",
  "plugins/znect-ci-bridge/documentation/RELEASE_AUDIT.md":"d59d499aaf4e131df1e4c545f2cb76dc5be6ec40"
 });
+// Exact peer read-only operator blob; never import or execute it in this trial.
+export const PEER_OPERATOR_BLOBS=Object.freeze({".github/scripts/cibridge-cache-diagnostics.mjs":"5752072d3d67cf95ef33f5f4dc2649302597be28"});
 export function verifySourceDelta(paths,blob){
  const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","scripts/workerd-public-smoke.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
- need(Array.isArray(paths)&&paths.every(p=>allow.has(p)||Object.hasOwn(REVIEW_DOCS,p)),"source_changed");
+ need(Array.isArray(paths)&&paths.every(p=>allow.has(p)||Object.hasOwn(REVIEW_DOCS,p)||Object.hasOwn(PEER_OPERATOR_BLOBS,p)),"source_changed");
  for(const [path,expected] of Object.entries(REVIEW_DOCS))need(blob(path)===expected,"review_doc_changed");
+ for(const [path,expected] of Object.entries(PEER_OPERATOR_BLOBS))need(blob(path)===expected,"peer_operator_changed");
 }
 function current(){
  requireElapsed();const head=git(["rev-parse","HEAD"]);
@@ -134,7 +137,7 @@ async function probe(version,expected){
 async function main(){
  current();const pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;need(/^[!-~]{8,512}$/.test(pat||""),"acceptance_token_missing");
  const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN}),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
- const r=await previewBinary({get,current,verify:()=>verifyChecks(SOURCE,reader),probe,accept:v=>runBinaryPreview(v,pat,{restOnly:true}),pause:()=>new Promise(r=>setTimeout(r,4000))});
+ const r=await previewBinary({get,current,verify:()=>verifyChecks(SOURCE,reader),probe,accept:v=>runBinaryPreview(v,pat,{restOnly:true,batchCensus:true}),pause:()=>new Promise(r=>setTimeout(r,4000))});
  console.log(JSON.stringify({E8_BINARY_PREVIEW_RECEIPT:r}));if(!r.preview_passed||!r.restored_verified)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("E8_BINARY_PREVIEW_FAILED "+code(e));process.exitCode=1;});
