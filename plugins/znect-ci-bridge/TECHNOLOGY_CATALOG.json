@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "f9a8c12357b1f3e3e9de59e3242764b17a4f6ff8",
+      "guide_git_blob_sha1": "2b4b79b5cc74378d81e5fa2877756ed96e505744",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -437,6 +437,21 @@
             "archive_sha256": "68ae1371826e9318f5099f0baa75586d8b89d1445603a901de4979d853476112",
             "independently_downloaded": false
           }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "93e73672da1d9d558d884ace8a3f9484a8350b06",
+          "harness": "research/e9/streamguard-materialized-response-prepare.mjs",
+          "git_blob": "057ac19e97f48ba77ef45eb91aa8bcf9184b9052",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-materialized-response-workerd.mjs",
+              "git_blob": "af53886d0f04dfb0c344cfd751497850935fa11e"
+            }
+          ],
+          "evidence_status": "CI_PENDING",
+          "decision": "Request-local internal observation of exact materialized successful bounded v2 REST Response, same final session reauthorization, fail closed for unmatched identity, no explicit final gate body read/reconstruction. Prior exact workerd fixture extended with 20 large character-profile comparisons. CI47615642981 pending. Research-only header; no hosted, resource, CPU, memory, or zero-copy claim. No new grant or adoption."
         }
       ]
     },

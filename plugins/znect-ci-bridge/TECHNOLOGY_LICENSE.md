@@ -280,3 +280,6 @@ StreamGuard MCP representation research (06.12.2026): research/e9/streamguard-mc
 
 
 StreamGuard final OAuth local Worker research (06.12.2026): research/e9/streamguard-oauth-final-ci-20261206.json blob 50d42c68f88ad18e9baa2561aff173ad4507dda7, candidate SHA256 022328fbc4befbd1ef8666bcc9c313b2c4ee3ed87243e088f1b79e1691df7727, 24 expected local scenario rows, no production adoption or hosted/client clearance. Supplemental code, output and guide text are research only, no new commercial grant. Existing source allowlist and ZTAL-1.0 permissions unchanged.
+
+
+StreamGuard materialized response reuse research (06.12.2026): research/e9/streamguard-materialized-response-prepare.mjs blob 057ac19e97f48ba77ef45eb91aa8bcf9184b9052, research/e9/streamguard-materialized-response-workerd.mjs blob af53886d0f04dfb0c344cfd751497850935fa11e; CI evidence pending. Supplemental experimental source and guide text recorded as research only, no new commercial grant or adoption. Previous source allowlist and ZTAL-1.0 permissions unchanged.

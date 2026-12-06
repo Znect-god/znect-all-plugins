@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "70db636e2d4c35744562aadcc50cc3c2667c62f9",
+    "license_git_blob_sha1": "467a2198fe6c328b6ad6246000126dca7f50a419",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "70db636e2d4c35744562aadcc50cc3c2667c62f9",
+    "license_git_blob_sha1": "467a2198fe6c328b6ad6246000126dca7f50a419",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "975e49ae8d0fba68ee42468bb1616c7664b8e09e",
+    "catalog_git_blob_sha1": "c803632efa62ad62adf12fde2cf72509d026d506",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -630,6 +630,21 @@
           "archive_sha256": "68ae1371826e9318f5099f0baa75586d8b89d1445603a901de4979d853476112",
           "independently_downloaded": false
         }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "93e73672da1d9d558d884ace8a3f9484a8350b06",
+        "harness": "research/e9/streamguard-materialized-response-prepare.mjs",
+        "git_blob": "057ac19e97f48ba77ef45eb91aa8bcf9184b9052",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-materialized-response-workerd.mjs",
+            "git_blob": "af53886d0f04dfb0c344cfd751497850935fa11e"
+          }
+        ],
+        "evidence_status": "CI_PENDING",
+        "decision": "Request-local internal observation of exact materialized successful bounded v2 REST Response, same final session reauthorization, fail closed for unmatched identity, no explicit final gate body read/reconstruction. Prior exact workerd fixture extended with 20 large character-profile comparisons. CI47615642981 pending. Research-only header; no hosted, resource, CPU, memory, or zero-copy claim. No new grant or adoption."
       }
     ]
   }
