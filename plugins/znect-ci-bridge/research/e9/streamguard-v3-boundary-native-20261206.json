@@ -1,0 +1,175 @@
+{
+  "node": "v22.16.0",
+  "cases": [
+    {
+      "name": "ordinary_fixed",
+      "status": 200,
+      "elapsed_ms": 22,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 140
+    },
+    {
+      "name": "modern_no_meta",
+      "status": 200,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 140
+    },
+    {
+      "name": "legacy_fixed",
+      "status": 200,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 116
+    },
+    {
+      "name": "unknown_discriminator",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "unknown_extension",
+      "status": 503,
+      "elapsed_ms": 1,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "exact_8192",
+      "status": 200,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 140
+    },
+    {
+      "name": "8193_closed",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "8193_open_cancel",
+      "status": 503,
+      "elapsed_ms": 1,
+      "cancellation": 1,
+      "pulls": 2,
+      "bytes": 41
+    },
+    {
+      "name": "stalled_empty",
+      "status": 503,
+      "elapsed_ms": 1000,
+      "cancellation": 1,
+      "pulls": 1,
+      "bytes": 41
+    },
+    {
+      "name": "stalled_valid_prefix",
+      "status": 503,
+      "elapsed_ms": 1003,
+      "cancellation": 1,
+      "pulls": 3,
+      "bytes": 41
+    },
+    {
+      "name": "abort_pre",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 1,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "abort_during",
+      "status": 503,
+      "elapsed_ms": 40,
+      "cancellation": 1,
+      "pulls": 3,
+      "bytes": 41
+    },
+    {
+      "name": "bad_utf8",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "reader_error",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "wrong_type",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 1,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "success_denied",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "wrong_id",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 0,
+      "bytes": 41
+    },
+    {
+      "name": "invalid_grant_after_body",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 1,
+      "bytes": 41
+    },
+    {
+      "name": "inconsistent_after_body",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 1,
+      "bytes": 41
+    },
+    {
+      "name": "failure_after_body",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 1,
+      "bytes": 41
+    },
+    {
+      "name": "decision_after_body",
+      "status": 503,
+      "elapsed_ms": 0,
+      "cancellation": 0,
+      "pulls": 1,
+      "bytes": 41
+    }
+  ],
+  "passed": 21,
+  "scope": "v3 exact projection and unchanged extracted guard with real Node streams; gate mocked, not Worker/OAuth SDK"
+}
