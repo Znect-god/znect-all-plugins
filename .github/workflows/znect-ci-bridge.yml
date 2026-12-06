@@ -1238,6 +1238,23 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Verify installed direct clients over actual loopback HTTPS
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[direct-client-https]')
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          node --check research/e9/direct-clients-https-workerd.mjs
+          node research/e9/direct-clients-https-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/direct-clients-https-workerd.json"
+          git diff --exit-code -- src research/e9 scripts test
+      - name: Retain installed direct-client HTTPS research receipt
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[direct-client-https]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: direct-clients-https-${{ github.sha }}
+          path: ${{ runner.temp }}/direct-clients-https-workerd.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3
