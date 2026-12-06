@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
-import {combinedWrangler} from "../scripts/stage-combined-template.mjs";
+import {combinedWrangler,stripLegacyEventDefaults} from "../scripts/stage-combined-template.mjs";
+import {readFileSync} from "node:fs";
 describe("interactive Combined installer",()=>{
  it("binds both isolated SQLite stores and omits cron and production Worker identifiers",()=>{
   const text=combinedWrangler("my-bridge-pilot","9876543210","9876543211");
@@ -9,5 +10,19 @@ describe("interactive Combined installer",()=>{
  });
  it("refuses shared production names and invalid or reused namespaces",()=>{
   for(const [name,r,p] of [["znect-ci-bridge","1","2"],["znect-ci-bridge-standard","1","2"],["my-bridge","1","1"],["my-bridge","0","2"],["bad\\nname","1","2"]])expect(()=>combinedWrangler(name,r,p)).toThrow();
+ });
+});
+
+describe("template event defaults",()=>{
+ const source=readFileSync(new URL("../src/events.ts",import.meta.url),"utf8");
+ it("strips both legacy defaults while retaining the source handlers",()=>{
+  const output=stripLegacyEventDefaults(source);
+  expect(output).toContain("const DEFAULT_WEBHOOK_PROJECT_SLUGS = new Set<string>();");
+  expect(output).toContain("const DEFAULT_PROJECT_SLUGS = new Set<string>();");
+  expect(output).not.toContain("Znect-god/znect-forge");
+  expect(output).toContain("registeredCircleCiSlug(project.slug, acceptedProjectSlugs)");
+ });
+ it("rejects missing, duplicate or residual default identities",()=>{
+  for(const invalid of [source.replace("const DEFAULT_WEBHOOK_PROJECT_SLUGS","const OTHER_DEFAULT"),source.replace("const DEFAULT_PROJECT_SLUGS","const OTHER_STORAGE"),source+"\n"+source,source+"\n// Znect-god/znect-forge"])expect(()=>stripLegacyEventDefaults(invalid)).toThrow(/Cannot remove legacy default project safely/);
  });
 });

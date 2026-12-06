@@ -1,0 +1,207 @@
+{
+  "source": "970801aaa348bd690dad2ccf72bc342595b35bd6",
+  "run_id": 47630551755,
+  "run_conclusion": "failure",
+  "core_vitest": "781/781",
+  "failure": "Stage and verify separate public candidate package: Cannot remove legacy default project safely.",
+  "origin": "Exact JSON observations extracted from job stdout; reserialized",
+  "artifacts": [
+    {
+      "id": 15979940538,
+      "reported_digest": "sha256:6c46d698259b8ba98a23f729c7d5010787844e67d02fc2e181e82af545fad11c"
+    },
+    {
+      "id": 15978634330,
+      "reported_digest": "sha256:2d1a0c3d2a5671d4efc486f3baeb174beece92653f8e00c362a8a3b3b7279851"
+    }
+  ],
+  "artifacts_independently_downloaded": false,
+  "observations": [
+    {
+      "kind": "e8-adopted-event-slug-workerd",
+      "edition": "standard",
+      "source": "970801aaa348bd690dad2ccf72bc342595b35bd6",
+      "bundle_sha256": "4e28ed50a47054306a985807c83af84851abf10c14321f0d9821ac6e50e5d757",
+      "rows": [
+        {
+          "arm": "standard",
+          "scenario": "exact",
+          "actual": "new"
+        },
+        {
+          "arm": "standard",
+          "scenario": "prefix",
+          "actual": "new"
+        },
+        {
+          "arm": "standard",
+          "scenario": "case",
+          "actual": "new"
+        },
+        {
+          "arm": "standard",
+          "scenario": "foreign",
+          "actual": "ignored"
+        },
+        {
+          "arm": "standard",
+          "scenario": "invalid_dot",
+          "actual": "ignored"
+        },
+        {
+          "arm": "standard",
+          "scenario": "control",
+          "actual": "ignored"
+        },
+        {
+          "arm": "standard",
+          "scenario": "opaque_exact",
+          "actual": "new"
+        },
+        {
+          "arm": "standard",
+          "scenario": "opaque_case",
+          "actual": "ignored"
+        },
+        {
+          "arm": "standard",
+          "scenario": "reverse_prefix",
+          "actual": "new"
+        },
+        {
+          "arm": "standard",
+          "scenario": "alias_retry",
+          "actual": "duplicate"
+        },
+        {
+          "arm": "standard",
+          "scenario": "tampered_signature",
+          "status": 401
+        },
+        {
+          "arm": "standard",
+          "scenario": "unauthenticated_read",
+          "status": 401
+        }
+      ],
+      "checks": [
+        {
+          "arm": "standard",
+          "scenario": "isolated_history",
+          "alpha": 3,
+          "beta": 1,
+          "gamma": 1
+        },
+        {
+          "arm": "standard",
+          "scenario": "historical_alias_and_new_delivery",
+          "status": 200,
+          "old_cursor": 3,
+          "new_cursor": 4,
+          "duplicate_denied": true
+        },
+        {
+          "arm": "standard",
+          "scenario": "different_repository_historical_rows_denied",
+          "status": 503
+        }
+      ],
+      "external_requests": 0,
+      "hosted_verified": false,
+      "limitations": "Actual local bundled Worker, synthetic HMAC sender, real SQLite. No hosted CircleCI sender or scheduler, production deployment or independent security certification. Registry identity change to a different repository fails closed, not a migration."
+    },
+    {
+      "kind": "e8-adopted-event-slug-workerd",
+      "edition": "combined",
+      "source": "970801aaa348bd690dad2ccf72bc342595b35bd6",
+      "bundle_sha256": "6bac66943c31048e258ecc8a5f71611e265df3144d7882803a5ef48aced796b8",
+      "rows": [
+        {
+          "arm": "combined",
+          "scenario": "exact",
+          "actual": "new"
+        },
+        {
+          "arm": "combined",
+          "scenario": "prefix",
+          "actual": "new"
+        },
+        {
+          "arm": "combined",
+          "scenario": "case",
+          "actual": "new"
+        },
+        {
+          "arm": "combined",
+          "scenario": "foreign",
+          "actual": "ignored"
+        },
+        {
+          "arm": "combined",
+          "scenario": "invalid_dot",
+          "actual": "ignored"
+        },
+        {
+          "arm": "combined",
+          "scenario": "control",
+          "actual": "ignored"
+        },
+        {
+          "arm": "combined",
+          "scenario": "opaque_exact",
+          "actual": "new"
+        },
+        {
+          "arm": "combined",
+          "scenario": "opaque_case",
+          "actual": "ignored"
+        },
+        {
+          "arm": "combined",
+          "scenario": "reverse_prefix",
+          "actual": "new"
+        },
+        {
+          "arm": "combined",
+          "scenario": "alias_retry",
+          "actual": "duplicate"
+        },
+        {
+          "arm": "combined",
+          "scenario": "tampered_signature",
+          "status": 401
+        },
+        {
+          "arm": "combined",
+          "scenario": "unauthenticated_read",
+          "status": 401
+        }
+      ],
+      "checks": [
+        {
+          "arm": "combined",
+          "scenario": "isolated_history",
+          "alpha": 3,
+          "beta": 1,
+          "gamma": 1
+        },
+        {
+          "arm": "combined",
+          "scenario": "historical_alias_and_new_delivery",
+          "status": 200,
+          "old_cursor": 3,
+          "new_cursor": 4,
+          "duplicate_denied": true
+        },
+        {
+          "arm": "combined",
+          "scenario": "different_repository_historical_rows_denied",
+          "status": 503
+        }
+      ],
+      "external_requests": 0,
+      "hosted_verified": false,
+      "limitations": "Actual local bundled Worker, synthetic HMAC sender, real SQLite. No hosted CircleCI sender or scheduler, production deployment or independent security certification. Registry identity change to a different repository fails closed, not a migration."
+    }
+  ]
+}

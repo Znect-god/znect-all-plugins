@@ -23,6 +23,20 @@ export function combinedWrangler(worker,rate,previewRate){
  '[[previews.durable_objects.bindings]]','name = "SETUP_STORE"','class_name = "SetupConfigurationStore"',''
  ].join("\n");
 }
+// Strip only the two reviewed legacy defaults; any source drift fails closed.
+export function stripLegacyEventDefaults(source){
+ const entries=[
+  ['const DEFAULT_WEBHOOK_PROJECT_SLUGS = new Set(["gh/Znect-god/znect-forge"]);','const DEFAULT_WEBHOOK_PROJECT_SLUGS = new Set<string>();'],
+  ['const DEFAULT_PROJECT_SLUGS = new Set([\n  "gh/Znect-god/znect-forge",\n  "github/Znect-god/znect-forge"\n]);','const DEFAULT_PROJECT_SLUGS = new Set<string>();']
+ ];
+ let data=source;
+ for(const [before,after] of entries){
+  if(data.split(before).length!==2)throw Error("Cannot remove legacy default project safely.");
+  data=data.replace(before,after);
+ }
+ if(data.includes("Znect-god/znect-forge"))throw Error("Cannot remove legacy default project safely.");
+ return data;
+}
 export function stageCombined(output,sha,worker,rate,previewRate){
  if(!isAbsolute(output)||existsSync(output)||!/^[a-f0-9]{40}$/.test(sha||""))throw Error("Use a new absolute destination and exact source SHA.");
  const wrangler=combinedWrangler(worker,rate,previewRate);
@@ -50,10 +64,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
     data=data.replace('import { summarizeConfiguredRelay, compareConfiguredRelayPolicy } from "./configured-relay";\n',"");
     if(data===before||data.includes("runPrivatePilotScheduled")||data.includes("async scheduled(")||data.includes("compareConfiguredRelayPolicy")||data.includes("summarizeConfiguredRelay")||data.includes("/internal/relay-policy-status"))throw Error("Cannot remove scheduled relay safely.");
    }
-   if(path==="src/events.ts"){
-    const before=data;data=data.replace(/const DEFAULT_PROJECT_SLUGS = new Set\(\[[\s\S]*?\]\);/,"const DEFAULT_PROJECT_SLUGS = new Set<string>();");
-    if(data===before||data.includes("Znect-god/znect-forge"))throw Error("Cannot remove legacy default project safely.");
-   }
+   if(path==="src/events.ts")data=stripLegacyEventDefaults(data);
    if(/znect699\.workers\.dev|(?:from\s+["'].*(?:private-pilot|configured-relay))/.test(data))throw Error("Unexpected private relay dependency: "+path);
    write(path,data);
   }
