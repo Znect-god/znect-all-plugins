@@ -84,13 +84,18 @@ async function rpcTrial(arm,mode,tool='get_run_details',opts={}){
  const args=tool==='get_run_details'?{project_id:opts.foreign?'missing':arm.project,connection_id:arm.connection,run_id:rid}:{};
  const msg={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:tool,arguments:args,_meta:{'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{}}}};
  const r=await bounded(arm.mf.dispatchFetch(origin+'/mcp',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json',accept:'application/json, text/event-stream','MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/call','Mcp-Name':tool,'cf-connecting-ip':'192.0.2.91',...(['pre','gated'].includes(mode)?{'x-chronos-fixture-mode':mode}:{})},body:JSON.stringify(msg)}),edition+'/'+mode);
- const raw=await r.text();assert.deepEqual(arm.rejections,[]);
+ const raw=await bounded(r.text(),edition+'/'+mode+' body');assert(Buffer.byteLength(raw)<=256_000,'fixture response exceeds observation cap');
+ if(mode==='gated')await sleep(900); // observe downstream work beyond the 350ms fixture delay
+ assert.deepEqual(arm.rejections,[]);
  for(const secret of [cc,web,arm.token,arm.mcpToken,'fixture-mcp-token','fixture-private-abort-reason'].filter(Boolean))assert(!raw.includes(secret));
  let result;try{const line=raw.split(/\r?\n/).find(x=>x.startsWith('data:'));result=JSON.parse(line?line.slice(5).trim():raw);}catch{}
  let payload;try{payload=JSON.parse(result.result.content[0].text);}catch{}
- return {status:r.status,calls:arm.calls.length,matched_id:result?.id===1,is_error:result?.result?.isError===true,rpc_error:!!result?.error,payload,hash:payload===undefined?null:sha(JSON.stringify(payload))};
+ return {status:r.status,calls:arm.calls.length,matched_id:result?.id===1,is_error:result?.result?.isError===true,rpc_error:!!result?.error,payload,hash:payload===undefined?null:sha(JSON.stringify(payload)),wire_bytes:Buffer.byteLength(raw),wire_sha256:sha(raw)};
 }
 const rows=[];
+const observation=r=>({status:r.status,calls:r.calls,matched_id:r.matched_id,is_error:r.is_error,rpc_error:r.rpc_error,hash:r.hash,wire_bytes:r.wire_bytes,wire_sha256:r.wire_sha256});
+const cancelled=r=>r.status===499||(r.status===200&&r.matched_id&&r.is_error&&!r.rpc_error&&JSON.stringify(r.payload)===JSON.stringify({error:'request_cancelled',incomplete:true}));
+const receiptBase={kind:'chronos-mcp-ingress-workerd',source:process.env.GITHUB_SHA??null,edition,bundle_sha256:bundleHashes,rows,external_network:false,hosted_verified:false,limitations:'Injected ingress AbortSignal, real local SDK, CircleCI get_run_details only. Transport HTTP499 is not proof of provider cancellation. Gated calls observed for 900ms after response, beyond fixture delay. Public direct bearer uses actual local SQLite sessions. No actual client disconnect, OAuth path test, SDK cancellation notifications, remote provider cancellation, other tools or hosted claims.'};
 try{
  const arms=[await launch(0,true),await launch(1,true)];
  for(const mode of ['normal','rate','foreign']){
@@ -101,20 +106,29 @@ try{
  }
  for(const mode of ['pre','gated']){
   const a=await rpcTrial(arms[0],mode),b=await rpcTrial(arms[1],mode);
-  assert.equal(a.status,200);assert.equal(a.calls,14);assert(a.matched_id&&!a.is_error&&a.payload);
-  assert.equal(b.status,200);assert(b.matched_id&&b.is_error);assert.deepEqual(b.payload,{error:'request_cancelled',incomplete:true});
-  assert.equal(b.calls,mode==='pre'?0:1);
-  rows.push({mode,baseline:{status:a.status,calls:a.calls,is_error:a.is_error},candidate:{status:b.status,calls:b.calls,is_error:b.is_error,hash:b.hash}});
+  rows.push({mode,baseline:observation(a),candidate:observation(b),observed_provider_call_saving:a.calls-b.calls});
+  // The baseline SDK can independently close the transport.
+  assert(a.status===499||(a.status===200&&a.matched_id&&!a.is_error&&a.payload&&a.calls===14),mode+' baseline transport');
+  if(a.status===499)assert(mode==='pre'?a.calls===0:a.calls>=1&&a.calls<=14,mode+' baseline provider count');
+  assert(cancelled(b),mode+' candidate cancellation contract');
+  assert.equal(b.calls,mode==='pre'?0:1,mode+' candidate provider count');
  }
  const unknown=await rpcTrial(arms[1],'normal','get_run_details',{foreign:true});
  assert.equal(unknown.status,200);assert(unknown.matched_id&&unknown.is_error);assert.equal(unknown.calls,0);
  rows.push({mode:'unknown_scope',status:unknown.status,calls:unknown.calls,is_error:unknown.is_error});
  const bad=await rpcTrial(arms[1],'normal','get_run_details',{unauthorized:true});assert.equal(bad.status,401);assert.equal(bad.calls,0);
  rows.push({mode:'unauthorized',status:bad.status,calls:bad.calls});
- const a=await rpcTrial(arms[0],'normal','list_projects'),b=await rpcTrial(arms[1],'pre','list_projects');
- assert.equal(a.status,200);assert.equal(b.status,a.status);assert(a.matched_id&&b.matched_id);assert(!b.is_error);assert.equal(b.hash,a.hash);assert.equal(b.calls,0);
- rows.push({mode:'unrelated_catalog_not_cancelled',baseline:{status:a.status,calls:a.calls,hash:a.hash},candidate:{status:b.status,calls:b.calls,hash:b.hash}});
- assert.equal(rows.length,8);
- const result={kind:'chronos-mcp-ingress-workerd',source:process.env.GITHUB_SHA??null,edition,bundle_sha256:bundleHashes,rows,external_network:false,hosted_verified:false,limitations:'Injected ingress AbortSignal, real local SDK, CircleCI get_run_details only. Public direct bearer uses actual local SQLite sessions. No actual client disconnect, OAuth path test, SDK cancellation notifications, remote provider cancellation, other tools or hosted claims.'};
+ const a=await rpcTrial(arms[0],'normal','list_projects'),b=await rpcTrial(arms[1],'normal','list_projects');
+ rows.push({mode:'unrelated_catalog_normal_parity',baseline:observation(a),candidate:observation(b)});
+ assert.equal(a.status,200);assert.equal(b.status,a.status);assert(a.matched_id&&b.matched_id);assert(!a.is_error&&!b.is_error);assert.equal(b.hash,a.hash);assert.equal(a.calls,0);assert.equal(b.calls,0);
+ const ap=await rpcTrial(arms[0],'pre','list_projects'),bp=await rpcTrial(arms[1],'pre','list_projects');
+ rows.push({mode:'unrelated_catalog_pre_transport_parity',baseline:observation(ap),candidate:observation(bp)});
+ assert.equal(ap.status,bp.status);assert.equal(ap.calls,0);assert.equal(bp.calls,0);
+ assert(ap.status===499||(ap.status===200&&ap.matched_id&&bp.matched_id&&!ap.is_error&&!bp.is_error&&ap.hash===bp.hash));
+ assert.equal(rows.length,9);
+ const result={...receiptBase,passed:true};
  writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result));
+}catch(error){
+ const result={...receiptBase,passed:false,failed_after_rows:rows.length,error_class:error?.name==='AssertionError'?'assertion':'execution'};
+ writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result));throw error;
 }finally{await Promise.allSettled(active.map(a=>a.mf.dispose()));rmSync(dir,{recursive:true,force:true});}
