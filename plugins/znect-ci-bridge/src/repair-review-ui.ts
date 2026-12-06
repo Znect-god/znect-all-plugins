@@ -11,8 +11,10 @@ const repairEvidenceTools=(function(){
 const ciId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const scopeId=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const safeLabel=x=>typeof x==='string'&&x.length>0&&x.length<=160&&x===x.trim()&&!/[\x00-\x1f\x7f]|\[REDACTED/i.test(x);
-const passed=x=>x==='success'||x==='succeeded'||x==='passed';
-const failed=x=>x==='failed'||x==='failure'||x==='error';
+const passed=x=>x==='success'||x==='succeeded';
+const failed=x=>x==='failed'||x==='failure';
+const testPassed=x=>['success','passed','pass'].includes(x);
+const testFailed=x=>['failure','failed','error'].includes(x);
 const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const evidenceFail=code=>{throw Error(code)};
 function usableBudget(value){return obj(value)&&value.limit_reached===false&&value.upstream_rate_limited===false;}
@@ -47,11 +49,11 @@ function circleTestEvidence(data,scope,id,expected){
    if(/^\s*:/.test(line.slice(m.index+m[0].length))){const k=JSON.parse(m[0]);need(!keys.has(k));keys.add(k);}
   }
   const cls=t.classname??t.className??'',file=t.file??'',execution=t.execution??null;
-  need((cls===''||safeLabel(cls))&&(file===''||safeLabel(file))&&(execution===null||Number.isSafeInteger(execution)&&execution>=0));
+  need((cls===''||safeLabel(cls))&&(file===''||safeLabel(file))&&(t.execution===undefined||Number.isSafeInteger(execution)&&execution>=0&&execution<=10000));
   if(t.classname!==undefined&&t.className!==undefined)need(t.classname===t.className);
-  const state=t.result??t.status;need(typeof state==='string'&&(passed(state)||failed(state)));if(t.result!==undefined&&t.status!==undefined)need(t.result===t.status);
+  const state=t.result??t.status;need(typeof state==='string'&&(testPassed(state)||testFailed(state)));if(t.result!==undefined&&t.status!==undefined)need(t.result===t.status);
   const key=JSON.stringify([cls,t.name,file,execution]);need(!rows.has(key)&&rows.size<10000);
-  const status=passed(state)?'passed':'failed';if(status==='failed')failures++;rows.set(key,status);
+  const status=testPassed(state)?'passed':'failed';if(status==='failed')failures++;rows.set(key,status);
  }
  need(rows.size>0&&(expected==='failure'?failures>0:failures===0));
  return [...rows].sort(([a],[b])=>a<b?-1:a>b?1:0);
