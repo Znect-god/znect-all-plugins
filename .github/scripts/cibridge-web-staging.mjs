@@ -427,6 +427,9 @@ const DIRECT_LOG=Object.freeze({
 });
 const LOG_CLIENT_BLOB="f222403c033e351a66a422fcf80079e783d8db0f";
 const P3_LOG_ID="p3-current-hosted-core-log-20261206-02";
+// One current protected smoke grant; earlier requests remain test fixtures.
+const DEADLINE_SOURCE="ca177a7364f77eb0977f0ebf5e22650b4ee77c87";
+const DEADLINE_ID="p2-deadline-current-web-mcp-log-20261207-01";
 function runHostedLogCLI(config,token){
  const dir=mkdtempSync(join(tmpdir(),"cibridge-hosted-log-"));
  try{
@@ -700,6 +703,7 @@ async function p2CoreSelfTest(){
 }
 
 function requestShape(q){
+ if(q?.operation==="web_staging_deadline"){check(Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.request_id===DEADLINE_ID&&q.source_sha===DEADLINE_SOURCE,"invalid_request");return q;}
  if(q?.operation==="web_staging_p3_log"){check(Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.request_id===P3_LOG_ID&&q.source_sha===P2_SOURCE,"invalid_request");return q;}
  if(q?.operation==="web_staging_p2"){check(Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.request_id===P2_ID&&q.source_sha===P2_SOURCE,"invalid_request");return q;}
  check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.source_sha===SOURCE&&
@@ -795,8 +799,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false,p3Log=false}){
- const report={receipt_version:2,request_id:p3Log?P3_LOG_ID:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:p2||p2Binary||p3Log?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false,p3Log=false,deadline=false}){
+ const report={receipt_version:2,request_id:deadline?DEADLINE_ID:p3Log?P3_LOG_ID:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:deadline?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  const rawCall=call,workSignal=batchCensus?AbortSignal.timeout(240000):null;
  if(workSignal)call=(path,options={})=>{check(!workSignal.aborted,"network_failure");return rawCall(path,{...options,signal:options.signal?AbortSignal.any([workSignal,options.signal]):workSignal});};
@@ -804,10 +808,11 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  const secrets=[pat,alias].filter(Boolean);
  const safe=v=>{check(!secrets.some(s=>JSON.stringify(v).includes(s)),"secret_leak");return v;};
  try{
+  check(!deadline||(exact&&p2&&!p2Binary&&!p3Log&&!apkTrialVersion&&!batchCensus&&!restOnly&&!large&&!binaryCatalog&&!apkOracle&&!directLog&&!binaryPinned&&!binaryDiagnose&&!catalogV2),"invalid_request");
   check(!batchCensus||(exact&&apkTrialVersion&&restOnly),"invalid_request");
   check(!p2Binary||(!p2&&exact&&restOnly&&batchCensus&&apkTrialVersion===P2_BINARY_VERSION),"invalid_request");
   check(!p3Log||(exact&&!p2&&!p2Binary&&!apkTrialVersion&&!batchCensus),"invalid_request");
-  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(p2||p2Binary||p3Log?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
+  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(deadline?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
   check(typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat)&&KEY.test(alias),"missing_pat");
   stage="anonymous_denied";await call("/api/v1/projects",{expected:[401]});pass(stage);
   stage="session";possible=true;
@@ -825,7 +830,9 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
    if(p3Log){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
-   else if(p2){stage="ordinary_binary_disabled";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0"&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="p2_core_parity";report.evidence.p2_progress={};report.evidence.p2_core=await verifyP2Core({read,rpc,scope,progress:report.evidence.p2_progress});pass(stage);}
+   else if(p2){stage="ordinary_binary_disabled";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0"&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="p2_core_parity";report.evidence.p2_progress={};report.evidence.p2_core=await verifyP2Core({read,rpc,scope,progress:report.evidence.p2_progress});pass(stage);
+    if(deadline){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
+   }
    else if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference,restOnly,workSignal})});pass(stage);
     if(batchCensus){stage="existing_artifact_size_census";report.evidence.size_census_progress={};const deadline=AbortSignal.timeout(45000);
      const censusRead=async(path,params={})=>{check(!deadline.aborted,"network_failure");return safe(await call(path+"?"+new URLSearchParams({...scope,...params}),{token:web,signal:deadline}));};
@@ -1095,6 +1102,16 @@ async function selfTest(){
  {let calls=0;const r=await acceptance({pat,exact:true,p2Binary:true,apkTrialVersion:P2_BINARY_VERSION,restOnly:true,batchCensus:true,call:async()=>{calls++;return {service:"znect-ci-bridge-public",status:"ok",configured_source_sha:SOURCE,legacy_backend:"not_configured"};}});assert.equal(calls,1);assert.equal(r.failure.code,"wrong_runtime");assert.equal(r.source_sha,P2_SOURCE);}
  await p3LogSelfTest();const p3q={operation:"web_staging_p3_log",request_id:P3_LOG_ID,source_sha:P2_SOURCE};assert.equal(requestShape(p3q),p3q);assert.throws(()=>requestShape({...p3q,request_id:P2_ID}));
  await p2CoreSelfTest();const pq={operation:"web_staging_p2",request_id:P2_ID,source_sha:P2_SOURCE};assert.equal(requestShape(pq),pq);assert.throws(()=>requestShape({...pq,source_sha:SOURCE}));
+ const current={operation:"web_staging_deadline",request_id:DEADLINE_ID,source_sha:DEADLINE_SOURCE};
+ assert.equal(requestShape(current),current);
+ for(const q of [{...current,request_id:P2_ID},{...current,source_sha:P2_SOURCE},{...current,extra:true}])assert.throws(()=>requestShape(q));
+ for(const opts of [{p2:false},{exact:false},{p3Log:true},{p2Binary:true},{apkTrialVersion:P2_BINARY_VERSION},{batchCensus:true},{catalogV2:true},{restOnly:true}]){
+  let calls=0;const r=await acceptance({pat,exact:true,p2:true,deadline:true,call:async()=>{calls++;throw Error("must not fetch");},...opts});
+  assert.equal(calls,0);assert.equal(r.failure.code,"invalid_request");assert.equal(r.source_sha,DEADLINE_SOURCE);
+ }
+ {let calls=0;const r=await acceptance({pat,exact:true,p2:true,deadline:true,call:async()=>{calls++;return {service:"znect-ci-bridge-public",status:"ok",configured_source_sha:P2_SOURCE,legacy_backend:"not_configured"};}});
+ assert.equal(calls,1);assert.equal(r.failure.code,"wrong_runtime");assert.equal(r.request_id,DEADLINE_ID);assert.equal(r.source_sha,DEADLINE_SOURCE);}
+ console.log("Deadline current grant, conflicting-mode and stale-runtime fixtures PASS");
  console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
 export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false,p2Binary=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus,p2Binary});}
@@ -1103,15 +1120,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  else{
   check(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1","invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
-  check(q.operation==="web_staging_p3_log","invalid_request");
-  if(q.operation==="web_staging_p3_log"){
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,p3Log:true});console.log("P3_HOSTED_DIRECT_LOG_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
-  }else if(q.operation==="web_staging_discovery"){
-   const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
-  }else{
-   const catalogV2=q.operation==="web_staging_catalog_v2",apkOracle=q.operation==="web_staging_apk_oracle";
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,catalogV2,apkOracle});
-   console.log((apkOracle?"E9_HOSTED_APK_ORACLE_RECEIPT ":catalogV2?"E9_HOSTED_CATALOG_V2_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
-  }
+  check(q.operation==="web_staging_deadline","invalid_request");
+  const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,p2:true,deadline:true});
+  console.log("P2_DEADLINE_HOSTED_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
