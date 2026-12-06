@@ -69,7 +69,7 @@ test("deadline activation rolls back only its own deployment and never repeats a
 test("deadline cloud adapter only permits new staging version or exact old rollback",async()=>{
  const p=DEADLINE_ACTIVATION;let calls=0;
  const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});},p);
- for(const [path,b] of [["/versions/"+next,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:next,percentage:100}]}],["/deployments",{strategy:"percentage",versions:[{version_id:p.next,percentage:50}]}],["/subdomain",{}]])await assert.rejects(get(path,b));
+ for(const [path,b] of [["/versions/"+refresh.baseline.version,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:refresh.baseline.version,percentage:100}]}],["/deployments",{strategy:"percentage",versions:[{version_id:p.next,percentage:50}]}],["/subdomain",{}]])await assert.rejects(get(path,b));
  assert.equal(calls,0);
  for(const id of [p.next,p.refresh.baseline.version])await get("/deployments",{strategy:"percentage",versions:[{version_id:id,percentage:100}]});
  assert.equal(calls,2);
