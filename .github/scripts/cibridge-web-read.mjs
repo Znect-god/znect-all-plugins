@@ -2,7 +2,7 @@
 // Never publishes raw private CI output, tokens, arbitrary paths or identifiers.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { readCacheReports, cacheDiagnosticsSelfTest } from "./cibridge-cache-diagnostics.mjs";
+import { readCacheReports, cacheDiagnosticsSelfTest, readLegacySmokeReport, legacySmokeSelfTest } from "./cibridge-cache-diagnostics.mjs";
 const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -243,6 +243,7 @@ async function inspect(q,get,hash){
    result.artifacts.push(rec);
   }
   result.artifacts.push(...await readCacheReports(read,jobPath,scope,m.id,a.artifacts));
+  result.artifacts.push(...await readLegacySmokeReport(read,jobPath,scope,m.id,a.artifacts,d.job.workflowId,q.recipe_sha256,hash));
  }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
  if(status==="failed"&&result.artifacts.some(a=>a.type==="gradle-cache-online.json"&&a.read&&a.summary?.failed_tasks?.includes(":app:testDebugUnitTest"))&&unitScans.size===1){
   const [rec,scan]=unitScans.entries().next().value;
@@ -333,7 +334,7 @@ async function selfTest(){
  for(const bad of [{...unitTail,snapshot:"b".repeat(64)},{...unitTail,offset:1},{...unitTail,truncated:true},{...unitTail,source_truncated:true},{...unitTail,step_num:105},{...unitTail,job_id:b}]){
   let rejected=false;try{unitTestProjection(bad,unitScan,unitScope,c,104,0);}catch(e){rejected=e.message==="log_identity";}assert(rejected);
  }
- return "15/15 baseline + exact central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest();
+ return "15/15 baseline + exact central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
