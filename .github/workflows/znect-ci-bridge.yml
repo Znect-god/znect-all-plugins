@@ -361,6 +361,35 @@ jobs:
           ln -s "$PWD/node_modules" "$candidate/node_modules"
           (cd "$candidate" && npm run check)
           test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
+      - name: Research StreamGuard explicit text-only profile with actual independent MCP SDK
+        if: matrix.edition == 'mcp' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-mcp-profile]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
+          candidate="$RUNNER_TEMP/streamguard-mcp-profile"
+          node --check "$research/streamguard-mcp-profile-prepare.mjs"
+          node --check "$research/streamguard-mcp-profile-sdk.mjs"
+          node "$research/streamguard-mcp-profile-prepare.mjs" "$PWD" "$candidate" | tee "$RUNNER_TEMP/streamguard-mcp-profile-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (cd "$candidate" && npm run check)
+          cp "$research/streamguard-mcp-profile-sdk.mjs" "$PWD/streamguard-mcp-profile-sdk.mjs"
+          node --import tsx "$PWD/streamguard-mcp-profile-sdk.mjs" "$PWD" "$candidate" "$RUNNER_TEMP/streamguard-mcp-profile-sdk.json"
+          rm "$PWD/streamguard-mcp-profile-sdk.mjs"
+          test "$(git hash-object editions/mcp/src/server.ts)" = dd44fcfd3a10082b68cb97b08a01377435518d3d
+          test "$(git hash-object src/github-actions-mcp.ts)" = 2963d7797aff0536f83d2ebebfd19bce992c4b04
+      - name: Retain StreamGuard MCP SDK profile research
+        if: matrix.edition == 'mcp' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-mcp-profile]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-mcp-profile-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/streamguard-mcp-profile-prepare.json
+            ${{ runner.temp }}/streamguard-mcp-profile-sdk.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Standard Worker dry run (no deployment)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
