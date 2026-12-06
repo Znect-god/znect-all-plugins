@@ -7,6 +7,8 @@ const FETCH_TIMEOUT_MS = 15_000;
 const MAX_JSON_BYTES = 1_000_000;
 const MAX_TEXT_BYTES = 1_000_000;
 const MAX_ARTIFACTS = 100;
+export const MAX_ARTIFACT_INVENTORY=1000;
+const MAX_ARTIFACT_PAGES=8;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export interface V3Resource<T = Record<string, unknown>> {
@@ -752,7 +754,7 @@ export async function getCircleCiJobTests(
 // V2 compatibility is only permitted for a v3-verified job and project.
 // A 404 is not proof of an empty collection; independently read the v2 list.
 type ArtifactScope={projectId:string;projectSlug:string;workflowId:string};
-async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactScope,budget?:NetworkBudget):Promise<CircleCiArtifact[]>{
+async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactScope,budget?:NetworkBudget,extended=false):Promise<CircleCiArtifact[]>{
   assertUuid(scope.projectId,"project ID");assertUuid(scope.workflowId,"workflow ID");
   if(!isCircleCiProjectSlug(scope.projectSlug))throw Error("Invalid CircleCI project slug.");
   const slug=scope.projectSlug.split("/").map(encodeURIComponent).join("/");
@@ -776,9 +778,9 @@ async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactSc
   const project=detail.project as Record<string,unknown>|undefined,workflow=detail.latest_workflow as Record<string,unknown>|undefined;
   if(detail.number!==number||typeof project?.slug!=="string"||!sameCircleCiProjectSlug(project.slug,scope.projectSlug)||workflow?.id!==scope.workflowId)throw Error("CircleCI legacy artifact job scope mismatch.");
   const rows:CircleCiArtifact[]=[],seen=new Set<string>(),cursors=new Set<string>();let cursor:string|undefined;
-  for(let page=0;page<4;page++){
+  for(let page=0;page<(extended?MAX_ARTIFACT_PAGES:4);page++){
     const result=await get("project/"+slug+"/"+number+"/artifacts",cursor);
-    if(!Array.isArray(result.items)||rows.length+result.items.length>MAX_ARTIFACTS||!Object.hasOwn(result,"next_page_token"))throw Error("Invalid CircleCI legacy artifact pagination.");
+    if(!Array.isArray(result.items)||rows.length+result.items.length>(extended?MAX_ARTIFACT_INVENTORY:MAX_ARTIFACTS)||!Object.hasOwn(result,"next_page_token"))throw Error("Invalid CircleCI legacy artifact pagination.");
     for(const item of result.items){
       if(!item||typeof item!=="object"||Array.isArray(item)||typeof item.path!=="string"||!item.path||item.path.length>512||typeof item.url!=="string"||!allowedArtifactUrl(item.url)||!Number.isSafeInteger(item.node_index)||item.node_index<0||item.node_index>10000)throw Error("Invalid CircleCI legacy artifact record.");
       const id=item.node_index+":"+item.path;
@@ -817,6 +819,45 @@ export async function listCircleCiJobArtifacts(
 }
 
 
+// Opt-in inventory. The original <=100-item API remains unchanged.
+// Missing v3 pagination metadata is an observation, never completeness proof.
+// Every fetch shares the existing network budget and 1MB per-response cap.
+export interface CircleCiArtifactInventory {
+  items:CircleCiArtifact[];
+  paginationVerified:boolean;
+}
+export async function listCircleCiArtifactInventory(token:string,jobId:string,budget?:NetworkBudget,scope?:ArtifactScope):Promise<CircleCiArtifactInventory>{
+  assertUuid(jobId,"job ID");
+  const items:CircleCiArtifact[]=[],ids=new Set<string>(),cursors=new Set<string>();
+  let cursor:string|null=null;
+  for(let page=0;page<MAX_ARTIFACT_PAGES;page++){
+    const path="/api/v3/jobs/"+jobId+"/artifacts"+(cursor===null?"":"?"+new URLSearchParams({"page[cursor]":cursor}).toString());
+    let data:V3Collection<CircleCiArtifact["attributes"]>;
+    try{data=await circleV3Get<V3Collection<CircleCiArtifact["attributes"]>>(token,path,budget);}
+    catch(e){
+      if(page===0&&e instanceof CircleCiV3HttpError&&e.status===404&&scope)return {items:await listLegacyJobArtifacts(token,jobId,scope,budget,true),paginationVerified:true};
+      throw e;
+    }
+    if(!Array.isArray(data?.data)||items.length+data.data.length>MAX_ARTIFACT_INVENTORY)throw Error("Artifact inventory exceeds the bounded collection limit.");
+    for(const row of data.data){
+      const a=row?.attributes;
+      if(typeof row?.id!=="string"||!row.id||row.id.length>512||ids.has(row.id)||typeof a?.path!=="string"||!a.path||a.path.length>512||
+        (a.execution!==undefined&&(!Number.isSafeInteger(a.execution)||a.execution<0||a.execution>10000))||
+        (a.size!==undefined&&(!Number.isSafeInteger(a.size)||a.size<0)))throw Error("Invalid or duplicate artifact inventory identity.");
+      ids.add(row.id);items.push(row);
+    }
+    if(!Object.hasOwn(data,"page")){
+      if(page!==0)throw Error("Artifact inventory pagination metadata disappeared.");
+      return {items,paginationVerified:false};
+    }
+    const next=readNextCursor(data,"artifact");
+    if(next===null)return {items,paginationVerified:true};
+    if(next.length>4096||cursors.has(next)||data.data.length===0)throw Error("Invalid artifact inventory continuation.");
+    cursors.add(next);cursor=next;
+  }
+  throw Error("Artifact inventory pagination limit.");
+}
+
 async function selectCircleCiJobArtifact(token:string,jobId:string,artifactPath:string,execution?:number,budget?:NetworkBudget,scope?:ArtifactScope){
   if (execution !== undefined && (!Number.isInteger(execution) || execution < 0)) {
     throw new Error("Artifact execution must be a non-negative integer.");
@@ -825,7 +866,9 @@ async function selectCircleCiJobArtifact(token:string,jobId:string,artifactPath:
       artifactPath.startsWith("/") || artifactPath.split("/").some((part) => part === "." || part === "..")) {
     throw new Error("Invalid CircleCI artifact path.");
   }
-  const artifacts = await listCircleCiJobArtifacts(token, jobId, budget,scope);
+  const inventory=await listCircleCiArtifactInventory(token,jobId,budget,scope);
+  if(!inventory.paginationVerified&&inventory.items.length>MAX_ARTIFACTS)throw Error("Artifact inventory completeness is not verified for exact selection.");
+  const artifacts=inventory.items;
   const matches = artifacts.filter((artifact) =>
     artifact.attributes?.path === artifactPath &&
     (execution === undefined || artifact.attributes?.execution === execution)
