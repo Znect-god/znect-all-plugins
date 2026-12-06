@@ -157,7 +157,10 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
    // mobile-sized viewport. No claim of Android or native file-picker support.
    assert.equal(await evaluate("(()=>{Object.defineProperty(window,'showSaveFilePicker',{configurable:true,value:undefined});return typeof window.showSaveFilePicker==='undefined';})()"),true);
    assert.equal(await click("#job-artifacts"),true);
-   await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory");
+   await until(()=>evaluate("!document.getElementById('job-download-panel').hidden && !document.getElementById('job-download').disabled"),"binary inventory").catch(async error=>{
+    const state=await evaluate("(()=>{const p=document.getElementById('job-artifact-pagination'),f=document.getElementById('job-artifact-filter'),s=document.getElementById('job-status'),a=document.getElementById('job-artifact'),d=document.getElementById('job-download-choice');return {page_visible:!p.hidden,filter_visible:!f.hidden,artifact_count:a.options.length,descriptor_count:d.options.length,status:['Job data loaded.','Partial response — some data may be missing.','Artifact catalog changed or invalid. Reload artifacts.','Request failed.','Loading job data…','Rate limited. Wait before requesting again.'].includes(s.textContent)?s.textContent:'unclassified'};})()");
+    throw Error(error.message+" "+JSON.stringify(state));
+   });
    assert.equal(await evaluate("document.getElementById('job-download-choice').options.length"),2);
    assert.equal(await evaluate("document.getElementById('job-artifact-filter').hidden"),false);
    assert.equal(await evaluate("document.getElementById('job-artifact').options.length===2&&document.getElementById('job-read-artifact').disabled"),true);
