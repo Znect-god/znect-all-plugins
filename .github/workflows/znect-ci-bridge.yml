@@ -52,6 +52,8 @@ jobs:
         run: |
           node --check scripts/hosted-project-status.mjs
           node --test test/synthetic-model-evidence.node.mjs test/openmw-executor-report.node.mjs test/central-acceptance.node.mjs test/technology-register.node.mjs
+          node --test test/staging-binary-preview.node.mjs test/cloudflare-control.node.mjs
+          node ../../.github/scripts/cibridge-web-staging.mjs --self-test
 
       - name: Verify immutable source-tree provenance and negative controls
         run: node research/e8/technology-source-audit.mjs

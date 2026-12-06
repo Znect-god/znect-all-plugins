@@ -29,12 +29,13 @@ const APK_PIN=Object.freeze({
 const ORACLE_CAP=256*1024*1024;
 const APK_REFERENCE=Object.freeze({bytes:48962243,sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d"});
 const TRIAL_ID="e9-corroboration-apk-resume-diagnosis-20261206-02";
+const REST_TRIAL_ID="e9-corroboration-apk-rest-only-20261206-03";
 const APK_ORACLE_ID="e9-corroboration-apk-oracle-20261206-01";
 const APK_JOB=Object.freeze({id:"41ba850b-079d-472b-988a-aa19c2bb855f",workflow:"b72b45bc-f83b-4c85-af54-8c83b41ebdb1"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
 // This function never selects a URL or artifact from caller-provided cloud
 // metadata. The only destination is the existing isolated worker.
-async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress={},fetcher=fetch,reference=APK_REFERENCE,prefixBytes=1048593,pause=()=>new Promise(r=>setTimeout(r,1500))}){
+async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress={},fetcher=fetch,reference=APK_REFERENCE,prefixBytes=1048593,pause=()=>new Promise(r=>setTimeout(r,1500)),restOnly=false}){
  check(UUID.test(version)&&SESSION.test(web)&&SESSION.test(mcp)&&web!==mcp&&UUID.test(job)&&Number.isSafeInteger(reference.bytes)&&reference.bytes>prefixBytes&&reference.bytes<=ORACLE_CAP&&KEY.test(reference.sha256),"identity_mismatch");
  const selection={...scope,job_id:job,artifact_path:path,execution};
  const base="/api/v1/jobs/"+job+"/artifact-download";
@@ -60,6 +61,8 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  progress.step="normal_disabled";const normal=await deny(await ask(query({}),{token:web,normal:true}),[404]);
  progress.step="wrong_mode";const wrongMode=await deny(await ask(query({}),{token:mcp}),[401]);
  progress.step="foreign_scope";const foreign=await deny(await ask(query({project_id:"e8-foreign-scope"}),{token:web}),[404]);
+ let nativeProof=null;
+ if(!restOnly){
  progress.step="ticket_issue";const start=performance.now();
  const t=await ask("/artifact-transfer/ticket",{method:"POST",token:web,headers:{"Content-Type":"application/json"},body:JSON.stringify(selection)});
  if(t.status!==201)throw await httpFailure(t);
@@ -72,7 +75,9 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  check(h1.digest("hex")===reference.sha256,"identity_mismatch");progress.native_bytes=n.bytes;progress.native_sha256_verified=true;
  const nativeElapsed=Math.round(performance.now()-start);
  progress.step="native_replay";const replay=await deny(await redeem(),[409]);
+ nativeProof={native_bytes:n.bytes,native_sha256:reference.sha256,native_elapsed_ms:nativeElapsed,native_one_use_http:replay};
  await pause();
+ }
  progress.step="rest_prefix";
  const interrupted=new AbortController(),stop=AbortSignal.any([signal,interrupted.signal]);
  const restStart=performance.now(),initial=await ask(query({}),{token:web,stop});if(initial.status!==200)throw await httpFailure(initial);metadata(initial,200,reference.bytes);
@@ -95,7 +100,7 @@ async function bridgeApkTrial({version,web,mcp,scope,job,path,execution,progress
  progress.step="changed_validator";const changed='"zb1-'+(tag==='"zb1-'+"0".repeat(64)+'"'?"1":"0").repeat(64)+'"';
  const conflict=await deny(await ask(query({}),{token:web,headers:{Range:"bytes="+retained+"-","If-Range":changed}}),[409]);
  progress.step="complete";
- return {scope:"isolated_zero_traffic_binary_trial",native_bytes:n.bytes,native_sha256:reference.sha256,native_elapsed_ms:nativeElapsed,native_one_use_http:replay,rest_prefix_bytes:retained,rest_resumed_bytes:suffix.bytes,rest_sha256:reference.sha256,rest_elapsed_ms:resumeElapsed,rest_resume_http:206,changed_validator_http:conflict,ordinary_route_disabled_http:normal,wrong_mode_http:wrongMode,foreign_scope_http:foreign,client_requests:calls,provider_oracle_match:true,raw_bytes_persisted:false,actual_browser_disk_tested:false,cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
+ return {scope:restOnly?"isolated_zero_traffic_rest_resume_only":"isolated_zero_traffic_binary_trial",native_tested_this_run:!restOnly,...(nativeProof||{}),rest_prefix_bytes:retained,rest_resumed_bytes:suffix.bytes,rest_sha256:reference.sha256,rest_elapsed_ms:resumeElapsed,rest_resume_http:206,changed_validator_http:conflict,ordinary_route_disabled_http:normal,wrong_mode_http:wrongMode,foreign_scope_http:foreign,client_requests:calls,provider_oracle_match:true,raw_bytes_persisted:false,actual_browser_disk_tested:false,cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
 }
 const PROVIDER_SLUG="gh/Znect-god/znect-build";
 function providerSlug(v){return typeof v==="string"&&/^(?:gh|github)\/znect-god\/znect-build$/i.test(v);}
@@ -649,8 +654,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
- const report={receipt_version:2,request_id:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
+ const report={receipt_version:2,request_id:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
  const secrets=[pat,alias].filter(Boolean);
@@ -673,7 +678,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference})});pass(stage);}
+   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference,restOnly})});pass(stage);}
    else if(directLog){stage="hosted_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyHostedDirectLog({read,scope,list,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
    else if(apkOracle){stage="apk_provider_oracle";report.evidence.apk_progress={};report.evidence.apk_oracle=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress});check(report.evidence.apk_oracle.bytes===APK_REFERENCE.bytes&&report.evidence.apk_oracle.sha256===APK_REFERENCE.sha256,"identity_mismatch");pass(stage);}
    else if(binaryDiagnose){stage="binary_failure_diagnosis";report.evidence.failure_diagnosis=await diagnoseBinaryFailures({read,scope,list});check(report.evidence.failure_diagnosis.complete,"no_evidence");pass(stage);}
@@ -862,7 +867,12 @@ async function selfTest(){
   partial++;return transferResponse();
  };
  const tr=await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:transferFixture});
- assert.equal(tr.native_bytes,blob.length);assert.equal(tr.rest_resumed_bytes,7);assert.equal(tr.rest_sha256,ref.sha256);assert.equal(tr.native_one_use_http,409);assert.equal(tr.changed_validator_http,409);assert.equal(partial,1);
+ assert.equal(tr.native_bytes,blob.length);assert.equal(tr.rest_resumed_bytes,7);assert.equal(tr.rest_sha256,ref.sha256);assert.equal(tr.native_one_use_http,409);assert.equal(tr.changed_validator_http,409);assert.equal(partial,1);assert.equal(tr.native_tested_this_run,true);
+ const restFixture=async(url,o)=>{assert(!new URL(url).pathname.startsWith("/artifact-transfer/"),"REST-only must never issue/redeem a native ticket");return transferFixture(url,o);};
+ const rest=await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:restFixture,restOnly:true});
+ assert.equal(rest.scope,"isolated_zero_traffic_rest_resume_only");assert.equal(rest.native_tested_this_run,false);assert.equal(rest.native_bytes,undefined);assert.equal(rest.rest_sha256,ref.sha256);assert.equal(rest.client_requests,6);assert.equal(rest.changed_validator_http,409);assert.equal(partial,2);
+ const limited=async(url,o)=>{const u=new URL(url);if(o.headers["Cloudflare-Workers-Version-Overrides"]&&o.headers.Authorization==="Bearer "+web&&u.searchParams.get("project_id")===scoped.project_id)return Response.json({error:"artifact_quota_exhausted"},{status:429,headers:{"retry-after":"123"}});return restFixture(url,o);};
+ const lpProgress={};try{await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:limited,restOnly:true,progress:lpProgress});assert.fail("expected rate limit");}catch(e){assert.deepEqual(errorProjection(e),{code:"http_429",binary_http_code:"artifact_quota_exhausted",retry_after_seconds:123});assert.equal(lpProgress.step,"rest_prefix");}
  await assert.rejects(()=>bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:{...ref,bytes:ORACLE_CAP+1},prefixBytes:5,pause:async()=>{},fetcher:transferFixture}),/identity_mismatch/);
  const cq={operation:"web_staging_catalog_v2",request_id:CATALOG_V2_ID,source_sha:SOURCE};assert.equal(requestShape(cq),cq);assert.throws(()=>requestShape({...cq,request_id:BINARY_CATALOG_ID}));assert.throws(()=>requestShape({operation:"web_staging_binary_catalog",request_id:BINARY_CATALOG_ID,source_sha:SOURCE}));
  const items=Array.from({length:121},(_,i)=>({id:"row-"+i,path:"PRIVATE_FIXTURE/"+i+".txt",execution:0,size:i})),snap2="d".repeat(64);
@@ -898,7 +908,7 @@ async function selfTest(){
  assert.equal(safeCode(Error("binary_stream_interrupted")),"binary_stream_interrupted");assert.equal(safeCode(Error("binary_digest_mismatch")),"binary_digest_mismatch");assert.equal(safeCode(Error("SECRET_PRIVATE_BODY")),"probe_failed");
  console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
-export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
+export async function runBinaryPreview(version,pat,{restOnly=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  if(process.argv[2]==="--self-test")await selfTest();
  else{

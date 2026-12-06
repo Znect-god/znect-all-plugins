@@ -12,10 +12,12 @@ import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {runBinaryPreview} from "../../../../.github/scripts/cibridge-web-staging.mjs";
 export const SOURCE="fe0227b463dbe2673d34e06ebffdab6713d38869";
-export const BASE=Object.freeze({version:"589c2229-1ce3-4e44-a151-b7b7c77a7a64",deployment:"6ff37ae2-5e2a-43f1-8ae8-f389c34f04af"});
+export const BASE=Object.freeze({version:"589c2229-1ce3-4e44-a151-b7b7c77a7a64",deployment:"504a19ca-ffdb-4bad-a030-584073b0fe04"});
 const BASE_MESSAGE="e9-staging-corroboration-upload-20261206-01";
 export const TRIAL=Object.freeze({version:"564214cb-6052-4e38-8fe5-c3d3ae70c160",message:"e9-corroboration-apk-zero-traffic-20261206-01",moduleSha256:"27b4b250ade7b1cbe8b2ae7044296971074173797a4c857592aca4028cda40a2"});
-export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-apk-resume-diagnosis-20261206-02",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,trial_version:TRIAL.version});
+export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-apk-rest-only-20261206-03",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,trial_version:TRIAL.version});
+// Last trial finished 16:20:51Z; full 31-minute lease lifetime plus margin.
+export const NOT_BEFORE=Date.parse("2026-12-06T16:53:00Z");
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(v,code)=>{if(!v)throw Error(code);};
 const code=e=>/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed";
@@ -78,7 +80,7 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
   current();const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
   await alloc(stage,TRIAL.version);await pause();await probe(null,404);await probe(TRIAL.version,405);
   out.evidence=await accept(TRIAL.version);
-  need(out.evidence?.complete===true&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true,"binary_acceptance_failed");
+  need(out.evidence?.complete===true&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true&&out.evidence.evidence.apk_trial.scope==="isolated_zero_traffic_rest_resume_only"&&out.evidence.evidence.apk_trial.native_tested_this_run===false&&out.evidence.evidence.apk_trial.rest_resume_http===206&&out.evidence.evidence.apk_trial.changed_validator_http===409,"binary_acceptance_failed");
   await alloc(stage,TRIAL.version);need((await readResources()).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
  }catch(e){out.failure=code(e);}
  finally{
@@ -95,14 +97,15 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
 }
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"../.."),top=resolve(root,"../..");
 function git(args){return execFileSync("git",args,{cwd:top,env:{PATH:process.env.PATH,HOME:process.env.HOME,LANG:"C.UTF-8",GIT_TERMINAL_PROMPT:"0"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:30000}).trim();}
+export function requireElapsed(now=Date.now()){need(Number.isSafeInteger(now)&&now>=NOT_BEFORE,"rate_limit_observation_window");}
 function current(){
- const head=git(["rev-parse","HEAD"]);
+ requireElapsed();const head=git(["rev-parse","HEAD"]);
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
  parseGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
  need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");
  need(git(["diff","--name-only",head+"^",head])===".github/znect-cloudflare-request.json","request_only_required");
  git(["merge-base","--is-ancestor",SOURCE,head]);
- const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
+ const allow=new Set([".github/znect-cloudflare-request.json",".github/workflows/znect-cloudflare-control.yml",".github/workflows/znect-ci-bridge.yml",".github/scripts/cibridge-web-read.mjs",".github/scripts/cibridge-web-staging.mjs",...["deploy/public/staging-update.mjs","deploy/public/staging-activate.mjs","deploy/public/staging-binary-preview.mjs","test/staging-update.node.mjs","test/staging-activate.node.mjs","test/staging-binary-preview.node.mjs","test/cloudflare-control.node.mjs","scripts/workerd-public-smoke.mjs","documentation/EXPANSION_2_0.md","documentation/ASSISTANT_SESSION_HANDOFF.md","documentation/RELEASE_ACCEPTANCE_MATRIX.md","documentation/LARGE_LOG_INSPECTION.md","documentation/MCP_REMOTE_ACCEPTANCE.md","documentation/IMPLEMENTATION_ROADMAP.md","documentation/E9_RESEARCH_AND_ACCELERATION.md"].map(x=>"plugins/znect-ci-bridge/"+x)]);
  need(git(["diff","--name-only",SOURCE,head]).split("\n").every(p=>allow.has(p)),"source_changed");
 }
 async function probe(version,expected){
@@ -121,7 +124,7 @@ async function probe(version,expected){
 async function main(){
  current();const pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;need(/^[!-~]{8,512}$/.test(pat||""),"acceptance_token_missing");
  const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN}),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
- const r=await previewBinary({get,current,verify:()=>verifyChecks(SOURCE,reader),probe,accept:v=>runBinaryPreview(v,pat),pause:()=>new Promise(r=>setTimeout(r,4000))});
+ const r=await previewBinary({get,current,verify:()=>verifyChecks(SOURCE,reader),probe,accept:v=>runBinaryPreview(v,pat,{restOnly:true}),pause:()=>new Promise(r=>setTimeout(r,4000))});
  console.log(JSON.stringify({E8_BINARY_PREVIEW_RECEIPT:r}));if(!r.preview_passed||!r.restored_verified)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("E8_BINARY_PREVIEW_FAILED "+code(e));process.exitCode=1;});
