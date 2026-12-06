@@ -426,8 +426,7 @@ const DIRECT_LOG=Object.freeze({
  start:"2026-12-06T12:23:00Z",end:"2026-12-06T12:26:00Z",step:103,execution:0
 });
 const LOG_CLIENT_BLOB="f222403c033e351a66a422fcf80079e783d8db0f";
-const P3_LOG_ID="p3-current-hosted-core-log-20261206-01";
-const P3_LOG=Object.freeze({...P2_CORE,units:1240,snapshot:"b8e3f15a8389d398b144d215e55a28394f2d73be8262561dfdab8668ca8d8b4b"});
+const P3_LOG_ID="p3-current-hosted-core-log-20261206-02";
 function runHostedLogCLI(config,token){
  const dir=mkdtempSync(join(tmpdir(),"cibridge-hosted-log-"));
  try{
@@ -622,6 +621,7 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
 const P2_SOURCE="673f29ede295bf2968da62858fdf4a50fd4b523d";
 const P2_ID="p2-shared-repair-staging-web-mcp-20261206-01";
 const P2_CORE=Object.freeze({job:"8b60001b-275a-47ed-81c7-c0ba0dec3aec",workflow:"fc448ac6-f1ea-4c80-a7e6-515a9f42f75e",summary:"f20ef8b06f3422b0130f01a7377794972416c778db81e81dafb5042c4dfc7b5d",stepName:"Verify bounded iCore request and execute isolated regression"});
+const P3_LOG=Object.freeze({...P2_CORE,units:1240,snapshot:"b8e3f15a8389d398b144d215e55a28394f2d73be8262561dfdab8668ca8d8b4b"});
 // Fixed completed job, independent prior artifact digest. No recent-list
 // dependence or arbitrary path. Only hashes/counts leave the protected runner.
 async function verifyP2Core({read,rpc,scope,pin=P2_CORE,progress={}}){
