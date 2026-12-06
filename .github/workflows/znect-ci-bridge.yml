@@ -1115,6 +1115,34 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: E8 isolated CircleCI event identity compatibility
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-slug]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e8"
+          candidate="$RUNNER_TEMP/e8-event-slug-candidate"
+          node "$research/event-slug-prepare.mjs" "$PWD" "$candidate" | tee "$RUNNER_TEMP/e8-event-slug-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            node -e 'const fs=require("node:fs"),p="wrangler.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+            ./node_modules/.bin/wrangler deploy --dry-run --outdir "$candidate/dist"
+          )
+          cp "$research/event-slug-workerd.mjs" "$PWD/e8-event-slug-workerd.mjs"
+          trap 'rm -f "$PWD/e8-event-slug-workerd.mjs"' EXIT
+          node "$PWD/e8-event-slug-workerd.mjs" "$PWD/dist/standard.js" "$candidate/dist/standard.js" "$RUNNER_TEMP/e8-event-slug-result.json"
+      - name: Retain E8 isolated event identity receipts
+        if: always() && matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-slug]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: e8-event-slug-${{ github.sha }}
+          path: ${{ runner.temp }}/e8-event-slug-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Record actual Standard Worker bundle evidence (not legal approval)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition

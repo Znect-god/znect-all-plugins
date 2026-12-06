@@ -1,0 +1,63 @@
+{
+  "kind": "e8-event-slug-source-extraction",
+  "source": "c4988357798160e1d1547e117987d64d2d643710",
+  "pins": {
+    "src/events.ts": "a1f263d68b67c2a05815e8f16ab5a473f75ff0ce",
+    "src/registry.ts": "29fdc36d38678fccea78340dbbe25d882d16c5d1"
+  },
+  "origin": "Executed exact registry and event-normalization function slices with type-only extraction and a proposed substitution in V8; not actual Worker or candidate compilation",
+  "rows": [
+    {
+      "scenario": "exact",
+      "baseline": "gh/Example/Repo",
+      "candidate": "gh/Example/Repo"
+    },
+    {
+      "scenario": "prefix",
+      "baseline": null,
+      "candidate": "gh/Example/Repo"
+    },
+    {
+      "scenario": "case",
+      "baseline": null,
+      "candidate": "gh/Example/Repo"
+    },
+    {
+      "scenario": "reverse",
+      "baseline": null,
+      "candidate": "github/Example/Repo"
+    },
+    {
+      "scenario": "opaque_exact",
+      "baseline": "circleci/AbC/DeF",
+      "candidate": "circleci/AbC/DeF"
+    },
+    {
+      "scenario": "opaque_case",
+      "baseline": null,
+      "candidate": null
+    },
+    {
+      "scenario": "foreign",
+      "baseline": null,
+      "candidate": null
+    },
+    {
+      "scenario": "invalid_dot",
+      "baseline": null,
+      "candidate": null
+    },
+    {
+      "scenario": "control",
+      "baseline": "gh/Example/Repo",
+      "candidate": null
+    },
+    {
+      "scenario": "ambiguous",
+      "baseline": "gh/Example/Repo",
+      "candidate": null
+    }
+  ],
+  "passed": 10,
+  "limitations": "Only ingress normalization substitution tested; final helper and read projection await strict compile and actual runtime."
+}

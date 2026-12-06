@@ -1,0 +1,53 @@
+{
+  "source": "c4988357798160e1d1547e117987d64d2d643710",
+  "run_id": 47628983899,
+  "job_id": 146016889575,
+  "job_conclusion": "success",
+  "run_status": "completed",
+  "run_conclusion": "success",
+  "origin": "Exact JSON observation extracted from job stdout; reserialized, not downloaded artifact",
+  "artifact": {
+    "id": 15979216089,
+    "reported_digest": "sha256:7e168c2ebb0e3c5c3a7d879a7adaee4966c769654b9c06255423eb1261ab6b9c",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "e8-signed-event-concurrency-workerd",
+      "source": "c4988357798160e1d1547e117987d64d2d643710",
+      "bundle_sha256": "14cbbbe04e7ecfbd5709e3c75b7775825805d507092fd23691899676b07f8053",
+      "checks": [
+        "concurrent_same_id_exactly_once_per_project",
+        "mixed_concurrent_unique_events_and_cursor_isolation",
+        "tampered_signature_denied",
+        "persistent_restart_retains_both_histories",
+        "committed_event_survives_lost_ack",
+        "retry_after_restart_is_duplicate",
+        "no_duplicate_cursor_or_cross_project_write",
+        "no_external_network"
+      ],
+      "metrics": [
+        {
+          "requests": 64,
+          "unique": 2,
+          "duplicate": 62,
+          "elapsed_ms": 257
+        },
+        {
+          "requests": 96,
+          "unique": 96,
+          "duplicate": 0,
+          "elapsed_ms": 147
+        }
+      ],
+      "instances": 3,
+      "final_history": {
+        "alpha": 50,
+        "beta": 49
+      },
+      "external_requests": 0,
+      "hosted_verified": false,
+      "limitations": "Actual bundled Standard worker, local workerd and persisted SQLite, synthetic HMAC sender, graceful disposal/recreation, simulated lost acknowledgement after actual DO success. Not abrupt process crash/power loss, external CircleCI sender, hosted scheduled publication, cloud durability, independent rights/security or resource billing proof."
+    }
+  ]
+}
