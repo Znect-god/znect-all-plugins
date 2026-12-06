@@ -1,10 +1,4 @@
 {
-  "operation": "web_job_read",
-  "request_id": "cibridge-web-read-20261206-193522",
-  "source_sha": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
-  "recipe_sha256": "a4fb71662f0abdff5b790782a8c1a1548f2aaf549c7f1823311256cf668e6fae",
-  "workflow_sha256": "b8b41e449dc861460910067296ffbc84856e62248ec9c0b0b478a14758b9ccf2",
-  "job_sha256": "2cc1e2382b174d13424c15e13d6917db4fa679b5d591220c62b4c0a0da97330a",
-  "not_before": "2026-12-06T19:04:00Z",
-  "not_after": "2026-12-06T19:10:00Z"
+  "operation": "staging_observability_inspect",
+  "request_id": "p2-shared-repair-staging-preflight-20261206-01"
 }
