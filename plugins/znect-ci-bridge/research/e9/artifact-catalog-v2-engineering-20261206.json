@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "scope": "artifact_catalog_v2_engineering",
+  "source_commit": "3d647b1aec1f20bf106110ef91fcec7c778c71a4",
+  "initial_failure": {
+    "run": 47654937718,
+    "source": "5630b529a4a021890481f226e0cba00e693c3d61",
+    "core_tests": 795,
+    "failed_gate": "integrated StreamGuard schema hash",
+    "completed_rows": 24,
+    "unified": "skipped"
+  },
+  "corrected_run": 47655428368,
+  "jobs": [
+    {
+      "job_id": 146100633125,
+      "name": "TypeScript, tests, audit and Worker dry-run",
+      "conclusion": "success"
+    },
+    {
+      "job_id": 146100633334,
+      "name": "Independent mcp package",
+      "conclusion": "success"
+    },
+    {
+      "job_id": 146100633406,
+      "name": "Independent standard package",
+      "conclusion": "success"
+    },
+    {
+      "job_id": 146101438435,
+      "name": "Unified verified source candidate (not release)",
+      "conclusion": "success"
+    }
+  ],
+  "core_vitest": {
+    "passed": 797,
+    "total": 797,
+    "files": 56
+  },
+  "standard_vitest": {
+    "passed": 560,
+    "total": 560,
+    "files": 36
+  },
+  "standalone_mcp": {
+    "passed": 17,
+    "total": 17
+  },
+  "catalog_v2_tests": {
+    "passed": 13,
+    "total": 13
+  },
+  "integrated_schema_regression": {
+    "passed": true,
+    "rows": 24,
+    "schemas": [
+      {
+        "kind": "circleci-temporary",
+        "catalog_v2_schema_verified": true,
+        "schema_sha256": "12ca522dfdd38db331eb49f07e50abb21c30adeb9667eac3f46b26e8beca25a9",
+        "legacy_schema_sha256": "c61afbbda77d06dffb09e65b9786746a065299acdf8d814ffb253be8221a2aa2"
+      },
+      {
+        "kind": "circleci-saved",
+        "catalog_v2_schema_verified": true,
+        "schema_sha256": "12ca522dfdd38db331eb49f07e50abb21c30adeb9667eac3f46b26e8beca25a9",
+        "legacy_schema_sha256": "c61afbbda77d06dffb09e65b9786746a065299acdf8d814ffb253be8221a2aa2"
+      },
+      {
+        "kind": "github-temporary",
+        "catalog_v2_schema_verified": false,
+        "schema_sha256": "1ed2fd328ee27d4b9ae855036928798a8b267fce5b72abc1ca4a011702b02168",
+        "legacy_schema_sha256": "1ed2fd328ee27d4b9ae855036928798a8b267fce5b72abc1ca4a011702b02168"
+      },
+      {
+        "kind": "github-saved",
+        "catalog_v2_schema_verified": false,
+        "schema_sha256": "1ed2fd328ee27d4b9ae855036928798a8b267fce5b72abc1ca4a011702b02168",
+        "legacy_schema_sha256": "1ed2fd328ee27d4b9ae855036928798a8b267fce5b72abc1ca4a011702b02168"
+      }
+    ]
+  },
+  "npm_audit_reported_vulnerabilities": 0,
+  "central_circleci_acceptance": "not_run_for_new_revision",
+  "hosted_acceptance": "not_run_for_new_revision",
+  "production_changed": false,
+  "ordinary_clients_automatic_paging": false
+}
