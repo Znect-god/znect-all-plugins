@@ -1061,6 +1061,34 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Research StreamGuard pinned MCP client compatibility
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-client-sdk]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          node --check research/e9/streamguard-client-sdk-workerd.mjs
+          for mode in normal both-omitted; do
+            candidate="$RUNNER_TEMP/streamguard-client-sdk-$mode"
+            node research/e9/streamguard-oauth-error-projection-v2-prepare.mjs "$PWD" "$candidate" "$mode" | tee "$RUNNER_TEMP/streamguard-client-sdk-prepare-$mode.json"
+            ln -s "$PWD/node_modules" "$candidate/node_modules"
+            (
+              cd "$candidate"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+            )
+          done
+          node research/e9/streamguard-client-sdk-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-client-sdk-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-client-sdk-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-client-sdk-result.json"
+          git diff --exit-code -- src research/e9
+      - name: Retain StreamGuard MCP client receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-client-sdk]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-client-sdk-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-client-sdk-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3
