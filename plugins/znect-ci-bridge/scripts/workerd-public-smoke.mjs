@@ -101,7 +101,7 @@ async function outboundService(request){
   const jobResource={id:job,references:{project:{id:owner.project},workflow:{id:wf}},attributes:{name:"verify",phase:"completed",outcome:"success"}};
   if(u.pathname==="/api/v3/jobs"&&u.searchParams.get("filter[workflow_id]")===wf)return out(200,{data:[jobResource]});
   if(u.pathname==="/api/v3/jobs/"+job)return out(200,{data:jobResource});
-  if(u.pathname==="/api/v3/jobs/"+job+"/artifacts")return out(200,{data:[{attributes:{path:"build/public-fixture.bin",size:smallBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/small.bin"}},{attributes:{path:"build/public-large-fixture.apk",size:largeSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}]});
+  if(u.pathname==="/api/v3/jobs/"+job+"/artifacts")return out(200,{data:[{attributes:{path:"build/public-fixture.bin",size:smallBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/small.bin"}},{attributes:{path:"build/public-large-fixture.apk",size:largeSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}],page:{next:null}});
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
