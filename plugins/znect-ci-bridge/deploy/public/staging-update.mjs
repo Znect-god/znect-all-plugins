@@ -10,11 +10,11 @@ import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 // One current inactive-upload review. Historical grants are retired.
 export const refresh=Object.freeze({
- baselineSource:"4a03d15e2a78c51e027383c64bd021263941fbf9",
- baseline:Object.freeze({deployment:"65a26dcf-8a9c-4f1e-8968-1be7b7f14b66",version:"ff7de22f-0589-402f-87e3-8f02d4f59138"}),
- latest:Object.freeze({version:"ff7de22f-0589-402f-87e3-8f02d4f59138",message:"e9-staging-inactive-upload-20261206-02"}),
- source:"54a47a28b2bcf3a149ddd8275612f6d0788835ab",
- grant:Object.freeze({operation:"staging_update_upload",request_id:"e9-staging-catalog-theme-upload-20261206-01",source_sha:"54a47a28b2bcf3a149ddd8275612f6d0788835ab"})
+ baselineSource:"54a47a28b2bcf3a149ddd8275612f6d0788835ab",
+ baseline:Object.freeze({deployment:"0310fbd9-2257-4d11-9e45-61bdd5a39ab5",version:"1bf9d370-3c62-4ea9-a00c-876d0a3e3017"}),
+ latest:Object.freeze({version:"1bf9d370-3c62-4ea9-a00c-876d0a3e3017",message:"e9-staging-catalog-theme-upload-20261206-01"}),
+ source:"fe0227b463dbe2673d34e06ebffdab6713d38869",
+ grant:Object.freeze({operation:"staging_update_upload",request_id:"e9-staging-corroboration-upload-20261206-01",source_sha:"fe0227b463dbe2673d34e06ebffdab6713d38869"})
 });
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(v,code)=>{if(!v)throw Error(code);};
@@ -63,14 +63,20 @@ async function inspect(get,latestId=refresh.latest.version){
  if(latestId===refresh.latest.version)verifyReviewedLatest(await get("/versions/"+latestId),fp);
  return {v,fp};
 }
-export async function upload({get,verify,guard,bundle,probe}){
+export async function upload({get,verify,guard,bundle,probe,pause=()=>new Promise(r=>setTimeout(r,2000))}){
  guard();await verify();const before=await inspect(get);await probe();
  const code=await bundle();need(Buffer.isBuffer(code)&&code.length>0&&code.length<=10*1024*1024,"bundle_invalid");
  guard();await verify();const again=await inspect(get);need(again.fp===before.fp,"baseline_resources_changed");guard();
  const body=new FormData();body.append("metadata",new Blob([JSON.stringify(metadata(again.v))],{type:"application/json"}),"metadata.json");body.append("index.js",new Blob([code],{type:"application/javascript+module"}),"index.js");
  const uploaded=await get("/versions",body);const id=uploaded.id;
  need(uuid.test(id||"")&&id!==refresh.baseline.version,"upload_identity_invalid");
- const next=await get("/versions/"+id);
+ // After a successful POST, retry only this exact read on transient 404. Never replay a write.
+ let next;
+ for(let attempt=0;attempt<5;attempt++){
+  guard();
+  try{next=await get("/versions/"+id);break;}
+  catch(e){if(e?.message!=="cloud_http_404"||attempt===4)throw e;await pause();}
+ }
  need(next.id===id&&next.annotations?.["workers/message"]===refresh.grant.request_id&&fingerprint(next,refresh.source)===before.fp,"uploaded_resources_changed");
  need((await inspect(get,id)).fp===before.fp,"baseline_resources_changed");await probe();
  return {source_sha:refresh.source,version_id:id,baseline_version:refresh.baseline.version,baseline_deployment:refresh.baseline.deployment,resources_verified:true,activated:false,production_changed:false,rollback_available:true};
