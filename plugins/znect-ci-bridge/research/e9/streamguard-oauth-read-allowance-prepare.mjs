@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 const [source,dest]=process.argv.slice(2,4).map(p=>resolve(p)),mode=process.argv[4]??'normal';
-assert(source&&dest&&['normal','fault'].includes(mode));
+assert(source&&dest&&['normal','fault','fault-mutations'].includes(mode));
 const root=dirname(fileURLToPath(import.meta.url)),prior=join(root,'streamguard-oauth-manual-prepare.mjs');
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha=b=>createHash('sha256').update(b).digest('hex');
 assert.equal(blob(readFileSync(prior)),'2f1cac6ba6a2a0b12f4075957f1e371b5de56f00');
@@ -45,6 +45,7 @@ patch('src/public-oauth.ts',s=>{
  body=replace(body,'const fresh=await wait(verifier.fetch','let fresh:Response;try{fresh=await wait(verifier.fetch');
  body=replace(body,'signal:stop}),env,ctx),discard);','signal:stop}),finalEnv,ctx),discard);}catch(e){grantAllowance.close();throw e;}');
  if(mode==='fault')body+= '      if(c.props.provider==="circleci"){try{await finalStorage.get("fixture-extra-read");}catch{}}\n';
+ if(mode==='fault-mutations')body+= '      try{if(c.props.provider==="github-actions")await finalStorage.list();else if(c.props.expiresAt===null)await finalStorage.put("fixture-forbidden","not-written");else await finalStorage.delete("fixture-forbidden");}catch{}\n';
  body+='      if(fresh.status===204&&!grantAllowance.finish()){discard(fresh);return unavailable();}\n      grantAllowance.close();\n';
  return s.slice(0,a)+body+s.slice(b);
 });
