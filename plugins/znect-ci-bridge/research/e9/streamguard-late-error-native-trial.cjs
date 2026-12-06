@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const {holdErrorBody}=require('./out/streamguard-late-error-fixture.js');
+const {projectUnobservedError}=require('./out/streamguard-oauth-error-projection.js');
+const id='late-fixed-error', enc=new TextEncoder();
+const wire=(i=id)=>enc.encode(JSON.stringify({jsonrpc:'2.0',id:i,method:'tools/call'}));
+const raw=(text='original-private',i=id)=>JSON.stringify({jsonrpc:'2.0',id:i,result:{content:[{type:'text',text}],isError:true,_meta:{},extension:'original-private'}});
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+const rows=[];const originalFetch=globalThis.fetch;
+const cases=async(name,fn)=>{await fn();rows.push(name);};
+(async()=>{try{
+ await cases('unselected request passthrough',async()=>{globalThis.fetch=()=>{throw Error('unexpected fetch')};const r=new Response(raw('private',1));assert.equal(await holdErrorBody(r,wire(1),new AbortController().signal),r);assert(!r.bodyUsed);});
+ await cases('non-error envelope rejected',async()=>{await assert.rejects(holdErrorBody(new Response('{}'),wire(),new AbortController().signal),/requires actual SDK error/);});
+ await cases('oversize UTF-8 rejected',async()=>{await assert.rejects(holdErrorBody(new Response(raw('я'.repeat(2100))),wire(),new AbortController().signal),/requires actual SDK error/);});
+ await cases('response remains incomplete until release; exact fixed projection',async()=>{const gate=deferred(),started=deferred(),stop=new AbortController();let calls=0;globalThis.fetch=async(url,init)=>{calls++;assert.equal(url,'https://late-boundary.example/hold');assert.deepEqual(Object.keys(init),['signal']);assert.equal(init.signal,stop.signal);started.resolve();await gate.promise;return new Response('release');};const r=await holdErrorBody(new Response(raw()),wire(),stop.signal);assert.equal(r.status,200);const reader=r.body.getReader(),first=await reader.read();assert(!first.done);const next=reader.read();await started.promise;assert.equal(await Promise.race([next.then(()=>false),new Promise(res=>setTimeout(()=>res(true),20))]),true);gate.resolve();const second=await next;assert(!second.done);assert((await reader.read()).done);assert.equal(calls,1);const text=Buffer.concat([first.value,second.value]).toString();const p=projectUnobservedError(id,text);assert.equal(p.kind,'tool_error');assert(!p.body.includes('original-private')&&!p.body.includes('fixture-private-late-error'));});
+ for(const [name,status,body] of [['wrong gate body',200,'wrong'],['gate status failure',503,'release']])await cases(name,async()=>{globalThis.fetch=async()=>new Response(body,{status});const r=await holdErrorBody(new Response(raw()),wire(),new AbortController().signal);await assert.rejects(r.text(),/fixture gate unavailable/);});
+ await cases('gate abort propagated and sanitized',async()=>{const stop=new AbortController(),started=deferred();globalThis.fetch=async(_url,{signal})=>{started.resolve();return await new Promise((_,reject)=>{if(signal.aborted)reject(signal.reason);else signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});};const r=await holdErrorBody(new Response(raw()),wire(),stop.signal);const pending=r.text();await started.promise;stop.abort(Error('private abort reason'));await assert.rejects(pending,e=>e.message==='fixture gate unavailable');});
+ console.log(JSON.stringify({node:process.version,tsc:'5.8.3',passed:rows.length,cases:rows,scope:'exact adapter and projection; mocked local fetch, no SDK, OAuth or actual storage'},null,2));
+ }finally{globalThis.fetch=originalFetch}})().catch(e=>{console.error(e);process.exitCode=1;});

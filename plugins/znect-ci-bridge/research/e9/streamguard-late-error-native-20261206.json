@@ -1,0 +1,15 @@
+{
+  "node": "v22.16.0",
+  "tsc": "5.8.3",
+  "passed": 7,
+  "cases": [
+    "unselected request passthrough",
+    "non-error envelope rejected",
+    "oversize UTF-8 rejected",
+    "response remains incomplete until release; exact fixed projection",
+    "wrong gate body",
+    "gate status failure",
+    "gate abort propagated and sanitized"
+  ],
+  "scope": "exact adapter and projection; mocked local fetch, no SDK, OAuth or actual storage"
+}

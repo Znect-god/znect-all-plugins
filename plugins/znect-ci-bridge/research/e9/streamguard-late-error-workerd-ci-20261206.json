@@ -1,0 +1,733 @@
+{
+  "source": "a42661c526c402d2fc0bfa96cd8e3eff35dcd283",
+  "run_id": 47636159813,
+  "job_id": 146039709519,
+  "research_step_conclusion": "success",
+  "run_conclusion_at_observation": "success",
+  "artifact": {
+    "id": 15982291650,
+    "reported_digest": "sha256:f8541363b62aabce2801679cb9642920e7b06526b6a66b84307a50ca5af36619",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "streamguard-late-error-prepare",
+      "mode": "normal",
+      "prior_oauth_sha256": "f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889",
+      "fixture_oauth_sha256": "c7aa5ef198090e1bc1de087ffc30429c74d96331a92b1f11c81a188570521c41",
+      "guard_delta": "response input only",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-late-error-prepare",
+      "mode": "both-omitted",
+      "prior_oauth_sha256": "f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889",
+      "fixture_oauth_sha256": "c7aa5ef198090e1bc1de087ffc30429c74d96331a92b1f11c81a188570521c41",
+      "guard_delta": "response input only",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-late-error-workerd",
+      "source": "a42661c526c402d2fc0bfa96cd8e3eff35dcd283",
+      "bundle_sha256": [
+        "7606a0aedec2af7328e3b4296bfc0622551398f170e0c450e801970864b62a08",
+        "7e9a05da6255c4fd2194a676ec8baffa54188fb7df435e131608cf7eea68c438"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 18,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 34,
+          "gate_ms": 17,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 29,
+          "gate_ms": 13,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 15,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 28,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 27,
+          "gate_ms": 11,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 16,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 24,
+          "gate_ms": 11,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 16,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 25,
+          "gate_ms": 13,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 22,
+          "gate_ms": 10,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 15,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 11,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 16,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 27,
+          "gate_ms": 13,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 27,
+          "gate_ms": 12,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 15,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 24,
+          "gate_ms": 12,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 22,
+          "gate_ms": 10,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 116,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 16,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 25,
+          "gate_ms": 13,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 133,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 21,
+          "gate_ms": 10,
+          "provider_calls": 0
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Real local pinned SDK/OAuth/SQLite, synthetic grants and providers, fixture pause after actual SDK error. Binding counts are observed per-request calls, not billing or CPU. Fixed error may complete after revocation, never data or success. Not atomic revocation, real client or disconnect.",
+      "passed": true
+    }
+  ],
+  "stats": {
+    "fixed_errors": 32,
+    "zero_provider_rows": 32,
+    "next_valid_request_denials": 16,
+    "oauth_storage_reads_per_request": [
+      1
+    ],
+    "additional_counted_reads_after_mutation": 0,
+    "mutation_gate_ms_range": [
+      10,
+      17
+    ]
+  }
+}
