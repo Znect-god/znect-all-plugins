@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "111f637ab3722826c65a872afa72ecbc7eb39f07",
+    "license_git_blob_sha1": "bc2ca7d8929d28ef5af57be8b04b163c9636f74f",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "111f637ab3722826c65a872afa72ecbc7eb39f07",
+    "license_git_blob_sha1": "bc2ca7d8929d28ef5af57be8b04b163c9636f74f",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "3ecf59b6527b2b8b4129d9958eb787908f937382",
+    "catalog_git_blob_sha1": "bb3958bdd1ae917c4f78b6d133347f72632fe8a9",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -575,6 +575,50 @@
           "receipt": "research/e9/streamguard-mcp-wire-envelope-20261206.json",
           "receipt_blob": "9e74abbbe95850e7beb8f31fea557a53e40fc8e0"
         }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "9368536175fcfd034ebc70bed1a931d631b0c792",
+        "harness": "research/e9/streamguard-mcp-profile-prepare.mjs",
+        "git_blob": "c53c44f1739e91e82e06d16a8cf6a63c4d278b8a",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-mcp-profile-sdk.mjs",
+            "git_blob": "6243e0c4b03cd5bba3bd2b056dfd5fc80706a5a8"
+          }
+        ],
+        "receipt": "research/e9/streamguard-mcp-profile-ci-20261206.json",
+        "receipt_blob": "8070d2205dc824371d900dca7b70b7e182760782",
+        "candidate_source_sha256": "99acc183904f2c7c96ad2b2f21ceb541cba0a8c383a1f062d4b58636b3bb8aa8",
+        "additional_candidate_sources": {
+          "editions/mcp/src/server.ts": "99acc183904f2c7c96ad2b2f21ceb541cba0a8c383a1f062d4b58636b3bb8aa8",
+          "src/github-actions-mcp.ts": "95ea48a7afd49c7ecdd62cc262b92a0c83b49ca3098779a52a675652088f6ce9"
+        },
+        "ci_receipt": {
+          "run_id": 47614599919,
+          "job_id": 145971754419,
+          "artifact_id": 15972314385,
+          "source_revision": "9368536175fcfd034ebc70bed1a931d631b0c792",
+          "archive_sha256": "12cf98333563ff8090d0f662cfda45bbad9435db09793cd2823c637da01db620",
+          "independently_downloaded": false
+        },
+        "decision": "Actual independent SDK handler: 14 positive rows,11 negative/error parity controls, default exact wire and normalized payload parity, explicit text-v1 33.6–50.2% smaller in tested rows, original provider calls and caps unchanged. Strict isolated npm check and existing independent tests passed. No product integration, no external client, hosted, socket, stdio profile or byte-budget negotiation acceptance; no grant."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "9368536175fcfd034ebc70bed1a931d631b0c792",
+        "harness": "research/e9/streamguard-oauth-final-prepare.mjs",
+        "git_blob": "5a34ca33f6364aa4f7edfbb8443a572958c7cf63",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-final-workerd.mjs",
+            "git_blob": "928b96d84a192f061684f38bf1a1683be1cec383"
+          }
+        ],
+        "evidence_status": "CI_PENDING",
+        "decision": "Authored temporary Public OAuth experiment using actual existing library revalidation plus exact parent revision after bounded completed response. All successful POST responses in temporary candidate only; fixture 1MiB/5s after dispatch, no approved policy. Four managed MCP connection types, delayed grant revoke by code replay and parent revoke; no outcome yet. No atomicity between checks/delivery, no production adoption or grant."
       }
     ]
   }

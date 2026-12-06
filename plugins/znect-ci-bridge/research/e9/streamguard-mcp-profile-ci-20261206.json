@@ -1,0 +1,291 @@
+{
+  "kind": "streamguard-mcp-profile-ci-evidence",
+  "source_revision": "9368536175fcfd034ebc70bed1a931d631b0c792",
+  "run_id": 47614599919,
+  "job_id": 145971754419,
+  "artifact": {
+    "id": 15972314385,
+    "bytes": 2089,
+    "reported_sha256": "12cf98333563ff8090d0f662cfda45bbad9435db09793cd2823c637da01db620",
+    "independently_downloaded": false
+  },
+  "origin": "Exact JSON from CI job stdout, not independently downloaded archive",
+  "prepare": {
+    "kind": "streamguard-mcp-profile-prepare",
+    "pins": {
+      "editions/mcp/src/server.ts": "dd44fcfd3a10082b68cb97b08a01377435518d3d",
+      "src/github-actions-mcp.ts": "2963d7797aff0536f83d2ebebfd19bce992c4b04"
+    },
+    "candidate_sha256": {
+      "editions/mcp/src/server.ts": "99acc183904f2c7c96ad2b2f21ceb541cba0a8c383a1f062d4b58636b3bb8aa8",
+      "src/github-actions-mcp.ts": "95ea48a7afd49c7ecdd62cc262b92a0c83b49ca3098779a52a675652088f6ce9"
+    },
+    "product_source_unchanged": true,
+    "temporary_copy": true,
+    "deploy": false
+  },
+  "sdk": {
+    "kind": "streamguard-mcp-profile-sdk",
+    "source": "9368536175fcfd034ebc70bed1a931d631b0c792",
+    "sdk": "@modelcontextprotocol/server@2.4.0",
+    "schemas": [
+      {
+        "provider": "circleci",
+        "tools": 14,
+        "only_target_schema_changed": true,
+        "profile_optional": true
+      },
+      {
+        "provider": "github",
+        "tools": 11,
+        "only_target_schema_changed": true,
+        "profile_optional": true
+      }
+    ],
+    "rows": [
+      {
+        "provider": "circleci",
+        "profile": "ascii",
+        "view": "range",
+        "source_units": 32048,
+        "output_units": 30000,
+        "normalized_sha256": "ad5c0bb9b21ed12977da785304d21075d0ccb61c5955d7803785d225fe0d00de",
+        "baseline_wire_bytes": 62746,
+        "candidate_default_wire_bytes": 62746,
+        "text_profile_wire_bytes": 31397,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "circleci",
+        "profile": "cjk",
+        "view": "range",
+        "source_units": 32048,
+        "output_units": 30000,
+        "normalized_sha256": "3dda7ed76cf23e938efbf104e8c4c3798932d324d1771c448fc48da4bbaee7cb",
+        "baseline_wire_bytes": 182646,
+        "candidate_default_wire_bytes": 182646,
+        "text_profile_wire_bytes": 91347,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "circleci",
+        "profile": "emoji",
+        "view": "range",
+        "source_units": 32048,
+        "output_units": 29999,
+        "normalized_sha256": "78e2430c23816db68f51822a24247b9bdc1ad80dee337881fcfc78826ccccb25",
+        "baseline_wire_bytes": 122692,
+        "candidate_default_wire_bytes": 122692,
+        "text_profile_wire_bytes": 61370,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "circleci",
+        "profile": "escaped",
+        "view": "range",
+        "source_units": 32048,
+        "output_units": 30000,
+        "normalized_sha256": "b5a09cfa15b1c3333084da53a5452063504ff0c00b1c9ef587ee099da672f376",
+        "baseline_wire_bytes": 182646,
+        "candidate_default_wire_bytes": 182646,
+        "text_profile_wire_bytes": 121322,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "circleci",
+        "profile": "newlines",
+        "view": "range",
+        "source_units": 32048,
+        "output_units": 30000,
+        "normalized_sha256": "f5d9230830fcc6a7d3f5ad84012983790e13172fe65a072f9dc55fc2ee5437c8",
+        "baseline_wire_bytes": 107723,
+        "candidate_default_wire_bytes": 107723,
+        "text_profile_wire_bytes": 61379,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "circleci",
+        "profile": "diagnostic",
+        "view": "scan",
+        "baseline_wire_bytes": 3566,
+        "candidate_default_wire_bytes": 3566,
+        "text_profile_wire_bytes": 1775,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "circleci",
+        "profile": "diagnostic",
+        "view": "tail",
+        "baseline_wire_bytes": 2786,
+        "candidate_default_wire_bytes": 2786,
+        "text_profile_wire_bytes": 1418,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 3
+      },
+      {
+        "provider": "github",
+        "profile": "ascii",
+        "view": "range",
+        "source_units": 32056,
+        "output_units": 30000,
+        "normalized_sha256": "f025b759fb2c33f1d4367b6600ede19ee71fb88c070e248e42ab106a4008a495",
+        "baseline_wire_bytes": 63317,
+        "candidate_default_wire_bytes": 63317,
+        "text_profile_wire_bytes": 31817,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      },
+      {
+        "provider": "github",
+        "profile": "cjk",
+        "view": "range",
+        "source_units": 32056,
+        "output_units": 30000,
+        "normalized_sha256": "6cfbfa8c64a260175bd2b3e89d7088370c96dc8a15b1fba1fe774dd70d54b5d9",
+        "baseline_wire_bytes": 183217,
+        "candidate_default_wire_bytes": 183217,
+        "text_profile_wire_bytes": 91767,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      },
+      {
+        "provider": "github",
+        "profile": "emoji",
+        "view": "range",
+        "source_units": 32056,
+        "output_units": 29999,
+        "normalized_sha256": "8bf0c1b8105302ba5b93d802bdb29836a61a10f3a0c498073c438bf5fdf81601",
+        "baseline_wire_bytes": 123263,
+        "candidate_default_wire_bytes": 123263,
+        "text_profile_wire_bytes": 61790,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      },
+      {
+        "provider": "github",
+        "profile": "escaped",
+        "view": "range",
+        "source_units": 32056,
+        "output_units": 30000,
+        "normalized_sha256": "7ea95b847c98911358562633c7c829596a7bf3f7a831d47786f6c9f5d7204f43",
+        "baseline_wire_bytes": 183217,
+        "candidate_default_wire_bytes": 183217,
+        "text_profile_wire_bytes": 121742,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      },
+      {
+        "provider": "github",
+        "profile": "newlines",
+        "view": "range",
+        "source_units": 32056,
+        "output_units": 30000,
+        "normalized_sha256": "d9f33199ab820fcfbfa1bb4c30d84f2bd39dfd783d344cbf519b9ff27a0d940d",
+        "baseline_wire_bytes": 108294,
+        "candidate_default_wire_bytes": 108294,
+        "text_profile_wire_bytes": 61799,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      },
+      {
+        "provider": "github",
+        "profile": "diagnostic",
+        "view": "scan",
+        "baseline_wire_bytes": 4045,
+        "candidate_default_wire_bytes": 4045,
+        "text_profile_wire_bytes": 2195,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      },
+      {
+        "provider": "github",
+        "profile": "diagnostic",
+        "view": "tail",
+        "baseline_wire_bytes": 3357,
+        "candidate_default_wire_bytes": 3357,
+        "text_profile_wire_bytes": 1838,
+        "content_type": "application/json",
+        "default_wire_exact": true,
+        "provider_calls": 5
+      }
+    ],
+    "negatives": [
+      {
+        "provider": "circleci",
+        "scenario": "foreign_scope",
+        "provider_calls": 0
+      },
+      {
+        "provider": "circleci",
+        "scenario": "invalid_snapshot",
+        "provider_calls": 0
+      },
+      {
+        "provider": "circleci",
+        "scenario": "invalid_profile",
+        "provider_calls": 0
+      },
+      {
+        "provider": "circleci",
+        "scenario": "wide_limit",
+        "provider_calls": 0
+      },
+      {
+        "provider": "circleci",
+        "scenario": "legacy_profile_refused",
+        "provider_calls": 0
+      },
+      {
+        "provider": "circleci",
+        "scenario": "429_error_parity",
+        "provider_calls": 3
+      },
+      {
+        "provider": "github",
+        "scenario": "foreign_scope",
+        "provider_calls": 0
+      },
+      {
+        "provider": "github",
+        "scenario": "invalid_snapshot",
+        "provider_calls": 0
+      },
+      {
+        "provider": "github",
+        "scenario": "invalid_profile",
+        "provider_calls": 0
+      },
+      {
+        "provider": "github",
+        "scenario": "wide_limit",
+        "provider_calls": 0
+      },
+      {
+        "provider": "github",
+        "scenario": "429_error_parity",
+        "provider_calls": 4
+      }
+    ],
+    "external_network": false,
+    "limitations": "Actual createMcpHandler.fetch and SDK response bytes; no socket, stdio, external AI client or hosted acceptance. Explicit temporary profile text-v1 only; no widening of existing v2 caps. Defaults and errors preserved, no production adoption. Byte savings are not latency/CPU/memory measurements."
+  }
+}
