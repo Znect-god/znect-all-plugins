@@ -1,5 +1,5 @@
 {
-  "operation": "web_staging_direct_log",
-  "request_id": "e9-hosted-direct-log-20261206-01",
+  "operation": "web_staging_binary_catalog",
+  "request_id": "e9-hosted-binary-catalog-20261206-01",
   "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9"
 }
