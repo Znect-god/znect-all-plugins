@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "e1ca40638e8895024d90dafc7873a404537b3a4b",
+    "license_git_blob_sha1": "111f637ab3722826c65a872afa72ecbc7eb39f07",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "e1ca40638e8895024d90dafc7873a404537b3a4b",
+    "license_git_blob_sha1": "111f637ab3722826c65a872afa72ecbc7eb39f07",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "70962f04ca7ba4a33ad5dc9fb561612806d9cec3",
+    "catalog_git_blob_sha1": "3ecf59b6527b2b8b4129d9958eb787908f937382",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -556,8 +556,25 @@
             "git_blob": "1ff6dbd230492a99495a80db3991845221fbc122"
           }
         ],
-        "evidence_status": "WORKER_CI_PENDING",
-        "decision": "34 synthetic virtual-time cases passed previously; actual SQLite Worker and strict isolated candidate tests authored, first run 47613694115 stopped before research due to stale guide identity in previous documentation commit 0cbfc4f7. Existing grant unchanged; no production adoption; experimental appendix expressly excluded from new grant."
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "Actual local Public workerd, strict TypeScript and SQLite DO research PASS; 26 scenario rows incl. expected after-final-lookup race. Four exact normal-output parity comparisons, one extra session storage read, no extra provider calls; deny revoked during provider/before final lookup, replacement, failure, injected abort/deadline. No instant revocation, actual upstream cancellation, hosted or MCP acceptance; no new grant or adoption. Synthetic 15-case JSON-RPC envelope sizing confirms duplicated structured content and escaping impact.",
+        "receipt": "research/e9/streamguard-final-auth-ci-20261206.json",
+        "receipt_blob": "2a8b50fb60b9791234bb5a4426954e321ad7ddd8",
+        "candidate_source_sha256": "041483bbc0273108e1f655d7cefee94d927641852c21ed03f4f745f4dc304739",
+        "ci_receipt": {
+          "run_id": 47613881966,
+          "job_id": 145969488164,
+          "artifact_id": 15972512254,
+          "source_revision": "94a65c35b72202b416747be4c4483df7f2bad906",
+          "archive_sha256": "05c5ee3369232ee23ed8bd006a62914836ac021ef4707f3d332602b82ea2b6d1",
+          "independently_downloaded": false
+        },
+        "supplemental_wire_model": {
+          "path": "research/e9/streamguard-mcp-wire-envelope-model.mjs",
+          "git_blob": "ccba9531847a8db08e624317481031d5501deaef",
+          "receipt": "research/e9/streamguard-mcp-wire-envelope-20261206.json",
+          "receipt_blob": "9e74abbbe95850e7beb8f31fea557a53e40fc8e0"
+        }
       }
     ]
   }

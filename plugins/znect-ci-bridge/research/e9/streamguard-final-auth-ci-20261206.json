@@ -1,0 +1,573 @@
+{
+  "kind": "streamguard-final-auth-ci-evidence",
+  "run_id": 47613881966,
+  "job_id": 145969488164,
+  "source_revision": "94a65c35b72202b416747be4c4483df7f2bad906",
+  "jobs_at_observation": [
+    {
+      "name": "TypeScript, tests, audit and Worker dry-run",
+      "id": 145969488164,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Independent mcp package",
+      "id": 145969488329,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Independent standard package",
+      "id": 145969488348,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Unified verified source candidate (not release)",
+      "id": 145970116877,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "artifact": {
+    "id": 15972512254,
+    "bytes": 2768,
+    "digest_reported_by_github": "sha256:05c5ee3369232ee23ed8bd006a62914836ac021ef4707f3d332602b82ea2b6d1",
+    "independently_downloaded": false
+  },
+  "origin": "JSON parsed from exact CI job stdout; not independently downloaded archive",
+  "prepare": {
+    "kind": "streamguard-final-auth-prepare",
+    "original_blob": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+    "candidate_sha256": "041483bbc0273108e1f655d7cefee94d927641852c21ed03f4f745f4dc304739",
+    "temporary_copy": true,
+    "product_unchanged": true,
+    "deadline_fixture_ms": 1500,
+    "deploy": false
+  },
+  "workerd": {
+    "kind": "streamguard-final-auth-workerd",
+    "source": "94a65c35b72202b416747be4c4483df7f2bad906",
+    "bundle_sha256": [
+      "1f583d3d291de74bf172c053d91fda1a11857abb1d3ef0e68d30ac64bb9ed91f",
+      "2d65eaf61b36794bcee8c70f0354f97f505d7e658e121c166fc0abb0111d87d2"
+    ],
+    "rows": [
+      {
+        "kind": "circleci-temporary",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "marker": true,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-temporary",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "normal",
+        "baseline": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "candidate": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "marker": true,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "rate",
+        "arm": "baseline",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "baseline",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "db74c0755cec3ad629983620bef0d80b794c287968fe2808f6bb302067e967b3",
+          "marker": true,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "rate",
+        "arm": "candidate",
+        "result": {
+          "status": 429,
+          "retry": "17",
+          "hash": "2710cb2c6d98890eaa92915bc287812c9dacdaddf5b76d2bb4a54f1402233fdf",
+          "marker": false,
+          "count": {
+            "session": 1,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 4
+        }
+      },
+      {
+        "kind": "github-saved",
+        "scenario": "revoked_during_provider",
+        "arm": "candidate",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "before",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "after",
+        "result": {
+          "status": 200,
+          "retry": null,
+          "hash": "a3fd31ea616e96ab29c28051352374da5ce979ba9a15b56ee3272afb80de25fe",
+          "marker": true,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "store-error",
+        "result": {
+          "status": 503,
+          "retry": null,
+          "hash": "e7237031c09a81a759850b5289187f879fcbff0cae4b6ad0da391cdb4c26fe64",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "abort",
+        "result": {
+          "status": 499,
+          "retry": null,
+          "hash": "30e97378c1aa2ff0da8e8793e12ac4da451ab2a6c89af5e8eb0d72ef87c814d1",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-temporary",
+        "scenario": "deadline",
+        "result": {
+          "status": 503,
+          "retry": null,
+          "hash": "e7237031c09a81a759850b5289187f879fcbff0cae4b6ad0da391cdb4c26fe64",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 1,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 3
+        }
+      },
+      {
+        "kind": "circleci-saved",
+        "scenario": "replacement",
+        "result": {
+          "status": 401,
+          "retry": null,
+          "hash": "407640d44f25651e50b970c7602d9adfbaeba6ad88941da4f97a16f84759f947",
+          "marker": false,
+          "count": {
+            "session": 2,
+            "quota": 2,
+            "admission": 1,
+            "read": 1
+          },
+          "provider_calls": 5
+        },
+        "provider_calls_before_replacement": 3
+      }
+    ],
+    "fixture_deadline_ms": 1500,
+    "external_network": false,
+    "hosted_verified": false,
+    "limitations": "Actual local SQLite DO and actual bundled routes; providers synthetic. Counts are observed calls at test wrappers, not platform billed subrequests. One extra verification read only on successful managed Web v2 logs. Fixture deadline is not a production policy. Injected cancellation only; no proof of provider interruption, no MCP/OAuth/direct PAT/legacy acceptance. After-read race deliberately retained as positive counterexample to instantaneous revocation."
+  }
+}
