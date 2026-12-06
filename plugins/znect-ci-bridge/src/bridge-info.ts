@@ -18,7 +18,7 @@ export function bridgeInfo(mode:BridgeMode,transport:BridgeTransport,authenticat
     provider_connectivity:"not_checked",ai_client_connection:"not_checked",
     worker_required:mode==="standard",mcp_enabled:mode==="mcp",
     event_history:mode==="standard"?"configuration_required":"not_supported",
-    ...(authenticated?{diagnostic_protocol:{analysis:["rules-v1"],report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2],provider_connectivity_implied:false}}:{})};
+    ...(authenticated?{diagnostic_protocol:{analysis:["rules-v1"],report_formats:["compact-v1"],checkpoint:"client_comparison_hint_v1",log_view_versions:[1,2],artifact_catalog_versions:[1,2],artifact_catalog_v2:{max_observed_rows:1000,max_page_rows:40,stateless_refetch:true,snapshot_required_for_continuation:true},provider_connectivity_implied:false}}:{})};
 }
 // Authenticated Web capability only; independent MCP does not advertise an
 // HTTP download endpoint unless a separately verified Web connection exists.
