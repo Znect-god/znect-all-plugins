@@ -1119,6 +1119,84 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      # E9 MEM-523: isolated exact v3 inventory and affected Worker regressions.
+      - name: Inventory StreamGuard v3 normal candidate and revalidate affected Worker scenarios
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-v3-regression]')
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          normal="$RUNNER_TEMP/streamguard-v3-inventory-normal"
+          node research/e9/streamguard-oauth-error-projection-v3-prepare.mjs "$PWD" "$normal" normal | tee "$RUNNER_TEMP/streamguard-v3-regression-prepare.json"
+          node --input-type=module - "$PWD" "$normal" "$RUNNER_TEMP/streamguard-v3-regression-inventory.json" <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,readdirSync,lstatSync,writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          const [base,candidate,receipt]=process.argv.slice(2);
+          const sha=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
+          const blob=p=>{const b=readFileSync(p);return createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');};
+          const walk=(root,dir)=>readdirSync(join(root,dir)).sort().flatMap(n=>{const p=dir+'/'+n,s=lstatSync(join(root,p));assert(s.isFile()||s.isDirectory(),p);return s.isDirectory()?walk(root,p):[p];});
+          const files=r=>[...walk(r,'src'),'package.json','package-lock.json','tsconfig.json','wrangler.toml','wrangler.public.toml','vitest.config.ts'].sort();
+          const a=files(base),b=files(candidate),changed=a.filter(p=>b.includes(p)&&sha(join(base,p))!==sha(join(candidate,p))),added=b.filter(p=>!a.includes(p)),removed=a.filter(p=>!b.includes(p));
+          assert.deepEqual(changed,['src/github-actions-mcp.ts','src/index.ts','src/public-oauth.ts','src/public-sessions.ts','src/public-worker.ts','src/read-api.ts']);
+          assert.deepEqual(added,['src/streamguard-oauth-error-projection.ts','src/streamguard-oauth-gate.ts','src/streamguard-oauth-read-allowance.ts','src/streamguard-oauth-wire-intent.ts']);
+          assert.deepEqual(removed,[]);
+          assert.equal(sha(join(candidate,'src/public-oauth.ts')),'f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889');
+          assert.equal(sha(join(candidate,'src/streamguard-oauth-error-projection.ts')),'d12bceee9a92be5eeec0ee94562f291b59d2581080b04dc4883caa41669f01df');
+          const result={kind:'streamguard-v3-normal-inventory',source:process.env.GITHUB_SHA,passed:true,changed:changed.map(p=>({path:p,before:blob(join(base,p)),after:blob(join(candidate,p)),after_sha256:sha(join(candidate,p))})),added:added.map(p=>({path:p,after:blob(join(candidate,p)),after_sha256:sha(join(candidate,p))})),removed,unchanged:a.length-changed.length,temporary_copy:true,deploy:false};
+          writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result));
+          NODE
+          # Reuse the proven v2 fault-only scaffolding, replacing only the projection module
+          # and the assertion for the now-required modern discriminator. Never edit src/.
+          trap 'rm -f research/e9/streamguard-boundary-v3-ci-driver.mjs research/e9/streamguard-late-error-v3-ci-driver.mjs' EXIT
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const root='research/e9/';
+          const pins={'streamguard-boundary-workerd':'e03b5cdb444c46b16b44ebba2b8d475fb97801fb','streamguard-late-error-workerd':'286f181d57e76824de259c3dafe8873dcb84d29d'};
+          for(const [name,pin] of Object.entries(pins)){
+            const bytes=readFileSync(root+name+'.mjs');
+            assert.equal(createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'),pin);
+            let s=bytes.toString('utf8');
+            const old="JSON.stringify({content:[{type:'text',text:'Tool execution was rejected.'}],isError:true})";
+            assert.equal(s.split(old).length,2);
+            s=s.replace(old,"JSON.stringify({content:[{type:'text',text:'Tool execution was rejected.'}],isError:true,resultType:'complete'})");
+            const k="kind:'"+name+"'";
+            assert.equal(s.split(k).length,2);
+            s=s.replace(k,"kind:'"+name+"-v3'");
+            const file=name.replace(/-workerd$/,'')+'-v3-ci-driver.mjs';
+            writeFileSync(root+file,s,{flag:'wx'});
+          }
+          NODE
+          for family in boundary late-error; do
+            node --check "research/e9/streamguard-$family-v3-ci-driver.mjs"
+            for mode in normal both-omitted; do
+              candidate="$RUNNER_TEMP/streamguard-v3-regression-$family-$mode"
+              node "research/e9/streamguard-$family-prepare.mjs" "$PWD" "$candidate" "$mode" | tee "$RUNNER_TEMP/streamguard-v3-regression-$family-$mode-prepare.json"
+              test "$(git hash-object "$candidate/src/streamguard-oauth-error-projection.ts")" = 33fd006beadec5045be0614cf84a631fd3bca6bf
+              cp "$normal/src/streamguard-oauth-error-projection.ts" "$candidate/src/streamguard-oauth-error-projection.ts"
+              test "$(sha256sum "$candidate/src/streamguard-oauth-error-projection.ts" | cut -d ' ' -f 1)" = d12bceee9a92be5eeec0ee94562f291b59d2581080b04dc4883caa41669f01df
+              ln -s "$PWD/node_modules" "$candidate/node_modules"
+              (
+                cd "$candidate"
+                ./node_modules/.bin/tsc --noEmit
+                node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+                ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+              )
+            done
+            node "research/e9/streamguard-$family-v3-ci-driver.mjs" "$RUNNER_TEMP/streamguard-v3-regression-$family-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-v3-regression-$family-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-v3-regression-$family-result.json"
+          done
+          git diff --exit-code -- src research/e9
+      - name: Retain v3 inventory and regression receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-v3-regression]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-v3-regression-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-v3-regression-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Observe actual SDK error envelope structure only
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
         timeout-minutes: 3
