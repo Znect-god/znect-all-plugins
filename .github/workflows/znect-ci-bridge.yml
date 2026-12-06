@@ -1143,6 +1143,24 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: E8 actual event retention and replay after identity change
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-retention]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e8/event-retention-workerd.mjs" "$PWD/e8-event-retention.mjs"
+          trap 'rm -f "$PWD/e8-event-retention.mjs"' EXIT
+          node "$PWD/e8-event-retention.mjs" "$PWD/dist/standard.js" "$RUNNER_TEMP/e8-event-retention-result.json"
+      - name: Retain E8 event retention receipt
+        if: always() && matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-retention]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: e8-event-retention-${{ github.sha }}
+          path: ${{ runner.temp }}/e8-event-retention-result.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: E8 isolated CircleCI event identity compatibility
         if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-slug]')
         working-directory: ${{ runner.temp }}/znect-edition
