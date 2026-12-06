@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
-const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobArtifactInventory,sameArtifact,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink});",{URLSearchParams});
+const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobArtifactInventory,sameArtifact,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink,hasArtifactCatalogV2,artifactCatalogArgs,validateArtifactCatalogPage,artifactCatalogLabel});",{URLSearchParams});
 const id="123e4567-e89b-42d3-a456-426614174001";
 describe("scoped job diagnostics UI",()=>{
  it("constructs fixed relative reads with validated step and execution",()=>{
@@ -122,4 +122,41 @@ it("shares safe metadata inventory without granting unverified downloads or expo
  expect(helpers.sameArtifact(choices[3],{path:"archive.zip",execution:null})).toBe(true);
  expect(helpers.sameArtifact(choices[0],null)).toBe(false);
  expect(helpers.jobArtifactInventory({artifacts:Array.from({length:110},(_,i)=>({path:"safe/"+i+".bin"}))})).toHaveLength(100);
+});
+
+describe("snapshot-bound browser artifact pages",()=>{
+ const cap={service:"znect-ci-bridge",client_authentication:"verified_for_this_request",diagnostic_protocol:{artifact_catalog_versions:[1,2],artifact_catalog_v2:{max_observed_rows:1000,max_page_rows:40,stateless_refetch:true,snapshot_required_for_continuation:true}}};
+ const page=(offset=0,total=121,snapshot="a".repeat(64),verified=true)=>{
+  const rows=Array.from({length:Math.min(40,total-offset)},(_,i)=>({id:"row-"+(offset+i),path:"build/"+(offset+i)+".zip",execution:0,size:10}));
+  const end=offset+rows.length;return {artifacts:rows,artifact_catalog:{format:"artifact-catalog-v2",snapshot,offset,end_offset:end,next_offset:end<total?end:null,page_limit:40,observed_total:total,source_observed_rows:total+1,excluded_rows:1,coverage:verified?"provider_pagination_end_observed":"provider_response_observed",provider_pagination_verified:verified,provider_catalog_complete:false,stateless_refetch:true,selection_authority:false}};
+ };
+ it("negotiates only authenticated exact capability, without downgrade on malformed v2",()=>{
+  expect(helpers.hasArtifactCatalogV2(cap)).toBe(true);
+  expect(helpers.hasArtifactCatalogV2({})).toBe(false);
+  expect(()=>helpers.hasArtifactCatalogV2({...cap,client_authentication:"not_checked"})).toThrow();
+  expect(()=>helpers.hasArtifactCatalogV2({...cap,diagnostic_protocol:{...cap.diagnostic_protocol,artifact_catalog_v2:{max_page_rows:100}}})).toThrow();
+ });
+ it("validates forward and reverse pages, labels coverage and exclusions",()=>{
+  const a=helpers.artifactCatalogArgs(null,0),first=helpers.validateArtifactCatalogPage(page(),a,null);
+  expect(a).toEqual({catalog_version:2,catalog_limit:40,catalog_offset:0});
+  expect(helpers.artifactCatalogLabel(first,(x:string)=>x)).toContain("1/4");
+  expect(helpers.artifactCatalogLabel(first,(x:string)=>x)).toContain("Excluded entries: 1");
+  const b=helpers.artifactCatalogArgs(first,120);expect(b.catalog_snapshot).toBe(first.snapshot);
+  const end=helpers.validateArtifactCatalogPage(page(120),b,first);
+  expect(end.next_offset).toBeNull();
+  expect(helpers.validateArtifactCatalogPage(page(),helpers.artifactCatalogArgs(end,0),end)).toEqual(first);
+  expect(helpers.artifactCatalogLabel(helpers.validateArtifactCatalogPage(page(0,121,"a".repeat(64),false),a,null),(x:string)=>x)).toContain("Provider catalog coverage unknown");
+ });
+ it("rejects snapshot drift, duplicate IDs, unsafe metadata, invalid coverage and hidden truncation",()=>{
+  const first=page().artifact_catalog,args=helpers.artifactCatalogArgs(first,40);
+  for(const bad of [
+   page(40,122),page(40,121,"b".repeat(64)),page(40,121,"a".repeat(64),false),
+   {...page(40),response_truncated:true},
+   {...page(40),artifacts:[...page(40).artifacts.slice(0,39),page(40).artifacts[0]]},
+   {...page(40),artifacts:[{id:"bad",path:"../unsafe.zip"},...page(40).artifacts.slice(1)]},
+   {...page(40),artifact_catalog:{...page(40).artifact_catalog,next_offset:40}},
+  ])expect(()=>helpers.validateArtifactCatalogPage(bad,args,first)).toThrow();
+  const unknown=page(0,121,"a".repeat(64),false);
+  expect(()=>helpers.validateArtifactCatalogPage({...unknown,artifact_transfer:{candidates:[{artifact_path:"build/0.zip"}]}},helpers.artifactCatalogArgs(null,0),null)).toThrow();
+ });
 });
