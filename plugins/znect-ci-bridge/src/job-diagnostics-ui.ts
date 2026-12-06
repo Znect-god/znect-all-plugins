@@ -57,6 +57,47 @@ function jobLogChoiceLabel(item,translate){
  var tr=typeof translate==="function"?translate:function(text){return text;};
  return (item.failed?"⚠ "+tr("Failed step")+": ":"")+item.label+" · "+item.step+" / "+item.execution;
 }
+// Capability is accepted only from the authenticated bridge response.
+function hasArtifactCatalogV2(info){
+ var p=info?.diagnostic_protocol,c=p?.artifact_catalog_v2;
+ return info?.service==="znect-ci-bridge"&&info?.client_authentication==="verified_for_this_request"&&
+  Array.isArray(p?.artifact_catalog_versions)&&p.artifact_catalog_versions.includes(2)&&
+  c?.max_observed_rows===1000&&c.max_page_rows===40&&c.stateless_refetch===true&&c.snapshot_required_for_continuation===true;
+}
+function artifactCatalogArgs(previous,offset){
+ var args={catalog_version:2,catalog_limit:40,catalog_offset:offset??0};
+ if(previous)args.catalog_snapshot=previous.snapshot;
+ return args;
+}
+function validateArtifactCatalogPage(data,args,previous){
+ var c=data?.artifact_catalog,rows=data?.artifacts,offset=args.catalog_offset,limit=args.catalog_limit;
+ if(data?.response_truncated===true||!c||c.format!=="artifact-catalog-v2"||!Array.isArray(rows)||
+  typeof c.snapshot!=="string"||!/^[a-f0-9]{64}$/.test(c.snapshot)||c.offset!==offset||c.page_limit!==limit||
+  !jobInteger(c.observed_total,1000)||!jobInteger(c.source_observed_rows,1000)||!jobInteger(c.excluded_rows,1000)||
+  c.source_observed_rows!==c.observed_total+c.excluded_rows||rows.length!==Math.min(limit,c.observed_total-offset)||
+  c.end_offset!==offset+rows.length||c.next_offset!==(c.end_offset<c.observed_total?c.end_offset:null)||
+  c.stateless_refetch!==true||c.selection_authority!==false||c.provider_catalog_complete!==false||
+  typeof c.provider_pagination_verified!=="boolean"||
+  c.coverage!==(c.provider_pagination_verified?"provider_pagination_end_observed":"provider_response_observed")||
+  (previous&&(c.snapshot!==previous.snapshot||c.observed_total!==previous.observed_total||
+    c.source_observed_rows!==previous.source_observed_rows||c.excluded_rows!==previous.excluded_rows||
+    c.coverage!==previous.coverage||c.page_limit!==previous.page_limit)))throw Error("Invalid artifact catalog page.");
+ var ids=new Set();
+ for(var item of rows){
+  if(typeof item?.id!=="string"||!item.id||ids.has(item.id)||!binaryArtifactPath(item.path)||
+   (item.execution!==undefined&&!jobInteger(item.execution,10000))||(item.size!==undefined&&!jobInteger(item.size,Number.MAX_SAFE_INTEGER)))throw Error("Invalid artifact catalog page.");
+  ids.add(item.id);
+ }
+ if(!c.provider_pagination_verified&&Array.isArray(data.artifact_transfer?.candidates)&&data.artifact_transfer.candidates.length)throw Error("Invalid artifact catalog page.");
+ return c;
+}
+function artifactCatalogLabel(c,t){
+ if(!c)return "";
+ return t("Page")+" "+(Math.floor(c.offset/c.page_limit)+1)+"/"+Math.max(1,Math.ceil(c.observed_total/c.page_limit))+
+  " · "+t("Observed artifacts")+": "+c.observed_total+
+  (c.excluded_rows?" · "+t("Excluded entries")+": "+c.excluded_rows:"")+
+  " · "+t(c.provider_pagination_verified?"Provider pagination end observed":"Provider catalog coverage unknown");
+}
 function jobArtifactChoices(artifacts){
  var choices=[],seen=new Set();
  for(var item of Array.isArray(artifacts)?artifacts:[]){
