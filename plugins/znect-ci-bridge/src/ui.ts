@@ -194,7 +194,7 @@ ${REPAIR_REVIEW_PANEL}
   }
   var privateSecurity=mountPrivateSecurityStatus("standard",function(){var key=tokenInput.value.trim()||(verifiedAccess?token:"");return {key,session:sessionActive&&!tokenInput.value.trim(),generation:sessionVersion};},function(s,signal){return request("/api/v1/bridge",signal,s);});
   if(document.getElementById("private-security")?.dataset?.enabled==="true")tokenInput.addEventListener("input",privateSecurity.reset);
-  var repairReview=mountRepairReview(function(){return verifiedAccess&&currentProject&&currentConnection?{project:currentProject,connection:currentConnection,version:sessionVersion}:null;},function(path,signal){return request(path,signal);},uiT);
+  var repairReview=mountRepairReview(function(){return verifiedAccess&&currentProject&&currentConnection?{project:currentProject,connection:currentConnection,version:sessionVersion,key:token||tokenInput.value.trim()}:null;},function(path,signal){return request(path,signal);},uiT);
   function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
   function selectProject(projectId){
     currentProject=projectId;
