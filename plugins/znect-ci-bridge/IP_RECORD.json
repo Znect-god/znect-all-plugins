@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "a1619a0484d3bba3aecc2fe8914945621d1a1271",
+    "license_git_blob_sha1": "06b89ea461ec2dc16ec18b9e865ad00e448b6387",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "a1619a0484d3bba3aecc2fe8914945621d1a1271",
+    "license_git_blob_sha1": "06b89ea461ec2dc16ec18b9e865ad00e448b6387",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "6230ba6635e37277aed17a99383a8cd346c750f6",
+    "catalog_git_blob_sha1": "1e380648e54708d7ca333541442ee0bae7d4d10d",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -702,6 +702,21 @@
           "archive_sha256": "3230461c15988b8138b781d35f9191239ea90e1fc086ea2d4880f268411a82a5",
           "independently_downloaded": false
         }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "7cb6e207333fa197273af69202010a843ef67358",
+        "harness": "research/e9/streamguard-oauth-scoped-prepare.mjs",
+        "git_blob": "1d5491823fab424106d59621f1c7b6ae38e0f04e",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-scoped-workerd.mjs",
+            "git_blob": "cfbacd0136eeeec8cd1aff115fd0315b3dec5aca"
+          }
+        ],
+        "evidence_status": "CI_PENDING",
+        "decision": "Scoped SDK log success observation and one-shot internal exact parent check after fresh OAuth library grant verification. Original initial quota/admission preserved; reserve one extra session storage read per supported admitted operation. Temporary manual aliases and legacy mode-specific saved locator use broad fallback. Non-log or failed SDK tools remain baseline. 30 paired outcome rows and 30 scope controls targeted; actual local Worker CI pending. No new grant or adoption."
       }
     ]
   }

@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "dfe1e994ccb2db11f91c8fd49b7fa5f5cdd9a7f3",
+      "guide_git_blob_sha1": "ce11856362d72cd956af3a4a3be16ef9c108f016",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -509,6 +509,21 @@
             "archive_sha256": "3230461c15988b8138b781d35f9191239ea90e1fc086ea2d4880f268411a82a5",
             "independently_downloaded": false
           }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "7cb6e207333fa197273af69202010a843ef67358",
+          "harness": "research/e9/streamguard-oauth-scoped-prepare.mjs",
+          "git_blob": "1d5491823fab424106d59621f1c7b6ae38e0f04e",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-oauth-scoped-workerd.mjs",
+              "git_blob": "cfbacd0136eeeec8cd1aff115fd0315b3dec5aca"
+            }
+          ],
+          "evidence_status": "CI_PENDING",
+          "decision": "Scoped SDK log success observation and one-shot internal exact parent check after fresh OAuth library grant verification. Original initial quota/admission preserved; reserve one extra session storage read per supported admitted operation. Temporary manual aliases and legacy mode-specific saved locator use broad fallback. Non-log or failed SDK tools remain baseline. 30 paired outcome rows and 30 scope controls targeted; actual local Worker CI pending. No new grant or adoption."
         }
       ]
     },

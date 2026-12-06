@@ -389,6 +389,36 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research StreamGuard scoped OAuth parent verification and actual SDK scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-oauth-scoped]')
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/streamguard-oauth-scoped"
+          node --check research/e9/streamguard-oauth-scoped-prepare.mjs
+          node --check research/e9/streamguard-oauth-scoped-workerd.mjs
+          node research/e9/streamguard-oauth-scoped-prepare.mjs "$PWD" "$candidate" | tee "$RUNNER_TEMP/streamguard-oauth-scoped-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+            ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+          )
+          node research/e9/streamguard-oauth-scoped-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$candidate/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-oauth-scoped-workerd.json"
+          test "$(git hash-object src/public-sessions.ts)" = 03801a35c59bbfae0618c28eef22cf039ce4a848
+          test "$(git hash-object src/public-oauth.ts)" = b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87
+      - name: Retain StreamGuard scoped OAuth research receipts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-oauth-scoped]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-oauth-scoped-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/streamguard-oauth-scoped-prepare.json
+            ${{ runner.temp }}/streamguard-oauth-scoped-workerd.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
