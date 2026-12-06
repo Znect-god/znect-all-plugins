@@ -1018,6 +1018,34 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Research scoped Chronos MCP ingress signal forwarding
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-mcp-ingress]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/chronos-mcp-ingress"
+          node --check research/e9/chronos-mcp-ingress-workerd.mjs
+          node research/e9/chronos-mcp-ingress-prepare.mjs "$PWD" "$candidate" | tee "$RUNNER_TEMP/chronos-mcp-ingress-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            node -e 'const fs=require("node:fs");for(const p of ["wrangler.toml","wrangler.public.toml"]){const s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));}'
+            ./node_modules/.bin/wrangler deploy --dry-run --outdir "$candidate/combined"
+            ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/public"
+          )
+          node research/e9/chronos-mcp-ingress-workerd.mjs combined "$RUNNER_TEMP/combined-worker/index.js" "$candidate/combined/index.js" "$RUNNER_TEMP/chronos-mcp-ingress-combined.json"
+          node research/e9/chronos-mcp-ingress-workerd.mjs public "$RUNNER_TEMP/public-worker/public-worker.js" "$candidate/public/public-worker.js" "$RUNNER_TEMP/chronos-mcp-ingress-public.json"
+          git diff --exit-code -- src research/e9
+      - name: Retain scoped Chronos MCP ingress receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-mcp-ingress]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-mcp-ingress-${{ github.sha }}
+          path: ${{ runner.temp }}/chronos-mcp-ingress-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"

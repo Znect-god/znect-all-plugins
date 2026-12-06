@@ -1,0 +1,28 @@
+// Isolated Chronos MCP boundary trial; only CircleCI get_run_details.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join,resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+const [source,dest]=process.argv.slice(2).map(p=>resolve(p));assert(source&&dest);
+const root=dirname(fileURLToPath(import.meta.url)),prior=join(root,'chronos-cancel-v2-e8-rebase.mjs');
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha=b=>createHash('sha256').update(b).digest('hex');
+assert.equal(blob(readFileSync(prior)),'2cf2ea7a38f532b3189289605d3b21e956c00b99');
+const proofFile=join(root,'chronos-e8-rebase-sdk-shape-ci-20261206.json');
+assert.equal(blob(readFileSync(proofFile)),'ffeaa352cfdfce83f0b8065b3840fab33a0138d3');
+const proof=JSON.parse(readFileSync(proofFile,'utf8'));assert.equal(proof.run_conclusion_at_observation,'success');
+const historical=proof.observations.find(x=>x.kind==='chronos-v2-e8-rebase');
+const first=JSON.parse(execFileSync(process.execPath,[prior,source,dest],{encoding:'utf8'}));
+assert.deepEqual(first.candidate,historical.candidate);assert(first.exact_commuting_delta);
+const path=join(dest,'src/index.ts'),input=readFileSync(path);assert.equal(blob(input),'5a13924294140f24080ac1a6cee58890d944af27');
+let s=input.toString('utf8');
+const replace=(a,b)=>{assert.equal(s.split(a).length,2,a);s=s.replace(a,b);};
+replace('function createServer(env: Env, oauth=false) {','function createServer(env: Env, oauth=false, ingressSignal?:AbortSignal) {');
+replace('limit=120_000){\n    const url=new URL(path,"https://internal.invalid");','limit=120_000,operationSignal?:AbortSignal){\n    const url=new URL(path,"https://internal.invalid");');
+replace('handleReadOnlyRequest(new Request(url),{','handleReadOnlyRequest(new Request(url,operationSignal?{signal:operationSignal}:undefined),{');
+replace('return {...data,truncated:summary?.workflows_truncated??null};\n      });','return {...data,truncated:summary?.workflows_truncated??null};\n      },120_000,ingressSignal);');
+replace('createMcpHandler(()=>createServer(requestEnv,true),','createMcpHandler(()=>createServer(requestEnv,true,verified.signal),');
+replace('createMcpHandler(() => createServer(env,env.MCP_DELEGATED_OAUTH===true),','createMcpHandler(() => createServer(env,env.MCP_DELEGATED_OAUTH===true,request.signal),');
+writeFileSync(path,s);assert.equal(blob(readFileSync(join(source,'src/index.ts'))),'5a13924294140f24080ac1a6cee58890d944af27');
+console.log(JSON.stringify({kind:'chronos-mcp-ingress-prepare',prior_candidate:first.candidate,index_sha256:sha(s),only_tool:'get_run_details',product_unchanged:true,temporary_copy:true,deploy:false}));
