@@ -417,7 +417,7 @@ jobs:
         run: |
           set -euo pipefail
           research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
-          node "$research/streamguard-cycle-run.mjs" "$PWD" "$RUNNER_TEMP/streamguard-cycle-receipts" --typecheck
+          node "$research/streamguard-cycle-run-v2.mjs" "$PWD" "$RUNNER_TEMP/streamguard-cycle-receipts" --typecheck
           test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
           test "$(git hash-object src/providers/circleci.ts)" = 4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737
           test "$(git hash-object src/providers/github-actions.mjs)" = 0a33de93f1d0c57866fd92b01436e794c503f52b

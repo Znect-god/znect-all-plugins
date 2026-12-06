@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "06df62ceb7053f716bb36d0e978adce9eafe9eea",
+    "license_git_blob_sha1": "f0a097f53ad15dacb63c8c34c5844168a4ca47fc",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "06df62ceb7053f716bb36d0e978adce9eafe9eea",
+    "license_git_blob_sha1": "f0a097f53ad15dacb63c8c34c5844168a4ca47fc",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "a5af9d7c00c04fbe22bdfe22ca159d27189b4cf9",
+    "catalog_git_blob_sha1": "b2e2b49bda95ef8cfe9c117dcb592d0fdd37481a",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -508,6 +508,10 @@
           {
             "path": "research/e9/streamguard-cycle-20261206.tar.xz",
             "git_blob": "5531463b145098ae4e8ed6e4a4f5b402172cd81c"
+          },
+          {
+            "path": "research/e9/streamguard-cycle-run-v2.mjs",
+            "git_blob": "c8b0eb2ed20c64b9e7d87f5b48690d32ea8347bc"
           }
         ],
         "raw_archive": "research/e9/streamguard-cycle-20261206.tar.xz",
@@ -518,7 +522,7 @@
           "providers/circleci.ts": "aace413da1f5531eea3ea9a84bbcb36db22ba8d610e6958ac44c459a3f976d70",
           "providers/github-actions.d.mts": "c769a83b8f46e8cb3decdf46f67db0b4f6313bf76c1c618ca9c82f4775adbf82"
         },
-        "decision": "Exact grouped native replay: 2353 arm-case privacy checks (accepted subset 1291, denied1062; no unexpected mismatches), 1312 virtual revocation cases,19 actual adapter fixture controls. No strict build/Worker or public privacy acceptance; no revocation window adopted. Archive holds exact source and receipts. No grant."
+        "decision": "Exact grouped native replay: 2353 arm-case privacy checks (accepted subset 1291, denied1062; no unexpected mismatches), 1312 virtual revocation cases,19 actual adapter fixture controls. No strict build/Worker or public privacy acceptance; no revocation window adopted. Archive holds exact source and receipts. No grant. Archived receipts replayed in CI; strict staging failed due to missing scripts; corrected runner requires fresh check."
       }
     ]
   }
