@@ -41,7 +41,7 @@ if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
   for(const name of ["observed-log-client.mjs","artifact-client.mjs"])copy("scripts/"+name);
   for(const name of ["E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md"])copy("documentation/"+name);
-  for (const file of ["standard.ts","artifact-admission.ts","oauth-do-storage.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
+  for (const file of ["standard.ts","artifact-admission.ts","oauth-do-storage.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","repair-review-ui.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
   copy("scripts/standard-runtime-probe.mjs");
@@ -59,7 +59,7 @@ if (edition === "standard") {
   for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
   copy("test/configured-relay-runtime.test.ts");
-  for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
+  for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","repair-review-ui.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
   // Re-use the existing browser and webhook suites against the independent entrypoint.
   for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts","large-log-transport.test.ts"]) {
     const content=readFileSync(join(root,"test",file),"utf8").replaceAll('"../src/index"','"../src/standard"').replaceAll("MCP_RATE_LIMITER","API_RATE_LIMITER");
