@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "scope": "catalog_v2_clients_engineering",
+  "source_commit": "e8f24508d65bec0cd6179cdf1f2cfc2f7a787bd2",
+  "workflow_run": 47663435348,
+  "jobs": [
+    {
+      "job_id": 146125938669,
+      "name": "TypeScript, tests, audit and Worker dry-run",
+      "conclusion": "success"
+    },
+    {
+      "job_id": 146125938920,
+      "name": "Independent mcp package",
+      "conclusion": "success"
+    },
+    {
+      "job_id": 146125938949,
+      "name": "Independent standard package",
+      "conclusion": "success"
+    },
+    {
+      "job_id": 146127046380,
+      "name": "Unified verified source candidate (not release)",
+      "conclusion": "success"
+    }
+  ],
+  "previous_failed_runs": [
+    {
+      "run": 47662699657,
+      "cause": "canonical AI guide mismatch",
+      "passed": 799,
+      "total": 801
+    },
+    {
+      "run": 47662906853,
+      "cause": "Public binary fixture lacked terminal pagination metadata",
+      "passed": 801,
+      "total": 801
+    }
+  ],
+  "core_vitest": 801,
+  "standard_vitest": 564,
+  "standalone_mcp": 17,
+  "relay": 92,
+  "observed_log_node": 34,
+  "artifact_node": 30,
+  "integrated_sdk": 24,
+  "installed_loopback_https": 14,
+  "browser": [
+    {
+      "kind": "artifact-catalog-browser",
+      "mode": "job",
+      "observed_rows": 121,
+      "pages": 4,
+      "reverse_navigation": true,
+      "changed_snapshot_discarded": true,
+      "external_network": false,
+      "android_device_verified": false
+    },
+    {
+      "kind": "artifact-catalog-browser",
+      "mode": "mcp",
+      "observed_rows": 121,
+      "pages": 4,
+      "reverse_navigation": true,
+      "changed_snapshot_discarded": true,
+      "external_network": false,
+      "android_device_verified": false
+    }
+  ],
+  "public_standard_native_fixture_bytes": 9437184,
+  "npm_audit_reported_vulnerabilities": 0,
+  "central_circleci": "not_run_for_this_revision",
+  "hosted": "not_run_for_this_revision",
+  "physical_android": false,
+  "production_changed": false
+}
