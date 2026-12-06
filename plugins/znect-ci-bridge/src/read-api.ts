@@ -4,6 +4,7 @@ import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActions
 import { resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
 import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget } from "./network-budget";
+import {ArtifactCatalogError,parseArtifactCatalogOptions,projectArtifactCatalog} from "./artifact-catalog";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
 import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection, registeredCircleCiSlug } from "./registry";
@@ -720,9 +721,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       const jobId = segments[4];
       const operation = segments[5] ?? "details";
       const downloadInfo=url.searchParams.get("download_info");
+      let catalog:ReturnType<typeof parseArtifactCatalogOptions>;
+      try{catalog=parseArtifactCatalogOptions(url.searchParams,operation);}catch(e){if(e instanceof ArtifactCatalogError)return json({error:e.code},e.status);throw e;}
       if(downloadInfo!==null&&(operation!=="artifacts"||downloadInfo!=="descriptor-v1"||url.searchParams.getAll("download_info").length!==1||
          url.searchParams.getAll("project_id").length!==1||url.searchParams.getAll("connection_id").length!==1||!url.searchParams.get("connection_id")||
-         [...url.searchParams.keys()].some(k=>!["project_id","connection_id","download_info"].includes(k))))
+         [...url.searchParams.keys()].some(k=>!["project_id","connection_id","download_info",...(catalog?["catalog_version","catalog_offset","catalog_limit","catalog_snapshot"]:[])].includes(k))))
         return json({error:"Artifact descriptor requires one explicit project and connection."},400);
       if (!["details","logs","tests","artifacts","artifact"].includes(operation)) return json({error:"Unknown job operation."},404);
       if (!isCircleCiUuid(jobId)) return json({error:"A valid CI job UUID is required."},400);
@@ -780,6 +783,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const result = await adapter.getTestReport(scope,jobId,maxChars*4);
         const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
         payload = {...base,format:result.format,results:limited.text,truncated:limited.truncated};
+      } else if (operation === "artifacts"&&catalog) {
+        try{payload={...base,...projectArtifactCatalog(await adapter.listArtifactInventory(scope,jobId),scope,jobId,catalog,env,downloadInfo==="descriptor-v1")};}
+        catch(e){if(e instanceof ArtifactCatalogError)return json({error:e.code},e.status);throw e;}
       } else if (operation === "artifacts") {
         const artifacts = await adapter.listArtifacts(scope,jobId);
         payload = {...base,artifacts:artifacts.map(({id,path,size,execution})=>({id,path,size,execution}))};
@@ -805,6 +811,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         payload = {...base,artifact_path:result.path,execution:result.execution,content:limited.text,truncated:limited.truncated};
       }
       const responseData={...payload,network_budget:budget.snapshot()};
+      if(catalog){
+        const serialized=JSON.stringify(responseData,null,2);
+        if(JSON.stringify(redactJsonData(responseData,env),null,2)!==serialized)return json({error:"artifact_catalog_safe_projection_failed"},413);
+        return boundedJson(serialized,85000);
+      }
       if(logView?.version===2){
         // A second redaction or generic size truncation after coordinate and
         // snapshot calculation could silently change the projected text.
