@@ -53,17 +53,18 @@ export async function submitRepair(preview,approvedDigest,token,transport=fetch)
  const d=reviewDigest(preview);need(match(HEX,approvedDigest)&&timingSafeEqual(Buffer.from(d),Buffer.from(approvedDigest)));
  need(match(/^[A-Za-z0-9_-]{43,128}$/,token));
  const body=canonical(preview.card);need(Buffer.byteLength(body)<=MAX&&!body.includes(token)&&!preview.origin.includes(token));
- const response=await transport(preview.origin+'/v1/repairs',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+token},body,redirect:'error',signal:AbortSignal.timeout(10000)});
- need(response.status===200||response.status===202);need(response.headers.get('content-type')?.split(';')[0]==='application/json');
+ const signal=AbortSignal.timeout(10000);
+ const response=await transport(preview.origin+'/v1/repairs',{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+token},body,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal});
+ if(![200,202].includes(response.status)||response.headers.get('content-type')?.split(';')[0]!=='application/json'){void response.body?.cancel().catch(()=>{});need(false);}
  const reader=response.body?.getReader();need(reader);const chunks=[];let size=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;need(size<=512);chunks.push(Buffer.from(value));}}
  finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
- const result=JSON.parse(Buffer.concat(chunks).toString('utf8'));need(exact(result,'status receipt')&&result.status==='quarantined'&&match(HEX,result.receipt));
+ signal.throwIfAborted();const result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));need(exact(result,'status receipt')&&result.status==='quarantined'&&match(HEX,result.receipt));
  return result;
 }
 function privateJson(path){
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
- try{const s=fstatSync(fd);need(s.isFile()&&s.uid===process.getuid()&&!(s.mode&0o077)&&s.size<=MAX);const raw=readFileSync(fd);need(raw.length<=MAX);return JSON.parse(raw.toString('utf8'));}finally{closeSync(fd);}
+ try{const s=fstatSync(fd);need(s.isFile()&&s.uid===process.getuid()&&!(s.mode&0o077)&&s.nlink===1&&s.size<=MAX);const raw=readFileSync(fd);need(raw.length<=MAX);return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}finally{closeSync(fd);}
 }
 function savePrivate(path,value){const fd=openSync(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);try{writeFileSync(fd,JSON.stringify(value)+'\n');fsyncSync(fd);}finally{closeSync(fd);}}
 // Read-only evidence preparation from the existing authenticated Web API.
@@ -108,7 +109,7 @@ function circleRunEvidence(data,scope,id,expected){
  return {id,revision:r.commitSha,branch:r.branch,createdAt:r.createdAt,target,inventory};
 }
 function circleTestEvidence(data,scope,id,expected){
- need(data.job_id===id&&data.project_id===scope.project_id&&data.connection_id===scope.connection_id&&data.read_only===true&&data.format==='jsonl'&&data.truncated===false&&typeof data.results==='string'&&data.results.length<=40000&&!/\[REDACTED/i.test(data.results));
+ need(data.job_id===id&&data.project_id===scope.project_id&&data.connection_id===scope.connection_id&&data.read_only===true&&data.data_trust==='untrusted_ci_output'&&data.format==='jsonl'&&data.truncated===false&&typeof data.results==='string'&&data.results.length<=40000&&!/\[REDACTED/i.test(data.results));
  const rows=new Map();let failures=0;
  for(const line of data.results.split(/\r?\n/)){
   if(!line.trim())continue;
@@ -134,6 +135,7 @@ export async function collectRepairPreview(input,webToken,transport=fetch){
  need(match(scopeId,scope.project_id)&&match(scopeId,scope.connection_id)&&match(ciId,scope.before_run_id)&&match(ciId,scope.after_run_id)&&scope.before_run_id!==scope.after_run_id&&safeLabel(scope.workflow_name)&&safeLabel(scope.job_name));
  need(match(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/,input.repository)&&exact(input.knowledge,'category signature tool version symptom remedy limitations')&&match(text,input.knowledge.limitations)&&!sensitive.test(input.knowledge.limitations));
  const bridge=origin(input.bridge_origin),destination=origin(input.origin);need(bridge!==destination&&typeof webToken==='string'&&webToken.length>=16&&webToken.length<=512&&!/\s/.test(webToken));
+ need(!JSON.stringify(input).toLowerCase().includes(webToken.toLowerCase()));
  const query=new URLSearchParams({project_id:scope.project_id,connection_id:scope.connection_id});const signal=AbortSignal.timeout(45000);
  const get=(path,q=query)=>readEvidenceJson(transport,bridge+path+'?'+q.toString(),webToken,signal);
  const readRun=async(id,status)=>circleRunEvidence(await get('/api/v1/runs/'+id),scope,id,status);
