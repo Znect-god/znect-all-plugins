@@ -1,0 +1,1131 @@
+{
+  "source": "97eacdf3446831705e28105d6830fcebf02f71c2",
+  "run_id": 47632911516,
+  "run_status_at_observation": "completed",
+  "run_conclusion_at_observation": "success",
+  "origin": "Exact JSON observations extracted from job stdout; reserialized, artifacts not independently downloaded",
+  "artifacts": [
+    {
+      "id": 15981035287,
+      "reported_digest": "sha256:466834e8442cb3fe3ad3c167d92360d80a53dfcfc37ed4b0f2638aa1e990f8ac"
+    },
+    {
+      "id": 15980582067,
+      "reported_digest": "sha256:8e03e52279397d30a1c391106bd67b29cd6ecc236d4ad7aa1f670a6204b8f7fe"
+    },
+    {
+      "id": 15979904813,
+      "reported_digest": "sha256:e4e479d36de5c99ff83ba4be52ed3f515854b8522c988dc7ce38f4d59d9573e3"
+    }
+  ],
+  "observations": [
+    {
+      "kind": "chronos-v2-e8-rebase",
+      "historical_ci": 47581043496,
+      "historical_source": "b62b2ce6dd1ba5d38c86a20f36e09270051e6d6c",
+      "pins": {
+        "src/read-api.ts": "22a92edb75723c3249c909d1c87b9b9dd11da00a",
+        "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+        "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "src/providers/circleci.ts": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737",
+        "src/circleci-v3.ts": "9e739a3202013279951a65f17f8bde8846cd26f6",
+        "src/events.ts": "5483500b8d0b3d36ae3d31f8289f7a7ee530956a",
+        "src/registry.ts": "a12be4a35d866a7629c870ed7caf1378f5e7407c"
+      },
+      "candidate": {
+        "src/read-api.ts": "afad0309ddb02a28d67bb5b13b1ca9cb59dea8ddcc05f27e4b1a8a1261882878",
+        "src/network-budget.ts": "fc932dc542b13de402a7c8bb9a38fefb1b896c3d79bcd4bdce3e80d24acd69d2",
+        "src/security.ts": "2c6480b8467d19aee2de4267193d14650d40a23c82f27c05bfdee8597dc6f26a",
+        "src/providers/circleci.ts": "d76a59278385c6eb3e248f54f0407720f99bc868d059dd2e261e6543e3817c7e",
+        "src/circleci-v3.ts": "71781fb8e52976425e24d5919f4eba7a66a3de949351b126e0b37ddec5f90500"
+      },
+      "historical_candidate": {
+        "src/read-api.ts": "4285f71228b9154c2acb44818b556d6f13f08e182a0dca4134ce594ba5481277",
+        "src/network-budget.ts": "fc932dc542b13de402a7c8bb9a38fefb1b896c3d79bcd4bdce3e80d24acd69d2",
+        "src/security.ts": "2c6480b8467d19aee2de4267193d14650d40a23c82f27c05bfdee8597dc6f26a",
+        "src/providers/circleci.ts": "d76a59278385c6eb3e248f54f0407720f99bc868d059dd2e261e6543e3817c7e",
+        "src/circleci-v3.ts": "71781fb8e52976425e24d5919f4eba7a66a3de949351b126e0b37ddec5f90500"
+      },
+      "exact_commuting_delta": true,
+      "historical_proof_preserved": true,
+      "product_unchanged": true,
+      "temporary_copy": true,
+      "deploy": false
+    },
+    {
+      "kind": "chronos-v2-workerd-cancellation",
+      "revision": "97eacdf3446831705e28105d6830fcebf02f71c2",
+      "edition": "standard",
+      "bundle_sha256": [
+        "4e28ed50a47054306a985807c83af84851abf10c14321f0d9821ac6e50e5d757",
+        "cba106f3987f7077cc3e516379d78109ab7145274b17411195c9ded8e4076a82"
+      ],
+      "rows": [
+        {
+          "mode": "normal",
+          "baseline": {
+            "status": 200,
+            "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 200,
+            "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "rate",
+          "baseline": {
+            "status": 429,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 429,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "foreign",
+          "baseline": {
+            "status": 200,
+            "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 200,
+            "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "unauthorized",
+          "status": 401,
+          "calls": 0
+        },
+        {
+          "mode": "unknown_scope",
+          "status": 404,
+          "calls": 0
+        },
+        {
+          "mode": "pre",
+          "status": 499,
+          "calls": 0,
+          "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+        },
+        {
+          "mode": "gated",
+          "status": 499,
+          "calls": 1,
+          "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+        },
+        {
+          "mode": "actual_socket_close_flag_enabled",
+          "baseline": {
+            "supported": true,
+            "real_local_socket_closed": true,
+            "signal_observed": false,
+            "signal_probe_completed": true,
+            "provider_calls": 14,
+            "provider_calls_after_close": 13
+          },
+          "candidate": {
+            "supported": true,
+            "real_local_socket_closed": true,
+            "signal_observed": false,
+            "signal_probe_completed": true,
+            "provider_calls": 14,
+            "provider_calls_after_close": 13
+          }
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Test-only wrapper injects AbortController or observes actual local socket close. Signal observation extends lifetime via waitUntil; no claim about hosted proxy or all clients. Combined enabled flag is experimental; current flags separately observed. Public session path uses actual isolated SQLite, injected cancellation only. No MCP reconstruction acceptance. No resource/latency acceptance."
+    },
+    {
+      "kind": "chronos-v2-e8-rebase",
+      "historical_ci": 47581043496,
+      "historical_source": "b62b2ce6dd1ba5d38c86a20f36e09270051e6d6c",
+      "pins": {
+        "src/read-api.ts": "22a92edb75723c3249c909d1c87b9b9dd11da00a",
+        "src/network-budget.ts": "80ec52a4385315875745dbf69e2ca08a78a1d814",
+        "src/security.ts": "5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca",
+        "src/providers/circleci.ts": "4cfeab524e8e2d8e0c8e32945d1bd32c0c2dd737",
+        "src/circleci-v3.ts": "9e739a3202013279951a65f17f8bde8846cd26f6",
+        "src/events.ts": "5483500b8d0b3d36ae3d31f8289f7a7ee530956a",
+        "src/registry.ts": "a12be4a35d866a7629c870ed7caf1378f5e7407c"
+      },
+      "candidate": {
+        "src/read-api.ts": "afad0309ddb02a28d67bb5b13b1ca9cb59dea8ddcc05f27e4b1a8a1261882878",
+        "src/network-budget.ts": "fc932dc542b13de402a7c8bb9a38fefb1b896c3d79bcd4bdce3e80d24acd69d2",
+        "src/security.ts": "2c6480b8467d19aee2de4267193d14650d40a23c82f27c05bfdee8597dc6f26a",
+        "src/providers/circleci.ts": "d76a59278385c6eb3e248f54f0407720f99bc868d059dd2e261e6543e3817c7e",
+        "src/circleci-v3.ts": "71781fb8e52976425e24d5919f4eba7a66a3de949351b126e0b37ddec5f90500"
+      },
+      "historical_candidate": {
+        "src/read-api.ts": "4285f71228b9154c2acb44818b556d6f13f08e182a0dca4134ce594ba5481277",
+        "src/network-budget.ts": "fc932dc542b13de402a7c8bb9a38fefb1b896c3d79bcd4bdce3e80d24acd69d2",
+        "src/security.ts": "2c6480b8467d19aee2de4267193d14650d40a23c82f27c05bfdee8597dc6f26a",
+        "src/providers/circleci.ts": "d76a59278385c6eb3e248f54f0407720f99bc868d059dd2e261e6543e3817c7e",
+        "src/circleci-v3.ts": "71781fb8e52976425e24d5919f4eba7a66a3de949351b126e0b37ddec5f90500"
+      },
+      "exact_commuting_delta": true,
+      "historical_proof_preserved": true,
+      "product_unchanged": true,
+      "temporary_copy": true,
+      "deploy": false
+    },
+    {
+      "kind": "chronos-v2-workerd-cancellation",
+      "revision": "97eacdf3446831705e28105d6830fcebf02f71c2",
+      "edition": "combined",
+      "bundle_sha256": [
+        "6bac66943c31048e258ecc8a5f71611e265df3144d7882803a5ef48aced796b8",
+        "c40600f7793c86771525d127e04fa250bdf5f538467cb14e11f45a8a837cb8bc"
+      ],
+      "rows": [
+        {
+          "mode": "normal",
+          "baseline": {
+            "status": 200,
+            "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 200,
+            "hash": "7872ad081da3fbe01d51fa9614eed44719822229e9a2c21bd4d80b5dc29dcff9",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "rate",
+          "baseline": {
+            "status": 429,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 429,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "foreign",
+          "baseline": {
+            "status": 200,
+            "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 200,
+            "hash": "e5c7b29ba2d7b0b33a155438205763f14988d8a56e9c711b6023b613064feb07",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "unauthorized",
+          "status": 401,
+          "calls": 0
+        },
+        {
+          "mode": "unknown_scope",
+          "status": 404,
+          "calls": 0
+        },
+        {
+          "mode": "pre",
+          "status": 499,
+          "calls": 0,
+          "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+        },
+        {
+          "mode": "gated",
+          "status": 499,
+          "calls": 1,
+          "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+        },
+        {
+          "mode": "actual_socket_close_flag_enabled",
+          "baseline": {
+            "supported": true,
+            "real_local_socket_closed": true,
+            "signal_observed": false,
+            "signal_probe_completed": true,
+            "provider_calls": 14,
+            "provider_calls_after_close": 13
+          },
+          "candidate": {
+            "supported": true,
+            "real_local_socket_closed": true,
+            "signal_observed": false,
+            "signal_probe_completed": true,
+            "provider_calls": 14,
+            "provider_calls_after_close": 13
+          }
+        },
+        {
+          "mode": "actual_socket_close_combined_current_flags",
+          "candidate": {
+            "supported": true,
+            "real_local_socket_closed": true,
+            "signal_observed": false,
+            "signal_probe_completed": true,
+            "provider_calls": 14,
+            "provider_calls_after_close": 13
+          }
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Test-only wrapper injects AbortController or observes actual local socket close. Signal observation extends lifetime via waitUntil; no claim about hosted proxy or all clients. Combined enabled flag is experimental; current flags separately observed. Public session path uses actual isolated SQLite, injected cancellation only. No MCP reconstruction acceptance. No resource/latency acceptance."
+    },
+    {
+      "kind": "chronos-v2-workerd-cancellation",
+      "revision": "97eacdf3446831705e28105d6830fcebf02f71c2",
+      "edition": "public",
+      "bundle_sha256": [
+        "b7cef10d6092d50d1a074d099f9adf98cc423ca577663331453da403ce4fb38e",
+        "cc84e263a24622e2ff3cb8e1466bf5abf12e01929ea9684c0abe912a4c214af5"
+      ],
+      "rows": [
+        {
+          "mode": "normal",
+          "baseline": {
+            "status": 200,
+            "hash": "f45508220a72027cf9c0dad8536ea9f960a4a36e4a8cb181788d1e1d365dcbfe",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 200,
+            "hash": "f45508220a72027cf9c0dad8536ea9f960a4a36e4a8cb181788d1e1d365dcbfe",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "rate",
+          "baseline": {
+            "status": 429,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 429,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "foreign",
+          "baseline": {
+            "status": 200,
+            "hash": "11bc57446111f918ec1cb4220591afaa48ee527d23a2244912c153937e55ee5c",
+            "calls": 14
+          },
+          "candidate": {
+            "status": 200,
+            "hash": "11bc57446111f918ec1cb4220591afaa48ee527d23a2244912c153937e55ee5c",
+            "calls": 14
+          }
+        },
+        {
+          "mode": "unauthorized",
+          "status": 401,
+          "calls": 0
+        },
+        {
+          "mode": "unknown_scope",
+          "status": 404,
+          "calls": 0
+        },
+        {
+          "mode": "pre",
+          "status": 499,
+          "calls": 0,
+          "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+        },
+        {
+          "mode": "gated",
+          "status": 499,
+          "calls": 1,
+          "hash": "eb953a7d2bebf2480ce2b5aa076646977c20249457308f40772d1b851fff9b7d"
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Test-only wrapper injects AbortController or observes actual local socket close. Signal observation extends lifetime via waitUntil; no claim about hosted proxy or all clients. Combined enabled flag is experimental; current flags separately observed. Public session path uses actual isolated SQLite, injected cancellation only. No MCP reconstruction acceptance. No resource/latency acceptance."
+    },
+    {
+      "kind": "streamguard-sdk-error-shape",
+      "source": "97eacdf3446831705e28105d6830fcebf02f71c2",
+      "bundle_sha256": "b7cef10d6092d50d1a074d099f9adf98cc423ca577663331453da403ce4fb38e",
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "id": "invalid_job",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 324,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "isError",
+                  "boolean"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": true,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "id": "invalid_missing_job",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 327,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "isError",
+                  "boolean"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": true,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "id": "invalid_view",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 334,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "isError",
+                  "boolean"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": true,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "id": "catalog",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 640,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": false,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "circleci-temporary",
+          "id": "valid_log",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 3,
+            "body_bytes": 1703,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": false,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "github-saved",
+          "id": "invalid_job",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 339,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "isError",
+                  "boolean"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": true,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "github-saved",
+          "id": "invalid_missing_job",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 342,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "isError",
+                  "boolean"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": true,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "github-saved",
+          "id": "invalid_view",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 349,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "isError",
+                  "boolean"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": true,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "github-saved",
+          "id": "catalog",
+          "result": {
+            "status": 200,
+            "marker": false,
+            "provider_calls": 0,
+            "body_bytes": 666,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": false,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "github-saved",
+          "id": "valid_log",
+          "result": {
+            "status": 200,
+            "marker": true,
+            "provider_calls": 5,
+            "body_bytes": 3478,
+            "envelope": {
+              "type": "object",
+              "known": [
+                [
+                  "jsonrpc",
+                  "string"
+                ],
+                [
+                  "id",
+                  "number"
+                ],
+                [
+                  "result",
+                  "object"
+                ]
+              ],
+              "unknown_count": 0
+            },
+            "matching_id": true,
+            "version_2": true,
+            "error": {
+              "type": "undefined"
+            },
+            "code": "undefined",
+            "data": {
+              "type": "undefined"
+            },
+            "result": {
+              "type": "object",
+              "known": [
+                [
+                  "content",
+                  "array"
+                ],
+                [
+                  "structuredContent",
+                  "object"
+                ],
+                [
+                  "_meta",
+                  "object"
+                ]
+              ],
+              "unknown_count": 1
+            },
+            "is_error": false,
+            "content_type": "array",
+            "content_count": 1,
+            "content": [
+              {
+                "shape": {
+                  "type": "object",
+                  "known": [
+                    [
+                      "type",
+                      "string"
+                    ],
+                    [
+                      "text",
+                      "string"
+                    ]
+                  ],
+                  "unknown_count": 0
+                },
+                "kind": "text"
+              }
+            ]
+          }
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Baseline-only local SDK structure probe. No raw text, values of error data, unknown property names or credentials retained. Structural observation is not authorization or proof of SDK origin."
+    }
+  ]
+}

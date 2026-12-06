@@ -1,0 +1,20 @@
+// Extend only the isolated projection module; exact previous OAuth guard remains.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {join,resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+const [source,dest]=process.argv.slice(2,4).map(p=>resolve(p)),mode=process.argv[4]??'normal';
+assert(source&&dest&&['normal','both-omitted'].includes(mode));
+const root=dirname(fileURLToPath(import.meta.url)),prior=join(root,'streamguard-oauth-error-projection-prepare.mjs');
+const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha=b=>createHash('sha256').update(b).digest('hex');
+assert.equal(blob(readFileSync(prior)),'ac287f705cd5809094ff7efcc3cd1eb592345270');
+const result=JSON.parse(execFileSync(process.execPath,[prior,source,dest,mode],{encoding:'utf8'}));
+assert.equal(result.kind,'streamguard-oauth-error-projection-prepare');assert.equal(result.mode,mode);
+const path=join(dest,'src/streamguard-oauth-error-projection.ts'),oauth=join(dest,'src/public-oauth.ts');
+assert.equal(blob(readFileSync(path)),'584554d0b60fa2a42cb35a5ff504fdd8e2458c0e');
+assert.equal(sha(readFileSync(oauth)),'f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889');
+const module=join(root,'streamguard-oauth-error-projection-v2.ts');copyFileSync(module,path);
+assert.equal(sha(readFileSync(oauth)),result.candidate_sha256);
+console.log(JSON.stringify({kind:'streamguard-oauth-error-projection-v2-prepare',mode,prior_oauth_sha256:result.candidate_sha256,projection_module_sha256:sha(readFileSync(path)),response_cap:8192,response_deadline_ms:1000,temporary_copy:true,product_unchanged:true,deploy:false}));
