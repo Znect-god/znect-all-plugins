@@ -1,3 +1,14 @@
+# 06.12.2026 — E9 storage verified, legacy fixture
+
+
+## 06.12.2026 — verified final OAuth storage failures and elapsed deadline
+
+[CI47621361094](https://github.com/Znect-god/znect-all-plugins/actions/runs/47621361094), source 8c68cfaaaff4fabc93dd1c8eba0c32da42b4ad5a, run at observation completed/success, core145992952240 SUCCESS and both independent packages SUCCESS. Exact prior dual candidate bundle SHA256 5156e3fb001f4d20c541f2b55ba6b5e1ed09150cc41e7e4839d6b79597aa1d9a unchanged. 24 comparison rows+8 controls, all12 candidate failure rows no marker; second actual adapter get missing ->401, unavailable/throw/malformed/invalid JSON/delay ->503. CC temporary and GH saved normal/recovery semantic SHA parity, provider calls unchanged CC3/GH5. On failed grant validation exactly two storage get attempts, one original parent read, zero writes/other storage operations; no further parent validation. Deliberate 5400ms storage wait returned after 5013/5015ms, exercising real elapsed 5000ms post-dispatch fixture deadline. Does NOT prove underlying DO cancellation, client disconnect, natural expiry, hosted billing or atomic revocation. No actual provider network. Receipt research/e9/streamguard-oauth-storage-ci-20261206.json blob 4826190d62a7e27651b1a33e25aed2d9cfe57cc9, artifact15975721602, digest sha256:8badc643b387a6e45f0d43a05cc09c9d3b65f724684827c33a9fe5fffaa3e523 not independently downloaded. Harness173dd061f398dc55a9e179835c5c455ac9d57c10, no production changes or license grant. E9 open.
+
+Next isolated legacy harness research/e9/streamguard-oauth-legacy-workerd.mjs blob639d09f5b7de13deb6df41fe196597f491d1d3ec tests actual encrypted legacy mode-specific locator via private fixture DO binding, public registration conflict, delete/recreate shared locator and deliberately seeded historical conflict where shared takes precedence. Expected4 comparison rows+16 controls, not yet executed. Fixture seeding NOT a public route or exploit. Cancellation and actual expiry still open. No new branches, paid infrastructure or deployment.
+
+---
+
 # 06.12.2026 — final OAuth storage research
 
 

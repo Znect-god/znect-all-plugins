@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "1efc63e153364d4a5b4603d5f7109aabc97a3c98",
+      "guide_git_blob_sha1": "8b56f4cdf262fce991bb0e3cb7f354b66dcbb652",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -681,6 +681,39 @@
             "artifact_id": 15975655646,
             "source_revision": "6e1ad98f806243246afcdae21809403ab5c61c66",
             "archive_sha256": "5a8e46c99f04f8d4dfe81dfded02b65e61d86228d811bb6df9bf4305366b90d3",
+            "independently_downloaded": false
+          }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "8c68cfaaaff4fabc93dd1c8eba0c32da42b4ad5a",
+          "harness": "research/e9/streamguard-oauth-storage-workerd.mjs",
+          "git_blob": "173dd061f398dc55a9e179835c5c455ac9d57c10",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-oauth-dual-prepare.mjs",
+              "git_blob": "0a04352cf8f4bc451f1c28974995d5fb06401d67"
+            }
+          ],
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "24 outcome rows +8 controls, 12/12 candidate denials, actual elapsed 5000ms final deadline under injected second-get delay; unchanged bundle, no proof underlying DO cancellation or natural expiry.",
+          "receipt": "research/e9/streamguard-oauth-storage-ci-20261206.json",
+          "receipt_blob": "4826190d62a7e27651b1a33e25aed2d9cfe57cc9",
+          "candidate_source_sha256": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350",
+          "additional_candidate_sources": {
+            "src/public-sessions.ts": "c0959ceef5609dd4e0f975eefe416955ae13af4bd61ed21c52c7c72c80a7e733",
+            "src/index.ts": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21",
+            "src/read-api.ts": "44c759034fe723bbd6d69307cad3387b6767ca13a0cc40b819da5839f08d88c3",
+            "src/public-worker.ts": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70",
+            "src/public-oauth.ts": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350"
+          },
+          "ci_receipt": {
+            "run_id": 47621361094,
+            "job_id": 145992952240,
+            "artifact_id": 15975721602,
+            "source_revision": "8c68cfaaaff4fabc93dd1c8eba0c32da42b4ad5a",
+            "archive_sha256": "8badc643b387a6e45f0d43a05cc09c9d3b65f724684827c33a9fe5fffaa3e523",
             "independently_downloaded": false
           }
         }
