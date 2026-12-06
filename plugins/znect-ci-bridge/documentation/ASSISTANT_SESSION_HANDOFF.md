@@ -1,3 +1,12 @@
+# 06.12.2026 — final OAuth storage research
+
+
+## 06.12.2026 — final OAuth storage fault trial (pending)
+
+Continue confirmed dual observation candidate from CI47620537275, no new candidate behavior. New harness research/e9/streamguard-oauth-storage-workerd.mjs blob 173dd061f398dc55a9e179835c5c455ac9d57c10 injects fault exclusively into the second actual OAuth storage adapter get (HTTP POST, op=get), not first authentication; tests CC temporary and GH saved for missing, unavailable, throw, malformed, invalid JSON and 5400ms delay, baseline and candidate. Expected24 comparison rows+8 normal/recovery controls; candidate denies all12 with no marker, no additional provider calls, no final parent read after failed grant verification and no storage writes. Delay is actual elapsed local post-dispatch deadline, not cancellation of the underlying DO, natural grant expiry or caller disconnect. Exact candidate bundle will be checked against prior confirmed hash; no production source change, no grant, branch or deploy. E9 open; E8/E10 unchanged. CI pending. If library translates malformed storage differently, inspect actual status and fix semantic error mapping if justified rather than weaken fail-closed requirement.
+
+---
+
 # 06.12.2026 — E9 dual observation verified
 
 
