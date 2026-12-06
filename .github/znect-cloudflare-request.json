@@ -1,5 +1,5 @@
 {
-  "operation": "web_staging_p3_log",
-  "request_id": "p3-current-hosted-core-log-20261206-02",
-  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d"
+  "operation": "staging_update_upload",
+  "request_id": "p2-buffered-deadline-staging-upload-20261207-01",
+  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87"
 }
