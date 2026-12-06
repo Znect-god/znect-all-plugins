@@ -35,6 +35,8 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    ...(config.ZNECT_GITHUB_ACTIONS_ENABLED==="true"&&env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"?{ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:config.ZNECT_GITHUB_ACTIONS_CREDENTIALS,...(artifactAdmission&&env.PUBLIC_ARTIFACT_DOWNLOADS==="true"&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true"?{ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true"}:{})}:{}),
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
    MCP_DELEGATED_OAUTH:delegation?.expectedRevision?true:undefined,redactionOnlySecrets:delegation?.redactionOnlySecrets,
+   onBoundedOAuthLog:delegation?.expectedRevision?delegation.onBoundedOAuthLog:undefined,
+   onMaterializedOAuthLog:delegation?.expectedRevision?delegation.onMaterializedOAuthLog:undefined,
    MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined
   },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,!gate&&!delegation,delegation);
 }

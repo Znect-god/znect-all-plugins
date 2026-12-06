@@ -28,6 +28,8 @@ export interface ReadApiEnv extends SecretEnv {
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
   artifactAdmission?:ArtifactTransferAdmission;
+  onMaterializedOAuthLog?:(provider:"circleci"|"github-actions")=>void;
+  onBoundedOAuthLog?:(provider:"circleci"|"github-actions",phase:"begin"|"success"|"error")=>void;
 }
 function getProjectRegistry(env: ReadApiEnv) {
   return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
@@ -391,7 +393,9 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
     // identity, normalized log snapshot or verified provider label.
     if(serialized!==JSON.stringify(envelope))return json({error:"github_actions_privacy_validation_failed"},422);
     if(new TextEncoder().encode(serialized).byteLength>120000)return json({error:"github_actions_response_limit"},413);
-    return boundedJson(serialized,120000);
+    const response=boundedJson(serialized,120000);
+    if(logRoute&&logView?.version===2&&response.status===200)env.onMaterializedOAuthLog?.("github-actions");
+    return response;
   }catch(error){
     if(error instanceof LargeLogError)return json({error:error.message},error.status);
     if(error instanceof GithubActionsReadError&&error.code==="rate_limited"){
@@ -808,7 +812,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const checked=redactJsonData(responseData,env);
         const serialized=JSON.stringify(checked,null,2);
         if(serialized!==JSON.stringify(responseData,null,2))return json({error:"Streaming projection cannot preserve safe coordinates."},413);
-        return boundedJson(serialized,85000);
+        const response=boundedJson(serialized,85000);
+        if(operation==="logs"&&response.status===200)env.onMaterializedOAuthLog?.("circleci");
+        return response;
       }
       return boundedJson(redactedBoundedJson(responseData,env,85000),85000);
     }

@@ -1,0 +1,1361 @@
+{
+  "source": "462be7d873ae986a1fe13cd28286722e981c15a2",
+  "run_id": 47639019996,
+  "job_id": 146048854897,
+  "run_conclusion": "success",
+  "artifact": {
+    "id": 15983660970,
+    "reported_digest": "sha256:e3c0e1591583f8795910af860f28894ea7c7f1cdb032904f776529ea31fcee5f",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "streamguard-v3-normal-inventory",
+      "source": "462be7d873ae986a1fe13cd28286722e981c15a2",
+      "passed": true,
+      "changed": [
+        {
+          "path": "src/github-actions-mcp.ts",
+          "before": "2963d7797aff0536f83d2ebebfd19bce992c4b04",
+          "after": "c5fb879dfc2376cf5370b1f8ddc08af2bbaa4b82",
+          "after_sha256": "e7effc5d76458092b3afb45e5268c7e49e147477295190c5c459d803100e9937"
+        },
+        {
+          "path": "src/index.ts",
+          "before": "5a13924294140f24080ac1a6cee58890d944af27",
+          "after": "7b13ff9c1ff1f609500af3690545319bf25b374e",
+          "after_sha256": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21"
+        },
+        {
+          "path": "src/public-oauth.ts",
+          "before": "b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87",
+          "after": "766be811a292fe3b461ae416992318830654e22f",
+          "after_sha256": "f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889"
+        },
+        {
+          "path": "src/public-sessions.ts",
+          "before": "03801a35c59bbfae0618c28eef22cf039ce4a848",
+          "after": "917d1817376505dda2b15dd27a97af46061cf887",
+          "after_sha256": "6ea2e5656a836dd4574fcbbff0834be49dfa229aa3239f2bf68ce6db6bf21c82"
+        },
+        {
+          "path": "src/public-worker.ts",
+          "before": "4da148c4cfd18304ee328abfdacb20dc44bb9916",
+          "after": "bae79c804482b24fbee3b58f932baeb4aebf4f12",
+          "after_sha256": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70"
+        },
+        {
+          "path": "src/read-api.ts",
+          "before": "22a92edb75723c3249c909d1c87b9b9dd11da00a",
+          "after": "7ebff464d0a0bbf95019ff04a0a91c067c50996b",
+          "after_sha256": "79960487bac0cf8bc7714343a846d1a083f63292952d3e6f32fcd16075955adf"
+        }
+      ],
+      "added": [
+        {
+          "path": "src/streamguard-oauth-error-projection.ts",
+          "after": "e515ef0cfcff771d4891a400acfcc45f8e12b070",
+          "after_sha256": "d12bceee9a92be5eeec0ee94562f291b59d2581080b04dc4883caa41669f01df"
+        },
+        {
+          "path": "src/streamguard-oauth-gate.ts",
+          "after": "d52e3b56bf8b2816747939dcb4a3d8fe12971e20",
+          "after_sha256": "2181655ecc84e8c4ac2cccec14cd60cb6222c7573763b3ab09e71fb5fa84a2f4"
+        },
+        {
+          "path": "src/streamguard-oauth-read-allowance.ts",
+          "after": "ac309f4e7fd97d6742d5343a1b639820f13dcb12",
+          "after_sha256": "5ccaec3e16ba4a1bfe8d7d43509a5e0e50da499a1c895f095a06ddc47463e914"
+        },
+        {
+          "path": "src/streamguard-oauth-wire-intent.ts",
+          "after": "f047326a9acac7ad95e32dab5b7a901e3951edb3",
+          "after_sha256": "bc312b988d66f1f6c4a45b296fa0321168035038c7c5a052eb0aa9d799d6efa6"
+        }
+      ],
+      "removed": [],
+      "unchanged": 56,
+      "temporary_copy": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-boundary-workerd-v3",
+      "source": "462be7d873ae986a1fe13cd28286722e981c15a2",
+      "bundle_sha256": [
+        "a5f8a3ed0d45f2af65965631d3b5a0c4f5306cccb6c6aa3e1986834fc3802289",
+        "d5e9606cbba416a6631dd39fe488d7fbb2bd550d3923085194c1f3be5fe59a3b"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 43,
+          "bytes": 140,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 16,
+          "bytes": 155,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 15,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 13,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1016,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1016,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 15,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 75,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 16,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 16,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "real-success",
+          "status": 200,
+          "elapsed_ms": 26,
+          "bytes": 1703,
+          "provider_calls": 3,
+          "fixed_error": false,
+          "marker": true
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 38,
+          "bytes": 140,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 13,
+          "bytes": 155,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 14,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 13,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1015,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1014,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 14,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 76,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 17,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 13,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 12,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 12,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "real-success",
+          "status": 503,
+          "elapsed_ms": 24,
+          "bytes": 41,
+          "provider_calls": 3,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 11,
+          "bytes": 140,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 10,
+          "bytes": 155,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1011,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1013,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 16,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 72,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 13,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 13,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "real-success",
+          "status": 200,
+          "elapsed_ms": 21,
+          "bytes": 3478,
+          "provider_calls": 5,
+          "fixed_error": false,
+          "marker": true
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 29,
+          "bytes": 140,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 10,
+          "bytes": 155,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1011,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1013,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 72,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 12,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "real-success",
+          "status": 503,
+          "elapsed_ms": 24,
+          "bytes": 41,
+          "provider_calls": 5,
+          "fixed_error": false,
+          "marker": false
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Actual local SDK/OAuth/SQLite; deliberate response and signal faults after actual SDK error, not real network disconnect or hosted CPU/RAM. No grant mutation or real external client proof.",
+      "passed": true
+    },
+    {
+      "kind": "streamguard-late-error-workerd-v3",
+      "source": "462be7d873ae986a1fe13cd28286722e981c15a2",
+      "bundle_sha256": [
+        "ff8916e4bdad3961f7bbc017d2218e402bbd0c5b8f63da8b8f49930c083e3557",
+        "85b0856dd55cb64bb77a6f67b9d429210a1296384ff7b4179cb26a15d1633185"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 17,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 32,
+          "gate_ms": 17,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 28,
+          "gate_ms": 12,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 23,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 31,
+          "gate_ms": 15,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 32,
+          "gate_ms": 16,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 16,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 27,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 22,
+          "gate_ms": 10,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 17,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 25,
+          "gate_ms": 13,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 22,
+          "gate_ms": 10,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 14,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 29,
+          "gate_ms": 15,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 12,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 15,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 27,
+          "gate_ms": 13,
+          "provider_calls": 0
+        },
+        {
+          "kind": "circleci-saved",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 3,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 28,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 15,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-temporary",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 24,
+          "gate_ms": 12,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "ordinary",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 140,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "held-control",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": null,
+          "next_valid_request_status": null,
+          "elapsed_ms": 16,
+          "gate_ms": 0,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "grant-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 400,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 14,
+          "provider_calls": 0
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "scenario": "parent-revoked",
+          "result": {
+            "status": 200,
+            "fixed_error": true,
+            "bytes": 157,
+            "counts": {
+              "session": 1,
+              "oauthStorage": 1,
+              "quota": 2,
+              "admission": 2,
+              "read": 1
+            }
+          },
+          "mutation_status": 204,
+          "next_valid_request_status": 401,
+          "elapsed_ms": 26,
+          "gate_ms": 11,
+          "provider_calls": 0
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Real local pinned SDK/OAuth/SQLite, synthetic grants and providers, fixture pause after actual SDK error. Binding counts are observed per-request calls, not billing or CPU. Fixed error may complete after revocation, never data or success. Not atomic revocation, real client or disconnect.",
+      "passed": true
+    }
+  ],
+  "integration": {
+    "normal_only": true,
+    "reconstructed_ten_blobs_match_git_sha1_and_sha256": true,
+    "reconstruction_method": "source transforms executed in a virtual file map; rebase delta applied separately; full repository inventory verified by CI, not repeated in virtual reconstruction",
+    "fixtures_excluded": true,
+    "deploy": false
+  }
+}

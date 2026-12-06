@@ -35,6 +35,8 @@ import {
 } from "./security";
 
 interface Env extends SetupEnv, WorkerOAuthEnv {
+  onBoundedOAuthLog?:(provider:"circleci"|"github-actions",phase:"begin"|"success"|"error")=>void;
+  onMaterializedOAuthLog?:(provider:"circleci"|"github-actions")=>void;
   artifactAdmission?:ArtifactTransferAdmission;
   MCP_REQUEST_ACCESS_TOKEN?: string;
   redactionOnlySecrets?: readonly string[];
@@ -456,7 +458,13 @@ function createServer(env: Env, oauth=false) {
       }
     },
     async ({ job_id, ...args }) => {
-      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/logs",args,undefined,85000);
+      const bounded=args.log_version===2;
+      if(bounded)env.onBoundedOAuthLog?.("circleci","begin");
+      try{
+       const result=await read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/logs",args,undefined,85000);
+       if(bounded)env.onBoundedOAuthLog?.("circleci",result.isError?"error":"success");
+       return result;
+      }catch(e){if(bounded)env.onBoundedOAuthLog?.("circleci","error");throw e;}
     }
   );
 

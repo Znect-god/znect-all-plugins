@@ -1,4 +1,10 @@
+import {requestId,projectUnobservedError} from "./streamguard-oauth-error-projection";
+import {classifyOAuthIntent,wireDecision,type OAuthWireIntent} from "./streamguard-oauth-wire-intent";
+import {createFinalReadAllowance} from "./streamguard-oauth-read-allowance";
+import {createOAuthLogGate} from "./streamguard-oauth-gate";
 import {allowedOAuthClient} from "./oauth-client-policy";
+import {NetworkBudget} from "./network-budget";
+import {consumeBoundedBytes} from "./security";
 import {oauthDOStorage} from "./oauth-do-storage";
 // Optional isolated public OAuth resource. Cloudflare's reviewed protocol
 // library owns OAuth; Cibridge owns consent to one existing managed MCP key.
@@ -156,11 +162,107 @@ export async function fetchPublicOAuth(request:Request,env:PublicOAuthEnv,ctx:Ex
     const h=new Headers();
     for(const name of ["accept","content-type","mcp-protocol-version","mcp-method","mcp-name","mcp-session-id","last-event-id","cf-connecting-ip"]){const v=r.headers.get(name);if(v!==null)h.set(name,v);}
     h.set("authorization","Bearer "+c.props.key);
-    const inner=new Request(cfg.origin+"/mcp",{method:r.method,headers:h,...(r.method==="POST"?{body:r.body}:{}),signal:r.signal});
-    const response=await dispatch(inner,{expectedRevision:c.props.revision,redactionOnlySecrets:[c.auth.token,c.props.key]});
+    let intent:OAuthWireIntent="other",wire:Uint8Array<ArrayBuffer>|undefined;
+    if(r.method==="POST"){
+      if(!r.body)return fail(400,"invalid_request");
+      const cap=64*1024,buf=new Uint8Array(cap);let offset=0;
+      try{
+       const read=await consumeBoundedBytes(new Response(r.body),cap,new NetworkBudget({requests:1,bytes:cap,ms:5000}),x=>{buf.set(x,offset);offset+=x.byteLength;},r.signal);
+       if(read.truncated)return fail(413,"oauth_request_too_large");
+       wire=buf.slice(0,offset);
+       try{intent=classifyOAuthIntent(new TextDecoder("utf-8",{fatal:true}).decode(wire));}catch{intent="uncertain";}
+      }catch{return fail(503,"oauth_request_unavailable");}
+    }
+    const inner=new Request(cfg.origin+"/mcp",{method:r.method,headers:h,...(wire?{body:wire}:{}),signal:r.signal});
+    let parentChecks=0,finalParent:((stop:AbortSignal)=>Promise<number>)|null=null;
+    const gate=createOAuthLogGate(c.props.provider);
+    let materialized=0,foreignMaterialized=false;
+    const consistent=(decision:"pass"|"verify"|"deny")=>!foreignMaterialized&&(decision==="verify"?materialized===1:decision==="pass"&&materialized===0);
+    const response=await dispatch(inner,{expectedRevision:c.props.revision,expectedProvider:c.props.provider,expectedExpiresAt:c.props.expiresAt,redactionOnlySecrets:[c.auth.token,c.props.key],registerFinalParent:verify=>{parentChecks++;finalParent=verify;},onBoundedOAuthLog:gate.mark,onMaterializedOAuthLog:provider=>{materialized++;if(provider!==c.props.provider)foreignMaterialized=true;}});
+    const decision=gate.decision(response.status);
+    // Only the otherwise-denied idle guarded 200 branch may project a fixed error.
+    // No original response text, success result, metadata or provider data is returned.
+    if(intent==="guarded"&&decision==="pass"&&consistent(decision)&&!gate.observedFailure()&&response.status===200&&wire){
+      const deny=()=>fail(503,"oauth_final_scope_unavailable");
+      const discard=()=>{try{void response.body?.cancel().catch(()=>{});}catch{}};
+      try{
+        const id=requestId(new TextDecoder("utf-8",{fatal:true}).decode(wire));
+        if(id===undefined||!/^application\/json(?:;|$)/i.test(response.headers.get("content-type")||"")||!response.body||r.signal.aborted){discard();return deny();}
+        const cap=8192,buffer=new Uint8Array(cap);let offset=0;
+        const read=await consumeBoundedBytes(response,cap,new NetworkBudget({requests:1,bytes:cap,ms:1000}),x=>{buffer.set(x,offset);offset+=x.byteLength;},r.signal);
+        if(read.truncated||r.signal.aborted||!validGrant(c.props)||!consistent("pass")||gate.decision(response.status)!=="pass"||gate.observedFailure())return deny();
+        const projected=projectUnobservedError(id,new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,offset)));
+        if(!projected)return deny();
+        return new Response(projected.body,{status:200,headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
+      }catch{discard();return deny();}
+    }
+    if(!consistent(decision)||!wireDecision(intent,decision,response.status,gate.observedFailure())){try{void response.body?.cancel().catch(()=>{});}catch{}return fail(503,"oauth_final_scope_unavailable");}
     if(response.status===401){
      await response.body?.cancel();
      return fail(401,"invalid_token",{"www-authenticate":'Bearer error="invalid_token", resource_metadata="'+cfg.origin+RS_META+'"'});
+    }
+
+    // Isolated experiment: only completed POST response bodies. No provisional
+    // SDK bytes, no changes to authorization or token exchange. This tests the
+    // second OAuth library validation AND the original managed record revision.
+    // The local post-dispatch deadline/cap are not approved production limits.
+    if(decision==="verify"){
+     if(r.method!=="POST"||parentChecks!==1){try{void response.body?.cancel().catch(()=>{});}catch{}return fail(503,"oauth_final_scope_unavailable");}
+     const cap=1024*1024,deadline=Date.now()+5000,timeout=AbortSignal.timeout(5000),stop=AbortSignal.any([r.signal,timeout]);
+     const inactive=()=>stop.aborted||Date.now()>=deadline;
+     const invalid=()=>fail(401,"invalid_token",{"www-authenticate":'Bearer error="invalid_token", resource_metadata="'+cfg.origin+RS_META+'"'});
+     const unavailable=()=>fail(503,"oauth_final_verification_unavailable");
+     const discard=(x:Response)=>{try{void x.body?.cancel().catch(()=>{});}catch{}};
+     async function wait<T>(operation:Promise<T>,dispose?:(x:T)=>void):Promise<T>{
+      let abort:()=>void=()=>{};
+      const guarded=new Promise<T>((resolve,reject)=>{
+       let done=false;abort=()=>{if(done)return;done=true;reject(Error("final_verification_stopped"));};
+       stop.addEventListener("abort",abort,{once:true});if(stop.aborted)abort();
+       operation.then(x=>{if(done){dispose?.(x);return;}done=true;resolve(x);},e=>{if(done)return;done=true;reject(e);});
+      });
+      try{return await guarded;}finally{stop.removeEventListener("abort",abort);}
+     }
+     if(inactive()){discard(response);return unavailable();}
+     const type=response.headers.get("content-type")||"";
+     if(!response.body||!/^(?:application\/json|text\/event-stream)(?:;|$)/i.test(type)){discard(response);return unavailable();}
+     try{
+      const parts:Uint8Array[]=[];let size=0;
+      const read=await consumeBoundedBytes(response,cap,new NetworkBudget({requests:1,bytes:cap,ms:5000}),x=>{parts.push(x.slice());size+=x.byteLength;},stop);
+      if(read.truncated||inactive())return unavailable();
+      const bytes=new Uint8Array(size);let offset=0;for(const x of parts){bytes.set(x,offset);offset+=x.byteLength;}
+      // Use the same pinned library, not a local token parser or cache.
+      const grantAllowance=createFinalReadAllowance(1,stop),storage=env.OAUTH_KV;
+      if(!storage)return unavailable();
+      const finalStorage={get:async(...args:unknown[])=>{grantAllowance.take();const value=await Reflect.apply(storage.get,storage,args);if(stop.aborted)throw Error("final_grant_stopped");return value;},put:()=>grantAllowance.forbid(),delete:()=>grantAllowance.forbid(),list:()=>grantAllowance.forbid()} as unknown as KVNamespace;
+      const finalEnv={...env,OAUTH_KV:finalStorage};
+      const verifier=new OAuthResourceServer<PublicOAuthEnv,Grant>({
+       resourceMetadata:{resource:cfg.resource,authorization_servers:[cfg.origin],resource_name:"Cibridge 2.0 MCP"},
+       requiredScopes:[READ],
+       validateToken:()=>async(audience,token)=>server.validateToken<Grant>(audience,token,finalEnv),
+       handler:{fetch:async(_r,_e,fresh)=>{
+        if(!validGrant(fresh.props)||!fresh.auth.scope.includes(READ)||fresh.auth.clientId!==c.auth.clientId||
+           fresh.auth.userId!==c.auth.userId||fresh.props.key!==c.props.key||fresh.props.revision!==c.props.revision||
+           fresh.props.provider!==c.props.provider||fresh.props.expiresAt!==c.props.expiresAt||
+           await subject(fresh.props,env)!==fresh.auth.userId)return invalid();
+        return new Response(null,{status:204});
+       }}
+      });
+      let fresh:Response;try{fresh=await wait(verifier.fetch(new Request(cfg.resource,{headers:{authorization:"Bearer "+c.auth.token},signal:stop}),finalEnv,ctx),discard);}catch(e){grantAllowance.close();throw e;}
+      if(fresh.status===204&&!grantAllowance.finish()){discard(fresh);return unavailable();}
+      grantAllowance.close();
+      if(inactive()){discard(fresh);return unavailable();}
+      if(fresh.status!==204){discard(fresh);return fresh.status===401||fresh.status===403?invalid():unavailable();}
+      // Fresh parent check (after library verification); scope and revision are
+      // still checked by the existing isolated session router. Not atomic with
+      // the grant check or delivery. No claim of instantaneous revocation.
+      const verify=finalParent as ((stop:AbortSignal)=>Promise<number>)|null;
+      if(!verify)return unavailable();
+      const status=await wait(verify(stop));if(inactive())return unavailable();if(status!==204)return status===401?invalid():unavailable();
+      if(inactive())return unavailable();
+      if(gate.decision(response.status)!=="verify"||!consistent("verify")||!wireDecision(intent,"verify",response.status,gate.observedFailure())||parentChecks!==1)return unavailable();
+      if(!validGrant(c.props))return invalid();
+      return new Response(bytes,{status:response.status,headers:response.headers});
+     }catch{return unavailable();}
     }
     return response;
    }}

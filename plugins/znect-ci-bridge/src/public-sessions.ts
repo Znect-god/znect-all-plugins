@@ -1,3 +1,5 @@
+import {createFinalReadAllowance} from "./streamguard-oauth-read-allowance";
+import {matchesOAuthParent} from "./streamguard-oauth-gate";
 import {parsePublicGithubInput,publicGithubReadPath,type PublicGithubInput} from "./github-actions-config.mjs";
 import {GithubActionsMetadataReader,GithubActionsReadError} from "./providers/github-actions.mjs";
 import {NetworkBudget} from "./network-budget";
@@ -68,15 +70,43 @@ type Stored={expires:number;envelope:Awaited<ReturnType<typeof seal>>};
 type SavedConnection={envelope:Awaited<ReturnType<typeof seal>>};
 // Internal OAuth delegation only. Never parsed from a network header, query or body.
 // Pin the exact sealed record, including manual-key generations, not just its alias.
-export type PublicMcpDelegation={expectedRevision?:string;observe?:(proof:{revision:string;provider:"circleci"|"github-actions";expiresAt:number|null})=>void;redactionOnlySecrets?:readonly string[]};
+export type PublicMcpDelegation={expectedRevision?:string;expectedProvider?:"circleci"|"github-actions";expectedExpiresAt?:number|null;observe?:(proof:{revision:string;provider:"circleci"|"github-actions";expiresAt:number|null})=>void;redactionOnlySecrets?:readonly string[]; registerFinalParent?:(verify:(stop:AbortSignal)=>Promise<number>)=>void; onBoundedOAuthLog?:(provider:"circleci"|"github-actions",phase:"begin"|"success"|"error")=>void; onMaterializedOAuthLog?:(provider:"circleci"|"github-actions")=>void};
 async function checkDelegation(d:PublicMcpDelegation|undefined,mode:"web"|"mcp",supplied:string,stored:Stored,provider:"circleci"|"github-actions",persistent:boolean):Promise<boolean>{
  if(!d)return true;
  if(mode!=="mcp")return false;
  const revision=await hash(JSON.stringify(["public-oauth-connection-v1",supplied,stored.envelope.iv,stored.envelope.data]));
  if(d.expectedRevision!==undefined&&(!hex.test(d.expectedRevision)||!await safeEqual(revision,d.expectedRevision)))return false;
+ if(!matchesOAuthParent(d.expectedProvider,d.expectedExpiresAt,provider,persistent?null:stored.expires))return false;
  d.observe?.({revision,provider,expiresAt:persistent?null:stored.expires});
  return true;
 }
+
+ // One final parent closure per initially admitted request. Fixed paths:
+ // direct/shared saved: 1 read; shared temporary or legacy saved: <=3;
+ // legacy temporary: <=5. No retry or additional public admission.
+ // It cannot fetch provider data, allocate another admission or be invoked by
+ // an external client. No existing initial quota/limiter checks removed.
+ function installFinalParent(d:PublicMcpDelegation|undefined,r:Request,mode:"web"|"mcp",lookup:(stop:AbortSignal,read:FinalRead)=>Promise<Response>,maxReads:number,original:{envelope:{iv:string;data:string};expires?:number},persistent:boolean,enabled:()=>boolean=()=>true){
+  if(!d?.expectedRevision||!d.registerFinalParent||mode!=="mcp"||r.method!=="POST"||new URL(r.url).pathname!=="/mcp")return;
+  let remaining=1;
+  d.registerFinalParent(async stop=>{
+   if(remaining!==1)return 503;remaining=0;
+   const valid=()=>!r.signal.aborted&&!stop.aborted&&enabled()&&(persistent||Number.isSafeInteger(original.expires)&&original.expires!>Date.now());
+   if(!valid())return 401;
+   const allowance=createFinalReadAllowance(maxReads,stop);
+   const read:FinalRead=async(object,path)=>{allowance.take();const result=await object.fetch(path);if(stop.aborted){try{void result.body?.cancel().catch(()=>{});}catch{}throw Error("final_parent_stopped");}return result;};
+   try{
+    const response=await lookup(stop,read);
+    if(stop.aborted){try{void response.body?.cancel().catch(()=>{});}catch{}return 503;}
+    if(!response.ok){try{void response.body?.cancel().catch(()=>{});}catch{}return response.status===401||response.status===404?401:503;}
+    const current=await response.json<Stored>();
+    if(!current?.envelope||typeof current.envelope.iv!=="string"||typeof current.envelope.data!=="string")return 503;
+    if(!allowance.finish())return 503;
+    return valid()&&current.envelope.iv===original.envelope.iv&&current.envelope.data===original.envelope.data&&(persistent||current.expires===original.expires&&current.expires>Date.now())?204:401;
+   }catch{return 503;}finally{allowance.close();}
+  });
+ }
+
 async function quota(env:PublicSessionEnv,kind:QuotaKind):Promise<Response|null>{
  const ns=env.PUBLIC_QUOTA_STORE,stub=ns.get(ns.idFromName("global-daily-v1"));
  const r=await stub.fetch("https://public-quota/"+kind,{method:"POST"});
@@ -145,15 +175,35 @@ export class PublicSessionStore {
 }
 function stub(env:PublicSessionEnv,id:string){return env.PUBLIC_SESSION_STORE.get(env.PUBLIC_SESSION_STORE.idFromName(id));}
 function key(env:PublicSessionEnv,id:string){return env.PUBLIC_SESSION_KEY+":"+id;}
-async function existingManual(env:PublicSessionEnv,alias:string){
- const object=stub(env,alias),connection=await object.fetch("https://public-session/connection");
+type FinalRead=(object:ReturnType<typeof stub>,path:string)=>Promise<Response>;
+async function existingManual(env:PublicSessionEnv,alias:string,stop?:AbortSignal,finalRead?:FinalRead){
+ const object=stub(env,alias);
+ const read=async(path:string)=>{if(stop?.aborted)throw Error("final_parent_stopped");const r=await (finalRead?finalRead(object,path):object.fetch(path));if(stop?.aborted){try{void r.body?.cancel().catch(()=>{});}catch{}throw Error("final_parent_stopped");}return r;};
+ const connection=await read("https://public-session/connection");
  if(connection.ok)return {object,connection,pointer:null};
  if(connection.status!==401&&connection.status!==404)throw Error("session_store_unavailable");
- const found=await object.fetch("https://public-session/alias");
+ const found=await read("https://public-session/alias");
  if(found.ok)return {object,connection,pointer:await found.json<{id:string;expires:number}>()};
  if(found.status!==401&&found.status!==404)throw Error("session_store_unavailable");
  return {object,connection,pointer:null};
 }
+ // Resolve only the originally authorized locator. Shared record precedence
+ // is identical to initial authorization. No new public proof, quota,
+ // rate-limiter, provider request or arbitrary locator is admitted.
+ async function finalManualRecord(env:PublicSessionEnv,shared:string,selected:string,stop:AbortSignal,read:FinalRead,pointer?:{id:string;expires:number}):Promise<Response>{
+  const check=()=>{if(stop.aborted)throw Error("final_parent_stopped");};
+  const discard=(r:Response)=>{try{void r.body?.cancel().catch(()=>{});}catch{}};
+  check();let lookup=await existingManual(env,shared,stop,read);check();
+  if(selected!==shared){
+   if(lookup.connection.ok||lookup.pointer){discard(lookup.connection);return denied();}
+   discard(lookup.connection);check();lookup=await existingManual(env,selected,stop,read);check();
+  }
+  if(!pointer){if(lookup.connection.ok)return lookup.connection;discard(lookup.connection);return denied();}
+  if(lookup.connection.ok){discard(lookup.connection);return denied();}
+  discard(lookup.connection);
+  if(!lookup.pointer||lookup.pointer.id!==pointer.id||lookup.pointer.expires!==pointer.expires||lookup.pointer.expires<=Date.now())return denied();
+  check();return read(stub(env,pointer.id),"https://public-session/session");
+ }
 async function registrationAlias(env:PublicSessionEnv,token:string,mode:"web"|"mcp",source?:{id:string;config:Config}){
  const shared=await manualAlias(env,token,"shared");
  const own=await manualAlias(env,token,mode),opposite=await manualAlias(env,token,mode==="web"?"mcp":"web");
@@ -296,6 +346,7 @@ async function githubPublicSession(request:Request,env:PublicSessionEnv,dispatch
   if(!await checkDelegation(delegation,mode,supplied,stored,"github-actions",persistent))return denied();
   const blocked=await quota(env,"read");if(blocked)return blocked;
   if(securityRead)return publicSecurityStatus(mode,"github-actions",persistent,stored.expires);
+  installFinalParent(delegation,request,mode,(_stop,read)=>read(object,storagePath),1,stored,persistent,()=>env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"&&env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED==="true"&&(!persistent||env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED==="true"));
   // Bound each MCP POST to a single JSON-RPC object, no batch amplification.
   if(mode==="mcp"&&request.method==="POST"){
    if(!/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||""))return json({error:"invalid_request"},415);
@@ -430,7 +481,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
  try{
   // Rate-limit before object lookup to prevent unauthenticated namespace churn.
   if(!(await env.PUBLIC_ADMISSION_LIMITER.limit({key:await hash((revoke||deleteConnection?"revoke:":"access:")+ (request.headers.get("cf-connecting-ip")||"unknown"))})).success)return json({error:"rate_limited"},429);
-  const mode=securityMode??checkMode??verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined;
+  const mode=securityMode??checkMode??verifyMode??connectionMode??(mcpRoute?"mcp":"web");let id:string,alias:string|undefined,sharedAlias:string|undefined,manualPointerExpiry:number|undefined;
   if(isDirectCredential(supplied)){
    // Direct provider PATs are only accepted on read-only data routes, never
    // on session registration, deletion, or saved-key management.
@@ -461,7 +512,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   else if(hex.test(supplied)&&supplied!==env.PUBLIC_SESSION_KEY){
    // Revocation has a separate edge bucket, not the shared daily read/manual quota.
    if(!revoke&&!deleteConnection){const limited=await quota(env,"manual");if(limited)return limited;}
-   alias=await manualAlias(env,supplied,"shared");
+   alias=await manualAlias(env,supplied,"shared");sharedAlias=alias;
    let lookup=await existingManual(env,alias);
    if(!lookup.connection.ok&&!lookup.pointer){alias=await manualAlias(env,supplied,mode);lookup=await existingManual(env,alias);}
    const {object:permanent,connection,pointer}=lookup;
@@ -475,6 +526,8 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
     if(!await checkDelegation(delegation,mode,supplied,saved as Stored,"circleci",true))return denied();
     const blocked=await quota(env,"read");if(blocked)return blocked;
     if(securityRead)return publicSecurityStatus(mode,"circleci",true);
+    // Legacy locators require shared-first precedence resolution again.
+    installFinalParent(delegation,request,mode,(stop,read)=>alias===sharedAlias?read(permanent,"https://public-session/connection"):finalManualRecord(env,sharedAlias!,alias!,stop,read),alias===sharedAlias?1:3,saved,true);
     const headers=new Headers(request.headers);headers.set("authorization","Bearer "+(mode==="mcp"?config.MCP_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN));
     if(browserMcp){const target=new URL(request.url);target.pathname="/mcp";headers.delete("origin");headers.delete("x-znect-browser");return await dispatch(new Request(new Request(target,request),{headers}),config);}
     const verifiedRequest=new Request(request,{headers});
@@ -487,7 +540,7 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
    }
    if(connection.status!==401&&connection.status!==404)return json({error:"session_store_unavailable"},503);
    if(deleteConnection||verifyConnection)return denied();
-   if(!pointer){if(allowLegacy&&(webRoute||mcpRoute)&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return legacyRead(request,env,mode,supplied);return json({error:"bridge_key_not_registered_or_expired"},401);}if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}
+   if(!pointer){if(allowLegacy&&(webRoute||mcpRoute)&&!revoke&&!deleteConnection&&!verifyConnection&&!checkConnection)return legacyRead(request,env,mode,supplied);return json({error:"bridge_key_not_registered_or_expired"},401);}if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;manualPointerExpiry=pointer.expires;}
   else return denied();
   // Expired or revoked capabilities must not drain the global read quota.
   const object=stub(env,id),saved=await object.fetch("https://public-session/session");
@@ -504,6 +557,8 @@ export async function publicSessionFetch(request:Request,env:PublicSessionEnv,di
   if(!await checkDelegation(delegation,mode,supplied,stored,"circleci",false))return denied();
   const blocked=await quota(env,"read");if(blocked)return blocked;
   if(securityRead)return publicSecurityStatus(mode,"circleci",false,stored.expires);
+  // Recheck manual alias precedence and exact pointer before the stored session.
+  installFinalParent(delegation,request,mode,(stop,read)=>alias?finalManualRecord(env,sharedAlias!,alias,stop,read,{id,expires:manualPointerExpiry!}):read(object,"https://public-session/session"),alias?(alias===sharedAlias?3:5):1,stored,false);
   if(browserMcp){
    // Exact same-origin HTTPS and explicit bearer capability already checked.
    // Preserve the external MCP route's own origin validation; only this
