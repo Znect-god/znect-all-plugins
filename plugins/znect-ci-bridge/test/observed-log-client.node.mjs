@@ -8,7 +8,7 @@ import {collectObservedLog,privateFileSink} from "../scripts/observed-log-client
 const token="fixture-web-credential-123456",origin="https://bridge.example";
 const cc={provider:"circleci",projectId:"fixture-project",connectionId:"fixture-connection",jobId:"01234567-89ab-cdef-0123-456789abcdef",step:0,execution:0,stream:"stdout"};
 const gh={provider:"github-actions",projectId:cc.projectId,connectionId:cc.connectionId,jobId:"gha-job:123:2:456",repositoryId:99};
-const text="first\nsecond 🌍\nthird\n";
+const text="first\n"+"x".repeat(249)+"🌍\n"+("second line\n").repeat(45);
 function fixture(scope=cc,body=text,{prefix=false,mutate=(r)=>r,statusAt=null}={}){
  const key=scope.provider==="circleci"?[scope.projectId,scope.connectionId,scope.jobId,scope.step,scope.execution,scope.stream]:["github-actions",scope.projectId,scope.connectionId,scope.repositoryId,scope.jobId,"job_combined_log"];
  const snapshot=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(JSON.stringify(key))+"\0").update(body).update("\0"+(prefix?"1":"0")).digest("hex");
@@ -16,7 +16,7 @@ function fixture(scope=cc,body=text,{prefix=false,mutate=(r)=>r,statusAt=null}={
  const fetcher=async(url,init)=>{
   calls++;const u=new URL(url),q=u.searchParams;assert.equal(u.origin,origin);assert.equal(init.method,"GET");assert.equal(init.headers.Authorization,"Bearer "+token);assert.equal(init.redirect,"error");assert.equal(init.credentials,"omit");assert(!url.includes(token));
   assert.equal(q.get("project_id"),scope.projectId);assert.equal(q.get("connection_id"),scope.connectionId);assert.equal(q.get("view"),"range");assert.equal(q.get("log_version"),"2");
-  const offset=Number(q.get("offset")),maxChars=Number(q.get("max_chars"));
+  const offset=Number(q.get("offset")),maxChars=Number(q.get("max_chars"));assert(maxChars>=256&&maxChars<=30000);
   if(offset)assert.equal(q.get("snapshot"),snapshot);else assert.equal(q.get("snapshot"),null);
   if(scope.provider==="circleci"){assert.equal(u.pathname,"/api/v1/jobs/"+scope.jobId+"/logs");assert.equal(q.get("step_num"),String(scope.step));assert.equal(q.get("execution"),String(scope.execution));assert.equal(q.get("stream"),scope.stream);}
   else assert.equal(u.pathname,"/api/v1/github-actions/jobs/"+scope.jobId+"/logs");
@@ -30,7 +30,7 @@ function fixture(scope=cc,body=text,{prefix=false,mutate=(r)=>r,statusAt=null}={
  return {fetcher,snapshot,calls:()=>calls};
 }
 function sink(){let staged="",published=null,aborts=0;return {write(s){staged+=s;},commit(){published=staged;},abort(){staged="";aborts++;},state:()=>({staged,published,aborts})};}
-const run=(f,s,scope=cc,options={})=>collectObservedLog({origin,scope,token,sink:s,fetcher:f.fetcher,maxChars:7,...options});
+const run=(f,s,scope=cc,options={})=>collectObservedLog({origin,scope,token,sink:s,fetcher:f.fetcher,maxChars:256,...options});
 for(const scope of [cc,gh])test(scope.provider+" exact observed Unicode log and snapshot",async()=>{const f=fixture(scope),s=sink(),r=await run(f,s,scope);assert.equal(s.state().published,text);assert.equal(r.snapshot,f.snapshot);assert.equal(r.pages,f.calls());assert(r.pages>1);assert.equal(r.complete_observed_view,true);assert.equal(r.provider_full_log_verified,false);assert.equal(r.source_bytes_read_sum,Buffer.byteLength(text)*r.pages);});
 test("empty observed log",async()=>{const s=sink(),f=fixture(cc,"");const r=await run(f,s);assert.equal(r.pages,1);assert.equal(s.state().published,"");});
 test("prefix requires explicit opt-in and never claims complete provider log",async()=>{let s=sink();await assert.rejects(run(fixture(cc,text,{prefix:true}),s),{code:"bounded_prefix_requires_opt_in"});assert.equal(s.state().published,null);s=sink();const r=await run(fixture(cc,text,{prefix:true}),s,cc,{allowPrefix:true});assert.equal(r.coverage,"bounded_provider_prefix");assert.equal(r.provider_full_log_verified,false);});
@@ -60,3 +60,5 @@ test("wrong registered GitHub repository ID fails final snapshot check",async()=
 test("caller scope mutation cannot change a running request identity",async()=>{const f=fixture(),scope={...cc},s=sink();await run({fetcher:async(...a)=>{const r=await f.fetcher(...a);scope.execution=99;return r;}},s,scope);assert.equal(s.state().published,text);});
 test("invalid configuration also clears private staging",async()=>{const s=sink();await assert.rejects(run(fixture(),s,cc,{origin:"http://bridge.example"}),{code:"invalid_origin"});assert.equal(s.state().aborts,1);});
 test("hung response stream aborts and does not publish",async()=>{const s=sink();let cancelled=false;const keep=setInterval(()=>{},100);try{const stream=new ReadableStream({pull(){return new Promise(()=>{});},cancel(){cancelled=true;}});await assert.rejects(run({fetcher:async()=>new Response(stream,{headers:{"content-type":"application/json"}})},s,cc,{deadlineMs:35}),{code:"cancelled_or_deadline"});assert(cancelled);}finally{clearInterval(keep);}assert.equal(s.state().published,null);});
+
+test("invalid server range and execution bounds denied before network",async()=>{const f=fixture(),s=sink();await assert.rejects(run(f,s,cc,{maxChars:255}),{code:"invalid_client_options"});await assert.rejects(run(f,s,cc,{maxChars:30001}),{code:"invalid_client_options"});await assert.rejects(run(f,s,{...cc,execution:10001}),{code:"invalid_scope"});assert.equal(f.calls(),0);});
