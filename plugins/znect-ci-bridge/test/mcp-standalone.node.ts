@@ -206,3 +206,26 @@ test("GitHub-only independent MCP exposes only read tools, never CircleCI or bin
   assert.equal(result.result.structuredContent.provider,"github-actions");assert.ok(!JSON.stringify(result).includes(token));
  }finally{globalThis.fetch=saved;}
 });
+
+test("independent MCP catalog v2 pages high-cardinality metadata, requires scoped snapshot and detects drift",async()=>{
+ const original=globalThis.fetch,pid="123e4567-e89b-42d3-a456-426614174000",jid="123e4567-e89b-42d3-a456-426614174003",wid="123e4567-e89b-42d3-a456-426614174002";
+ let requests=0,count=121;
+ globalThis.fetch=async input=>{
+  requests++;const u=new URL(String(input));assert.equal(u.origin,"https://circleci.com");
+  if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+  if(u.pathname==="/api/v3/jobs/"+jid)return Response.json({data:{id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",outcome:"success"}}});
+  if(u.pathname==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:Array.from({length:count},(_,i)=>({id:"row-"+i,attributes:{path:"build/"+String(i).padStart(4,"0")+".zip",execution:0,url:"https://fixture.s3.amazonaws.com/private?signature=secret"}})),page:{next:null}});
+  throw Error("unexpected provider fetch");
+ };
+ try{
+  const args={project_id:"forge",connection_id:"circle",job_id:jid,download_info:"descriptor-v1",catalog_version:2,catalog_limit:40};
+  const get=async(extra:Record<string,unknown>={})=>(await rpc("tools/call",{name:"list_job_artifacts",arguments:{...args,...extra}})).result;
+  const bad=await get({catalog_offset:40});assert.equal(bad.isError,true);assert.equal(requests,0);
+  const a=await get();assert.equal(a.isError??false,false);const first=a.structuredContent;
+  assert.deepEqual(first,JSON.parse(a.content[0].text));assert.equal(first.artifacts.length,40);assert.equal(first.artifact_catalog.observed_total,121);assert.equal(first.artifact_catalog.next_offset,40);
+  assert.equal(first.artifact_transfer.raw_binary_in_mcp,false);assert.doesNotMatch(JSON.stringify(a),/signature=secret/);
+  const b=await get({catalog_offset:40,catalog_snapshot:first.artifact_catalog.snapshot});assert.equal(b.isError??false,false);assert.equal(b.structuredContent.artifact_catalog.offset,40);
+  assert.notEqual(b.structuredContent.artifacts[0].path,first.artifacts[0].path);
+  count=122;const c=await get({catalog_offset:40,catalog_snapshot:first.artifact_catalog.snapshot});assert.equal(c.isError,true);assert.equal(c.structuredContent.error,"artifact_catalog_snapshot_changed");
+ }finally{globalThis.fetch=original;}
+});
