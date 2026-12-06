@@ -2,6 +2,7 @@
 // Never publishes raw private CI output, tokens, arbitrary paths or identifiers.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { readCacheReports, cacheDiagnosticsSelfTest } from "./cibridge-cache-diagnostics.mjs";
 const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -213,6 +214,7 @@ async function inspect(q,get,hash){
    }catch(e){if(safeCode(e)==="http_429")throw e;rec.error=safeCode(e);}
    result.artifacts.push(rec);
   }
+  result.artifacts.push(...await readCacheReports(read,jobPath,scope,m.id,a.artifacts));
  }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
  result.observed=[...observed].sort();
  result.log_reads=result.steps.flatMap(x=>Object.values(x.streams)).filter(x=>x.read&&x.chars>0).length;
@@ -289,7 +291,7 @@ async function selfTest(){
  for(const bad of [{...summary,recipe_sha:"0".repeat(40)},{...summary,request_id:"wrong"},{...summary,source_commit:"0".repeat(40)},{...summary,stages:summary.stages.map((s,i)=>i===0?{...s,exit_code:false}:s)},{...summary,locks:summary.locks.map((s,i)=>i===0?{...s,packages:247}:s)},{...summary,deployment_performed:true}]){let rejected=false;try{verifyCentralSummary(bad,h);}catch(e){rejected=e.message==="central_summary_invalid";}assert(rejected);}
  await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifact")?{...await centralFixture(p,x),truncated:true}:centralFixture(p,x),h),"central_artifact_identity");
  await reject(()=>inspect(cq,async(p,x)=>p.endsWith("/artifacts")?{...base,artifacts:[{path:"cibridge-acceptance-report/summary.json"},{path:"0/cibridge-acceptance-report/summary.json"}]}:centralFixture(p,x),h),"central_artifact_identity");
- return "15/15 baseline + exact central receipt";
+ return "15/15 baseline + exact central receipt + cache "+await cacheDiagnosticsSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
