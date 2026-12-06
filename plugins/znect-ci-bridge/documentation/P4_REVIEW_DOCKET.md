@@ -44,3 +44,37 @@ Reused exact engineering run [47688270781](https://github.com/Znect-god/znect-al
 Actual original notice file SHA-256 and size, exact inventory path set, installed version/license versus respective packaged locks, count reconciliation: Combined 160 installed / 248 locked, 146 notices; Public 160/248, 146 notices; MCP 14/40, 13 notices; Standard 78/157, 67 notices. Total 372 notice file instances (overlap included), 412 installed rows across editions. Standard/MCP SBOM path/version multisets match all 78+14=92 installed records. Initial audit script assumed a root package-lock in unified source; corrected to use exact Combined/Public template locks, then entire check reran PASS. Bundle evidence reports 4 Combined / 5 Public / 0 Standard positively observed bundled packages, no missing notices in those reported bundle sets. Bundle evidence ZIPs contain metadata and checksum declarations, not executable JS; actual bundle JS rehash and independent import verification NOT RUN. Review flags remain 23 Combined + 23 Public + 18 Standard + 1 MCP (overlap; not 65 unique findings), including absent top-level notice and specific obligations outside observed bundle. This is actual local package integrity evidence, not independent legal clearance, source authenticity, security sign-off or approval of commercial grants. Existing license/catalog unchanged.
 
 P4 archive/manifest/notice integrity subgate PASS. Independent qualified legal/security review, private signed relay on eligible current runtime, attributable metrics remain OPEN. P2 dedicated hosted intake and P3 real client/device, full-provider log and large transfer evidence remain open; P5 final exact central acceptance not run. No new CircleCI, new branch, deployment, runtime or stable 1.0 change. Next eligible independent acceptance only; do not replay already accepted trials or generate paid builds merely to create large files.
+
+
+## 07.12.2026 — P4 independent local package verifier and review-flag triage (internal)
+
+Reconfirmed all 16 downloaded ZIP SHA256 and CRC; source package source_sha=673f29ede295bf2968da62858fdf4a50fd4b523d. Actual Node22.16.0 verifier used an extracted original source archive: verify-product.mjs Git blob51315eb926b7e86d1d0d9c88f20019feaec82dc0 and stage-technology-docs.mjs b6396d53608aa48fbb481c3f2aa090777c921abc matched immutable Git source. Native verifier PASS: 284 files and 14 technology records, authenticity_verified=false/live_verified=false. Seven local controls (one unmodified positive and six negative copies): changed README byte, missing file, unexpected file, symlink, duplicate manifest path and incorrect expected source SHA all rejected; no original artifact modification. This is an integrity test, not a signature/authenticity check.
+
+Actual downloaded inventories Combined/Public/Standard/MCP: 281 absent entries across the four inventories, all flagged optional; zero absent nonoptional entries. Of 65 review flag instances, deduplication by package name + exact installed version + declared license + reason yields 24 distinct flags across 22 package-version pairs (17 no top-level notice, 7 specific obligations). Six distinct flags occur in at least one non-dev installed entry; remaining 18 dev-only in these inventories, not necessarily absent from every future build. None of the three supplied bundle reports marks a review item with positive bundled bytes; their recorded external imports are node:async_hooks, node:crypto, node:zlib and cloudflare:workers (edition dependent), and other_positive_inputs empty. This is metadata observation, not an independent executable-module or legal review. The standalone MCP install is not covered by the Worker bundle reports.
+
+| Exact package version | Declared license | Reason | Non-dev present in evidence |
+|---|---|---|---|
+| @cfworker/json-schema 4.1.6 | MIT | no top-level notice | yes |
+| @cloudflare/kv-asset-handler 0.5.0 | MIT OR Apache-2.0 | no top-level notice | no |
+| @cloudflare/unenv-preset 2.16.2 | MIT OR Apache-2.0 | no top-level notice | no |
+| @cloudflare/workerd-linux-64 1.20261110.1 | Apache-2.0 | no top-level notice | no |
+| @cloudflare/workers-types 5.20261110.1 | MIT OR Apache-2.0 | no top-level notice | no |
+| @esbuild/linux-x64 0.25.12 | MIT | no top-level notice | no |
+| @esbuild/linux-x64 0.28.2 | MIT | no top-level notice | no |
+| @img/sharp-libvips-linux-x64 1.3.4 | LGPL-3.0-or-later | no top-level notice; specific obligation | no |
+| @img/sharp-libvips-linuxmusl-x64 1.3.4 | LGPL-3.0-or-later | no top-level notice; specific obligation | no |
+| @img/sharp-wasm32 0.35.5 | Apache-2.0 AND LGPL-3.0-or-later AND MIT | specific obligation | no |
+| @napi-rs/wasm-runtime 1.2.6 | MIT | no top-level notice | yes |
+| @rolldown/binding-linux-x64-gnu 1.2.19 | MIT | no top-level notice | no |
+| @rolldown/binding-linux-x64-gnu 1.3.2 | MIT | no top-level notice | yes |
+| @rolldown/binding-linux-x64-musl 1.2.19 | MIT | no top-level notice | no |
+| @rolldown/binding-linux-x64-musl 1.3.2 | MIT | no top-level notice | yes |
+| caniuse-lite 1.0.30001826 | CC-BY-4.0 | specific obligation | yes |
+| lightningcss 1.33.0 | MPL-2.0 | specific obligation | yes |
+| lightningcss-linux-x64-gnu 1.33.0 | MPL-2.0 | specific obligation | no |
+| lightningcss-linux-x64-musl 1.33.0 | MPL-2.0 | specific obligation | no |
+| miniflare 5.20261110.0-beta | MIT | no top-level notice | no |
+| workerd 1.20261110.1 | Apache-2.0 | no top-level notice | no |
+| wrangler 4.160.0 | MIT OR Apache-2.0 | no top-level notice | no |
+
+Reviewer priority: exact upstream license/notice provenance for six non-dev flags, then actual dev/binary redistribution scope and LGPL/MPL/CC-BY/Apache obligations. Missing top-level notice is an evidence gap, not proof of unlawful distribution. Do not copy generic license text as proof of upstream compliance, change dependency versions or expand ZTAL grants solely to clear flags. No new runtime or dependency change; no new CI or deployment. P4 internal package verifier and flag reconciliation PASS; independent reviewer, actual executable-bundle rehash, private relay and attributable metrics remain OPEN. P2 dedicated intake/P3 external client/device and full-provider/multi-GB evidence/P5 final central/admin gates unchanged. AI Core previous archive checkpoint atomically written as MEM-645, commit d51b4e3e5e8d8521f1514bcc523957f2286df7a9; both group and index read back with same ID.
