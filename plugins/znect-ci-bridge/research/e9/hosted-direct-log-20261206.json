@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "scope": "actual_hosted_direct_log",
+  "workflow_run": 47652711503,
+  "job_id": 146092132398,
+  "request_commit": "6daf6cc7bf9c3b500dc07b395245f1b6e4b55fc8",
+  "controller_commit": "6573d1c7f3c33f463b70becd7a36193a538ebde1",
+  "receipt": {
+    "receipt_version": 2,
+    "request_id": "e9-hosted-direct-log-20261206-01",
+    "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+    "transport": "web-rest+mcp-protocol",
+    "executor": "protected-github-actions",
+    "direct_chat_http": false,
+    "checks": {
+      "health": true,
+      "anonymous_denied": true,
+      "session": true,
+      "scope": true,
+      "wrong_mode": true,
+      "foreign_scope": true,
+      "runs": true,
+      "mcp_catalog": true,
+      "mcp_wrong_mode": true,
+      "hosted_direct_log": true,
+      "repeat_authenticated_read": true
+    },
+    "evidence": {
+      "foreign_scope_http": 404,
+      "run_count": 30,
+      "direct_progress": {
+        "step": "complete",
+        "reference_units": 22340
+      },
+      "direct_log": {
+        "scope": "current_hosted_exact_log",
+        "client_blob": "5a8bfaec057aa170902e4c0fd8e947d971bf9284",
+        "job_sha256": "84388ae0fbbbdd253d9a1529b1ee64c32e4f8b40919d2ab29a8ed1dec30b74e2",
+        "workflow_sha256": "0e49a29e104560afbe8e97e0446a3b05d51c6c4b1e2d04cb1112b77ef46c6b56",
+        "step": 103,
+        "execution": 0,
+        "observed_units": 22340,
+        "observed_lines": 296,
+        "pages": 3,
+        "bytes": 22340,
+        "sha256": "555ca0c865e71e905477bcba848b0a2c076dd65e5b4df0a22904e1499f19b01e",
+        "snapshot_verified": true,
+        "reference_bytes_match": true,
+        "provider_full_log_verified": false,
+        "private_file_and_cleanup_verified": true,
+        "wrong_mode_no_publication": true,
+        "source_bytes_read_sum": 67908,
+        "elapsed_ms": 1687
+      }
+    },
+    "cleanup": "confirmed",
+    "complete": true
+  }
+}
