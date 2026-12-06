@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "64c8fc12f54dbcfc5caceaf55fef002f7d65e02c",
+    "license_git_blob_sha1": "589e4ac60abdf2c240a591452878dbff3e0ce4e5",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "64c8fc12f54dbcfc5caceaf55fef002f7d65e02c",
+    "license_git_blob_sha1": "589e4ac60abdf2c240a591452878dbff3e0ce4e5",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
-    "catalog_git_blob_sha1": "b8533311f14ea0d5805b41797d4222cb74e6f559",
+    "catalog_git_blob_sha1": "d2157f1c8377180e188fb1a9d4f8397b07e86aa6",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -976,6 +976,40 @@
           "independently_downloaded": false,
           "conclusion": "failure",
           "subexperiment": "cancellation_pass"
+        }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "4485f35253ab9feeda310133716f0d5b683f6754",
+        "harness": "research/e9/streamguard-oauth-expiry-workerd.mjs",
+        "git_blob": "9315eee1214862512791d78dabc4f95e507fb402",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-expiry-prepare.mjs",
+            "git_blob": "8c9a7de41be5f04c9d6a534e17546a4861ff76bc"
+          },
+          {
+            "path": "research/e9/streamguard-oauth-dual-prepare.mjs",
+            "git_blob": "0a04352cf8f4bc451f1c28974995d5fb06401d67"
+          }
+        ],
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "8 comparison+28 controls, all4 in-flight natural expiry candidate401/no marker, baseline200. Saved token expires with active parent; temporary token and parent expire together. Time-scaled fixture preserves minimum60s; no default-duration, independent parent-only, hosted or physical cancellation proof.",
+        "receipt": "research/e9/streamguard-oauth-expiry-ci-20261206.json",
+        "receipt_blob": "c69da89719dca443c0324ced5ff2e33241e497ed",
+        "candidate_source_sha256": "900e0198d7080e2721ac203cfc055cb206f2529139d47d23ed573f477245cc7e",
+        "additional_candidate_sources": {
+          "src/public-sessions.ts": "9ccaeb3cf688169d369a3762c2b8ac2571387af01c2b0189349ead469a61fe47",
+          "src/public-oauth.ts": "900e0198d7080e2721ac203cfc055cb206f2529139d47d23ed573f477245cc7e"
+        },
+        "ci_receipt": {
+          "run_id": 47622870260,
+          "job_id": 145997666135,
+          "artifact_id": 15976711616,
+          "source_revision": "4485f35253ab9feeda310133716f0d5b683f6754",
+          "archive_sha256": "90b678e4abd2105e67f9b00b662f37460122dbeb1692bbb92916d5e842bc3470",
+          "independently_downloaded": false
         }
       }
     ]

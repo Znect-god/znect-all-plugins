@@ -43,14 +43,17 @@ patch('src/public-sessions.ts',s=>{
  s=replace(s,'async function registrationAlias(env:PublicSessionEnv,token:string,mode:"web"|"mcp",source?:{id:string;config:Config}){',helper+'\nasync function registrationAlias(env:PublicSessionEnv,token:string,mode:"web"|"mcp",source?:{id:string;config:Config}){');
  s=replace(s,'lookup:()=>Promise<Response>,original:{envelope:{iv:string;data:string};expires?:number},persistent:boolean,enabled:()=>boolean=()=>true,fallback=false','lookup:(stop:AbortSignal)=>Promise<Response>,original:{envelope:{iv:string;data:string};expires?:number},persistent:boolean,enabled:()=>boolean=()=>true');
  s=replace(s,'  if(fallback){d.registerFinalParent(null);return;}\n','');
+ s=replace(s,' // One extra exact storage lookup reserved per initially admitted request.',' // One final parent closure per initially admitted request. Fixed paths:\n // direct/shared saved: 1 read; shared temporary or legacy saved: <=3;\n // legacy temporary: <=5. No retry or additional public admission.');
  s=replace(s,'  d.registerFinalParent(async()=>{','  d.registerFinalParent(async stop=>{');
  s=replace(s,'const valid=()=>!r.signal.aborted&&enabled()','const valid=()=>!r.signal.aborted&&!stop.aborted&&enabled()');
- s=replace(s,'const response=await lookup();','const response=await lookup(stop);');
+ s=replace(s,'const response=await lookup();','const response=await lookup(stop);\n    if(stop.aborted){try{void response.body?.cancel().catch(()=>{});}catch{}return 503;}');
  s=replace(s,'let id:string,alias:string|undefined;','let id:string,alias:string|undefined,sharedAlias:string|undefined,manualPointerExpiry:number|undefined;');
- s=replace(s,'alias=await manualAlias(env,supplied,"shared");\n    let lookup=','alias=await manualAlias(env,supplied,"shared");sharedAlias=alias;\n    let lookup=');
+ s=replace(s,'alias=await manualAlias(env,supplied,"shared");\n   let lookup=','alias=await manualAlias(env,supplied,"shared");sharedAlias=alias;\n   let lookup=');
+ s=replace(s,'    // Legacy mode-specific locators require full precedence resolution again.','    // Legacy locators require shared-first precedence resolution again.');
  s=replace(s,'installFinalParent(delegation,request,mode,()=>permanent.fetch("https://public-session/connection"),saved,true,()=>true,alias!==await manualAlias(env,supplied,"shared"));',
  'installFinalParent(delegation,request,mode,stop=>alias===sharedAlias?permanent.fetch("https://public-session/connection"):finalManualRecord(env,sharedAlias!,alias!,stop),saved,true);');
  s=replace(s,'if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;}','if(!hex.test(pointer.id)||pointer.expires<=Date.now())return denied();id=pointer.id;manualPointerExpiry=pointer.expires;}');
+ s=replace(s,'  // Temporary manual aliases can be promoted or replaced independently.\n  // Retain full proof for these and do not claim a one-read shortcut.','  // Recheck manual alias precedence and exact pointer before the stored session.');
  s=replace(s,'installFinalParent(delegation,request,mode,()=>object.fetch("https://public-session/session"),stored,false,()=>true,!!alias);',
  'installFinalParent(delegation,request,mode,stop=>alias?finalManualRecord(env,sharedAlias!,alias,stop,{id,expires:manualPointerExpiry!}):object.fetch("https://public-session/session"),stored,false);');
  return s;

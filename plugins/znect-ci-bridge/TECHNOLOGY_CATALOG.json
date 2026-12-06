@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "c1040ad11589305ff01c9b838b0c4a67f713e8c6",
+      "guide_git_blob_sha1": "637a3853e3cab61e7268e30f04312d0a60191fda",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -783,6 +783,40 @@
             "independently_downloaded": false,
             "conclusion": "failure",
             "subexperiment": "cancellation_pass"
+          }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "4485f35253ab9feeda310133716f0d5b683f6754",
+          "harness": "research/e9/streamguard-oauth-expiry-workerd.mjs",
+          "git_blob": "9315eee1214862512791d78dabc4f95e507fb402",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-oauth-expiry-prepare.mjs",
+              "git_blob": "8c9a7de41be5f04c9d6a534e17546a4861ff76bc"
+            },
+            {
+              "path": "research/e9/streamguard-oauth-dual-prepare.mjs",
+              "git_blob": "0a04352cf8f4bc451f1c28974995d5fb06401d67"
+            }
+          ],
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "8 comparison+28 controls, all4 in-flight natural expiry candidate401/no marker, baseline200. Saved token expires with active parent; temporary token and parent expire together. Time-scaled fixture preserves minimum60s; no default-duration, independent parent-only, hosted or physical cancellation proof.",
+          "receipt": "research/e9/streamguard-oauth-expiry-ci-20261206.json",
+          "receipt_blob": "c69da89719dca443c0324ced5ff2e33241e497ed",
+          "candidate_source_sha256": "900e0198d7080e2721ac203cfc055cb206f2529139d47d23ed573f477245cc7e",
+          "additional_candidate_sources": {
+            "src/public-sessions.ts": "9ccaeb3cf688169d369a3762c2b8ac2571387af01c2b0189349ead469a61fe47",
+            "src/public-oauth.ts": "900e0198d7080e2721ac203cfc055cb206f2529139d47d23ed573f477245cc7e"
+          },
+          "ci_receipt": {
+            "run_id": 47622870260,
+            "job_id": 145997666135,
+            "artifact_id": 15976711616,
+            "source_revision": "4485f35253ab9feeda310133716f0d5b683f6754",
+            "archive_sha256": "90b678e4abd2105e67f9b00b662f37460122dbeb1692bbb92916d5e842bc3470",
+            "independently_downloaded": false
           }
         }
       ]
