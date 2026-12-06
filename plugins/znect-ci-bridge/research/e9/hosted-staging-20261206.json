@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "scope": "isolated_e9_hosted_acceptance",
+  "source_commit": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+  "observed_on": "2026-12-06",
+  "provider_summary_source": "e853a8d11faaf8d9e1c9f974fdfa71ce3dea6355",
+  "receipts": {
+    "initial_failure": {
+      "job_id": 146088887709,
+      "data": "E6_STAGING_UPDATE_FAILED latest_changed"
+    },
+    "reconciliation": {
+      "job_id": 146089257717,
+      "data": {
+        "e8_observability_settings": {
+          "complete": true,
+          "versions": {
+            "latest_version": "888f58f1-de3c-4464-a51e-f8dabf3e78d0",
+            "latest_source": "b14efbe0be81ef5883b0a50a089ad774ca724e5f",
+            "latest_is_active": false,
+            "metadata_matches_active": false,
+            "active_metadata_verified": true
+          },
+          "source_sha": "b14efbe0be81ef5883b0a50a089ad774ca724e5f",
+          "active_version": "de7d4767-3dd0-4351-957e-356fc1ee45ea",
+          "allocation_unchanged": true,
+          "settings": {
+            "observability_enabled": null,
+            "head_sampling_rate": null,
+            "logs_enabled": null,
+            "invocation_logs": null,
+            "logs_persist": null,
+            "logs_sampling_rate": null,
+            "redact_query_string": null,
+            "traces_enabled": null,
+            "traces_persist": null,
+            "agents_enabled": null,
+            "logpush": false,
+            "has_tail_consumers": false,
+            "has_log_destinations": null,
+            "has_trace_destinations": null
+          },
+          "mutated": false,
+          "scope": "current_combined_script_version_settings_not_attributed_to_active_or_historical_version"
+        }
+      }
+    },
+    "upload": {
+      "job_id": 146089752011,
+      "data": {
+        "e6_staging_inactive_upload": {
+          "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+          "version_id": "ff7de22f-0589-402f-87e3-8f02d4f59138",
+          "baseline_version": "de7d4767-3dd0-4351-957e-356fc1ee45ea",
+          "baseline_deployment": "5b4c7e98-c2fc-4f6b-bc31-caf178394ad7",
+          "resources_verified": true,
+          "activated": false,
+          "production_changed": false,
+          "rollback_available": true
+        }
+      }
+    },
+    "activation": {
+      "job_id": 146090013751,
+      "data": {
+        "e6_staging_activated": {
+          "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+          "version_id": "ff7de22f-0589-402f-87e3-8f02d4f59138",
+          "deployment_id": "65a26dcf-8a9c-4f1e-8968-1be7b7f14b66",
+          "resources_verified": true,
+          "health_verified": true,
+          "activated": true,
+          "production_changed": false,
+          "rollback_available": true
+        }
+      }
+    },
+    "hosted": {
+      "job_id": 146090326743,
+      "data": {
+        "receipt_version": 2,
+        "request_id": "e9-staging-central-21-receipt-20261206-01",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "transport": "web-rest+mcp-protocol",
+        "executor": "protected-github-actions",
+        "direct_chat_http": false,
+        "checks": {
+          "health": true,
+          "anonymous_denied": true,
+          "session": true,
+          "scope": true,
+          "wrong_mode": true,
+          "foreign_scope": true,
+          "runs": true,
+          "mcp_catalog": true,
+          "mcp_wrong_mode": true,
+          "exact_receipt": true,
+          "repeat_authenticated_read": true
+        },
+        "evidence": {
+          "foreign_scope_http": 404,
+          "run_count": 30,
+          "central": {
+            "job_status": "success",
+            "run_sha256": "0295f4160294866a33c1aa9b0e687b0f050b076e71f6d4f882ae35ad8f3af33c",
+            "workflow_sha256": "3c7ee96c6dd507adc42379c497cfb1d6d74303aa88d0d0e787f213c9fdf92e0d",
+            "job_sha256": "c8abe50bc46a7e03c0ef0975f28815fd276b765f09369f3ea2a9a8072aa9c251",
+            "provider_catalog_recipe_verified": false,
+            "web_mcp_identical": true,
+            "prior_verified_web_digest_match": true,
+            "summary_sha256": "201ee075bbfe6056db43fcf9ee697194ebad670d0a51c4fe61af7b4fc3ff9c48",
+            "summary_chars": 2639,
+            "artifact_reads": 2
+          }
+        },
+        "cleanup": "confirmed",
+        "complete": true
+      }
+    }
+  }
+}
