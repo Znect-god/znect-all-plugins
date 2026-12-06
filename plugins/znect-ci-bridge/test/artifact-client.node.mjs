@@ -115,8 +115,9 @@ test("actual isolated Public Worker: binary client scope, integrity and revocati
  " }",
  " for(const kind of ['circleci-temporary','github-temporary']){",
  "  const s=await session(a,kind);reset(a,'corrupt');const path=join(dir,kind+'-corrupt.bin'),t=transport(a,s);",
- "  await assert.rejects(collect(a,s,t,path),e=>['artifact_digest_mismatch','artifact_stream_interrupted','artifact_size_mismatch','artifact_unavailable','network_or_tls_failure'].includes(e.code));",
- "  assert.throws(()=>readFileSync(path),{code:'ENOENT'});assert.deepEqual(a.rejections,[]);rows.push({kind,scenario:'corrupt_payload',published:false});await revoke(a,s);",
+ "  let code;await assert.rejects(collect(a,s,t,path),e=>{code=e.code;return s.github?['artifact_digest_mismatch','artifact_stream_interrupted','artifact_size_mismatch','artifact_unavailable','network_or_tls_failure'].includes(code):code==='artifact_digest_mismatch';});",
+ "  const storage=s.github?'https://productionresultssa1.blob.core.windows.net/artifacts/build.zip':'https://fixture-artifacts.s3.amazonaws.com/build.bin';assert.equal(a.calls.filter(p=>p===storage).length,1);assert.equal(t.count(),s.github?2:3);",
+ "  assert.throws(()=>readFileSync(path),{code:'ENOENT'});assert.deepEqual(a.rejections,[]);rows.push({kind,scenario:'corrupt_payload',published:false,storage_reads:1,error_code:code});await revoke(a,s);",
  " }",
  " assert.equal(rows.length,10);console.log(JSON.stringify({kind:'artifact-client-workerd',source:process.env.GITHUB_SHA??null,bundle_sha256:bundleHashes,rows,external_network:false,hosted_verified:false}));",
  "}finally{for(const a of active){a.providerGate.resolve();a.verifyGate.resolve();a.abortGate.resolve();}await Promise.allSettled(active.map(a=>a.mf.dispose()));rmSync(dir,{recursive:true,force:true});}",
@@ -131,3 +132,5 @@ test("actual isolated Public Worker: binary client scope, integrity and revocati
   console.log(JSON.stringify(receipt));
  }finally{rmSync(generated,{force:true});}
 });
+
+test("Web credential accidentally used as URL scope or host is rejected before transport",async()=>{for(const opts of [{scope:{...cc,projectId:token}},{scope:{...cc,artifactPath:"reports/"+token+".bin"}},{origin:"https://"+token+".example"},{origin:"https://Fixture-Web-Credential-123456.example",token:"Fixture-Web-Credential-123456"}]){const f=fixture(cc),s=sink();await assert.rejects(collectArtifact({origin,scope:cc,token,sink:s,fetcher:f.fetcher,expectedSha256:digest,...opts}),{code:"credential_in_target"});assert.equal(f.calls.length,0);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);}});

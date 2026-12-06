@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync,spawnSync } from "node:child_process";
 import { mkdtempSync,readFileSync,existsSync,rmSync,writeFileSync,symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
@@ -43,6 +43,17 @@ describe("unified source distribution",()=>{
       expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
+      expect(manifest.direct_clients).toEqual({runtime:"Node.js 22+",access:"independent_authorized_web",logs:"scripts/observed-log-client.mjs",artifacts:"scripts/artifact-client.mjs",hosted_verified:false});
+      const clientPaths=["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"];
+      for(const path of clientPaths){
+        expect(readFileSync(join(dest,path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
+        expect(readFileSync(join(dest,"standard",path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
+        expect(existsSync(join(dest,"mcp",path))).toBe(false);
+        if(path.endsWith(".mjs"))for(const cwd of [dest,join(dest,"standard")]){
+          const result=spawnSync(process.execPath,[join(cwd,path)],{cwd,encoding:"utf8",env:{...process.env,ZNECT_WEB_TOKEN:""}});
+          expect(result.status).toBe(1);expect(result.stdout).toBe("");expect(JSON.parse(result.stderr)).toEqual({error:"usage_config_json_and_new_output_path",retry_after:null});
+        }
+      }
       const aiGuide="documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md";
       const guide=readFileSync(resolve(aiGuide),"utf8");
       for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,aiGuide),"utf8")).toBe(guide);
@@ -87,6 +98,11 @@ describe("unified source distribution",()=>{
       expect(verify).toThrow();
       writeFileSync(noticePath,originalNotice);writeFileSync(checksumPath,originalSums);
       expect(JSON.parse(verify()).integrity).toBe("passed");
+      const clientPath=join(dest,"standard","scripts","artifact-client.mjs"),clientOriginal=readFileSync(clientPath);
+      rmSync(clientPath);writeFileSync(checksumPath,originalSums.split("\n").filter(line=>!line.endsWith("  standard/scripts/artifact-client.mjs")).join("\n"));expect(verify).toThrow();
+      writeFileSync(clientPath,clientOriginal);writeFileSync(checksumPath,originalSums);
+      writeFileSync(clientPath,"// changed");writeFileSync(checksumPath,originalSums.split("\n").map(line=>line.endsWith("  standard/scripts/artifact-client.mjs")?createHash("sha256").update(readFileSync(clientPath)).digest("hex")+"  standard/scripts/artifact-client.mjs":line).join("\n"));expect(verify).toThrow();
+      writeFileSync(clientPath,clientOriginal);writeFileSync(checksumPath,originalSums);expect(JSON.parse(verify()).integrity).toBe("passed");
       const added=join(dest,"extra.txt");writeFileSync(added,"unexpected");expect(verify).toThrow();rmSync(added);
       const link=join(dest,"symlink");symlinkSync(file,link);expect(verify).toThrow();rmSync(link);
       expect(()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest,"f".repeat(40)],{stdio:"pipe"})).toThrow();

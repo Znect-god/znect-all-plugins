@@ -84,6 +84,7 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
  try{
  if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
  if(!int(maxChars,256,30000)||!int(maxPages,1,128)||!int(maxSourceBytes,SOURCE_CAP,1024*MiB)||!int(deadlineMs,1,300000)||typeof allowPrefix!=="boolean"||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
+ if(typeof origin==="string"&&origin.includes(token))deny("credential_in_target");
  if(!record(scope))deny("invalid_scope");scope=Object.freeze({...scope});
  const t=target(origin,scope);
  const deadline=performance.now()+deadlineMs;
@@ -94,7 +95,9 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
   for(;;){
    check();if(pages>=maxPages||maxSourceBytes-sourceBytes<SOURCE_CAP)deny("client_budget_exhausted");
    const q=new URLSearchParams(t.q);q.set("max_chars",String(maxChars));q.set("offset",String(offset));if(prior)q.set("snapshot",prior.snapshot);
-   const url=t.origin+t.path+"?"+q.toString();let r;
+   const url=t.origin+t.path+"?"+q.toString();
+   if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+   let r;
    try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:stop}),stop,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
    check();pages++;
    if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}

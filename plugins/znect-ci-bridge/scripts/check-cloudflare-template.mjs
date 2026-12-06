@@ -40,5 +40,6 @@ assert.match(config,/new_sqlite_classes = \["BuildEventStore"\]/);
 for(const p of ["documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","documentation/SETUP_WIZARD.html","documentation/SETUP_WIZARD.md","documentation/CLOUDFLARE_TEMPLATE.md","LICENSE.md","THIRD_PARTY_NOTICES.md","SUPPORT.md","AUTHORS.md","src/standard.ts","test/setup-wizard.test.ts"])assert.ok(files.includes(p),p);
 assert.equal(read("README_FOR_AI.md"),read("documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md"));
 assert.ok(files.includes("documentation/DUAL_EDITION_SETUP.md"));
+for(const p of ["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"])assert.ok(files.includes(p),p);
 assert.ok(!files.includes("documentation/MAINTAINER_AI.md"));
 console.log(JSON.stringify({template_files:files.length,technology_documents_verified:technologyDocs.length,source_sha:sha,structure:"passed",secret_placeholders_only:true,live_verified:false}));

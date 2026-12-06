@@ -64,6 +64,11 @@ export function verifyProduct(directory,expectedSourceSha){
   }
   const required=["README_FOR_AI.md","standard/README_FOR_AI.md","mcp/README_FOR_AI.md","documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","standard/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","mcp/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","SUPPORT.md","standard/SUPPORT.md","mcp/SUPPORT.md","standard/AUTHORS.md","mcp/AUTHORS.md","documentation/BRANCH_POLICY.md","documentation/RELEASE_2_0_0.md","PRODUCT.json","plugin.json","README.md","LICENSE.md","THIRD_PARTY_NOTICES.md","standard/LICENSE.md","standard/THIRD_PARTY_NOTICES.md","mcp/LICENSE.md","mcp/THIRD_PARTY_NOTICES.md","scripts/verify-product.mjs","scripts/check-edition-lock.mjs","documentation/START_HERE.md","documentation/RECOVERY_AND_ROLLBACK.md","documentation/PROJECT_REGISTRY.md","documentation/RELEASE_AUDIT.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","standard/package.json","standard/package-lock.json","standard/wrangler.toml","standard/src/standard.ts","standard/src/managed-setup.ts","standard/src/setup-ui.ts","standard/test/managed-setup.test.ts","standard/scripts/two-project-live-probe.mjs","standard/test/two-project-live-probe.test.ts","standard/src/configured-relay.ts","standard/scripts/configured-relay.mjs","standard/scripts/configured-relay.d.mts","standard/test/configured-relay.node.mjs","standard/test/configured-relay-runtime.test.ts","standard/scripts/workerd-relay-smoke.mjs","standard/scripts/browser-acceptance.mjs","documentation/CONFIGURED_RELAY.md","documentation/REPOSITORY_TOPOLOGY.md","documentation/SETUP_WIZARD.md","documentation/SETUP_WIZARD.html","documentation/CLOUDFLARE_TEMPLATE.md","scripts/stage-cloudflare-template.mjs","mcp/package.json","mcp/package-lock.json","mcp/editions/mcp/src/remote.ts"];
   for(const path of required)if(!files.has(path))fail("Missing required candidate file: "+path);
+  const clients=["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"];
+  for(const path of clients){
+    if(!files.has(path)||!files.has("standard/"+path)||files.has("mcp/"+path))fail("Direct client layout mismatch: "+path);
+    if(hash(join(root,path))!==hash(join(root,"standard",path)))fail("Direct client edition mismatch: "+path);
+  }
   const guide=hash(join(root,"README_FOR_AI.md"));
   for(const file of ["documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","standard/README_FOR_AI.md","mcp/README_FOR_AI.md","standard/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","mcp/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md"])if(hash(join(root,file))!==guide)fail("AI guide mismatch: "+file);
   for(const mode of ["standard","mcp"]){
@@ -73,6 +78,8 @@ export function verifyProduct(directory,expectedSourceSha){
   if([...files].some(p=>p.endsWith("/MAINTAINER_AI.md")))fail("Internal AI instructions are not a public package entry.");
   const json=path=>JSON.parse(readFileSync(join(root,path),"utf8"));
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
+  const dc=product.direct_clients;
+  if(!dc||Object.keys(dc).length!==5||dc.runtime!=="Node.js 22+"||dc.access!=="independent_authorized_web"||dc.logs!=="scripts/observed-log-client.mjs"||dc.artifacts!=="scripts/artifact-client.mjs"||dc.hosted_verified!==false)fail("Invalid direct client manifest.");
   const technologyRecords=verifyTechnologyRegister(readFileSync(join(root,"TECHNOLOGY_LICENSE.md")),json("IP_RECORD.json"));
   const technologyDocs=verifyTechnologyDocs(root);
   for(const mode of ["standard","mcp"]){

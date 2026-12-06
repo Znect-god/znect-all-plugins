@@ -57,8 +57,9 @@ export async function collectArtifact({origin,scope,token,sink,fetcher=globalThi
  try{
   if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
   if(!int(maxBytes,0,MAX)||!int(deadlineMs,1,300000)||typeof allowUnverifiedDigest!=="boolean"||expectedSha256!==undefined&&(typeof expectedSha256!=="string"||!HEX.test(expectedSha256))||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
-  if(!record(scope))deny("invalid_scope");scope=Object.freeze({...scope});const t=target(origin,scope);
-  if(t.download.includes(token)||t.descriptor.includes(token)||decodeURIComponent(t.download).includes(token))deny("credential_in_target");
+  if(typeof origin==="string"&&origin.includes(token))deny("credential_in_target");
+ if(!record(scope))deny("invalid_scope");scope=Object.freeze({...scope});const t=target(origin,scope);
+  for(const path of [t.descriptor,t.download]){const url=t.origin+path;if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");}
   const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]),deadline=performance.now()+deadlineMs;
   const check=()=>{if(stop.aborted||performance.now()>=deadline)deny("cancelled_or_deadline");};
   async function get(path,accept){

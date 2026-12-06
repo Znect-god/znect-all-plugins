@@ -9,3 +9,5 @@ The existing server requires maxChars between 256 and 30000 and CircleCI executi
 The reusable collector requires a synchronous trusted staging sink (write/commit/abort). The CLI provides a private file sink. The caller-supplied transport is trusted; a real external client still needs authorized TLS and its own capability checks.
 
 Tests: node --test test/observed-log-client.node.mjs (synthetic fixtures); separate actual Worker route parity and external real-user acceptance remain required before release. Existing original StreamGuard grant unchanged; this client is engineering candidate, not an additional commercial grant.
+
+Packaging: unified product root and standalone Web-capable Standard/Combined source packages include both client scripts and both guides; the independent MCP package intentionally does not. Run from a trusted verified package without npm install. The client rejects an exact Web credential embedded in the supplied origin or outgoing URL (including accidental host/scope placement), without making that request. This is a defense-in-depth check, not a way to make arbitrary URLs trustworthy. Hosted and external-client acceptance remains open.
