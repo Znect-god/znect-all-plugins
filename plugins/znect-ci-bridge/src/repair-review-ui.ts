@@ -35,7 +35,7 @@ function repairTestSet(data,p,c,job,expected){
   const r=JSON.parse(line);
   repairNeed(repairRecord(r)&&repairName(r.name)&&typeof (r.classname??r.className??"")==="string"&&typeof (r.file??"")==="string");
   const cls=r.classname??r.className??"",file=r.file??"";
-  repairNeed(cls.length<=512&&file.length<=1024&&(!r.execution&&r.execution!==0||Number.isSafeInteger(r.execution)&&r.execution>=0&&r.execution<=10000));
+  repairNeed(cls.length<=512&&file.length<=1024&&(r.execution===undefined||Number.isSafeInteger(r.execution)&&r.execution>=0&&r.execution<=10000));
   const k=JSON.stringify([cls,r.name,file,r.execution??null]),status=r.result??r.status;
   repairNeed(!out.has(k)&&out.size<2000&&["success","passed","pass","failure","failed","error"].includes(status));
   const pass=["success","passed","pass"].includes(status);if(!pass)failures++;
