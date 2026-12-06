@@ -17,8 +17,8 @@ export function validateCard(c){
  need(exact(c,'schema submission_id consent provider category signature tool version symptom remedy verification limitations'));
  need(c.schema===1&&c.consent==='repair-opt-in-v1'&&match(HEX,c.submission_id));
  need(['circleci','github-actions'].includes(c.provider)&&categories.has(c.category)&&tools.has(c.tool));
- need(match(/^[a-z][a-z0-9_-]{2,63}$/,c.signature)&&!sensitive.test(c.signature));
- need(match(/^(?:[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}|unknown)$/,c.version));
+ need(match(/^[a-z][a-z0-9_-]{2,63}$/,c.signature)&&c.signature===c.signature.trim()&&!sensitive.test(c.signature));
+ need(match(/^(?:[0-9]{1,4}(?:\.[0-9]{1,4}){0,3}|unknown)$/,c.version)&&c.version===c.version.trim());
  for(const field of ['symptom','remedy','verification','limitations'])need(match(text,c[field])&&c[field]===c[field].trim()&&!sensitive.test(c[field]));
  return c;
 }
@@ -40,6 +40,10 @@ export function previewRepair(input){
  need(a.provider===b.provider&&a.repository===b.repository&&a.check===b.check&&a.revision!==b.revision&&a.run_id!==b.run_id&&a.result==='failure'&&!a.tests_passed&&b.result==='success'&&b.tests_passed);
  need(exact(input.knowledge,'category signature tool version symptom remedy verification limitations'));
  const card=validateCard({schema:1,submission_id:randomBytes(32).toString('hex'),consent:'repair-opt-in-v1',provider:a.provider,...input.knowledge});
+ // A user-entered summary must not accidentally copy known private identifiers.
+ const prose=[card.signature,card.symptom,card.remedy,card.verification,card.limitations].join(' ').toLowerCase();
+ const privateIds=[a.repository,...a.repository.split('/'),a.check,a.revision,b.revision,a.run_id,b.run_id].map(x=>x.toLowerCase()).filter(x=>x.length>=6);
+ need(privateIds.every(x=>!prose.includes(x)));
  return {origin:origin(input.origin),card};
 }
 export function reviewDigest(preview){
