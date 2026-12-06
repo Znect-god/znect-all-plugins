@@ -1,4 +1,4 @@
-import { CircleCiRateLimitError, type NetworkBudget } from "./network-budget";
+import { CircleCiRateLimitError, DEFAULT_NETWORK_LIMITS, type NetworkBudget } from "./network-budget";
 import { githubActionsSecretValues } from "./github-actions-config.mjs";
 import { createHash } from "node:crypto";
 /** Normalize network failures so runtime internals and request details never reach callers. */
@@ -23,7 +23,7 @@ export async function fetchWithSafeErrors(
 /** Release an upstream error response without buffering or exposing its body. */
 export async function discardResponseBody(response: Response): Promise<void> {
   try {
-    await response.body?.cancel();
+    void response.body?.cancel().catch(() => {});
   } catch {
     // The upstream request has already failed; body cancellation is best-effort.
   }
@@ -312,11 +312,25 @@ export async function readBoundedText(
   const chunks: Uint8Array[] = [];
   let total = 0;
   let truncated = false;
+  let ended = false;
   try {
+    // Fetch cancellation alone does not bound a pending body read or cleanup
+    // when an upstream transport ignores its signal. Keep the operation local
+    // deadline authoritative, as in the dedicated streaming reader.
+    const stop = budget?.bodySignal() ?? AbortSignal.timeout(DEFAULT_NETWORK_LIMITS.ms);
+    const read = () => new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+      const abort = () => { stop.removeEventListener("abort", abort); reject(Error("Response deadline reached.")); };
+      if (stop.aborted) { abort(); return; }
+      stop.addEventListener("abort", abort, { once: true });
+      reader.read().then(value => { stop.removeEventListener("abort", abort); resolve(value); },
+        () => { stop.removeEventListener("abort", abort); reject(Error("Provider body read failed.")); });
+    });
     while (true) {
       budget?.assertTime();
-      const { done, value } = await reader.read();
-      if (done) break;
+      const { done, value } = await read();
+      budget?.assertTime();
+      if (stop.aborted) throw Error("Response deadline reached.");
+      if (done) { ended = true; break; }
       const localRemaining = maxBytes - total;
       const remaining = Math.min(localRemaining, budget?.bytesRemaining() ?? localRemaining);
       if (value.byteLength > remaining) {
@@ -325,17 +339,17 @@ export async function readBoundedText(
         budget?.consumeBytes(Math.max(remaining, 0));
         total += Math.max(remaining, 0);
         truncated = true;
-        await reader.cancel();
         break;
       }
       budget?.consumeBytes(value.byteLength);
       chunks.push(value);
       total += value.byteLength;
     }
-  } catch (error) {
-    try { await reader.cancel(); } catch { /* best-effort cancellation */ }
-    throw error;
+  } catch {
+    // A provider exception can include raw content or credentials.
+    throw Error("Provider response could not be read safely.");
   } finally {
+    if (!ended) { try { void reader.cancel().catch(() => {}); } catch { /* best effort */ } }
     reader.releaseLock();
   }
 

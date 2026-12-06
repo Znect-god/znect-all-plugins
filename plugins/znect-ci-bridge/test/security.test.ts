@@ -9,6 +9,7 @@ import {
   stringifyBoundedJson,
   readBoundedJson,
   readBoundedText,
+  discardResponseBody,
   consumeBoundedBytes,
   boundedArtifactStream,
   artifactDownloadResponse,
@@ -517,4 +518,57 @@ describe("streamed artifact authorization after delayed reads",()=>{
   await expect(reader.read()).rejects.toThrow("Artifact authorization expired or revoked.");
   expect(check).toHaveBeenCalledOnce();expect(release).toHaveBeenCalledOnce();expect(cancel).toHaveBeenCalledOnce();
  });
+});
+
+
+describe("bounded ordinary response body and cleanup deadline", () => {
+  const never = () => new Promise<void>(() => {});
+  const budget = (bytes = 1024, ms = 100) => new NetworkBudget({requests: 5, bytes, ms});
+  it("rejects a stalled read even when the stream ignores cancellation and releases its lock", async () => {
+    let cancelled = 0;
+    const response = new Response(new ReadableStream<Uint8Array>({
+      pull: never, cancel() { cancelled++; return never(); }
+    }));
+    await expect(readBoundedText(response, 128, budget())).rejects.toThrow(/^Provider response could not be read safely\.$/);
+    expect(cancelled).toBe(1);
+    expect(response.body?.locked).toBe(false);
+  }, 2000);
+  it("returns bounded truncated text without waiting for stalled cancellation", async () => {
+    let cancelled = 0;
+    const response = new Response(new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new TextEncoder().encode("abcdef")); },
+      cancel() { cancelled++; return never(); }
+    }));
+    const b = budget(3, 1000);
+    await expect(readBoundedText(response, 20, b)).resolves.toEqual({text: "abc", truncated: true});
+    expect(b.snapshot()).toMatchObject({buffered_bytes: 3, reason: "bytes"});
+    expect(cancelled).toBe(1);
+    expect(response.body?.locked).toBe(false);
+  }, 2000);
+  it("discards error and zero-limit bodies without waiting for stalled cleanup", async () => {
+    let cancelled = 0;
+    const response = () => new Response(new ReadableStream<Uint8Array>({
+      cancel() { cancelled++; return never(); }
+    }));
+    await discardResponseBody(response());
+    await expect(readBoundedText(response(), 0)).resolves.toEqual({text: "", truncated: true});
+    expect(cancelled).toBe(2);
+  }, 2000);
+  it("does not reflect provider exceptions and handles rejected best-effort cleanup", async () => {
+    const response = new Response(new ReadableStream<Uint8Array>({
+      pull() { throw Error("SYNTHETIC_SECRET"); }
+    }));
+    await expect(readBoundedText(response, 20, budget())).rejects.toThrow(/^Provider response could not be read safely\.$/);
+    await discardResponseBody(new Response(new ReadableStream<Uint8Array>({
+      cancel() { return Promise.reject(Error("SYNTHETIC_SECRET")); }
+    })));
+  });
+  it("rejects an expired operation budget before reading and releases its lock", async () => {
+    let now = 0;
+    const b = new NetworkBudget({requests: 5, bytes: 1024, ms: 10}, () => now);
+    now = 11;
+    const response = new Response(new ReadableStream<Uint8Array>({cancel: never}));
+    await expect(readBoundedText(response, 20, b)).rejects.toThrow(/^Provider response could not be read safely\.$/);
+    expect(response.body?.locked).toBe(false);
+  });
 });
