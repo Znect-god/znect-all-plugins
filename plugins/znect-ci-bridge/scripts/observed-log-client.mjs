@@ -106,6 +106,11 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
    const page=pageShape(value,scope,t,offset,maxChars,prior);sourceBytes+=page.source_bytes_read;
    if(!prior){prior={snapshot:page.snapshot,total:page.observed_utf16_units,lines:page.observed_lines,prefix:page.source_truncated};if(prior.prefix&&!allowPrefix)deny("bounded_prefix_requires_opt_in");}
    const cross=tail+page.output;if(cross.includes(token))deny("credential_echo");tail=cross.slice(-(token.length-1));
+   // Every subsequent range returns at most maxChars UTF-16 units. If even
+   // this optimistic lower bound exceeds the remaining page allowance, no
+   // sequence of valid pages can commit. Do not spend provider reads on it.
+   const minimumRemainingPages=Math.ceil((page.observed_utf16_units-page.end_offset)/maxChars);
+   if(minimumRemainingPages>maxPages-pages)deny("client_budget_exhausted");
    digest.update(page.output);check();sink.write(page.output);offset=page.end_offset;
    if(page.observed_end_reached){
     const actual=digest.update("\0"+(prior.prefix?"1":"0")).digest("hex");

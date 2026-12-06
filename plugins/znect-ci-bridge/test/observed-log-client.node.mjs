@@ -64,3 +64,20 @@ test("hung response stream aborts and does not publish",async()=>{const s=sink()
 test("invalid server range and execution bounds denied before network",async()=>{const f=fixture(),s=sink();await assert.rejects(run(f,s,cc,{maxChars:255}),{code:"invalid_client_options"});await assert.rejects(run(f,s,cc,{maxChars:30001}),{code:"invalid_client_options"});await assert.rejects(run(f,s,{...cc,execution:10001}),{code:"invalid_scope"});assert.equal(f.calls(),0);});
 
 test("Web credential accidentally used as URL scope or host is rejected before transport",async()=>{for(const opts of [{scope:{...cc,projectId:token}},{scope:{...cc,connectionId:token}},{origin:"https://"+token+".example"},{origin:"https://Fixture-Web-Credential-123456.example",token:"Fixture-Web-Credential-123456"}]){const f=fixture(),s=sink();await assert.rejects(collectObservedLog({origin,scope:cc,token,sink:s,fetcher:f.fetcher,maxChars:256,...opts}),{code:"credential_in_target"});assert.equal(f.calls(),0);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);}});
+
+// E9.5 avoid guaranteed-impossible collection, preserving the original limit.
+test("impossible page budget stops after the first validated page without staging",async()=>{
+ for(const scope of [cc,gh]){
+  const body="x".repeat(1025),f=fixture(scope,body),s=sink();let writes=0;const write=s.write;s.write=x=>{writes++;write(x);};
+  await assert.rejects(run(f,s,scope,{maxPages:4}),{code:"client_budget_exhausted"});assert.equal(f.calls(),1);assert.equal(writes,0);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);
+  const exact=fixture(scope,"x".repeat(1024)),ok=sink();const r=await run(exact,ok,scope,{maxPages:4});assert.equal(r.pages,4);assert.equal(exact.calls(),4);assert.equal(ok.state().published,"x".repeat(1024));
+ }
+});
+test("large observed log that cannot fit maximum page allowance uses only one provider read",async()=>{
+ const body="x".repeat(128*30000+1),f=fixture(cc,body),s=sink();
+ await assert.rejects(run(f,s,cc,{maxChars:30000,maxPages:128,maxSourceBytes:1024*1024*1024}),{code:"client_budget_exhausted"});assert.equal(f.calls(),1);assert.equal(s.state().published,null);
+});
+test("optimistic page lower bound does not change valid Unicode boundaries or exact empty results",async()=>{
+ const body="x".repeat(255)+"🌍"+"y".repeat(255),f=fixture(cc,body),s=sink();const r=await run(f,s,cc,{maxPages:3});assert.equal(r.pages,3);assert.equal(s.state().published,body);
+ const empty=fixture(gh,""),out=sink();const e=await run(empty,out,gh,{maxPages:1});assert.equal(e.pages,1);assert.equal(out.state().published,"");
+});
