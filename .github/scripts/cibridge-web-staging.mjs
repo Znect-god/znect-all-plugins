@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const SOURCE="54a47a28b2bcf3a149ddd8275612f6d0788835ab";
 const ID="e9-staging-theme-central-20261206-01";
-const CATALOG_V2_ID="e9-staging-catalog-v2-real-20261206-01";
+const CATALOG_V2_ID="e9-staging-catalog-v2-oracle-20261206-01";
 const DISCOVERY_ID="e9-staging-theme-discovery-20261206-01";
 const DIRECT_ID="e9-hosted-direct-log-20261206-01";
 const BINARY_CATALOG_ID="e9-hosted-binary-catalog-20261206-02";
@@ -461,9 +461,41 @@ async function diagnoseBinaryFailures({read,scope,list,pins=BINARY_FAILURE_PINS}
  result.complete=result.results.every(x=>x.found&&["recovered","unavailable"].includes(x.status));return result;
 }
 
+// Independent provider v2 oracle: exact project/job/workflow, bounded JSON, no artifact bytes.
+async function compareProviderCatalog({pat,job,workflow,observed,fetcher=fetch,progress={}}){
+ check(UUID.test(job)&&UUID.test(workflow)&&Array.isArray(observed)&&observed.length<=1000,"identity_mismatch");
+ const deadline=AbortSignal.timeout(90000);let calls=0,totalBytes=0;
+ const get=async path=>{
+  check(++calls<=11,"response_limit");let r;
+  try{r=await fetcher("https://circleci.com/api/v2/"+path,{method:"GET",headers:{"Circle-Token":pat,Accept:"application/json"},redirect:"error",cache:"no-store",credentials:"omit",signal:deadline});}catch{throw Error("network_failure");}
+  if(r.status!==200)throw await httpFailure(r);
+  let n=0;const chunks=[];for await(const c of r.body){n+=c.length;totalBytes+=c.length;check(n<=1000000&&totalBytes<=8*1024*1024,"response_limit");chunks.push(c);}
+  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
+ };
+ progress.step="provider_project";const p=await get("project/"+PROVIDER_SLUG);check(UUID.test(p.id||"")&&providerSlug(p.slug),"identity_mismatch");
+ progress.step="provider_job";const j=await get("jobs/"+job);check(j.id===job&&j.project_id===p.id&&Number.isSafeInteger(j.job_number)&&j.job_number>0,"identity_mismatch");
+ const d=await get("project/"+PROVIDER_SLUG+"/job/"+j.job_number);check(d.number===j.job_number&&providerSlug(d.project?.slug)&&d.latest_workflow?.id===workflow,"identity_mismatch");
+ const keys=new Set(),cursors=new Set();let cursor,ended=false,pages=0;const key=(path,execution)=>JSON.stringify([path,execution]);const report={provider_pages:0,provider_rows:0,provider_end_observed:false,provider_requests:0,bytes_downloaded:0};progress.provider=report;
+ for(let i=0;i<8;i++){
+  progress.step="provider_page_"+(i+1);
+  const a=await get("project/"+PROVIDER_SLUG+"/"+j.job_number+"/artifacts"+(cursor?"?"+new URLSearchParams({"page-token":cursor}):""));pages++;
+  check(Array.isArray(a.items)&&keys.size+a.items.length<=1000&&Object.hasOwn(a,"next_page_token"),"identity_mismatch");
+  for(const x of a.items){check(typeof x?.path==="string"&&x.path.length>0&&x.path.length<=512&&Number.isSafeInteger(x.node_index)&&x.node_index>=0&&x.node_index<=10000&&artifactHost(x.url),"identity_mismatch");const k=key(x.path,x.node_index);check(!keys.has(k),"identity_mismatch");keys.add(k);}
+  report.provider_pages=pages;report.provider_rows=keys.size;report.provider_requests=calls;
+  if(a.next_page_token===null){ended=true;break;}
+  check(typeof a.next_page_token==="string"&&a.next_page_token.length>0&&a.next_page_token.length<=4096&&!cursors.has(a.next_page_token)&&a.items.length>0,"identity_mismatch");cursor=a.next_page_token;cursors.add(cursor);
+ }
+ check(ended,"response_limit");report.provider_end_observed=true;
+ const exact=new Set(),paths=new Set(),providerPaths=new Set([...keys].map(k=>JSON.parse(k)[0]));let missingExecution=0,duplicates=0,onlyObserved=0,onlyProvider=0;
+ for(const row of observed){const path=row[1],execution=row[3];paths.add(path);if(execution===null){missingExecution++;continue;}const k=key(path,execution);if(exact.has(k))duplicates++;exact.add(k);}
+ for(const k of exact)if(!keys.has(k))onlyObserved++;
+ for(const k of keys)if(!exact.has(k))onlyProvider++;
+ return {...report,bridge_rows:observed.length,bridge_missing_execution:missingExecution,bridge_duplicate_exact:duplicates,only_bridge_exact:onlyObserved,only_provider_exact:onlyProvider,path_set_matches:paths.size===providerPaths.size&&[...paths].every(k=>providerPaths.has(k)),exact_identity_set_matches:missingExecution===0&&duplicates===0&&onlyObserved===0&&onlyProvider===0,provider_json_bytes:totalBytes,download_authority:false};
+}
+
 // Read-only exact known high-cardinality job, under the existing session and page bounds.
 // Do not publish raw paths/IDs, grant a download, or reinterpret unknown provider coverage.
-async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8}){
+async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8,oracle}){
  const int=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
  const report={scope:"exact_previously_limited_artifact_catalog_v2",job_sha256:pin,run_details_read:0,pages:0,observed_rows:0,complete_observed_view:false,bytes_downloaded:0};
  progress.catalog=report;progress.step="resolve_exact_job";
@@ -480,7 +512,7 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
  const identity=x=>x?.job_id===job_id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
  progress.step="verify_job";const j=await read(base);
  check(identity(j)&&j.job?.id===job_id&&j.job.workflowId===m.workflow,"identity_mismatch");
- const seen=new Set(),args={catalog_version:2,catalog_limit:40,download_info:"descriptor-v1"};
+ const seen=new Set(),observed=[],args={catalog_version:2,catalog_limit:40,download_info:"descriptor-v1"};
  const validate=(x,offset)=>{
   check(identity(x)&&Array.isArray(x.artifacts)&&x.artifacts.length<=40,"identity_mismatch");
   const a=x.artifact_catalog,d=x.artifact_transfer;
@@ -498,7 +530,7 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
   check(JSON.stringify(w)===JSON.stringify(mc),"identity_mismatch");
   if(!first){first=w.a;report.source_observed_rows=first.source_observed_rows;report.safe_observed_total=first.observed_total;report.excluded_rows=first.excluded_rows;report.coverage=first.coverage;report.provider_pagination_verified=first.provider_pagination_verified;report.provider_catalog_complete=false;report.snapshot=first.snapshot;}
   else check(w.a.snapshot===first.snapshot&&w.a.observed_total===first.observed_total&&w.a.source_observed_rows===first.source_observed_rows&&w.a.coverage===first.coverage,"identity_mismatch");
-  for(const row of w.rows){check(!seen.has(row[0]),"identity_mismatch");seen.add(row[0]);}
+  for(const row of w.rows){check(!seen.has(row[0]),"identity_mismatch");seen.add(row[0]);observed.push(row);}
   report.pages++;report.observed_rows=seen.size;report.descriptors_observed=(report.descriptors_observed??0)+w.candidates.length;
   if(w.a.next_offset===null){report.complete_observed_view=seen.size===first.observed_total;break;}
   offset=w.a.next_offset;
@@ -506,7 +538,7 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
  report.web_mcp_pages_identical=true;
  check(report.source_observed_rows>=minRows&&report.complete_observed_view,"no_evidence");
  progress.step="wrong_snapshot_denial";let rejected=false;try{await read(base+"/artifacts",{...args,catalog_offset:0,catalog_snapshot:first.snapshot==="0".repeat(64)?"1".repeat(64):"0".repeat(64)});}catch(e){if(safeCode(e)!=="http_409")throw e;rejected=true;}
- check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;progress.step="complete";return report;
+ check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;if(oracle){progress.step="provider_v2_oracle";report.provider_oracle=await oracle({job:job_id,workflow:m.workflow,observed,progress});}progress.step="complete";return report;
 }
 
 function requestShape(q){
@@ -638,7 +670,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
     report.evidence.historical_apk_in_bounded_catalog=prior.length===1;
     if(prior.length===1){stage="historical_apk_descriptor";report.evidence.historical_apk=await verifyPinnedApk({read,scope,list,pat,oracle:async()=>({descriptor_matched:true,bytes_downloaded:0,previous_verified_bytes:APK_REFERENCE.bytes,previous_verified_sha256:APK_REFERENCE.sha256})});pass(stage);}
     check(!report.evidence.binary_catalog.web_download_advertised&&!report.evidence.binary_catalog.native_download_advertised,"identity_mismatch");pass("ordinary_binary_disabled");check(report.evidence.binary_catalog.bounded_scan_complete,"catalog_partial");pass("binary_catalog");}
-   else if(catalogV2){stage="catalog_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});const dp=bridge?.diagnostic_protocol;check(dp?.artifact_catalog_versions?.includes(2)&&dp.artifact_catalog_v2?.max_observed_rows===1000&&dp.artifact_catalog_v2.max_page_rows===40&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="catalog_v2";report.evidence.catalog_progress={};report.evidence.catalog_v2=await verifyCatalogV2({read,rpc,scope,list,progress:report.evidence.catalog_progress});pass(stage);}
+   else if(catalogV2){stage="catalog_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});const dp=bridge?.diagnostic_protocol;check(dp?.artifact_catalog_versions?.includes(2)&&dp.artifact_catalog_v2?.max_observed_rows===1000&&dp.artifact_catalog_v2.max_page_rows===40&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="catalog_v2";report.evidence.catalog_progress={};report.evidence.catalog_v2=await verifyCatalogV2({read,rpc,scope,list,progress:report.evidence.catalog_progress,oracle:q=>compareProviderCatalog({...q,pat})});pass(stage);}
    else if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
    else{stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);}
   }else{
@@ -813,7 +845,17 @@ async function selfTest(){
  const cat2=await verifyCatalogV2({read:read2,rpc:async(n,q)=>page2(q),scope:scoped,list,pin:hashId(c)});assert(cat2.pages===4&&cat2.observed_rows===121&&cat2.complete_observed_view&&cat2.wrong_snapshot_http===409&&!cat2.provider_pagination_verified&&!JSON.stringify(cat2).includes("PRIVATE_FIXTURE"));
  await assert.rejects(()=>verifyCatalogV2({read:read2,rpc:async(n,q)=>({...page2(q),job_id:a}),scope:scoped,list,pin:hashId(c)}),/identity_mismatch/);
  await assert.rejects(()=>verifyCatalogV2({read:read2,rpc:async(n,q)=>page2(q),scope:scoped,list,pin:hashId(c),maxPages:1}),/no_evidence/);
- console.log("E9 scoped central receipt, discovery, exact catalog v2 and historical binary transport fixtures PASS");
+ const oracleRows=[["id","fixture/a",null,0],["id2","fixture/b",null,1]];
+ const oracleFetch=async(url,o)=>{const u=new URL(url);assert.equal(u.origin,"https://circleci.com");assert.equal(o.method,"GET");assert.equal(o.redirect,"error");assert.equal(o.headers["Circle-Token"],pat);
+ if(u.pathname.endsWith("/project/"+PROVIDER_SLUG))return Response.json({id:a,slug:PROVIDER_SLUG});
+ if(u.pathname.endsWith("/jobs/"+c))return Response.json({id:c,project_id:a,job_number:7});
+ if(u.pathname.endsWith("/job/7"))return Response.json({number:7,project:{slug:PROVIDER_SLUG},latest_workflow:{id:b}});
+ assert(u.pathname.endsWith("/7/artifacts"));return Response.json({items:[{path:u.searchParams.has("page-token")?"fixture/b":"fixture/a",node_index:u.searchParams.has("page-token")?1:0,url:"https://output.circle-artifacts.com/fixture"}],next_page_token:u.searchParams.has("page-token")?null:"opaque"});
+ };
+ const oracleProof=await compareProviderCatalog({pat,job:c,workflow:b,observed:oracleRows,fetcher:oracleFetch});assert(oracleProof.exact_identity_set_matches&&oracleProof.provider_pages===2&&oracleProof.provider_end_observed&&!oracleProof.download_authority&&!JSON.stringify(oracleProof).includes("fixture/a"));
+ const oracleMismatch=await compareProviderCatalog({pat,job:c,workflow:b,observed:[["id","fixture/a",null,null]],fetcher:oracleFetch});assert(!oracleMismatch.exact_identity_set_matches&&oracleMismatch.bridge_missing_execution===1);
+ await assert.rejects(()=>compareProviderCatalog({pat,job:c,workflow:b,observed:oracleRows,fetcher:async(url,o)=>url.includes("/artifacts")?Response.json({items:[],next_page_token:"repeat"}):oracleFetch(url,o)}),/identity_mismatch/);
+ console.log("E9 scoped central receipt, discovery, catalog v2 independent provider oracle and historical binary fixtures PASS");
 }
 export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
