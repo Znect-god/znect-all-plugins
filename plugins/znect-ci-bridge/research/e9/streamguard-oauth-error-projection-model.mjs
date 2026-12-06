@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {requestId,projectUnobservedError} from './streamguard-oauth-error-projection.ts';
+const req=id=>JSON.stringify({jsonrpc:'2.0',id,method:'tools/call'});
+const err=(id=1,extra={})=>({jsonrpc:'2.0',id,error:{code:-32602,message:'fixture-private-value'},...extra});
+const tool=(id=1,extra={})=>({jsonrpc:'2.0',id,result:{content:[{type:'text',text:'fixture-private-value'}],isError:true,...extra}});
+const cases=[
+ [1,err(),'invalid_params'],['x-2',err('x-2'),'invalid_params'],[0,err(0),'invalid_params'],
+ [1,tool(),'tool_error'],['x-2',tool('x-2'),'tool_error'],
+ [1,err('1'),undefined],[1,err(2),undefined],[undefined,err(),undefined],[null,err(null),undefined],
+ ['a\n',err('a\n'),undefined],['x'.repeat(129),err('x'.repeat(129)),undefined],
+ [1,{...err(),error:{code:-32603,message:'x'}},undefined],[1,{...err(),error:{code:-32602,message:'x',data:'secret'}},undefined],
+ [1,err(1,{result:{content:[]}}),undefined],[1,err(1,{extra:1}),undefined],
+ [1,tool(1,{isError:false}),undefined],[1,tool(1,{structuredContent:{secret:'x'}}),undefined],
+ [1,tool(1,{content:[{type:'text',text:'x',extra:'secret'}]}),undefined],
+ [1,tool(1,{content:[{type:'text',text:'x'},{type:'text',text:'y'}]}),undefined],
+ [1,tool(1,{content:[{type:'resource',text:'x'}]}),undefined],
+ [1,{jsonrpc:'2.0',id:1,result:{content:[{type:'text',text:'log data'}]}},undefined],
+ [1,[err()],undefined],[1,null,undefined],[1,'{',undefined],
+ [1,{jsonrpc:'1.0',id:1,error:{code:-32602,message:'x'}},undefined]
+];
+for(const [id,value,expected] of cases){
+ const result=projectUnobservedError(id,typeof value==='string'?value:JSON.stringify(value));
+ assert.equal(result?.kind,expected);
+ if(result){assert(!result.body.includes('fixture-private-value'));assert.equal(JSON.parse(result.body).id,id);}
+}
+const ids=[[req(1),1],[req('id-1'),'id-1'],[req(null),undefined],[req('x\n'),undefined],[req(1.5),undefined],[req('x'.repeat(129)),undefined],['{}',undefined],['[{}]',undefined],['{',undefined],[JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'}),undefined]];
+for(const [raw,expected] of ids)assert.equal(requestId(raw),expected);
+console.log(JSON.stringify({kind:'streamguard-oauth-error-projection-model',projection_cases:cases.length,id_cases:ids.length,passed:true,hosted_verified:false}));

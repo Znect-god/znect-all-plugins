@@ -909,6 +909,37 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Research StreamGuard bounded error-only response compatibility
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-error-projection]')
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types research/e9/streamguard-oauth-error-projection-model.mjs | tee "$RUNNER_TEMP/streamguard-error-projection-model.json"
+          node --check research/e9/streamguard-oauth-error-projection-prepare.mjs
+          for mode in normal both-omitted; do
+            candidate="$RUNNER_TEMP/streamguard-error-projection-$mode"
+            node research/e9/streamguard-oauth-error-projection-prepare.mjs "$PWD" "$candidate" "$mode" | tee "$RUNNER_TEMP/streamguard-error-projection-prepare-$mode.json"
+            ln -s "$PWD/node_modules" "$candidate/node_modules"
+            (
+              cd "$candidate"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+            )
+          done
+          node research/e9/streamguard-oauth-manual-count-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-normal.json"
+          node research/e9/streamguard-oauth-gate-fault-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-both-omitted.json"
+          node research/e9/streamguard-oauth-error-projection-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-normal/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-both-omitted/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-error-projection-compat.json"
+          git diff --exit-code -- src research/e9
+      - name: Retain StreamGuard error-only projection receipts
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-error-projection]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-error-projection-${{ github.sha }}
+          path: ${{ runner.temp }}/streamguard-error-projection-*.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"
