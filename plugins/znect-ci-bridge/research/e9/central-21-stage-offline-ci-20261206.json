@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-12-06",
+  "workflow_run": 47649243842,
+  "workflow_job": 146081245252,
+  "build_recipe_commit": "5c55e34c4726964d6f7f3ca536e33e677f39f54f",
+  "workflow_conclusion": "success",
+  "receipt_source": "actual GitHub Actions stdout",
+  "receipt": {
+    "browser_acceptance": "not_run",
+    "cache": {
+      "bytes": 146369552,
+      "files": 340,
+      "sha256": "7aa64caba4aa655ca5a354d3171764ca9498308368b46d47cdf164800fa0a7b8"
+    },
+    "cache_unchanged": true,
+    "checks": {
+      "credentials": true,
+      "mounts": true,
+      "network": true,
+      "nonroot": true,
+      "privileges": true,
+      "resources": true
+    },
+    "circleci_dispatch": false,
+    "dependency_audit": "not_run",
+    "deployment_performed": false,
+    "image": "node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e",
+    "live_scheduled_delivery": "not_run",
+    "locks": [
+      {
+        "edition": "combined",
+        "lock_sha256": "1d823f0871ca1b663d7f2d31468a3ae18c5c8f708068d3d8da46444021f755ca",
+        "packages": 248
+      },
+      {
+        "edition": "standard",
+        "lock_sha256": "785fc754bb2915bb5df3c4dfafa27e1e6afd673036809eb7032a1449303c4125",
+        "packages": 157
+      },
+      {
+        "edition": "mcp",
+        "lock_sha256": "d30e6bc60fc48551fcd468cffa1a62ccb221991d821748985605cf380e7ab7bf",
+        "packages": 40
+      }
+    ],
+    "node": "v22.23.5",
+    "npm": "10.9.9",
+    "phase": "complete",
+    "product_execution": "passed",
+    "scope": "cibridge-engineering-offline-product-only",
+    "source_acquisition": "reviewed_immutable_snapshot",
+    "source_commit": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+    "source_subtree": "bbe9f4fec6b3c1e0045f8676c524dd9f3807ce99",
+    "source_tree": "9af1c0795304c56f85decb803b39c287b0e6873d",
+    "source_unchanged": true,
+    "stages": [
+      {
+        "exit_code": 0,
+        "id": "stage_standard",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "stage_mcp",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "standard_lock",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "mcp_lock",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "combined_install",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "combined_check",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "combined_bundle",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "public_bundle",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "combined_scheduled_fixture",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "public_session_fixture",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "public_persistence_fixture",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "direct_log_node",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "direct_artifact_node",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "direct_log_worker",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "direct_cli_https",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "standard_install",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "standard_check",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "standard_bundle",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "standard_scheduled_fixture",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "mcp_install",
+        "status": "passed"
+      },
+      {
+        "exit_code": 0,
+        "id": "mcp_check",
+        "status": "passed"
+      }
+    ],
+    "status": "passed"
+  }
+}
