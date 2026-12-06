@@ -1,5 +1,7 @@
 {
-  "operation": "web_staging_apk_oracle",
-  "request_id": "e9-corroboration-apk-oracle-20261206-01",
-  "source_sha": "fe0227b463dbe2673d34e06ebffdab6713d38869"
+  "operation": "staging_binary_preview",
+  "request_id": "e9-corroboration-apk-zero-traffic-20261206-01",
+  "source_sha": "fe0227b463dbe2673d34e06ebffdab6713d38869",
+  "baseline_version": "589c2229-1ce3-4e44-a151-b7b7c77a7a64",
+  "baseline_deployment": "7c8f137d-ecff-4c19-8691-42b8f3dd9dc0"
 }
