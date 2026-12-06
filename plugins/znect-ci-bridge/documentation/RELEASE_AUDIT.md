@@ -45,3 +45,22 @@ Real candidate Cron, private create-only report, exact receipt and independently
 ### 04.12.2026 — source origin gate
 
 [Internal source-origin audit](IP_ORIGIN_AUDIT_2026-12-04.md) complete in defined scope. No evidence of copying and rebranding identified; initial pre-Git archive, contributor and asset rights, independent rights/name/hosting review and actual distribution obligations remain OPEN. Recheck final E8 exact source, SBOM, notices and packaging; no legal PASS or promotion.
+
+
+## 06 December 2026 — E8 targeted review docket, exact current runtime and evidence
+
+Compared accepted hosted runtime fe0227b463dbe2673d34e06ebffdab6713d38869 to operator/test/docs head 65b6a03e714110de1b87312e16c471d136fad6ee: 14 changed paths, all operators, workflow, tests and documentation; no runtime source, dependency lock, license or technology catalog delta at that comparison. Internal current lockfile inventory corrected in THIRD_PARTY_NOTICES.md: Combined 248 (MIT 179), Standard 157, MCP 40, all 445 overlapping entries have declared license metadata. Product ZNCL-1.1 and separate exact technology ZTAL-1.0 remain unchanged. The discrepancy was a stale overview, not newly discovered unauthorized code. This review is not an independent legal opinion or security penetration test.
+
+Exact engineering evidence [CI47673457612](https://github.com/Znect-god/znect-all-plugins/actions/runs/47673457612) four jobs SUCCESS, source 95f5710b781a6917554b4fa36e50bb3b5b9a71b0. GitHub listing confirmed nonexpired original archives (digest metadata, not independently downloaded/rehashed here):
+
+| Edition / evidence | Artifact ID | ZIP SHA256 reported by GitHub |
+|---|---:|---|
+| Combined license | 15997599141 | 69503a6d5d9e879597aea84f56a01b1fabe7212ce5b46090bc026cd46971c648 |
+| Public license | 15998310126 | fee60c42f0da2c282fbd1b5984434a88c4cdd2ecf33bca47a37dddfbde4f8f8a |
+| Standard license | 15997304645 | ed96b2fcd0f42ccdd973baab131f15cb8470a93d68462eaea4b13429ca19e3d6 |
+| MCP license | 15997274593 | 9ead7e41ab8f1e9acb29db54deb1f2e14918d6ff435f47e9a7da63faf49c86c7 |
+| Unified source candidate | 15997397541 | 8498d45e4dfbc54d0435a016896902ab7e51de4ecdabb7de716266ce36c2c431 |
+
+Reviewer tasks: independently obtain and rehash exact archives; review actual bundle/import inventory and installed/redistributed dependencies separately, original notices and obligations (LGPL/MPL/CC-BY/NOTICE), provenance of contributions/assets, exact technology grant boundaries; review authorization, token lifecycle, provider egress, storage, concurrency, error redaction, OAuth and relay boundaries against reviewed runtime and actual intended deployment. Record explicit reviewed scope/findings and remediation evidence, not just an approval label. Do not waive device, external client or hosted gates via internal audit. Current rights/security gate OPEN until independent qualified review.
+
+Other E8 gates: physical A01–A08 already specified in UI_ACCEPTANCE.md, do not repeat synthetic browser evidence or impose phone build; actual A07 requires an authorized binary-enabled isolated candidate, not ordinary disabled route. Historical signed private Cron CI47198566342 PASS, current runtime not certified: isolated Public lacks private scheduler/producer/publisher bindings by design; fresh eligible private runtime and fresh scope/receipt required, no original/1.0 activation or stale grant replay. Route resource metrics: prior schema introspection CI47556925814 rejected, current settings projected null, prior route delivery latency is not CPU/memory; no raw logging enablement, new resource, token expansion or blind retry. Multi-GB: old local exact 3GB and historical 48.96MB hosted evidence retained, verified 308-row catalog receipt CI47670493807 does not record size distribution; cannot infer any multi-GB candidate from row count. Prefer a new separately authorized bounded metadata-only size census on an existing exact job, with known/unknown size counts and eligible sizes, no downloads or provider build just for demonstration, after pending E9.5 REST-only test. No new cloud writes, phone work, paid capacity, branch or runtime change in this review. All five external E8 gates remain OPEN; no release promotion.
