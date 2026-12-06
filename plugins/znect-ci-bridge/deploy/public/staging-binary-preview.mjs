@@ -1,20 +1,21 @@
-// Maintainer-only exact zero-traffic binary trial on the already existing
-// isolated Worker. Copy the accepted live module bytes, add ONE flag, never
-// allocate candidate traffic, always reconcile our own temporary allocation.
+// Maintainer-only exact zero-traffic binary resume diagnosis on the existing
+// isolated Worker. Reuse the previously verified inactive trial; never upload
+// a new version or allocate positive candidate traffic.
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {dirname,resolve,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {fingerprint} from "./staging-update.mjs";
-import {stagingConfig,stagingOrigin} from "./oauth-staging-create.mjs";
+import {stagingOrigin} from "./oauth-staging-create.mjs";
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
 import {runBinaryPreview} from "../../../../.github/scripts/cibridge-web-staging.mjs";
 export const SOURCE="fe0227b463dbe2673d34e06ebffdab6713d38869";
-export const BASE=Object.freeze({version:"589c2229-1ce3-4e44-a151-b7b7c77a7a64",deployment:"7c8f137d-ecff-4c19-8691-42b8f3dd9dc0"});
+export const BASE=Object.freeze({version:"589c2229-1ce3-4e44-a151-b7b7c77a7a64",deployment:"6ff37ae2-5e2a-43f1-8ae8-f389c34f04af"});
 const BASE_MESSAGE="e9-staging-corroboration-upload-20261206-01";
-export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-apk-zero-traffic-20261206-01",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment});
+export const TRIAL=Object.freeze({version:"564214cb-6052-4e38-8fe5-c3d3ae70c160",message:"e9-corroboration-apk-zero-traffic-20261206-01",moduleSha256:"27b4b250ade7b1cbe8b2ae7044296971074173797a4c857592aca4028cda40a2"});
+export const GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"e9-corroboration-apk-resume-diagnosis-20261206-02",source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,trial_version:TRIAL.version});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(v,code)=>{if(!v)throw Error(code);};
 const code=e=>/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed";
@@ -27,12 +28,6 @@ export function binaryFingerprint(v,enabled){
  need(enabled?found.length===1&&found[0].type==="plain_text"&&found[0].text==="true":found.length===0,"binary_flag_mismatch");
  const stripped={...v,resources:{...v.resources,bindings:bs.filter(b=>b.name!==flag)}};
  return fingerprint(stripped,SOURCE);
-}
-export function trialMetadata(v){
- binaryFingerprint(v,false);const cfg=stagingConfig("/fixture/src/public-worker.ts");
- return {main_module:"index.js",compatibility_date:cfg.compatibility_date,compatibility_flags:cfg.compatibility_flags,observability:{enabled:false},logpush:false,
- bindings:[...bindings(v).map(b=>({name:b.name,type:"inherit",old_name:b.name,version_id:"latest"})),{name:flag,type:"plain_text",text:"true"}],
- bindings_inherit:"strict",annotations:{"workers/tag":SOURCE,"workers/message":GRANT.request_id}};
 }
 export function moduleBytes(v,id){
  need(v?.id===id&&v.annotations?.["workers/tag"]===SOURCE&&v.modules?.length===1&&v.modules[0].name==="index.js","module_identity_mismatch");
@@ -48,58 +43,48 @@ export function allocation(v,id,next){
 export function cloud(credentials,fetcher=fetch){
  need(/^[a-f0-9]{32}$/i.test(credentials.account||"")&&typeof credentials.token==="string"&&credentials.token.length>0,"credentials_missing");
  const prefix="https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers",base=prefix+"/scripts/"+stagingWorker;
- let uploaded=null;
  return async(path,body)=>{
   const mod=/^\/module\/([a-f0-9-]{36})$/i.exec(path);
   const target=mod?prefix+"/workers/"+stagingWorker+"/versions/"+mod[1]+"?include=modules":base+path;
-  need(mod?(mod[1]===BASE.version||mod[1]===uploaded)&&!body:/^\/(?:deployments(?:\?per_page=1)?|versions(?:\?per_page=1|\/[a-f0-9-]{36})?|subdomain|schedules)$/.test(path)&&(!body||["/versions","/deployments"].includes(path)),"path_denied");
-  if(body&&path==="/versions")need(!uploaded&&body instanceof FormData,"upload_denied");
-  if(body&&path==="/deployments")need(JSON.stringify(body)===JSON.stringify(oldOnly())||uploaded&&JSON.stringify(body)===JSON.stringify(stageBody(uploaded)),"allocation_denied");
-  let r;try{r=await fetcher(target,{method:body?"POST":"GET",headers:{authorization:"Bearer "+credentials.token,accept:"application/json",...(body&&path==="/deployments"?{"Content-Type":"application/json"}:{})},...(body?{body:path==="/deployments"?JSON.stringify(body):body}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("cloud_outcome_unknown");}
+  const allowedRead=["/deployments?per_page=1","/versions?per_page=1","/versions/"+BASE.version,"/versions/"+TRIAL.version,"/subdomain","/schedules"];
+  need(mod?(!body&&[BASE.version,TRIAL.version].includes(mod[1])):body?path==="/deployments":allowedRead.includes(path),"path_denied");
+  if(body)need(JSON.stringify(body)===JSON.stringify(oldOnly())||JSON.stringify(body)===JSON.stringify(stageBody(TRIAL.version)),"allocation_denied");
+  let r;try{r=await fetcher(target,{method:body?"POST":"GET",headers:{authorization:"Bearer "+credentials.token,accept:"application/json",...(body&&path==="/deployments"?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});}catch{throw Error("cloud_outcome_unknown");}
   if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("cloud_http_"+r.status);}
   const parts=[];let n=0;for await(const p of r.body){n+=p.length;need(n<=(mod?20*1024*1024:2*1024*1024),"cloud_response_limit");parts.push(p);}
   let d;try{d=JSON.parse(Buffer.concat(parts).toString("utf8"));}catch{throw Error("cloud_response_invalid");}
   need(d?.success===true&&d.result&&typeof d.result==="object","cloud_response_invalid");
-  if(body&&path==="/versions"){need(uuid.test(d.result.id||"")&&d.result.id!==BASE.version,"upload_identity_invalid");uploaded=d.result.id;}
   return d.result;
  };
 }
-export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{}}){
- const out={source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,uploaded_version:null,module_sha256:null,stage_deployment:null,restored_deployment:null,restored_verified:false,preview_passed:false,activated:false,production_changed:false,ordinary_traffic_percent:100,preview_traffic_percent:0,evidence:null,failure:null,restore_failure:null};
+export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},expectedModuleSha=TRIAL.moduleSha256}){
+ const out={source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,uploaded_version:null,reused_version:null,module_sha256:null,stage_deployment:null,restored_deployment:null,restored_verified:false,preview_passed:false,activated:false,production_changed:false,ordinary_traffic_percent:100,preview_traffic_percent:0,evidence:null,failure:null,restore_failure:null};
  const alloc=(id,next)=>get("/deployments?per_page=1").then(v=>allocation(v,id,next));
- const readResources=async(next)=>{
+ const readResources=async()=>{
   const [v,l,h,c]=await Promise.all([get("/versions/"+BASE.version),get("/versions?per_page=1"),get("/subdomain"),get("/schedules")]);
-  need(v.id===BASE.version&&v.annotations?.["workers/message"]===BASE_MESSAGE&&l.items?.[0]?.id===(next||BASE.version)&&h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"baseline_changed");
+  need(v.id===BASE.version&&v.annotations?.["workers/message"]===BASE_MESSAGE&&l.items?.[0]?.id===TRIAL.version&&h.enabled===true&&h.previews_enabled===false&&Array.isArray(c.schedules)&&c.schedules.length===0,"baseline_changed");
   const fp=binaryFingerprint(v,false);
-  if(next){const n=await get("/versions/"+next);need(n.id===next&&n.annotations?.["workers/message"]===GRANT.request_id&&binaryFingerprint(n,true)===fp,"trial_resources_changed");}
+  const n=await get("/versions/"+TRIAL.version);need(n.id===TRIAL.version&&n.annotations?.["workers/message"]===TRIAL.message&&binaryFingerprint(n,true)===fp,"trial_resources_changed");
   return {v,fp};
  };
  let stage=null;
  try{
   current();await verify();await alloc(BASE.deployment);const before=await readResources();await probe(null,404);
-  const buf=moduleBytes(await get("/module/"+BASE.version),BASE.version),digest=sha(buf);out.module_sha256=digest;
-  current();await alloc(BASE.deployment);need((await readResources()).fp===before.fp,"baseline_resources_changed");
-  const form=new FormData();form.append("metadata",new Blob([JSON.stringify(trialMetadata(before.v))],{type:"application/json"}),"metadata.json");form.append("index.js",new Blob([buf],{type:"application/javascript+module"}),"index.js");
-  current();const n=await get("/versions",form);need(uuid.test(n.id||"")&&n.id!==BASE.version,"upload_identity_invalid");out.uploaded_version=n.id;
-  // A successful POST is never replayed; retry only exact read-after-write 404s.
-  let reconciled=false;
-  for(let attempt=0;attempt<5;attempt++){
-   current();
-   try{need((await readResources(n.id)).fp===before.fp&&sha(moduleBytes(await get("/module/"+n.id),n.id))===digest,"trial_module_changed");reconciled=true;break;}
-   catch(e){if(e?.message!=="cloud_http_404"||attempt===4)throw e;await pause();}
-  }
-  need(reconciled,"trial_module_changed");
-  await alloc(BASE.deployment);await probe(null,404);
-  current();const d=await get("/deployments",stageBody(n.id));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
-  await alloc(stage,n.id);await pause();await probe(null,404);await probe(n.id,405);
-  out.evidence=await accept(n.id);
+  const baselineDigest=sha(moduleBytes(await get("/module/"+BASE.version),BASE.version));
+  const trialDigest=sha(moduleBytes(await get("/module/"+TRIAL.version),TRIAL.version));
+  need(/^[a-f0-9]{64}$/.test(expectedModuleSha)&&baselineDigest===expectedModuleSha&&trialDigest===baselineDigest,"trial_module_changed");
+  out.module_sha256=baselineDigest;out.reused_version=TRIAL.version;
+  current();await alloc(BASE.deployment);need((await readResources()).fp===before.fp,"baseline_resources_changed");await probe(null,404);
+  current();const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
+  await alloc(stage,TRIAL.version);await pause();await probe(null,404);await probe(TRIAL.version,405);
+  out.evidence=await accept(TRIAL.version);
   need(out.evidence?.complete===true&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true,"binary_acceptance_failed");
-  await alloc(stage,n.id);need((await readResources(n.id)).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
+  await alloc(stage,TRIAL.version);need((await readResources()).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
  }catch(e){out.failure=code(e);}
  finally{
   if(stage){
    try{
-    await alloc(stage,out.uploaded_version); // Never overwrite another operator.
+    await alloc(stage,TRIAL.version); // Never overwrite another operator.
     const d=await get("/deployments",oldOnly());need(uuid.test(d.id||""),"restore_identity_invalid");out.restored_deployment=d.id;
     await alloc(d.id);await pause();await probe(null,404);out.restored_verified=true;
    }catch(e){out.restore_failure=code(e);}
