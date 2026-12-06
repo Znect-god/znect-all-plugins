@@ -49,6 +49,47 @@ async function readCentralSummary(read,scope,m,status,hash){
  let summary;try{summary=JSON.parse(v.content);}catch{throw Error("central_summary_invalid");}
  return {...verifyCentralSummary(summary,hash),summary_sha256:hash(v.content)};
 }
+const CORE_PIN=Object.freeze({"recipe":"79e5014c89ca16b722231bd99473682cb6a9f7d9","workflow":"fc448ac6-f1ea-4c80-a7e6-515a9f42f75e","job":"8b60001b-275a-47ed-81c7-c0ba0dec3aec","request":"runtime-icore-regression-20261206-190406","source":"4c05e307e22d1e895d1857a714aa5419986e9a4d","tree":"9de21a855631c2d962b3b11afde83932c2e4e2a6","files":91,"bytes":882964});
+
+function isCoreReceipt(q,hash){
+ return q.operation==="web_job_read"&&q.recipe_sha256===hash(CORE_PIN.recipe)&&q.workflow_sha256===hash(CORE_PIN.workflow)&&q.job_sha256===hash(CORE_PIN.job);
+}
+function verifyCoreReceipt(v){
+ const need=x=>{if(!x)throw Error("artifact_identity");};
+ const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=10000000;
+ need(v?.schema_version===1&&v.scope==="icore-regression-only"&&v.test_scope==="full-regression"&&v.request_id===CORE_PIN.request&&v.recipe_sha===CORE_PIN.recipe&&v.source_commit===CORE_PIN.source&&v.source_tree===CORE_PIN.tree&&v.status==="passed"&&v.stage==="complete"&&v.isolation_passed===7&&!Object.hasOwn(v,"error"));
+ const a=v.source_receipt,r=v.regression;
+ need(a?.verified===true&&a.files===CORE_PIN.files&&a.bytes===CORE_PIN.bytes&&r&&n(r.tests)&&r.tests>0&&r.skipped===0&&r.exit_code===0&&r.source_tree_unchanged===true&&n(r.elapsed_ms));
+ need(["failures","errors"].every(k=>!Object.hasOwn(r,k)||r[k]===0));
+ need(Array.isArray(r.failure_fingerprints)&&r.failure_fingerprints.length===0&&Array.isArray(r.diagnostic_categories)&&r.diagnostic_categories.length===0&&r.diagnostic_window_truncated===false);
+ return {status:"passed",test_scope:"full-regression",tests:r.tests,skipped:0,exit_code:0,elapsed_ms:r.elapsed_ms,isolation_checks:7,source_verified:true,source_tree_unchanged:true,files:a.files,bytes:a.bytes,failures:Object.hasOwn(r,"failures")?r.failures:null,errors:Object.hasOwn(r,"errors")?r.errors:null};
+}
+async function readCoreReceipt(read,scope,m,status,hash){
+ const need=x=>{if(!x)throw Error("artifact_identity");};
+ const path="/api/v1/jobs/"+m.id,identity=v=>v?.job_id===m.id&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true;
+ need(m.id===CORE_PIN.job&&["success","succeeded"].includes(status));
+ const a=await read(path+"/artifacts");need(identity(a)&&Array.isArray(a.artifacts)&&a.artifacts.length<=1000);
+ const hits=a.artifacts.filter(x=>typeof x.path==="string"&&/^(?:[0-9]{1,6}\/)?icore-regression-report\/summary\.json$/.test(x.path));
+ need(hits.length===1&&!hits[0].url&&!hits[0].download_url);
+ const row=hits[0];need(row.execution===null||row.execution===undefined||Number.isSafeInteger(row.execution)&&row.execution>=0&&row.execution<=10000);
+ const p={artifact_path:row.path,max_chars:16000,...(Number.isSafeInteger(row.execution)?{execution:row.execution}:{})},v=await read(path+"/artifact",p);
+ need(identity(v)&&v.artifact_path===row.path&&(p.execution===undefined||v.execution===p.execution)&&v.truncated===false&&typeof v.content==="string"&&v.content.length>0&&v.content.length<=16000);
+ let summary;try{summary=JSON.parse(v.content);}catch{throw Error("artifact_identity");}
+ return {...verifyCoreReceipt(summary),summary_sha256:hash(v.content)};
+}
+async function coreReceiptSelfTest(){
+ const p=CORE_PIN,summary={schema_version:1,scope:"icore-regression-only",test_scope:"full-regression",request_id:p.request,recipe_sha:p.recipe,source_commit:p.source,source_tree:p.tree,status:"passed",stage:"complete",isolation_passed:7,source_receipt:{verified:true,files:p.files,bytes:p.bytes},regression:{tests:321,skipped:0,exit_code:0,elapsed_ms:100,source_tree_unchanged:true,failure_fingerprints:[],diagnostic_categories:[],diagnostic_window_truncated:false}};
+ const check=x=>{if(!x)throw Error("self_test_failed");};
+ check(verifyCoreReceipt(summary).tests===321);
+ const mutations=[{...summary,source_tree:"0".repeat(40)},{...summary,request_id:"wrong"},{...summary,recipe_sha:"0".repeat(40)},{...summary,isolation_passed:6},{...summary,status:"failed"},{...summary,source_receipt:{...summary.source_receipt,files:90}},...[{skipped:1},{exit_code:false},{tests:0},{failures:1},{errors:1},{source_tree_unchanged:false},{failure_fingerprints:[{}]},{diagnostic_categories:["network_denied"]}].map(x=>({...summary,regression:{...summary.regression,...x}}))];
+ for(const x of mutations){let rejected=false;try{verifyCoreReceipt(x);}catch(e){rejected=e.message==="artifact_identity";}check(rejected);}
+ const scope={project_id:"znect-build",connection_id:"circleci-main"},base={...scope,job_id:p.job,read_only:true},row={path:"0/icore-regression-report/summary.json",execution:0},hash=x=>"a".repeat(64);
+ const read=async(path,q)=>path.endsWith("/artifacts")?{...base,artifacts:[row]}:{...base,artifact_path:q.artifact_path,execution:0,truncated:false,content:JSON.stringify(summary)};
+ check((await readCoreReceipt(read,scope,{id:p.job},"success",hash)).tests===321);
+ for(const variant of ["wrong_job","truncated","duplicate","failed"]){let rejected=false;try{await readCoreReceipt(async(path,q)=>{const v=await read(path,q);return variant==="duplicate"&&path.endsWith("/artifacts")?{...v,artifacts:[row,row]}:variant==="truncated"&&path.endsWith("/artifact")?{...v,truncated:true}:v;},scope,{id:variant==="wrong_job"?"wrong":p.job},variant==="failed"?"failed":"success",hash);}catch(e){rejected=e.message==="artifact_identity";}check(rejected);}
+ return "Core receipt 20/20";
+}
+
 function requestShape(q){
  if(q?.operation==="web_cibridge_receipt"){
   if(Object.keys(q).sort().join(",")!==Object.keys(CENTRAL_REQUEST).sort().join(",")||!Object.entries(CENTRAL_REQUEST).every(([k,v])=>q[k]===v))throw Error("invalid_request");
@@ -415,6 +456,11 @@ async function inspect(q,get,hash){
  if(d?.job_id!==m.id||d.project_id!==scope.project_id||d.connection_id!==scope.connection_id||d.read_only!==true||d.job?.id!==m.id||!UUID.test(d.job?.workflowId??"")||hash(d.job.workflowId.toLowerCase())!==q.workflow_sha256||(m.workflow&&d.job.workflowId!==m.workflow))throw Error("job_identity");
  const status=["failed","success","succeeded","started","running","queued","canceled","cancelled","ended","not_run","blocked","on_hold","error"].includes(d.job.status)?d.job.status:"unknown";
  const result={version:1,request_id:q.request_id,runtime:"1.0.0",transport:"web-rest",project:"znect-build",job_match:true,workflow_match:true,recipe_verified:m.recipe_verified,job_status:status,discovery,steps:[],artifacts:[],observed:[],partial:true};
+ if(isCoreReceipt(q,hash)){
+  if(d.response_truncated===true)throw Error("job_identity");
+  const receipt=await readCoreReceipt(read,scope,m,status,hash);
+  return {...result,partial:false,log_reads:0,artifact_reads:1,core_receipt:receipt};
+ }
  if(q.operation==="web_cibridge_receipt"){
   if(d.response_truncated===true)throw Error("job_identity");
   const receipt=await readCentralSummary(read,scope,m,status,hash);
@@ -573,7 +619,7 @@ async function selfTest(){
  for(const bad of [{...unitTail,snapshot:"b".repeat(64)},{...unitTail,offset:1},{...unitTail,truncated:true},{...unitTail,source_truncated:true},{...unitTail,step_num:105},{...unitTail,job_id:b}]){
   let rejected=false;try{unitTestProjection(bad,unitScan,unitScope,c,104,0);}catch(e){rejected=e.message==="log_identity";}assert(rejected);
  }
- return "15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest()+" + legacy native "+await legacyNativeSelfTest()+" + Clockwork range "+clockworkRangeSelfTest()+" + API31 timeout "+api31TimeoutSelfTest()+" + API31 details "+await api31DetailSelfTest();
+ return await coreReceiptSelfTest()+" + 15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest()+" + legacy native "+await legacyNativeSelfTest()+" + Clockwork range "+clockworkRangeSelfTest()+" + API31 timeout "+api31TimeoutSelfTest()+" + API31 details "+await api31DetailSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
