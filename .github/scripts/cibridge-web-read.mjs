@@ -195,6 +195,57 @@ function api31TimeoutSelfTest(){
 // Narrow follow-up: project only fixed states and numeric times, never raw lines.
 const API31_DETAIL=Object.freeze({install:"run/smoke/install.txt",launch:"run/smoke/launch.txt",resolve:"run/smoke/launcher-resolve.txt",process:"run/smoke/process.txt",emulator:"run/emulator.log"});
 const API31_STARTUP_DETAIL=Object.freeze({launch_process:"run/smoke/launch-process.txt",launch_anr:"run/smoke/launch-anr.txt",launch_events:"run/smoke/launch-events.txt",startup_trace:"run/smoke/startup-trace.txt",launch_exit:"run/smoke/launch-exit-code.txt",trace_exit:"run/smoke/startup-trace-exit-code.txt"});
+// Exact API31 build 186: fixed output schema; no raw messages or stack traces.
+const API31_NATIVE_DETAIL=Object.freeze({native_summary:"run/instrumentation/instrumentation-summary.json",native_result:"run/instrumentation/instrumentation-raw.txt"});
+const NATIVE_TESTS=Object.freeze({
+ "AndroidPrivateDirectorySyncTest":["closeOnExecFlagMatchesPublicOrLegacyAndroidAbi","closeOnExecFlagActuallySetsDescriptorBit","excerptStageAndJournalUseRealDirectorySync","syncRealDirectoryAndRejectNonDirectories"],
+ "clock.AndroidPcmExcerptDecoderTest":["rawPcmExcerptMatchesExactSourceFrames"],
+ "clock.CompressedExcerptDecoderTest":["mp3ClipMatchesNativeTimelineAndToneWindows","adtsAacClipMatchesNativeTimelineAndToneWindows"],
+ "clock.MediaStoreExcerptFileTest":["exactPendingRowPublishesOnceAndNeverRewritesPublishedFile","foregroundSaveRecoversPublishedExcerptWithoutDuplicateOrSourceChange"],
+ "clock.LegacySafExcerptFileTest":["androidDocumentUrisAgreeWithExactCanonicalPolicy","wrongFolderDoesNotAcquireAnyGrant"],
+ "clock.LocalAudioPlayerOpenTest":["segmentProbeChecksActualPcmDurationAndSeek","deletedDocumentCannotAdmitSegmentEditor","retiredProbeCannotAdmitLateResult"],
+ "clock.UserMusicPlaylistStorageTest":["legacyExcerptFolderGrantIsNotAnAlarmCleanupCandidate","legacyOwnedMarkerRequiresExactDocumentIdentity"]
+});
+const NATIVE_FAILURES=new Set(["empty_expected_tests","oversized_result","runner_failure","status_after_final","malformed_status_bundle","nonpassing_test_status","unexpected_test_identity_or_count","duplicate_or_overlapping_test","missing_or_duplicate_start","missing_tests","missing_or_inconsistent_final_result","execution_or_result_error","instrumentation-raw_failed","test_install_not_confirmed","unexpected_instrumentation_runner","unexpected_adb_device","unexpected_qemu","unexpected_boot","unexpected_api","unexpected_abi","target_not_installed"]);
+const NATIVE_EXCEPTION_TYPES=["AssertionError","ComparisonFailure","AssertionFailedError","IllegalArgumentException","IllegalStateException","SecurityException","IOException","FileNotFoundException","CodecException","NullPointerException","TimeoutException","UnsupportedOperationException","UnsatisfiedLinkError","NoClassDefFoundError","RuntimeException"];
+function nativeIdentity(cls,method){
+ const prefix="com.znect.clockwork.";
+ if(typeof cls!=="string"||!cls.startsWith(prefix)||typeof method!=="string")return null;
+ const id=cls.slice(prefix.length);
+ return Object.hasOwn(NATIVE_TESTS,id)&&NATIVE_TESTS[id].includes(method)?{class_id:id,method}:null;
+}
+function projectNativeDetail(name,raw){
+ if(typeof raw!=="string"||raw.length>40000||!Object.hasOwn(API31_NATIVE_DETAIL,name))throw Error("artifact_identity");
+ if(name==="native_summary"){
+  const v=JSON.parse(raw);
+  if(v?.version!==1||v.profile!=="clockwork-p4-audio"||v.source_sha!==API31_STARTUP.source||!HASH.test(v.test_apk_sha256||"")||!["failed","passed"].includes(v.status)||!Array.isArray(v.tests)||v.tests.length>16)throw Error("artifact_identity");
+  const tests=v.tests.map(t=>{if(typeof t!=="string")throw Error("artifact_identity");const [cls,method,extra]=t.split("#"),id=nativeIdentity(cls,method);if(!id||extra!==undefined)throw Error("artifact_identity");return id;});
+  if(new Set(tests.map(t=>t.class_id+"#"+t.method)).size!==tests.length)throw Error("artifact_identity");
+  return {status:v.status,source_verified:true,tests,reported_failure:NATIVE_FAILURES.has(v.failure)?v.failure:v.failure===undefined?null:"other",result_hash_present:HASH.test(v.result_sha256||"")};
+ }
+ const records=[],final=[],counts=new Set();let bundle={},unknown=0,runnerFailure=false,stack=[];
+ for(const line of raw.split(/\r?\n/)){
+  const field=/^INSTRUMENTATION_STATUS: (class|test|numtests)=(.*)$/.exec(line);
+  if(field){bundle[field[1]]=field[2];if(field[1]==="numtests"&&/^\d{1,3}$/.test(field[2]))counts.add(Number(field[2]));continue;}
+  if(/^INSTRUMENTATION_STATUS: stack=/.test(line)){stack=[line];continue;}
+  const code=/^INSTRUMENTATION_STATUS_CODE: (-?\d{1,2})$/.exec(line.trimEnd());
+  if(code){
+   const id=nativeIdentity(bundle.class,bundle.test),n=Number(code[1]);
+   if(!id||![-4,-3,-2,-1,0,1,2].includes(n)){unknown++;}else if(records.length<64){
+    const exception_types=NATIVE_EXCEPTION_TYPES.filter(t=>stack.some(l=>new RegExp("(?:^|[.$\\s=])"+t+"(?=[:\\s]|$)").test(l)));
+    const file=id.class_id.split(".").pop()+".kt";
+    const source_lines=[...new Set(stack.flatMap(l=>{const m=/\(([A-Za-z0-9_]+\.kt):([0-9]{1,5})\)/.exec(l);return m&&m[1]===file?[Number(m[2])]:[];}))].slice(0,8);
+    records.push({...id,code:n,exception_types,source_lines});
+   }else unknown++;
+   bundle={};stack=[];continue;
+  }
+  const end=/^INSTRUMENTATION_CODE: (-?\d{1,3})$/.exec(line.trimEnd());
+  if(end){if(final.length<4)final.push(Number(end[1]));continue;}
+  if(/^(?:INSTRUMENTATION_FAILED:|INSTRUMENTATION_ABORTED:|INSTRUMENTATION_RESULT: (?:shortMsg|longMsg)=)/.test(line))runnerFailure=true;
+  if(stack.length&&stack.length<256)stack.push(line);
+ }
+ return {reported_counts:[...counts].sort((a,b)=>a-b),records,unknown_status_count:unknown,final_codes:final,runner_failure:runnerFailure};
+}
 const STARTUP_LABELS=Object.freeze(["Clockwork.locale.wrap","Clockwork.standby.refresh","Clockwork.locale.migrate","Clockwork.alarms.restore","Clockwork.timeTools.restore","Clockwork.ui.register"]);
 function projectStartupDetail(name,raw){
  if(typeof raw!=="string"||raw.length>40000||!Object.hasOwn(API31_STARTUP_DETAIL,name))throw Error("artifact_identity");
@@ -231,7 +282,7 @@ function projectApi31Detail(name,raw){
 }
 async function readApi31Details(read,jobPath,scope,jobId,catalog,startup=false){
  const records=[];
- for(const [name,path] of Object.entries(startup?{...API31_DETAIL,...API31_STARTUP_DETAIL}:API31_DETAIL)){
+ for(const [name,path] of Object.entries(startup==="native"?API31_NATIVE_DETAIL:startup?{...API31_DETAIL,...API31_STARTUP_DETAIL}:API31_DETAIL)){
   const rows=catalog.filter(x=>typeof x.path==="string"&&x.path.replace(/^[0-9]{1,6}\//,"")==="android-smoke-report/"+path);
   const rec={type:"api31-"+name,read:false};records.push(rec);
   if(rows.length!==1){rec.error=rows.length?"artifact_identity":"not_listed";continue;}
@@ -239,7 +290,7 @@ async function readApi31Details(read,jobPath,scope,jobId,catalog,startup=false){
    const a=rows[0];if(a.execution!==undefined&&a.execution!==null&&(!Number.isSafeInteger(a.execution)||a.execution<0||a.execution>10000))throw Error("artifact_identity");
    const p={artifact_path:a.path,max_chars:40000,...(Number.isSafeInteger(a.execution)?{execution:a.execution}:{})},v=await read(jobPath+"/artifact",p);
    if(v?.job_id!==jobId||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.read_only!==true||v.response_truncated===true||v.artifact_path!==a.path||(p.execution!==undefined&&v.execution!==p.execution)||v.truncated!==false)throw Error("artifact_identity");
-   rec.summary=Object.hasOwn(API31_STARTUP_DETAIL,name)?projectStartupDetail(name,v.content):projectApi31Detail(name,v.content);rec.read=true;rec.chars=v.content.length;
+   rec.summary=Object.hasOwn(API31_NATIVE_DETAIL,name)?projectNativeDetail(name,v.content):Object.hasOwn(API31_STARTUP_DETAIL,name)?projectStartupDetail(name,v.content):projectApi31Detail(name,v.content);rec.read=true;rec.chars=v.content.length;
   }catch(e){if(e?.message==="http_429")throw e;rec.error="artifact_identity";}
  }
  return records;
@@ -270,7 +321,21 @@ async function api31DetailSelfTest(){
  check(!projectStartupDetail("launch_anr","ANR in com.znect.clockwork.other").target_anr_line);
  check(projectStartupDetail("launch_exit","124\n").exit===124&&projectStartupDetail("trace_exit","999").exit===null);
  check(projectStartupDetail("launch_process","123\n").pid_observed);
- return "18/18";
+ const cls="com.znect.clockwork.clock.AndroidPcmExcerptDecoderTest",method="rawPcmExcerptMatchesExactSourceFrames";
+ const sample="INSTRUMENTATION_STATUS: class="+cls+"\nINSTRUMENTATION_STATUS: test="+method+"\nINSTRUMENTATION_STATUS: numtests=16\nINSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: class="+cls+"\nINSTRUMENTATION_STATUS: test="+method+"\nINSTRUMENTATION_STATUS: stack=java.lang.AssertionError: PRIVATE_FIXTURE\n at "+cls+"."+method+"(AndroidPcmExcerptDecoderTest.kt:51)\nINSTRUMENTATION_STATUS_CODE: -2\nINSTRUMENTATION_CODE: -1\n";
+ const n=projectNativeDetail("native_result",sample);
+ check(n.records.length===2&&n.records[1].code===-2&&n.records[1].source_lines[0]===51&&n.records[1].exception_types.includes("AssertionError")&&!JSON.stringify(n).includes("PRIVATE_FIXTURE"));
+ check(projectNativeDetail("native_result",sample.replaceAll(cls,"foreign.Test")).unknown_status_count===2);
+ check(projectNativeDetail("native_result","INSTRUMENTATION_RESULT: shortMsg=PRIVATE_FIXTURE\n").runner_failure);
+ const ns={version:1,profile:"clockwork-p4-audio",source_sha:API31_STARTUP.source,test_apk_sha256:"a".repeat(64),status:"failed",tests:[],failure:"nonpassing_test_status",result_sha256:"b".repeat(64)};
+ check(projectNativeDetail("native_summary",JSON.stringify(ns)).reported_failure==="nonpassing_test_status");
+ check(projectNativeDetail("native_summary",JSON.stringify({...ns,failure:"PRIVATE_FIXTURE"})).reported_failure==="other");
+ let rejected=false;try{projectNativeDetail("native_summary",JSON.stringify({...ns,source_sha:"0".repeat(40)}));}catch(e){rejected=e.message==="artifact_identity";}check(rejected);
+ const nr={path:"0/android-smoke-report/run/instrumentation/instrumentation-raw.txt",execution:0};
+ const nreply=async(p,x)=>({...await reply(p,x),content:sample});
+ check((await readApi31Details(nreply,"/job",scope,job,[nr],"native")).find(x=>x.type==="api31-native_result").read);
+ check(!(await readApi31Details(async(p,x)=>({...await nreply(p,x),truncated:true}),"/job",scope,job,[nr],"native")).find(x=>x.type==="api31-native_result").read);
+ return "26/26";
 }
 
 async function inspect(q,get,hash){
@@ -399,7 +464,7 @@ async function inspect(q,get,hash){
   }
   result.artifacts.push(...await readCacheReports(read,jobPath,scope,m.id,a.artifacts));
   result.artifacts.push(...await readLegacySmokeReport(read,jobPath,scope,m.id,a.artifacts,d.job.workflowId,q.recipe_sha256,hash));
-  if(api31Pin(q)&&result.artifacts.some(x=>x.api31_timeout))result.artifacts.push(...await readApi31Details(read,jobPath,scope,m.id,a.artifacts,api31Pin(q)===API31_STARTUP));
+  if(api31Pin(q)&&result.artifacts.some(x=>x.api31_timeout))result.artifacts.push(...await readApi31Details(read,jobPath,scope,m.id,a.artifacts,api31Pin(q)===API31_STARTUP?(q.request_id==="cibridge-web-read-20261206-151800"?"native":true):false));
  }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
  if(status==="failed"&&result.artifacts.some(a=>a.type==="gradle-cache-online.json"&&a.read&&a.summary?.failed_tasks?.includes(":app:testDebugUnitTest"))&&unitScans.size===1){
   const [rec,scan]=unitScans.entries().next().value;
