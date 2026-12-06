@@ -1,0 +1,27 @@
+{
+  "source": "cc25bed35a69b763cbc27e758d99e8ede7d093b7",
+  "run_id": 47627283486,
+  "job_id": 146011529027,
+  "run_conclusion": "failure",
+  "origin": "Exact model stdout and selected failure lines; not downloaded artifact",
+  "observations": [
+    {
+      "kind": "streamguard-oauth-wire-intent-model",
+      "classification_cases": 25,
+      "decision_cases": 108,
+      "passed": true,
+      "hosted_verified": false
+    }
+  ],
+  "errors": [
+    "2026-12-06T08:22:55.4159027Z file:///home/runner/work/znect-all-plugins/znect-all-plugins/plugins/znect-ci-bridge/research/e9/streamguard-oauth-wire-intent-prepare.mjs:42",
+    "2026-12-06T08:22:55.4162815Z TypeError: Cannot convert undefined or null to object",
+    "2026-12-06T08:22:55.4164173Z     at file:///home/runner/work/znect-all-plugins/znect-all-plugins/plugins/znect-ci-bridge/research/e9/streamguard-oauth-wire-intent-prepare.mjs:42:27"
+  ],
+  "artifact": {
+    "id": 15977927689,
+    "reported_digest": "sha256:756e9a8a80a8bace76114b75c18d6d1862878e998492389306095cd2d524f34a",
+    "independently_downloaded": false
+  },
+  "limitations": "Candidate preparation failed before temporary TypeScript and runtime checks. Only model passed, no candidate acceptance."
+}

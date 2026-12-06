@@ -10,7 +10,10 @@ assert(source&&dest&&['normal','both-omitted'].includes(mode));
 const root=dirname(fileURLToPath(import.meta.url)),prior=join(root,'streamguard-oauth-read-allowance-prepare.mjs');
 const blob=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),sha=b=>createHash('sha256').update(b).digest('hex');
 assert.equal(blob(readFileSync(prior)),'a904714f72d8868ff33fae0d640ac6f2681ebbd5');
+const pins={"src/public-sessions.ts":"03801a35c59bbfae0618c28eef22cf039ce4a848","src/public-worker.ts":"4da148c4cfd18304ee328abfdacb20dc44bb9916","src/index.ts":"5a13924294140f24080ac1a6cee58890d944af27","src/read-api.ts":"ea4cdfc5b05f186c13ca7c8223a08e9130871e65","src/github-actions-mcp.ts":"2963d7797aff0536f83d2ebebfd19bce992c4b04","src/public-oauth.ts":"b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87","src/security.ts":"5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca","src/network-budget.ts":"80ec52a4385315875745dbf69e2ca08a78a1d814"};
+for(const [p,h] of Object.entries(pins))assert.equal(blob(readFileSync(join(source,p))),h);
 const first=JSON.parse(execFileSync(process.execPath,[prior,source,dest],{encoding:'utf8'}));
+assert.equal(first.kind,'streamguard-oauth-read-allowance-prepare');assert.equal(first.product_unchanged,true);
 assert.equal(sha(readFileSync(join(dest,'src/public-oauth.ts'))),'217bb9fb61fc98ff6b85967c75c3885237d45622f5bd3308771074b37cd35e27');
 copyFileSync(join(root,'streamguard-oauth-wire-intent.ts'),join(dest,'src/streamguard-oauth-wire-intent.ts'));
 const replace=(s,a,b)=>{assert.equal(s.split(a).length,2,a);return s.replace(a,b);};
@@ -39,5 +42,5 @@ if(mode==='both-omitted')patch('src/public-worker.ts',s=>{
  s=replace(s,'   onBoundedOAuthLog:delegation?.expectedRevision?delegation.onBoundedOAuthLog:undefined,','   onBoundedOAuthLog:undefined,');
  return replace(s,'   onMaterializedOAuthLog:delegation?.expectedRevision?delegation.onMaterializedOAuthLog:undefined,','   onMaterializedOAuthLog:undefined,');
 });
-for(const [p,h] of Object.entries(first.pins))assert.equal(blob(readFileSync(join(source,p))),h);
-console.log(JSON.stringify({kind:'streamguard-oauth-wire-intent-prepare',mode,prior_candidate_sha256:first.candidate_sha256,candidate_sha256:changed,wire_cap:65536,wire_deadline_ms:5000,temporary_copy:true,product_unchanged:true,deploy:false}));
+for(const [p,h] of Object.entries(pins))assert.equal(blob(readFileSync(join(source,p))),h);
+console.log(JSON.stringify({kind:'streamguard-oauth-wire-intent-prepare',mode,pins,prior_candidate_sha256:first.candidate_sha256,candidate_sha256:changed,wire_cap:65536,wire_deadline_ms:5000,temporary_copy:true,product_unchanged:true,deploy:false}));
