@@ -89,5 +89,20 @@ export async function cacheDiagnosticsSelfTest(){
   }
   const ucat=[{path:'0/clockwork-build-reports/'+NAMES[3],execution:0}];
   check((await readCacheReports(async(p,x)=>({...scope,job_id:jobId,read_only:true,execution:0,artifact_path:x.artifact_path,truncated:false,content:JSON.stringify(unit)}),'/job',scope,jobId,ucat))[0].read);
-  return '24/24';
+
+  // Boundary fixtures: the maximal projected report fits the bridge read limit.
+  const large={...unit,files_read:512,failed_cases:20,failures:Array.from({length:20},(_,i)=>({class:'com.znect.clockwork.'+'A'.repeat(70)+'.'+'B'.repeat(70)+'.'+'C'.repeat(70),method:'m'+String(i).padStart(2,'0')+'x'.repeat(125),exception:'java.lang.ExceptionInInitializerError',line:999999}))};
+  const json=JSON.stringify(large);
+  check(json.length<16000&&parseCacheReport(NAMES[3],json).failures.length===20);
+  const target='0/clockwork-build-reports/'+NAMES[3], pinned=[{path:target,execution:2}];
+  const reply=async(p,x)=>{check(p==='/job/artifact'&&x.artifact_path===target&&x.execution===2&&x.max_chars===16000);return {...scope,job_id:jobId,read_only:true,execution:2,artifact_path:target,truncated:false,content:json};};
+  check((await readCacheReports(reply,'/job',scope,jobId,pinned))[0].read);
+  for(const patch of [{connection_id:'other'},{job_id:'other'},{read_only:false},{response_truncated:true},{artifact_path:'1/clockwork-build-reports/'+NAMES[3]}]){
+    check(!(await readCacheReports(async(p,x)=>({...await reply(p,x),...patch}),'/job',scope,jobId,pinned))[0].read);
+  }
+  check(parseCacheReport(NAMES[3],JSON.stringify({...large,complete:false,failed_cases:21,omitted:1})).omitted===1);
+  for(const [reportName,raw] of [[NAMES[4],json],[NAMES[3],JSON.stringify({...large,failures:[...large.failures.slice(0,19),large.failures[0]]})]]){
+    let rejected=false;try{parseCacheReport(reportName,raw);}catch(e){rejected=e.message==='artifact_identity';}check(rejected);
+  }
+  return '34/34';
 }
