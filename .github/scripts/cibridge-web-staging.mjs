@@ -28,7 +28,9 @@ const APK_PIN=Object.freeze({
 });
 const ORACLE_CAP=256*1024*1024;
 const APK_REFERENCE=Object.freeze({bytes:48962243,sha256:"2a4a2e16bdf4d0494b0b459991677efb58a48f20b2258afe0496e240a92b1c7d"});
-const TRIAL_ID="e8-apk-zero-traffic-preview-20261205";
+const TRIAL_ID="e9-corroboration-apk-zero-traffic-20261206-01";
+const APK_ORACLE_ID="e9-corroboration-apk-oracle-20261206-01";
+const APK_JOB=Object.freeze({id:"41ba850b-079d-472b-988a-aa19c2bb855f",workflow:"b72b45bc-f83b-4c85-af54-8c83b41ebdb1"});
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
 // This function never selects a URL or artifact from caller-provided cloud
 // metadata. The only destination is the existing isolated worker.
@@ -165,13 +167,16 @@ async function directApkOracle({pat,job,workflow,path,execution,fetcher=fetch,pr
  progress.step="complete";
  return {scope:"direct_provider_apk_oracle",bytes:n,sha256:digest.digest("hex"),zip_local_header:true,elapsed_ms:Math.round(performance.now()-start),first_byte_ms:firstByteMs,provider_requests:calls,provider_strong_etag_present:/^"[!#-~]{1,128}"$/.test(response.headers.get("etag")||""),provider_accept_ranges:response.headers.get("accept-ranges")==="bytes",client_limit_bytes:ORACLE_CAP,raw_bytes_persisted:false,bridge_binary_tested:false};
 }
-async function verifyPinnedApk({read,scope,list,pat,pin=APK_PIN,oracle=directApkOracle,progress={}}){
+async function verifyPinnedApk({read,scope,list,pat,pin=APK_PIN,oracle=directApkOracle,progress={},exactJob}){
+ const matches=[];
+ if(exactJob){check(UUID.test(exactJob.id)&&UUID.test(exactJob.workflow)&&hashId(exactJob.id)===pin.job&&hashId(exactJob.workflow)===pin.workflow,"identity_mismatch");matches.push(exactJob);progress.discovery="exact_prior_provider_status";}
+ else{
  const runs=list.runs.filter(r=>UUID.test(r?.id||"")&&hashId(r.id)===pin.run);
  check(runs.length===1,"no_evidence");progress.step="bridge_run_identity";
  const r=await read("/api/v1/runs/"+runs[0].id);
  check(r?.run?.id===runs[0].id&&r.response_truncated!==true&&Array.isArray(r.workflows),"identity_mismatch");
- const matches=[];
  for(const w of r.workflows)if(UUID.test(w?.workflow?.id||"")&&hashId(w.workflow.id)===pin.workflow)for(const j of w.jobs||[])if(UUID.test(j?.id||"")&&hashId(j.id)===pin.job)matches.push({id:j.id,workflow:w.workflow.id});
+ }
  check(matches.length===1,"identity_mismatch");const m=matches[0],base="/api/v1/jobs/"+m.id;
  const identity=x=>x?.job_id===m.id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
  progress.step="bridge_job_identity";const j=await read(base);
@@ -548,7 +553,7 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
 
 function requestShape(q){
  check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.source_sha===SOURCE&&
- ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_catalog_v2"&&q.request_id===CATALOG_V2_ID)),"invalid_request");
+ ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_catalog_v2"&&q.request_id===CATALOG_V2_ID)||(q.operation==="web_staging_apk_oracle"&&q.request_id===APK_ORACLE_ID)),"invalid_request");
  return q;
 }
 // Fresh anonymous discovery only. No credentials, registration, session, upload or mutation.
@@ -636,7 +641,7 @@ function client(fetcher=fetch){
  };
 }
 async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
- const report={receipt_version:2,request_id:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+ const report={receipt_version:2,request_id:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
  const secrets=[pat,alias].filter(Boolean);
@@ -659,9 +664,9 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference})});pass(stage);}
+   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference})});pass(stage);}
    else if(directLog){stage="hosted_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyHostedDirectLog({read,scope,list,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
-   else if(apkOracle){stage="apk_provider_oracle";report.evidence.apk_progress={};report.evidence.apk_oracle=await verifyPinnedApk({read,scope,list,pat,progress:report.evidence.apk_progress});pass(stage);}
+   else if(apkOracle){stage="apk_provider_oracle";report.evidence.apk_progress={};report.evidence.apk_oracle=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress});check(report.evidence.apk_oracle.bytes===APK_REFERENCE.bytes&&report.evidence.apk_oracle.sha256===APK_REFERENCE.sha256,"identity_mismatch");pass(stage);}
    else if(binaryDiagnose){stage="binary_failure_diagnosis";report.evidence.failure_diagnosis=await diagnoseBinaryFailures({read,scope,list});check(report.evidence.failure_diagnosis.complete,"no_evidence");pass(stage);}
    else if(binaryPinned){
     stage="pinned_apk_catalog";const prior=list.runs.filter(r=>UUID.test(r?.id||"")&&hashId(r.id)===APK_PIN.run);check(prior.length<=1,"identity_mismatch");
@@ -869,7 +874,12 @@ async function selfTest(){
  const pinned=await verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list:{runs:[]},pin:hashId(c),requireCorroborated:true,oracle:async()=>({provider_end_observed:true,exact_identity_set_matches:true}),exactJob:{id:c,workflow:b}});assert(pinned.run_details_read===0&&pinned.discovery==="exact_prior_provider_status"&&pinned.observed_rows===121);
  await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list:{runs:[]},pin:hashId(c),exactJob:{id:a,workflow:b}}),/identity_mismatch/);
  await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list:{runs:[]},pin:hashId(c),exactJob:{id:c,workflow:a}}),/identity_mismatch/);
- console.log("E9 scoped central receipt, discovery, pinned corroborated catalog v2 and historical binary fixtures PASS");
+ const aq={operation:"web_staging_apk_oracle",request_id:APK_ORACLE_ID,source_sha:SOURCE};assert.equal(requestShape(aq),aq);assert.throws(()=>requestShape({...aq,request_id:TRIAL_ID}));assert.equal(hashId(APK_JOB.id),APK_PIN.job);assert.equal(hashId(APK_JOB.workflow),APK_PIN.workflow);
+ const pinnedAp=await verifyPinnedApk({read:async p=>p.endsWith("/artifacts")?descriptors:jobBase,scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:c,workflow:b},oracle:q=>directApkOracle({...q,fetcher:fixtureFetch})});
+ assert.equal(pinnedAp.sha256,ap.sha256);
+ await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:a,workflow:b}}),/identity_mismatch/);
+ await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:c,workflow:a}}),/identity_mismatch/);
+ console.log("E9 scoped central receipt, discovery, pinned catalog and exact historical APK oracle fixtures PASS");
 }
 export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
@@ -880,9 +890,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const catalogV2=q.operation==="web_staging_catalog_v2";
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,catalogV2});
-   console.log((catalogV2?"E9_HOSTED_CATALOG_V2_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const catalogV2=q.operation==="web_staging_catalog_v2",apkOracle=q.operation==="web_staging_apk_oracle";
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,catalogV2,apkOracle});
+   console.log((apkOracle?"E9_HOSTED_APK_ORACLE_RECEIPT ":catalogV2?"E9_HOSTED_CATALOG_V2_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
