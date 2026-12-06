@@ -1,10 +1,5 @@
 {
-  "operation": "web_cibridge_receipt",
-  "request_id": "cibridge-web-read-20261206-124300",
-  "source_sha": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
-  "recipe_sha256": "c47bb0fb3998d2d4115e2e55b834eec7b7d100a6ee2e6484b65e332c9743f521",
-  "workflow_sha256": "3c7ee96c6dd507adc42379c497cfb1d6d74303aa88d0d0e787f213c9fdf92e0d",
-  "job_sha256": "c8abe50bc46a7e03c0ef0975f28815fd276b765f09369f3ea2a9a8072aa9c251",
-  "not_before": "2026-12-06T12:38:50Z",
-  "not_after": "2026-12-06T12:45:00Z"
+  "operation": "staging_update_upload",
+  "request_id": "e9-staging-inactive-upload-20261206-01",
+  "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9"
 }
