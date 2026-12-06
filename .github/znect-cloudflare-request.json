@@ -1,9 +1,5 @@
 {
-  "operation": "staging_binary_preview",
-  "request_id": "p2-shared-repair-rest-census-20261206-01",
-  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d",
-  "baseline_version": "da7c1f8c-28af-423d-b57f-17f361eab011",
-  "baseline_deployment": "0f27cad8-10a6-450b-8575-b5a03800166a",
-  "trial_version": "88219a29-cfd8-4569-84b3-609c82cd64ce",
-  "module_sha256": "c3f8ac726304d69b7b994fbbaecb025daa4554ff1dfe822be5a6457e68fe3ce6"
+  "operation": "web_staging_p3_log",
+  "request_id": "p3-current-hosted-core-log-20261206-01",
+  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d"
 }
