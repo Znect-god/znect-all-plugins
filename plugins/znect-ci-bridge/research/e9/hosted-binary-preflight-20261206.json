@@ -77,6 +77,214 @@
         "cleanup": "confirmed",
         "complete": true
       }
+    },
+    "partial_catalog": {
+      "workflow_run": 47653242820,
+      "job_id": 146093788682,
+      "data": {
+        "receipt_version": 2,
+        "request_id": "e9-hosted-binary-catalog-20261206-02",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "transport": "web-rest+mcp-protocol",
+        "executor": "protected-github-actions",
+        "direct_chat_http": false,
+        "checks": {
+          "health": true,
+          "anonymous_denied": true,
+          "session": true,
+          "scope": true,
+          "wrong_mode": true,
+          "foreign_scope": true,
+          "runs": true,
+          "mcp_catalog": true,
+          "mcp_wrong_mode": true,
+          "ordinary_binary_disabled": true
+        },
+        "evidence": {
+          "foreign_scope_http": 404,
+          "run_count": 30,
+          "binary_progress": {
+            "catalog": {
+              "scope": "bounded_binary_catalog_only",
+              "web_download_advertised": false,
+              "native_download_advertised": false,
+              "run_details_read": 4,
+              "job_catalogs_read": 3,
+              "artifact_rows_observed": 14,
+              "candidates": [],
+              "catalog_complete": false,
+              "bytes_downloaded": 0,
+              "failures": [
+                {
+                  "stage": "web_artifacts",
+                  "identity_sha256": "87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",
+                  "code": "http_502",
+                  "category": "other_json"
+                },
+                {
+                  "stage": "job_details",
+                  "identity_sha256": "d9b9f7f6124287baf3a5306f138d8023bc94ba2fe0ce388877718c773278af4c",
+                  "code": "http_502",
+                  "category": "other_json"
+                }
+              ],
+              "selected_descriptor_web_mcp_match": null,
+              "jobs_discovered": 5,
+              "candidate_count": 0,
+              "bounded_scan_complete": false
+            },
+            "step": "complete"
+          },
+          "binary_catalog": {
+            "scope": "bounded_binary_catalog_only",
+            "web_download_advertised": false,
+            "native_download_advertised": false,
+            "run_details_read": 4,
+            "job_catalogs_read": 3,
+            "artifact_rows_observed": 14,
+            "candidates": [],
+            "catalog_complete": false,
+            "bytes_downloaded": 0,
+            "failures": [
+              {
+                "stage": "web_artifacts",
+                "identity_sha256": "87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",
+                "code": "http_502",
+                "category": "other_json"
+              },
+              {
+                "stage": "job_details",
+                "identity_sha256": "d9b9f7f6124287baf3a5306f138d8023bc94ba2fe0ce388877718c773278af4c",
+                "code": "http_502",
+                "category": "other_json"
+              }
+            ],
+            "selected_descriptor_web_mcp_match": null,
+            "jobs_discovered": 5,
+            "candidate_count": 0,
+            "bounded_scan_complete": false
+          },
+          "historical_apk_in_bounded_catalog": false
+        },
+        "cleanup": "confirmed",
+        "complete": false,
+        "failure": {
+          "stage": "binary_catalog",
+          "code": "catalog_partial"
+        }
+      }
+    },
+    "exact_failures": {
+      "workflow_run": 47653428666,
+      "job_id": 146094366032,
+      "data": {
+        "receipt_version": 2,
+        "request_id": "e9-hosted-binary-failure-diag-20261206-01",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "transport": "web-rest+mcp-protocol",
+        "executor": "protected-github-actions",
+        "direct_chat_http": false,
+        "checks": {
+          "health": true,
+          "anonymous_denied": true,
+          "session": true,
+          "scope": true,
+          "wrong_mode": true,
+          "foreign_scope": true,
+          "runs": true,
+          "mcp_catalog": true,
+          "mcp_wrong_mode": true,
+          "binary_failure_diagnosis": true,
+          "repeat_authenticated_read": true
+        },
+        "evidence": {
+          "foreign_scope_http": 404,
+          "run_count": 30,
+          "failure_diagnosis": {
+            "scope": "exact_previously_failed_jobs",
+            "run_details_read": 2,
+            "results": [
+              {
+                "job_sha256": "87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",
+                "operation": "artifacts",
+                "found": true,
+                "status": "unavailable",
+                "failure": {
+                  "code": "http_502",
+                  "job_code": "job_detail_unavailable",
+                  "category": "other_json"
+                }
+              },
+              {
+                "job_sha256": "d9b9f7f6124287baf3a5306f138d8023bc94ba2fe0ce388877718c773278af4c",
+                "operation": "details",
+                "found": true,
+                "status": "unavailable",
+                "failure": {
+                  "code": "http_502",
+                  "job_code": "job_provider_not_found",
+                  "category": "other_json"
+                }
+              }
+            ],
+            "bytes_downloaded": 0,
+            "complete": true
+          }
+        },
+        "cleanup": "confirmed",
+        "complete": true
+      }
+    },
+    "artifact_limit": {
+      "workflow_run": 47653578257,
+      "job_id": 146094824277,
+      "data": {
+        "receipt_version": 2,
+        "request_id": "e9-hosted-binary-failure-diag-20261206-02",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "transport": "web-rest+mcp-protocol",
+        "executor": "protected-github-actions",
+        "direct_chat_http": false,
+        "checks": {
+          "health": true,
+          "anonymous_denied": true,
+          "session": true,
+          "scope": true,
+          "wrong_mode": true,
+          "foreign_scope": true,
+          "runs": true,
+          "mcp_catalog": true,
+          "mcp_wrong_mode": true,
+          "binary_failure_diagnosis": true,
+          "repeat_authenticated_read": true
+        },
+        "evidence": {
+          "foreign_scope_http": 404,
+          "run_count": 30,
+          "failure_diagnosis": {
+            "scope": "exact_previously_failed_jobs",
+            "run_details_read": 2,
+            "results": [
+              {
+                "job_sha256": "87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",
+                "operation": "artifacts",
+                "found": true,
+                "status": "unavailable",
+                "failure": {
+                  "code": "http_502",
+                  "job_code": "job_detail_unavailable",
+                  "artifact_class": "v3_artifact_limit",
+                  "category": "other_json"
+                }
+              }
+            ],
+            "bytes_downloaded": 0,
+            "complete": true
+          }
+        },
+        "cleanup": "confirmed",
+        "complete": true
+      }
     }
   }
 }
