@@ -38,7 +38,9 @@ for(let i=0;i<block.length;i++)block[i]=(i*17+31)&255;
 const largeHash=()=>{const h=createHash("sha256");for(let i=0;i<largeSize;i+=block.length)h.update(block);return h.digest("hex");};
 const workflowId=p=>p===projects[0]?uuid(301):uuid(302),jobId=p=>p===projects[0]?uuid(401):uuid(402);
 const runResource=p=>({id:p.run,references:{project:{id:p.project},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-27T12:00:00Z"}});
-let binaryBrowserActive=false;
+let binaryBrowserActive=false,binaryLeaseActive=false;
+const leaseBytes=Uint8Array.from({length:128*1024},(_,i)=>(i*31+(i>>>8))&255),leasePath="build/lease-fixture.apk",leaseTag='"lease-fixture-v1"';
+let leaseGate=null,leaseProviderCancels=0;
 
 function out(status,value){return new FixtureResponse(JSON.stringify(value),{status,headers:{"content-type":"application/json"}});}
 async function outboundService(request){
@@ -84,6 +86,12 @@ async function outboundService(request){
  }
  if(binaryBrowserActive&&u.origin==="https://fixture.s3.amazonaws.com"&&request.method==="GET"&&!request.headers.has("authorization")&&!request.headers.has("circle-token")&&!u.search){
   if(u.pathname==="/small.bin")return new FixtureResponse(smallBytes,{headers:{"content-length":String(smallBytes.length),"content-type":"application/octet-stream"}});
+  if(binaryLeaseActive&&u.pathname==="/lease.apk"){
+   const headers={"accept-ranges":"bytes",etag:leaseTag},range=request.headers.get("range");
+   if(range){const m=/^bytes=([1-9][0-9]*)-$/.exec(range),offset=Number(m?.[1]);if(!Number.isSafeInteger(offset)||offset>=leaseBytes.length)return out(416,{});return new FixtureResponse(leaseBytes.slice(offset),{status:206,headers:{...headers,"content-length":String(leaseBytes.length-offset),"content-range":"bytes "+offset+"-"+(leaseBytes.length-1)+"/"+leaseBytes.length}});}
+   assert(leaseGate,"missing local lease fixture gate");const gate=leaseGate;let sent=false,cancelled=false;
+   return new FixtureResponse(new ReadableStream({async pull(c){if(!sent){sent=true;c.enqueue(leaseBytes.slice(0,64*1024));return;}await gate.promise;if(!cancelled){c.enqueue(leaseBytes.slice(64*1024));c.close();}},cancel(){cancelled=true;leaseProviderCancels++;gate.release();}},{highWaterMark:0}),{headers:{...headers,"content-length":String(leaseBytes.length)}});
+  }
   if(u.pathname==="/large.apk"){let n=0;return new FixtureResponse(new ReadableStream({pull(c){if(n===largeSize){c.close();return;}n+=block.length;c.enqueue(block.slice());}},{highWaterMark:0}),{headers:{"content-length":String(largeSize)}});}
  }
  if(binaryBrowserActive&&u.origin==="https://circleci.com"&&request.method==="GET"&&u.pathname==="/api/v2/pipeline/"+projects[0].run&&request.headers.get("circle-token")===projects[0].secret)return out(200,{id:projects[0].run,project_slug:projects[0].slug,vcs:{branch:"main",revision:"a".repeat(40)}});
@@ -101,7 +109,7 @@ async function outboundService(request){
   const jobResource={id:job,references:{project:{id:owner.project},workflow:{id:wf}},attributes:{name:"verify",phase:"completed",outcome:"success"}};
   if(u.pathname==="/api/v3/jobs"&&u.searchParams.get("filter[workflow_id]")===wf)return out(200,{data:[jobResource]});
   if(u.pathname==="/api/v3/jobs/"+job)return out(200,{data:jobResource});
-  if(u.pathname==="/api/v3/jobs/"+job+"/artifacts")return out(200,{data:[{attributes:{path:"build/public-fixture.bin",size:smallBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/small.bin"}},{attributes:{path:"build/public-large-fixture.apk",size:largeSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}],page:{next:null}});
+  if(u.pathname==="/api/v3/jobs/"+job+"/artifacts")return out(200,{data:[{attributes:{path:"build/public-fixture.bin",size:smallBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/small.bin"}},{attributes:{path:"build/public-large-fixture.apk",size:largeSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}},...(binaryLeaseActive?[{attributes:{path:leasePath,size:leaseBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/lease.apk"}}]:[])],page:{next:null}});
  }
  unexpected.push("unexpected scoped provider path");return out(403,{});
 }
@@ -361,7 +369,47 @@ try{
  assert.equal((await call("/api/v1/projects",{token:b.webToken})).status,200);
  assert.equal((await call("/setup/manage",{token:b.webToken})).status,404);
  if(process.env.CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE==="1"){
-  binaryBrowserActive=true;
+  // Local actual Worker/SQLite/FixedLengthStream causal check; fixture data only.
+  binaryBrowserActive=true;binaryLeaseActive=true;
+  const owner=projects[0],local=(path,{method="GET",token,payload,headers={},signal}={})=>mf.dispatchFetch(origin+path,{method,headers:{origin,"cf-connecting-ip":"192.0.2.92",...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...headers},...(payload?{body:JSON.stringify(payload)}:{}),...(signal?{signal}:{})});
+  const pause=ms=>new Promise(r=>setTimeout(r,ms)),metrics={stage:"session",native_bytes:0,prefix_bytes:0,resume_status:null,owner_busy_status:null,provider_cancel_observed:false,external_network:false};
+  const fixedStatus=async(r,expected)=>{if(r.status!==expected){if(r.status===429){const retry=r.headers.get("retry-after");metrics.retry_after_seconds=retry&&/^\d{1,8}$/.test(retry)?Number(retry):null;}metrics.failed_http=r.status;await r.body?.cancel();throw Error("lease_fixture_http_"+r.status);}return r;};
+  let web,reader,deadline,interrupted;
+  try{
+   const created=await fixedStatus(await local("/public/session",{method:"POST",payload:{circleToken:owner.secret,projects:[{name:owner.name,repository:"https://github.com/Example/"+owner.name,circleProject:owner.slug}]}}),201);web=(await created.json()).webToken;
+   const scope={project_id:"project-1",connection_id:"circleci",job_id:jobId(owner),execution:0};
+   metrics.stage="native_complete";
+   const issued=await fixedStatus(await local("/artifact-transfer/ticket",{method:"POST",token:web,payload:{...scope,artifact_path:"build/public-fixture.bin"}}),201);
+   const ticket=(await issued.json()).ticket;
+   const native=await fixedStatus(await mf.dispatchFetch(origin+"/artifact-transfer/redeem",{method:"POST",headers:{origin,"cf-connecting-ip":"192.0.2.92","content-type":"application/x-www-form-urlencoded"},body:"ticket="+ticket}),200);
+   assert.deepEqual(new Uint8Array(await native.arrayBuffer()),smallBytes);metrics.native_bytes=smallBytes.length;
+   await pause(1500);
+   let release;const promise=new Promise(r=>{release=r;});leaseGate={promise,released:false,release(){this.released=true;release();}};deadline=setTimeout(()=>leaseGate?.release(),10000);
+   interrupted=new AbortController();
+   const route="/api/v1/jobs/"+scope.job_id+"/artifact-download?"+new URLSearchParams({project_id:scope.project_id,connection_id:scope.connection_id,execution:"0",artifact_path:leasePath});
+   metrics.stage="rest_prefix";
+   const initial=await fixedStatus(await local(route,{token:web,signal:interrupted.signal}),200);
+   const tag=initial.headers.get("etag");assert.match(tag||"",/^"zb1-[a-f0-9]{64}"$/);assert.equal(initial.headers.get("accept-ranges"),"bytes");
+   reader=initial.body.getReader();const first=await reader.read();assert(!first.done&&first.value.byteLength>0&&first.value.byteLength<=64*1024);
+   const prefix=first.value.slice();metrics.prefix_bytes=prefix.byteLength;
+   metrics.stage="owner_busy";assert(!leaseGate.released,"paced fixture completed before concurrency check");
+   const busy=await local(route,{token:web});metrics.owner_busy_status=busy.status;await fixedStatus(busy,429);await busy.body?.cancel();
+   assert(!leaseGate.released,"paced fixture deadline reached before cancellation");
+   metrics.stage="cancel";
+   await reader.cancel();interrupted.abort();reader.releaseLock();reader=null;clearTimeout(deadline);leaseGate.release();
+   await pause(1500);metrics.provider_cancel_observed=leaseProviderCancels>0;
+   metrics.stage="resume";
+   const resumed=await local(route,{token:web,headers:{Range:"bytes="+prefix.byteLength+"-","If-Range":tag}});metrics.resume_status=resumed.status;await fixedStatus(resumed,206);
+   assert.equal(resumed.headers.get("etag"),tag);assert.equal(resumed.headers.get("content-range"),"bytes "+prefix.byteLength+"-"+(leaseBytes.length-1)+"/"+leaseBytes.length);
+   const suffix=new Uint8Array(await resumed.arrayBuffer());assert.equal(prefix.byteLength+suffix.byteLength,leaseBytes.length);
+   const actual=createHash("sha256").update(prefix).update(suffix).digest("hex");assert.equal(actual,createHash("sha256").update(leaseBytes).digest("hex"));
+   metrics.stage="complete";metrics.exact_sha256=true;
+  }finally{
+   clearTimeout(deadline);leaseGate?.release();if(reader){try{await reader.cancel();reader.releaseLock();}catch{}}
+   interrupted?.abort();binaryLeaseActive=false;leaseGate=null;
+   if(web){const revoke=await local("/public/session",{method:"DELETE",token:web});metrics.session_revoked=revoke.status===204;await revoke.body?.cancel();assert(metrics.session_revoked);}
+   console.log(JSON.stringify({e9_local_binary_lease_resume:metrics}));
+  }
   await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:{...githubProjects[0],baseline:githubBaseline(githubProjects[0]).run,zipSize:githubZip.length,zipHash:githubDigest.slice(7)},browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
   binaryBrowserActive=false;
  }
