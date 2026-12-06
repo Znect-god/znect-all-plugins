@@ -13,6 +13,7 @@ export const NATIVE_ARTIFACT_INFO={format:"native-post-v1",issue_path:issuePath,
 type CircleSelection={project_id:string;connection_id:string;job_id:string;artifact_path:string;execution:number|null};
 type GithubSelection={provider:"github-actions";project_id:string;connection_id:string;artifact_id:string};
 type Selection=CircleSelection|GithubSelection;
+type CatalogHint={snapshot:string;offset:number};
 function githubSelection(s:Selection):s is GithubSelection{return "provider" in s&&s.provider==="github-actions";}
 type Auth={mode:"bearer"|"cookie";value:string};
 type Ticket={id:string;expires:number;scope:Selection;auth:Auth;binding:string};
@@ -64,6 +65,17 @@ function selection(v:unknown):Selection{
  !(v.execution===null||typeof v.execution==="number"&&Number.isSafeInteger(v.execution)&&v.execution>=0&&v.execution<=10000))throw Error("invalid selection");
  return v as Selection;
 }
+// The page hint is untrusted metadata, not authorization. It is used only
+// to independently reread the exact page at ticket issuance, never sealed.
+function issueSelection(v:unknown):{scope:Selection;catalog?:CatalogHint}{
+ if(!record(v)||!Object.hasOwn(v,"catalog"))return {scope:selection(v)};
+ const {catalog,...identity}=v;
+ const scope=selection(identity);
+ if(githubSelection(scope)||!record(catalog)||Object.keys(catalog).sort().join(",")!=="offset,snapshot"||
+ typeof catalog.snapshot!=="string"||!hex.test(catalog.snapshot)||typeof catalog.offset!=="number"||
+ !Number.isSafeInteger(catalog.offset)||catalog.offset<0||catalog.offset>=1000||catalog.offset%40!==0)throw Error("invalid catalog hint");
+ return {scope,catalog:{snapshot:catalog.snapshot,offset:catalog.offset}};
+}
 function cookie(request:Request):string|null{
  const prefix="__Host-znect-web-session=",v=(request.headers.get("cookie")??"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(prefix)).map(s=>s.slice(prefix.length));
  return v.length===1&&hex.test(v[0])?v[0]:null;
@@ -107,12 +119,12 @@ async function formTicket(request:Request):Promise<string>{
  if(!/^ticket=v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/.test(raw))throw Error("form");
  return raw.slice(7);
 }
-function internal(request:Request,scope:Selection,auth:Auth,operation:"artifacts"|"artifact-download"){
+function internal(request:Request,scope:Selection,auth:Auth,operation:"artifacts"|"artifact-download",catalog?:CatalogHint){
  const url=new URL(request.url),prefix=auth.mode==="cookie"?"/browser":"";
  url.pathname=prefix+(githubSelection(scope)?"/api/v1/github-actions/artifacts/"+scope.artifact_id+"/"+(operation==="artifacts"?"descriptor":"download"):"/api/v1/jobs/"+scope.job_id+"/"+operation);
  url.search="";url.searchParams.set("project_id",scope.project_id);url.searchParams.set("connection_id",scope.connection_id);
  if(!githubSelection(scope)){
-  if(operation==="artifacts")url.searchParams.set("download_info","descriptor-v1");
+  if(operation==="artifacts"){url.searchParams.set("download_info","descriptor-v1");if(catalog){url.searchParams.set("catalog_version","2");url.searchParams.set("catalog_limit","40");url.searchParams.set("catalog_offset",String(catalog.offset));url.searchParams.set("catalog_snapshot",catalog.snapshot);}}
   else{url.searchParams.set("artifact_path",scope.artifact_path);if(scope.execution!==null)url.searchParams.set("execution",String(scope.execution));}
  }
  const headers=new Headers({accept:operation==="artifacts"?"application/json":"application/octet-stream"});
@@ -126,10 +138,16 @@ function internal(request:Request,scope:Selection,auth:Auth,operation:"artifacts
  // Manual mode plus the explicit response-status gates prevents forwarding.
  return new Request(url,{method:"GET",headers,signal:request.signal,redirect:"manual"});
 }
-function matching(data:unknown,scope:Selection){
+function matching(data:unknown,scope:Selection,catalog?:CatalogHint){
  if(githubSelection(scope))return record(data)&&data.provider==="github-actions"&&data.project_id===scope.project_id&&data.connection_id===scope.connection_id&&data.read_only===true&&record(data.result)&&data.result.artifact_id===scope.artifact_id&&data.result.attempt===null&&data.result.job_id===null&&data.result.format==="github-zip-sha256-v1"&&typeof data.result.sha256==="string"&&/^[a-f0-9]{64}$/.test(data.result.sha256)&&typeof data.result.size==="number"&&Number.isSafeInteger(data.result.size)&&data.result.size>=22&&data.result.size<=3_000_000_000;
  if(!record(data)||data.job_id!==scope.job_id||data.project_id!==scope.project_id||data.connection_id!==scope.connection_id||
  data.read_only!==true||!record(data.artifact_transfer)||data.artifact_transfer.format!=="descriptor-v1"||!Array.isArray(data.artifact_transfer.candidates))return false;
+ if(catalog){
+  const page=data.artifact_catalog;
+  if(data.response_truncated===true||!record(page)||page.format!=="artifact-catalog-v2"||page.snapshot!==catalog.snapshot||page.offset!==catalog.offset||page.page_limit!==40||page.provider_pagination_verified!==true||page.coverage!=="provider_pagination_end_observed"||page.selection_authority!==false||!Array.isArray(data.artifacts)||data.artifacts.length>40)return false;
+  const rows=data.artifacts.filter(a=>record(a)&&a.path===scope.artifact_path&&(scope.execution===null||a.execution===scope.execution));
+  if(rows.length!==1||(rows[0].execution??null)!==scope.execution)return false;
+ }
  return data.artifact_transfer.candidates.filter(c=>record(c)&&c.artifact_path===scope.artifact_path&&c.execution===scope.execution).length===1;
 }
 export async function handleNativeArtifact(request:Request,o:Options):Promise<Response>{
@@ -143,11 +161,11 @@ export async function handleNativeArtifact(request:Request,o:Options):Promise<Re
   if(url.pathname===issuePath){
    if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type")??""))return denied();
    const auth=authValue(request,o.edition);if(!auth)return json(401,{error:"native_artifact_auth_required"});
-   let scope:Selection;try{scope=selection(await boundedQuotaJson(request,4096));}catch{return json(400,{error:"invalid_artifact_identity"});}
+   let scope:Selection,catalog:CatalogHint|undefined;try{({scope,catalog}=issueSelection(await boundedQuotaJson(request,4096)));}catch{return json(400,{error:"invalid_artifact_identity"});}
    let binding="";stage="issue_catalog";
-   const r=await o.dispatch(internal(request,scope,auth,"artifacts"),{capture:value=>{binding=value;},...(githubSelection(scope)?{github:scope}:{})});
-   if(!r.ok){await r.body?.cancel().catch(()=>{});return json(r.status===429?429:r.status===401?401:403,{error:"native_artifact_scope_unavailable"});}
-   if(!hex.test(binding)||!matching(await r.json(),scope))return denied();
+   const r=await o.dispatch(internal(request,scope,auth,"artifacts",catalog),{capture:value=>{binding=value;},...(githubSelection(scope)?{github:scope}:{})});
+   if(!r.ok){await r.body?.cancel().catch(()=>{});return json(r.status===429?429:r.status===401?401:r.status===409?409:403,{error:"native_artifact_scope_unavailable"});}
+   if(!hex.test(binding)||!matching(await r.json(),scope,catalog))return denied();
    stage="issue_seal";
    const id=asHex(crypto.getRandomValues(new Uint8Array(32)).buffer),expires=Date.now()+TTL;
    const ticket=await seal({id,expires,scope,auth:auth.mode==="cookie"?{mode:"cookie",value:await sha(auth.value)}:auth,binding},url,o);
