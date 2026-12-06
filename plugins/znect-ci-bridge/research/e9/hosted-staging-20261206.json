@@ -116,6 +116,30 @@
         "cleanup": "confirmed",
         "complete": true
       }
+    },
+    "discovery": {
+      "job_id": 146090595315,
+      "data": {
+        "request_id": "e9-staging-discovery-20261206-01",
+        "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9",
+        "scope": "anonymous_hosted_discovery_only",
+        "checks": {
+          "health": true,
+          "issuer": true,
+          "resource": true,
+          "mcp_denial": true,
+          "web_denial": true
+        },
+        "statuses": {
+          "health": 200,
+          "issuer": 200,
+          "resource": 200,
+          "mcp_denial": 401,
+          "web_denial": 401
+        },
+        "complete": true,
+        "mutated": false
+      }
     }
   }
 }
