@@ -7,10 +7,10 @@ import {pathToFileURL} from "node:url";
 import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
-const SOURCE="54a47a28b2bcf3a149ddd8275612f6d0788835ab";
-const ID="e9-staging-theme-central-20261206-01";
-const CATALOG_V2_ID="e9-staging-catalog-v2-oracle-20261206-01";
-const DISCOVERY_ID="e9-staging-theme-discovery-20261206-01";
+const SOURCE="fe0227b463dbe2673d34e06ebffdab6713d38869";
+const ID="e9-staging-corroboration-central-20261206-01";
+const CATALOG_V2_ID="e9-staging-corroboration-catalog-20261206-01";
+const DISCOVERY_ID="e9-staging-corroboration-discovery-20261206-01";
 const DIRECT_ID="e9-hosted-direct-log-20261206-01";
 const BINARY_CATALOG_ID="e9-hosted-binary-catalog-20261206-02";
 const BINARY_PIN_ID="e9-hosted-binary-pinned-preflight-20261206-01";
@@ -294,11 +294,11 @@ async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000,pr
  mark("complete");return {scope:"historical_exact_log_v2",job_sha256:pin.job,workflow_sha256:pin.workflow,step:pin.step,execution:pin.execution,stream:"stdout",observed_units:a.observed_utf16_units,observed_lines:a.observed_lines,coverage:a.coverage,provider_full_log_verified:false,source_truncated:false,web_mcp_snapshot_and_tail_match:true,range_match:true,diagnostics:diagnostic,web:project(w),mcp:project(mc),range:project(range),cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
 }
 const CENTRAL=Object.freeze({
- recipe:"137413252a5f55b4e61c1d57ad51a7eca555116b8bf38f03bea597fdaf4c682a",
- workflow:"ca7d35fa29387679833716df63623be861ea9eb0ac13c5c96dae4d19d882295c",
- job:"8072c6dd66105a5c7bdaebd9ee30f1f6f90cea35801f4b3d61237251520e2012",
- summary:"c5d7f7accb2c5988154dafa642236056de7471fd92a53b01e94846a5acf414f4",
- start:"2026-12-06T15:23:09Z",end:"2026-12-06T15:28:00Z"
+ recipe:"14fcd57bbfcd26aa34bdabdb2b15c00d6a16ffa4186d7b9fbe52855dbb4f8cae",
+ workflow:"75fa2ae06d5c1847d64235ebd2dbb24adea8b81277c851644e60708bc7bb54cb",
+ job:"9aebb99a21c6804c3651c4521eba7697642bda44cbdfe97451a0c210265577eb",
+ summary:"a424bef0b4b90d253bc67e954f6250c53d6a63493f685d61dab16da8bc98acbc",
+ start:"2026-12-06T15:47:23Z",end:"2026-12-06T15:54:00Z"
 });
 const hashText=v=>createHash("sha256").update(v).digest("hex");
 const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
@@ -495,7 +495,7 @@ async function compareProviderCatalog({pat,job,workflow,observed,fetcher=fetch,p
 
 // Read-only exact known high-cardinality job, under the existing session and page bounds.
 // Do not publish raw paths/IDs, grant a download, or reinterpret unknown provider coverage.
-async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8,oracle}){
+async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].job,progress={},minRows=101,maxPages=8,oracle,requireCorroborated=false}){
  const int=(v,lo,hi)=>Number.isSafeInteger(v)&&v>=lo&&v<=hi;
  const report={scope:"exact_previously_limited_artifact_catalog_v2",job_sha256:pin,run_details_read:0,pages:0,observed_rows:0,complete_observed_view:false,bytes_downloaded:0};
  progress.catalog=report;progress.step="resolve_exact_job";
@@ -537,8 +537,9 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
  }
  report.web_mcp_pages_identical=true;
  check(report.source_observed_rows>=minRows&&report.complete_observed_view,"no_evidence");
+ if(requireCorroborated)check(report.provider_pagination_verified===true&&report.coverage==="provider_pagination_end_observed"&&report.descriptors_observed>0,"identity_mismatch");
  progress.step="wrong_snapshot_denial";let rejected=false;try{await read(base+"/artifacts",{...args,catalog_offset:0,catalog_snapshot:first.snapshot==="0".repeat(64)?"1".repeat(64):"0".repeat(64)});}catch(e){if(safeCode(e)!=="http_409")throw e;rejected=true;}
- check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;if(oracle){progress.step="provider_v2_oracle";report.provider_oracle=await oracle({job:job_id,workflow:m.workflow,observed,progress});}progress.step="complete";return report;
+ check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;if(oracle){progress.step="provider_v2_oracle";report.provider_oracle=await oracle({job:job_id,workflow:m.workflow,observed,progress});if(requireCorroborated)check(report.provider_oracle.provider_end_observed===true&&report.provider_oracle.exact_identity_set_matches===true,"identity_mismatch");}progress.step="complete";return report;
 }
 
 function requestShape(q){
@@ -670,7 +671,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
     report.evidence.historical_apk_in_bounded_catalog=prior.length===1;
     if(prior.length===1){stage="historical_apk_descriptor";report.evidence.historical_apk=await verifyPinnedApk({read,scope,list,pat,oracle:async()=>({descriptor_matched:true,bytes_downloaded:0,previous_verified_bytes:APK_REFERENCE.bytes,previous_verified_sha256:APK_REFERENCE.sha256})});pass(stage);}
     check(!report.evidence.binary_catalog.web_download_advertised&&!report.evidence.binary_catalog.native_download_advertised,"identity_mismatch");pass("ordinary_binary_disabled");check(report.evidence.binary_catalog.bounded_scan_complete,"catalog_partial");pass("binary_catalog");}
-   else if(catalogV2){stage="catalog_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});const dp=bridge?.diagnostic_protocol;check(dp?.artifact_catalog_versions?.includes(2)&&dp.artifact_catalog_v2?.max_observed_rows===1000&&dp.artifact_catalog_v2.max_page_rows===40&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="catalog_v2";report.evidence.catalog_progress={};report.evidence.catalog_v2=await verifyCatalogV2({read,rpc,scope,list,progress:report.evidence.catalog_progress,oracle:q=>compareProviderCatalog({...q,pat})});pass(stage);}
+   else if(catalogV2){stage="catalog_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});const dp=bridge?.diagnostic_protocol;check(dp?.artifact_catalog_versions?.includes(2)&&dp.artifact_catalog_v2?.max_observed_rows===1000&&dp.artifact_catalog_v2.max_page_rows===40&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="catalog_v2";report.evidence.catalog_progress={};report.evidence.catalog_v2=await verifyCatalogV2({read,rpc,scope,list,progress:report.evidence.catalog_progress,oracle:q=>compareProviderCatalog({...q,pat}),requireCorroborated:true});pass(stage);}
    else if(large){stage="large_log_v2";report.evidence.large_log_progress={};report.evidence.large_log=await verifyLargeLog({read,rpc,scope,list,progress:report.evidence.large_log_progress});pass(stage);}
    else{stage="exact_receipt";report.evidence.central=await verifyCurrentReceipt({read,rpc,scope,list});pass(stage);}
   }else{
@@ -855,7 +856,13 @@ async function selfTest(){
  const oracleProof=await compareProviderCatalog({pat,job:c,workflow:b,observed:oracleRows,fetcher:oracleFetch});assert(oracleProof.exact_identity_set_matches&&oracleProof.provider_pages===2&&oracleProof.provider_end_observed&&!oracleProof.download_authority&&!JSON.stringify(oracleProof).includes("fixture/a"));
  const oracleMismatch=await compareProviderCatalog({pat,job:c,workflow:b,observed:[["id","fixture/a",null,null]],fetcher:oracleFetch});assert(!oracleMismatch.exact_identity_set_matches&&oracleMismatch.bridge_missing_execution===1);
  await assert.rejects(()=>compareProviderCatalog({pat,job:c,workflow:b,observed:oracleRows,fetcher:async(url,o)=>url.includes("/artifacts")?Response.json({items:[],next_page_token:"repeat"}):oracleFetch(url,o)}),/identity_mismatch/);
- console.log("E9 scoped central receipt, discovery, catalog v2 independent provider oracle and historical binary fixtures PASS");
+ await assert.rejects(()=>verifyCatalogV2({read:read2,rpc:async(n,q)=>page2(q),scope:scoped,list,pin:hashId(c),requireCorroborated:true}),/identity_mismatch/);
+ const confirmedPage=q=>{const x=page2(q);return {...x,artifact_catalog:{...x.artifact_catalog,provider_pagination_verified:true,coverage:"provider_pagination_end_observed"},artifact_transfer:{...x.artifact_transfer,candidates:x.artifacts.map(y=>({artifact_path:y.path,execution:y.execution,size_bytes:y.size}))}};};
+ const confirmedRead=async(p,q)=>p.endsWith("/artifacts")?confirmedPage(q):read2(p,q);
+ const confirmed=await verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list,pin:hashId(c),requireCorroborated:true,oracle:async()=>({provider_end_observed:true,exact_identity_set_matches:true})});
+ assert(confirmed.provider_pagination_verified&&confirmed.descriptors_observed===121&&confirmed.complete_observed_view);
+ await assert.rejects(()=>verifyCatalogV2({read:confirmedRead,rpc:async(n,q)=>confirmedPage(q),scope:scoped,list,pin:hashId(c),requireCorroborated:true,oracle:async()=>({provider_end_observed:true,exact_identity_set_matches:false})}),/identity_mismatch/);
+ console.log("E9 scoped central receipt, discovery, corroborated catalog v2 and historical binary fixtures PASS");
 }
 export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
