@@ -10,7 +10,7 @@ const step=(id,cwd,command,args)=>({id,cwd,command,args});
 export function acceptancePlan(work) {
   if(typeof work!=='string'||!isAbsolute(work)||normalize(work)!==work||work=== '/')throw Error('invalid_work_root');
   const combined=join(work,'combined'), standard=join(work,'standard'), mcp=join(work,'mcp');
-  const bundles=join(work,'bundles');
+  const bundles=join(work,'bundles'), publicBundle=join(bundles,'public/public-worker.js');
   return [
     step('stage_standard',combined,'node',['scripts/stage-edition.mjs','standard',standard]),
     step('stage_mcp',combined,'node',['scripts/stage-edition.mjs','mcp',mcp]),
@@ -23,6 +23,10 @@ export function acceptancePlan(work) {
     step('combined_scheduled_fixture',combined,'node',['scripts/workerd-relay-smoke.mjs',join(bundles,'combined/index.js'),'combined']),
     step('public_session_fixture',combined,'node',['scripts/workerd-public-smoke.mjs',join(bundles,'public/public-worker.js')]),
     step('public_persistence_fixture',combined,'node',['scripts/workerd-legacy-persistence-smoke.mjs',join(bundles,'public/public-worker.js'),join(bundles,'combined/index.js')]),
+    step('direct_log_node',combined,'node',['--test','test/observed-log-client.node.mjs']),
+    {...step('direct_artifact_node',combined,'node',['--test','test/artifact-client.node.mjs']),env:{ZNECT_ARTIFACT_WORKER_BUNDLE:publicBundle}},
+    step('direct_log_worker',combined,'node',['research/e9/observed-log-client-workerd.mjs',publicBundle,join(work,'direct-log-receipt.json')]),
+    step('direct_cli_https',combined,'node',['research/e9/direct-clients-https-workerd.mjs',publicBundle,join(work,'direct-https-receipt.json')]),
     step('standard_install',standard,'npm',[...install]),
     step('standard_check',standard,'npm',['run','check']),
     step('standard_bundle',standard,'npm',['run','dry-run']),
@@ -65,7 +69,7 @@ function runInsideIsolation() {
     const env={PATH:dirname(process.execPath)+':/usr/bin:/bin',HOME:home,TMPDIR:tmp,CI:'true',LANG:'C.UTF-8',
       npm_config_cache:npmCache,npm_config_offline:'true',npm_config_audit:'false',npm_config_fund:'false',
       npm_config_userconfig:join(home,'user.npmrc'),npm_config_globalconfig:join(home,'global.npmrc'),WRANGLER_SEND_METRICS:'false'};
-    return executePlan(work,s=>spawnSync(s.command,s.args,{cwd:s.cwd,env,stdio:'ignore',timeout:300000,killSignal:'SIGKILL'}));
+    return executePlan(work,s=>spawnSync(s.command,s.args,{cwd:s.cwd,env:{...env,...s.env},stdio:'ignore',timeout:300000,killSignal:'SIGKILL'}));
   } finally {rmSync(work,{recursive:true,force:true});}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
