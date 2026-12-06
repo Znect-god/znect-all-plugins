@@ -1,5 +1,10 @@
 {
-  "operation": "web_staging_discovery",
-  "request_id": "e9-staging-discovery-20261206-01",
-  "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9"
+  "operation": "web_job_read",
+  "request_id": "cibridge-web-read-20261206-125900",
+  "source_sha": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
+  "recipe_sha256": "9e59f281718d85a3b745eb684a41e4517725559336b9cfc5853ab0b536892169",
+  "workflow_sha256": "d380935994ac575b7c9e2c1d71ee8e7f22ef870e85b53128ce4c892e48f47f50",
+  "job_sha256": "87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",
+  "not_before": "2026-12-06T12:43:00Z",
+  "not_after": "2026-12-06T12:46:00Z"
 }
