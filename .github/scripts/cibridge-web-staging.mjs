@@ -4,13 +4,13 @@ import {pathToFileURL} from "node:url";
 import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
-const SOURCE="b14efbe0be81ef5883b0a50a089ad774ca724e5f";
-const ID="e8-apk-provider-oracle-20261205-094500";
-const DISCOVERY_ID="e8-staging-discovery-accepted-20261205-092500";
+const SOURCE="4a03d15e2a78c51e027383c64bd021263941fbf9";
+const ID="e9-staging-central-21-receipt-20261206-01";
+const DISCOVERY_ID="e9-staging-discovery-20261206-01";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
-const NAME="E8 isolated APK oracle acceptance";
+const NAME="E9 isolated central receipt acceptance";
 const APK_PIN=Object.freeze({
  run:"1a17b75f64da9060af952c3d007afc35fb5056f6d7ef81e6bf968b039ba847c0",
  workflow:"12e938b3ad37cc07827762afe85743539e8b0e236788fb4647f058461005a0d3",
@@ -281,11 +281,11 @@ async function verifyLargeLog({read,rpc,scope,list,pin=LARGE,minUnits=4000000,pr
  mark("complete");return {scope:"historical_exact_log_v2",job_sha256:pin.job,workflow_sha256:pin.workflow,step:pin.step,execution:pin.execution,stream:"stdout",observed_units:a.observed_utf16_units,observed_lines:a.observed_lines,coverage:a.coverage,provider_full_log_verified:false,source_truncated:false,web_mcp_snapshot_and_tail_match:true,range_match:true,diagnostics:diagnostic,web:project(w),mcp:project(mc),range:project(range),cloud_cpu_ms:null,isolate_peak_memory_bytes:null};
 }
 const CENTRAL=Object.freeze({
- recipe:"5f28e53d7b2d23cda0e806a8d380b78869c8b6e7a2d2a336809c58d794ef898a",
- workflow:"b313dd7608f864d6ff40597a2c0b6c0d2d99be6e319bbc41a075b9e8f2044cd4",
- job:"9d39941869093b4ce91cb1c3ba708a3a04e332cba18aaf290e1c472b21776a1d",
- summary:"c2af0c8462b25b8f67ad2be6c5d2b15bd66ad31b64b9a253b3b05914b61e9e0e",
- start:"2026-12-05T09:03:24Z",end:"2026-12-05T10:03:24Z"
+ recipe:"c47bb0fb3998d2d4115e2e55b834eec7b7d100a6ee2e6484b65e332c9743f521",
+ workflow:"3c7ee96c6dd507adc42379c497cfb1d6d74303aa88d0d0e787f213c9fdf92e0d",
+ job:"c8abe50bc46a7e03c0ef0975f28815fd276b765f09369f3ea2a9a8072aa9c251",
+ summary:"201ee075bbfe6056db43fcf9ee697194ebad670d0a51c4fe61af7b4fc3ff9c48",
+ start:"2026-12-06T12:38:50Z",end:"2026-12-06T12:45:00Z"
 });
 const hashText=v=>createHash("sha256").update(v).digest("hex");
 const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
@@ -607,7 +607,7 @@ async function selfTest(){
  const tr=await bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:ref,prefixBytes:5,pause:async()=>{},fetcher:transferFixture});
  assert.equal(tr.native_bytes,blob.length);assert.equal(tr.rest_resumed_bytes,7);assert.equal(tr.rest_sha256,ref.sha256);assert.equal(tr.native_one_use_http,409);assert.equal(tr.changed_validator_http,409);assert.equal(partial,1);
  await assert.rejects(()=>bridgeApkTrial({version:a,web,mcp,scope:scoped,job:c,path:candidatePath,execution:0,reference:{...ref,bytes:ORACLE_CAP+1},prefixBytes:5,pause:async()=>{},fetcher:transferFixture}),/identity_mismatch/);
- console.log("E8 exact APK oracle, zero-traffic binary trial and scoped transport fixtures PASS");
+ console.log("E9 scoped central receipt, discovery and retained historical binary transport fixtures PASS");
 }
 export async function runBinaryPreview(version,pat){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
@@ -618,8 +618,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,apkOracle:true});
-   console.log("E8_APK_ORACLE_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true});
+   console.log("E9_STAGING_CENTRAL_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
