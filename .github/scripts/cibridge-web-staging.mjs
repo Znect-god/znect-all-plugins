@@ -13,6 +13,7 @@ const DISCOVERY_ID="e9-staging-discovery-20261206-01";
 const DIRECT_ID="e9-hosted-direct-log-20261206-01";
 const BINARY_CATALOG_ID="e9-hosted-binary-catalog-20261206-02";
 const BINARY_PIN_ID="e9-hosted-binary-pinned-preflight-20261206-01";
+const BINARY_DIAG_ID="e9-hosted-binary-failure-diag-20261206-01";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
@@ -430,9 +431,39 @@ async function verifyHostedDirectLog({read,scope,list,web,mcp,pin=DIRECT_LOG,run
  mark("complete");return {scope:"current_hosted_exact_log",client_blob:LOG_CLIENT_BLOB,job_sha256:pin.job,workflow_sha256:pin.workflow,step:pin.step,execution:pin.execution,observed_units:meta.observed_utf16_units,observed_lines:meta.observed_lines,pages:meta.pages,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),snapshot_verified:true,reference_bytes_match:true,provider_full_log_verified:false,private_file_and_cleanup_verified:true,wrong_mode_no_publication:true,source_bytes_read_sum:meta.source_bytes_read_sum,elapsed_ms:elapsed};
 }
 
+
+const BINARY_FAILURE_PINS=Object.freeze([
+ {job:"87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",operation:"artifacts"},
+ {job:"d9b9f7f6124287baf3a5306f138d8023bc94ba2fe0ce388877718c773278af4c",operation:"details"}
+]);
+async function diagnoseBinaryFailures({read,scope,list,pins=BINARY_FAILURE_PINS}){
+ const result={scope:"exact_previously_failed_jobs",run_details_read:0,results:[],bytes_downloaded:0,complete:false};
+ const found=new Map(), terminal=r=>["success","succeeded","failed"].includes(r?.status);
+ const rows=list.runs.filter(r=>UUID.test(r?.id||"")&&terminal(r)).sort((a,b)=>Number(["success","succeeded"].includes(b.status))-Number(["success","succeeded"].includes(a.status))).slice(0,6);
+ for(const r of rows){
+  const d=await read("/api/v1/runs/"+r.id);result.run_details_read++;
+  check(d?.run?.id===r.id&&Array.isArray(d.workflows)&&d.response_truncated!==true,"identity_mismatch");
+  for(const w of d.workflows)for(const j of w.jobs||[])if(UUID.test(j?.id||"")&&UUID.test(w?.workflow?.id||"")&&pins.some(p=>p.job===hashId(j.id))){
+   check(!found.has(hashId(j.id)),"identity_mismatch");found.set(hashId(j.id),{job:j.id,workflow:w.workflow.id});
+  }
+  if(found.size===pins.length)break;
+ }
+ for(const p of pins){
+  const x=found.get(p.job),row={job_sha256:p.job,operation:p.operation,found:!!x};result.results.push(row);if(!x)continue;
+  const base="/api/v1/jobs/"+x.job;
+  const id=v=>v?.job_id===x.job&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true;
+  try{
+   const v=await read(base+(p.operation==="artifacts"?"/artifacts":""),p.operation==="artifacts"?{download_info:"descriptor-v1"}:{});
+   check(id(v)&&(p.operation==="artifacts"?Array.isArray(v.artifacts)&&v.artifact_transfer?.format==="descriptor-v1":v.job?.id===x.job&&v.job?.workflowId===x.workflow),"identity_mismatch");
+   row.status="recovered";if(p.operation==="artifacts")row.artifact_rows=v.artifacts.length;
+  }catch(e){if(!["http_502","http_503","http_404"].includes(safeCode(e)))throw e;row.status="unavailable";row.failure=errorProjection(e);}
+ }
+ result.complete=result.results.every(x=>x.found&&["recovered","unavailable"].includes(x.status));return result;
+}
+
 function requestShape(q){
  check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.source_sha===SOURCE&&
- ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_direct_log"&&q.request_id===DIRECT_ID)||(q.operation==="web_staging_binary_catalog"&&q.request_id===BINARY_CATALOG_ID)||(q.operation==="web_staging_binary_pinned"&&q.request_id===BINARY_PIN_ID)),"invalid_request");
+ ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_direct_log"&&q.request_id===DIRECT_ID)||(q.operation==="web_staging_binary_catalog"&&q.request_id===BINARY_CATALOG_ID)||(q.operation==="web_staging_binary_pinned"&&q.request_id===BINARY_PIN_ID)||(q.operation==="web_staging_binary_diagnose"&&q.request_id===BINARY_DIAG_ID)),"invalid_request");
  return q;
 }
 // Fresh anonymous discovery only. No credentials, registration, session, upload or mutation.
@@ -464,8 +495,10 @@ async function discovery(fetcher=fetch){
  }catch(e){return {request_id:DISCOVERY_ID,source_sha:SOURCE,scope:"anonymous_hosted_discovery_only",checks,statuses,complete:false,mutated:false,failure:{stage,code:safeCode(e)}};}
 }
 // Error diagnostics are an allowlisted projection, not raw provider/Worker output.
+const JOB_ERROR_CODES=new Set(["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable"]);
 function errorProjection(e){
  const out={code:safeCode(e)};
+ if(JOB_ERROR_CODES.has(e?.job_code))out.job_code=e.job_code;
  if(["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error","other_json","non_json","unreadable"].includes(e?.category))out.category=e.category;
  if(Number.isInteger(e?.upstream_http)&&e.upstream_http>=500&&e.upstream_http<=599)out.upstream_http=e.upstream_http;
  return out;
@@ -477,6 +510,7 @@ async function httpFailure(r){
  try{
   const parts=[];let n=0;for await(const c of r.body){n+=c.length;if(n>8192)throw Error("error_response_limit");parts.push(c);}
   const v=JSON.parse(Buffer.concat(parts).toString("utf8"));
+  if(JOB_ERROR_CODES.has(v?.code))e.job_code=v.code;
   const allowed=["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error"];
   e.category=allowed.includes(v?.error)?v.error:v?.provider_error==="circleci_upstream_error"?"circleci_upstream_error":"other_json";
   if(e.category==="circleci_upstream_error"&&Number.isInteger(v.upstream_http)&&v.upstream_http>=500&&v.upstream_http<=599)e.upstream_http=v.upstream_http;
@@ -500,8 +534,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false}){
- const report={receipt_version:2,request_id:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false}){
+ const report={receipt_version:2,request_id:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?TRIAL_ID:ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  let possible=false,web,mcp,stage="health";
  const secrets=[pat,alias].filter(Boolean);
@@ -527,6 +561,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference})});pass(stage);}
    else if(directLog){stage="hosted_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyHostedDirectLog({read,scope,list,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
    else if(apkOracle){stage="apk_provider_oracle";report.evidence.apk_progress={};report.evidence.apk_oracle=await verifyPinnedApk({read,scope,list,pat,progress:report.evidence.apk_progress});pass(stage);}
+   else if(binaryDiagnose){stage="binary_failure_diagnosis";report.evidence.failure_diagnosis=await diagnoseBinaryFailures({read,scope,list});check(report.evidence.failure_diagnosis.complete,"no_evidence");pass(stage);}
    else if(binaryPinned){
     stage="pinned_apk_catalog";const prior=list.runs.filter(r=>UUID.test(r?.id||"")&&hashId(r.id)===APK_PIN.run);check(prior.length<=1,"identity_mismatch");
     report.evidence.historical_apk_in_bounded_catalog=prior.length===1;
@@ -660,6 +695,10 @@ async function selfTest(){
  const binary=await inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>descriptors,scope:scoped,list,bridge:{}});
  assert.equal(binary.candidate_count,1);assert.equal(binary.candidates[0].size_bytes,33554432);assert(binary.selected_descriptor_web_mcp_match&&!binary.web_download_advertised&&!JSON.stringify(binary).includes(candidatePath));
  await assert.rejects(()=>inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>({...descriptors,artifact_transfer:{...descriptors.artifact_transfer,candidates:[]}}),scope:scoped,list,bridge:{}}),/identity_mismatch/);
+ const diagnosticError=await httpFailure(Response.json({code:"job_execution_index",error:"PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:502}));
+ assert.equal(errorProjection(diagnosticError).job_code,"job_execution_index");assert(!JSON.stringify(errorProjection(diagnosticError)).includes("PRIVATE_FIXTURE"));
+ const unknownJobError=await httpFailure(Response.json({code:"PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:502}));assert.equal(errorProjection(unknownJobError).job_code,undefined);
+ const diag=await diagnoseBinaryFailures({read:async p=>{if(p.includes("/runs/"))return run;throw diagnosticError;},scope:scoped,list,pins:[{job:hashId(c),operation:"details"}]});assert(diag.complete&&diag.results[0].failure.job_code==="job_execution_index");
  const partialCatalog=await inspectBinaryCatalog({read:async p=>{if(p.endsWith("/artifacts"))throw Object.assign(Error("http_502"),{category:"other_json"});return p.includes("/runs/")?run:jobBase;},rpc:async()=>{throw Error("must not execute")},scope:scoped,list,bridge:{}});
  assert.equal(partialCatalog.bounded_scan_complete,false);assert.equal(partialCatalog.failures[0].stage,"web_artifacts");assert.equal(partialCatalog.failures[0].identity_sha256,hashId(c));assert(!JSON.stringify(partialCatalog).includes(candidatePath));
  await assert.rejects(()=>inspectBinaryCatalog({read:async()=>{throw Error("http_429")},rpc:async()=>{},scope:scoped,list,bridge:{}}),/http_429/);
@@ -709,9 +748,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
   if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
-   const directLog=q.operation==="web_staging_direct_log",binaryCatalog=q.operation==="web_staging_binary_catalog",binaryPinned=q.operation==="web_staging_binary_pinned";
-   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,directLog,binaryCatalog,binaryPinned});
-   console.log((binaryPinned?"E9_HOSTED_BINARY_PINNED_RECEIPT ":binaryCatalog?"E9_HOSTED_BINARY_CATALOG_RECEIPT ":directLog?"E9_HOSTED_DIRECT_LOG_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+   const directLog=q.operation==="web_staging_direct_log",binaryCatalog=q.operation==="web_staging_binary_catalog",binaryPinned=q.operation==="web_staging_binary_pinned",binaryDiagnose=q.operation==="web_staging_binary_diagnose";
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,directLog,binaryCatalog,binaryPinned,binaryDiagnose});
+   console.log((binaryDiagnose?"E9_HOSTED_BINARY_DIAG_RECEIPT ":binaryPinned?"E9_HOSTED_BINARY_PINNED_RECEIPT ":binaryCatalog?"E9_HOSTED_BINARY_CATALOG_RECEIPT ":directLog?"E9_HOSTED_DIRECT_LOG_RECEIPT ":"E9_STAGING_CENTRAL_RECEIPT ")+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}
