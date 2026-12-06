@@ -11,9 +11,10 @@
     "http": "tsx editions/mcp/src/http.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/mcp-standalone.node.ts test/mcp-oauth.node.ts",
-    "check": "npm run typecheck && npm test",
+    "check": "npm run typecheck && npm test && npm run test:repair",
     "https": "tsx editions/mcp/src/remote.ts",
-    "issuer-check": "tsx editions/mcp/src/issuer-preflight.ts"
+    "issuer-check": "tsx editions/mcp/src/issuer-preflight.ts",
+    "test:repair": "node --test test/repair-contribution.node.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
