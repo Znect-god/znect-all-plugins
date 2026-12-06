@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "dd8ecda02349623399d4d119c0207c284781431d",
+      "guide_git_blob_sha1": "1efc63e153364d4a5b4603d5f7109aabc97a3c98",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -640,6 +640,47 @@
             "artifact_id": 15975615163,
             "source_revision": "5e1e1484c98af795fc89249d69bd3c1b43053316",
             "archive_sha256": "25d0195861683dafd885c86e2a5765544270f767ed82a27f2c56cc4eb6ada8f4",
+            "independently_downloaded": false
+          }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "6e1ad98f806243246afcdae21809403ab5c61c66",
+          "harness": "research/e9/streamguard-oauth-dual-prepare.mjs",
+          "git_blob": "0a04352cf8f4bc451f1c28974995d5fb06401d67",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-oauth-scoped-workerd.mjs",
+              "git_blob": "cfbacd0136eeeec8cd1aff115fd0315b3dec5aca"
+            },
+            {
+              "path": "research/e9/streamguard-oauth-lifecycle-workerd.mjs",
+              "git_blob": "3629b513a3635001d1ea11048fac03063ad59726"
+            },
+            {
+              "path": "research/e9/streamguard-oauth-gate-fault-workerd.mjs",
+              "git_blob": "58765e7953afb97aac4aa5e151ee290a014cec8a"
+            }
+          ],
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "Dual SDK and bounded read API observation; 156 recorded rows,50 candidate denials, both separate omission variants 15/15 503 without marker, ordinary counts and payload parity preserved. Both independent boundaries absent remains limitation. No new grant or adoption.",
+          "receipt": "research/e9/streamguard-oauth-dual-ci-20261206.json",
+          "receipt_blob": "1e060684a2831ee45e87240fac68b4b10fe2a98e",
+          "candidate_source_sha256": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350",
+          "additional_candidate_sources": {
+            "src/public-sessions.ts": "c0959ceef5609dd4e0f975eefe416955ae13af4bd61ed21c52c7c72c80a7e733",
+            "src/index.ts": "72f5ccbbac000dce8185e778c8cba227ced97ca056e91e7176d6ddb9036efb21",
+            "src/read-api.ts": "44c759034fe723bbd6d69307cad3387b6767ca13a0cc40b819da5839f08d88c3",
+            "src/public-worker.ts": "bc7618dd9c2b660cf94580a4c4fcabf4973e565701d67b1ab91e86ae9a16ca70",
+            "src/public-oauth.ts": "81ce10f012683b87a061c5103cc28d961261533273e53ea161761369a9d75350"
+          },
+          "ci_receipt": {
+            "run_id": 47620537275,
+            "job_id": 145990399814,
+            "artifact_id": 15975655646,
+            "source_revision": "6e1ad98f806243246afcdae21809403ab5c61c66",
+            "archive_sha256": "5a8e46c99f04f8d4dfe81dfded02b65e61d86228d811bb6df9bf4305366b90d3",
             "independently_downloaded": false
           }
         }
