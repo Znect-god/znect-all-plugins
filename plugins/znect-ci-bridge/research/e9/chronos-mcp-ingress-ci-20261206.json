@@ -1,0 +1,344 @@
+{
+  "source": "fe392e4b74c193de5982df53f3aeb5bd0479e2f8",
+  "run_id": 47634406477,
+  "job_id": 146034075320,
+  "conclusion": "success",
+  "artifact": {
+    "id": 15981037532,
+    "reported_digest": "sha256:56073301039959be5df7b9e71a075d66be4d2fe5ad0df3e1dc5661d03fa16cbb",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "chronos-mcp-ingress-workerd",
+      "source": "fe392e4b74c193de5982df53f3aeb5bd0479e2f8",
+      "edition": "combined",
+      "bundle_sha256": [
+        "6bac66943c31048e258ecc8a5f71611e265df3144d7882803a5ef48aced796b8",
+        "b192b2552a5cd7cc5a9a6600e260672eabf77941763adaf05382592b8e64fdcb"
+      ],
+      "rows": [
+        {
+          "mode": "normal",
+          "baseline": {
+            "status": 200,
+            "calls": 14,
+            "hash": "e675e3f992b3d216584184813eb7772807cf8d23c1c137861354dfb6690a363e",
+            "is_error": false
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 14,
+            "hash": "e675e3f992b3d216584184813eb7772807cf8d23c1c137861354dfb6690a363e",
+            "is_error": false
+          }
+        },
+        {
+          "mode": "rate",
+          "baseline": {
+            "status": 200,
+            "calls": 14,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "is_error": true
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 14,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "is_error": true
+          }
+        },
+        {
+          "mode": "foreign",
+          "baseline": {
+            "status": 200,
+            "calls": 14,
+            "hash": "81c360508c2c89bf947713504ab5bc5af7f5dec8db420394f3d0fa530de4ff19",
+            "is_error": false
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 14,
+            "hash": "81c360508c2c89bf947713504ab5bc5af7f5dec8db420394f3d0fa530de4ff19",
+            "is_error": false
+          }
+        },
+        {
+          "mode": "pre",
+          "baseline": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "candidate": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "observed_provider_call_saving": 0
+        },
+        {
+          "mode": "gated",
+          "baseline": {
+            "status": 499,
+            "calls": 1,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "candidate": {
+            "status": 499,
+            "calls": 1,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "observed_provider_call_saving": 0
+        },
+        {
+          "mode": "unknown_scope",
+          "status": 200,
+          "calls": 0,
+          "is_error": true
+        },
+        {
+          "mode": "unauthorized",
+          "status": 401,
+          "calls": 0
+        },
+        {
+          "mode": "unrelated_catalog_normal_parity",
+          "baseline": {
+            "status": 200,
+            "calls": 0,
+            "matched_id": true,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": "07e509edd92f96325b40130c16bb0c0b7846a8434dbb03bf20dc5574795b44f6",
+            "wire_bytes": 638,
+            "wire_sha256": "b10c8b0defca3c6fdeb41052b0d30bbe51dc9e99c81102f24d09d0184db01150"
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 0,
+            "matched_id": true,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": "07e509edd92f96325b40130c16bb0c0b7846a8434dbb03bf20dc5574795b44f6",
+            "wire_bytes": 638,
+            "wire_sha256": "b10c8b0defca3c6fdeb41052b0d30bbe51dc9e99c81102f24d09d0184db01150"
+          }
+        },
+        {
+          "mode": "unrelated_catalog_pre_transport_parity",
+          "baseline": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "candidate": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Injected ingress AbortSignal, real local SDK, CircleCI get_run_details only. Transport HTTP499 is not proof of provider cancellation. Gated calls observed for 900ms after response, beyond fixture delay. Public direct bearer uses actual local SQLite sessions. No actual client disconnect, OAuth path test, SDK cancellation notifications, remote provider cancellation, other tools or hosted claims.",
+      "passed": true
+    },
+    {
+      "kind": "chronos-mcp-ingress-workerd",
+      "source": "fe392e4b74c193de5982df53f3aeb5bd0479e2f8",
+      "edition": "public",
+      "bundle_sha256": [
+        "b7cef10d6092d50d1a074d099f9adf98cc423ca577663331453da403ce4fb38e",
+        "4721c8e13046473f3627d5e521879e2ff420637e38edba052935cbee52ec8a4c"
+      ],
+      "rows": [
+        {
+          "mode": "normal",
+          "baseline": {
+            "status": 200,
+            "calls": 14,
+            "hash": "fe195aabefde11537f05bf753ffa202a55c4e41100299ade15eed5533987d1b1",
+            "is_error": false
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 14,
+            "hash": "fe195aabefde11537f05bf753ffa202a55c4e41100299ade15eed5533987d1b1",
+            "is_error": false
+          }
+        },
+        {
+          "mode": "rate",
+          "baseline": {
+            "status": 200,
+            "calls": 14,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "is_error": true
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 14,
+            "hash": "e0eb97941a458a773dc36b207d03b0c6a308d036d20ac051add5bbae82d33e46",
+            "is_error": true
+          }
+        },
+        {
+          "mode": "foreign",
+          "baseline": {
+            "status": 200,
+            "calls": 14,
+            "hash": "8377ada8367bba7d2d83aec2654e1ef83b7dbf9432c2da03f9cef842c9743321",
+            "is_error": false
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 14,
+            "hash": "8377ada8367bba7d2d83aec2654e1ef83b7dbf9432c2da03f9cef842c9743321",
+            "is_error": false
+          }
+        },
+        {
+          "mode": "pre",
+          "baseline": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "candidate": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "observed_provider_call_saving": 0
+        },
+        {
+          "mode": "gated",
+          "baseline": {
+            "status": 499,
+            "calls": 1,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "candidate": {
+            "status": 499,
+            "calls": 1,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "observed_provider_call_saving": 0
+        },
+        {
+          "mode": "unknown_scope",
+          "status": 200,
+          "calls": 0,
+          "is_error": true
+        },
+        {
+          "mode": "unauthorized",
+          "status": 401,
+          "calls": 0
+        },
+        {
+          "mode": "unrelated_catalog_normal_parity",
+          "baseline": {
+            "status": 200,
+            "calls": 0,
+            "matched_id": true,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": "18e474d15270f6ec1ba3a3ce555b42d7aeae31ceb179990ba53a0e7e9a0c5ce2",
+            "wire_bytes": 642,
+            "wire_sha256": "83bfe33bbb9cc258e077013ab7da0822b6aec14bc4de6bf6c8f86a17ce6d9b4f"
+          },
+          "candidate": {
+            "status": 200,
+            "calls": 0,
+            "matched_id": true,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": "18e474d15270f6ec1ba3a3ce555b42d7aeae31ceb179990ba53a0e7e9a0c5ce2",
+            "wire_bytes": 642,
+            "wire_sha256": "83bfe33bbb9cc258e077013ab7da0822b6aec14bc4de6bf6c8f86a17ce6d9b4f"
+          }
+        },
+        {
+          "mode": "unrelated_catalog_pre_transport_parity",
+          "baseline": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "candidate": {
+            "status": 499,
+            "calls": 0,
+            "matched_id": false,
+            "is_error": false,
+            "rpc_error": false,
+            "hash": null,
+            "wire_bytes": 0,
+            "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Injected ingress AbortSignal, real local SDK, CircleCI get_run_details only. Transport HTTP499 is not proof of provider cancellation. Gated calls observed for 900ms after response, beyond fixture delay. Public direct bearer uses actual local SQLite sessions. No actual client disconnect, OAuth path test, SDK cancellation notifications, remote provider cancellation, other tools or hosted claims.",
+      "passed": true
+    }
+  ],
+  "decision": "Do not adopt the MCP ingress forwarding candidate on direct bearer evidence: observed provider call saving 0 in both editions. Do not infer this for private OAuth or actual network disconnect."
+}
