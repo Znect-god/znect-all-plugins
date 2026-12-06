@@ -1,0 +1,18 @@
+{
+  "source": "aca169463d1c367801590aae04606a3effda6a32",
+  "run_id": 47628681456,
+  "job_id": 146015918073,
+  "job_conclusion": "failure",
+  "run_status": "in_progress",
+  "run_conclusion": null,
+  "origin": "Selected exact failed job stdout; no artifact was generated",
+  "errors": [
+    "2026-12-06T08:36:26.9988892Z AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+    "2026-12-06T08:36:26.9989782Z     at file:///home/runner/work/_temp/znect-edition/e8-signed-event-concurrency.mjs:76:67",
+    "2026-12-06T08:36:26.9990959Z   actual: 0,",
+    "2026-12-06T08:36:26.9991125Z   expected: 49,",
+    "2026-12-06T08:36:27.1446606Z ##[warning]No files were found with the provided path: /home/runner/work/_temp/e8-signed-event-concurrency.json. No artifacts will be uploaded."
+  ],
+  "diagnosis": "Miniflare v5 explicit resourcePersistencePath missing; previous v4 durableObjectsPersist option does not establish persistent resource root. Existing scripts/workerd-legacy-persistence-smoke.mjs uses correct v5 option.",
+  "limitations": "Concurrent same-ID, mixed events and signature assertions reached restart without failure. Restart acceptance, acknowledgement and later checks unverified."
+}

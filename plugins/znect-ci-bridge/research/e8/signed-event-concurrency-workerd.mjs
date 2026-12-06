@@ -24,10 +24,11 @@ const checks=[],metrics=[];
 async function launch(drop=false){
  const options={modules:[{type:'ESModule',path:wrapper},{type:'ESModule',path:product}],modulesRoot:dir,compatibilityDate:'2026-11-11',compatibilityFlags:['nodejs_compat','enable_request_signal'],cf:false,
  bindings:{CIRCLECI_WEBHOOK_SECRET:secret,WEB_ACCESS_TOKEN:web,CIRCLECI_TOKEN:circle,ZNECT_PROJECT_REGISTRY:registry,FIXTURE_DROP_ACK:drop?'true':'false'},
- durableObjects:{EVENT_STORE:{className:'BuildEventStore',useSQLite:true}},durableObjectsPersist:persist,
+ durableObjects:{EVENT_STORE:{className:'BuildEventStore',useSQLite:true}},
  ratelimits:{API_RATE_LIMITER:{namespace_id:'1234567',simple:{limit:1000,period:60}}},
  outboundService:async()=>{external++;throw Error('external network forbidden');}};
- mf=new Miniflare(convertV4MiniflareOptions(options));instances++;
+ // Miniflare v5: explicit resource persistence root, same as the verified legacy fixture.
+ mf=new Miniflare({...convertV4MiniflareOptions(options),resourcePersistencePath:persist});instances++;
 }
 async function stop(){if(mf){await mf.dispose();mf=undefined;}}
 async function post(raw,signature=sign(raw)){

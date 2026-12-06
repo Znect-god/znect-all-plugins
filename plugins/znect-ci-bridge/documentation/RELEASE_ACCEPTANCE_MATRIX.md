@@ -1,3 +1,11 @@
+
+
+## 06.12.2026 — E8 persistence fixture failure and correction
+
+[CI47628681456](https://github.com/Znect-god/znect-all-plugins/actions/runs/47628681456), source aca169463d1c367801590aae04606a3effda6a32, independent Standard job146015918073 FAILURE at line76 after runtime recreation: actual0 events vs expected49. Earlier concurrent same-ID (64 deliveries, 2 unique/62 duplicates), 96 mixed unique events, scoped cursor and signature assertions executed without failure before restart; later lost acknowledgement and second restart not reached. Overall run observed in_progress/pending. No receipt artifact generated; exact selected stdout retained in research/e8/signed-event-concurrency-failure-ci-20261206.json. Root cause in local fixture: used Miniflare v4 durableObjectsPersist option with v5 conversion, rather than explicit resourcePersistencePath. Existing verified scripts/workerd-legacy-persistence-smoke.mjs blob41e4c5a10218f73cb45b321d611a66b9a47fb507 uses correct v5 persistence root. Correct only test setup, remove obsolete option and supply same explicit path across all instances; all assertions unchanged. No production source changes. Re-run the same opt-in [e8-event-concurrency] after previous run finishes. Read-only readiness check Znect Build ci-reports head b08b9ceaf7225ec7182ce59a33c874883d8de7db, active v2 blob5440c880ff3e2737fc995e2e9bc4adec8db2ae59 expires2026-11-30T09:12:00Z, legacy e22460fd994893bb1cc6f962b8925bc7d1d8a37f expires2026-11-26T05:00:00Z; no new active grant. No replay or live deployment. E8 external gates open, E9 exact successful evidence preserved; no new branch or paid infrastructure.
+
+---
+
 # 06.12.2026 — E8 resumed: signed event concurrency and durable acknowledgement trial (pending)
 
 
