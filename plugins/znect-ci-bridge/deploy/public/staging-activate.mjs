@@ -8,8 +8,8 @@ import {stagingOrigin} from "./oauth-staging-create.mjs";
 const {baseline,source,baselineSource:stagingSource,grant:uploadGrant}=refresh;
 import {stagingWorker} from "./oauth-staging-preflight.mjs";
 import {verifyChecks,githubReader} from "./build.mjs";
-export const next="1bf9d370-3c62-4ea9-a00c-876d0a3e3017";
-export const grant={operation:"staging_activate",request_id:"e9-staging-catalog-theme-activate-20261206-01",source_sha:source,version_id:next};
+export const next="589c2229-1ce3-4e44-a151-b7b7c77a7a64";
+export const grant={operation:"staging_activate",request_id:"e9-staging-corroboration-activate-20261206-01",source_sha:source,version_id:next};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const need=(x,c)=>{if(!x)throw Error(c);};
 export function parseGrant(q){need(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha,version_id"&&Object.keys(grant).every(k=>q[k]===grant[k]),"grant_denied");return q;}
