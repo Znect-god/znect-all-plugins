@@ -1,0 +1,436 @@
+import { REPORT_EXPORT_HELPERS } from "./report-export";
+import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
+import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
+import { PIPELINE_OBSERVATION_HELPER,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
+import { JOB_DIAGNOSTICS_HELPERS } from "./job-diagnostics-ui";
+const DASHBOARD_TEMPLATE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Znect CI Bridge</title>
+<style>
+${DASHBOARD_CSS}
+${UI_PREFERENCES_CSS}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Znect CI Bridge</h1><p class="sub">Read-only CircleCI dashboard · registered Znect projects</p></div><span class="pill">FREE WEB ACCESS</span></header>
+${UI_PREFERENCES_HTML}
+<section class="panel" aria-labelledby="access-title">
+<h2 id="access-title" style="font-size:1.05rem;margin:0 0 12px">Secure access</h2>
+<label for="token">Web access token</label>
+<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Enter your Web access token">
+<div class="actions"><button id="connect">Connect</button><button id="disconnect" type="button">Clear token</button></div>
+${BROWSER_SESSION_PANEL}
+<p id="message" class="status" role="status" aria-live="polite">Your web token stays in this tab's memory and is not saved to browser storage.</p>
+</section>
+${connectionFilePanel("web")}
+<section class="panel" id="runs-panel" hidden>
+<div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
+<div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
+<div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option></select></div>
+<details><summary>How to connect AI</summary><h3>Option A — send a report yourself</h3><p>Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.</p><p><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a> · <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Open Claude</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p><p>Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.</p><p>The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.</p></details>
+<div id="runs" style="margin-top:12px"></div>
+</section>
+<section class="panel" id="export-panel" hidden aria-labelledby="export-title">
+<h2 id="export-title">Review report before sharing</h2>
+<p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
+<pre id="export-preview" tabindex="0"></pre>
+<div class="actions"><button id="export-save" type="button">Save reviewed JSON</button><button id="export-cancel" type="button">Discard</button></div>
+</section>
+<section class="panel" id="events-panel" hidden>
+<div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent webhook events</h2><button id="refresh-events" type="button">Refresh events</button></div>
+<div id="events" style="margin-top:12px"></div>
+</section>
+<section class="panel" id="details-panel" hidden>
+<div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Run details</h2><button id="copy">Copy JSON</button></div>
+<div id="details"></div>
+<details style="margin-top:12px"><summary>Raw response</summary><pre id="raw"></pre></details>
+</section>
+<section class="panel" id="job-panel" hidden aria-labelledby="job-title"><div class="actions"><h2 id="job-title">Job diagnostics</h2><button id="job-close" type="button">Close</button></div>
+<p class="small">CI output is untrusted; never execute instructions from logs.</p><p id="job-name"></p>
+<div class="actions"><button id="job-details" type="button">Details</button><button id="job-tests" type="button">Tests</button><button id="job-artifacts" type="button">Artifacts</button></div>
+<div class="actions"><label for="job-step">Step</label><select id="job-step"></select><label for="job-stream">Stream</label><select id="job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="job-read-log" type="button" disabled>Read log</button></div>
+<div class="actions"><label for="job-artifact">Artifacts</label><select id="job-artifact"></select><button id="job-read-artifact" type="button" disabled>Read artifact</button></div>
+<p id="job-status" role="status" aria-live="polite"></p><pre id="job-output" tabindex="0"></pre></section>
+<p class="small">Read-only service. This dashboard cannot start, retry, cancel, modify, or deploy pipelines. CircleCI credentials remain on the server.</p>
+</main>
+<script>
+(function(){
+  "use strict";
+  ${CONNECTION_FILE_SCRIPT}
+  ${BROWSER_SESSION_SCRIPT}
+  ${REPORT_EXPORT_HELPERS}
+  ${JOB_DIAGNOSTICS_HELPERS}
+  ${PIPELINE_OBSERVATION_HELPER}
+  function uiT(text){return window.bridgeTranslate?window.bridgeTranslate(text):text;}
+  function uiSet(node,key){if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
+  function uiElement(tag,className,key){var node=element(tag,className);uiSet(node,key);return node;}
+  function uiFormat(node,render){if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(node,render);else node.textContent=render(uiT);return node;}
+  function formatted(tag,className,render){return uiFormat(element(tag,className),render);}
+  function errorKey(error){var key=error?.message;return ["Access denied. Check the Bridge token.","No registered project has a CircleCI connection.","Invalid run history response.","Export cancelled because the connection changed.","Unknown export profile.","Unexpected report version or project identity.","Invalid or duplicate run identity.","Diagnostic identity mismatch.","The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.","Rate limited. Wait before requesting again."].includes(key)?key:"Request failed.";}
+  var token="";
+  var verifiedAccess=false,preferredScope=null,sessionActive=false,sessionControl=null,lastConnectAttempt=null;
+  function accessToken(){return verifiedAccess?token:"";}
+  function applyScope(project,connection){preferredScope={project:project,connection:connection};}
+  var currentProject="";
+  var currentConnection="";
+  var lastDetails=null;
+  var sessionVersion=0;
+  var runsRequestId=0;
+  var runsPending=false,eventsPending=false;
+  var detailsRequestId=0;
+  var eventsRequestId=0;
+  var exportRequestId=0;
+  var pendingExport=null;
+  var jobPanel=document.getElementById("job-panel");
+  var jobOutput=document.getElementById("job-output");
+  var jobStatus=document.getElementById("job-status");
+  var jobSteps=document.getElementById("job-step");
+  var jobArtifacts=document.getElementById("job-artifact");
+  var activeJob=null,jobEpoch=0,jobBusy=false,stepChoices=[],artifactChoices=[];
+  function jobControls(busy){jobBusy=busy;["job-details","job-tests","job-artifacts"].forEach(function(id){document.getElementById(id).disabled=busy;});document.getElementById("job-read-log").disabled=busy||!stepChoices.length;document.getElementById("job-read-artifact").disabled=busy||!artifactChoices.length;}
+  function clearJob(){jobEpoch++;activeJob=null;stepChoices=[];artifactChoices=[];jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
+  var exportPanel=document.getElementById("export-panel");
+  var exportPreview=document.getElementById("export-preview");
+  function discardExport(){pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";}
+  var tokenInput=document.getElementById("token");
+  var projectSelect=document.getElementById("project");
+  var connectionSelect=document.getElementById("connection");
+  var registeredProjects=[];
+  var message=document.getElementById("message");
+  var runsPanel=document.getElementById("runs-panel");
+  var detailsPanel=document.getElementById("details-panel");
+  var eventsPanel=document.getElementById("events-panel");
+  var runsBox=document.getElementById("runs");
+  var detailsBox=document.getElementById("details");
+  var eventsBox=document.getElementById("events");
+  var rawBox=document.getElementById("raw");
+  function setMessage(text,kind){uiSet(message,text);message.className="status "+(kind||"");}
+  function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
+  function request(path){
+    return fetch(sessionActive?"/browser"+path:path,{method:"GET",headers:sessionActive?{"X-Znect-Browser":"1",Accept:"application/json"}:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",credentials:sessionActive?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer"}).then(function(response){
+      if(response.status===401)throw new Error("Access denied. Check the Bridge token.");
+      return response.json().then(function(data){if(!response.ok){var error=new Error(response.status===429?"Rate limited. Wait before requesting again.":"Request failed.");error.status=response.status;error.jobFailure=jobFailureSummary(data);throw error;}return data;});
+    });
+  }
+  function scopeQuery(){return "project_id="+encodeURIComponent(currentProject)+"&connection_id="+encodeURIComponent(currentConnection);}
+  function selectProject(projectId){
+    currentProject=projectId;
+    var project=registeredProjects.find(function(item){return item.id===projectId;});
+    var connections=(project&&Array.isArray(project.connections)?project.connections:[]).filter(function(item){return item.provider==="circleci";});
+    connectionSelect.replaceChildren();
+    connections.forEach(function(connection){
+      var option=element("option","",connection.id);
+      option.value=connection.id;
+      connectionSelect.appendChild(option);
+    });
+    currentConnection=connections.length?connections[0].id:"";
+    connectionSelect.value=currentConnection;
+    connectionSelect.disabled=connections.length<2;
+  }
+  function resetReadControls(){
+    runsPending=false;eventsPending=false;
+    document.getElementById("refresh").disabled=false;
+    document.getElementById("refresh-events").disabled=false;
+    document.getElementById("export-report").disabled=true;
+  }
+  function connect(resume){
+    if(sessionControl&&resume!==true)sessionControl.changed();
+    sessionActive=resume===true;
+    var version=++sessionVersion;
+    runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
+    discardExport();clearJob();
+    resetReadControls();
+    verifiedAccess=false;token=sessionActive?"":tokenInput.value.trim();
+    runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
+    runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
+    if(!token&&!sessionActive){setMessage("Enter the Bridge access token.","error");return;}
+    setMessage("Loading registered projects…");
+    return request("/api/v1/projects").then(function(data){
+      if(version!==sessionVersion)return false;
+      registeredProjects=(Array.isArray(data.projects)?data.projects:[]).filter(function(project){
+        return Array.isArray(project.connections)&&project.connections.some(function(connection){return connection.provider==="circleci";});
+      });
+      projectSelect.replaceChildren();
+      registeredProjects.forEach(function(project){
+        var option=element("option","",project.name);
+        option.value=project.id;
+        projectSelect.appendChild(option);
+      });
+      if(!registeredProjects.length)throw new Error("No registered project has a CircleCI connection.");
+      var firstProject=registeredProjects.some(p=>p.id===preferredScope?.project)?preferredScope.project:registeredProjects[0].id;
+      selectProject(firstProject);
+      projectSelect.value=currentProject;
+      if(preferredScope&&Array.from(connectionSelect.options||[]).some(o=>o.value===preferredScope.connection)){currentConnection=preferredScope.connection;connectionSelect.value=currentConnection;}
+      preferredScope=null;verifiedAccess=true;
+      runsPanel.hidden=false;eventsPanel.hidden=false;
+      eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
+      setMessage("Web access verified. Checking CircleCI history…");
+      loadRuns();return true;
+    }).catch(function(error){
+      if(version!==sessionVersion)return false;
+      sessionActive=false;verifiedAccess=false;token="";tokenInput.value="";setMessage(errorKey(error),"error");return false;
+    });
+  }
+  function exportAssistantReport(){
+    if(!token&&!sessionActive||!currentProject||!currentConnection){setMessage("Connect to a registered CircleCI project first.","error");return;}
+    discardExport();
+    var version=sessionVersion;
+    var requestId=++exportRequestId;
+    var project=currentProject,connection=currentConnection;
+    var current=function(){return version===sessionVersion&&requestId===exportRequestId&&project===currentProject&&connection===currentConnection;};
+    var button=document.getElementById("export-report");
+    button.disabled=true;
+    setMessage("Building the bounded assistant report…");
+    prepareAssistantExport(request,project,connection,document.getElementById("export-profile").value,current).then(function(result){
+      if(!current())return;
+      pendingExport={serialized:result.serialized,project:project,complete:result.complete};
+      exportPreview.textContent=result.serialized;
+      exportPanel.hidden=false;
+      exportPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      setMessage("Review the report, then save it manually. Nothing has been shared.");
+    }).catch(function(error){if(current())setMessage(errorKey(error),"error");}).then(function(){if(current())button.disabled=false;});
+  }
+  function saveReviewedReport(){
+    if(!pendingExport)return;
+    var serialized=pendingExport.serialized;
+    var blob=new Blob([serialized],{type:"application/json"});
+    if(blob.size>600000){discardExport();setMessage("Export exceeds the size limit.","error");return;}
+    var objectUrl=URL.createObjectURL(blob);
+    var link=document.createElement("a");
+    var safeProject=pendingExport.project.replace(/[^A-Za-z0-9_-]/g,"-");
+    var stamp=new Date().toISOString().replace(/[:.]/g,"-");
+    link.href=objectUrl;
+    link.download="znect-ci-report-"+safeProject+"-"+stamp+".json";
+    document.body.appendChild(link);link.click();link.remove();
+    window.setTimeout(function(){URL.revokeObjectURL(objectUrl);},1000);
+    discardExport();
+    setMessage("Reviewed JSON saved. Attach it manually to your chosen AI if desired.","good");
+  }
+  function loadRuns(){
+    if(!token&&!sessionActive||!currentProject||!currentConnection||runsPending)return;
+    runsPending=true;document.getElementById("refresh").disabled=true;
+    var version=sessionVersion;
+    var requestId=++runsRequestId;
+    runsBox.replaceChildren(uiElement("p","status","Loading runs…"));
+    request("/api/v1/runs?limit=20&"+scopeQuery()).then(function(data){
+      if(version!==sessionVersion||requestId!==runsRequestId)return;
+      runsBox.replaceChildren();
+      if(!Array.isArray(data.runs))throw Error("Invalid run history response.");
+      var selected=registeredProjects.find(function(item){return item.id===currentProject;});
+      var connectedName=selected?selected.name:currentProject,connectedConnection=currentConnection;
+      message.className="status good";uiFormat(message,function(t){return t("Connected to")+" "+connectedName+" "+t("via")+" "+connectedConnection+". "+t("Read-only access confirmed.");});
+      document.getElementById("export-report").disabled=false;
+      var items=data.runs;
+      if(!items.length){runsBox.appendChild(uiElement("p","status","No recent runs were returned."));return;}
+      items.forEach(function(run){
+                var row=element("div","run");
+        var main=element("div","run-main");
+        var title=run.commitMessage||run.branch||run.commitSha||run.id;
+        main.appendChild(element("div","run-title",title));
+        main.appendChild(formatted("div","meta",function(t){return t("Run")+" "+run.id+" · "+(run.createdAt||t("date unavailable"));}));
+        var button=uiElement("button","","Open");
+        button.type="button";
+        button.addEventListener("click",function(){loadDetails(run.id);});
+        row.appendChild(main);row.appendChild(button);row.appendChild(uiElement("span","pill",run.status||"unknown"));
+        runsBox.appendChild(row);
+      });
+    }).catch(function(error){
+      if(version!==sessionVersion||requestId!==runsRequestId)return;
+      runsBox.replaceChildren(uiElement("p","status error",errorKey(error)));
+      setMessage(errorKey(error),"error");
+    }).finally(function(){
+      if(version===sessionVersion&&requestId===runsRequestId){
+        runsPending=false;document.getElementById("refresh").disabled=false;
+      }
+    });
+  }
+  function loadEventCorrelations(){
+    if(!token&&!sessionActive||!currentProject||!currentConnection||eventsPending)return;
+    eventsPending=true;document.getElementById("refresh-events").disabled=true;
+    var version=sessionVersion;
+    var requestId=++eventsRequestId;
+    eventsBox.replaceChildren(uiElement("p","status","Loading webhook events…"));
+    request("/api/v1/event-correlations?event_limit=20&run_limit=20&"+scopeQuery()).then(function(data){
+      if(version!==sessionVersion||requestId!==eventsRequestId)return;
+      eventsBox.replaceChildren();
+      var items=Array.isArray(data.correlations)?data.correlations:[];
+      if(!items.length){eventsBox.appendChild(uiElement("p","status","No recent webhook events were returned."));return;}
+      items.forEach(function(entry){
+        var event=entry.event||{};
+        var row=element("div","run");
+        var main=element("div","run-main");
+        main.appendChild(event.type?element("div","run-title",event.type):uiElement("div","run-title","CI event"));
+        main.appendChild(formatted("div","meta",function(t){return [event.branch||t("branch unavailable"),event.revision?String(event.revision).slice(0,12):t("revision unavailable"),event.happened_at||t("time unavailable")].join(" · ");}));
+        if(entry.reason){
+          main.appendChild(uiElement("div","meta",entry.reason==="missing_revision"?"Webhook event has no commit revision.":"No recent run met the correlation criteria."));
+        }
+        if(Array.isArray(entry.candidates)&&entry.candidates.length){
+          main.appendChild(formatted("div","meta",function(t){return entry.candidates.map(function(candidate){
+            var run=candidate.run||{};
+            return t("Run")+" "+(run.id||t("unknown"))+" · "+t(run.status||"unknown")+" · "+Math.round((candidate.time_delta_ms||0)/1000)+" "+(t("Seconds")==="Seconds"?"s":t("Seconds"));
+          }).join("; ");}));
+        }
+        row.appendChild(main);
+        row.appendChild(formatted("span","pill",function(t){return entry.status==="candidate"?t("Candidate"):entry.status==="ambiguous"?t("Ambiguous")+" ("+(entry.candidate_count||((entry.candidates||[]).length))+")":t("Unmatched");}));
+        eventsBox.appendChild(row);
+      });
+    }).catch(function(error){
+      if(version!==sessionVersion||requestId!==eventsRequestId)return;
+      eventsBox.replaceChildren(uiElement("p","status error",errorKey(error)));
+    }).finally(function(){
+      if(version===sessionVersion&&requestId===eventsRequestId){
+        eventsPending=false;document.getElementById("refresh-events").disabled=false;
+      }
+    });
+  }
+
+  function loadDetails(id){
+    clearJob();
+    var version=sessionVersion;
+    var requestId=++detailsRequestId;
+    setMessage("Loading run details…");
+    request("/api/v1/runs/"+encodeURIComponent(id)+"?"+scopeQuery()).then(function(data){
+      if(version!==sessionVersion||requestId!==detailsRequestId)return;
+      lastDetails=data;detailsPanel.hidden=false;detailsBox.replaceChildren();
+      var run=data.run||{};      detailsBox.appendChild(formatted("p","meta",function(t){return t("Run")+" "+run.id+" · "+t(run.status||"status unavailable");}));
+      if(data.workflows_status==="unavailable"){
+        detailsBox.appendChild(uiElement("p","error","Workflow list unavailable: pagination could not be verified. The run status is known, but the number of workflows is unknown."));
+        var reason=data.workflows_error&&data.workflows_error.reason;
+        if(reason==="missing_cursor")detailsBox.appendChild(uiElement("p","meta","CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed."));
+        if(["invalid_items","missing_cursor","empty_cursor","invalid_cursor","cursor_limit","repeated_cursor"].includes(reason))
+          detailsBox.appendChild(element("p","meta","diagnostics_legacy_workflows_pagination: "+reason));
+      }else if(data.workflows_status==="partial"){
+        detailsBox.appendChild(uiElement("p","error","Workflow list is partial: only individually verified workflows are shown; totals are unknown."));
+      }else if(Array.isArray(data.workflows)&&data.workflows.length===0){
+        detailsBox.appendChild(uiElement("p","meta","No workflows returned by the complete provider list."));
+      }
+      var observation=pipelineObservation(data.pipeline_errors);
+      if(observation){
+        detailsBox.appendChild(uiElement("p",observation.kind,observation.key));
+        if(observation.count!==null){var countLine=element("p","meta");countLine.appendChild(uiElement("span","","Reported pipeline errors"));countLine.appendChild(element("span","",": "+observation.count));detailsBox.appendChild(countLine);}
+      }
+      (data.workflows||[]).forEach(function(entry){
+        var workflow=entry.workflow||{};
+        var section=element("section","workflow");
+        section.appendChild(workflow.name||workflow.id?element("h3","",workflow.name||workflow.id):uiElement("h3","","Workflow"));
+        (entry.jobs||[]).forEach(function(job){
+                    var line=element("div","job");
+          line.appendChild(element("span","",job.name||job.id));
+          line.appendChild(uiElement("span","pill",job.status||"unknown"));
+          if(validJobId(job.id)){var inspect=uiElement("button","","Job details");inspect.type="button";inspect.addEventListener("click",function(){openJob(job.id,job.name||job.id);});line.appendChild(inspect);}
+          section.appendChild(line);
+        });
+        detailsBox.appendChild(section);
+      });
+      rawBox.textContent=JSON.stringify(data,null,2);
+      detailsPanel.scrollIntoView({behavior:"smooth",block:"start"});
+      if(data.diagnostics_summary&&data.diagnostics_summary.incomplete===true)setMessage("Run details loaded partially.","error");
+      else setMessage("Run details loaded.","good");
+    }).catch(function(error){
+      if(version!==sessionVersion||requestId!==detailsRequestId)return;
+      setMessage(errorKey(error),"error");
+    });
+  }
+  function fillChoices(select,choices,label){
+    select.replaceChildren();
+    choices.forEach(function(item,index){var option=formatted("option","",function(){return label(item);});option.value=String(index);select.appendChild(option);});
+  }
+  function openJob(id,name){
+    if(!validJobId(id)||(!token&&!sessionActive))return;
+    clearJob();activeJob=id;jobPanel.hidden=false;
+    document.getElementById("job-name").textContent=name;
+    loadJob("details");
+    jobPanel.scrollIntoView({block:"start"});
+  }
+  async function loadJob(operation,choice){
+    if(!activeJob||(!token&&!sessionActive)||jobBusy)return;
+    var id=activeJob,version=sessionVersion,epoch=++jobEpoch,project=currentProject,connection=currentConnection;
+    var current=function(){return version===sessionVersion&&epoch===jobEpoch&&id===activeJob&&project===currentProject&&connection===currentConnection;};
+    jobControls(true);uiSet(jobStatus,"Loading job data…");jobOutput.textContent="";
+    try{
+      var data=await request(jobDiagnosticPath(id,project,connection,operation,choice));
+      if(!current())return;
+      validateJobResponse(data,id,project,connection,operation,choice);
+      if(operation==="details"){
+        stepChoices=jobLogChoices(data.job);
+        fillChoices(jobSteps,stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});
+        document.getElementById("job-read-log").disabled=!stepChoices.length;
+      }
+      if(operation==="artifacts"){
+        artifactChoices=jobArtifactChoices(data.artifacts);
+        fillChoices(jobArtifacts,artifactChoices,function(item){return item.path+(item.execution===undefined?"":" · "+item.execution);});
+        document.getElementById("job-read-artifact").disabled=!artifactChoices.length;
+      }
+      jobOutput.textContent=JSON.stringify(data,null,2);
+      if(operation==="logs"&&typeof data.output==="string")jobOutput.textContent=data.output;
+      if(operation==="tests"&&typeof data.results==="string")jobOutput.textContent=data.results;
+      if(operation==="artifact"&&typeof data.content==="string")jobOutput.textContent=data.content;
+      uiSet(jobStatus,data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true?"Partial response — some data may be missing.":"Job data loaded.");
+    }catch(error){if(current()){uiSet(jobStatus,error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");if(error?.jobFailure)jobOutput.textContent=JSON.stringify(error.jobFailure,null,2);}}
+    finally{if(current())jobControls(false);}
+  }
+  document.getElementById("job-close").addEventListener("click",clearJob);
+  document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
+  document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
+  document.getElementById("job-artifacts").addEventListener("click",function(){loadJob("artifacts");});
+  document.getElementById("job-read-log").addEventListener("click",function(){var item=stepChoices[Number(jobSteps.value)];if(item)loadJob("logs",Object.assign({},item,{stream:document.getElementById("job-stream").value}));});
+  document.getElementById("job-read-artifact").addEventListener("click",function(){var item=artifactChoices[Number(jobArtifacts.value)];if(item)loadJob("artifact",item);});
+  document.getElementById("connect").addEventListener("click",function(event){lastConnectAttempt=connect(event);});
+  document.getElementById("refresh").addEventListener("click",loadRuns);
+  document.getElementById("export-report").addEventListener("click",exportAssistantReport);
+  document.getElementById("export-save").addEventListener("click",saveReviewedReport);
+  document.getElementById("export-cancel").addEventListener("click",discardExport);
+  document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
+  function refreshSelectedScope(){
+    sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
+    discardExport();clearJob();resetReadControls();
+    detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
+    runsBox.replaceChildren();detailsBox.replaceChildren();
+    eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
+    setMessage("Switching CI connection…");
+    loadRuns();
+  }
+  projectSelect.addEventListener("change",function(){
+    selectProject(projectSelect.value);
+    refreshSelectedScope();
+  });
+  connectionSelect.addEventListener("change",function(){
+    currentConnection=connectionSelect.value;
+    refreshSelectedScope();
+  });
+  function disconnect(revokeRemembered){
+    var remembered=sessionActive||sessionControl?.hasRemembered();sessionActive=false;if(sessionControl)sessionControl.changed();
+    sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
+    discardExport();clearJob();
+    resetReadControls();
+    verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
+    runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
+    setMessage("Token cleared from this tab.","");
+    if(remembered&&sessionControl&&revokeRemembered!==false)void sessionControl.revoke();
+  }
+  document.getElementById("disconnect").addEventListener("click",disconnect);
+  document.getElementById("copy").addEventListener("click",function(){
+    if(!lastDetails)return;
+    var copiedDetails=lastDetails;
+    var version=sessionVersion;
+    navigator.clipboard.writeText(JSON.stringify(copiedDetails,null,2)).then(function(){
+      if(version!==sessionVersion||lastDetails!==copiedDetails)return;
+      setMessage("Run JSON copied.","good");
+    }).catch(function(){
+      if(version!==sessionVersion||lastDetails!==copiedDetails)return;
+      setMessage("Clipboard access is unavailable in this browser.","error");
+    });
+  });
+  mountConnectionFiles(accessToken,applyScope,function(){lastConnectAttempt=null;document.getElementById("connect").click();return lastConnectAttempt;});
+  if(typeof location!=="undefined")sessionControl=mountBrowserSession("web",accessToken,function(){connect(true);},function(){sessionActive=true;token="";tokenInput.value="";},function(){disconnect(false);},function(){return sessionVersion===0&&!tokenInput.value;});
+})();
+</script>
+<script>${UI_PREFERENCES_SCRIPT}</script>
+</body>
+</html>`;
+export const DASHBOARD_HTML=localizeStaticMarkup(DASHBOARD_TEMPLATE);

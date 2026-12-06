@@ -1,0 +1,89 @@
+import { describe,it,expect,vi } from "vitest";
+import { runInNewContext } from "node:vm";
+import { REPORT_EXPORT_HELPERS } from "../src/report-export";
+const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean}>;
+const id="123e4567-e89b-42d3-a456-426614174001",id2="123e4567-e89b-42d3-a456-426614174002";
+const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}]},completeness:{runs_limited:false,events_limited:false}});
+const detail=(runId:string)=>({project:{id:"forge"},connection:{id:"circle"},run:{id:runId,projectId:"forge"},diagnostics_summary:{incomplete:false}});
+describe("reviewed handoff export",()=>{
+  it("summary contains only allowlisted metadata and never fetches diagnostics",async()=>{
+    const read=vi.fn(async()=>base());
+    const result=await prepare(read,"forge","circle","summary",()=>true);
+    expect(read).toHaveBeenCalledTimes(1);expect(result.complete).toBe(false);
+    expect(result.serialized).not.toContain("private commit");expect(result.serialized).not.toContain("private event");expect(result.serialized).not.toContain("attacker.example");
+    expect(JSON.parse(result.serialized)).toMatchObject({export_profile:"summary",completeness:{diagnostics_omitted:true,events_omitted:true}});
+  });
+  it("preserves not_run and other allowed provider statuses in summary exports",async()=>{
+    const statuses=["not_run","success","failed","running","canceled","on_hold","unknown","unrecognized_status"];
+    const report=base();
+    report.runs.items=statuses.map((status,index)=>({id:"123e4567-e89b-42d3-a456-42661417400"+(index+1),projectId:"forge",status}));
+    const result=await prepare(async()=>report,"forge","circle","summary",()=>true);
+    const exported=JSON.parse(result.serialized);
+    expect(exported.runs.items.map((run:any)=>run.status)).toEqual([...statuses.slice(0,-1),"unknown"]);
+    expect(exported.runs.failed_count).toBe(1);
+    expect(exported.runs.returned).toBe(statuses.length);
+  });
+  it("does not request failure diagnostics for not_run",async()=>{
+    const report=base();
+    report.runs.items[0].status="not_run";
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?report:detail(id2));
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    const exported=JSON.parse(result.serialized);
+    expect(exported.runs.items[0].status).toBe("not_run");
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(exported.diagnostics.map((item:any)=>item.run_id)).toEqual([id2]);
+  });
+  it("fetches fixed scoped diagnostic paths sequentially, refuses wrong connection",async()=>{
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?base():path.includes(id)?detail(id):{...detail(id2),connection:{id:"other"}});
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    expect(read).toHaveBeenCalledTimes(3);expect(result.complete).toBe(false);
+    expect(JSON.parse(result.serialized).diagnostics[1]).toMatchObject({run_id:id2,error:"diagnostic_unavailable"});
+    expect(read.mock.calls.every(([path])=>path.startsWith("/api/v1/")&&path.includes("connection_id=circle"))).toBe(true);
+    expect(read.mock.calls.slice(1).every(([path])=>path.includes("mode=observed"))).toBe(true);
+  });
+  it("stops further reads after 429 and retains partial metadata",async()=>{
+    const read=vi.fn(async(path:string)=>{if(path.includes("/report?"))return base();throw Object.assign(new Error("limited"),{status:429});});
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(result.serialized).diagnostics.map((d:any)=>d.error)).toEqual(["rate_limited","skipped_after_rate_limit"]);
+  });
+  it("stops on a partial provider-rate-limited result and retains the completed portion",async()=>{
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?base():{...detail(id),network_budget:{upstream_rate_limited:true}});
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(result.complete).toBe(false);
+    expect(JSON.parse(result.serialized).diagnostics[1].error).toBe("skipped_after_rate_limit");
+  });
+  it("rejects stale scope, malformed report and duplicate run IDs",async()=>{
+    const read=vi.fn(async()=>base());await expect(prepare(read,"forge","circle","diagnostic",()=>false)).rejects.toThrow("cancelled");expect(read).not.toHaveBeenCalled();
+    await expect(prepare(async()=>({...base(),connection:{id:"other"}}),"forge","circle","summary",()=>true)).rejects.toThrow("identity");
+    const duplicate=base();duplicate.runs.items.push(duplicate.runs.items[0]);
+    await expect(prepare(async()=>duplicate,"forge","circle","summary",()=>true)).rejects.toThrow("duplicate");
+  });
+  it("keeps bounded whole diagnostics and all run identities when the combined export is too large",async()=>{
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?base():{...detail(path.includes(id)?id:id2),log:"я".repeat(155000)});
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    const exported=JSON.parse(result.serialized);
+    expect(new TextEncoder().encode(result.serialized).length).toBeLessThanOrEqual(600000);
+    expect(exported.runs.items.map((run:any)=>run.id)).toEqual([id,id2]);
+    expect(exported.diagnostics[0].report.run.id).toBe(id);
+    expect(exported.diagnostics[1]).toEqual({run_id:id2,error:"omitted_export_size_limit"});
+    expect(exported.completeness).toMatchObject({diagnostics_included:false,diagnostics_returned:1,diagnostics_partial:true,diagnostics_size_limited:true,diagnostics_omitted_for_size:1,export_complete:false});
+    expect(result.complete).toBe(false);
+  });
+  it("retains run metadata when even a single diagnostic cannot fit",async()=>{
+    const read=vi.fn(async(path:string)=>path.includes("/report?")?base():{...detail(path.includes(id)?id:id2),log:"я".repeat(310000)});
+    const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+    const exported=JSON.parse(result.serialized);
+    expect(exported.runs.items).toHaveLength(2);
+    expect(exported.diagnostics.map((item:any)=>item.error)).toEqual(["omitted_export_size_limit","omitted_export_size_limit"]);
+    expect(exported.completeness.diagnostics_returned).toBe(0);
+    expect(exported.completeness.diagnostics_omitted_for_size).toBe(2);
+    expect(result.complete).toBe(false);
+  });
+  it("marks a fully observed diagnostic set complete but not truncated output",async()=>{
+    const read=(partial:boolean)=>async(path:string)=>path.includes("/report?")?base():({...detail(path.includes(id)?id:id2),response_truncated:partial});
+    expect((await prepare(read(false),"forge","circle","diagnostic",()=>true)).complete).toBe(true);
+    expect((await prepare(read(true),"forge","circle","diagnostic",()=>true)).complete).toBe(false);
+  });
+});

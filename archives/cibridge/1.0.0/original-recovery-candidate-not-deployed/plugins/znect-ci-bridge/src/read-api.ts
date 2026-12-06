@@ -1,0 +1,854 @@
+import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog } from "./large-log";
+import { CircleCiRateLimitError, NetworkBudget } from "./network-budget";
+// Internal, transport-neutral diagnostics. Call only after authenticating the caller.
+// Never expose this function directly as a network listener.
+import { describeProjectStatus, findProject, loadProjectRegistry, MAX_PROJECT_CATALOG_CHARS, readConfigText, selectProjectConnection } from "./registry";
+import { createCircleCiReadOnlyAdapter, executionIndexSchema } from "./providers/circleci";
+import { CircleCiV3HttpError, isCircleCiUuid, LegacyWorkflowPaginationError, observeLegacyPipelineErrors } from "./circleci-v3";
+import { correlateEventsWithRuns } from "./correlation";
+import { inspectCiBridgeProvenance } from "./provenance";
+import { collectJobReportArtifacts, MAX_REPORT_ARTIFACTS_PER_JOB, MAX_REPORT_BYTES_PER_JOB } from "./diagnostic-artifacts";
+import { buildDiagnosticsSummary, failedStepLogsStatus, reportArtifactsStatus, testResultsStatus } from "./diagnostic-completeness";
+import { normalizeJobTestResults } from "./normalize-test-results";
+import { limitText, redactKnownSecrets, redactJsonData, stringifyBoundedJson, type SecretEnv } from "./security";
+
+export interface ReadApiEnv extends SecretEnv {
+  CIRCLECI_TOKEN: string;
+  ZNECT_PROJECT_REGISTRY?: string;
+  DIRECT_CATALOG_COMPLETE?: boolean;
+  readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
+}
+function getProjectRegistry(env: ReadApiEnv) {
+  return loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
+}
+
+function getCircleCiConnection(env: ReadApiEnv, projectId: string, connectionId?: string) {
+  const project = findProject(getProjectRegistry(env), projectId);
+  if (!project) throw new Error(`Unknown Znect project: ${projectId}.`);
+  const connection = selectProjectConnection(project, "circleci", connectionId);
+  return { project, connection };
+}
+
+function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: string, targetedWorkflowId?: string, singleExecutionJobId?: string, recoverLegacyExecution=false, sharedBudget?: NetworkBudget) {
+  const { project, connection } = getCircleCiConnection(env, projectId, connectionId);
+  const budget = sharedBudget ?? new NetworkBudget();
+  return {
+    project,
+    connection,
+    scope: { projectId: project.id, connectionId: connection.id },
+    budget,
+    adapter: createCircleCiReadOnlyAdapter(env.CIRCLECI_TOKEN, connection.projectSlug!, project.id, connection.id, budget,targetedWorkflowId,singleExecutionJobId,recoverLegacyExecution)
+  };
+}
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer"
+    }
+  });
+}
+
+// A typed HTTP error from a fixed CircleCI endpoint is the only evidence
+// accepted for attributing an outage. Other transport/schema failures remain unknown.
+function providerOutage(error:unknown): {provider_error:"circleci_upstream_error";upstream_http:number;retryable:true}|null {
+  if(!(error instanceof CircleCiV3HttpError)||!Number.isInteger(error.status)||error.status<500||error.status>599)return null;
+  return {provider_error:"circleci_upstream_error",upstream_http:error.status,retryable:true};
+}
+function providerUnavailable(error:unknown, fallback:string):Response {
+  const outage=providerOutage(error);
+  const response=json({error:outage?"CircleCI API is temporarily unavailable.":fallback,...outage},502);
+  if(outage)response.headers.set("x-znect-upstream-http",String(outage.upstream_http));
+  return response;
+}
+
+function boundedJson(serialized: string, maxChars: number): Response {
+  if (serialized.length > maxChars) {
+    return json({ error: "The requested result exceeds the API response size limit." }, 413);
+  }
+  return new Response(serialized, {
+    status: 200,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer"
+    }
+  });
+}
+
+const MAX_EVENT_PAGE_BYTES = 60_000;
+const EVENT_PAGE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EVENT_PAGE_FIELDS = new Set([
+  "cursor", "id", "type", "happened_at", "project_slug", "pipeline_id", "pipeline_number",
+  "branch", "revision", "commit_subject", "workflow_id", "workflow_name",
+  "workflow_status", "workflow_url", "job_id", "job_name", "job_status", "job_number"
+]);
+const EVENT_PAGE_STRING_LIMITS: Record<string, number> = {
+  project_slug: 256, pipeline_id: 64, branch: 256, revision: 128, commit_subject: 512,
+  workflow_id: 64, workflow_name: 256, workflow_status: 64, workflow_url: 2048,
+  job_id: 64, job_name: 256, job_status: 64
+};
+
+async function readEventPage(
+  response: Response,
+  limit: number,
+  after: number,
+  acceptedProjectSlugs: ReadonlySet<string>
+): Promise<Record<string, unknown>> {
+  if (!response.ok) throw new Error("Event storage is unavailable.");
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null && Number(declaredLength) > MAX_EVENT_PAGE_BYTES) {
+    try { await response.body?.cancel(); } catch { /* response is rejected */ }
+    throw new Error("Event storage returned an oversized response.");
+  }
+  if (!response.body) throw new Error("Event storage returned an empty response.");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > MAX_EVENT_PAGE_BYTES - total) {
+        try { await reader.cancel(); } catch { /* response is rejected */ }
+        throw new Error("Event storage returned an oversized response.");
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { throw new Error("Event storage returned invalid JSON."); }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Event storage returned an invalid event page.");
+  }
+  const page = parsed as Record<string, unknown>;
+  if (Object.keys(page).some((key) => key !== "events" && key !== "next_cursor")) {
+    throw new Error("Event storage returned an invalid event page.");
+  }
+  if (!Array.isArray(page.events) || page.events.length > limit ||
+      !Number.isSafeInteger(page.next_cursor) || (page.next_cursor as number) < 0 ||
+      (page.events.length === 0 && page.next_cursor !== after)) {
+    throw new Error("Event storage returned an invalid event page.");
+  }
+
+  const cursors = new Set<number>();
+  const parsedCursors: number[] = [];
+  for (const item of page.events) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("Event storage returned an invalid event page.");
+    }
+    const event = item as Record<string, unknown>;
+    if (Object.keys(event).some((key) => !EVENT_PAGE_FIELDS.has(key)) ||
+        !Number.isSafeInteger(event.cursor) || (event.cursor as number) < 1 ||
+        (event.cursor as number) > (page.next_cursor as number) ||
+        typeof event.id !== "string" || !EVENT_PAGE_ID_RE.test(event.id) ||
+        (event.type !== "workflow-completed" && event.type !== "job-completed") ||
+        typeof event.project_slug !== "string" || event.project_slug.length > 256 ||
+        !acceptedProjectSlugs.has(event.project_slug) ||
+        typeof event.happened_at !== "string" || !Number.isFinite(Date.parse(event.happened_at)) ||
+        new Date(event.happened_at).toISOString() !== event.happened_at) {
+      throw new Error("Event storage returned an invalid event page.");
+    }
+    for (const [key, max] of Object.entries(EVENT_PAGE_STRING_LIMITS)) {
+      const field = event[key];
+      if (field !== undefined && (typeof field !== "string" || field.length === 0 ||
+          field.length > max || /[\u0000-\u001f\u007f]/.test(field))) {
+        throw new Error("Event storage returned an invalid event page.");
+      }
+    }
+    if (event.workflow_url !== undefined) {
+      let workflowUrl: URL;
+      try { workflowUrl = new URL(String(event.workflow_url)); }
+      catch { throw new Error("Event storage returned an invalid event page."); }
+      if (workflowUrl.protocol !== "https:" || workflowUrl.hostname !== "app.circleci.com" ||
+          (workflowUrl.port !== "" && workflowUrl.port !== "443") ||
+          workflowUrl.username || workflowUrl.password || workflowUrl.toString() !== event.workflow_url) {
+        throw new Error("Event storage returned an invalid event page.");
+      }
+    }
+    for (const key of ["pipeline_number", "job_number"]) {
+      const field = event[key];
+      if (field !== undefined && (typeof field !== "number" || !Number.isSafeInteger(field) || field < 0)) {
+        throw new Error("Event storage returned an invalid event page.");
+      }
+    }
+    const cursor = event.cursor as number;
+    if (after > 0 && cursor <= after) {
+      throw new Error("Event storage returned an event at or before the requested cursor.");
+    }
+    if (cursors.has(cursor)) throw new Error("Event storage returned duplicate cursors.");
+    cursors.add(cursor);
+    parsedCursors.push(cursor);
+  }
+
+  if (parsedCursors.length > 0) {
+    const expectedCursor = Math.max(...parsedCursors);
+    if (page.next_cursor !== expectedCursor) throw new Error("Event storage cursor does not match its page.");
+    for (let index = 1; index < parsedCursors.length; index++) {
+      const previous = parsedCursors[index - 1];
+      const current = parsedCursors[index];
+      if (after === 0 ? current >= previous : current <= previous) {
+        throw new Error("Event storage returned cursors in an invalid order.");
+      }
+    }
+  }
+  return page;
+}
+
+function redactedBoundedJson(value: unknown, env: ReadApiEnv, maxChars: number): string {
+  return stringifyBoundedJson(redactJsonData(value,env) as Record<string,unknown>,maxChars);
+}
+
+function rateLimitResponse(error: CircleCiRateLimitError): Response {
+  const headers = new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy":"no-referrer" });
+  if (error.retryAfterSeconds !== null) headers.set("retry-after", String(error.retryAfterSeconds));
+  return new Response(JSON.stringify({ error: error.message, code: "circleci_rate_limited", retry_after_seconds: error.retryAfterSeconds }), { status: 429, headers });
+}
+// Fixed codes only; upstream errors and credentials never enter the relay receipt.
+function classifyDiagnosticFailure(stage:"run"|"workflows"|"processing",message:string):string {
+  const exact:Record<string,string> = {"CircleCI run does not belong to the selected project.":"diagnostics_run_ownership","CircleCI run ownership could not be verified within the 400-run safety window.":"diagnostics_run_ownership_limit","CircleCI API v3 returned an invalid or mismatched run resource.":"diagnostics_run_detail_identity","CircleCI workflow does not belong to the selected run.":"diagnostics_workflow_ownership","CircleCI legacy workflow list unavailable.":"diagnostics_legacy_workflows_unavailable","CircleCI legacy workflow pagination invalid.":"diagnostics_legacy_workflows_pagination","CircleCI legacy workflow list limit.":"diagnostics_legacy_workflows_limit","CircleCI legacy workflow identity mismatch.":"diagnostics_legacy_workflows_identity","CircleCI legacy workflow list malformed.":"diagnostics_legacy_workflows_malformed","The requested CircleCI API v3 resource was not found or is not accessible.":"diagnostics_resource_not_found"};
+  if(Object.prototype.hasOwnProperty.call(exact,message))return exact[message];
+  if(/^CircleCI API v3 authentication failed \(HTTP 401\)/.test(message))return "diagnostics_provider_authentication";
+  if(/^CircleCI API v3 authorization failed \(HTTP 403\)/.test(message))return "diagnostics_provider_authorization";
+  if(/^CircleCI API v3 .*(pagination|cursor|page limit|safety window)/.test(message))return "diagnostics_"+stage+"_pagination";
+  if(/^CircleCI operation network budget reached/.test(message))return "diagnostics_network_budget";
+  return "diagnostics_"+stage+"_failed";
+}
+// Preserve only fixed failure classes; never publish raw exception text.
+function classifyJobDetailFailure(error:unknown):string {
+  if(error instanceof CircleCiRateLimitError)return "job_provider_rate_limit";
+  const message=error instanceof Error?error.message:"";
+  switch(message){
+    case "CircleCI API v3 returned an invalid or mismatched job resource.":return "job_detail_identity";
+    case "CircleCI job does not belong to the selected project.":return "job_project_ownership";
+    case "CircleCI job does not include a valid workflow ownership reference.":
+    case "CircleCI job contains an invalid workflow ownership reference.":
+    case "CircleCI job does not belong to the selected run workflow.":return "job_workflow_ownership";
+    case "CircleCI API v3 returned malformed job step data.":return "job_step_shape";
+    case "CircleCI API v3 returned malformed job parallel-execution data.":return "job_execution_shape";
+    case "CircleCI API v3 malformed job execution: index.":return "job_execution_index";
+    case "CircleCI API v3 malformed job execution: steps.":return "job_execution_steps";
+    case "CircleCI API v3 malformed job execution: limit.":return "job_execution_limit";
+    case "CircleCI API v3 malformed job execution: array entries.":return "job_execution_array_entries";
+    case "CircleCI API v3 malformed job execution: object keys.":return "job_execution_object_keys";
+    case "CircleCI API v3 malformed job execution: outer type.":return "job_execution_outer_type";
+    case "The requested CircleCI API v3 resource was not found or is not accessible.":return "job_provider_not_found";
+  }
+  if(/^CircleCI API v3 (authentication|authorization) failed/.test(message))return "job_provider_auth";
+  if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
+  return "job_detail_unavailable";
+}
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget): Promise<Response> {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const url = new URL(request.url);
+  let diagnosticStage: "run" | "workflows" | "processing" | undefined;
+  let jobOperation=false;
+  try {
+    if (url.pathname === "/api/v1/projects") {
+      const projects = getProjectRegistry(env).projects.map(describeProjectStatus);
+      return boundedJson(JSON.stringify({ projects,...(env.DIRECT_CATALOG_COMPLETE===undefined?{}:{authentication:"circleci_direct",catalog_complete:env.DIRECT_CATALOG_COMPLETE}) }), MAX_PROJECT_CATALOG_CHARS);
+    }
+
+    if (url.pathname === "/api/v1/events") {
+      if (!env.readEvents) return json({ error: "Event storage is not configured." }, 503);
+      const afterRaw = url.searchParams.get("after") ?? "0";
+      const limitRaw = url.searchParams.get("limit") ?? "20";
+      const after = Number(afterRaw);
+      const limit = Number(limitRaw);
+      if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+        return json({ error: "after must be a non-negative integer and limit must be 1–50." }, 400);
+      }
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      const project = findProject(getProjectRegistry(env), projectId);
+      if (!project) return json({ error: "Unknown Znect project." }, 404);
+      try {
+        const response = await env.readEvents(project.id, after, limit);
+        const result = await readEventPage(response, limit, after, new Set(project.connections.filter((connection) => connection.provider === "circleci").map((connection) => connection.projectSlug!)));
+        return boundedJson(redactedBoundedJson(result, env, 60_000), 60_000);
+      } catch {
+        return json({ error: "Event storage is temporarily unavailable or returned invalid data." }, 503);
+      }
+    }
+    if (url.pathname === "/api/v1/event-correlations") {
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      const after = Number(url.searchParams.get("after") ?? "0");
+      const eventLimit = Number(url.searchParams.get("event_limit") ?? "20");
+      const runLimit = Number(url.searchParams.get("run_limit") ?? "20");
+      if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(eventLimit) || eventLimit < 1 || eventLimit > 50 || !Number.isInteger(runLimit) || runLimit < 1 || runLimit > 30) {
+        return json({ error: "after must be non-negative; event_limit must be 1–50 and run_limit must be 1–30." }, 400);
+      }
+      if (!env.readEvents) return json({ error: "Event storage is not configured." }, 503);
+      const project = findProject(getProjectRegistry(env), projectId);
+      if (!project) return json({ error: "Unknown Znect project." }, 404);
+      let page: Record<string, unknown>;
+      try {
+        const response = await env.readEvents(project.id, after, eventLimit);
+        page = await readEventPage(response, eventLimit, after, new Set(project.connections.filter((connection) => connection.provider === "circleci").map((connection) => connection.projectSlug!)));
+      } catch {
+        return json({ error: "CircleCI event storage is temporarily unavailable or returned invalid data." }, 503);
+      }
+      let connection: ReturnType<typeof getCircleCiAdapter>["connection"];
+      let runs: Awaited<ReturnType<ReturnType<typeof getCircleCiAdapter>["adapter"]["listRuns"]>>;
+      try {
+        const selected = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+        connection = selected.connection;
+        runs = await selected.adapter.listRuns(selected.scope, runLimit);
+      } catch (error) {
+        if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
+        return providerUnavailable(error,"CircleCI run data is temporarily unavailable or the selected connection is invalid.");
+      }
+      const events = Array.isArray(page.events) ? page.events as Record<string, unknown>[] : [];
+      const payload = {
+        project: { id: project.id, name: project.name },
+        connection: { id: connection.id, provider: "circleci", project_slug: connection.projectSlug },
+        correlations: correlateEventsWithRuns(events.filter(event => event.project_slug === connection.projectSlug), runs),
+        next_cursor: page.next_cursor,
+        matching: {
+          strategy: "exact commit SHA + compatible branch + distance to the execution interval when available, otherwise the CircleCI API v3 run created_at timestamp (24-hour window)",
+          max_candidates_per_event: 3,
+          note: "Correlations are heuristic candidates; webhook pipeline IDs are not assumed to be API v3 run IDs."
+        }
+      };
+      return boundedJson(redactedBoundedJson(payload, env, 100_000), 100_000);
+    }
+
+    if (url.pathname === "/api/v1/status") {
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      const { project, connection, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      try {
+        const recentRuns = await adapter.listRuns(scope, 1);
+        return json({
+          service: "znect-ci-bridge",
+          connected: true,
+          provider: adapter.provider,
+          project: { id: project.id, name: project.name, status: "registered" },
+          connection: { id: connection.id, status: "configured" },
+          provider_availability: "available",
+          permissions: "read-only",
+          read_probe: { recent_runs_available: recentRuns.length }
+        });
+      } catch (error) {
+        if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
+        return json({
+          service: "znect-ci-bridge",
+          connected: false,
+          provider: adapter.provider,
+          project: { id: project.id, name: project.name, status: "registered" },
+          connection: { id: connection.id, status: "configured" },
+          provider_availability: "unavailable",
+          error: providerOutage(error)?"CircleCI API is temporarily unavailable.":"Provider read probe failed; check provider credentials and connectivity.",
+          ...providerOutage(error)
+        });
+      }
+    }
+    if (url.pathname === "/api/v1/report") {
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      const runLimit = Number(url.searchParams.get("run_limit") ?? "10");
+      const eventLimit = Number(url.searchParams.get("event_limit") ?? "20");
+      const after = Number(url.searchParams.get("after") ?? "0");
+      if (!Number.isInteger(runLimit) || runLimit < 1 || runLimit > 10 ||
+          !Number.isInteger(eventLimit) || eventLimit < 1 || eventLimit > 20 ||
+          !Number.isSafeInteger(after) || after < 0) {
+        return json({ error: "run_limit must be 1–10, event_limit must be 1–20 and after must be a non-negative integer." }, 400);
+      }
+
+      const { project, connection, scope, adapter } = getCircleCiAdapter(
+        env, projectId, url.searchParams.get("connection_id") ?? undefined
+      );
+      const generatedAt = new Date().toISOString();
+      let runs: Awaited<ReturnType<typeof adapter.listRuns>>;
+      try {
+        runs = await adapter.listRuns(scope, runLimit);
+      } catch (error) {
+        if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
+        return providerUnavailable(error,"CircleCI report could not retrieve recent runs for the selected project connection.");
+      }
+
+      let events: Record<string, unknown>[] = [];
+      let nextCursor = after;
+      let eventsAvailable = false;
+      let eventsScanned = 0;
+      let eventsError: string | undefined;
+      if (env.readEvents) {
+        try {
+          const response = await env.readEvents(project.id, after, eventLimit);
+          const page = await readEventPage(
+            response, eventLimit, after,
+            new Set(project.connections.filter((item) => item.provider === "circleci").map((item) => item.projectSlug!))
+          );
+          const scanned = page.events as Record<string, unknown>[];
+          eventsScanned = scanned.length;
+          events = scanned.filter(event => event.project_slug === connection.projectSlug);
+          nextCursor = page.next_cursor as number;
+          eventsAvailable = true;
+        } catch {
+          eventsError = "CircleCI webhook event history is temporarily unavailable.";
+        }
+      } else {
+        eventsError = "CircleCI webhook event storage is not configured.";
+      }
+
+      const failedRuns = runs.filter((run) => run.status === "failed" || run.status === "failure");
+      const payload = {
+        service: "znect-ci-bridge",
+        report_version: 1,
+        data_trust: "untrusted_ci_output",
+        generated_at: generatedAt,
+        provider: "circleci",
+        permissions: "read-only",
+        assistant_handoff: {
+          mode: "user_reviewed_json_attachment",
+          automatic_api_access: false,
+          mcp_required: false,
+          bearer_token_included: false,
+          test_summary_count_scope: "observed_records"
+        },
+        project: { id: project.id, name: project.name, status: "registered" },
+        connection: { id: connection.id, status: "configured", provider: "circleci" },
+        provider_status: "available",
+        runs: {
+          items: runs,
+          returned: runs.length,
+          requested: runLimit,
+          failed_count: failedRuns.length,
+          diagnostics: failedRuns.slice(0, 3).map((run) => ({
+            run_id: run.id,
+            status: run.status,
+            endpoint: `/api/v1/diagnostics/${encodeURIComponent(run.id)}?project_id=${encodeURIComponent(project.id)}&connection_id=${encodeURIComponent(connection.id)}`
+          }))
+        },
+        events: {
+          available: eventsAvailable,
+          items: events,
+          returned: events.length,
+          scanned: eventsScanned,
+          cursor_scope: "project_event_store",
+          next_cursor: nextCursor,
+          requested: eventLimit,
+          ...(eventsError ? { error: eventsError } : {})
+        },
+        correlations: eventsAvailable ? correlateEventsWithRuns(events, runs) : [],
+        completeness: {
+          runs_limited: runs.length === runLimit,
+          events_available: eventsAvailable,
+          events_limited: eventsAvailable && eventsScanned === eventLimit,
+          diagnostics_included: false,
+          diagnostics_note: "Fetch the listed diagnostics endpoints for failed runs; each response is separately bounded and redacted."
+        },
+        limits: { max_runs: 10, max_events: 20, max_failed_run_diagnostic_links: 3 },
+        read_only: true
+      };
+      return boundedJson(redactedBoundedJson(payload, env, 100_000), 100_000);
+    }
+    if (url.pathname === "/api/v1/runs") {
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 10 : Number(rawLimit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 30) return json({ error: "limit must be an integer between 1 and 30." }, 400);
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      const { project, scope, adapter } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,false,sharedBudget);
+      const runs = await adapter.listRuns(scope, limit);
+      return boundedJson(redactedBoundedJson({ project: { id: project.id, name: project.name, provider: adapter.provider }, runs }, env, 100_000), 100_000);
+    }
+    const segments = url.pathname.split("/");
+    if ((segments.length === 5 || segments.length === 6) && segments[1] === "api" && segments[2] === "v1" && segments[3] === "jobs") {
+      const jobId = segments[4];
+      const operation = segments[5] ?? "details";
+      if (!["details","logs","tests","artifacts","artifact"].includes(operation)) return json({error:"Unknown job operation."},404);
+      if (!isCircleCiUuid(jobId)) return json({error:"A valid CI job UUID is required."},400);
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({error:"project_id query parameter is required."},400);
+      const maxChars = Number(url.searchParams.get("max_chars") ?? "30000");
+      if (!Number.isSafeInteger(maxChars) || maxChars < 1 || maxChars > 40000) return json({error:"max_chars must be 1–40000."},400);
+      const executionRaw = url.searchParams.get("execution");
+      const execution = executionRaw === null ? undefined : Number(executionRaw);
+      if (execution !== undefined && (!/^\d+$/.test(executionRaw!) || !Number.isSafeInteger(execution) || execution > 10000)) return json({error:"Invalid parallel execution index."},400);
+      const stepRaw = url.searchParams.get("step_num");
+      const step = stepRaw === null ? -1 : Number(stepRaw);
+      const stream = url.searchParams.get("stream") ?? "stdout";
+      if (operation === "logs" && (stepRaw === null || !/^\d+$/.test(stepRaw) || !Number.isSafeInteger(step) || step > 100000 || !["stdout","stderr"].includes(stream))) return json({error:"A valid step_num and stdout/stderr stream are required."},400);
+      let logView:ReturnType<typeof parseLargeLogOptions>=null;
+      if(operation==="logs"){
+        try{logView=parseLargeLogOptions(url.searchParams,maxChars);}
+        catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
+      }else if(["view","offset","start_line","snapshot","search"].some(k=>url.searchParams.has(k)))return json({error:"Log view parameters require logs operation."},400);
+      const path = url.searchParams.get("artifact_path");
+      // Text-only diagnostics. Never accept a caller-supplied URL or arbitrary binary/credential file.
+      if (operation === "artifact" && (!path || path.length > 512 || !/\.(?:xml|json|jsonl|txt|log)$/i.test(path) ||
+          path.split("/").some(part => !part || part === "." || part === "..") || /[\\\u0000-\u001f\u007f]/.test(path) ||
+          /(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(path))) {
+        return json({error:"Only an exact listed diagnostic text artifact path is accepted."},400);
+      }
+      jobOperation=true;
+      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true);
+      const base = {job_id:jobId, project_id:scope.projectId, connection_id:scope.connectionId, data_trust:"untrusted_ci_output", read_only:true};
+      let payload: Record<string,unknown>;
+      if (operation === "details") {
+        payload = {...base, job:await adapter.getJob(scope,jobId)};
+      } else if (operation === "logs") {
+        const result = await adapter.getJobLogs(scope,jobId,{step,execution:execution ?? 0,stream:stream as "stdout"|"stderr",maxBytes:logView?LARGE_LOG_MAX_BYTES:maxChars*4});
+        if(logView){
+          try{
+            const projection=await inspectLargeLog(result.text,result.truncated,logView,JSON.stringify([scope.projectId,scope.connectionId,jobId,step,execution??0,stream]),text=>redactKnownSecrets(text,env));
+            payload={...base,step_num:step,execution:execution??0,stream,...projection};
+          }catch(error){if(error instanceof LargeLogError)return json({error:error.message},error.status);throw error;}
+        }else{
+          const limited = limitText(redactKnownSecrets(result.text,env),maxChars,result.truncated);
+          payload = {...base,step_num:step,execution:execution ?? 0,stream,output:limited.text,truncated:limited.truncated};
+        }
+      } else if (operation === "tests") {
+        const result = await adapter.getTestReport(scope,jobId,maxChars*4);
+        const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
+        payload = {...base,format:result.format,results:limited.text,truncated:limited.truncated};
+      } else if (operation === "artifacts") {
+        const artifacts = await adapter.listArtifacts(scope,jobId);
+        payload = {...base,artifacts:artifacts.map(({id,path,size,execution})=>({id,path,size,execution}))};
+      } else {
+        const result = await adapter.getArtifact(scope,jobId,path!,maxChars*4,execution);
+        if (result.path !== path || (execution !== undefined && execution !== result.execution)) throw new Error("Artifact identity mismatch.");
+        const limited = limitText(redactKnownSecrets(result.content,env),maxChars,result.truncated);
+        payload = {...base,artifact_path:result.path,execution:result.execution,content:limited.text,truncated:limited.truncated};
+      }
+      return boundedJson(redactedBoundedJson({...payload,network_budget:budget.snapshot()},env,85000),85000);
+    }
+    if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "diagnostics") {
+      diagnosticStage = "run";
+      const runId = segments[4];
+      if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      if(internalTarget && (internalTarget.runId!==runId||projectId!=="znect-build"||
+        url.searchParams.get("connection_id")!=="circleci-main"||!isCircleCiUuid(internalTarget.workflowId)||
+        (internalTarget.singleExecutionJobId!==undefined&&!isCircleCiUuid(internalTarget.singleExecutionJobId))))
+        return json({error:"Invalid internal diagnostic target."},400);
+      // Explicit interactive mode may recover independently verified observations.
+      // Internal relay diagnostics never accept this opt-in and retain strict semantics.
+      const modes=url.searchParams.getAll("mode");
+      if(modes.length>1||(modes.length===1&&(modes[0]!=="observed"||internalTarget!==undefined)))
+        return json({error:"Invalid diagnostic mode."},400);
+      const interactive=modes[0]==="observed";
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
+      const run = await adapter.getRun(scope, runId);
+      diagnosticStage = "workflows";
+      let workflows:Awaited<ReturnType<typeof adapter.listWorkflows>>;
+      let observed:Awaited<ReturnType<typeof adapter.inspectObservedWorkflow>>[]|undefined;
+      try{workflows=await adapter.listWorkflows(scope,run.id);}
+      catch(error){
+        if(!interactive||!(error instanceof LegacyWorkflowPaginationError)||error.reason!=="missing_cursor")throw error;
+        observed=[];
+        for(const id of error.observedIds.slice(0,5)){
+          if(budget.snapshot().limit_reached)break;
+          try{observed.push(await adapter.inspectObservedWorkflow(scope,run.id,id));}
+          catch(failure){if(failure instanceof CircleCiRateLimitError)throw failure;}
+        }
+        workflows=observed.map(entry=>entry.workflow);
+      }
+      diagnosticStage = "processing";
+      const workflowReports: Array<Record<string, unknown>> = [];
+      let failedJobsInspected = 0;
+      let failedJobAttempts = 0;
+      let workflowsInspected = 0;
+      let failedJobLimitReached = false;
+      let logActionsInspected = 0;
+      let logActionLimitReached = false;
+      let jobLimitReached = false;
+      let reportDataIncomplete = internalTarget !== undefined || observed !== undefined;
+      let reportArtifactLimitReached = false;
+
+      for (const workflow of workflows.slice(0, 5)) {
+        let jobs;
+        const recovered=observed?.find(entry=>entry.workflow.id===workflow.id);
+        try {
+          if(recovered){
+            if(recovered.jobs_status!=="partial")throw Error("Observed workflow jobs unavailable.");
+            jobs=recovered.jobs;
+          }else jobs=await adapter.listJobs(scope,run.id,workflow.id);
+        }
+        catch {
+          reportDataIncomplete = true;
+          workflowReports.push({ workflow, jobs_total: null, jobs_inspected: 0, failed_jobs_total: null,
+            failed_jobs_observed: 0, failed_jobs: [], jobs_status: "unavailable" });
+          continue;
+        }
+        workflowsInspected++;
+        const inspectedJobs = jobs.slice(0, 40);
+        const jobsTruncated = jobs.length > inspectedJobs.length;
+        if (jobsTruncated) { jobLimitReached = true; }
+        const failedJobs = inspectedJobs.filter((job) => job.status === "failed" || job.status === "failure");
+        const reports: Array<Record<string, unknown>> = [];
+        for (const job of failedJobs) {
+          if (failedJobAttempts >= 3) { failedJobLimitReached = true; break; }
+          failedJobAttempts++;
+          let details;
+          try {
+            details = await adapter.getJob(scope, job.id);
+            if (details.workflowId !== workflow.id || details.projectId !== project.id || details.id !== job.id ||
+                (details.runId !== undefined && details.runId !== run.id)) throw new Error("CI job does not belong to the selected run workflow.");
+            // The detail API supplies a workflow reference, not a run reference.
+            // Bind only after the adapter verified the job and the scoped workflow.
+            details = { ...details, runId: run.id };
+          } catch(error) {
+            reportDataIncomplete = true;
+            // The list already verified this summary's project/workflow/run relationship.
+            // Never return unverified detail fields or request logs after a detail failure.
+            reports.push({ job: {id:job.id,projectId:project.id,workflowId:workflow.id,runId:run.id,status:job.status},
+              diagnostics_status: "unavailable", job_detail_status: classifyJobDetailFailure(error),
+              ...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{}) });
+            continue;
+          }
+          failedJobsInspected++;
+          const failedSteps = (details.steps ?? []).flatMap((step) => {
+            const actions = step.actions.filter((action) => (action.status === "failed" || action.outcome === "failed") && action.isInsignificant !== true);
+            return actions.length ? [{ name: step.name, execution: step.execution, actions }] : [];
+          });
+          const failedStepLogs: Array<Record<string, unknown>> = [];
+          let failedStepLogsIncomplete = false;
+          for (const step of details.steps ?? []) {
+            for (const action of step.actions) {
+              if ((action.status !== "failed" && action.outcome !== "failed") || action.isInsignificant === true) continue;
+              if (logActionsInspected >= 3) {
+                logActionLimitReached = true;
+                failedStepLogsIncomplete = true;
+                break;
+              }
+              if (typeof action.stepNumber !== "number" || !Number.isInteger(action.stepNumber) || action.stepNumber < 0) {
+                reportDataIncomplete = true;
+                failedStepLogsIncomplete = true;
+                continue;
+              }
+              logActionsInspected++;
+              const output: Record<string, string> = {};
+              for (const stream of ["stdout", "stderr"] as const) {
+                try {
+                  const result = await adapter.getJobLogs(scope, job.id, {
+                    step: action.stepNumber, execution: step.execution, stream, maxBytes: 12_000 * 4
+                  });
+                  const limitedOutput = limitText(redactKnownSecrets(result.text, env), 12_000, result.truncated);
+                  output[stream] = limitedOutput.text;
+                  if (limitedOutput.truncated) {
+                    reportDataIncomplete = true;
+                    failedStepLogsIncomplete = true;
+                  }
+                } catch {
+                  output[stream] = "Unable to retrieve this output stream.";
+                  reportDataIncomplete = true;
+                  failedStepLogsIncomplete = true;
+                }
+              }
+              failedStepLogs.push({ step_num: action.stepNumber, execution: step.execution, action_name: action.name, ...output });
+            }
+            if (logActionLimitReached) break;
+          }
+          let testResults: string | undefined;
+          let testResultsContent = "";
+          let testResultsError: string | undefined;
+          let testResultsState: "available" | "partial" | "unavailable" | "empty" | "none_found" = "unavailable";
+          try {
+            const report = await adapter.getTestReport(scope, job.id, 200_000);
+            testResultsContent = report.content;
+            testResults = report.content + (report.truncated ? "\n[TRUNCATED]" : "");
+            testResultsState = testResultsStatus({ content: report.content, truncated: report.truncated });
+            if (report.truncated) { reportDataIncomplete = true; }
+          } catch {
+            testResultsError = "Unable to retrieve structured test results.";
+            testResultsState = testResultsStatus({ error: testResultsError });
+            reportDataIncomplete = true;
+          }
+          let reportArtifacts: Array<{ path?: string; size?: number; execution?: number; content?: string; error?: string }> = [];
+          let artifactCollectionIncomplete = false;
+          try {
+            const collected = await collectJobReportArtifacts(adapter, scope, job.id);
+            reportArtifacts = collected.artifacts;
+            artifactCollectionIncomplete = collected.incomplete;
+            if (collected.incomplete) { reportDataIncomplete = true; }
+            if (collected.limitReached) reportArtifactLimitReached = true;
+          } catch {
+            reportArtifacts.push({ error: "Unable to list job artifacts." });
+            artifactCollectionIncomplete = true;
+            reportDataIncomplete = true;
+          }
+          const artifactsState = reportArtifactsStatus({ artifacts: reportArtifacts, incomplete: artifactCollectionIncomplete });
+          const testSummary = normalizeJobTestResults({
+            jsonl: testResultsContent,
+            jsonlTruncated: testResultsState === "partial",
+            jsonlUnavailable: testResultsError !== undefined,
+            junitIncomplete: artifactCollectionIncomplete,
+            junitArtifacts: reportArtifacts
+          });
+          if (testSummary.incomplete) reportDataIncomplete = true;
+          reports.push({
+            job: details,
+            job_detail_status: "available",
+            failed_steps: failedSteps,
+            failed_step_logs: failedStepLogs,
+            failed_step_logs_status: failedStepLogsStatus({
+              failedActionsCount: failedSteps.reduce((count, step) => count + step.actions.length, 0),
+              logsCount: failedStepLogs.length,
+              successfulLogsCount: failedStepLogs.filter((entry) =>
+                (typeof entry.stdout === "string" && entry.stdout !== "Unable to retrieve this output stream.") ||
+                (typeof entry.stderr === "string" && entry.stderr !== "Unable to retrieve this output stream.")
+              ).length,
+              incomplete: failedStepLogsIncomplete
+            }),
+            test_results: testResults,
+            test_results_error: testResultsError,
+            test_results_status: testResultsState,
+            test_summary: testSummary,
+            report_artifacts: reportArtifacts,
+            report_artifacts_status: artifactsState
+          });
+        }
+        workflowReports.push({
+          workflow,
+          jobs_total: recovered?null:jobs.length,
+          jobs_inspected: inspectedJobs.length,
+          jobs_truncated: recovered?null:jobsTruncated,
+          ...(recovered?{jobs_status:"partial",jobs_observed:recovered.jobs_observed}:{}),
+          failed_jobs_total: recovered||jobsTruncated ? null : failedJobs.length,
+          failed_jobs_observed: failedJobs.length,
+          failed_jobs: reports
+        });
+      }
+      // A partial collection cannot establish presence, absence or uniqueness of provenance.
+      const provenance = observed!==undefined
+        ? {status:"unavailable",reason:"workflow_collection_incomplete"}
+        : await inspectCiBridgeProvenance(adapter, scope, run, workflows);
+      const networkBudget = budget.snapshot();
+      // Optional diagnostic reads can degrade to partial results, but a provider throttle
+      // must remain visible to the caller even when a nested collector handled the error.
+      if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
+      const payload = {
+        project: { id: project.id, name: project.name, provider: adapter.provider },
+        run,
+        provenance,
+        connection: { id: connection.id, provider: "circleci" },
+        network_budget: networkBudget,
+        data_trust: "untrusted_ci_output",
+        ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId,
+          ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{}),
+          ...(internalTarget.singleExecutionJobId?{single_execution_job_id:internalTarget.singleExecutionJobId}:{})} : {}),
+        ...(interactive?{diagnostics_mode:"observed",read_only:true}:{}),
+        ...(observed!==undefined?{workflows_status:observed.length?"partial":"unavailable",
+          workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason:"missing_cursor"}}:{}),
+        workflows: workflowReports,
+        diagnostics_summary: {...buildDiagnosticsSummary({
+          workflowsTotal: workflows.length,
+          workflowsInspected,
+          failedJobsInspected,
+          failedJobLimitReached,
+          jobsTruncated: jobLimitReached,
+          reportDataIncomplete: reportDataIncomplete || networkBudget.limit_reached,
+          reportArtifactLimitReached,
+          logActionsInspected,
+          logActionLimitReached
+        }),...(observed!==undefined?{workflows_total:null,workflows_observed:observed.length,workflows_truncated:null,jobs_truncated:null,incomplete:true}: {})},
+        limits: { max_workflows: 5, max_jobs_per_workflow: 40, max_failed_jobs_per_run: 3, max_failed_actions_with_logs_per_run: 3, max_report_artifacts_per_job: MAX_REPORT_ARTIFACTS_PER_JOB, max_report_bytes_per_job: MAX_REPORT_BYTES_PER_JOB }
+      };
+      return boundedJson(redactedBoundedJson(payload, env, 120_000), 120_000);
+    }
+    if (segments.length === 5 && segments[1] === "api" && segments[2] === "v1" && segments[3] === "runs") {
+      const runId = segments[4];
+      if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
+      const projectId = url.searchParams.get("project_id");
+      if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const run = await adapter.getRun(scope, runId);
+      // The verified run is still useful when neither provider pagination envelope
+      // establishes a complete workflow list. Only independently reverified
+      // observed workflows may be shown; strict /diagnostics and relay remain unchanged.
+      let workflows: Awaited<ReturnType<typeof adapter.listWorkflows>>;
+      try { workflows = await adapter.listWorkflows(scope, run.id); }
+      catch (error) {
+        if (!(error instanceof LegacyWorkflowPaginationError)) throw error;
+        const pipelineErrors = run.providerPhase==="ended"&&run.status==="not_run"
+          ? await observeLegacyPipelineErrors(env.CIRCLECI_TOKEN,run.id,connection.projectSlug!,budget)
+          : undefined;
+        // Missing pagination is not a complete list. Independently inspect up to
+        // ten observed candidates, sharing this request's original budget.
+        const observed:Awaited<ReturnType<typeof adapter.inspectObservedWorkflow>>[]=[];
+        if(error.reason==="missing_cursor"){
+          for(const id of error.observedIds.slice(0,10)){
+            if(budget.snapshot().limit_reached)break;
+            try{observed.push(await adapter.inspectObservedWorkflow(scope,run.id,id));}
+            catch(failure){
+              if(failure instanceof CircleCiRateLimitError)throw failure;
+              // Invalid/missing ownership: never return this candidate.
+            }
+          }
+        }
+        const networkBudget=budget.snapshot();
+        if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
+        return boundedJson(redactedBoundedJson({
+          project: { id: project.id, name: project.name, provider: adapter.provider },
+          run, connection: { id: connection.id, provider: "circleci" },
+          workflows: observed, workflows_status: observed.length?"partial":"unavailable",
+          workflows_error: { code: "diagnostics_legacy_workflows_pagination", reason: error.reason },
+          ...(pipelineErrors?{pipeline_errors:pipelineErrors}:{}),
+          network_budget: networkBudget,
+          diagnostics_summary: { workflows_total: null, workflows_observed: observed.length, workflows_inspected: observed.filter(item=>item.jobs_status==="partial").length,
+            workflows_truncated: null, jobs_truncated: null, jobs_unavailable: !observed.length||observed.some(item=>item.jobs_status==="unavailable"), incomplete: true },
+          limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
+        }, env, 120_000), 120_000);
+      }
+      const inspected = workflows.slice(0, 10);
+      const workflowReports = await Promise.all(inspected.map(async (workflow) => {
+        try {
+          const jobs = await adapter.listJobs(scope, run.id, workflow.id);
+          return { workflow, jobs: jobs.slice(0, 40), jobs_total: jobs.length,
+            jobs_truncated: jobs.length > 40, jobs_status: "available" };
+        } catch {
+          return { workflow, jobs: [], jobs_total: null, jobs_truncated: null, jobs_status: "unavailable" };
+        }
+      }));
+      const jobsTruncated = workflowReports.some((report) => report.jobs_truncated === true);
+      const jobsUnavailable = workflowReports.some((report) => report.jobs_status === "unavailable");
+      const networkBudget = budget.snapshot();
+      if(networkBudget.upstream_rate_limited)return rateLimitResponse(new CircleCiRateLimitError(networkBudget.retry_after_seconds));
+      return boundedJson(redactedBoundedJson({
+        project: { id: project.id, name: project.name, provider: adapter.provider },
+        run,
+        connection: { id: connection.id, provider: "circleci" },
+        workflows: workflowReports,
+        network_budget: networkBudget,
+        diagnostics_summary: {
+          workflows_total: workflows.length,
+          workflows_inspected: workflowReports.filter(report => report.jobs_status === "available").length,
+          workflows_truncated: workflows.length > inspected.length,
+          jobs_truncated: jobsTruncated,
+          jobs_unavailable: jobsUnavailable,
+          incomplete: workflows.length > inspected.length || jobsTruncated || jobsUnavailable || networkBudget.limit_reached
+        },
+        limits: { max_workflows: 10, max_jobs_per_workflow: 40 }
+      }, env, 120_000), 120_000);
+    }
+    return json({ error: "API route not found." }, 404);
+  } catch (error) {
+    if (error instanceof CircleCiRateLimitError) return rateLimitResponse(error);
+    const message = error instanceof Error ? error.message : "CI provider request failed.";
+    // Only the typed provider error establishes upstream HTTP provenance.
+    const outage = providerOutage(error);
+    const response = json({ error: outage ? "CircleCI API is temporarily unavailable." : limitText(redactKnownSecrets(message, env), 500).text,
+      ...outage,
+      ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}),
+      ...(jobOperation?{code:classifyJobDetailFailure(error),...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{})}:{}) }, 502);
+    // Fixed internal service marker, never copied from a provider response.
+    if(outage)response.headers.set("x-znect-upstream-http",String(outage.upstream_http));
+    return response;
+  }
+}

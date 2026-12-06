@@ -1,0 +1,81 @@
+// Standalone interactive Combined installer from the exact clean Git checkout.
+// No deploy, secrets, legacy scheduled publisher or public release.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync, rmSync, lstatSync } from "node:fs";
+import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
+import { fileURLToPath,pathToFileURL } from "node:url";
+const root=realpathSync(fileURLToPath(new URL("../",import.meta.url)));
+const git=(args)=>execFileSync("git",args,{cwd:root,encoding:"utf8",maxBuffer:10_000_000});
+export function combinedWrangler(worker,rate,previewRate){
+ if(!/^[a-z][a-z0-9-]{1,61}[a-z0-9]$/.test(worker)||["znect-ci-bridge","znect-ci-bridge-standard"].includes(worker))throw Error("Choose a unique new Worker name.");
+ const valid=v=>typeof v==="string"&&/^[1-9][0-9]{0,15}$/.test(v)&&BigInt(v)<=BigInt(Number.MAX_SAFE_INTEGER);
+ if(!valid(rate)||!valid(previewRate)||rate===previewRate)throw Error("Choose distinct account-unique rate limit namespaces.");
+ return [
+ 'name = "'+worker+'"','main = "src/index.ts"','compatibility_date = "2026-11-11"','compatibility_flags = ["nodejs_compat"]','keep_vars = true','',
+ '[observability]','enabled = false','','[build]','command = "npm run build"','',
+ '[[ratelimits]]','name = "MCP_RATE_LIMITER"','namespace_id = "'+rate+'"','[ratelimits.simple]','limit = 60','period = 60','',
+ '[[previews.ratelimits]]','name = "MCP_RATE_LIMITER"','namespace_id = "'+previewRate+'"','[previews.ratelimits.simple]','limit = 60','period = 60','',
+ '[[durable_objects.bindings]]','name = "EVENT_STORE"','class_name = "BuildEventStore"','',
+ '[[durable_objects.bindings]]','name = "SETUP_STORE"','class_name = "SetupConfigurationStore"','',
+ '[[migrations]]','tag = "v1"','new_sqlite_classes = ["BuildEventStore", "SetupConfigurationStore"]','',
+ '[[previews.durable_objects.bindings]]','name = "EVENT_STORE"','class_name = "BuildEventStore"','',
+ '[[previews.durable_objects.bindings]]','name = "SETUP_STORE"','class_name = "SetupConfigurationStore"',''
+ ].join("\n");
+}
+export function stageCombined(output,sha,worker,rate,previewRate){
+ if(!isAbsolute(output)||existsSync(output)||!/^[a-f0-9]{40}$/.test(sha||""))throw Error("Use a new absolute destination and exact source SHA.");
+ const wrangler=combinedWrangler(worker,rate,previewRate);
+ if(git(["rev-parse","HEAD"]).trim()!==sha||git(["status","--porcelain","--untracked-files=all","--","."]).trim())throw Error("Clean exact source checkout required.");
+ const dest=join(realpathSync(dirname(resolve(output))),resolve(output).split(sep).pop()),rel=relative(root,dest);
+ if(!rel||(!rel.startsWith(".."+sep)&&rel!==".."))throw Error("Destination must be outside source.");
+ const files=git(["ls-files","-z","--","src"]).split("\0").filter(Boolean);
+ const exclusions=new Set(["src/standard.ts","src/private-pilot.ts","src/configured-relay.ts"]);
+ const write=(path,data)=>{const target=join(dest,path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,data);};
+ const read=path=>{const p=join(root,path);if(!lstatSync(p).isFile()||lstatSync(p).isSymbolicLink())throw Error("Unexpected source file.");return readFileSync(p,"utf8");};
+ mkdirSync(dest);
+ try{
+  for(const path of files){
+   if(exclusions.has(path))continue;
+   if(!/^src\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.ts$/.test(path))throw Error("Unexpected runtime path.");
+   let data=read(path);
+   if(path==="src/index.ts"){
+    const before=data;
+    data=data.replace('import { runPrivatePilotScheduled } from "./private-pilot";\n',"").replace("resolveSetup,setupEnabled,SetupConfigurationStore","resolveSetup,SetupConfigurationStore").replace(/  async scheduled\(_controller: ScheduledController, env: Env, _ctx: ExecutionContext\): Promise<void> \{\n[\s\S]*?\n  \},\n/,"");
+    if(data===before||data.includes("runPrivatePilotScheduled")||data.includes("async scheduled("))throw Error("Cannot remove scheduled relay safely.");
+   }
+   if(path==="src/events.ts"){
+    const before=data;data=data.replace(/const DEFAULT_PROJECT_SLUGS = new Set\(\[[\s\S]*?\]\);/,"const DEFAULT_PROJECT_SLUGS = new Set<string>();");
+    if(data===before||data.includes("Znect-god/znect-forge"))throw Error("Cannot remove legacy default project safely.");
+   }
+   if(/znect699\.workers\.dev|(?:from\s+["'].*(?:private-pilot|configured-relay))/.test(data))throw Error("Unexpected private relay dependency: "+path);
+   write(path,data);
+  }
+  for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])write(path,read(path));
+  write("scripts/combined-template-smoke.mjs",read("scripts/combined-template-smoke.mjs"));
+  for(const path of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","PROJECT_REGISTRY.md","MCP_REMOTE_ACCEPTANCE.md","RECOVERY_AND_ROLLBACK.md","SAVED_CONNECTIONS.md"])write("documentation/"+path,read("documentation/"+path));
+  const pkg=JSON.parse(read("package.json")),lock=JSON.parse(read("package-lock.json"));
+  if(pkg.name!=="znect-ci-bridge"||pkg.name!==lock.name||pkg.version!==lock.version)throw Error("Package/lock mismatch.");
+  pkg.scripts={build:"tsc --noEmit",deploy:"wrangler deploy","dry-run":"wrangler deploy --dry-run","test:local":"node scripts/combined-template-smoke.mjs dist/index.js"};
+  pkg.cloudflare={bindings:{ZNECT_SETUP_ADMIN_TOKEN:{description:"Generate a unique 32+ character random setup key. Enter other credentials in your own Worker after deployment."}}};
+  write("package.json",JSON.stringify(pkg,null,2)+"\n");
+  write("wrangler.toml",wrangler);
+  write(".dev.vars.example","ZNECT_SETUP_ADMIN_TOKEN=\n");
+  write(".gitignore","node_modules/\ndist/\n.wrangler/\n.dev.vars*\n!.dev.vars.example\n.env*\nproject-registry.json\n");
+  write("TEMPLATE.json",JSON.stringify({format_version:1,source_sha:sha,edition:"combined",profile:"interactive_only",status:"engineering_candidate",live_verified:false,contains_credentials:false,scheduled_relay:false},null,2)+"\n");
+  write("README.md",[
+    "# Znect CI Bridge — Combined interactive candidate",
+    "Both browser modes: Standard and MCP. Optional external OAuth endpoint. No scheduled publisher or default projects.",
+    "This is a candidate from "+sha+", not a public release. Review LICENSE.md and THIRD_PARTY_NOTICES.md. [Support the original author](SUPPORT.md).",
+    "1. Choose unique Worker and rate-limit namespace IDs in wrangler.toml before deployment. Review Cloudflare costs.",
+    "2. Run npm ci, npm run build and npm run dry-run. Use your own trusted Cloudflare account to deploy only after approval.",
+    "3. Add ZNECT_SETUP_ADMIN_TOKEN as a strong random runtime Secret. Open your Worker root, enter own project links and CircleCI token, generate separate web/MCP credentials and save them securely, then Check and connect.",
+    "4. Both tabs and Settings use the same origin and theme. External OAuth is optional advanced configuration: documentation/MCP_REMOTE_ACCEPTANCE.md.",
+    "5. Confirm live two-project reads, cross-project denial, logs, token replacement, device/browser navigation, and external AI authentication before release.",
+    "This interactive profile intentionally excludes scheduled relay code and Cron triggers. Managed configuration does not enable webhook ingress. No credentials, account access or live deployment supplied."
+  ].join("\n\n")+"\n");
+  return {destination:dest,source_sha:sha,edition:"combined",scheduled_relay:false,live_verified:false};
+ }catch(e){rmSync(dest,{recursive:true,force:true});throw e;}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{if(process.argv.length!==7)throw Error("Usage: node stage-combined-template.mjs NEW_ABSOLUTE_DIR SHA WORKER RATE PREVIEW_RATE");console.log(JSON.stringify(stageCombined(...process.argv.slice(2)),null,2));}catch(e){console.error("FAIL: "+(e instanceof Error?e.message:"staging failure"));process.exitCode=1;}
+}

@@ -1,0 +1,375 @@
+name: Znect CI Bridge engineering smoke checks (non-authoritative)
+
+on:
+  push:
+    branches:
+      - ci-bridge
+      - work/cibridge-setup-wizard
+    paths:
+      - "plugins/znect-ci-bridge/**"
+      - ".github/workflows/znect-ci-bridge.yml"
+  pull_request:
+    branches:
+      - ci-bridge
+    paths:
+      - "plugins/znect-ci-bridge/**"
+      - ".github/workflows/znect-ci-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bridge-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript, tests, audit and Worker dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
+    steps:
+      - name: Checkout exact triggering revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: TypeScript and Vitest checks
+        run: npm run check
+
+      - name: Test pilot deployment gate without credentials or network
+        run: node --test test/pilot-deployment.node.mjs
+
+      - name: Validate smoke-test script syntax
+        run: node --check scripts/preview-smoke-test.mjs
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker" --metafile "$RUNNER_TEMP/combined-worker-meta.json"
+
+      - name: Run combined Worker scheduled acceptance with isolated fixture services
+        env:
+          CIBRIDGE_BROWSER_ACCEPTANCE: "1"
+        run: node scripts/workerd-relay-smoke.mjs "$RUNNER_TEMP/combined-worker/index.js" combined
+
+      - name: Record actual combined Worker bundle evidence (not legal approval)
+        run: |
+          mkdir "$RUNNER_TEMP/combined-bundle-evidence"
+          cp "$RUNNER_TEMP/combined-worker-meta.json" "$RUNNER_TEMP/combined-bundle-evidence/bundle-meta.json"
+          node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!m.inputs||!m.outputs||!Object.keys(m.outputs).length)process.exit(1)' "$RUNNER_TEMP/combined-bundle-evidence/bundle-meta.json"
+          (cd "$RUNNER_TEMP/combined-worker" && sha256sum index.js) > "$RUNNER_TEMP/combined-bundle-evidence/SHA256SUMS"
+      - name: Retain combined Worker build metadata (no source or secrets)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-bundle-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/combined-bundle-evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Inventory installed combined dependency license evidence
+        run: node scripts/collect-license-evidence.mjs "$PWD" "$RUNNER_TEMP/combined-license-evidence"
+      - name: Retain original dependency license evidence (not legal approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-license-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/combined-license-evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  edition-isolation:
+    name: Independent ${{ matrix.edition }} package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, mcp]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Stage only allowed sources
+        working-directory: plugins/znect-ci-bridge
+        run: node scripts/stage-edition.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition"
+      - name: Require committed edition lock
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: test -f package-lock.json
+      - name: Check dependency isolation
+        working-directory: plugins/znect-ci-bridge
+        run: node scripts/check-edition-lock.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition/package-lock.json"
+      - name: Install, audit and verify independent package
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run check
+      - name: Standard Worker dry run (no deployment)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: npm run dry-run -- --metafile "$RUNNER_TEMP/standard-worker-meta.json"
+      - name: Run independent Standard Worker scheduled acceptance with isolated fixture services
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        env:
+          CIBRIDGE_BROWSER_ACCEPTANCE: "1"
+        run: node scripts/workerd-relay-smoke.mjs dist/standard.js standard
+      - name: Record actual Standard Worker bundle evidence (not legal approval)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          mkdir "$RUNNER_TEMP/standard-bundle-evidence"
+          cp "$RUNNER_TEMP/standard-worker-meta.json" "$RUNNER_TEMP/standard-bundle-evidence/bundle-meta.json"
+          node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!m.inputs||!m.outputs||!Object.keys(m.outputs).length)process.exit(1)' "$RUNNER_TEMP/standard-bundle-evidence/bundle-meta.json"
+          (cd dist && sha256sum standard.js) > "$RUNNER_TEMP/standard-bundle-evidence/SHA256SUMS"
+      - name: Retain Standard Worker build metadata (no source or secrets)
+        if: matrix.edition == 'standard'
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-standard-bundle-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/standard-bundle-evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Inventory installed edition license evidence
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/scripts/collect-license-evidence.mjs" "$PWD" "$RUNNER_TEMP/edition-license-evidence"
+      - name: Retain original edition notices (not legal approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-${{ matrix.edition }}-license-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/edition-license-evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Generate edition SBOM
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          npm sbom --sbom-format cyclonedx > sbom.cdx.json
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync("sbom.cdx.json","utf8")); if(s.bomFormat!=="CycloneDX"||!Array.isArray(s.components))process.exit(1); console.log("SBOM components:",s.components.length)'
+      - name: Retain source engineering SBOM (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-${{ matrix.edition }}-sbom-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-edition/sbom.cdx.json
+          retention-days: 14
+          if-no-files-found: error
+
+  source-candidate:
+    name: Unified verified source candidate (not release)
+    needs: [validate, edition-isolation]
+    # Retain an engineering artifact from a same-repository candidate PR as well.
+    # No release, deploy, credentials or fork execution are added here.
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/ci-bridge' || github.ref == 'refs/heads/work/cibridge-setup-wizard')) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.base.ref == 'ci-bridge')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Stage and verify exact source candidate
+        run: |
+          node scripts/stage-product.mjs "$RUNNER_TEMP/znect-ci-bridge"
+          node scripts/verify-product.mjs "$RUNNER_TEMP/znect-ci-bridge" "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/znect-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-ci-bridge | gzip -n > "$RUNNER_TEMP/znect-candidate/znect-ci-bridge-source.tar.gz"
+          cd "$RUNNER_TEMP/znect-candidate"
+          sha256sum znect-ci-bridge-source.tar.gz > SHA256SUMS
+      - name: Stage and verify independent Cloudflare template (no deployment)
+        run: |
+          node scripts/stage-cloudflare-template.mjs "$RUNNER_TEMP/znect-ci-bridge" "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA" ci-bridge-test-template 9876543210 9876543211
+          node scripts/check-cloudflare-template.mjs "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA"
+          node scripts/check-edition-lock.mjs standard "$RUNNER_TEMP/znect-cloudflare-template/package-lock.json"
+          mkdir "$RUNNER_TEMP/znect-template-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-cloudflare-template | gzip -n > "$RUNNER_TEMP/znect-template-candidate/znect-cloudflare-template.tar.gz"
+          (cd "$RUNNER_TEMP/znect-template-candidate" && sha256sum znect-cloudflare-template.tar.gz > SHA256SUMS)
+      - name: Test generated template from its own root
+        working-directory: ${{ runner.temp }}/znect-cloudflare-template
+        run: |
+          npm ci
+          npm run build
+          npm run dry-run
+      - name: Retain tested template candidate (no publication or deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-cloudflare-template-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-template-candidate/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Stage isolated Combined interactive template (no deployment)
+        run: |
+          node scripts/stage-combined-template.mjs "$RUNNER_TEMP/znect-combined-template" "$GITHUB_SHA" ci-bridge-combined-test 9876543220 9876543221
+          mkdir "$RUNNER_TEMP/znect-combined-template-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-combined-template | gzip -n > "$RUNNER_TEMP/znect-combined-template-candidate/znect-combined-template.tar.gz"
+          (cd "$RUNNER_TEMP/znect-combined-template-candidate" && sha256sum znect-combined-template.tar.gz > SHA256SUMS)
+      - name: Compile generated Combined template from its own root
+        working-directory: ${{ runner.temp }}/znect-combined-template
+        run: |
+          npm ci
+          npm run build
+          npm run dry-run -- --outdir dist
+          npm run test:local
+      - name: Retain tested Combined candidate (not public or deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-template-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-combined-template-candidate/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain engineering candidate (no deployment or public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-source-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-candidate/
+          retention-days: 14
+          if-no-files-found: error
+
+  promote-pilot:
+    name: Promote verified pilot revision (no Cloudflare credentials)
+    needs: [validate, edition-isolation, source-candidate]
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'Znect-god/znect-all-plugins' &&
+      github.ref == 'refs/heads/work/cibridge-setup-wizard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: cibridge-pilot-promotion
+      cancel-in-progress: false
+    steps:
+      - name: Advance only the dedicated pilot branch, never force-push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "Znect-god/znect-all-plugins"
+          test "$GITHUB_REF" = "refs/heads/work/cibridge-setup-wizard"
+          [[ "$VERIFIED_SHA" =~ ^[a-f0-9]{40}$ ]]
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/work/cibridge-setup-wizard" --jq .object.sha)"
+          if [ "$latest" != "$VERIFIED_SHA" ]; then
+            echo "Newer development revision exists; skip stale promotion."
+            exit 0
+          fi
+          target="deploy/cibridge-pilot-verified"
+          # The branch is bootstrapped by the operator/maintainer. No forced updates.
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$target" --jq .object.sha)"
+          if [ "$current" = "$VERIFIED_SHA" ]; then
+            echo "Already promoted."
+            exit 0
+          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$target" -f sha="$VERIFIED_SHA" -F force=false --jq .object.sha
+          echo "Promoted verified engineering candidate; hosted deployment is separate."
+
+  hosted-preview-probe:
+    name: Hosted Preview read-only acceptance (no deploy)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'work/cibridge-configured-relay' &&
+      github.event.pull_request.base.ref == 'ci-bridge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Probe existing immutable Preview and public production health
+        env:
+          PREVIEW_WEB_TOKEN: ${{ secrets.CIBRIDGE_PREVIEW_WEB_TOKEN }}
+          PREVIEW_SCOPES: ${{ vars.CIBRIDGE_PREVIEW_SCOPES }}
+          PREVIEW_SCOPE_OFFSET: ${{ vars.CIBRIDGE_PREVIEW_SCOPE_OFFSET }}
+        run: |
+          node --input-type=module <<'JS'
+          // No checkout, dependencies, credential arguments or raw response output.
+          const preview="https://f19f5a8e-znect-ci-bridge.znect699.workers.dev";
+          const production="https://znect-ci-bridge.znect699.workers.dev";
+          const token=process.env.PREVIEW_WEB_TOKEN||"";
+          const evidence={source_revision:"e37af8e8c871931e6c19d82d1b3618bf2aed55fd",preview_deployment:"f19f5a8e-21fa-488e-bed9-08da7c392540",public_checks:{},authenticated_checks:{status:"not_run"},hosted_cron_verified:false,private_report_verified:false};
+          const fixed=(code)=>{throw Error(code);};
+          async function get(origin,path,authenticated=false){
+            if(authenticated&&origin!==preview)fixed("credential_scope_rejected");
+            let r;try{r=await fetch(origin+path,{method:"GET",redirect:"manual",cache:"no-store",headers:{Accept:"application/json",...(authenticated?{Authorization:"Bearer "+token}:{})},signal:AbortSignal.timeout(15000)});}catch{fixed("network_or_tls_failed");}
+            if(r.status!==200){await r.body?.cancel();return {status:r.status};}
+            if(!r.body)fixed("response_missing");
+            const reader=r.body.getReader(),chunks=[];let size=0;
+            try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>600000){await reader.cancel();fixed("response_limit");}chunks.push(value);}}finally{reader.releaseLock();}
+            let data;try{data=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{fixed("response_not_json");}
+            return {status:r.status,data};
+          }
+          function validHealth(x){return x.status===200&&x.data?.service==="znect-ci-bridge"&&x.data?.mode==="read-only"&&x.data?.status==="ok";}
+          try{
+            for(const [label,origin] of [["preview",preview],["production",production]]){
+              try{const x=await get(origin,"/health");evidence.public_checks[label]={http:x.status,identity_verified:validHealth(x),project_count:Number.isSafeInteger(x.data?.project_count)?x.data.project_count:null};}
+              catch{evidence.public_checks[label]={identity_verified:false,status:"network_or_invalid_response"};}
+            }
+            if(!evidence.public_checks.preview.identity_verified)fixed("preview_health_failed");
+            const denied=await get(preview,"/api/v1/projects");
+            evidence.public_checks.unauthenticated_http=denied.status;
+            if(denied.status===503){evidence.authenticated_checks={status:"blocked_preview_not_configured"};}
+            else if(denied.status!==401)fixed("preview_auth_boundary_unexpected");
+            else if(!token){evidence.authenticated_checks={status:"blocked_missing_dedicated_preview_token"};}
+            else{
+              let scopes;try{scopes=JSON.parse(process.env.PREVIEW_SCOPES||"[]");}catch{fixed("invalid_scope_configuration");}
+              const id=/^[a-z0-9][a-z0-9-]{1,62}$/;
+              if(!Array.isArray(scopes)||scopes.length<1||scopes.length>200||scopes.some(x=>!x||typeof x.project_id!=="string"||typeof x.connection_id!=="string"||!id.test(x.project_id)||!id.test(x.connection_id))||new Set(scopes.map(x=>x.project_id+":"+x.connection_id)).size!==scopes.length){evidence.authenticated_checks={status:"blocked_missing_or_invalid_explicit_scopes"};}
+              else{
+                const projects=await get(preview,"/api/v1/projects",true);
+                if(projects.status!==200||!Array.isArray(projects.data?.projects))fixed("authenticated_registry_failed");
+                // Test in bounded batches to protect provider rate limits; this is not a registry limit.
+                const offsetRaw=process.env.PREVIEW_SCOPE_OFFSET||"0";
+                if(!/^(?:0|[1-9][0-9]{0,2})$/.test(offsetRaw)||Number(offsetRaw)>=scopes.length)fixed("invalid_scope_offset");
+                const offset=Number(offsetRaw),batch=scopes.slice(offset,offset+5);
+                let passed=0,diagnosticReads=0,partial=0;
+                for(const scope of batch){
+                  const registered=projects.data.projects.find(p=>p.id===scope.project_id);
+                  if(!registered?.connections?.some(c=>c.id===scope.connection_id&&c.provider==="circleci"))fixed("approved_scope_not_registered");
+                  const q=new URLSearchParams({project_id:scope.project_id,connection_id:scope.connection_id}),status=await get(preview,"/api/v1/status?"+q,true);
+                  if(status.status!==200||status.data?.connected!==true||status.data?.permissions!=="read-only"||status.data?.project?.id!==scope.project_id||status.data?.connection?.id!==scope.connection_id)fixed("live_provider_status_failed");
+                  const runs=await get(preview,"/api/v1/runs?limit=1&"+q,true);
+                  if(runs.status!==200||!Array.isArray(runs.data?.runs)||runs.data?.response_truncated===true||runs.data.runs.some(run=>run.projectId!==scope.project_id))fixed("live_run_scope_failed");
+                  passed++;
+                  const run=runs.data.runs[0];
+                  if(run&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(run.id)){
+                    const d=await get(preview,"/api/v1/diagnostics/"+run.id+"?mode=observed&"+q,true);
+                    if(d.status!==200||d.data?.project?.id!==scope.project_id||d.data?.connection?.id!==scope.connection_id||d.data?.run?.id!==run.id||d.data?.run?.projectId!==scope.project_id)fixed("live_diagnostic_failed");
+                    diagnosticReads++;if(d.data?.diagnostics_summary?.incomplete!==false)partial++;
+                  }
+                  evidence.authenticated_checks={status:"passed_scoped_batch",configured_scopes:scopes.length,batch_offset:offset,scopes_passed:passed,diagnostic_reads:diagnosticReads,partial_diagnostics:partial,next_offset:offset+batch.length<scopes.length?offset+batch.length:null,all_scopes_checked:offset===0&&batch.length===scopes.length};
+                }
+              }
+            }
+          }catch(error){
+            const allowed=new Set(["preview_health_failed","preview_auth_boundary_unexpected","invalid_scope_configuration","invalid_scope_offset","authenticated_registry_failed","approved_scope_not_registered","live_provider_status_failed","live_run_scope_failed","live_diagnostic_failed","network_or_tls_failed","credential_scope_rejected","response_missing","response_limit","response_not_json"]);
+            evidence.failure=allowed.has(error.message)?error.message:"unexpected_probe_failure";process.exitCode=1;
+          }
+          console.log(JSON.stringify(evidence));
+          JS

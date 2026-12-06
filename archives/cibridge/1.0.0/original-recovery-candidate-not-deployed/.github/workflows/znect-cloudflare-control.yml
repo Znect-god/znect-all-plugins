@@ -1,0 +1,113 @@
+name: Znect Cloudflare control
+on:
+  push:
+    branches: [ci-bridge-dev]
+    paths: ['.github/znect-cloudflare-request.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: znect-cloudflare-public-candidate
+  cancel-in-progress: false
+jobs:
+  control:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate control logic without credentials
+        run: node --test plugins/znect-ci-bridge/test/cloudflare-control.node.mjs plugins/znect-ci-bridge/test/hosted-auth-acceptance.node.mjs
+      - name: Read validated request type
+        id: request
+        run: |
+          node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs"; import {parseRequest} from "./plugins/znect-ci-bridge/deploy/public/github-control.mjs"; const r=parseRequest(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8"))); appendFileSync(process.env.GITHUB_OUTPUT,"operation="+r.operation+"\n");'
+      - name: Install locked dependencies for explicit deployment
+        working-directory: plugins/znect-ci-bridge
+        run: |
+          if node -e 'process.exit(require("../../.github/znect-cloudflare-request.json").operation==="deploy"?0:1)'; then
+            npm ci
+          fi
+      - name: Execute scoped request
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: node plugins/znect-ci-bridge/deploy/public/github-control.mjs
+      - name: Observe fixed Worker health without credentials
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          const targets=[["candidate","https://znect-ci-bridge-public-candidate.znect699.workers.dev"],["original","https://znect-ci-bridge.znect699.workers.dev"],["pilot","https://znect-ci-bridge-pilot.znect699.workers.dev"]];
+          for(const [target,origin] of targets){
+            try{
+              const r=await fetch(origin+"/health",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+              const data=r.ok&&r.headers.get("content-type")?.includes("application/json")?await r.json():null;
+              if(!data)await r.body?.cancel().catch(()=>{});
+              console.log(JSON.stringify({target,http:r.status,service:["znect-ci-bridge","znect-ci-bridge-public"].includes(data?.service)?data.service:"other",status:data?.status==="ok"?"ok":"other",legacy_backend:["available","unavailable","not_configured"].includes(data?.legacy_backend)?data.legacy_backend:null,source_sha:/^[a-f0-9]{40}$/.test(data?.configured_source_sha||"")?data.configured_source_sha:null}));
+            }catch{console.log(JSON.stringify({target,network:"unavailable"}));}
+          }
+          JS
+      - name: Read-only provider catalog diagnostics (explicit request only)
+        if: steps.request.outputs.operation == 'acceptance' && !contains(github.event.head_commit.message, '[status-only]')
+        env:
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/scripts/hosted-catalog-diagnostics.mjs
+      - name: Hosted authentication acceptance (explicit request only)
+        if: steps.request.outputs.operation == 'acceptance' && !contains(github.event.head_commit.message, '[status-only]')
+        env:
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/scripts/hosted-auth-acceptance.mjs
+
+      - name: Read Znect project status through both Bridge modes
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="project-status-read-20261129-json-body"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-project-status.mjs
+          fi
+
+      - name: Read detailed hosted CI diagnostics and AI export
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-details-and-export-20261129"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-detail-acceptance.mjs
+          fi
+
+      - name: Compare documented artifact and pagination APIs
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-artifact-provider-comparison-20261129"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-artifact-probe.mjs
+          fi
+
+      - name: Validate artifact fallback with direct provider credentials
+        if: steps.request.outputs.operation == 'acceptance' && always()
+        env:
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: |
+          if node -e 'process.exit(require("./.github/znect-cloudflare-request.json").request_id==="hosted-artifact-redirect-auth-20261130"?0:1)'; then
+            node plugins/znect-ci-bridge/scripts/hosted-artifact-acceptance.mjs
+          fi

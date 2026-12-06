@@ -1,0 +1,91 @@
+// Authorized candidate-only control; no arbitrary commands, account or Worker selection.
+import {execFileSync} from "node:child_process";
+import {readFileSync,writeFileSync,rmSync} from "node:fs";
+import {dirname,join} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {inspectHosted,prepareUpload,confirmUpload,requireUploadBaseline,uploadConfig,uploadArgs,verifyChecks,githubReader} from "./build.mjs";
+const repo="Znect-god/znect-all-plugins", branch="ci-bridge-dev", worker="znect-ci-bridge-public-candidate";
+const requestPath=".github/znect-cloudflare-request.json";
+const shaPattern=/^[a-f0-9]{40}$/;
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+export function parseRequest(value){
+ if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
+ const keys=Object.keys(value).sort().join(",");
+ if(value.operation==="inspect"&&keys==="operation,request_id")return value;
+ if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-api-parameters-20261203")return value;
+ if(value.operation==="original_preview"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha,uploaded_version"&&value.request_id==="original-2-0-0-preview-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||"")&&uuid.test(value.uploaded_version||""))return value;
+ if(value.operation==="original_upload"&&keys==="baseline_deployment,baseline_version,operation,request_id,source_sha"&&value.request_id==="original-2-0-0-upload-20261203"&&shaPattern.test(value.source_sha||"")&&uuid.test(value.baseline_version||"")&&uuid.test(value.baseline_deployment||""))return value;
+ if(["deploy","acceptance"].includes(value.operation)&&keys==="operation,request_id,source_sha"&&shaPattern.test(value.source_sha||""))return value;
+ throw Error("Invalid control operation");
+}
+export function makeGrant(report,sha){
+ if(!shaPattern.test(sha)||!uuid.test(report.deployment_id||"")||!uuid.test(report.active_version_id||""))throw Error("Baseline unavailable");
+ const grant={kind:"upload",sha,deployment:report.deployment_id,version:report.active_version_id};
+ requireUploadBaseline(report,grant);
+ return grant;
+}
+export async function activate(credentials,grant,result,fetcher=fetch){
+ if(!/^[a-f0-9]{32}$/i.test(credentials.account||"")||!credentials.token||!uuid.test(result.uploaded_version_id||"")||result.source_sha!==grant.sha||result.active_version_id!==grant.version||result.deployment_id!==grant.deployment||result.bindings_preserved!==true||result.activated!==false)throw Error("Unverified activation request");
+ const url="https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers/scripts/"+worker+"/deployments";
+ const headers={Authorization:"Bearer "+credentials.token,Accept:"application/json","Content-Type":"application/json"};
+ let response;
+ try{response=await fetcher(url,{method:"POST",headers,redirect:"error",signal:AbortSignal.timeout(20000),body:JSON.stringify({strategy:"percentage",versions:[{version_id:result.uploaded_version_id,percentage:100}]})});}
+ catch{throw Error("Activation outcome unknown; inspect before retry");}
+ if(!response.ok){await response.body?.cancel().catch(()=>{});throw Error("Activation HTTP "+response.status+"; inspect before retry");}
+ let data;try{data=await response.json();}catch{throw Error("Activation outcome unknown; inspect before retry");}
+ if(data?.success!==true||!uuid.test(data.result?.id||""))throw Error("Activation outcome unknown; inspect before retry");
+ return data.result.id;
+}
+const here=dirname(fileURLToPath(import.meta.url)),root=join(here,"../.."),top=join(root,"../..");
+function git(args){
+ const {CLOUDFLARE_API_TOKEN:a,CLOUDFLARE_ACCOUNT_ID:b,ZNECT_GITHUB_CI_READ_TOKEN:c,...env}=process.env;
+ return execFileSync("git",args,{cwd:top,env,encoding:"utf8",timeout:30000}).trim();
+}
+function current(){
+ const sha=git(["rev-parse","HEAD"]);
+ if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!==repo||process.env.GITHUB_REF!=="refs/heads/"+branch||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_SHA!==sha||git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])!==sha+"\trefs/heads/"+branch)throw Error("Stale or unauthorized request");
+ return sha;
+}
+async function main(){
+ const head=current();
+ const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
+ if(["original_upload","original_preview","original_receipts"].includes(request.operation))throw Error("Use isolated original Worker controller");
+ const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
+ const report=await inspectHosted(credentials);
+ console.log(JSON.stringify({operation:request.operation,request_id:request.request_id,hosted:report}));
+ if(report.status==="unavailable")throw Error("Cloudflare inspection unavailable: "+report.reason);
+ if(request.operation==="inspect"||request.operation==="acceptance")return;
+ // A request-only commit may refer to a verified ancestor; no other source changes are allowed.
+ git(["merge-base","--is-ancestor",request.source_sha,head]);
+ if(git(["diff","--name-only",request.source_sha,head])!==requestPath)throw Error("Request must change only the control file after verified source");
+ const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+ await verifyChecks(request.source_sha,get);
+ const grant=makeGrant(report,request.source_sha);
+ const previous=await prepareUpload(credentials,grant);
+ const config=join(here,".control-"+process.pid+".toml");
+ try{
+  writeFileSync(config,uploadConfig(readFileSync(join(here,"wrangler.toml"),"utf8")),{flag:"wx",mode:0o600});
+  const cli=join(root,"node_modules/.bin/wrangler");
+  const {ZNECT_GITHUB_CI_READ_TOKEN:omitted,...env}=process.env;
+  const run=dry=>execFileSync(cli,uploadArgs(config,grant.sha,dry),{cwd:here,env,stdio:"inherit",timeout:600000});
+  run(true);
+  current();await verifyChecks(grant.sha,get);
+  if(await prepareUpload(credentials,grant)!==previous)throw Error("Baseline changed");
+  current();run(false);
+  const uploaded=await confirmUpload(credentials,grant,previous);
+  console.log(JSON.stringify({uploaded,previous_version:grant.version}));
+  current();await verifyChecks(grant.sha,get);
+  const confirmed=await confirmUpload(credentials,grant,previous);
+  if(confirmed.uploaded_version_id!==uploaded.uploaded_version_id)throw Error("Uploaded version changed");
+  current();
+  const deployment=await activate(credentials,grant,confirmed);
+  const active=await inspectHosted(credentials);
+  if(active.deployment_id!==deployment||active.active_version_id!==uploaded.uploaded_version_id)throw Error("Activation not confirmed; inspect before retry");
+  const health=await fetch("https://znect-ci-bridge-public-candidate.znect699.workers.dev/health",{redirect:"error",signal:AbortSignal.timeout(15000)});
+  if(!health.ok){await health.body?.cancel().catch(()=>{});throw Error("Activated but health failed; inspect before retry");}
+  const data=await health.json();
+  if(data.configured_source_sha!==grant.sha||data.legacy_backend!=="available")throw Error("Activated but health or legacy backend unavailable; inspect before retry");
+  console.log(JSON.stringify({activated:true,active_version_id:active.active_version_id,previous_version:grant.version,source_sha:grant.sha,health_verified:true,provider_acceptance:false}));
+ }finally{rmSync(config,{force:true});}
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("CONTROL FAILED: "+(e instanceof Error&&/^[a-zA-Z0-9 _:;-]{1,180}$/.test(e.message)?e.message:"operation failed; inspect before retry"));process.exitCode=1;});

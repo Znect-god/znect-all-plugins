@@ -1,0 +1,322 @@
+// Real Chromium rendering, local workerd fixture only. No external credentials.
+import assert from "node:assert/strict";
+import {spawn,execFileSync} from "node:child_process";
+import {createServer as createHttpsServer} from "node:https";
+import {X509Certificate,createHash} from "node:crypto";
+import {createServer} from "node:http";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {setTimeout as delay} from "node:timers/promises";
+async function until(fn,label,ms=12000){
+ const deadline=Date.now()+ms;
+ while(Date.now()<deadline){const result=await fn();if(result)return result;await delay(100);}
+ throw Error("Browser acceptance timeout: "+label);
+}
+export async function browserAcceptance(mf,{edition,web,projectCount,firstProject,secondProject,managedPages,managedWeb,managedMcp}){
+ const wizard=await readFile(new URL("../documentation/SETUP_WIZARD.html",import.meta.url),"utf8");
+ const dir=await mkdtemp(join(tmpdir(),"cibridge-chrome-"));
+ // Loopback only. Forward the browser's real HTTP requests into the same
+ // bundled Worker; the fixture outbound allowlist remains active.
+ const secure=Boolean(managedPages&&managedWeb);
+ let tls,spki;
+ if(secure){
+  const key=join(dir,"test-key.pem"),cert=join(dir,"test-cert.pem");
+  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1","-keyout",key,"-out",cert],{stdio:"ignore"});
+  tls={key:await readFile(key),cert:await readFile(cert)};
+  spki=createHash("sha256").update(new X509Certificate(tls.cert).publicKey.export({type:"spki",format:"der"})).digest("base64");
+ }
+ const handler=async(req,res)=>{
+  try{
+   if(req.method==="GET"&&managedPages&&Object.hasOwn(managedPages,req.url)){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(managedPages[req.url]);return;}
+   if(req.method==="GET"&&req.url==="/__wizard-test"){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(wizard);return;}
+   if(!["GET","POST","DELETE"].includes(req.method)){res.writeHead(405);res.end();return;}
+   if(!req.url?.startsWith("/")||req.url.startsWith("//")){res.writeHead(400);res.end();return;}
+   const chunks=[];for await(const chunk of req)chunks.push(chunk);
+   const body=chunks.length?Buffer.concat(chunks):undefined;
+   const target=secure?"https://127.0.0.1:"+server.address().port:"http://localhost";
+   const response=await mf.dispatchFetch(target+req.url,{method:req.method,headers:req.headers,...(body?{body}:{})});
+   const headers=Object.fromEntries(response.headers);
+   delete headers["content-encoding"];delete headers["content-length"];
+   res.writeHead(response.status,headers);res.end(Buffer.from(await response.arrayBuffer()));
+  }catch{res.writeHead(500);res.end();}
+ };
+ const server=secure?createHttpsServer(tls,handler):createServer(handler);
+ let chrome,socket;
+ try{
+  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const origin=(secure?"https":"http")+"://127.0.0.1:"+server.address().port;
+  chrome=spawn("google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage","--disable-background-networking","--disable-extensions","--no-first-run","--no-default-browser-check","--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+dir,"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",...(secure?["--ignore-certificate-errors-spki-list="+spki]:[]),"about:blank"],{stdio:"ignore",env:{PATH:process.env.PATH,HOME:dir,LANG:"C.UTF-8"}});
+  let launchError=false;chrome.once("error",()=>{launchError=true;});
+  const port=await until(async()=>{
+   if(launchError||chrome.exitCode!==null)throw Error("Chromium failed to start.");
+   try{const p=(await readFile(join(dir,"DevToolsActivePort"),"utf8")).split("\n")[0];return /^\d+$/.test(p)?p:null;}catch{return null;}
+  },"Chrome debugger",45000);
+  const targets=await until(async()=>{try{const r=await fetch("http://127.0.0.1:"+port+"/json/list",{signal:AbortSignal.timeout(2000)});if(!r.ok)return null;const t=await r.json();return t.some(x=>x.type==="page"&&x.webSocketDebuggerUrl)?t:null;}catch{return null;}},"Chrome page target",15000);
+  const target=targets.find(t=>t.type==="page");
+  assert.ok(target?.webSocketDebuggerUrl);
+  const ws=new URL(target.webSocketDebuggerUrl);
+  assert.equal(ws.hostname,"127.0.0.1");assert.equal(ws.port,port);
+  socket=new WebSocket(ws.href);
+  await new Promise((resolve,reject)=>{socket.addEventListener("open",resolve,{once:true});socket.addEventListener("error",reject,{once:true});});
+  let serial=0;const pending=new Map(),errors=[];
+  socket.addEventListener("message",event=>{
+   const m=JSON.parse(String(event.data));
+   if(m.id){const p=pending.get(m.id);if(!p)return;pending.delete(m.id);clearTimeout(p.timer);if(m.error)p.reject(Error("CDP command failed: "+p.method));else p.resolve(m.result);}
+   else if(m.method==="Runtime.exceptionThrown")errors.push("uncaught_exception");
+  });
+  const call=(method,params={})=>new Promise((resolve,reject)=>{
+   const id=++serial,timer=setTimeout(()=>{pending.delete(id);reject(Error("CDP timeout: "+method));},15000);
+   pending.set(id,{resolve,reject,timer,method});socket.send(JSON.stringify({id,method,params}));
+  });
+  async function evaluate(expression){
+   const r=await call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+   if(r.exceptionDetails)throw Error("Browser expression failed.");
+   return r.result.value;
+  }
+  await call("Runtime.enable");await call("Page.enable");await call("Network.enable");
+  await call("Network.setBlockedURLs",{urls:secure?["http://*"]:["https://*","http://localhost:*/*"]});
+
+  if(managedPages){
+   const choose=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
+   await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
+   await call("Page.navigate",{url:origin+"/__setup-test"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('[data-field=name]')"),"hosted setup");
+   await choose("ui-language","ru");await choose("ui-theme","light");
+   assert.equal(await evaluate("document.querySelector('.panel h2').textContent"),"Первоначальная настройка");
+   assert.equal(await evaluate("document.querySelector('#setup-projects label span').textContent"),"Название проекта");
+   assert.equal(await evaluate("document.getElementById('setup-step-access').open && !document.getElementById('setup-step-projects').open && !document.getElementById('setup-step-credentials').open"),true);
+   await evaluate("document.getElementById('setup-admin').value='fixture-access-key';document.querySelector('#setup-step-access .step-next').click()");
+   assert.equal(await evaluate("!document.getElementById('setup-step-access').open && document.getElementById('setup-step-projects').open"),true);
+   await evaluate("document.getElementById('setup-circle').value='fixture-circle-token';document.querySelector('#setup-step-projects .step-next').click()");
+   assert.equal(await evaluate("document.getElementById('setup-step-credentials').open && !document.getElementById('setup-step-projects').open"),true);
+   await evaluate("document.querySelector('#setup-step-credentials .step-prev').click();document.querySelector('#setup-step-access summary').click()");
+   assert.equal(await evaluate("document.getElementById('setup-admin').value"),"fixture-access-key");
+   assert.equal(await evaluate("document.getElementById('setup-circle').value"),"fixture-circle-token");
+   assert.equal(await evaluate("document.getElementById('setup-step-access').open && document.getElementById('setup-step-projects').open"),true);
+   assert.equal(await evaluate("getComputedStyle(document.getElementById('setup-step-access')).getPropertyValue('--step-accent').trim()"),"#a74d08");
+   for(const cls of ['.step-next','.step-prev']){
+    assert.equal(await evaluate("getComputedStyle(document.querySelector("+JSON.stringify(cls)+")).backgroundColor"),"rgb(233, 198, 108)");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector("+JSON.stringify(cls)+")).color"),"rgb(91, 65, 27)");
+   }
+   assert.equal(await evaluate("getComputedStyle(document.body).color"),"rgb(89, 70, 43)");
+   await choose("ui-theme","dark");
+   assert.equal(await evaluate("getComputedStyle(document.getElementById('setup-step-access')).getPropertyValue('--step-accent').trim()"),"#c4a7ff");
+   assert.equal(await evaluate("getComputedStyle(document.querySelector('.step-next')).backgroundColor"),"rgb(40, 34, 58)");
+   assert.equal(await evaluate("getComputedStyle(document.body).color"),"rgb(232, 234, 240)");
+   await choose("ui-theme","light");
+   await evaluate("document.querySelector('[data-field=name]').value='Keep this name';document.getElementById('setup-add').click()");
+   assert.equal(await evaluate("document.querySelectorAll('#setup-projects fieldset').length"),2);
+   await choose("ui-language","en");
+   assert.equal(await evaluate("document.querySelector('[data-field=name]').value"),"Keep this name");
+   assert.equal(await evaluate("document.querySelector('#setup-projects label span').textContent"),"Project name");
+   await choose("ui-language","ru");
+   assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"));
+   await evaluate("document.querySelector('#setup-step-projects .discovery-panel').open=true;window.fetch=async(_url,init)=>Response.json({organizations:[{id:'org',name:'Example',slug:''}],projects:JSON.parse(init.body).orgId?[{id:'verified',name:'Verified build',circleProject:'gh/Example/build',repository:'https://github.com/Example/build'},{id:'unresolved',name:'Unresolved',circleProject:'',repository:''}]:[],complete:true});document.getElementById('setup-discover-find').click()");
+   await until(()=>evaluate("document.querySelectorAll('#setup-discover-results input').length===2 && !document.getElementById('setup-discover-find').disabled"),"discovery results");
+   assert.equal(await evaluate("document.querySelector('#setup-discover-results input[data-project=verified]').disabled"),false);
+   assert.equal(await evaluate("document.querySelector('#setup-discover-results input[data-project=unresolved]').disabled"),true);
+   assert.equal(await evaluate("document.getElementById('setup-discover-append').disabled"),true);
+   await evaluate("document.querySelector('#setup-discover-results label span').click()");
+   assert.equal(await evaluate("document.querySelector('#setup-discover-results input[data-project=verified]').checked"),true);
+   assert.equal(await evaluate("document.getElementById('setup-discover-append').disabled"),false);
+   await evaluate("document.getElementById('setup-discover-append').click()");
+   assert.equal(await evaluate("[...document.querySelectorAll('#setup-projects [data-field=circleProject]')].some(x=>x.value==='gh/Example/build')"),true);
+   assert.equal(await evaluate("document.getElementById('setup-complete').disabled"),true);
+   await evaluate("document.getElementById('setup-step-credentials').open=true;document.getElementById('setup-ack').click()");
+   assert.equal(await evaluate("document.getElementById('setup-complete').disabled"),false);
+   await evaluate("window.fetch=async()=>new Response(null,{status:401});document.getElementById('setup-complete').click()");
+   await until(()=>evaluate("document.getElementById('setup-status').textContent==='Неверный ключ установки'"),"localized setup error");
+   await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('setup-status').textContent"),"Invalid setup key");
+   await evaluate("window.fetch=async()=>Response.json({error:'circleci_pagination_invalid',project_number:2,stage:'runs',upstream_status:null},{status:422});document.getElementById('setup-complete').click()");
+   await until(()=>evaluate("document.getElementById('setup-status').textContent.includes('Project number 2')"),"specific setup verification issue");
+   await choose("ui-language","ru");
+   assert.equal(await evaluate("document.getElementById('setup-status').textContent"),"Проект № 2 · Проверка доступа к сборкам: Не удалось проверить пагинацию сборок CircleCI");
+   await call("Page.navigate",{url:origin+"/__manage-test"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('manage-load')"),"hosted management");
+   assert.equal(await evaluate("document.documentElement.lang"),"ru");
+   assert.equal(await evaluate("document.documentElement.dataset.theme"),"light");
+   await evaluate("window.fetch=async()=>Response.json({revision:'fixture',projects:[{id:'one',name:'Test',repository:'https://github.com/example/app',circleProject:'gh/example/app'}]});document.getElementById('manage-load').click()");
+   await until(()=>evaluate("!document.getElementById('manage-edit').hidden"),"localized management load");
+   assert.equal(await evaluate("document.getElementById('manage-status').textContent"),"Настройки загружены");
+   assert.equal(await evaluate("document.querySelector('#manage-projects label span').textContent"),"Название проекта");
+   await choose("ui-language","en");assert.equal(await evaluate("document.getElementById('manage-status').textContent"),"Loaded");
+   assert.equal(await evaluate("document.querySelector('#manage-projects input').value"),"Test");
+   assert.ok(await evaluate("localStorage.length===2 && sessionStorage.length===0"));
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({edition,hosted_setup_localization:true,hosted_manage_localization:true,dynamic_input_preserved:true,language_persistence:true,theme_persistence:true,fixture_only:true}));
+
+   if(secure){
+    await call("Page.navigate",{url:origin+"/"});
+    await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('remember-device') && !document.getElementById('remember-device-panel').hidden"),"secure browser settings");
+    await choose("ui-language","en");await choose("ui-theme","dark");
+    const btn=async id=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");if(n.disabled)return false;n.click();return true;})()");
+    const set=async(id,value)=>evaluate("document.getElementById("+JSON.stringify(id)+").value="+JSON.stringify(value));
+    await set("token",managedWeb);assert.equal(await btn("connect"),true);
+    await until(()=>evaluate("!document.getElementById('runs-panel').hidden"),"direct browser login");
+    await until(()=>evaluate("!document.getElementById('refresh').disabled"),"initial reads");
+    await choose("project","project-2");
+    await until(()=>evaluate("!document.getElementById('refresh').disabled"),"select second project");
+    await evaluate("document.querySelector('#connection-file-panel details').open=true;window.fixtureDownloads=[];URL.createObjectURL=b=>{window.fixtureDownloads.push(b.text());return 'blob:fixture';};URL.revokeObjectURL=()=>{};HTMLAnchorElement.prototype.click=function(){}");
+    assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Opened saved connection panel overflows");
+    assert.equal(await btn("connection-file-export"),true);
+    await until(()=>evaluate("window.fixtureDownloads.length===1"),"configuration export");
+    const exported=JSON.parse(await evaluate("window.fixtureDownloads[0]"));
+    assert.deepEqual(Object.keys(exported).sort(),["version","kind","origin","mode","language","theme","project_id","connection_id"].sort());
+    assert.equal(exported.origin,origin);assert.equal(exported.project_id,"project-2");
+    const pass="fixture strong access password";
+    await set("connection-file-password",pass);assert.equal(await btn("connection-access-export"),true);
+    await until(()=>evaluate("window.fixtureDownloads.length===2"),"encrypted access export");
+    const accessRaw=await evaluate("window.fixtureDownloads[1]");assert.ok(!accessRaw.includes(managedWeb)&&!accessRaw.includes(pass));
+    assert.equal(await btn("disconnect"),true);
+    const loadFile=async raw=>evaluate("(()=>{const d=new DataTransfer();d.items.add(new File(["+JSON.stringify(raw)+"],'fixture.json',{type:'application/json'}));document.getElementById('connection-file-input').files=d.files;return true;})()");
+    await loadFile(accessRaw);await set("connection-file-password","incorrect password");
+    assert.equal(await btn("connection-access-import"),true);
+    await until(()=>evaluate("document.getElementById('connection-file-status').textContent==='Wrong password or damaged access file.'"),"wrong file password");
+    assert.ok(await evaluate("document.getElementById('runs-panel').hidden"));
+    await loadFile(accessRaw);await set("connection-file-password",pass);
+    assert.equal(await btn("connection-access-import"),true);
+    await until(()=>evaluate("!document.getElementById('runs-panel').hidden && document.getElementById('project').value==='project-2'"),"restore encrypted file and scope");
+    await until(()=>evaluate("!document.getElementById('refresh').disabled"),"restored reads");
+    assert.equal(await btn("remember-device"),true);
+    await until(()=>evaluate("document.getElementById('remember-status').textContent==='Device remembered for 7 days.'"),"remember device");
+    const cookies=await call("Network.getCookies",{urls:[origin]});
+    assert.ok(cookies.cookies.some(c=>c.name==="__Host-znect-web-session"&&c.httpOnly&&c.secure&&c.sameSite==="Strict"));
+    assert.ok(await evaluate("!document.cookie.includes('znect-web-session') && localStorage.length===2 && sessionStorage.length===0"));
+    await call("Page.reload");
+    await until(()=>evaluate("document.readyState==='complete' && !document.getElementById('runs-panel')?.hidden && document.getElementById('remember-status')?.textContent==='Remembered device access restored.'"),"restore browser cookie after reload");
+    assert.equal(await evaluate("document.getElementById('token').value"),"");
+    assert.equal(await btn("forget-device"),true);
+    await until(()=>evaluate("document.getElementById('remember-status').textContent==='Remembered access revoked.'"),"revoke browser cookie");
+    assert.ok(await evaluate("document.getElementById('runs-panel').hidden"));
+    assert.ok(!(await call("Network.getCookies",{urls:[origin]})).cookies.some(c=>c.name==="__Host-znect-web-session"));
+    if(edition==="combined"&&managedMcp){
+     await call("Page.navigate",{url:origin+"/connect/mcp"});
+     await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('mcp-connect')"),"secure MCP console");
+     await set("mcp-token",managedMcp);assert.equal(await btn("mcp-connect"),true);
+     await until(()=>evaluate("!document.getElementById('mcp-runs-panel').hidden"),"direct browser MCP access");
+     await until(()=>evaluate("!document.getElementById('mcp-connect').disabled"),"MCP initial reads");
+     assert.equal(await btn("remember-device"),true);
+     await until(()=>evaluate("document.getElementById('remember-status').textContent==='Device remembered for 7 days.'"),"remember MCP");
+     await call("Page.reload");
+     await until(()=>evaluate("document.readyState==='complete' && !document.getElementById('mcp-runs-panel')?.hidden && document.getElementById('remember-status')?.textContent==='Remembered device access restored.'"),"restore MCP after reload");
+     assert.equal(await btn("forget-device"),true);
+     await until(()=>evaluate("document.getElementById('remember-status').textContent==='Remembered access revoked.'"),"revoke MCP");
+    }
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({edition,https_chromium:true,config_export:true,encrypted_file_round_trip:true,wrong_password_denied:true,remember_reload_revoke:true,mcp_remember_reload:edition==="combined",android_device_verified:false,external_network:false}));
+   }
+   return;
+  }
+  await call("Page.navigate",{url:origin+"/"});
+  await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('connect')"),"dashboard");
+  const select=async(id,value)=>evaluate("(()=>{const n=document.getElementById("+JSON.stringify(id)+");n.value="+JSON.stringify(value)+";n.dispatchEvent(new Event('change',{bubbles:true}));return n.value;})()");
+  const click=async selector=>evaluate("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");if(!n||n.disabled)return false;n.click();return true;})()");
+  const widths=[320,360,412,560,1280];
+  const layouts=[];
+  for(const width of widths){
+   await call("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<600});
+   for(const language of ["en","ru"]){
+    await select("ui-language",language);
+    for(const theme of ["light","dark","auto"]){
+     await select("ui-theme",theme);
+     const state=await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,lang:document.documentElement.lang,theme:document.documentElement.dataset.theme,button:document.getElementById('connect').getBoundingClientRect().height,token:document.getElementById('token').type})");
+     assert.equal(state.lang,language);
+     assert.ok(theme==="auto"?["light","dark"].includes(state.theme):state.theme===theme);
+     assert.equal(state.token,"password");assert.ok(state.button>=32);
+     if(theme!=="auto"){
+      const palette=await evaluate("({button:getComputedStyle(document.getElementById('connect')).backgroundColor,secondary:getComputedStyle(document.getElementById('disconnect')).backgroundColor,body:getComputedStyle(document.body).color,tab:getComputedStyle(document.querySelector('.mode-tab[aria-current=page]')).borderTopColor})");
+      assert.equal(palette.button,theme==="light"?"rgb(233, 198, 108)":"rgb(41, 56, 76)");
+      assert.equal(palette.secondary,theme==="light"?"rgb(255, 250, 240)":"rgb(41, 56, 76)");
+      assert.equal(palette.body,theme==="light"?"rgb(89, 70, 43)":"rgb(232, 234, 240)");
+      assert.equal(palette.tab,theme==="light"?"rgb(140, 92, 0)":"rgb(78, 149, 241)");
+     }
+     assert.ok(state.scroll<=state.width+1,"Horizontal overflow at "+width+" "+language+" "+theme);
+     layouts.push(width);
+    }
+   }
+  }
+  await call("Emulation.setDeviceMetricsOverride",{width:360,height:800,deviceScaleFactor:1,mobile:true});
+  await select("ui-language","en");await select("ui-theme","dark");
+  await evaluate("document.getElementById('token').value="+JSON.stringify(web));
+  assert.equal(await click("#connect"),true);
+  await until(()=>evaluate("!document.getElementById('runs-panel').hidden && !document.getElementById('refresh').disabled && !!document.querySelector('#runs button')"),"authenticated runs");
+  assert.equal(await evaluate("document.getElementById('project').options.length"),projectCount);
+  assert.equal(await evaluate("document.getElementById('project').value"),firstProject);
+  assert.equal(await click("#runs button"),true);
+  await until(()=>evaluate("!!document.querySelector('#details .job button')"),"run/job details");
+  assert.equal(await click("#details .job button"),true);
+  await until(()=>evaluate("!document.getElementById('job-panel').hidden && !document.getElementById('job-read-log').disabled"),"job log controls");
+  await select("ui-language","ru");
+  assert.ok(await evaluate("document.getElementById('message').textContent.includes('Детали сборки')"));
+  assert.ok(await evaluate("document.querySelector('#runs .meta').textContent.startsWith('Сборка ')"));
+  assert.ok(await evaluate("document.querySelector('#details .meta').textContent.startsWith('Сборка ')"));
+  assert.ok(await evaluate("document.getElementById('job-step').options[0].textContent.includes('Ошибка')"));
+  await select("ui-language","en");
+  assert.ok(await evaluate("document.querySelector('#runs .meta').textContent.startsWith('Run ')"));
+  assert.ok(await evaluate("document.getElementById('job-step').options[0].textContent.includes('Failed step')"));
+  assert.equal(await click("#job-read-log"),true);
+  await until(()=>evaluate("document.getElementById('job-output').textContent.includes('REPOSITORY_HTTP_404')"),"log rendering");
+  assert.equal(await evaluate("document.getElementById('job-output').querySelectorAll('script,img').length"),0);
+  assert.equal(await evaluate("Boolean(window.fixtureExecuted)"),false);
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Connected dashboard overflows mobile viewport");
+  await select("project",secondProject);
+  await until(()=>evaluate("!document.getElementById('refresh').disabled && document.getElementById('job-panel').hidden"),"scope switch");
+  assert.equal(await evaluate("document.getElementById('job-output').textContent"),"");
+  assert.equal(await click("#disconnect"),true);
+  assert.equal(await evaluate("document.getElementById('token').value"),"");
+  assert.ok(await evaluate("document.getElementById('runs-panel').hidden && document.getElementById('runs').children.length===0 && localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
+  assert.deepEqual(errors,[]);
+  // Same-origin theme must survive Standard/MCP navigation and reload.
+  if(edition==="combined"){
+   await call("Page.navigate",{url:origin+"/connect/mcp"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('mcp-connect')"),"MCP tab");
+   assert.equal(await evaluate("document.getElementById('ui-theme').value"),"dark");
+   await select("ui-theme","light");
+   await call("Page.navigate",{url:origin+"/"});
+   await until(()=>evaluate("document.readyState==='complete' && !!document.getElementById('connect')"),"Standard tab");
+   assert.equal(await evaluate("document.getElementById('ui-theme').value"),"light");
+   await select("ui-theme","dark");
+  }
+  // Exercise the standalone offline setup UI in the same real Chromium session.
+  await call("Page.navigate",{url:origin+"/__wizard-test"});
+  await until(()=>evaluate("document.readyState==='complete' && !!document.querySelector('[data-field=id]')"),"setup wizard");
+  const sample=i=>({name:"Project "+i,id:"project-"+i,repository:"example/app-"+i,projectSlug:"gh/example/app-"+i,connectionId:"circleci"});
+  const fill=async(i,values)=>evaluate("(()=>{const g=document.getElementById('projects').children["+i+"];for(const [k,v] of Object.entries("+JSON.stringify(values)+")){const n=g.querySelector('[data-field='+k+']');if(!n.readOnly){n.value=v;n.dispatchEvent(new Event('input',{bubbles:true}));}}return true;})()");
+  await fill(0,sample(1));assert.equal(await click("#add"),true);await fill(1,sample(2));
+  assert.equal(await click("#generate"),true);
+  const registry=await evaluate("document.getElementById('registry').value");
+  await select("wizard-language","ru");
+  assert.equal(await evaluate("document.querySelector('#projects fieldset label span').textContent"),"Название проекта");
+  assert.equal(await evaluate("document.getElementById('status').textContent"),"Формат корректен; доступ не проверен.");
+  assert.equal(await evaluate("document.getElementById('registry').value"),registry);
+  await select("wizard-language","en");
+  assert.equal(await evaluate("document.getElementById('status').textContent"),"Syntax OK; live access not tested.");
+  assert.equal(JSON.parse(registry).projects.length,2);
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1"),"Wizard overflows mobile viewport");
+  const acceptDialog=async(event)=>{try{const m=JSON.parse(String(event.data));if(m.method==="Page.javascriptDialogOpening")await call("Page.handleJavaScriptDialog",{accept:true});}catch{errors.push("dialog_failure");}};
+  socket.addEventListener("message",acceptDialog);
+  await evaluate("document.getElementById('import-json').value="+JSON.stringify(registry));
+  assert.equal(await click("#import"),true);
+  assert.equal(await evaluate("document.querySelector('[data-field=id]').readOnly"),true);
+  assert.equal(await evaluate("document.getElementById('backup').disabled"),false);
+  await fill(0,{name:"Renamed"});
+  assert.equal(await click("#add"),true);await fill(2,sample(3));
+  assert.equal(await click("#generate"),true);
+  const changed=JSON.parse(await evaluate("document.getElementById('registry').value"));
+  assert.equal(changed.projects.length,3);assert.equal(changed.projects[0].name,"Renamed");
+  assert.equal(changed.projects[1].id,"project-2");
+  assert.equal(await click("#projects fieldset:nth-child(2) button"),true);
+  assert.equal(await click("#generate"),true);
+  const deleted=JSON.parse(await evaluate("document.getElementById('registry').value"));
+  assert.deepEqual(deleted.projects.map(p=>p.id),["project-1","project-3"]);
+  assert.ok(await evaluate("document.getElementById('changes').value.includes('project-2')"));
+  socket.removeEventListener("message",acceptDialog);
+  assert.ok(await evaluate("localStorage.length===2 && localStorage.getItem('znect-ci-bridge.language')==='en' && localStorage.getItem('znect-ci-bridge.theme')==='dark' && sessionStorage.length===0"));
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({edition,chromium:true,setup_wizard_import_edit_delete:true,layout_cases:layouts.length,viewport_widths:widths,language_count:2,theme_count:3,registered_projects:projectCount,scoped_log:true,log_text_only:true,scope_clear:true,token_storage_empty:true,android_device_verified:false,external_provider_verified:false}));
+ }finally{
+  socket?.close();if(chrome&&!chrome.killed)chrome.kill();
+  server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await delay(150);await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
+ }
+}

@@ -1,0 +1,70 @@
+# Znect CI Bridge
+
+**One bridge for your own CircleCI projects.** Read CI run status, workflows, failed job logs, test reports and supported text artifacts from a browser or a compatible AI client. No Znect-specific build repository, application, or AI subscription is required. CIBridge observes your existing CI; it does not trigger or modify builds.
+
+Version **1.0.0 — release candidate, not yet published or deployed as a public service.**
+
+The approved beta terms permit personal non-commercial use only; business and client work require prior written permission. Public distribution is pending rights and dependency compliance. Technical identifiers `znect-ci-bridge`, branch `ci-bridge`, and existing deployment URLs remain unchanged.
+
+## Start here
+
+New to CI? The [beginner quick-start and AI connection guide](documentation/START_HERE.md#быстрый-старт--для-тех-кто-впервые-пользуется-мостом) explains account websites, token creation, saving configuration, manual AI reports and direct MCP connections. Do not enter credentials on a shared test instance.
+
+
+**[Универсальная инструкция / Universal setup and user guide (Russian)](documentation/START_HERE.md)** — install, configure your own CircleCI projects, deploy, connect, diagnose failures, export reports, update and recover. Includes both connection modes and the combined Worker option.
+
+- **Standard:** independent Cloudflare Worker, authenticated REST and browser dashboard, signed webhook inbox, user-reviewed JSON reports. No MCP dependency.
+- **MCP:** independent Node.js server for compatible clients; local STDIO and loopback HTTP. Remote HTTPS/OAuth is an engineering candidate requiring deployment and client acceptance. No Cloudflare dependency.
+- **Combined Worker:** both browser modes in one service with separate access tokens; maintained for compatibility.
+
+**Public hosting candidate:** a separate Worker with no registration, per-user encrypted expiring sessions, project discovery, separate web/MCP keys and a copyable bilingual AI setup tutor. See [public sessions](documentation/PUBLIC_SESSIONS.md) and [1.0.0 release gates](documentation/RELEASE_1_0_0.md). The public hostname is not enabled. Existing self-hosted modes remain independent.
+
+Each self-hosted operator configures their own project registry, hosting and credentials. If an instance is already deployed, obtain its trusted address and appropriate access token from your administrator. Do not enter credentials on an unknown instance. The existing self-hosted service is intended for trusted users of one registry; use the separate public-session architecture for isolated users only after acceptance.
+
+**[Offline Setup Wizard (candidate)](documentation/SETUP_WIZARD.md)** — prepare or safely edit a project registry locally, without entering tokens; complex entries are preserved. Deployment and live connection acceptance remain separate.
+
+**[Cloudflare Standard template (candidate)](documentation/CLOUDFLARE_TEMPLATE.md)** — stage an independent deployment root offline; actual Cloudflare installation and public button remain gated.
+
+**[Combined interactive template (candidate)](documentation/CLOUDFLARE_TEMPLATE.md)** — both modes in a single self-hosted Worker, no scheduled relay or implicit project; live acceptance pending.
+
+## Install from a verified source
+
+From the plugin root with Node >=22.12, prepare the unified source candidate with `node scripts/stage-product.mjs /tmp/znect-bridge`. The output contains PRODUCT.json, both optional runtime packages, documentation, LICENSE.md and THIRD_PARTY_NOTICES.md, and checksums; no dependencies, credentials or automatic deployment.
+
+To prepare only one mode:
+
+- `node scripts/stage-edition.mjs standard /tmp/znect-standard`
+- `node scripts/stage-edition.mjs mcp /tmp/znect-mcp`
+
+Use a fresh absolute directory outside the checkout. Verify the source and distribution according to START_HERE.md. In each selected staging directory: `npm ci`, `npm run check`. Standard: `npm run dry-run` before an authorized deployment. MCP: `npm run stdio` or `npm run http` only after secure environment setup; loopback HTTP must not be publicly exposed. Do not send secrets in chat or commit them.
+
+## Evidence and limitations
+
+Historical engineering baseline: [3704b33 / CI 45957244163](https://github.com/Znect-god/znect-all-plugins/actions/runs/45957244163), five jobs passed, 393 core and 62 relay tests, 315 independent Standard and 62 relay tests, 11 standalone MCP tests. npm audit reported zero vulnerabilities in the checked inventories. Source candidate and both Worker bundle metadata artifacts were retained. These are engineering results, not exact-revision live acceptance. A previous combined Worker deployment and selected live CircleCI reads were confirmed. Full independent production acceptance, external AI OAuth and automatic private report relay remain pending. A compatible AI client is optional; ordinary JSON export is available without MCP. Non-commercial beta license terms are approved; external distribution and public release remain pending.
+
+## License — non-commercial beta
+
+[Znect Beta License 1.0 (ZBL-1.0)](LICENSE.md) is the maintainer-approved non-commercial beta license for original CIBridge materials distributed by their rights holders. Personal, educational, research and testing use is permitted only for non-commercial purposes. Any commercial use, including internal business use, client work, commercial development and monetization, requires prior written permission. Redistribution, resale and public hosting also require permission, subject to mandatory law and independently granted rights. This is a source-available license, not an open-source license. [Copyright](COPYRIGHT.md), [Authors](AUTHORS.md), [Provenance](PROVENANCE.md) and [Third-party notices](THIRD_PARTY_NOTICES.md) record the preliminary lockfile license inventory. Publication and package acceptance remain gated by rights verification, dependency compliance and inclusion of the license and notices in distributions.
+
+## Reference and maintainers
+
+- [Registry format](documentation/PROJECT_REGISTRY.md)
+- [Architecture](documentation/UNIFIED_PRODUCT_ARCHITECTURE.md)
+- [MCP remote acceptance](documentation/MCP_REMOTE_ACCEPTANCE.md)
+- [Recovery](documentation/RECOVERY_AND_ROLLBACK.md)
+- [Engineering acceptance matrix](documentation/RELEASE_ACCEPTANCE_MATRIX.md)
+- [Internal Znect operations (maintainers only; not required for users)](documentation/ZNECT_INTERNAL_OPERATIONS.md)
+
+Never trigger/retry/cancel/approve CircleCI from Bridge; deployment and provider settings changes require the operator's authorization.
+
+Browser access portability: see [Saved connections](documentation/SAVED_CONNECTIONS.md). No provider or setup secret is exported.
+
+Project discovery (candidate): in hosted setup or project management, use the CircleCI token to enumerate visible organizations and select projects. Optional organization/Pipelines links scope discovery; manual entry remains available. Discovery is read-only and does not change the registry until the user checks and saves. Existing first-run and changed-project verification limit is 10 per operation. Opaque CircleCI slugs require an explicit GitHub repository URL when one cannot be derived; unsupported or missing slugs remain manual. A common Znect Build project is one CircleCI project, not automatically separate Forge/Pro scopes.
+
+## Project maintenance / Разработка
+
+[Three-branch policy and consolidation](documentation/BRANCH_POLICY.md). The development candidate is not a production release.
+
+[Voluntary support / Добровольная поддержка](SUPPORT.md).
+
+Current verified evidence is recorded in [issue #40](https://github.com/Znect-god/znect-all-plugins/issues/40); the canonical public build entrypoint and deployment hold are documented in [PUBLIC_STAGING.md](documentation/PUBLIC_STAGING.md). No public promotion until the authorization lifecycle and live acceptance gates pass.

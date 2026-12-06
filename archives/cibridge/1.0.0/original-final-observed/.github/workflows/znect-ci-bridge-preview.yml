@@ -1,0 +1,18 @@
+name: Znect CI Bridge Preview (retired — no automatic deployment)
+
+# Retired for the CI Bridge engineering path.
+# Preview deployment requires a separate explicit authorization and approved process.
+# This inert workflow is retained only for repository history.
+# It performs no checkout, runner allocation, Preview deployment or secret access.
+
+on:
+  workflow_dispatch
+
+permissions: {}
+
+jobs:
+  retired:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "This workflow is retired. Use the approved manual Preview process only after authorization."

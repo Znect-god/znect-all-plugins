@@ -1,0 +1,286 @@
+name: Znect CI Bridge engineering smoke checks (non-authoritative)
+
+on:
+  push:
+    branches:
+      - ci-bridge
+      - ci-bridge-dev
+      - ci-bridge-experimental
+    paths:
+      - "plugins/znect-ci-bridge/**"
+      - ".github/workflows/znect-ci-bridge.yml"
+  pull_request:
+    branches:
+      - ci-bridge
+      - ci-bridge-dev
+      - ci-bridge-experimental
+    paths:
+      - "plugins/znect-ci-bridge/**"
+      - ".github/workflows/znect-ci-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-bridge-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript, tests, audit and Worker dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
+    steps:
+      - name: Checkout exact triggering revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: plugins/znect-ci-bridge/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: TypeScript and Vitest checks
+        run: npm run check
+
+      - name: Test pilot deployment gate without credentials or network
+        run: node --test test/pilot-deployment.node.mjs
+
+      - name: Validate smoke-test script syntax
+        run: node --check scripts/preview-smoke-test.mjs
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        run: npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/combined-worker" --metafile "$RUNNER_TEMP/combined-worker-meta.json"
+
+      - name: Validate isolated public Worker bundle (no deployment)
+        run: npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/public-worker"
+
+      - name: Exercise public Worker with local SQLite session isolation
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t bundles < <(find "$RUNNER_TEMP/public-worker" -maxdepth 1 -type f -name '*.js' -print0)
+          if [ "${#bundles[@]}" -ne 1 ]; then
+            echo "Expected exactly one public Worker JavaScript entry bundle" >&2
+            exit 1
+          fi
+          CIBRIDGE_PUBLIC_BROWSER_ACCEPTANCE=1 node scripts/workerd-public-smoke.mjs "${bundles[0]}"
+
+      - name: Stage and verify separate public candidate package (no deployment)
+        run: |
+          node scripts/stage-public-template.mjs "$RUNNER_TEMP/public-template" "$GITHUB_SHA" znect-ci-bridge-public-test 9876543230 9876543231
+          cp -a "$RUNNER_TEMP/public-template" "$RUNNER_TEMP/public-template-build"
+          cd "$RUNNER_TEMP/public-template-build"
+          sha256sum -c SHA256SUMS
+          npm ci
+          npm run build
+          npm run dry-run
+
+      - name: Retain isolated public source candidate (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-public-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/public-template/
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Run combined Worker scheduled acceptance with isolated fixture services
+        env:
+          CIBRIDGE_BROWSER_ACCEPTANCE: "1"
+        run: node scripts/workerd-relay-smoke.mjs "$RUNNER_TEMP/combined-worker/index.js" combined
+
+      - name: Record actual combined Worker bundle evidence (not legal approval)
+        run: |
+          mkdir "$RUNNER_TEMP/combined-bundle-evidence"
+          cp "$RUNNER_TEMP/combined-worker-meta.json" "$RUNNER_TEMP/combined-bundle-evidence/bundle-meta.json"
+          node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!m.inputs||!m.outputs||!Object.keys(m.outputs).length)process.exit(1)' "$RUNNER_TEMP/combined-bundle-evidence/bundle-meta.json"
+          (cd "$RUNNER_TEMP/combined-worker" && sha256sum index.js) > "$RUNNER_TEMP/combined-bundle-evidence/SHA256SUMS"
+      - name: Retain combined Worker build metadata (no source or secrets)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-bundle-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/combined-bundle-evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Inventory installed combined dependency license evidence
+        run: node scripts/collect-license-evidence.mjs "$PWD" "$RUNNER_TEMP/combined-license-evidence"
+      - name: Retain original dependency license evidence (not legal approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-license-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/combined-license-evidence/
+          retention-days: 14
+          if-no-files-found: error
+
+  edition-isolation:
+    name: Independent ${{ matrix.edition }} package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, mcp]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Stage only allowed sources
+        working-directory: plugins/znect-ci-bridge
+        run: node scripts/stage-edition.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition"
+      - name: Require committed edition lock
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: test -f package-lock.json
+      - name: Check dependency isolation
+        working-directory: plugins/znect-ci-bridge
+        run: node scripts/check-edition-lock.mjs "${{ matrix.edition }}" "$RUNNER_TEMP/znect-edition/package-lock.json"
+      - name: Install, audit and verify independent package
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          npm ci
+          npm audit --audit-level=high
+          npm run check
+      - name: Standard Worker dry run (no deployment)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: npm run dry-run -- --metafile "$RUNNER_TEMP/standard-worker-meta.json"
+      - name: Run independent Standard Worker scheduled acceptance with isolated fixture services
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        env:
+          CIBRIDGE_BROWSER_ACCEPTANCE: "1"
+        run: node scripts/workerd-relay-smoke.mjs dist/standard.js standard
+      - name: Record actual Standard Worker bundle evidence (not legal approval)
+        if: matrix.edition == 'standard'
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          mkdir "$RUNNER_TEMP/standard-bundle-evidence"
+          cp "$RUNNER_TEMP/standard-worker-meta.json" "$RUNNER_TEMP/standard-bundle-evidence/bundle-meta.json"
+          node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); if(!m.inputs||!m.outputs||!Object.keys(m.outputs).length)process.exit(1)' "$RUNNER_TEMP/standard-bundle-evidence/bundle-meta.json"
+          (cd dist && sha256sum standard.js) > "$RUNNER_TEMP/standard-bundle-evidence/SHA256SUMS"
+      - name: Retain Standard Worker build metadata (no source or secrets)
+        if: matrix.edition == 'standard'
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-standard-bundle-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/standard-bundle-evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Inventory installed edition license evidence
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: node "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/scripts/collect-license-evidence.mjs" "$PWD" "$RUNNER_TEMP/edition-license-evidence"
+      - name: Retain original edition notices (not legal approval)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-${{ matrix.edition }}-license-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/edition-license-evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Generate edition SBOM
+        working-directory: ${{ runner.temp }}/znect-edition
+        run: |
+          npm sbom --sbom-format cyclonedx > sbom.cdx.json
+          node -e 'const s=JSON.parse(require("node:fs").readFileSync("sbom.cdx.json","utf8")); if(s.bomFormat!=="CycloneDX"||!Array.isArray(s.components))process.exit(1); console.log("SBOM components:",s.components.length)'
+      - name: Retain source engineering SBOM (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-${{ matrix.edition }}-sbom-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-edition/sbom.cdx.json
+          retention-days: 14
+          if-no-files-found: error
+
+  source-candidate:
+    name: Unified verified source candidate (not release)
+    needs: [validate, edition-isolation]
+    # Retain an engineering artifact from a same-repository candidate PR as well.
+    # No release, deploy, credentials or fork execution are added here.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/znect-ci-bridge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Stage and verify exact source candidate
+        run: |
+          node scripts/stage-product.mjs "$RUNNER_TEMP/znect-ci-bridge"
+          node scripts/verify-product.mjs "$RUNNER_TEMP/znect-ci-bridge" "$GITHUB_SHA"
+          mkdir "$RUNNER_TEMP/znect-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-ci-bridge | gzip -n > "$RUNNER_TEMP/znect-candidate/znect-ci-bridge-source.tar.gz"
+          cd "$RUNNER_TEMP/znect-candidate"
+          sha256sum znect-ci-bridge-source.tar.gz > SHA256SUMS
+      - name: Stage and verify independent Cloudflare template (no deployment)
+        run: |
+          node scripts/stage-cloudflare-template.mjs "$RUNNER_TEMP/znect-ci-bridge" "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA" ci-bridge-test-template 9876543210 9876543211
+          node scripts/check-cloudflare-template.mjs "$RUNNER_TEMP/znect-cloudflare-template" "$GITHUB_SHA"
+          node scripts/check-edition-lock.mjs standard "$RUNNER_TEMP/znect-cloudflare-template/package-lock.json"
+          mkdir "$RUNNER_TEMP/znect-template-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-cloudflare-template | gzip -n > "$RUNNER_TEMP/znect-template-candidate/znect-cloudflare-template.tar.gz"
+          (cd "$RUNNER_TEMP/znect-template-candidate" && sha256sum znect-cloudflare-template.tar.gz > SHA256SUMS)
+      - name: Test generated template from its own root
+        working-directory: ${{ runner.temp }}/znect-cloudflare-template
+        run: |
+          npm ci
+          npm run build
+          npm run dry-run
+      - name: Retain tested template candidate (no publication or deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-cloudflare-template-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-template-candidate/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Stage isolated Combined interactive template (no deployment)
+        run: |
+          node scripts/stage-combined-template.mjs "$RUNNER_TEMP/znect-combined-template" "$GITHUB_SHA" ci-bridge-combined-test 9876543220 9876543221
+          mkdir "$RUNNER_TEMP/znect-combined-template-candidate"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" -cf - znect-combined-template | gzip -n > "$RUNNER_TEMP/znect-combined-template-candidate/znect-combined-template.tar.gz"
+          (cd "$RUNNER_TEMP/znect-combined-template-candidate" && sha256sum znect-combined-template.tar.gz > SHA256SUMS)
+      - name: Compile generated Combined template from its own root
+        working-directory: ${{ runner.temp }}/znect-combined-template
+        run: |
+          npm ci
+          npm run build
+          npm run dry-run -- --outdir dist
+          npm run test:local
+      - name: Retain tested Combined candidate (not public or deployed)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-combined-template-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-combined-template-candidate/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Retain engineering candidate (no deployment or public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: znect-ci-bridge-source-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/znect-candidate/
+          retention-days: 14
+          if-no-files-found: error

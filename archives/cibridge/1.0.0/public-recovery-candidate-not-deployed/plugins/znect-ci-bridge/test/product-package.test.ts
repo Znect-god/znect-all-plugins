@@ -1,0 +1,65 @@
+import { describe,it,expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync,readFileSync,existsSync,rmSync,writeFileSync,symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join,resolve } from "node:path";
+import { createHash } from "node:crypto";
+describe("unified source distribution",()=>{
+  it("stages one version with isolated optional runtimes and verifiable checksums",()=>{
+    const dir=mkdtempSync(join(tmpdir(),"znect-product-")),dest=join(dir,"product");
+    try{
+      execFileSync(process.execPath,[resolve("scripts/stage-product.mjs"),dest],{stdio:"pipe"});
+      const manifest=JSON.parse(readFileSync(join(dest,"PRODUCT.json"),"utf8"));
+      expect(manifest).toMatchObject({product_id:"znect-ci-bridge",status:"source_candidate_not_released",simultaneous_supported:true,live_verified:false,modes:{standard:{requires_mcp:false},mcp:{requires_worker:false}}});
+      for(const mode of ["standard","mcp"])expect(JSON.parse(readFileSync(join(dest,mode,"package.json"),"utf8")).version).toBe(manifest.product_version);
+      expect(existsSync(join(dest,"standard","editions","mcp"))).toBe(false);
+      expect(existsSync(join(dest,"mcp","wrangler.toml"))).toBe(false);
+      // The shared read-only API must not depend on the private Worker relay.
+      expect(existsSync(join(dest,"mcp","scripts","private-pilot-scheduler.mjs"))).toBe(false);
+      expect(existsSync(join(dest,"mcp","src","private-pilot.ts"))).toBe(false);
+      expect(existsSync(join(dest,"mcp","src","configured-relay.ts"))).toBe(false);
+      expect(existsSync(join(dest,"mcp","scripts","configured-relay.mjs"))).toBe(false);
+      expect(existsSync(join(dest,"standard","src","configured-relay.ts"))).toBe(true);
+      expect(existsSync(join(dest,"standard","scripts","configured-relay.mjs"))).toBe(true);
+      expect(existsSync(join(dest,"standard","test","configured-relay.node.mjs"))).toBe(true);
+      expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
+      expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
+      expect(existsSync(join(dest,".env"))).toBe(false);
+      const aiGuide="documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md";
+      const guide=readFileSync(resolve(aiGuide),"utf8");
+      for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,aiGuide),"utf8")).toBe(guide);
+      for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md","AUTHORS.md","SUPPORT.md"]){
+        const expected=readFileSync(resolve(notice),"utf8");
+        for(const folder of [dest,join(dest,"standard"),join(dest,"mcp")])expect(readFileSync(join(folder,notice),"utf8")).toBe(expected);
+      }
+      expect(JSON.parse(readFileSync(join(dest,"plugin.json"),"utf8")).license).toBe("LicenseRef-ZNCL-1.1");
+      const sums=readFileSync(join(dest,"SHA256SUMS"),"utf8").trim().split("\n");
+      expect(sums.length).toBeGreaterThan(20);
+      for(const line of sums){const [hash,path]=line.split("  ");expect(createHash("sha256").update(readFileSync(join(dest,path))).digest("hex")).toBe(hash);}
+      const verify=()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest],{encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+      expect(JSON.parse(verify())).toMatchObject({integrity:"passed",authenticity_verified:false,live_verified:false});
+      const file=join(dest,"README.md"),original=readFileSync(file);
+      writeFileSync(file,"tampered");expect(verify).toThrow();writeFileSync(file,original);
+      // A regenerated checksum inventory must not permit removing the license.
+      const checksumPath=join(dest,"SHA256SUMS"),originalSums=readFileSync(checksumPath,"utf8");
+      const licensePath=join(dest,"mcp","LICENSE.md"),originalLicense=readFileSync(licensePath);
+      rmSync(licensePath);
+      writeFileSync(checksumPath,originalSums.split("\n").filter(line=>!line.endsWith("  mcp/LICENSE.md")).join("\n"));
+      expect(verify).toThrow();
+      writeFileSync(licensePath,originalLicense);writeFileSync(checksumPath,originalSums);
+      expect(JSON.parse(verify()).integrity).toBe("passed");
+      // Even if an altered notice is covered by a regenerated manifest, edition copies must match.
+      const noticePath=join(dest,"standard","THIRD_PARTY_NOTICES.md"),originalNotice=readFileSync(noticePath);
+      writeFileSync(noticePath,"different notice");
+      const replacement=createHash("sha256").update(readFileSync(noticePath)).digest("hex");
+      writeFileSync(checksumPath,originalSums.split("\n").map(line=>line.endsWith("  standard/THIRD_PARTY_NOTICES.md")?replacement+"  standard/THIRD_PARTY_NOTICES.md":line).join("\n"));
+      expect(verify).toThrow();
+      writeFileSync(noticePath,originalNotice);writeFileSync(checksumPath,originalSums);
+      expect(JSON.parse(verify()).integrity).toBe("passed");
+      const added=join(dest,"extra.txt");writeFileSync(added,"unexpected");expect(verify).toThrow();rmSync(added);
+      const link=join(dest,"symlink");symlinkSync(file,link);expect(verify).toThrow();rmSync(link);
+      expect(()=>execFileSync(process.execPath,[resolve("scripts/verify-product.mjs"),dest,"f".repeat(40)],{stdio:"pipe"})).toThrow();
+      expect(()=>execFileSync(process.execPath,[resolve("scripts/stage-product.mjs"),dest],{stdio:"pipe"})).toThrow();
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  });
+});

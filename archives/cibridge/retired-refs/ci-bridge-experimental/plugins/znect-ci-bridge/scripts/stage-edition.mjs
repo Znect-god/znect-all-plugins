@@ -1,0 +1,60 @@
+// Prepare an isolated package outside the source checkout. No install, network or deploy here.
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
+const [edition, output] = process.argv.slice(2);
+if (!["standard", "mcp"].includes(edition) || !output || !isAbsolute(output)) {
+  throw new Error("Usage: node scripts/stage-edition.mjs standard|mcp /absolute/new-directory");
+}
+const dest = resolve(output);
+if (existsSync(dest)) throw new Error("Destination must not exist.");
+const parent = realpathSync(dirname(dest));
+const relativeToSource = relative(root, join(parent, dest.split(/[\\/]/).pop()));
+if (!relativeToSource.startsWith("..") || isAbsolute(relativeToSource)) throw new Error("Destination must be outside the source package.");
+const common = ["bridge-info.ts","oauth-resource.ts","connection-panel.ts","ui-preferences.ts","network-budget.ts","circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts"];
+const commonTests = ["bridge-info.test.ts","network-budget.test.ts","circleci-v3.test.ts","correlation.test.ts","diagnostic-artifacts.test.ts","diagnostic-completeness.test.ts","normalize-test-results.test.ts","provenance.test.ts","providers-circleci.test.ts","registry.test.ts","security.test.ts"];
+function copy(source, target=source) {
+  const file = join(dest,target);
+  mkdirSync(dirname(file),{recursive:true});
+  cpSync(join(root,source),file);
+}
+mkdirSync(dest);
+for (const file of common) copy("src/"+file);
+copy("editions/"+edition+"/package.json","package.json");
+copy("LICENSE.md");
+copy("THIRD_PARTY_NOTICES.md");
+const lock = "editions/"+edition+"/package-lock.json";
+if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
+if (edition === "standard") {
+  for (const file of ["standard.ts","events.ts","ui.ts","report-export.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
+  copy("wrangler.standard.toml","wrangler.toml");
+  copy("tsconfig.json");
+  copy("scripts/standard-runtime-probe.mjs");
+  copy("scripts/two-project-live-probe.mjs");
+  copy("test/two-project-live-probe.test.ts");
+  copy("scripts/workerd-relay-smoke.mjs");
+  copy("scripts/browser-acceptance.mjs");
+  copy("documentation/SETUP_WIZARD.html");
+  copy("test/setup-wizard.test.ts");
+  copy("test/managed-setup.test.ts");
+  copy("test/connection-files.test.ts");
+  copy("src/private-pilot.ts");
+  copy("src/configured-relay.ts");
+  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts"])copy("scripts/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs"])copy("test/"+file);
+  copy("test/standard-runtime-probe.test.ts");
+  copy("test/configured-relay-runtime.test.ts");
+  for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
+  // Re-use the existing browser and webhook suites against the independent entrypoint.
+  for (const file of ["worker-api-details.test.ts","event-correlations-api.test.ts","webhook-ingress.test.ts"]) {
+    const content=readFileSync(join(root,"test",file),"utf8").replaceAll('"../src/index"','"../src/standard"').replaceAll("MCP_RATE_LIMITER","API_RATE_LIMITER");
+    writeFileSync(join(dest,"test",file),content);
+  }
+} else {
+  copy("editions/mcp/tsconfig.json","tsconfig.json");
+  for(const file of ["server.ts","http.ts","stdio.ts","oauth.ts","remote.ts","issuer-preflight.ts"]) copy("editions/mcp/src/"+file);
+  copy("test/mcp-standalone.node.ts");
+  copy("test/mcp-oauth.node.ts");
+}
+console.log("Staged "+edition+" in "+dest);

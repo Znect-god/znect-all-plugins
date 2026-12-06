@@ -25,7 +25,7 @@
 
 | Продукт / Product | Канонический путь / Source | Состояние / Status |
 |---|---|---|
-| Cibridge 2.0 | [Открыть мост / Open](https://znect-ci-bridge-public-candidate.znect699.workers.dev/) · [Описание и инструкция / Guide](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/documentation/PUBLIC_1_0_0.md) | 1.0.0 — действует; 2.0.0 — инженерный кандидат, исходники ZNCL-1.1 |
+| Cibridge 2.0 | [Рабочая ветка и исходники](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge) · [Документация](documentation/cibridge/README.md) | 2.0.0 — инженерный кандидат; 1.0 — архив |
 | Znect File Bridge | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) | Android 0.1.0, сборка APK и полная приёмка ожидаются |
 | Znect Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) | Концепт 0.1.0; исполняемого приложения нет |
 | Znect Forge Module Catalog | [Канонический каталог Forge / canonical Forge catalog](https://github.com/Znect-god/znect-forge/tree/work/0.7.0-finish-daedric-workshop/catalogs/znect-forge) · [исторический шаблон / historical template](https://github.com/Znect-god/znect-all-plugins/tree/08b34e767f99db8f3e734a7c3be55becae4b6785/catalogs/znect-forge) | Каноническая разработка перенесена в репозиторий Forge; прежний шаблон не является рабочим подписанным каталогом. Оригинальная история сохранена в main без восстановления старого каталога; исходная ветка сохранена до проверки внешних привязок. Опубликованных модулей нет. / Development moved to Forge; this is not a live signed catalog. |
@@ -43,7 +43,7 @@
 - [Архив версий Cibridge](archives/cibridge/README.md) — сохранённые точные Git-снимки 0.1.0 и 1.0.0, включая настройки сборки, исторические документы и исходники. Не использовать как рабочие ветки.
 - [Документация Cibridge](documentation/cibridge/README.md) — единый вход в инструкции, дорожную карту, аудит и правила релиза.
 
-Прежние ветки Cibridge, кроме сохраняемой ci-bridge-experimental, — исторические refs для контролируемого удаления после переноса внешних привязок; все их уникальные commits уже находятся в истории 2.0. Не создавать новых параллельных реализаций. Эксперименты в существующей ci-bridge-experimental с обязательной синхронизацией и последующим объединением в 2.0. Git не поддерживает вложенный ref под существующей веткой. Не менять другие продукты общего репозитория. Приватные ключи, настройки хостинга и закрытые отчёты не архивируются в публичный Git. Технический переход Cloudflare остаётся закрытым до подтверждения protected environment, branch allowlist и явной переменной разрешения. Действующий 1.0.0 не изменён.
+Все пять прежних Cibridge refs заморожены до безопасного удаления; единственная рабочая ветка — ci-bridge-2.0. Другие продукты не менять.
 
 ## Стандарты / Standards
 
@@ -62,6 +62,6 @@ The shared main branch is an index, not a second development copy. Work in each 
 **File Bridge 0.1.0** — единственный текущий исходник в `file-bridge`, [дорожная карта](https://github.com/Znect-god/znect-all-plugins/blob/file-bridge/plugins/znect-file-bridge/ROADMAP.md). [file-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge-experimental) — отдельная ветка экспериментов, точная исходная ревизия `4619cdf1cf1031c397430d227cbbe3f8005c47f4`. Не разрабатывать основной File Bridge из веток CI Bridge и не переносить результаты экспериментов в main. Общий каталог сохраняет shared support/template и ручной default workflow до проверки потребителей. [AGENTS](AGENTS.md) — маршрут по продуктам.
 
 
-### Уточнение владельца 03.12.2026
+### Действующее решение владельца 07.12.2026
 
-[ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0) — единственный актуальный исходник; [ci-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-experimental) — сохраняемая единственная экспериментальная ветка, синхронизировать с 2.0 перед следующим экспериментом, принятые изменения интегрировать обратно. Main — документы и архивы. Удаление разрешено по решению владельца только для ci-bridge, ci-bridge-dev, deploy/cibridge-pilot-verified, work/cibridge-setup-wizard после проверки внешних привязок; история сохранена, внешние привязки ещё не подтверждены. Не трогать экспериментальную ветку и refs остальных продуктов. Никаких изменений облака или удаления в этом коммите.
+Единственный рабочий исходник Cibridge: `ci-bridge-2.0`, все старые refs включая experimental — HOLD на удаление после полной проверки. 1.0 — только архив; не использовать как автоматический маршрут разработки, диагностики или deployment. Не отключать старый live сервис до проверенного cutover. См. [архив и очередь](archives/cibridge/README.md).

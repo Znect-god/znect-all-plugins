@@ -1,22 +1,32 @@
-# Cibridge — архив прежних исходников
+# Cibridge — архив прежних исходников (07.12.2026)
 
-03.12.2026. Это точные исторические деревья публичного Git, а не активные копии разработки. Внутренние .github/workflows находятся под archives/ и не являются workflow репозитория. Не запускать старые деплой-контроллеры, не использовать исторические grants, старые CI и токены. Все новые изменения только в [ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge/). Секреты, значения защищённых переменных, закрытые отчёты и provider resources не копируются; для реального отката использовать подтверждённые Cloudflare version IDs и отдельно проверенный порядок.
+**Архив только для доказательств, восстановления истории и аудита. Не является рабочим исходником, инструкцией для Astra/ИИ или разрешением на deployment.** Единственный рабочий исходник и контур развёртывания 2.0: [ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0). Решение владельца от 07.12 заменяет прежнее KEEP для experimental: все пять старых refs подготовить к последующему удалению, без новых веток.
 
-| Архив | Точная исходная ревизия | Значение |
+## Снимки 1.0 и прежних refs
+
+| Снимок | Commit | Точное Git tree |
 |---|---|---|
-| [0.1.0 — прежняя стабильная база](0.1.0/source/) | [d954bda5](https://github.com/Znect-god/znect-all-plugins/commit/d954bda55614fbac248ddda3389e2d349cb4d86d) | Историческая ветка ci-bridge, не текущий релиз |
-| [1.0.0 — original compatibility Worker](1.0.0/original-source/) | [f4c5af29](https://github.com/Znect-god/znect-all-plugins/commit/f4c5af29b3acff735896c6674560b8fecb4126d1) | Проверенный оригинальный Worker 1.0.0 |
-| [1.0.0 — public isolated-session candidate](1.0.0/public-source/) | [16e293ea](https://github.com/Znect-god/znect-all-plugins/commit/16e293eab69e6522392627084ba4090f30ac4dc9) | Последний наблюдавшийся активный публичный источник |
+| [1.0.0/public-final-observed](1.0.0/public-final-observed/) | `32b18c7ac1b18e43fbdd69fde8b4be2838c90745` | `66d16fb97c38bd9ab19cb6a5a7080bd07c78d482` |
+| [1.0.0/original-final-observed](1.0.0/original-final-observed/) | `ae2f6f0a9cbbef3b6bfecf8254539b43756d84aa` | `fb1b588bbd623b2675c89f6a38a62eeac44e5e45` |
+| [1.0.0/public-recovery-candidate-not-deployed](1.0.0/public-recovery-candidate-not-deployed/) | `4b195f55957cc9f656465434eb3f9d419c8323c3` | `711c1683733de417b45b362ae2cbe26bc8b2cb5a` |
+| [1.0.0/original-recovery-candidate-not-deployed](1.0.0/original-recovery-candidate-not-deployed/) | `101b1cb14fbacd2c07e56f21ab60e818534d1fd6` | `7c0309efabd57fb5b5d2b4e4415b9cd78d491288` |
+| [retired-refs/ci-bridge-dev](retired-refs/ci-bridge-dev/) | `5eabd3e267c60cf3b03cf4d7436fffc0129e097e` | `ec1b439f21430c295f26f53eed9d6ef9ec8d48e0` |
+| [retired-refs/ci-bridge-experimental](retired-refs/ci-bridge-experimental/) | `7e149d994b0b155ddf6c640697aef40d8889af35` | `f31d8c9bdbc4a17108e144c5d6a38ff7a341248c` |
+| [retired-refs/pilot-and-setup-wizard](retired-refs/pilot-and-setup-wizard/) | `9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c` | `e3f1e3d6d5dcaf95daa121d0de3d771a1f057d3e` |
+| 0.1.0 source | d954bda55614fbac248ddda3389e2d349cb4d86d | da3e01107b45be58939633d572515f3a49eea90c |
+| 1.0.0 original-source (earlier) | f4c5af29b3acff735896c6674560b8fecb4126d1 | 673e3a4e28b029f6faa4c99fbc6e7c53c0a6890b |
+| 1.0.0 public-source (earlier) | 16e293eab69e6522392627084ba4090f30ac4dc9 | 6adb17cb81a5dfe54c488aa5fdd0147fd65d492b |
 
-Каждый снимок содержит целое исходное Git-дерево исходной ревизии со всеми файлами, lockfiles, документацией, тестами и историческими конфигурациями CI. Содержимое хранится без перепаковки и не требует отдельной ветки. SHA Git trees:
+Each snapshot is the complete existing public Git tree, including source, manifests, npm lockfiles (all editions), tests, CI and historical deployment configuration. It does NOT contain downloaded npm caches, independently rebuilt offline dependencies, private secrets, live Cloudflare resources, private reports or signed deployment binaries. Historical .github files below archives/ are inert. [Operator controls](1.0.0/operator-controls/) and [maintenance evidence](1.0.0/PUBLIC_1_0_LOG_MAINTENANCE.md) preserved by exact blobs. Public observed activation [47305847840](https://github.com/Znect-god/znect-all-plugins/actions/runs/47305847840) source32b18c7a, original ae2f6f0a; recovery candidates 4b195f55/101b1cb1 engineering tested but no later deployment proven here. Current live identities require separate authorized readback. Do not stop or change existing service until safe 2.0 cutover and rollback confirmed.
 
-- 0.1.0: da3e01107b45be58939633d572515f3a49eea90c
-- 1.0.0 original: 673e3a4e28b029f6faa4c99fbc6e7c53c0a6890b
-- 1.0.0 public: 6adb17cb81a5dfe54c488aa5fdd0147fd65d492b
+## Deletion queue (PREPARED, not executed)
 
-Полная уникальная история всех прежних пяти refs сохранена также в родителях консолидационного commit [1fe12ca5](https://github.com/Znect-god/znect-all-plugins/commit/1fe12ca5cafde221b390b6e7255ac5ba0eb4afb9), предке 2.0. Скачиваемые исходники исторической ревизии доступны через [0.1.0 ZIP](https://github.com/Znect-god/znect-all-plugins/archive/d954bda55614fbac248ddda3389e2d349cb4d86d.zip), [original 1.0.0 ZIP](https://github.com/Znect-god/znect-all-plugins/archive/f4c5af29b3acff735896c6674560b8fecb4126d1.zip) и [public 1.0.0 ZIP](https://github.com/Znect-god/znect-all-plugins/archive/16e293eab69e6522392627084ba4090f30ac4dc9.zip). Это исходники, не подписанные готовые пакеты.
+| Ref | Tip | Unique commits vs 2.0 | State |
+|---|---|---:|---|
+| ci-bridge | d954bda55614fbac248ddda3389e2d349cb4d86d | 0 | HOLD |
+| ci-bridge-dev | 5eabd3e267c60cf3b03cf4d7436fffc0129e097e | 6 | HOLD |
+| ci-bridge-experimental | 7e149d994b0b155ddf6c640697aef40d8889af35 | 0 | HOLD |
+| deploy/cibridge-pilot-verified | 9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c | 0 | HOLD |
+| work/cibridge-setup-wizard | 9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c | 0 | HOLD |
 
-
-### Уточнение владельца 03.12.2026
-
-[ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0) — единственный актуальный исходник; [ci-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-experimental) — сохраняемая единственная экспериментальная ветка, синхронизировать с 2.0 перед следующим экспериментом, принятые изменения интегрировать обратно. Main — документы и архивы. Удаление разрешено по решению владельца только для ci-bridge, ci-bridge-dev, deploy/cibridge-pilot-verified, work/cibridge-setup-wizard после проверки внешних привязок; история сохранена, внешние привязки ещё не подтверждены. Не трогать экспериментальную ветку и refs остальных продуктов. Никаких изменений облака или удаления в этом коммите.
+GitHub comparison: six unique dev commits are operator status requests and a hosted-project-status script change, not a second 2.0 product. Preserve entire dev history via additional archive commit parent, no merge into runtime and no replay of requests. Check actual differences and live consumers before deletion. Open PR count 0 at audit. Final gate: recheck refs/ancestry, external GitHub environments, Cloudflare integrations, protected readers and Build registry; full 2.0 acceptance and safe live replacement; then separately delete verified obsolete refs only. No deletion, credential or cloud change in archive operation. Main and File/Screen Bridge refs are not deletion candidates.

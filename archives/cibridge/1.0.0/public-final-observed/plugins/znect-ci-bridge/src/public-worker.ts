@@ -1,0 +1,33 @@
+// Explicit separate entrypoint. No private bindings, no cron, no OAuth or webhook routes.
+import combined from "./index";
+import {BRIDGE_VERSION} from "./bridge-info";
+import {PublicSessionStore,PublicQuotaStore,publicSessionFetch,type PublicSessionEnv} from "./public-sessions";
+import {publicLanding,publicDashboard} from "./public-ui";
+export {PublicSessionStore,PublicQuotaStore};
+type Env=PublicSessionEnv&{ZNECT_PUBLIC_SOURCE_SHA?:string;PUBLIC_READ_LIMITER:{limit(options:{key:string}):Promise<{success:boolean}>}};
+const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+export default {
+ async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
+  const url=new URL(request.url);
+  if(url.protocol!=="https:"||!env.PUBLIC_READ_LIMITER||!env.PUBLIC_SESSION_STORE||!env.PUBLIC_QUOTA_STORE||!env.PUBLIC_ADMISSION_LIMITER||!/^[a-f0-9]{64}$/.test(env.PUBLIC_SESSION_KEY||""))return Response.json({error:"public_sessions_unavailable"},{status:503,headers});
+  if(request.method==="GET"&&["/","/connect/web","/connect/mcp"].includes(url.pathname)){
+   return new Response(url.pathname==="/"?publicLanding():publicDashboard(url.pathname==="/connect/web"?"web":"mcp"),{headers:{...headers,"content-type":"text/html; charset=utf-8"}});
+  }
+  if(request.method==="GET"&&url.pathname==="/health"){let legacy_backend="not_configured";if(env.LEGACY_BRIDGE){legacy_backend="unavailable";try{const r=await env.LEGACY_BRIDGE.fetch(new Request("https://legacy-bridge.internal/health",{redirect:"manual"}));if(r.ok){const data=await r.json() as {service?:string;status?:string};if(data.service==="znect-ci-bridge"&&data.status==="ok")legacy_backend="available";}else await r.body?.cancel();}catch{}}return Response.json({legacy_backend,service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions",configured_source_sha:typeof env.ZNECT_PUBLIC_SOURCE_SHA==="string"&&/^[a-f0-9]{40}$/.test(env.ZNECT_PUBLIC_SOURCE_SHA)?env.ZNECT_PUBLIC_SOURCE_SHA:null},{headers});}
+  // Explicit allowlist is enforced by publicSessionFetch. Construct a fresh
+  // environment with ONLY this session's config and the per-key limiter.
+  // Never spread the actual deployment environment into the private handler.
+  // Outer access gateways may use cookies and identity headers. They are never
+  // Bridge credentials. Strip them before the session router and read handlers.
+  // This is not Access verification: a closed staging host must enforce its
+  // Access policy at the edge on every route.
+  const cleanHeaders=new Headers(request.headers);
+  for(const name of ["cookie","cf-access-jwt-assertion","cf-access-authenticated-user-email","cf-access-client-id","cf-access-client-secret"])cleanHeaders.delete(name);
+  return publicSessionFetch(new Request(request,{headers:cleanHeaders}),env,(verified,config)=>combined.fetch(verified,{
+   CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN,
+   MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN!,ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
+   CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
+   MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER
+  },ctx));
+ }
+};

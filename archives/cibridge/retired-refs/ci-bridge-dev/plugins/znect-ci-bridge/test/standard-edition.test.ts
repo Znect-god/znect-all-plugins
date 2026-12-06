@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/standard";
+const registry=JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Znect-god/znect-forge"}],components:[],connections:[{id:"circle",provider:"circleci",projectSlug:"gh/Znect-god/znect-forge"}]}]});
+const env={CIRCLECI_TOKEN:"circle-secret",WEB_ACCESS_TOKEN:"web-secret",CIRCLECI_WEBHOOK_SECRET:"hook-secret",ZNECT_PROJECT_REGISTRY:registry,API_RATE_LIMITER:{limit:async()=>({success:true})},EVENT_STORE:undefined as any};
+const ctx={} as ExecutionContext;
+const request=(path:string,method="GET",token="web-secret")=>new Request("https://bridge.example"+path,{method,headers:{authorization:"Bearer "+token}});
+afterEach(()=>vi.unstubAllGlobals());
+describe("independent Standard transport",()=>{
+  it("shows both modes and verifies public peer identity without sharing credentials",async()=>{
+    const configured={...env,MCP_PEER_ORIGIN:"https://mcp.example"};
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    const landing=await worker.fetch(new Request("https://bridge.example/"),configured,ctx);
+    expect(await landing.text()).toContain('href="https://mcp.example/"');
+    expect(landing.headers.get("content-security-policy")).toContain("https://mcp.example");
+    const health=await worker.fetch(new Request("https://bridge.example/health",{headers:{origin:"https://mcp.example"}}),configured,ctx);
+    expect(health.headers.get("access-control-allow-origin")).toBe("https://mcp.example");
+    expect(await health.json()).toMatchObject({active_mode:"standard",ai_client_connection:"not_checked"});
+    const other=await worker.fetch(new Request("https://bridge.example/health",{headers:{origin:"https://other.example"}}),configured,ctx);
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+    expect((await worker.fetch(request("/api/v1/bridge","GET","wrong"),configured,ctx)).status).toBe(401);
+    const info=await worker.fetch(request("/api/v1/bridge"),configured,ctx);
+    expect(await info.json()).toMatchObject({active_mode:"standard",client_authentication:"verified_for_this_request",provider_connectivity:"not_checked"});
+    expect(mock).not.toHaveBeenCalled();
+  });
+  it("provides only a public edition marker and authenticated non-secret runtime metadata",async()=>{
+    const configured={...env,BUILD_SOURCE_SHA:"a".repeat(40)};
+    const mock=vi.fn();vi.stubGlobal("fetch",mock);
+    const health=await worker.fetch(new Request("https://bridge.example/health"),configured,ctx);
+    const publicData=await health.json();
+    expect(publicData).toMatchObject({edition:"standard",mode:"read-only"});
+    expect(publicData).not.toHaveProperty("configuration");
+    expect(publicData).not.toHaveProperty("configured_source_sha");
+    const denied=await worker.fetch(request("/api/v1/runtime","GET","wrong"),configured,ctx);
+    expect(denied.status).toBe(401);
+    const response=await worker.fetch(request("/api/v1/runtime"),configured,ctx);
+    const data=await response.text();
+    expect(JSON.parse(data)).toMatchObject({edition:"standard",mcp_enabled:false,registry_status:"configured",configured_source_sha:"a".repeat(40),provider_connectivity:"not_checked",configuration:{circleci_token_present:true,event_store_binding_present:false}});
+    for(const secret of ["circle-secret","web-secret","hook-secret"])expect(data).not.toContain(secret);
+    expect(mock).not.toHaveBeenCalled();
+  });
+  it("reports malformed registry and absent source identity without echoing raw config",async()=>{
+    const response=await worker.fetch(request("/api/v1/runtime"),{...env,ZNECT_PROJECT_REGISTRY:"private invalid registry",BUILD_SOURCE_SHA:"wrong value"},ctx);
+    const data=await response.text();
+    expect(JSON.parse(data)).toMatchObject({registry_status:"invalid",project_count:null,configured_source_sha:null,provider_connectivity:"not_checked"});
+    expect(data).not.toContain("private invalid registry");
+  });
+  it("never exposes a MCP route and never contacts CircleCI for it",async()=>{
+    const f=vi.fn();vi.stubGlobal("fetch",f);
+    for(const method of ["GET","POST","DELETE"]) expect((await worker.fetch(request("/mcp",method),env,ctx)).status).toBe(404);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("requires a web credential and returns registered projects without MCP config",async()=>{
+    const f=vi.fn();vi.stubGlobal("fetch",f);
+    expect((await worker.fetch(request("/api/v1/projects","GET","wrong"),env,ctx)).status).toBe(401);
+    const response=await worker.fetch(request("/api/v1/projects"),env,ctx);
+    expect(response.status).toBe(200);
+    const body=await response.text();
+    expect(body).toContain("forge");expect(body).not.toContain("circle-secret");expect(f).not.toHaveBeenCalled();
+  });
+  it("rejects writes and fails closed when limiter unavailable",async()=>{
+    expect((await worker.fetch(request("/api/v1/projects","POST"),env,ctx)).status).toBe(405);
+    expect((await worker.fetch(request("/api/v1/projects"),{...env,API_RATE_LIMITER:undefined as any},ctx)).status).toBe(503);
+  });
+  it("rejects unsigned webhook ingress",async()=>{
+    const response=await worker.fetch(new Request("https://bridge.example/webhooks/circleci",{method:"POST",headers:{"content-type":"application/json"},body:"{}"}),{...env,EVENT_STORE:{} as any},ctx);
+    expect(response.status).toBe(401);
+  });
+});

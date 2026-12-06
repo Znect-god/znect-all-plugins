@@ -1,0 +1,118 @@
+// Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
+import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest} from "../scripts/configured-relay.mjs";
+import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
+import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
+import {readBoundedJson,discardResponseBody} from "./security";
+import {NetworkBudget} from "./network-budget";
+
+export interface ConfiguredRelayEnv extends ReadApiEnv {
+  ZNECT_PRIVATE_RELAY_ENABLED?:string;
+  ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?:string;
+  ZNECT_RELAY_POLICY?:string;
+}
+function routeConnection(registry:ReturnType<typeof loadProjectRegistry>,route:ConfiguredRoute){
+      const project=findProject(registry,route.project_id);
+      if(!project||!project.repositories.some(x=>x.fullName.toLowerCase()===route.recipe_repository.toLowerCase()))throw Error("Configured relay route not registered.");
+      const c=selectProjectConnection(project,"circleci",route.connection_id);
+      if(!c.projectSlug)throw Error("Configured relay route not registered.");
+      if(/^(?:gh|github)\//i.test(c.projectSlug)&&c.projectSlug.toLowerCase().replace(/^github\//,"gh/")!=="gh/"+route.recipe_repository.toLowerCase())
+        throw Error("Configured relay route not registered.");
+      return c;
+}
+
+/** Operator-only bounded summary. No network, identifiers, configuration values or source claim. */
+export function summarizeConfiguredRelay(env:ConfiguredRelayEnv){
+ const empty={schema_version:1,policy_state:"absent",route_count:0,bound_route_count:0,registered_route_count:0,shared_main_route_count:0,source_attribution:"unverified",relay_enabled:env.ZNECT_PRIVATE_RELAY_ENABLED==="true"};
+ try{
+  const raw=readConfigText(env,"ZNECT_RELAY_POLICY");
+  if(raw===undefined)return empty;
+  const policy=parseRelayPolicy(raw);
+  const registry=loadProjectRegistry(readConfigText(env,"ZNECT_PROJECT_REGISTRY"));
+  let registered=0;
+  for(const route of policy.routes){try{routeConnection(registry,route);registered++;}catch{/* only count; never emit errors */}}
+  return {...empty,policy_state:"valid",route_count:policy.routes.length,bound_route_count:policy.routes.filter(r=>r.product!==undefined||r.recipe_bindings!==undefined||r.api_bindings!==undefined).length,registered_route_count:registered,shared_main_route_count:policy.routes.filter(r=>r.branches?.includes("main")||r.branch_prefixes.some(p=>"main".startsWith(p))).length};
+ }catch{return {...empty,policy_state:"invalid"};}
+}
+/** Compare a trusted expected canonical policy digest without returning the actual digest or policy. */
+export async function compareConfiguredRelayPolicy(env:ConfiguredRelayEnv,expected:string):Promise<boolean>{
+ if(!/^[a-f0-9]{64}$/.test(expected)||expected.length!==64)return false;
+ try{
+  const raw=readConfigText(env,"ZNECT_RELAY_POLICY");
+  if(raw===undefined)return false;
+  const policy=parseRelayPolicy(raw);
+  const canonical=(value:unknown):string=>{
+   if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
+   if(value!==null&&typeof value==="object"){
+    const obj=value as Record<string,unknown>;
+    return "{"+Object.keys(obj).sort().map(k=>JSON.stringify(k)+":"+canonical(obj[k])).join(",")+"}";
+   }
+   return JSON.stringify(value);
+  };
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonical(policy))));
+  let different=0;
+  for(let i=0;i<digest.length;i++)different|=digest[i]^Number.parseInt(expected.slice(i*2,i*2+2),16);
+  return different===0;
+ }catch{return false;}
+}
+export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
+  if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
+  try{
+    const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
+    if(!token||!env.CIRCLECI_TOKEN||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))
+      throw Error("Configured relay credential invalid.");
+    const registryRaw=readConfigText(env,"ZNECT_PROJECT_REGISTRY");
+    const registry=loadProjectRegistry(registryRaw);
+    const getConnection=(route:ConfiguredRoute)=>routeConnection(registry,route);
+    // One provider budget per scheduled request: 40 external CI reads total,
+    // reserving up to seven GitHub reads/writes for inbox and selected sink.
+    const providerBudget=new NetworkBudget();
+    const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
+      CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:registryRaw,ZNECT_BUILD_GITHUB_TOKEN:token};
+    // The origin is a local Request parsing placeholder; no external loopback call.
+    const internal=async(path:string,route:ConfiguredRoute,max:number)=>{
+      getConnection(route);
+      const query=new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id});
+      const diagnostic=path.startsWith("/api/v1/diagnostics/");
+      let response:Response;
+      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv,undefined,providerBudget);}
+      catch(error){if(diagnostic)throw new ConfiguredDiagnosticUnavailable("network_failed");throw error;}
+      if(!response.ok){
+        if(!diagnostic){await discardResponseBody(response);throw Error("Configured relay run list unavailable.");}
+        let code=response.status===429?"rate_limited":response.status===401||response.status===403?"access_denied":response.status===404?"resource_unavailable":response.status===413?"response_limit":"provider_unavailable";
+        if(response.status===502){
+          try{const data=await readBoundedJson<{code?:unknown}>(response,4096);if(typeof data?.code==="string")code=data.code;}
+          catch{/* retain fixed classification */}
+        }else await discardResponseBody(response);
+        throw new ConfiguredDiagnosticUnavailable(code);
+      }
+      // A malformed success response remains a hard failure, never an unavailable report.
+      return readBoundedJson<unknown>(response,max);
+    };
+    const legacy=async(id:string,values=false):Promise<unknown>=>{
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Configured relay provider identity mismatch.");
+      const response=await fetch("https://circleci.com/api/v2/pipeline/"+id+(values?"/values":""),{method:"GET",headers:{"Circle-Token":env.CIRCLECI_TOKEN,Accept:"application/json"},redirect:"manual",signal:providerBudget.begin(AbortSignal.timeout(10000))});
+      if(!response.ok){await discardResponseBody(response);throw Error("Configured relay revision lookup unavailable.");}
+      return readBoundedJson<unknown>(response,65536,providerBudget);
+    };
+    const resolveRevision=async(run:ConfiguredRun,route:ConfiguredRoute,request:ConfiguredRequest)=>{
+      const projectSlug=getConnection(route).projectSlug!;
+      const pipeline=await legacy(run.id);
+      // Opaque slugs and absent VCS fields need full independent repository/branch identity.
+      const vcs=(pipeline as {vcs?:{branch?:string;revision?:string}}|null)?.vcs;
+      const needsValues=!/^(?:gh|github)\//i.test(projectSlug)||!vcs?.branch||!vcs?.revision;
+      const values=needsValues?await legacy(run.id,true):undefined;
+      return verifyConfiguredRevision({run,pipeline,values,route,projectSlug,request});
+    };
+    const result=await runConfiguredRelay({enabled:true,policyRaw:readConfigText(env,"ZNECT_RELAY_POLICY"),now,githubToken:token,
+      validateRoute:route=>{getConnection(route);},
+      readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
+      resolveRevision,
+      readDiagnostic:(route,run)=>internal("/api/v1/diagnostics/"+run.id+(route.mode==="observed"?"?mode=observed":""),route,524288)});
+    const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal"]);
+    console.log("configured-private-relay:",allowed.has(result.status)?result.status:"unknown_status");
+  }catch{
+    // Do not leak credentials, raw provider errors, private request content or paths.
+    console.error("configured-private-relay: failed");
+    throw Error("Configured private relay failed.");
+  }
+}

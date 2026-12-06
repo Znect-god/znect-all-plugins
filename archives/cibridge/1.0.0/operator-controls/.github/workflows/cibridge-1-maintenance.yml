@@ -1,0 +1,248 @@
+name: Cibridge 1.0 exact maintenance validation (no deploy)
+on:
+  push:
+    branches: [ci-bridge-2.0]
+    paths: ['.github/cibridge-1-maintenance-check.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cibridge-1-maintenance-validation
+  cancel-in-progress: false
+jobs:
+  public-upload-preview-activate:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-public]') && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: znect-cloudflare-public-candidate
+      cancel-in-progress: false
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate controller and original activation evidence without Cloudflare credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node --check .github/scripts/cibridge-1-public-activate.mjs
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47301312992 > "$RUNNER_TEMP/maintenance-source-run.json"
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47304461628 > "$RUNNER_TEMP/maintenance-original-run.json"
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47304461628/jobs > "$RUNNER_TEMP/maintenance-original-jobs.json"
+          node -e 'const t=process.env.RUNNER_TEMP,a=require(t+"/maintenance-source-run.json"),b=require(t+"/maintenance-original-run.json"),j=require(t+"/maintenance-original-jobs.json");if(a.head_sha!=="e126c198b1cb51b9d4219893585e529d0ef3cca2"||b.head_sha!=="2eb65bfd17ca76c3572e52f359b2fe6a2481a635"||[a,b].some(r=>r.status!=="completed"||r.conclusion!=="success"||r.run_attempt!==1)||!j.jobs.some(x=>x.name==="original-preview-activate"&&x.conclusion==="success"&&x.steps.some(s=>s.name==="Stage at zero traffic, verify historical log, activate or rollback"&&s.conclusion==="success")))process.exit(1)'
+      - name: Verify existing public candidate and completed preview receipt (no rebuild or upload)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47305059435 > "$RUNNER_TEMP/public-preview-run.json"
+          gh api --allow-escape-sequences repos/Znect-god/znect-all-plugins/actions/jobs/144945845582/logs > "$RUNNER_TEMP/public-preview-receipt.log"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; const t=process.env.RUNNER_TEMP,r=JSON.parse(readFileSync(t+"/public-preview-run.json")),lines=readFileSync(t+"/public-preview-receipt.log","utf8").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,"").split("\n"),extract=k=>{const found=lines.filter(x=>x.includes("{\""+k+"\":"));if(found.length!==1)throw Error("receipt_missing");return JSON.parse(found[0].slice(found[0].indexOf("{\""+k+"\":")))[k]};const a=extract("public_hosted_auth_preview"),u=extract("public_maintenance_upload_verified"),rb=extract("public_rollback_verified");if(r.head_sha!=="1b54131ed7310947db7896a765079af5f86f13df"||r.run_attempt!==1||r.status!=="completed"||r.conclusion!=="failure"||a.source_sha!=="32b18c7ac1b18e43fbdd69fde8b4be2838c90745"||a.live_complete!==true||Object.keys(a.checks).length!==20||!Object.values(a.checks).every(x=>x.status==="passed")||Object.keys(a.cleanup).length!==4||!Object.values(a.cleanup).every(x=>x==="confirmed")||u.version!=="605e3e1d-34f4-439f-ab51-e6ed877499a5"||u.module_sha256!=="ca8468d689bbd4c0fe79f76afc00162a8b27b31034d48cdea381f56a00d87a8c"||u.source_sha!==a.source_sha||rb!==true||!lines.some(x=>x.includes("PUBLIC MAINTENANCE STOPPED: independent_scope_unconfirmed")))process.exit(1);console.log("Existing public upload, exact 20/20 auth preview and cleanup, rollback receipt verified.")'
+      - name: Preview existing public candidate, verify independent large log, activate or rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: node .github/scripts/cibridge-1-public-activate.mjs
+  original-preview-activate:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-original]') && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    concurrency:
+      group: znect-cloudflare-public-candidate
+      cancel-in-progress: false
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate exact maintenance operation
+        run: node --check .github/scripts/cibridge-1-original-activate.mjs
+      - name: Verify previous exact bundle digest check (no duplicate build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47304174444 > "$RUNNER_TEMP/maintenance-digest-run.json"
+          gh api repos/Znect-god/znect-all-plugins/actions/runs/47304174444/jobs > "$RUNNER_TEMP/maintenance-digest-jobs.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/maintenance-digest-run.json"),j=require(process.env.RUNNER_TEMP+"/maintenance-digest-jobs.json");if(r.head_sha!=="2e9d92aad0aafd44ac298292bb19a39e468cf8a1"||r.run_attempt!==1||r.status!=="completed"||r.conclusion!=="failure"||!j.jobs.some(x=>x.name==="original-preview-activate"&&x.steps.some(s=>s.name==="Reproduce already uploaded exact bundle without credentials"&&s.conclusion==="success")))process.exit(1)'
+      - name: Stage at zero traffic, verify historical log, activate or rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+        run: node .github/scripts/cibridge-1-original-activate.mjs
+  upload-inactive-1-0:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-upload]') && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: znect-cloudflare-public-candidate
+      cancel-in-progress: false
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate controller and exact prior evidence without Cloudflare credentials
+        env:
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+        run: |
+          node --check .github/scripts/cibridge-1-maintenance-upload.mjs
+          node .github/scripts/cibridge-1-maintenance-upload.mjs --self-test
+          node .github/scripts/cibridge-1-maintenance-upload.mjs --verify-evidence
+      - uses: actions/checkout@v4
+        with:
+          ref: 101b1cb14fbacd2c07e56f21ab60e818534d1fd6
+          path: maintenance-original
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4b195f55957cc9f656465434eb3f9d419c8323c3
+          path: maintenance-public
+          persist-credentials: false
+      - name: Rebuild exact original bundle without Cloudflare credentials
+        working-directory: maintenance-original/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "101b1cb14fbacd2c07e56f21ab60e818534d1fd6"
+          npm ci
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
+      - name: Rebuild exact public bundle without Cloudflare credentials
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "4b195f55957cc9f656465434eb3f9d419c8323c3"
+          npm ci
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/maintenance-public"
+      - name: Upload inactive 1.0 versions with active binding inheritance only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node .github/scripts/cibridge-1-maintenance-upload.mjs
+  read-only-preflight:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-inspect]') && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: znect-cloudflare-public-candidate
+      cancel-in-progress: false
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Require exact read-only request and test current Work reader without credentials
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/cibridge-1-maintenance-check.json"
+          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({"operation":"inspect-1.0-outage-maintenance-baseline","request_id":"cibridge-1-outage-preflight-20261204","public_source":"4b195f55957cc9f656465434eb3f9d419c8323c3","original_source":"101b1cb14fbacd2c07e56f21ab60e818534d1fd6","validation_run":47368377221}))process.exit(1)'
+          node --check .github/scripts/cibridge-web-read.mjs
+          node .github/scripts/cibridge-web-read.mjs --self-test
+          node --check .github/scripts/cibridge-1-maintenance-inspect.mjs
+      - name: Inspect exact existing active and inactive Worker versions (GET only)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node .github/scripts/cibridge-1-maintenance-inspect.mjs
+  exact-maintenance:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && contains(github.event.head_commit.message, '[cibridge-1-check]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact control revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate exact one-shot source pins
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/cibridge-1-maintenance-check.json"
+          node -e 'const q=require("./.github/cibridge-1-maintenance-check.json");if(JSON.stringify(q)!==JSON.stringify({operation:"validate-1.0-outage-recovery",public_source:"4b195f55957cc9f656465434eb3f9d419c8323c3",original_source:"101b1cb14fbacd2c07e56f21ab60e818534d1fd6"}))process.exit(1)'
+          git merge-base --is-ancestor 4b195f55957cc9f656465434eb3f9d419c8323c3 "$GITHUB_SHA"
+          git merge-base --is-ancestor 101b1cb14fbacd2c07e56f21ab60e818534d1fd6 "$GITHUB_SHA"
+      - name: Checkout exact public 1.0 candidate
+        uses: actions/checkout@v4
+        with:
+          ref: 4b195f55957cc9f656465434eb3f9d419c8323c3
+          path: maintenance-public
+          persist-credentials: false
+      - name: Checkout exact original 1.0 candidate
+        uses: actions/checkout@v4
+        with:
+          ref: 101b1cb14fbacd2c07e56f21ab60e818534d1fd6
+          path: maintenance-original
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Exact original 1.0 types, tests, audit and dry-run
+        working-directory: maintenance-original/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "101b1cb14fbacd2c07e56f21ab60e818534d1fd6"
+          node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
+          npm ci
+          npm audit --audit-level=high
+          # Exact Wrangler config runs npm run check as its custom build.
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/maintenance-original"
+          test -s "$RUNNER_TEMP/maintenance-original/index.js"
+      - name: Exact public 1.0 types, tests, audit and dry-run
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "4b195f55957cc9f656465434eb3f9d419c8323c3"
+          node -e 'if(require("./package.json").version!=="1.0.0")process.exit(1)'
+          npm ci
+          npm audit --audit-level=high
+          # Exact Wrangler config runs npm run check as its custom build.
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/maintenance-public"
+          test -s "$RUNNER_TEMP/maintenance-public/public-worker.js"
+      - name: Actual local public isolation and legacy binding regression
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          node scripts/workerd-public-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js"
+          node scripts/workerd-legacy-persistence-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js" "$RUNNER_TEMP/maintenance-original/index.js"
+      - name: Actual local 5.65 MB large-log acceptance
+        working-directory: maintenance-public/plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          cp "$GITHUB_WORKSPACE/.github/scripts/cibridge-1-large-log-smoke.mjs" scripts/maintenance-large-log-smoke.mjs
+          node scripts/maintenance-large-log-smoke.mjs "$RUNNER_TEMP/maintenance-public/public-worker.js" "$RUNNER_TEMP/maintenance-original/index.js"
+      - name: Record exact acceptance (not deployment)
+        run: |
+          node -e 'console.log(JSON.stringify({maintenance_1_0_validation:true,public_source:"4b195f55957cc9f656465434eb3f9d419c8323c3",original_source:"101b1cb14fbacd2c07e56f21ab60e818534d1fd6",deployed:false,provider_live_verified:false}))'
