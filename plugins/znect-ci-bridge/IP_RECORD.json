@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "06ce9edc420fbb22447522f1a793bd011c740aa8",
+    "license_git_blob_sha1": "06d634df2aaee4982e14b43fb6f11f5d2fe6f4d9",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "06ce9edc420fbb22447522f1a793bd011c740aa8",
+    "license_git_blob_sha1": "06d634df2aaee4982e14b43fb6f11f5d2fe6f4d9",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "3cfbd0493c140ac9bbde7634fe731bd7b410efca",
+    "catalog_git_blob_sha1": "d0796039fd92091419d6aa036cdee3fb53ce5f71",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -662,6 +662,25 @@
           "archive_sha256": "4f491a7ce9a5044f81808733eb033f046fc93ef53694eb52639784174d9bc818",
           "independently_downloaded": false
         }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "f4b8a44f16a40e8085a0d34843b1732a41e87a86",
+        "harness": "research/e9/streamguard-provenance-prepare.mjs",
+        "git_blob": "6a0bf24a291e6bccd936006ee4f441eb755fc746",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-provenance-workerd.mjs",
+            "git_blob": "23055c629795321e5bb394f9da189d210e613149"
+          },
+          {
+            "path": "research/e9/streamguard-oauth-count-workerd.mjs",
+            "git_blob": "8f6ccd090de52660792137db0140c3f19c89957b"
+          }
+        ],
+        "evidence_status": "CI_PENDING",
+        "decision": "Exact materialized-response gate exported only in fixture bundle: compare prior candidate against repeated provenance check after final session lookup. 34 target synthetic-dispatch/lookup cases in actual workerd, including expected prior late observation violation counterexamples; no external exploit demonstrated. Actual OAuth binding-call accounting using pinned prior OAuth candidate and harness, 24 target rows, counts session, OAuth storage, quota, admission/read separately; not billed subrequests. No new grant or adoption."
       }
     ]
   }

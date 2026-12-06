@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "0adaeb017b97008bd8446cd696e0015593f79472",
+      "guide_git_blob_sha1": "25053ab7ace832b282609103083d7fff7acb8b2d",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -469,6 +469,25 @@
             "archive_sha256": "4f491a7ce9a5044f81808733eb033f046fc93ef53694eb52639784174d9bc818",
             "independently_downloaded": false
           }
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "f4b8a44f16a40e8085a0d34843b1732a41e87a86",
+          "harness": "research/e9/streamguard-provenance-prepare.mjs",
+          "git_blob": "6a0bf24a291e6bccd936006ee4f441eb755fc746",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-provenance-workerd.mjs",
+              "git_blob": "23055c629795321e5bb394f9da189d210e613149"
+            },
+            {
+              "path": "research/e9/streamguard-oauth-count-workerd.mjs",
+              "git_blob": "8f6ccd090de52660792137db0140c3f19c89957b"
+            }
+          ],
+          "evidence_status": "CI_PENDING",
+          "decision": "Exact materialized-response gate exported only in fixture bundle: compare prior candidate against repeated provenance check after final session lookup. 34 target synthetic-dispatch/lookup cases in actual workerd, including expected prior late observation violation counterexamples; no external exploit demonstrated. Actual OAuth binding-call accounting using pinned prior OAuth candidate and harness, 24 target rows, counts session, OAuth storage, quota, admission/read separately; not billed subrequests. No new grant or adoption."
         }
       ]
     },

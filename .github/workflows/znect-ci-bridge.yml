@@ -352,6 +352,43 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research StreamGuard provenance controls and OAuth binding accounting
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-provenance-count]')
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/streamguard-provenance-base"
+          strict="$RUNNER_TEMP/streamguard-provenance-strict"
+          oauth="$RUNNER_TEMP/streamguard-provenance-oauth"
+          for file in streamguard-provenance-prepare streamguard-provenance-workerd streamguard-oauth-count-workerd; do node --check "research/e9/$file.mjs"; done
+          node research/e9/streamguard-provenance-prepare.mjs "$PWD" "$base" "$strict" | tee "$RUNNER_TEMP/streamguard-provenance-prepare.json"
+          node research/e9/streamguard-oauth-final-prepare.mjs "$PWD" "$oauth" | tee "$RUNNER_TEMP/streamguard-count-oauth-prepare.json"
+          for candidate in "$base" "$strict" "$oauth"; do
+            ln -s "$PWD/node_modules" "$candidate/node_modules"
+            (
+              cd "$candidate"
+              ./node_modules/.bin/tsc --noEmit
+              node -e 'const fs=require("node:fs"),p="wrangler.public.toml",s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));'
+              ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$candidate/bundle"
+            )
+          done
+          node research/e9/streamguard-provenance-workerd.mjs "$base/bundle/public-worker.js" "$strict/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-provenance-workerd.json"
+          node research/e9/streamguard-oauth-count-workerd.mjs "$RUNNER_TEMP/public-worker/public-worker.js" "$oauth/bundle/public-worker.js" "$RUNNER_TEMP/streamguard-oauth-count-workerd.json"
+          test "$(git hash-object src/public-sessions.ts)" = 03801a35c59bbfae0618c28eef22cf039ce4a848
+          test "$(git hash-object src/public-oauth.ts)" = b6706c4694bf1a6a155a68ffa9cf9ec44ff4ca87
+      - name: Retain StreamGuard provenance and OAuth accounting receipts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-provenance-count]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: streamguard-provenance-count-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/streamguard-provenance-prepare.json
+            ${{ runner.temp }}/streamguard-count-oauth-prepare.json
+            ${{ runner.temp }}/streamguard-provenance-workerd.json
+            ${{ runner.temp }}/streamguard-oauth-count-workerd.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Record actual combined Worker bundle evidence (not legal approval)
         run: |
           mkdir "$RUNNER_TEMP/combined-bundle-evidence"

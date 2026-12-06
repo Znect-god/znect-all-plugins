@@ -286,3 +286,6 @@ StreamGuard materialized response reuse research (06.12.2026): research/e9/strea
 
 
 StreamGuard materialized response local research evidence (06.12.2026): research/e9/streamguard-materialized-response-ci-20261206.json blob bcfe01ad860caa22f6be0b62b09a5394d147241e, 46 expected-outcome rows, no product adoption or new commercial grant. Supplemental code, output and guide text remain research only; prior source allowlist and ZTAL-1.0 permissions unchanged.
+
+
+StreamGuard provenance and OAuth accounting research (06.12.2026): research/e9/streamguard-provenance-prepare.mjs blob 6a0bf24a291e6bccd936006ee4f441eb755fc746, research/e9/streamguard-provenance-workerd.mjs blob 23055c629795321e5bb394f9da189d210e613149, research/e9/streamguard-oauth-count-workerd.mjs blob 8f6ccd090de52660792137db0140c3f19c89957b. Research only, evidence pending; no new commercial grant or production adoption. Existing source allowlist and ZTAL-1.0 permissions unchanged.
