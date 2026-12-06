@@ -60,9 +60,9 @@ function jobLogChoiceLabel(item,translate){
 // Capability is accepted only from the authenticated bridge response.
 function hasArtifactCatalogV2(info){
  var p=info?.diagnostic_protocol,c=p?.artifact_catalog_v2;
- return info?.service==="znect-ci-bridge"&&info?.client_authentication==="verified_for_this_request"&&
-  Array.isArray(p?.artifact_catalog_versions)&&p.artifact_catalog_versions.includes(2)&&
-  c?.max_observed_rows===1000&&c.max_page_rows===40&&c.stateless_refetch===true&&c.snapshot_required_for_continuation===true;
+ if(!Array.isArray(p?.artifact_catalog_versions)||!p.artifact_catalog_versions.includes(2))return false;
+ if(info?.service!=="znect-ci-bridge"||info?.client_authentication!=="verified_for_this_request"||c?.max_observed_rows!==1000||c.max_page_rows!==40||c.stateless_refetch!==true||c.snapshot_required_for_continuation!==true)throw Error("Invalid artifact catalog page.");
+ return true;
 }
 function artifactCatalogArgs(previous,offset){
  var args={catalog_version:2,catalog_limit:40,catalog_offset:offset??0};
@@ -74,7 +74,7 @@ function validateArtifactCatalogPage(data,args,previous){
  if(data?.response_truncated===true||!c||c.format!=="artifact-catalog-v2"||!Array.isArray(rows)||
   typeof c.snapshot!=="string"||!/^[a-f0-9]{64}$/.test(c.snapshot)||c.offset!==offset||c.page_limit!==limit||
   !jobInteger(c.observed_total,1000)||!jobInteger(c.source_observed_rows,1000)||!jobInteger(c.excluded_rows,1000)||
-  c.source_observed_rows!==c.observed_total+c.excluded_rows||rows.length!==Math.min(limit,c.observed_total-offset)||
+  c.source_observed_rows!==c.observed_total+c.excluded_rows||offset>c.observed_total||(offset===c.observed_total&&offset!==0)||rows.length!==Math.min(limit,c.observed_total-offset)||
   c.end_offset!==offset+rows.length||c.next_offset!==(c.end_offset<c.observed_total?c.end_offset:null)||
   c.stateless_refetch!==true||c.selection_authority!==false||c.provider_catalog_complete!==false||
   typeof c.provider_pagination_verified!=="boolean"||
