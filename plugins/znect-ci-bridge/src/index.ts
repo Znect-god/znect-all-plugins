@@ -489,13 +489,13 @@ function createServer(env: Env, oauth=false) {
   server.registerTool(
     "list_job_artifacts",
     {
-      description: "List artifact metadata. Optional download_info=descriptor-v1 with explicit project and connection describes eligible opaque binary transfers through separately authorized Web REST; never returns bytes, presigned URLs or a download grant. Read-only.",
+      description: "List artifact metadata. Optional download_info=descriptor-v1 with explicit project and connection describes eligible opaque binary transfers through separately authorized Web REST; never returns bytes, presigned URLs or a download grant. Opt-in catalog_version=2 returns bounded pages; pass catalog_snapshot and next_offset for continuation, with explicit project and connection. Read-only.",
       annotations: { readOnlyHint: true },
       ...(oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:["ci:read"]}]}}:{}),
-      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid(), download_info:z.literal("descriptor-v1").optional() }
+      inputSchema: { project_id: z.string().min(2).max(63), connection_id: z.string().min(2).max(63).optional(), job_id: z.string().uuid(), download_info:z.literal("descriptor-v1").optional(),catalog_version:z.literal(2).optional(),catalog_offset:z.number().int().min(0).max(1000).optional(),catalog_limit:z.number().int().min(1).max(40).optional(),catalog_snapshot:z.string().regex(/^[a-f0-9]{64}$/).optional() }
     },
-    async ({ project_id, connection_id, job_id, download_info }) => {
-      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/artifacts",{project_id,connection_id,download_info},undefined,85000);
+    async ({job_id,...args}) => {
+      return read("/api/v1/jobs/"+encodeURIComponent(job_id)+"/artifacts",args,undefined,85000);
     }
   );
 
