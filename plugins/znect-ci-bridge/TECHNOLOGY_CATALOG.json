@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "1463f6c8dbea7a2ed359700c3f00d507beb9d035",
+      "guide_git_blob_sha1": "10bff29e477c1ff091198e6c96b87636bf02d1fc",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -346,6 +346,25 @@
           "raw_archive": "research/e9/streamguard-atomic-range-20261206.tar.xz",
           "raw_archive_blob": "9122091ef10e1950354fc0e5483b93c29362b0b4",
           "decision": "26 native actual Standard route fixture controls PASS; 2/3→1 source reads for moderate ASCII logs with exact full snapshot/output parity. Existing full envelope gates retained. Wider range API not adopted, no final reauthorization or strict new candidate/hosted/client acceptance."
+        },
+        {
+          "status": "RESEARCH",
+          "commercial_grant": false,
+          "source_revision": "648d8ac27aea83e1d28b08c4630b13fccaa61195",
+          "harness": "research/e9/streamguard-final-auth-prepare.mjs",
+          "git_blob": "99e42d145917b65d00df906e15a8590ccb887467",
+          "additional_harnesses": [
+            {
+              "path": "research/e9/streamguard-final-auth-workerd.mjs",
+              "git_blob": "3fa9aab984190e848efa7eab55ca1b4835bb8318"
+            },
+            {
+              "path": "research/e9/streamguard-final-authorization-model.mjs",
+              "git_blob": "1ff6dbd230492a99495a80db3991845221fbc122"
+            }
+          ],
+          "evidence_status": "WORKER_CI_PENDING",
+          "decision": "34 synthetic virtual-time cases passed previously; actual SQLite Worker and strict isolated candidate tests authored, first run 47613694115 stopped before research due to stale guide identity in previous documentation commit 0cbfc4f7. Existing grant unchanged; no production adoption; experimental appendix expressly excluded from new grant."
         }
       ]
     },

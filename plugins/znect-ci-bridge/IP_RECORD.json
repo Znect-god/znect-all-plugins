@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "9850b77230c3805a68ad0a985d552d2ed3acd9f7",
+    "license_git_blob_sha1": "e1ca40638e8895024d90dafc7873a404537b3a4b",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "9850b77230c3805a68ad0a985d552d2ed3acd9f7",
+    "license_git_blob_sha1": "e1ca40638e8895024d90dafc7873a404537b3a4b",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "63c0ff44531add902802320c311bef47e0153736",
+    "catalog_git_blob_sha1": "70962f04ca7ba4a33ad5dc9fb561612806d9cec3",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -539,6 +539,25 @@
         "raw_archive": "research/e9/streamguard-atomic-range-20261206.tar.xz",
         "raw_archive_blob": "9122091ef10e1950354fc0e5483b93c29362b0b4",
         "decision": "26 native actual Standard route fixture controls PASS; 2/3→1 source reads for moderate ASCII logs with exact full snapshot/output parity. Existing full envelope gates retained. Wider range API not adopted, no final reauthorization or strict new candidate/hosted/client acceptance."
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "648d8ac27aea83e1d28b08c4630b13fccaa61195",
+        "harness": "research/e9/streamguard-final-auth-prepare.mjs",
+        "git_blob": "99e42d145917b65d00df906e15a8590ccb887467",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-final-auth-workerd.mjs",
+            "git_blob": "3fa9aab984190e848efa7eab55ca1b4835bb8318"
+          },
+          {
+            "path": "research/e9/streamguard-final-authorization-model.mjs",
+            "git_blob": "1ff6dbd230492a99495a80db3991845221fbc122"
+          }
+        ],
+        "evidence_status": "WORKER_CI_PENDING",
+        "decision": "34 synthetic virtual-time cases passed previously; actual SQLite Worker and strict isolated candidate tests authored, first run 47613694115 stopped before research due to stale guide identity in previous documentation commit 0cbfc4f7. Existing grant unchanged; no production adoption; experimental appendix expressly excluded from new grant."
       }
     ]
   }
