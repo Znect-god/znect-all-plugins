@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "980f6ee9f3fe8eef30af4b691889affa1ee46878",
+    "license_git_blob_sha1": "5bfe72db7371a297760bda642654f32f8a2def55",
     "license_terms_changed": true,
     "entries": [
       {
@@ -178,10 +178,10 @@
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "980f6ee9f3fe8eef30af4b691889affa1ee46878",
+    "license_git_blob_sha1": "5bfe72db7371a297760bda642654f32f8a2def55",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
     "catalog_revision": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
-    "catalog_git_blob_sha1": "7e09f13b084e4d050ac5ffad04e82e80bb52a906",
+    "catalog_git_blob_sha1": "9ddd5ee4934ec1259933c45fc6f7039432e1d31a",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -800,6 +800,39 @@
           "artifact_id": 15974263519,
           "source_revision": "f3777aa2b4d4fa954a63122806988ca793a7b451",
           "archive_sha256": "8b869ef3137070fbd3cd8ca2157d7729c0e3192cb6d37bf941b1a3118e4ee33c",
+          "independently_downloaded": false
+        }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "5e1e1484c98af795fc89249d69bd3c1b43053316",
+        "harness": "research/e9/streamguard-oauth-lifecycle-workerd.mjs",
+        "git_blob": "3629b513a3635001d1ea11048fac03063ad59726",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-gate-prepare.mjs",
+            "git_blob": "f104d73f69e1b9f8b08ea0b1e9559635b8d77a2c"
+          }
+        ],
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "Actual alias promotion/saved replacement deny stale in-flight log; new consent and source independence pass. Eight injected final parent read faults deny 401/503, transient recovery passes. 20 rows +16 controls. Synthetic expiry metadata, not natural expiry; no new grant or adoption.",
+        "receipt": "research/e9/streamguard-oauth-lifecycle-ci-20261206.json",
+        "receipt_blob": "23216365cd9d5ba14c557013e6ec35d6e574dcf4",
+        "candidate_source_sha256": "ec4fdd78eff577f7afbc97b8af3e6035884ef35c39f3689ff00015bd2bc2303f",
+        "additional_candidate_sources": {
+          "src/public-sessions.ts": "5aaba309795337c1ae1ebdaef407466282424acd146d5f4de9f3c6b6c0e688e7",
+          "src/read-api.ts": "90081779077beb42cca292a3f3e1e59d65ccc43bc6eacb565c14f43b9f63ec33",
+          "src/index.ts": "ae464b105af56b6feed0b80e8d641a4fdb97c4a49a82f1359d412cd18b0142cc",
+          "src/github-actions-mcp.ts": "e7effc5d76458092b3afb45e5268c7e49e147477295190c5c459d803100e9937",
+          "src/public-oauth.ts": "ec4fdd78eff577f7afbc97b8af3e6035884ef35c39f3689ff00015bd2bc2303f"
+        },
+        "ci_receipt": {
+          "run_id": 47619912066,
+          "job_id": 145988425591,
+          "artifact_id": 15975615163,
+          "source_revision": "5e1e1484c98af795fc89249d69bd3c1b43053316",
+          "archive_sha256": "25d0195861683dafd885c86e2a5765544270f767ed82a27f2c56cc4eb6ada8f4",
           "independently_downloaded": false
         }
       }
