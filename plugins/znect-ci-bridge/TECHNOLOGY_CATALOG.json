@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "25053ab7ace832b282609103083d7fff7acb8b2d",
+      "guide_git_blob_sha1": "dfe1e994ccb2db11f91c8fd49b7fa5f5cdd9a7f3",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -486,8 +486,29 @@
               "git_blob": "8f6ccd090de52660792137db0140c3f19c89957b"
             }
           ],
-          "evidence_status": "CI_PENDING",
-          "decision": "Exact materialized-response gate exported only in fixture bundle: compare prior candidate against repeated provenance check after final session lookup. 34 target synthetic-dispatch/lookup cases in actual workerd, including expected prior late observation violation counterexamples; no external exploit demonstrated. Actual OAuth binding-call accounting using pinned prior OAuth candidate and harness, 24 target rows, counts session, OAuth storage, quota, admission/read separately; not billed subrequests. No new grant or adoption."
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "34 provenance rows in actual workerd with synthetic dispatch/lookup, 24 actual OAuth Worker count rows. Prior candidate allows two injected late observation violations; strengthened recheck denies 503 without marker, no external exploit demonstrated. Observed normal aggregate calls CC temp10→14, saved11→16, GH temp/saved12→16; provider calls unchanged, final library storage +1, session +1, admission +1, quota +1 (CC saved +2); denied saved parent path18 calls. Broad OAuth proof unsuitable for adoption before scoped parent verification and budget accounting. No billed subrequests, runtime costs, hosted/atomic guarantee, new grant or adoption.",
+          "receipt": "research/e9/streamguard-provenance-count-ci-20261206.json",
+          "receipt_blob": "cc8de9de040d5ba77f39c3e2aa9d295550c08205",
+          "candidate_source_sha256": "6ecd803c76de36f831bbbbfeaceb8473e13d92199123f7c7a869b58e6e5d1f1d",
+          "additional_candidate_sources": {
+            "baseline": {
+              "sessions": "579ef0f382b4d1c7d766af1276279caade62b6d73a763014b3326ac1afba5289",
+              "entry": "b95227f04734adaf55dd4fa07baf0352d45569322c3953bbc0af98d19be5eecd"
+            },
+            "strict": {
+              "sessions": "6ecd803c76de36f831bbbbfeaceb8473e13d92199123f7c7a869b58e6e5d1f1d",
+              "entry": "b95227f04734adaf55dd4fa07baf0352d45569322c3953bbc0af98d19be5eecd"
+            }
+          },
+          "ci_receipt": {
+            "run_id": 47616352112,
+            "job_id": 145977249183,
+            "artifact_id": 15974160075,
+            "source_revision": "b43d4406fb665c17e9a45fbbc0526de8e4ac9232",
+            "archive_sha256": "3230461c15988b8138b781d35f9191239ea90e1fc086ea2d4880f268411a82a5",
+            "independently_downloaded": false
+          }
         }
       ]
     },

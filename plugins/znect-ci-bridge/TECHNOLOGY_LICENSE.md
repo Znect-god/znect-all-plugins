@@ -289,3 +289,6 @@ StreamGuard materialized response local research evidence (06.12.2026): research
 
 
 StreamGuard provenance and OAuth accounting research (06.12.2026): research/e9/streamguard-provenance-prepare.mjs blob 6a0bf24a291e6bccd936006ee4f441eb755fc746, research/e9/streamguard-provenance-workerd.mjs blob 23055c629795321e5bb394f9da189d210e613149, research/e9/streamguard-oauth-count-workerd.mjs blob 8f6ccd090de52660792137db0140c3f19c89957b. Research only, evidence pending; no new commercial grant or production adoption. Existing source allowlist and ZTAL-1.0 permissions unchanged.
+
+
+StreamGuard provenance and OAuth accounting local research evidence (06.12.2026): research/e9/streamguard-provenance-count-ci-20261206.json blob cc8de9de040d5ba77f39c3e2aa9d295550c08205, 34 provenance and 24 OAuth expected-outcome rows. Supplemental code, output and guide text research only; no new commercial grant or product adoption, prior source allowlist and ZTAL-1.0 permissions unchanged.
