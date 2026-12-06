@@ -59,7 +59,7 @@
     "source_branch": "ci-bridge-2.0",
     "source_snapshot": "42f3774382630e7f44a8d3f4e4c54b38bfd27975",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "656f51e892f7f60f0dd83551eafbbf4153ee13cb",
+    "license_git_blob_sha1": "255e81e280d96399e73b304c3477d634203f9c99",
     "license_terms_changed": true,
     "entries": [
       {
@@ -171,17 +171,17 @@
       }
     ],
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree recorded below.",
-    "current_document_tree": "83d8b549165572bde63f0fd48d5e9de75a4da606"
+    "current_document_tree": "1e57b088013c86266fbaec7b7bc0fa54d6708230"
   },
   "technology_license": {
     "id": "LicenseRef-ZTAL-1.0",
     "approved_date": "2026-12-05",
     "license_file": "TECHNOLOGY_LICENSE.md",
     "license_revision": "0ba3e50a7bc91e086e3edf4ecfc3bfb38020940e",
-    "license_git_blob_sha1": "656f51e892f7f60f0dd83551eafbbf4153ee13cb",
+    "license_git_blob_sha1": "255e81e280d96399e73b304c3477d634203f9c99",
     "catalog_file": "TECHNOLOGY_CATALOG.json",
-    "catalog_revision": "ed147af2b2af303d964ab77b03fedf351760608e",
-    "catalog_git_blob_sha1": "2b5a18486fcf56e7c3995036add9cc30352cc2e8",
+    "catalog_revision": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
+    "catalog_git_blob_sha1": "7d50b74c37c34000ad8206209b578278d6b2d4ec",
     "source_snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
     "guide_index": "documentation/technologies/README.md",
     "guide_index_git_blob_sha1": "ad3b303338cf70bb69a2d8dfe61f3ac04eb7b79b",
@@ -209,7 +209,7 @@
       "catalog_git_blob_sha1": "a102a2592af22a7b3f526b1387826cb0a486caa9"
     },
     "product_license_git_blob_sha1": "2992ec328f662d5007d646b40f5848704ec56256",
-    "current_document_tree": "7903374b32d49a12130923d1b24b0fa6c87b09a3",
+    "current_document_tree": "1e57b088013c86266fbaec7b7bc0fa54d6708230",
     "license_revision_semantics": "Historical initial grant revision; current relocated license bytes identified by the Git blob and staging tree.",
     "prospective_license": {
       "id": "LicenseRef-ZTAL-1.1",
@@ -734,6 +734,42 @@
           "artifact_id": 15973903300,
           "source_revision": "a5b3f4886bd6a2ed164d58063d84ca4ee1229a0b",
           "archive_sha256": "20f3d0f55b71dae816246dc698b0e894d2508ddf56e69c659699333f6e12c402",
+          "independently_downloaded": false
+        }
+      },
+      {
+        "status": "RESEARCH",
+        "commercial_grant": false,
+        "source_revision": "5f9451512e876c8df84574db1ff98e5bf5fba5e9",
+        "harness": "research/e9/streamguard-oauth-gate-prepare.mjs",
+        "git_blob": "f104d73f69e1b9f8b08ea0b1e9559635b8d77a2c",
+        "additional_harnesses": [
+          {
+            "path": "research/e9/streamguard-oauth-gate-model.mjs",
+            "git_blob": "1e9baca23fe473f5be6dc23cc352b4b8dd4c1643"
+          },
+          {
+            "path": "research/e9/streamguard-oauth-scoped-workerd.mjs",
+            "git_blob": "cfbacd0136eeeec8cd1aff115fd0315b3dec5aca"
+          }
+        ],
+        "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+        "decision": "Explicit initial grant-parent provider/expiry binding, sticky SDK begin/success/error gate, final expiry recheck. 12440 trace/status and 72 binding cases, 30 actual Worker outcome +30 scope controls, same counts as previous scoped. Missing both markers and other acceptance gates open. Fault injection pending. No new commercial grant or adoption.",
+        "receipt": "research/e9/streamguard-oauth-gate-ci-20261206.json",
+        "receipt_blob": "88adb872ab1f509698521276566260fad7110e9a",
+        "candidate_source_sha256": "ec4fdd78eff577f7afbc97b8af3e6035884ef35c39f3689ff00015bd2bc2303f",
+        "additional_candidate_sources": {
+          "src/public-sessions.ts": "5aaba309795337c1ae1ebdaef407466282424acd146d5f4de9f3c6b6c0e688e7",
+          "src/read-api.ts": "90081779077beb42cca292a3f3e1e59d65ccc43bc6eacb565c14f43b9f63ec33",
+          "src/index.ts": "ae464b105af56b6feed0b80e8d641a4fdb97c4a49a82f1359d412cd18b0142cc",
+          "src/github-actions-mcp.ts": "e7effc5d76458092b3afb45e5268c7e49e147477295190c5c459d803100e9937",
+          "src/public-oauth.ts": "ec4fdd78eff577f7afbc97b8af3e6035884ef35c39f3689ff00015bd2bc2303f"
+        },
+        "ci_receipt": {
+          "run_id": 47618515965,
+          "job_id": 145984047402,
+          "artifact_id": 15974064472,
+          "source_revision": "5f9451512e876c8df84574db1ff98e5bf5fba5e9",
           "independently_downloaded": false
         }
       }
