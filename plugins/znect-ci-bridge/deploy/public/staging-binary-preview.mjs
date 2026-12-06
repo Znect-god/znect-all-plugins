@@ -89,8 +89,8 @@ export function validateBatchReceipt(r,profile=LEGACY_PROFILE){
 
 export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},profile=LEGACY_PROFILE,expectedModuleSha=profile.trial.moduleSha256,now=()=>performance.now()}){
  const {source:SOURCE,base:BASE,baseMessage:BASE_MESSAGE,trial:TRIAL}=profile;
- const fpFor=profile===LEGACY_PROFILE?binaryFingerprint:p2Fingerprint;
- const moduleFor=(v,id)=>profile===LEGACY_PROFILE?moduleBytes(v,id):p2ModuleBytes(v,id,id===BASE.version?BASE_MESSAGE:TRIAL.message);
+ const fpFor=profile===LEGACY_PROFILE?binaryFingerprint:(v,enabled)=>p2Fingerprint(v,enabled,profile.source);
+ const moduleFor=(v,id)=>profile===LEGACY_PROFILE?moduleBytes(v,id):p2ModuleBytes(v,id,id===BASE.version?BASE_MESSAGE:TRIAL.message,profile.source);
  const started=now();
  const out={source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,uploaded_version:null,reused_version:null,module_sha256:null,stage_deployment:null,restored_deployment:null,restored_verified:false,preview_passed:false,activated:false,production_changed:false,ordinary_traffic_percent:100,preview_traffic_percent:0,evidence:null,failure:null,restore_failure:null};
  const alloc=(id,next)=>get("/deployments?per_page=1").then(v=>allocation(v,id,next,profile));
@@ -310,6 +310,18 @@ async function probeDeadlineUpload(){
 export const P2_TRIAL=Object.freeze({version:"88219a29-cfd8-4569-84b3-609c82cd64ce",message:P2_UPLOAD_GRANT.request_id,moduleSha256:P2_UPLOAD.moduleSha256,moduleBytes:P2_UPLOAD.moduleBytes});
 export const P2_TRIAL_GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"p2-shared-repair-rest-census-20261206-01",source_sha:P2_UPLOAD.source,baseline_version:P2_UPLOAD.version,baseline_deployment:P2_UPLOAD.deployment,trial_version:P2_TRIAL.version,module_sha256:P2_TRIAL.moduleSha256});
 export const P2_PROFILE=Object.freeze({source:P2_UPLOAD.source,base:Object.freeze({version:P2_UPLOAD.version,deployment:P2_UPLOAD.deployment}),baseMessage:P2_UPLOAD.message,trial:P2_TRIAL,grant:P2_TRIAL_GRANT});
+export const DEADLINE_TRIAL=Object.freeze({version:"8d804737-4842-4383-be2c-602327d5ccbf",message:DEADLINE_UPLOAD_GRANT.request_id,moduleSha256:DEADLINE_UPLOAD.moduleSha256,moduleBytes:DEADLINE_UPLOAD.moduleBytes});
+export const DEADLINE_TRIAL_GRANT=Object.freeze({operation:"staging_binary_preview",request_id:"p2-deadline-binary-rest-census-20261207-01",source_sha:DEADLINE_UPLOAD.source,baseline_version:DEADLINE_UPLOAD.version,baseline_deployment:DEADLINE_UPLOAD.deployment,trial_version:DEADLINE_TRIAL.version,module_sha256:DEADLINE_TRIAL.moduleSha256});
+export const DEADLINE_PROFILE=Object.freeze({source:DEADLINE_UPLOAD.source,base:Object.freeze({version:DEADLINE_UPLOAD.version,deployment:DEADLINE_UPLOAD.deployment}),baseMessage:DEADLINE_UPLOAD.message,trial:DEADLINE_TRIAL,grant:DEADLINE_TRIAL_GRANT});
+export const DEADLINE_TRIAL_PINS=Object.freeze({...DEADLINE_UPLOAD_PINS,".github/scripts/cibridge-web-staging.mjs":"e2657843c3f1b0e6cc783cc5e7bea321735bfc49",".github/workflows/znect-cloudflare-control.yml":"2dc7e998c8916c8215e72188d5d76928770ef1a8"});
+export const DEADLINE_NOT_BEFORE=Date.parse("2026-12-06T20:42:00Z");
+export function requireDeadlineElapsed(now=Date.now()){need(Number.isSafeInteger(now)&&now>=DEADLINE_NOT_BEFORE,"rate_limit_observation_window");}
+export function parseDeadlineTrialGrant(q){const g=DEADLINE_TRIAL_GRANT;need(q&&Object.keys(q).sort().join(",")===Object.keys(g).sort().join(",")&&Object.entries(g).every(([k,v])=>q[k]===v),"grant_denied");return q;}
+export function verifyDeadlineTrialDelta(paths,blob){
+ const names=[...Object.keys(DEADLINE_TRIAL_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ need(Array.isArray(paths)&&paths.length===names.length&&new Set(paths).size===names.length&&paths.every(p=>names.includes(p)),"source_changed");
+ for(const [p,hash] of Object.entries(DEADLINE_TRIAL_PINS))need(blob(p)===hash,"reviewed_delta_changed");
+}
 export const P2_TRIAL_PINS=Object.freeze({...P2_UPLOAD_PINS,".github/scripts/cibridge-web-staging.mjs":"87b44693d3e8ebbbb502408aac08e4000b1adf26"});
 export function parseP2TrialGrant(q){need(q&&Object.keys(q).sort().join(",")===Object.keys(P2_TRIAL_GRANT).sort().join(",")&&Object.entries(P2_TRIAL_GRANT).every(([k,v])=>q[k]===v),"grant_denied");return q;}
 export function verifyP2TrialDelta(paths,blob){
@@ -317,20 +329,20 @@ export function verifyP2TrialDelta(paths,blob){
  need(Array.isArray(paths)&&paths.length===names.length&&new Set(paths).size===names.length&&paths.every(p=>names.includes(p)),"source_changed");
  for(const [p,hash] of Object.entries(P2_TRIAL_PINS))need(blob(p)===hash,"reviewed_delta_changed");
 }
-function currentP2Trial(){
- requireElapsed();
+function currentDeadlineTrial(){
+ requireDeadlineElapsed();
  const head=git(["rev-parse","HEAD"]);
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&git(["ls-remote","https://github.com/Znect-god/znect-all-plugins.git","refs/heads/ci-bridge-2.0"])===head+"\trefs/heads/ci-bridge-2.0","stale_request");
- parseP2TrialGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
+ parseDeadlineTrialGrant(JSON.parse(readFileSync(join(top,".github/znect-cloudflare-request.json"),"utf8")));
  need(git(["status","--porcelain","--untracked-files=no"])==="","tracked_source_changed");
  need(git(["diff","--name-only",head+"^",head])===".github/znect-cloudflare-request.json","request_only_required");
- git(["merge-base","--is-ancestor",P2_UPLOAD.source,head]);
- verifyP2TrialDelta(git(["diff","--name-only",P2_UPLOAD.source,head]).split("\n"),path=>git(["rev-parse",head+":"+path]));
+ git(["merge-base","--is-ancestor",DEADLINE_UPLOAD.source,head]);
+ verifyDeadlineTrialDelta(git(["diff","--name-only",DEADLINE_UPLOAD.source,head]).split("\n"),path=>git(["rev-parse",head+":"+path]));
 }
 async function main(){
- currentDeadlineUpload();
- const get=p2UploadCloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},fetch,DEADLINE_UPLOAD),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
- const r=await uploadP2Inactive({get,current:currentDeadlineUpload,verify:()=>verifyChecks(DEADLINE_UPLOAD.source,reader),probe:probeDeadlineUpload,profile:DEADLINE_UPLOAD,pause:()=>new Promise(r=>setTimeout(r,2000))});
- console.log(JSON.stringify({P2_DEADLINE_BINARY_UPLOAD_RECEIPT:r}));if(!r.complete||!r.allocation_unchanged||r.activated)process.exitCode=1;
+ currentDeadlineTrial();const pat=process.env.CIRCLECI_ACCEPTANCE_TOKEN;need(/^[!-~]{8,512}$/.test(pat||""),"acceptance_token_missing");
+ const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},fetch,DEADLINE_PROFILE),reader=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+ const r=await previewBinary({get,current:currentDeadlineTrial,verify:()=>verifyChecks(DEADLINE_PROFILE.source,reader),probe:(v,e)=>probe(v,e,DEADLINE_PROFILE.source),accept:v=>runBinaryPreview(v,pat,{restOnly:true,batchCensus:true,deadlineBinary:true}),profile:DEADLINE_PROFILE,pause:()=>new Promise(r=>setTimeout(r,4000))});
+ console.log(JSON.stringify({P2_DEADLINE_BINARY_BATCH_RECEIPT:r}));if(!r.preview_passed||!r.restored_verified)process.exitCode=1;
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("P2_DEADLINE_BINARY_UPLOAD_FAILED "+code(e));process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("P2_DEADLINE_BINARY_BATCH_FAILED "+code(e));process.exitCode=1;});

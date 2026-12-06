@@ -126,9 +126,9 @@ test("P2 upload adapter rejects deployment writes, unrelated IDs and repeat ambi
  assert.equal(calls,0);await assert.rejects(get("/versions",new FormData()),/cloud_outcome_unknown/);await assert.rejects(get("/versions",new FormData()),/path_denied/);assert.equal(calls,1);
 });
 
-import {P2_PROFILE,P2_TRIAL,P2_TRIAL_GRANT,P2_TRIAL_PINS,parseP2TrialGrant,verifyP2TrialDelta} from "../deploy/public/staging-binary-preview.mjs";
+import {P2_PROFILE,P2_TRIAL,P2_TRIAL_GRANT,P2_TRIAL_PINS,parseP2TrialGrant,verifyP2TrialDelta,DEADLINE_PROFILE,DEADLINE_TRIAL,DEADLINE_TRIAL_GRANT,DEADLINE_TRIAL_PINS,DEADLINE_NOT_BEFORE,requireDeadlineElapsed,parseDeadlineTrialGrant,verifyDeadlineTrialDelta} from "../deploy/public/staging-binary-preview.mjs";
 function p2TrialFixture(o={}){
- const profile={...P2_PROFILE,trial:{...P2_TRIAL,moduleBytes:bytes.length}},base=profile.base,trial=profile.trial;
+ const p=o.profile||P2_PROFILE,profile={...p,trial:{...p.trial,moduleBytes:bytes.length}},base=profile.base,trial=profile.trial;
  const old=version(BASE.version),candidate=version(next,true);
  for(const [v,id,message] of [[old,base.version,profile.baseMessage],[candidate,trial.version,trial.message]]){
   v.id=id;v.annotations={"workers/tag":profile.source,"workers/message":message};v.resources.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text=profile.source;
@@ -183,4 +183,26 @@ test("deadline upload rejects unexpected changes and ambiguous writes without re
  let calls=0;const get=p2UploadCloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;throw Error("ambiguous");},DEADLINE_UPLOAD);
  for(const [path,body] of [["/deployments",{}],["/versions/"+P2_UPLOAD.version,undefined],["/module/"+P2_UPLOAD.version,undefined],["/subdomain",{}]])await assert.rejects(get(path,body),/path_denied/);
  assert.equal(calls,0);await assert.rejects(get("/versions",new FormData()),/cloud_outcome_unknown/);await assert.rejects(get("/versions",new FormData()),/path_denied/);assert.equal(calls,1);
+});
+
+test("deadline trial admits only exact new inactive version and exact reviewed runtime",()=>{
+ assert.equal(parseDeadlineTrialGrant(DEADLINE_TRIAL_GRANT),DEADLINE_TRIAL_GRANT);
+ for(const q of [P2_TRIAL_GRANT,DEADLINE_UPLOAD_GRANT,{...DEADLINE_TRIAL_GRANT,trial_version:P2_TRIAL.version},{...DEADLINE_TRIAL_GRANT,module_sha256:"0".repeat(64)}])assert.throws(()=>parseDeadlineTrialGrant(q),/grant_denied/);
+ const names=[...Object.keys(DEADLINE_TRIAL_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ verifyDeadlineTrialDelta(names,p=>DEADLINE_TRIAL_PINS[p]);assert.throws(()=>verifyDeadlineTrialDelta([...names,"plugins/znect-ci-bridge/src/security.ts"],p=>DEADLINE_TRIAL_PINS[p]),/source_changed/);assert.throws(()=>verifyDeadlineTrialDelta(names,()=>"0".repeat(40)),/reviewed_delta_changed/);
+ assert.throws(()=>requireDeadlineElapsed(DEADLINE_NOT_BEFORE-1),/rate_limit_observation_window/);requireDeadlineElapsed(DEADLINE_NOT_BEFORE);
+});
+test("deadline trial accepts only current receipt and restores the original 100 percent allocation",async()=>{
+ const p=DEADLINE_PROFILE,f=p2TrialFixture({profile:p}),r=await previewBinary(f.opts);
+ assert(r.preview_passed&&r.restored_verified&&!r.activated&&r.uploaded_version===null&&r.reused_version===DEADLINE_TRIAL.version);
+ assert.deepEqual(f.writes,[[[p.base.version,100],[p.trial.version,0]],[[p.base.version,100]]]);
+ for(const o of [{oldReceipt:true},{fail:true}]){const x=p2TrialFixture({profile:p,...o}),r=await previewBinary(x.opts);assert(!r.preview_passed&&r.restored_verified);assert.equal(x.writes.length,2);}
+});
+test("deadline trial rejects historical bytes, provenance, resource changes and concurrent allocation",async()=>{
+ const p=DEADLINE_PROFILE;
+ for(const o of [{wrongProvenance:true},{wrongLatest:true},{wrongBytes:true}]){const f=p2TrialFixture({profile:p,...o}),r=await previewBinary(f.opts);assert(!r.preview_passed);assert.equal(f.writes.length,0);}
+ const f=p2TrialFixture({profile:p,competing:true}),r=await previewBinary(f.opts);assert(!r.preview_passed&&!r.restored_verified&&r.manual_inspection_required);assert.equal(f.writes.length,1);
+ let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});},p);
+ for(const [path,body] of [["/versions",new FormData()],["/module/"+P2_TRIAL.version,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:p.base.version,percentage:99},{version_id:p.trial.version,percentage:1}]}]])await assert.rejects(get(path,body));
+ assert.equal(calls,0);await get("/deployments",{strategy:"percentage",versions:[{version_id:p.base.version,percentage:100},{version_id:p.trial.version,percentage:0}]});assert.equal(calls,1);
 });

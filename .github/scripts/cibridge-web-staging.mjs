@@ -430,6 +430,8 @@ const P3_LOG_ID="p3-current-hosted-core-log-20261206-02";
 // One current protected smoke grant; earlier requests remain test fixtures.
 const DEADLINE_SOURCE="ca177a7364f77eb0977f0ebf5e22650b4ee77c87";
 const DEADLINE_ID="p2-deadline-current-web-mcp-log-20261207-01";
+const DEADLINE_BINARY_ID="p2-deadline-binary-rest-census-20261207-01";
+const DEADLINE_BINARY_VERSION="8d804737-4842-4383-be2c-602327d5ccbf";
 function runHostedLogCLI(config,token){
  const dir=mkdtempSync(join(tmpdir(),"cibridge-hosted-log-"));
  try{
@@ -799,8 +801,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false,p3Log=false,deadline=false}){
- const report={receipt_version:2,request_id:deadline?DEADLINE_ID:p3Log?P3_LOG_ID:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:deadline?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false,p3Log=false,deadline=false,deadlineBinary=false}){
+ const report={receipt_version:2,request_id:deadlineBinary?DEADLINE_BINARY_ID:deadline?DEADLINE_ID:p3Log?P3_LOG_ID:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:deadline||deadlineBinary?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  const rawCall=call,workSignal=batchCensus?AbortSignal.timeout(240000):null;
  if(workSignal)call=(path,options={})=>{check(!workSignal.aborted,"network_failure");return rawCall(path,{...options,signal:options.signal?AbortSignal.any([workSignal,options.signal]):workSignal});};
@@ -808,11 +810,12 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  const secrets=[pat,alias].filter(Boolean);
  const safe=v=>{check(!secrets.some(s=>JSON.stringify(v).includes(s)),"secret_leak");return v;};
  try{
+  check(!deadlineBinary||(exact&&!p2&&!p2Binary&&!p3Log&&!deadline&&restOnly&&batchCensus&&apkTrialVersion===DEADLINE_BINARY_VERSION&&!large&&!binaryCatalog&&!apkOracle&&!directLog&&!binaryPinned&&!binaryDiagnose&&!catalogV2),"invalid_request");
   check(!deadline||(exact&&p2&&!p2Binary&&!p3Log&&!apkTrialVersion&&!batchCensus&&!restOnly&&!large&&!binaryCatalog&&!apkOracle&&!directLog&&!binaryPinned&&!binaryDiagnose&&!catalogV2),"invalid_request");
   check(!batchCensus||(exact&&apkTrialVersion&&restOnly),"invalid_request");
   check(!p2Binary||(!p2&&exact&&restOnly&&batchCensus&&apkTrialVersion===P2_BINARY_VERSION),"invalid_request");
   check(!p3Log||(exact&&!p2&&!p2Binary&&!apkTrialVersion&&!batchCensus),"invalid_request");
-  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(deadline?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
+  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(deadline||deadlineBinary?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
   check(typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat)&&KEY.test(alias),"missing_pat");
   stage="anonymous_denied";await call("/api/v1/projects",{expected:[401]});pass(stage);
   stage="session";possible=true;
@@ -1111,10 +1114,17 @@ async function selfTest(){
  }
  {let calls=0;const r=await acceptance({pat,exact:true,p2:true,deadline:true,call:async()=>{calls++;return {service:"znect-ci-bridge-public",status:"ok",configured_source_sha:P2_SOURCE,legacy_backend:"not_configured"};}});
  assert.equal(calls,1);assert.equal(r.failure.code,"wrong_runtime");assert.equal(r.request_id,DEADLINE_ID);assert.equal(r.source_sha,DEADLINE_SOURCE);}
+ for(const opts of [{apkTrialVersion:P2_BINARY_VERSION},{restOnly:false},{batchCensus:false},{p2:true},{p2Binary:true},{p3Log:true},{deadline:true},{catalogV2:true},{exact:false}]){
+  let calls=0;const r=await acceptance({pat,exact:true,deadlineBinary:true,apkTrialVersion:DEADLINE_BINARY_VERSION,restOnly:true,batchCensus:true,call:async()=>{calls++;throw Error("must not fetch");},...opts});
+  assert.equal(calls,0);assert.equal(r.failure.code,"invalid_request");assert.equal(r.source_sha,DEADLINE_SOURCE);assert.equal(r.request_id,DEADLINE_BINARY_ID);
+ }
+ {let calls=0;const r=await acceptance({pat,exact:true,deadlineBinary:true,apkTrialVersion:DEADLINE_BINARY_VERSION,restOnly:true,batchCensus:true,call:async()=>{calls++;return {service:"znect-ci-bridge-public",status:"ok",configured_source_sha:P2_SOURCE,legacy_backend:"not_configured"};}});
+ assert.equal(calls,1);assert.equal(r.failure.code,"wrong_runtime");assert.equal(r.source_sha,DEADLINE_SOURCE);assert.equal(r.request_id,DEADLINE_BINARY_ID);}
+ console.log("Deadline binary exact version, conflicting-mode and stale-runtime fixtures PASS");
  console.log("Deadline current grant, conflicting-mode and stale-runtime fixtures PASS");
  console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
-export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false,p2Binary=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus,p2Binary});}
+export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false,p2Binary=false,deadlineBinary=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus,p2Binary,deadlineBinary});}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  if(process.argv[2]==="--self-test")await selfTest();
  else{
