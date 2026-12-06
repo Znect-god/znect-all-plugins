@@ -614,7 +614,53 @@ async function verifyCatalogV2({read,rpc,scope,list,pin=BINARY_FAILURE_PINS[0].j
  check(rejected,"identity_mismatch");report.wrong_snapshot_http=409;if(oracle){progress.step="provider_v2_oracle";report.provider_oracle=await oracle({job:job_id,workflow:m.workflow,observed,progress});if(requireCorroborated)check(report.provider_oracle.provider_end_observed===true&&report.provider_oracle.exact_identity_set_matches===true,"identity_mismatch");}progress.step="complete";return report;
 }
 
+
+const P2_SOURCE="673f29ede295bf2968da62858fdf4a50fd4b523d";
+const P2_ID="p2-shared-repair-staging-web-mcp-20261206-01";
+const P2_CORE=Object.freeze({job:"8b60001b-275a-47ed-81c7-c0ba0dec3aec",workflow:"fc448ac6-f1ea-4c80-a7e6-515a9f42f75e",summary:"f20ef8b06f3422b0130f01a7377794972416c778db81e81dafb5042c4dfc7b5d",stepName:"Verify bounded iCore request and execute isolated regression"});
+// Fixed completed job, independent prior artifact digest. No recent-list
+// dependence or arbitrary path. Only hashes/counts leave the protected runner.
+async function verifyP2Core({read,rpc,scope,pin=P2_CORE,progress={}}){
+ const job_id=pin.job,base="/api/v1/jobs/"+job_id;
+ const identity=x=>x?.job_id===job_id&&x.project_id===scope.project_id&&x.connection_id===scope.connection_id&&x.read_only===true&&x.response_truncated!==true;
+ progress.step="job_identity";
+ const w=await read(base),m=await rpc("get_job_details",{...scope,job_id});
+ check([w,m].every(x=>identity(x)&&x.job?.id===job_id&&x.job.workflowId===pin.workflow&&["success","succeeded"].includes(x.job.status)),"identity_mismatch");
+ progress.step="artifact_catalog";
+ const choose=x=>{check(identity(x)&&Array.isArray(x.artifacts)&&x.artifacts.length<=1000,"identity_mismatch");const rows=x.artifacts.filter(a=>typeof a.path==="string"&&/^(?:[0-9]{1,6}\/)?icore-regression-report\/summary\.json$/.test(a.path));check(rows.length===1&&!rows[0].url&&!rows[0].download_url,"identity_mismatch");return rows[0];};
+ const a=choose(await read(base+"/artifacts")),b=choose(await rpc("list_job_artifacts",{...scope,job_id}));
+ check(a.path===b.path&&a.execution===b.execution&&(a.execution===undefined||a.execution===null||Number.isSafeInteger(a.execution)&&a.execution>=0&&a.execution<=10000),"identity_mismatch");
+ progress.step="artifact_read";
+ const params={artifact_path:a.path,max_chars:16000,...(Number.isSafeInteger(a.execution)?{execution:a.execution}:{})};
+ const wa=await read(base+"/artifact",params),ma=await rpc("get_job_artifact",{...scope,job_id,...params});
+ check([wa,ma].every(x=>identity(x)&&x.artifact_path===a.path&&(params.execution===undefined||x.execution===params.execution)&&x.truncated===false&&typeof x.content==="string"&&x.content.length>0&&x.content.length<=16000),"identity_mismatch");
+ check(wa.content===ma.content&&hashText(wa.content)===pin.summary,"identity_mismatch");progress.artifact_verified=true;
+ const select=x=>{const rows=(x.job.steps||[]).flatMap(s=>(s.actions||[]).filter(a=>a.name===pin.stepName&&a.isInsignificant!==true).map(a=>({step_num:a.stepNumber,execution:s.execution})));check(rows.length===1&&Number.isSafeInteger(rows[0].step_num)&&rows[0].step_num>=0&&rows[0].step_num<=100000&&Number.isSafeInteger(rows[0].execution)&&rows[0].execution>=0&&rows[0].execution<=10000,"no_evidence");return rows[0];};
+ progress.step="log_identity";const step=select(w),other=select(m);
+ check(step.step_num===other.step_num&&step.execution===other.execution,"identity_mismatch");
+ const args={...step,stream:"stdout",max_chars:6000,view:"scan",log_version:2};
+ const validate=x=>check(identity(x)&&x.step_num===step.step_num&&x.execution===step.execution&&x.stream==="stdout"&&x.log_view_version===2&&x.view==="scan"&&x.coordinate_space==="normalized_redacted_utf16"&&x.coverage==="provider_response_eof"&&x.source_truncated===false&&x.observed_end_reached===true&&x.provider_full_log_verified===false&&KEY.test(x.snapshot||"")&&typeof x.output==="string"&&x.output.length>0&&x.output.length<=6000&&Number.isSafeInteger(x.observed_utf16_units)&&x.observed_utf16_units>=x.output.length&&x.observed_utf16_units<=33554432&&x.network_budget?.limit_reached===false,"identity_mismatch");
+ progress.step="web_log";const l=await read(base+"/logs",args);validate(l);
+ progress.step="mcp_log";const r=await rpc("get_job_logs",{...scope,job_id,...args});validate(r);
+ check(l.snapshot===r.snapshot&&l.output===r.output&&l.observed_utf16_units===r.observed_utf16_units&&l.observed_lines===r.observed_lines,"identity_mismatch");
+ progress.step="complete";
+ return {job_sha256:hashId(job_id),workflow_sha256:hashId(pin.workflow),summary_sha256:pin.summary,summary_chars:wa.content.length,artifact_reads:2,web_mcp_artifact_identical:true,prior_verified_web_digest_match:true,log_reads:2,web_mcp_log_identical:true,log_snapshot:l.snapshot,log_chars:l.output.length,observed_units:l.observed_utf16_units,coverage:l.coverage,provider_full_log_verified:false};
+}
+async function p2CoreSelfTest(){
+ const scope={project_id:"fixture",connection_id:"fixture"},pin={...P2_CORE,summary:hashText("private synthetic receipt")},base={...scope,job_id:pin.job,read_only:true};
+ const details={...base,job:{id:pin.job,workflowId:pin.workflow,status:"success",steps:[{execution:0,actions:[{name:pin.stepName,stepNumber:105}]}]}};
+ const catalog={...base,artifacts:[{path:"0/icore-regression-report/summary.json",execution:0}]};
+ const artifact={...base,artifact_path:catalog.artifacts[0].path,execution:0,content:"private synthetic receipt",truncated:false};
+ const log={...base,step_num:105,execution:0,stream:"stdout",log_view_version:2,view:"scan",coordinate_space:"normalized_redacted_utf16",coverage:"provider_response_eof",source_truncated:false,observed_end_reached:true,provider_full_log_verified:false,snapshot:"a".repeat(64),output:"private synthetic log",observed_utf16_units:21,observed_lines:1,network_budget:{limit_reached:false}};
+ const read=async p=>p.endsWith("/artifacts")?catalog:p.endsWith("/artifact")?artifact:p.endsWith("/logs")?log:details;
+ const rpc=async n=>n==="get_job_details"?details:n==="list_job_artifacts"?catalog:n==="get_job_artifact"?artifact:log;
+ const proof=await verifyP2Core({read,rpc,scope,pin});assert(proof.web_mcp_artifact_identical&&proof.web_mcp_log_identical&&!JSON.stringify(proof).includes("private synthetic"));
+ for(const [name,mutate] of [["get_job_details",x=>({...x,job_id:"foreign"})],["get_job_details",x=>({...x,job:{...x.job,workflowId:"other"}})],["list_job_artifacts",x=>({...x,artifacts:[...x.artifacts,...x.artifacts]})],["get_job_artifact",x=>({...x,truncated:true})],["get_job_artifact",x=>({...x,content:"changed"})],["get_job_logs",x=>({...x,source_truncated:true})],["get_job_logs",x=>({...x,snapshot:"b".repeat(64)})],["get_job_logs",x=>({...x,execution:1})],["get_job_logs",x=>({...x,output:"different"})]])await assert.rejects(()=>verifyP2Core({read,scope,pin,rpc:async n=>{const x=await rpc(n);return n===name?mutate(x):x;}}),/identity_mismatch/);
+ console.log("P2 exact Core artifact/log parity 10/10 fixtures PASS");
+}
+
 function requestShape(q){
+ if(q?.operation==="web_staging_p2"){check(Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.request_id===P2_ID&&q.source_sha===P2_SOURCE,"invalid_request");return q;}
  check(q&&Object.keys(q).sort().join(",")==="operation,request_id,source_sha"&&q.source_sha===SOURCE&&
  ((q.operation==="web_staging_acceptance"&&q.request_id===ID)||(q.operation==="web_staging_discovery"&&q.request_id===DISCOVERY_ID)||(q.operation==="web_staging_catalog_v2"&&q.request_id===CATALOG_V2_ID)||(q.operation==="web_staging_apk_oracle"&&q.request_id===APK_ORACLE_ID)),"invalid_request");
  return q;
@@ -708,8 +754,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false}){
- const report={receipt_version:2,request_id:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false}){
+ const report={receipt_version:2,request_id:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:p2?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  const rawCall=call,workSignal=batchCensus?AbortSignal.timeout(240000):null;
  if(workSignal)call=(path,options={})=>{check(!workSignal.aborted,"network_failure");return rawCall(path,{...options,signal:options.signal?AbortSignal.any([workSignal,options.signal]):workSignal});};
@@ -718,7 +764,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  const safe=v=>{check(!secrets.some(s=>JSON.stringify(v).includes(s)),"secret_leak");return v;};
  try{
   check(!batchCensus||(exact&&apkTrialVersion&&restOnly),"invalid_request");
-  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===SOURCE&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
+  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(p2?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
   check(typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat)&&KEY.test(alias),"missing_pat");
   stage="anonymous_denied";await call("/api/v1/projects",{expected:[401]});pass(stage);
   stage="session";possible=true;
@@ -735,7 +781,8 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference,restOnly,workSignal})});pass(stage);
+   if(p2){stage="ordinary_binary_disabled";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0"&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="p2_core_parity";report.evidence.p2_progress={};report.evidence.p2_core=await verifyP2Core({read,rpc,scope,progress:report.evidence.p2_progress});pass(stage);}
+   else if(apkTrialVersion){stage="apk_binary_preview";report.evidence.apk_progress={};report.evidence.apk_trial=await verifyPinnedApk({read,scope,list,pat,exactJob:APK_JOB,progress:report.evidence.apk_progress,oracle:async q=>bridgeApkTrial({version:apkTrialVersion,web,mcp,scope,job:q.job,path:q.path,execution:q.execution,progress:q.progress,fetcher:trialFetcher,reference:trialReference,restOnly,workSignal})});pass(stage);
     if(batchCensus){stage="existing_artifact_size_census";report.evidence.size_census_progress={};const deadline=AbortSignal.timeout(45000);
      const censusRead=async(path,params={})=>{check(!deadline.aborted,"network_failure");return safe(await call(path+"?"+new URLSearchParams({...scope,...params}),{token:web,signal:deadline}));};
      report.evidence.size_census=await verifyCatalogV2({read:censusRead,scope,list,progress:report.evidence.size_census_progress,requireCorroborated:true,metadataOnly:true,exactJob:{id:"33632520-fcb0-433c-b54b-c366e9e8bbed",workflow:"5e3fcdb8-987c-44a8-a385-744c7280e930"}});pass(stage);
@@ -1000,6 +1047,7 @@ async function selfTest(){
  await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:a,workflow:b}}),/identity_mismatch/);
  await assert.rejects(()=>verifyPinnedApk({read:async()=>{throw Error("must not fetch");},scope:scoped,list:{runs:[]},pat,pin:apkPin,exactJob:{id:c,workflow:a}}),/identity_mismatch/);
  assert.equal(safeCode(Error("binary_stream_interrupted")),"binary_stream_interrupted");assert.equal(safeCode(Error("binary_digest_mismatch")),"binary_digest_mismatch");assert.equal(safeCode(Error("SECRET_PRIVATE_BODY")),"probe_failed");
+ await p2CoreSelfTest();const pq={operation:"web_staging_p2",request_id:P2_ID,source_sha:P2_SOURCE};assert.equal(requestShape(pq),pq);assert.throws(()=>requestShape({...pq,source_sha:SOURCE}));
  console.log("E9 scoped central receipt, discovery, pinned catalog, APK oracle and safe binary diagnostics fixtures PASS");
 }
 export async function runBinaryPreview(version,pat,{restOnly=false,batchCensus=false}={}){return acceptance({pat,call:client(),exact:true,apkTrialVersion:version,restOnly,batchCensus});}
@@ -1008,7 +1056,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  else{
   check(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1","invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
-  if(q.operation==="web_staging_discovery"){
+  check(q.operation==="web_staging_p2","invalid_request");
+  if(q.operation==="web_staging_p2"){
+   const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,p2:true});console.log("P2_STAGING_WEB_MCP_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+  }else if(q.operation==="web_staging_discovery"){
    const r=await discovery();console.log("E8_STAGING_DISCOVERY_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
   }else{
    const catalogV2=q.operation==="web_staging_catalog_v2",apkOracle=q.operation==="web_staging_apk_oracle";
