@@ -1,6 +1,5 @@
 {
-  "operation": "staging_activate",
-  "request_id": "e9-staging-corroboration-activate-20261206-01",
-  "source_sha": "fe0227b463dbe2673d34e06ebffdab6713d38869",
-  "version_id": "589c2229-1ce3-4e44-a151-b7b7c77a7a64"
+  "operation": "web_staging_catalog_v2",
+  "request_id": "e9-staging-corroboration-catalog-20261206-01",
+  "source_sha": "fe0227b463dbe2673d34e06ebffdab6713d38869"
 }
