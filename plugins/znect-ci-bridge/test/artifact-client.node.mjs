@@ -57,3 +57,77 @@ test("unsafe paths and pre-abort perform no request",async()=>{const f=fixture(c
 test("stream interruption discards previously staged bytes",async()=>{const f=fixture(gh),s=sink();let pulls=0;const body=new ReadableStream({pull(c){if(!pulls++)c.enqueue(bytes.subarray(0,16));else c.error(Error("fixture interruption"));}},{highWaterMark:0});const broken=fixture(gh,{body});await assert.rejects(run(gh,broken,s),{code:"artifact_stream_interrupted"});assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);});
 
 test("real private file sink preserves binary bytes and no-clobber publication",async()=>{const dir=mkdtempSync(join(tmpdir(),"cibridge-artifact-client-"));try{const out=join(dir,"artifact.bin");await run(gh,fixture(gh),privateFileSink(out));assert.deepEqual(readFileSync(out),bytes);assert.equal(statSync(out).mode&0o777,0o600);assert.deepEqual(readdirSync(dir),["artifact.bin"]);await assert.rejects(run(gh,fixture(gh),privateFileSink(out)),{code:"artifact_collection_failed"});assert.deepEqual(readFileSync(out),bytes);await assert.rejects(run(gh,fixture(gh,{body:Buffer.alloc(bytes.length)}),privateFileSink(join(dir,"bad.bin"))),{code:"artifact_digest_mismatch"});assert.deepEqual(readdirSync(dir),["artifact.bin"]);}finally{rmSync(dir,{recursive:true,force:true});}});
+
+
+// E9.5 integration gate: the engineering workflow builds this exact Public
+// bundle before invoking the native test suite. An explicitly supplied bundle
+// also enables local reproduction. Ordinary synthetic-only runs remain usable.
+const workerBundle=process.env.ZNECT_ARTIFACT_WORKER_BUNDLE||
+ (process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_TEMP?join(process.env.RUNNER_TEMP,"public-worker","public-worker.js"):null);
+test("actual isolated Public Worker: binary client scope, integrity and revocation",{skip:!workerBundle,timeout:180000},async()=>{
+ const {execFileSync}=await import("node:child_process");
+ const {writeFileSync}=await import("node:fs");
+ const {fileURLToPath}=await import("node:url");
+ const {resolve,dirname}=await import("node:path");
+ const root=resolve(dirname(fileURLToPath(import.meta.url)),"../research/e9");
+ const base=readFileSync(join(root,"streamguard-final-auth-workerd.mjs"));
+ assert.equal(createHash("sha1").update("blob "+base.length+"\0").update(base).digest("hex"),"3fa9aab984190e848efa7eab55ca1b4835bb8318");
+ let source=base.toString("utf8");
+ const replace=(a,b)=>{assert.equal(source.split(a).length,2,"pinned fixture transformation");source=source.replace(a,b);};
+ replace("import miniflare from 'miniflare';","import miniflare from 'miniflare';\nimport {collectArtifact} from '../../scripts/artifact-client.mjs';\nimport {privateFileSink} from '../../scripts/observed-log-client.mjs';");
+ replace("const [baselineArg,candidateArg,receipt]=process.argv.slice(2);\nassert(baselineArg&&candidateArg&&receipt);","const [baselineArg]=process.argv.slice(2);\nassert(baselineArg);");
+ replace("const bundles=[resolve(baselineArg),resolve(candidateArg)],bundleHashes=bundles.map(p=>sha(readFileSync(p)));\nassert.notEqual(...bundleHashes);","const bundles=[resolve(baselineArg)],bundleHashes=bundles.map(p=>sha(readFileSync(p)));");
+ replace("const log=marker+'\\nprogress '+cc+'\\nwarning: '+gh+'\\nlast\\n';","const log=marker;const artifactBytes=Buffer.from(Array.from({length:64},(_,i)=>(i*31)%256)),artifactDigest=sha(artifactBytes),artifactPath='reports/build.bin';");
+ replace("if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();",
+ "if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();\n"+
+ "     if(p==='/api/v3/jobs/'+jobId+'/artifacts')return json({data:[{id:uuid(4),attributes:{path:artifactPath,execution:0,size:artifactBytes.length,url:'https://fixture-artifacts.s3.amazonaws.com/build.bin?X-Amz-Signature=fixture-signature'}}]});");
+ replace("if(suffix==='/actions/jobs/200')return json(job);",
+ "if(suffix==='/actions/jobs/200')return json(job);\n"+
+ "     if(suffix==='/actions/runs/100')return json(run);\n"+
+ "     if(suffix==='/actions/artifacts/456')return json({id:456,workflow_run:{id:100,repository_id:123},expired:false,size_in_bytes:artifactBytes.length,digest:'sha256:'+artifactDigest});\n"+
+ "     if(suffix==='/actions/artifacts/456/zip')return new FixtureResponse(null,{status:302,headers:{location:'https://productionresultssa1.blob.core.windows.net/artifacts/build.zip?sig=fixture-signature'}});");
+ replace("if(u.origin==='https://productionresultssa1.blob.core.windows.net'){",
+ "if(u.origin==='https://fixture-artifacts.s3.amazonaws.com'||(u.origin==='https://productionresultssa1.blob.core.windows.net'&&p==='/artifacts/build.zip')){\n"+
+ "     assert.equal(request.headers.get('authorization'),null);assert.equal(request.headers.get('cookie'),null);assert.equal(request.headers.get('circle-token'),null);\n"+
+ "     assert.equal(p,u.origin==='https://fixture-artifacts.s3.amazonaws.com'?'/build.bin':'/artifacts/build.zip');\n"+
+ "     const payload=arm.mode==='corrupt'?Buffer.alloc(artifactBytes.length):artifactBytes;\n"+
+ "     return new FixtureResponse(payload,{headers:{'content-type':'application/octet-stream','content-length':String(payload.length)}});\n"+
+ "   }\n   if(u.origin==='https://productionresultssa1.blob.core.windows.net'){");
+ replace("PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:'true'","PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED:'true',PUBLIC_ARTIFACT_DOWNLOADS:'true',PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS:'true'");
+ const pos=source.indexOf("const rows=[];");assert(pos>0&&source.split("const rows=[];").length===2);
+ source=source.slice(0,pos)+[
+ "const rows=[];",
+ "function scopeFor(s){const q=new URL(s.logPath,origin).searchParams;return {provider:s.github?'github-actions':'circleci',projectId:q.get('project_id'),connectionId:q.get('connection_id'),...(s.github?{runId:100,artifactId:456}:{jobId,artifactPath,execution:0})};}",
+ "function transport(a,s,before=()=>{}){let requests=0;return {count:()=>requests,fetcher:async(url,init)=>{",
+ " const u=new URL(url);assert.equal(u.origin,origin);assert.equal(init.method,'GET');assert.equal(init.headers.Authorization,'Bearer '+s.token);assert.equal(init.redirect,'error');assert(!url.includes(s.token));await before(++requests);",
+ " const r=await a.mf.dispatchFetch(url,{method:'GET',headers:{...init.headers,'cf-connecting-ip':'192.0.2.91'},signal:init.signal});",
+ " const reader=r.body?.getReader();let total=0,released=false;function release(){if(!released){released=true;try{reader?.releaseLock();}catch{}}}",
+ " const body=reader?new ReadableStream({async pull(controller){try{const x=await bounded(reader.read(),'artifact local response',5000);if(x.done){release();controller.close();return;}total+=x.value.byteLength;assert(total<=120000);controller.enqueue(new Uint8Array(x.value));}catch(e){try{void reader.cancel().catch(()=>{});}catch{}release();controller.error(e);}},cancel(){try{void reader.cancel().catch(()=>{});}catch{}release();}},{highWaterMark:0}):null;",
+ " return new Response(body,{status:r.status,headers:r.headers});",
+ " }};}",
+ "const collect=(a,s,t,out,extra={})=>collectArtifact({origin,scope:scopeFor(s),token:s.token,sink:privateFileSink(out),fetcher:t.fetcher,maxBytes:1024,deadlineMs:20000,...(!s.github?{expectedSha256:artifactDigest}:{}),...extra});",
+ "try{const a=await launch(0);",
+ " for(const kind of ['circleci-temporary','circleci-saved','github-temporary','github-saved']){",
+ "  const s=await session(a,kind);reset(a);const path=join(dir,kind+'.bin'),t=transport(a,s),receipt=await collect(a,s,t,path);",
+ "  assert.deepEqual(readFileSync(path),artifactBytes);assert.equal(receipt.sha256,artifactDigest);assert.equal(receipt.digest_verified,true);assert.equal(receipt.bytes,64);assert.equal(t.count(),s.github?2:3);assert.deepEqual(a.rejections,[]);rows.push({kind,scenario:'complete',requests:t.count(),bytes:receipt.bytes,sha256:receipt.sha256});",
+ "  reset(a);let atRevoke;const denied=join(dir,kind+'-revoked.bin'),v=transport(a,s,async n=>{if(n===(s.github?2:3)){atRevoke=a.calls.length;await revoke(a,s);}});",
+ "  await assert.rejects(collect(a,s,v,denied),{code:'access_denied'});assert.equal(a.calls.length,atRevoke);assert.throws(()=>readFileSync(denied),{code:'ENOENT'});assert.deepEqual(a.rejections,[]);rows.push({kind,scenario:'revoked_before_download',published:false,provider_calls_after_revocation:0});",
+ " }",
+ " for(const kind of ['circleci-temporary','github-temporary']){",
+ "  const s=await session(a,kind);reset(a,'corrupt');const path=join(dir,kind+'-corrupt.bin'),t=transport(a,s);",
+ "  await assert.rejects(collect(a,s,t,path),e=>['artifact_digest_mismatch','artifact_stream_interrupted','artifact_size_mismatch','artifact_unavailable','network_or_tls_failure'].includes(e.code));",
+ "  assert.throws(()=>readFileSync(path),{code:'ENOENT'});assert.deepEqual(a.rejections,[]);rows.push({kind,scenario:'corrupt_payload',published:false});await revoke(a,s);",
+ " }",
+ " assert.equal(rows.length,10);console.log(JSON.stringify({kind:'artifact-client-workerd',source:process.env.GITHUB_SHA??null,bundle_sha256:bundleHashes,rows,external_network:false,hosted_verified:false}));",
+ "}finally{for(const a of active){a.providerGate.resolve();a.verifyGate.resolve();a.abortGate.resolve();}await Promise.allSettled(active.map(a=>a.mf.dispose()));rmSync(dir,{recursive:true,force:true});}",
+ ""
+ ].join("\n");
+ const generated=join(root,"artifact-client-generated-"+process.pid+".mjs");
+ try{
+  writeFileSync(generated,source,{flag:"wx"});
+  execFileSync(process.execPath,["--check",generated],{stdio:"pipe"});
+  const result=execFileSync(process.execPath,[generated,resolve(workerBundle)],{encoding:"utf8",timeout:170000,maxBuffer:2*1024*1024});
+  const receipt=JSON.parse(result.trim().split("\n").at(-1));assert.equal(receipt.rows.length,10);assert.equal(receipt.hosted_verified,false);
+  console.log(JSON.stringify(receipt));
+ }finally{rmSync(generated,{force:true});}
+});
