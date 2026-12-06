@@ -1,4 +1,5 @@
 import { CircleCiRateLimitError, STREAM_LOG_MAX_BYTES, type NetworkBudget } from "./network-budget";
+import {createHash} from "node:crypto";
 import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
 import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS, ArtifactResumeError, type ArtifactResume } from "./security";
 
@@ -415,7 +416,7 @@ export async function listCircleCiRuns(
   return runs.slice(0, limit);
 }
 
-function readNextCursor(page: V3Collection, label: string): string | null {
+function readNextCursor(page: {page?:{next?:string|null;prev?:string|null}}, label: string): string | null {
   if (!page.page || typeof page.page !== "object" || !Object.prototype.hasOwnProperty.call(page.page, "next")) {
     throw new Error(`CircleCI API v3 returned invalid ${label} pagination metadata.`);
   }
@@ -841,10 +842,13 @@ export async function listCircleCiArtifactInventory(token:string,jobId:string,bu
     if(!Array.isArray(data?.data)||items.length+data.data.length>MAX_ARTIFACT_INVENTORY)throw Error("Artifact inventory exceeds the bounded collection limit.");
     for(const row of data.data){
       const a=row?.attributes;
-      if(typeof row?.id!=="string"||!row.id||row.id.length>512||ids.has(row.id)||typeof a?.path!=="string"||!a.path||a.path.length>512||
+      if((row?.id!==undefined&&(typeof row.id!=="string"||!row.id||row.id.length>512))||typeof a?.path!=="string"||!a.path||a.path.length>512||
         (a.execution!==undefined&&(!Number.isSafeInteger(a.execution)||a.execution<0||a.execution>10000))||
         (a.size!==undefined&&(!Number.isSafeInteger(a.size)||a.size<0)))throw Error("Invalid or duplicate artifact inventory identity.");
-      ids.add(row.id);items.push(row);
+      // Older v3 resources can omit id. Derive a stable metadata identity, never an authorization token.
+      const id=row.id??("observed:"+createHash("sha256").update(JSON.stringify([a.path,a.execution??null])).digest("hex"));
+      if(ids.has(id))throw Error("Invalid or duplicate artifact inventory identity.");
+      ids.add(id);items.push({...row,id});
     }
     if(!Object.hasOwn(data,"page")){
       if(page!==0)throw Error("Artifact inventory pagination metadata disappeared.");
