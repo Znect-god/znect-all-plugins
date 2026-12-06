@@ -71,9 +71,9 @@ export function stageCombined(output,sha,worker,rate,previewRate){
   for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])write(path,read(path));
   stageTechnologyDocs(root,dest);
   write("scripts/combined-template-smoke.mjs",read("scripts/combined-template-smoke.mjs"));
-  for(const file of ["observed-log-client.mjs","artifact-client.mjs"])write("scripts/"+file,read("scripts/"+file));
+  for(const file of ["observed-log-client.mjs","artifact-client.mjs","repair-contribution.mjs"])write("scripts/"+file,read("scripts/"+file));
   write("README_FOR_AI.md",read("README_FOR_AI.md"));
-  for(const path of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","PROJECT_REGISTRY.md","MCP_REMOTE_ACCEPTANCE.md","RECOVERY_AND_ROLLBACK.md","SAVED_CONNECTIONS.md","E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md"])write("documentation/"+path,read("documentation/"+path));
+  for(const path of ["AUTONOMOUS_CIRCLECI_FOR_AI.md","SETUP_WIZARD.html","SETUP_WIZARD.md","PROJECT_REGISTRY.md","MCP_REMOTE_ACCEPTANCE.md","RECOVERY_AND_ROLLBACK.md","SAVED_CONNECTIONS.md","E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","SHARED_REPAIR_CONTRIBUTION.md"])write("documentation/"+path,read("documentation/"+path));
   const pkg=JSON.parse(read("package.json")),lock=JSON.parse(read("package-lock.json"));
   if(pkg.name!=="znect-ci-bridge"||pkg.name!==lock.name||pkg.version!==lock.version)throw Error("Package/lock mismatch.");
   pkg.scripts={build:"tsc --noEmit",deploy:"wrangler deploy","dry-run":"wrangler deploy --dry-run","test:local":"node scripts/combined-template-smoke.mjs dist/index.js"};
