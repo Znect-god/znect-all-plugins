@@ -1092,6 +1092,29 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: E8 actual Standard signed event concurrency and restart acceptance
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-concurrency]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          test "$(git hash-object src/events.ts)" = a1f263d68b67c2a05815e8f16ab5a473f75ff0ce
+          test "$(git hash-object src/standard.ts)" = c3a7f9a90cd7a964f7752204a7ee3e147f586080
+          test "$(git hash-object src/registry.ts)" = 29fdc36d38678fccea78340dbbe25d882d16c5d1
+          test "$(git hash-object src/read-api.ts)" = ea4cdfc5b05f186c13ca7c8223a08e9130871e65
+          cp "$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e8/signed-event-concurrency-workerd.mjs" "$PWD/e8-signed-event-concurrency.mjs"
+          trap 'rm -f "$PWD/e8-signed-event-concurrency.mjs"' EXIT
+          node --check "$PWD/e8-signed-event-concurrency.mjs"
+          node "$PWD/e8-signed-event-concurrency.mjs" "$PWD/dist/standard.js" "$RUNNER_TEMP/e8-signed-event-concurrency.json"
+      - name: Retain E8 signed event concurrency receipt
+        if: always() && matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[e8-event-concurrency]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: e8-signed-event-concurrency-${{ github.sha }}
+          path: ${{ runner.temp }}/e8-signed-event-concurrency.json
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Record actual Standard Worker bundle evidence (not legal approval)
         if: matrix.edition == 'standard'
         working-directory: ${{ runner.temp }}/znect-edition
