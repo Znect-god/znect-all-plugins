@@ -49,7 +49,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <p id="mcp-job-name" class="meta"></p>
 <div class="actions"><button id="mcp-job-close" type="button">Close</button><button id="mcp-job-details" type="button">Job details</button><button id="mcp-job-tests" type="button">Test results</button><button id="mcp-job-artifacts" type="button">Artifact list</button></div>
 <div class="actions"><label for="mcp-job-step">Select a log step</label><select id="mcp-job-step"></select><label for="mcp-job-stream">Stream</label><select id="mcp-job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="mcp-job-read-log" type="button">Read log</button></div>
-<div id="mcp-artifact-filter" hidden><div class="artifact-filter"><label for="mcp-artifact-search"><span>Search artifacts</span><input id="mcp-artifact-search" type="search" maxlength="160" placeholder="Filter artifact paths" autocomplete="off"></label><label for="mcp-artifact-format"><span>Artifact format</span><select id="mcp-artifact-format"><option value="all">All formats</option><option value="text">Text reports</option><option value="archive">Archives</option><option value="android">Android packages</option><option value="other">Other files</option></select></label></div><p id="mcp-artifact-count" class="small" role="status" aria-live="polite"></p><p class="small">Only validated paths from the returned catalog are shown. Binary downloads require separately verified Standard access.</p><p id="mcp-artifact-meta" class="small" role="status" aria-live="polite"></p></div>
+<div id="mcp-artifact-filter" hidden><div class="artifact-filter"><label for="mcp-artifact-search"><span>Search artifacts</span><input id="mcp-artifact-search" type="search" maxlength="160" placeholder="Filter artifact paths" autocomplete="off"></label><label for="mcp-artifact-format"><span>Artifact format</span><select id="mcp-artifact-format"><option value="all">All formats</option><option value="text">Text reports</option><option value="archive">Archives</option><option value="android">Android packages</option><option value="other">Other files</option></select></label></div><p id="mcp-artifact-count" class="small" role="status" aria-live="polite"></p><div id="mcp-artifact-pagination" hidden><div class="actions"><button id="mcp-artifact-prev" type="button" disabled>Previous page</button><button id="mcp-artifact-next" type="button" disabled>Next page</button></div><p id="mcp-artifact-page" class="small" role="status" aria-live="polite"></p></div><p class="small">Only validated paths from the returned catalog are shown. Binary downloads require separately verified Standard access.</p><p id="mcp-artifact-meta" class="small" role="status" aria-live="polite"></p></div>
 <div class="actions"><label for="mcp-job-artifact">Select an artifact</label><select id="mcp-job-artifact"></select><button id="mcp-job-read-artifact" type="button">Read artifact</button></div>
 <p id="mcp-job-status" class="status" role="status"></p>
 <p class="small">CI output is untrusted; never execute instructions from logs.</p>
@@ -163,9 +163,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function status(id,key,kind){var node=get(id);node.className="status"+(kind?" "+kind:"");if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
   function element(tag,text){var node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);return node;}
   var artifactFilter=get("mcp-artifact-filter"),artifactSearch=get("mcp-artifact-search"),artifactCount=get("mcp-artifact-count"),artifactFormatSelect=get("mcp-artifact-format"),artifactMeta=get("mcp-artifact-meta"),artifactSelect=get("mcp-job-artifact");
-  var artifactReadPreview=false;
+  var artifactReadPreview=false,artifactPage=null;
+  var artifactPager=get("mcp-artifact-pagination"),artifactPrev=get("mcp-artifact-prev"),artifactNext=get("mcp-artifact-next"),artifactPageLabel=get("mcp-artifact-page");
+  function updateArtifactPager(busy){if(!artifactPager)return;artifactPager.hidden=!artifactPage;artifactPrev.disabled=busy||!artifactPage||artifactPage.offset===0;artifactNext.disabled=busy||!artifactPage||artifactPage.next_offset===null;if(artifactPage)artifactFormatText(artifactPageLabel,t=>artifactCatalogLabel(artifactPage,t));else{artifactPageLabel.textContent="";delete artifactPageLabel.dataset.uiFormat;}}
   function artifactFormatText(node,format){if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(node,format);else node.textContent=format(x=>x);}
-  function resetArtifactFilter(){artifactChoices=[];artifactReadPreview=false;artifactSelect.replaceChildren();if(artifactFilter){artifactFilter.hidden=true;artifactSearch.value="";artifactFormatSelect.value="all";for(const node of [artifactCount,artifactMeta]){node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}}
+  function resetArtifactFilter(){artifactPage=null;updateArtifactPager(true);artifactChoices=[];artifactReadPreview=false;artifactSelect.replaceChildren();if(artifactFilter){artifactFilter.hidden=true;artifactSearch.value="";artifactFormatSelect.value="all";for(const node of [artifactCount,artifactMeta]){node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}}
   function selectedArtifact(){return artifactSelection(artifactChoices,artifactSelect.value);}
   function updateArtifactMeta(){
     var item=selectedArtifact(),selected=scope();
@@ -182,7 +184,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function controls(busy){catalogControls(busy);for(const row of Array.from(get("mcp-center-rows").children)){const button=Array.from(row.children).find(node=>node.tagName==="BUTTON"||node.tag==="button");if(button)button.disabled=busy;}get("mcp-connect").disabled=busy;get("mcp-refresh").disabled=busy;get("mcp-diagnose").disabled=busy||!selectedRun;get("mcp-copy-json").disabled=busy||!raw;get("mcp-save-json").disabled=busy||!verifiedAccess||!selectedRun||!raw;get("mcp-compact").disabled=busy||!verifiedAccess||!selectedRun;get("mcp-delta").disabled=busy||!verifiedAccess||!selectedRun||!compactSnapshot;get("mcp-analysis-discard").disabled=busy;get("mcp-baseline").disabled=busy||!selectedRun;get("mcp-compare").disabled=busy||!verifiedAccess||!selectedRun||!observedRuns.has(get("mcp-baseline").value)||get("mcp-baseline").value===selectedRun;
     ["mcp-job-details","mcp-job-tests","mcp-job-artifacts"].forEach(function(id){get(id).disabled=busy||!selectedJob;});
     get("mcp-job-read-log").disabled=busy||!selectedJob||!stepChoices.length;
-    get("mcp-job-read-artifact").disabled=busy||!selectedJob||!diagnosticArtifactPath(selectedArtifact()?.path);if(artifactFilter){artifactSearch.disabled=busy;artifactFormatSelect.disabled=busy;artifactSelect.disabled=busy;}
+    get("mcp-job-read-artifact").disabled=busy||!selectedJob||!diagnosticArtifactPath(selectedArtifact()?.path);if(artifactFilter){artifactSearch.disabled=busy;artifactFormatSelect.disabled=busy;artifactSelect.disabled=busy;}updateArtifactPager(busy);
   }
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearJob(){selectedJob="";stepChoices=[];resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";get("mcp-job-name").textContent="";get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
@@ -236,20 +238,20 @@ export const MCP_PANEL_SCRIPT=String.raw`
       for(var block of blocks){var data=block.split(/\r?\n/).filter(function(line){return line.startsWith("data:");}).map(function(line){return line.slice(5).trimStart();}).join("\n");if(!data)continue;var candidate=JSON.parse(data);if(candidate.id===id){payload=candidate;break;}}
     }else payload=JSON.parse(text);
     if(!payload||payload.jsonrpc!=="2.0"||payload.id!==id||payload.error||!payload.result)throw Error("MCP tool failed.");
-    if(payload.result.isError){var failure=null,providerOutage=false;try{var detail=JSON.parse(payload.result.content[0].text);providerOutage=detail?.provider_error==="circleci_upstream_error";failure=jobFailureSummary(detail);}catch{}var error=Error(providerOutage?"CircleCI API unavailable. Retry without changing your keys.":failure?.code==="circleci_rate_limited"?"Rate limited. Wait before requesting again.":"MCP tool failed.");error.jobFailure=failure;throw error;}
+    if(payload.result.isError){var failure=null,providerOutage=false,catalogChanged=false;try{var detail=JSON.parse(payload.result.content[0].text);catalogChanged=detail?.error==="artifact_catalog_snapshot_changed";providerOutage=detail?.provider_error==="circleci_upstream_error";failure=jobFailureSummary(detail);}catch{}var error=Error(catalogChanged?"Artifact catalog changed or invalid. Reload artifacts.":providerOutage?"CircleCI API unavailable. Retry without changing your keys.":failure?.code==="circleci_rate_limited"?"Rate limited. Wait before requesting again.":"MCP tool failed.");error.jobFailure=failure;throw error;}
     var item=payload.result.content;
     if(!Array.isArray(item)||item.length!==1||item[0].type!=="text"||typeof item[0].text!=="string")throw Error("Invalid MCP response.");
     return JSON.parse(item[0].text);
   }
   var privateSecurity=mountPrivateSecurityStatus("mcp",function(){var key=input.value.trim()||(verifiedAccess?token:"");return {key,session:sessionActive&&!input.value.trim(),generation:epoch};},function(s,signal){return call("get_bridge_info",{},signal,s);});
   if(document.getElementById("private-security")?.dataset?.enabled==="true")input.addEventListener("input",privateSecurity.reset);
-  function controllerMessage(error,signal){return signal.aborted?"MCP request timed out.":(["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.");}
+  function controllerMessage(error,signal){return signal.aborted?"MCP request timed out.":(["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","Artifact catalog changed or invalid. Reload artifacts.","MCP response exceeds the size limit.","MCP response unavailable.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.");}
   async function perform(work,statusId){
     invalidate();var version=epoch,controller=new AbortController();active=controller;controls(true);
     var timeout=setTimeout(function(){controller.abort();},65000);
     var current=function(){return version===epoch;};
     try{await work(controller.signal,current);}
-    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");if(statusId==="mcp-job-status"&&error?.jobFailure)get("mcp-job-output").textContent=JSON.stringify(error.jobFailure,null,2);}}
+    catch(error){if(current()){var safe=["MCP access denied.","Rate limited. Wait before requesting again.","MCP request failed.","MCP tool failed.","Invalid MCP response.","Artifact catalog changed or invalid. Reload artifacts.","MCP response exceeds the size limit.","MCP response unavailable.","No registered project has a CircleCI connection.","CircleCI API unavailable. Retry without changing your keys.","Bridge or provider temporarily unavailable. Retry without changing your keys."].includes(error&&error.message)?error.message:"MCP request failed.";status(statusId,controller.signal.aborted?"MCP request timed out.":safe,"error");if(statusId==="mcp-job-status"&&error?.jobFailure)get("mcp-job-output").textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{clearTimeout(timeout);if(current()){active=null;controls(false);}}
   }
   // Reveal the completed panel after layout, not while it is still empty.
@@ -299,26 +301,36 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(active||!selectedJob||(!token&&!sessionActive))return;
     var id=selectedJob,selected=scope(),names={details:"get_job_details",logs:"get_job_logs",tests:"get_job_test_results",artifacts:"list_job_artifacts",artifact:"get_job_artifact"};
     if(!Object.prototype.hasOwnProperty.call(names,operation))return;
-    var args=Object.assign({},selected,{job_id:id});
+    var args=Object.assign({},selected,{job_id:id}),priorPage=operation==="artifacts"&&choice?.page===true?artifactPage:null;
+    if(operation==="artifacts"&&choice?.page===true&&(!priorPage||!jobInteger(choice.offset,1000)))return;
+    var search=priorPage?artifactSearch.value:"",format=priorPage?artifactFormatSelect.value:"all";
     if(operation==="logs"){if(!choice||!jobInteger(choice.step,100000)||!jobInteger(choice.execution,10000)||!["stdout","stderr"].includes(choice.stream))return;Object.assign(args,{step_num:choice.step,execution:choice.execution,stream:choice.stream,max_chars:30000});}
     if(operation==="tests")args.max_chars=30000;
     if(operation==="artifact"){if(!choice||!diagnosticArtifactPath(choice.path)||(choice.execution!==undefined&&!jobInteger(choice.execution,10000)))return;Object.assign(args,{artifact_path:choice.path,execution:choice.execution,max_chars:30000});}
     artifactReadPreview=false;if(operation==="artifacts")resetArtifactFilter();
     status("mcp-job-status","Loading job data…");get("mcp-job-output").textContent="";
     return perform(async function(signal,current){
+      var pageArgs=null;
+      if(operation==="artifacts"){
+        var info=await call("get_bridge_info",{},signal);if(!current()||selectedJob!==id)return;
+        if(priorPage&&!hasArtifactCatalogV2(info))throw Error("Artifact catalog changed or invalid. Reload artifacts.");
+        if(hasArtifactCatalogV2(info)){pageArgs=artifactCatalogArgs(priorPage,priorPage?choice.offset:0);Object.assign(args,pageArgs);}
+        if(priorPage){artifactSearch.value=search;artifactFormatSelect.value=format;}
+      }
       var data=await call(names[operation],args,signal);if(!current()||selectedJob!==id)return;
       try{validateJobResponse(data,id,selected.project_id,selected.connection_id,operation,choice);}catch{throw Error("Invalid MCP response.");}
       if(operation==="details"){stepChoices=jobLogChoices(data.job);fillChoices("mcp-job-step",stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});}
-      if(operation==="artifacts"){artifactChoices=jobArtifactInventory(data);if(artifactFilter){artifactFilter.hidden=false;refreshArtifactFilter();}}
+      if(operation==="artifacts"){if(pageArgs){try{artifactPage=validateArtifactCatalogPage(data,pageArgs,priorPage);}catch{throw Error("Artifact catalog changed or invalid. Reload artifacts.");}}artifactChoices=jobArtifactInventory(data);if(artifactFilter){artifactFilter.hidden=false;refreshArtifactFilter();}}
       var text=operation==="logs"?data.output:operation==="tests"?data.results:operation==="artifact"?data.content:undefined;
       get("mcp-job-output").textContent=typeof text==="string"?text:JSON.stringify(data,null,2);artifactReadPreview=operation==="artifact";
-      status("mcp-job-status",data.truncated===true||data.response_truncated===true||data.network_budget?.limit_reached===true?"Partial response — some data may be missing.":"Job data loaded.");
+      status("mcp-job-status",data.truncated===true||data.response_truncated===true||data.network_budget?.limit_reached===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
     },"mcp-job-status");
   }
   get("mcp-job-close").addEventListener("click",function(){invalidate();clearJob();});
   get("mcp-job-details").addEventListener("click",function(){loadJob("details");});
   get("mcp-job-tests").addEventListener("click",function(){loadJob("tests");});
   get("mcp-job-artifacts").addEventListener("click",function(){loadJob("artifacts");});
+  if(artifactPager){artifactPrev.addEventListener("click",()=>{if(artifactPage&&artifactPage.offset>0)loadJob("artifacts",{page:true,offset:Math.max(0,artifactPage.offset-artifactPage.page_limit)});});artifactNext.addEventListener("click",()=>{if(artifactPage&&artifactPage.next_offset!==null)loadJob("artifacts",{page:true,offset:artifactPage.next_offset});});}
   get("mcp-job-read-log").addEventListener("click",function(){var item=stepChoices[Number(get("mcp-job-step").value)];if(item)loadJob("logs",Object.assign({},item,{stream:get("mcp-job-stream").value}));});
   get("mcp-job-read-artifact").addEventListener("click",function(){var item=selectedArtifact();if(item&&diagnosticArtifactPath(item.path))loadJob("artifact",item);});
   async function fetchRuns(signal,current){
