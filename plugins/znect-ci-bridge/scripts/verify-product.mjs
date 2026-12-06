@@ -69,6 +69,10 @@ export function verifyProduct(directory,expectedSourceSha){
     if(!files.has(path)||!files.has("standard/"+path)||files.has("mcp/"+path))fail("Direct client layout mismatch: "+path);
     if(hash(join(root,path))!==hash(join(root,"standard",path)))fail("Direct client edition mismatch: "+path);
   }
+  for(const path of ["scripts/repair-contribution.mjs","documentation/SHARED_REPAIR_CONTRIBUTION.md"]){
+    if(!files.has(path)||!["standard","mcp"].every(mode=>files.has(mode+"/"+path)&&hash(join(root,mode,path))===hash(join(root,path))))fail("Repair contribution layout mismatch: "+path);
+  }
+  for(const mode of ["standard","mcp"])if(!files.has(mode+"/test/repair-contribution.node.mjs"))fail("Missing repair contribution test: "+mode);
   const guide=hash(join(root,"README_FOR_AI.md"));
   for(const file of ["documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","standard/README_FOR_AI.md","mcp/README_FOR_AI.md","standard/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md","mcp/documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md"])if(hash(join(root,file))!==guide)fail("AI guide mismatch: "+file);
   for(const mode of ["standard","mcp"]){
@@ -80,6 +84,8 @@ export function verifyProduct(directory,expectedSourceSha){
   const product=json("PRODUCT.json"),plugin=json("plugin.json");
   const dc=product.direct_clients;
   if(!dc||Object.keys(dc).length!==5||dc.runtime!=="Node.js 22+"||dc.access!=="independent_authorized_web"||dc.logs!=="scripts/observed-log-client.mjs"||dc.artifacts!=="scripts/artifact-client.mjs"||dc.hosted_verified!==false)fail("Invalid direct client manifest.");
+  const rc=product.repair_contribution;
+  if(!rc||Object.keys(rc).length!==4||rc.client!=="scripts/repair-contribution.mjs"||rc.guide!=="documentation/SHARED_REPAIR_CONTRIBUTION.md"||rc.default_enabled!==false||rc.hosted_verified!==false)fail("Invalid repair contribution manifest.");
   const technologyRecords=verifyTechnologyRegister(readFileSync(join(root,"TECHNOLOGY_LICENSE.md")),json("IP_RECORD.json"));
   const technologyDocs=verifyTechnologyDocs(root);
   for(const mode of ["standard","mcp"]){
