@@ -1,0 +1,80 @@
+{
+  "node": "v22.16.0",
+  "tsc": "5.8.3",
+  "passed": 12,
+  "cases": [
+    {
+      "name": "ordinary",
+      "status": 200,
+      "elapsed_ms": 3,
+      "bytes": 116
+    },
+    {
+      "name": "exact",
+      "status": 200,
+      "elapsed_ms": 1,
+      "bytes": 131
+    },
+    {
+      "name": "over",
+      "status": 503,
+      "elapsed_ms": 1,
+      "bytes": 41
+    },
+    {
+      "name": "over-open",
+      "status": 503,
+      "elapsed_ms": 1,
+      "bytes": 41
+    },
+    {
+      "name": "stall-empty",
+      "status": 503,
+      "elapsed_ms": 1002,
+      "bytes": 41
+    },
+    {
+      "name": "stall-prefix",
+      "status": 503,
+      "elapsed_ms": 1002,
+      "bytes": 41
+    },
+    {
+      "name": "pre-abort",
+      "status": 503,
+      "elapsed_ms": 0,
+      "bytes": 41
+    },
+    {
+      "name": "during-abort",
+      "status": 503,
+      "elapsed_ms": 61,
+      "bytes": 41
+    },
+    {
+      "name": "invalid-utf8",
+      "status": 503,
+      "elapsed_ms": 1,
+      "bytes": 41
+    },
+    {
+      "name": "wrong-type",
+      "status": 503,
+      "elapsed_ms": 0,
+      "bytes": 41
+    },
+    {
+      "name": "wrong-id",
+      "status": 503,
+      "elapsed_ms": 1,
+      "bytes": 41
+    },
+    {
+      "name": "success-shape",
+      "status": 503,
+      "elapsed_ms": 1,
+      "bytes": 41
+    }
+  ],
+  "scope": "exact adapter and reversibly substituted guard, simulated SDK and authorization; native Node streams only"
+}

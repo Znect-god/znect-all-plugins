@@ -1,0 +1,23 @@
+{
+  "node": "v22.16.0",
+  "tsc": "5.8.3",
+  "passed": 15,
+  "cases": [
+    "numeric passthrough",
+    "unknown mode passthrough",
+    "requires actual error shape",
+    "exact",
+    "over",
+    "over-open",
+    "stall-empty",
+    "stall-prefix",
+    "pre-abort",
+    "during-abort",
+    "wrong-type",
+    "invalid-utf8",
+    "wrong-id",
+    "success-shape",
+    "parent abort propagation"
+  ],
+  "scope": "exact fixture adapter + simulated SDK errors, not real SDK/Worker acceptance"
+}

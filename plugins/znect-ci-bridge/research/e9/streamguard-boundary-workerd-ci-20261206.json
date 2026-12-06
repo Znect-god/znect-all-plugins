@@ -1,0 +1,658 @@
+{
+  "source": "a1ea08b297599a06457e23d1a9c7c2d040940ade",
+  "run_id": 47635402956,
+  "job_id": 146037268153,
+  "research_step_conclusion": "success",
+  "run_conclusion_at_observation": "success",
+  "artifact": {
+    "id": 15981038852,
+    "reported_digest": "sha256:a191147f8592850865db0d8aac895ae9675b48ad5fd5dbd4c03d0061065f7260",
+    "independently_downloaded": false
+  },
+  "observations": [
+    {
+      "kind": "streamguard-boundary-prepare",
+      "mode": "normal",
+      "prior_oauth_sha256": "f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889",
+      "fixture_oauth_sha256": "e1bac12e96d55328005e66159047d7b797b5d7c7290b086639af39223e0b5a11",
+      "guard_delta": "response and signal input substitution only",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-boundary-prepare",
+      "mode": "both-omitted",
+      "prior_oauth_sha256": "f99d9a6807393dd8b3fda333d5314aeb0a25812f161e15ff8583b5fc3805f889",
+      "fixture_oauth_sha256": "e1bac12e96d55328005e66159047d7b797b5d7c7290b086639af39223e0b5a11",
+      "guard_delta": "response and signal input substitution only",
+      "temporary_copy": true,
+      "product_unchanged": true,
+      "deploy": false
+    },
+    {
+      "kind": "streamguard-boundary-workerd",
+      "source": "a1ea08b297599a06457e23d1a9c7c2d040940ade",
+      "bundle_sha256": [
+        "a80d93756e151b483a6f083bed349115d7fdf791e3f2c3c668ae3086383f43db",
+        "5b99a4a64e295fd3c0b0a2963131db4693c1ca7ed4d0272af00ca4064c6bc046"
+      ],
+      "rows": [
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 31,
+          "bytes": 116,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 11,
+          "bytes": 131,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 14,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1012,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1013,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 71,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 14,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "normal",
+          "name": "real-success",
+          "status": 200,
+          "elapsed_ms": 21,
+          "bytes": 1703,
+          "provider_calls": 3,
+          "fixed_error": false,
+          "marker": true
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 28,
+          "bytes": 116,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 11,
+          "bytes": 131,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1013,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1013,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 11,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 71,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 14,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 8,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "circleci-temporary",
+          "arm": "both-omitted",
+          "name": "real-success",
+          "status": 503,
+          "elapsed_ms": 18,
+          "bytes": 41,
+          "provider_calls": 3,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 9,
+          "bytes": 116,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 8,
+          "bytes": 131,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 8,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 8,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1010,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1012,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 70,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 8,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 10,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "normal",
+          "name": "real-success",
+          "status": 200,
+          "elapsed_ms": 23,
+          "bytes": 3478,
+          "provider_calls": 5,
+          "fixed_error": false,
+          "marker": true
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "ordinary",
+          "status": 200,
+          "elapsed_ms": 12,
+          "bytes": 116,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "exact",
+          "status": 200,
+          "elapsed_ms": 8,
+          "bytes": 131,
+          "provider_calls": 0,
+          "fixed_error": true,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "over",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "over-open",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "stall-empty",
+          "status": 503,
+          "elapsed_ms": 1011,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "stall-prefix",
+          "status": 503,
+          "elapsed_ms": 1012,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "pre-abort",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "during-abort",
+          "status": 503,
+          "elapsed_ms": 70,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "invalid-utf8",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "wrong-type",
+          "status": 503,
+          "elapsed_ms": 8,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "wrong-id",
+          "status": 503,
+          "elapsed_ms": 9,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "success-shape",
+          "status": 503,
+          "elapsed_ms": 8,
+          "bytes": 41,
+          "provider_calls": 0,
+          "fixed_error": false,
+          "marker": false
+        },
+        {
+          "kind": "github-saved",
+          "arm": "both-omitted",
+          "name": "real-success",
+          "status": 503,
+          "elapsed_ms": 19,
+          "bytes": 41,
+          "provider_calls": 5,
+          "fixed_error": false,
+          "marker": false
+        }
+      ],
+      "external_network": false,
+      "hosted_verified": false,
+      "limitations": "Actual local SDK/OAuth/SQLite; deliberate response and signal faults after actual SDK error, not real network disconnect or hosted CPU/RAM. No grant mutation or real external client proof.",
+      "passed": true
+    }
+  ],
+  "stats": {
+    "fixed_errors": 8,
+    "zero_provider_invalid": 48,
+    "success_control": [
+      {
+        "kind": "circleci-temporary",
+        "arm": "normal",
+        "status": 200,
+        "provider_calls": 3,
+        "marker": true
+      },
+      {
+        "kind": "circleci-temporary",
+        "arm": "both-omitted",
+        "status": 503,
+        "provider_calls": 3,
+        "marker": false
+      },
+      {
+        "kind": "github-saved",
+        "arm": "normal",
+        "status": 200,
+        "provider_calls": 5,
+        "marker": true
+      },
+      {
+        "kind": "github-saved",
+        "arm": "both-omitted",
+        "status": 503,
+        "provider_calls": 5,
+        "marker": false
+      }
+    ],
+    "stall_min": 1010,
+    "stall_max": 1013,
+    "abort_min": 70,
+    "abort_max": 71
+  }
+}

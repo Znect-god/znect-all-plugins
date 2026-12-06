@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {boundaryFixture}=require('./out/streamguard-boundary-fixture.js');
+const {NetworkBudget}=require('./out/network-budget.js');
+const {consumeBoundedBytes}=require('./out/reader-compile.js');
+const {requestId,projectUnobservedError}=require('./out/streamguard-oauth-error-projection.js');
+const guard=fs.readFileSync('guard.txt','utf8');
+const marker='      const deny=()=>fail(503,"oauth_final_scope_unavailable");';
+assert.equal(guard.split(marker).length,2);
+const i=guard.indexOf(marker),original=guard.slice(i),delta=original.replace(/\bresponse\b/g,'boundary.response').replace(/r\.signal/g,'boundary.signal');
+assert.equal(delta.replace(/boundary\.response/g,'response').replace(/boundary\.signal/g,'r.signal'),original);
+const execute=new Function('boundaryFixture','NetworkBudget','consumeBoundedBytes','requestId','projectUnobservedError','return async function(response,r,wire,c,gate,consistent,validGrant,fail){ const intent="guarded",decision="pass";\n'+guard.slice(0,i)+'      const boundary=await boundaryFixture(response,wire,r.signal);\n'+delta+'\nreturn fail(503,"fallback"); }')(boundaryFixture,NetworkBudget,consumeBoundedBytes,requestId,projectUnobservedError);
+const encoder=new TextEncoder();const rows=[];const keep=setInterval(()=>{},1000);
+const cases=['ordinary','exact','over','over-open','stall-empty','stall-prefix','pre-abort','during-abort','invalid-utf8','wrong-type','wrong-id','success-shape'];
+(async()=>{try{for(const name of cases){const id=name==='ordinary'?1:'boundary-'+name,wire=encoder.encode(JSON.stringify({jsonrpc:'2.0',id,method:'tools/call'}));const r=new Response(JSON.stringify({jsonrpc:'2.0',id,result:{content:[{type:'text',text:'fixture-original-secret'}],isError:true,_meta:{},extension:'fixture-original-secret'}}),{headers:{'content-type':'application/json'}});const t=performance.now();const result=await execute(r,{signal:new AbortController().signal},wire,{props:{}},{observedFailure:()=>false,decision:()=>"pass"},()=>true,()=>true,(status,error)=>new Response(JSON.stringify({error}),{status}));const raw=await result.text(),elapsed=Math.round(performance.now()-t),expected=['ordinary','exact'].includes(name)?200:503;assert.equal(result.status,expected,name);assert(!raw.includes('fixture-original-secret')&&!raw.includes('fixture-private-boundary'));if(expected===200){assert.deepEqual(JSON.parse(raw),{jsonrpc:'2.0',id,result:{content:[{type:'text',text:'Tool execution was rejected.'}],isError:true}});assert.equal(result.headers.get('cache-control'),'no-store');}if(name.startsWith('stall-'))assert(elapsed>=950&&elapsed<1800,name);if(name==='during-abort')assert(elapsed<500,name);rows.push({name,status:result.status,elapsed_ms:elapsed,bytes:Buffer.byteLength(raw)});}console.log(JSON.stringify({node:process.version,tsc:'5.8.3',passed:rows.length,cases:rows,scope:'exact adapter and reversibly substituted guard, simulated SDK and authorization; native Node streams only'},null,2));}finally{clearInterval(keep)}})().catch(e=>{console.error(e);process.exitCode=1;});
