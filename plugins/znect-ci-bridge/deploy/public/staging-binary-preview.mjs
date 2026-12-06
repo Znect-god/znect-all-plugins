@@ -59,7 +59,8 @@ export function cloud(credentials,fetcher=fetch){
   return d.result;
  };
 }
-export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},expectedModuleSha=TRIAL.moduleSha256}){
+export async function previewBinary({get,current,verify,probe,accept,pause=async()=>{},expectedModuleSha=TRIAL.moduleSha256,now=()=>performance.now()}){
+ const started=now();
  const out={source_sha:SOURCE,baseline_version:BASE.version,baseline_deployment:BASE.deployment,uploaded_version:null,reused_version:null,module_sha256:null,stage_deployment:null,restored_deployment:null,restored_verified:false,preview_passed:false,activated:false,production_changed:false,ordinary_traffic_percent:100,preview_traffic_percent:0,evidence:null,failure:null,restore_failure:null};
  const alloc=(id,next)=>get("/deployments?per_page=1").then(v=>allocation(v,id,next));
  const readResources=async()=>{
@@ -77,10 +78,10 @@ export async function previewBinary({get,current,verify,probe,accept,pause=async
   need(/^[a-f0-9]{64}$/.test(expectedModuleSha)&&baselineDigest===expectedModuleSha&&trialDigest===baselineDigest,"trial_module_changed");
   out.module_sha256=baselineDigest;out.reused_version=TRIAL.version;
   current();await alloc(BASE.deployment);need((await readResources()).fp===before.fp,"baseline_resources_changed");await probe(null,404);
-  current();const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
+  current();const elapsed=now()-started;need(Number.isFinite(elapsed)&&elapsed>=0&&elapsed<=120000,"preview_preflight_budget");const d=await get("/deployments",stageBody(TRIAL.version));need(uuid.test(d.id||"")&&d.id!==BASE.deployment,"stage_identity_invalid");stage=d.id;out.stage_deployment=stage;
   await alloc(stage,TRIAL.version);await pause();await probe(null,404);await probe(TRIAL.version,405);
   out.evidence=await accept(TRIAL.version);
-  need(out.evidence?.complete===true&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true&&out.evidence.evidence.apk_trial.scope==="isolated_zero_traffic_rest_resume_only"&&out.evidence.evidence.apk_trial.native_tested_this_run===false&&out.evidence.evidence.apk_trial.rest_resume_http===206&&out.evidence.evidence.apk_trial.changed_validator_http===409&&out.evidence.evidence?.size_census?.scope==="exact_existing_job_size_census"&&out.evidence.evidence.size_census.complete_observed_view===true&&out.evidence.evidence.size_census.provider_pagination_verified===true&&out.evidence.evidence.size_census.size_census?.multi_gb_transfer_tested===false&&out.evidence.evidence.size_census.size_census.artifact_bytes_downloaded===0&&out.evidence.evidence.size_census.size_census.download_authority===false,"binary_acceptance_failed");
+  need(out.evidence?.complete===true&&out.evidence.request_id===GRANT.request_id&&out.evidence.source_sha===SOURCE&&out.evidence.cleanup==="confirmed"&&out.evidence.evidence?.apk_trial?.provider_oracle_match===true&&out.evidence.evidence.apk_trial.scope==="isolated_zero_traffic_rest_resume_only"&&out.evidence.evidence.apk_trial.native_tested_this_run===false&&out.evidence.evidence.apk_trial.rest_resume_http===206&&out.evidence.evidence.apk_trial.changed_validator_http===409&&out.evidence.evidence?.size_census?.scope==="exact_existing_job_size_census"&&out.evidence.evidence.size_census.complete_observed_view===true&&out.evidence.evidence.size_census.provider_pagination_verified===true&&out.evidence.evidence.size_census.web_mcp_pages_identical===null&&out.evidence.evidence.size_census.download_authority===false&&out.evidence.evidence.size_census.size_census?.multi_gb_transfer_tested===false&&out.evidence.evidence.size_census.size_census.artifact_bytes_downloaded===0&&out.evidence.evidence.size_census.size_census.download_authority===false,"binary_acceptance_failed");
   await alloc(stage,TRIAL.version);need((await readResources()).fp===before.fp,"trial_resources_changed");out.preview_passed=true;
  }catch(e){out.failure=code(e);}
  finally{
