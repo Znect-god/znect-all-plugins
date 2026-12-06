@@ -1,5 +1,5 @@
 {
-  "operation": "web_staging_acceptance",
-  "request_id": "e9-staging-central-21-receipt-20261206-01",
+  "operation": "web_staging_discovery",
+  "request_id": "e9-staging-discovery-20261206-01",
   "source_sha": "4a03d15e2a78c51e027383c64bd021263941fbf9"
 }
