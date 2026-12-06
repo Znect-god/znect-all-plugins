@@ -26,6 +26,24 @@ s=s.slice(0,pos)+String.raw`
 const rows=[];
 const baseReceipt={kind:'streamguard-integrated-client-workerd',source:process.env.GITHUB_SHA??null,sdk:'@modelcontextprotocol/client@2.4.0',bundle_sha256:bundleHashes,rows,external_network:false,hosted_verified:false,limitations:'Real pinned client/Streamable HTTP transport and local Worker SDK/OAuth/SQLite; test fetch dispatches only fixture path and bridges response bytes without changing JSON. Synthetic OAuth grant issued by local PKCE fixture, not SDK-driven consent or external host. Bounded response materialization in test adapter, no socket/SSE timing, hosted CPU/RAM or external ChatGPT/Work acceptance.'};
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+// Keep the immutable pre-catalog proof for every existing tool.
+// Permit exactly the four optional catalog v2 fields and one documented sentence.
+function catalogSchemaProjection(tools){
+ const sorted=tools.slice().sort((x,y)=>x.name.localeCompare(y.name)),current=digest(sorted);
+ const legacy=JSON.parse(JSON.stringify(sorted)),tool=legacy.find(x=>x.name==='list_job_artifacts');
+ if(!tool)return {schema_sha256:current,legacy_schema_sha256:current,catalog_v2_schema_verified:false};
+ const schema=tool.inputSchema,p=schema?.properties;
+ assert(p&&typeof p==='object');const keys=['catalog_version','catalog_offset','catalog_limit','catalog_snapshot'];
+ for(const key of keys){assert(Object.hasOwn(p,key));assert(!(schema.required??[]).includes(key));}
+ assert(p.catalog_version.const===2||JSON.stringify(p.catalog_version.enum)==='[2]');
+ assert.equal(p.catalog_offset.type,'integer');assert.equal(p.catalog_offset.minimum,0);assert.equal(p.catalog_offset.maximum,1000);
+ assert.equal(p.catalog_limit.type,'integer');assert.equal(p.catalog_limit.minimum,1);assert.equal(p.catalog_limit.maximum,40);
+ assert.equal(p.catalog_snapshot.type,'string');assert.equal(p.catalog_snapshot.pattern,'^[a-f0-9]{64}$');
+ for(const key of keys){assert(!Object.hasOwn(p[key],'default'));delete p[key];}
+ const addition=' Opt-in catalog_version=2 returns bounded pages; pass catalog_snapshot and next_offset for continuation, with explicit project and connection.';
+ assert.equal(tool.description.split(addition).length,2);tool.description=tool.description.replace(addition,'');
+ return {schema_sha256:current,legacy_schema_sha256:digest(legacy),catalog_v2_schema_verified:true};
+}
 const cases=['invalid-schema','missing-job','invalid-view','valid-log','catalog-recovery'];
 async function makeClient(a,s,g){
  const wire=[];
@@ -70,7 +88,8 @@ async function actual(a,arm,kind){
   const list=await bounded(cli.listTools(),'client tools/list',8000);assert(Array.isArray(list.tools));
   const names=list.tools.map(x=>x.name).sort();assert(names.includes(s.name)&&names.includes('list_projects'));
   assert.equal(a.calls.length,0);assert.deepEqual(a.unexpected,[]);
-  rows.push({kind,arm,scenario:'connect-list',era:cli.getProtocolEra(),tools:names.length,schema_sha256:digest(list.tools.slice().sort((x,y)=>x.name.localeCompare(y.name))),provider_calls:0});
+  const projected=catalogSchemaProjection(list.tools);if(kind.startsWith('circleci'))assert(projected.catalog_v2_schema_verified);
+  rows.push({kind,arm,scenario:'connect-list',era:cli.getProtocolEra(),tools:names.length,...projected,provider_calls:0});
   for(const scenario of cases){
    reset(a,g);const before=wire.length,name=scenario==='catalog-recovery'?'list_projects':s.name;
    const args=scenario==='catalog-recovery'?{}:scenario==='invalid-schema'?{...s.args,job_id:1}:scenario==='missing-job'?Object.fromEntries(Object.entries(s.args).filter(([k])=>k!=='job_id')):scenario==='invalid-view'?{...s.args,view:'fixture-invalid-view'}:s.args;
@@ -103,7 +122,7 @@ try{
  for(const r of rows){
   const b=expected.find(x=>x.kind===r.kind&&x.scenario===r.scenario);assert(b);
   assert.equal(r.provider_calls,b.provider_calls);
-  if(r.scenario==='connect-list'){assert.equal(r.schema_sha256,b.schema_sha256);assert.equal(r.tools,b.tools);}
+  if(r.scenario==='connect-list'){assert.equal(r.legacy_schema_sha256,b.schema_sha256,'unexpected existing MCP schema change');assert.equal(r.tools,b.tools);if(!r.catalog_v2_schema_verified)assert.equal(r.schema_sha256,b.schema_sha256);}
   else{assert.equal(r.status,b.status);assert.equal(r.client_rejected,b.client_rejected);assert.equal(r.wire_marker,b.wire_marker);if(b.payload_sha256)assert.equal(r.payload_sha256,b.payload_sha256);if(b.fixed_error){assert(r.fixed_error);assert(r.fixed_wire);}}
  }
  const result={...baseReceipt,passed:true};writeFileSync(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result));
