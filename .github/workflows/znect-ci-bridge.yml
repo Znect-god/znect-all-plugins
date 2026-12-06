@@ -271,6 +271,38 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Research rebased Chronos v2 in Combined and Public (no deployment)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/chronos-e8-combined"
+          node --check research/e9/chronos-cancel-v2-workerd.mjs
+          node research/e9/chronos-cancel-v2-e8-rebase.mjs "$PWD" "$candidate" | tee "$RUNNER_TEMP/chronos-e8-combined-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            node -e 'const fs=require("node:fs");for(const p of ["wrangler.toml","wrangler.public.toml"]){const s=fs.readFileSync(p,"utf8"),a="[build]\ncommand = \"npm run check\"\n";if(s.split(a).length!==2)throw Error("unexpected temporary build hook");fs.writeFileSync(p,s.replace(a,""));}'
+            ./node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/chronos-e8-combined-bundle"
+            ./node_modules/.bin/wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/chronos-e8-public-bundle"
+          )
+          node research/e9/chronos-cancel-v2-workerd.mjs combined "$RUNNER_TEMP/combined-worker/index.js" "$RUNNER_TEMP/chronos-e8-combined-bundle/index.js" "$RUNNER_TEMP/chronos-e8-combined-workerd.json"
+          node research/e9/chronos-cancel-v2-workerd.mjs public "$RUNNER_TEMP/public-worker/public-worker.js" "$RUNNER_TEMP/chronos-e8-public-bundle/public-worker.js" "$RUNNER_TEMP/chronos-e8-public-workerd.json"
+          test "$(git hash-object src/security.ts)" = 5cca1e49c1a61d5e9c0e02d2f166e0f86a5dacca
+          test "$(git hash-object src/read-api.ts)" = 22a92edb75723c3249c909d1c87b9b9dd11da00a
+      - name: Retain rebased Chronos Combined and Public cancellation research
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-e8-combined-public-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/chronos-e8-combined-prepare.json
+            ${{ runner.temp }}/chronos-e8-combined-workerd.json
+            ${{ runner.temp }}/chronos-e8-public-workerd.json
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Research StreamGuard final authorization with isolated Public Worker and real SQLite
         if: github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[streamguard-final-auth]')
         timeout-minutes: 5
@@ -1077,6 +1109,35 @@ jobs:
             ${{ runner.temp }}/chronos-standard-native.json
             ${{ runner.temp }}/chronos-standard-prepare.json
             ${{ runner.temp }}/chronos-standard-workerd.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Research rebased Chronos v2 in independent Standard (no deployment)
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
+        working-directory: ${{ runner.temp }}/znect-edition
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          research="$GITHUB_WORKSPACE/plugins/znect-ci-bridge/research/e9"
+          candidate="$RUNNER_TEMP/chronos-e8-standard"
+          node "$research/chronos-cancel-v2-e8-rebase.mjs" "$PWD" "$candidate" | tee "$RUNNER_TEMP/chronos-e8-standard-prepare.json"
+          ln -s "$PWD/node_modules" "$candidate/node_modules"
+          (
+            cd "$candidate"
+            ./node_modules/.bin/tsc --noEmit
+            ./node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/chronos-e8-standard-bundle"
+          )
+          cp "$research/chronos-cancel-v2-workerd.mjs" "$PWD/chronos-cancel-v2-workerd.mjs"
+          trap 'rm -f "$PWD/chronos-cancel-v2-workerd.mjs"' EXIT
+          node "$PWD/chronos-cancel-v2-workerd.mjs" standard "$PWD/dist/standard.js" "$RUNNER_TEMP/chronos-e8-standard-bundle/standard.js" "$RUNNER_TEMP/chronos-e8-standard-workerd.json"
+      - name: Retain rebased Chronos Standard cancellation research
+        if: matrix.edition == 'standard' && github.event_name == 'push' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[chronos-e8-rebase]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: chronos-e8-standard-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/chronos-e8-standard-prepare.json
+            ${{ runner.temp }}/chronos-e8-standard-workerd.json
           retention-days: 14
           if-no-files-found: error
 
