@@ -172,3 +172,181 @@ export async function legacySmokeSelfTest(){
   check(!(await get(async(p,x)=>({...await read(p,x),truncated:true}),rows))[0].read);
   return '15/15';
 }
+
+
+// The native legacy profile is deliberately separate from historical baseline
+// smoke. Accept only the reviewed immutable Clockwork run; no raw artifact text
+// or arbitrary paths are projected into assistant-visible output.
+const LEGACY_NATIVE = Object.freeze({
+  source:'e2b3d8396ae8246f57677e1f6105091488028fd5',
+  request:'clockwork-p4-legacy-native-saf-20261206',
+  recipe:'ea75aab56172f8f923ad075e69738fff93bb6adc',
+  workflow:'1059935e-602f-4b52-84fc-fcfe095e03b7',
+});
+const LEGACY_PHASES=Object.freeze([
+  ['picker','LegacySafPickerGrantTest','selectExactFolderAndConfirmActualPersistedGrant','legacy-saf-picker-raw'],
+  ['provider','LegacySafExcerptIntegrationTest','exactLegacyFolderSaveRecoveryAndAlarmReuse','legacy-saf-provider-raw'],
+  ['prepare','LegacySafProcessDeathTest','preparePublishedExcerptForSeparateProcessRecovery','legacy-restart-prepare'],
+  ['verify','LegacySafProcessDeathTest','recoverPublishedExcerptAfterSeparateProcessRestart','legacy-restart-verify'],
+  ['revoke','LegacySafGrantRevocationTest','writeThenReadRevocationNeverRegrantsOrLosesCollectionMetadata','legacy-saf-revoke-raw'],
+].map(([phase,cls,method,file])=>Object.freeze({phase,cls:'com.znect.clockwork.clock.'+cls,method,file})));
+const NATIVE_SCOPE='clockwork-legacy-low-resource-saf-native';
+const NATIVE_PROFILE='clockwork-legacy-saf';
+const FAILURE_CODES=new Set(['legacy_saf_gate_closed','legacy_saf_wrong_api','invalid_legacy_input','invalid_test_apk','test_apk_hash_mismatch','unexpected_adb_device','wrong_legacy_avd','unexpected_qemu','unexpected_boot','unexpected_api','unexpected_abi','unexpected_instrumentation_runner','target_not_installed','test_install_not_confirmed','legacy_target_still_running','empty_expected_tests','oversized_result','runner_failure','status_after_final','malformed_status_bundle','nonpassing_test_status','unexpected_test_identity_or_count','duplicate_or_overlapping_test','missing_or_duplicate_start','missing_tests','missing_or_inconsistent_final_result','execution_or_result_error','legacy_empty_directory_failed','legacy_saf_picker_raw_failed','legacy_saf_provider_raw_failed','legacy_restart_prepare_failed','legacy_restart_verify_failed','legacy_saf_revoke_raw_failed','legacy_force_stop_failed','legacy_process_absent_failed','test_install_failed']);
+export function isLegacyNativeRun(workflow,recipeHash,hash){
+  return workflow===LEGACY_NATIVE.workflow&&recipeHash===hash(LEGACY_NATIVE.recipe);
+}
+function nativeIdentity(v,workflow,recipeHash,hash){
+  need(isLegacyNativeRun(workflow,recipeHash,hash));
+  const c=v.ci_run;
+  need(exact(c,['workflow_id','job','build_number','recipe_sha'])&&c.workflow_id===workflow&&c.job==='central-android-smoke'&&typeof c.build_number==='string'&&/^[0-9]{1,15}$/.test(c.build_number)&&c.recipe_sha===LEGACY_NATIVE.recipe);
+  need(v.project_id==='znect-clockwork'&&v.source_sha===LEGACY_NATIVE.source&&v.request_id===LEGACY_NATIVE.request);
+  return {...c};
+}
+function nativeMetrics(m,e){
+  need(exact(m,['guest_ram_kib','online_cpus','low_ram_flag','cold_start_ms','total_pss_kib'])&&integer(m.guest_ram_kib,768*1024,1536*1024)&&m.online_cpus===2&&typeof m.low_ram_flag==='boolean'&&integer(m.cold_start_ms,1,120000)&&integer(m.total_pss_kib,1,m.guest_ram_kib));
+  need(exact(e,['job','runner','smoke'])&&e.job===0&&e.runner===0&&e.smoke===0);
+  return {...m};
+}
+function nativePhases(phases){
+  need(Array.isArray(phases)&&phases.length===LEGACY_PHASES.length);
+  return phases.map((p,i)=>{
+    const s=LEGACY_PHASES[i];
+    need(exact(p,['phase','tests','result_sha256'])&&p.phase===s.phase&&Array.isArray(p.tests)&&p.tests.length===1&&p.tests[0]===s.cls+'#'+s.method&&typeof p.result_sha256==='string'&&HASH64.test(p.result_sha256));
+    return {phase:s.phase,method:s.method,result_sha256:p.result_sha256};
+  });
+}
+export function parseLegacyNativeMatrix(content,workflow,recipeHash,hash){
+  need(typeof content==='string'&&content.length>0&&content.length<=16000);
+  const v=JSON.parse(content);
+  need(exact(v,['schema_version','scope','status','project_id','source_sha','request_id','apk_sha256','ci_run','devices','full_acceptance','native_saf_tested','physical_device','test_apk_sha256'])&&v.schema_version===1&&v.scope===NATIVE_SCOPE&&STATUS.has(v.status)&&v.full_acceptance===false&&v.physical_device===false&&typeof v.native_saf_tested==='boolean'&&v.native_saf_tested===(v.status==='passed')&&typeof v.apk_sha256==='string'&&HASH64.test(v.apk_sha256)&&typeof v.test_apk_sha256==='string'&&HASH64.test(v.test_apk_sha256)&&v.apk_sha256!==v.test_apk_sha256);
+  const ci_run=nativeIdentity(v,workflow,recipeHash,hash);
+  need(Array.isArray(v.devices)&&v.devices.length===2);
+  const devices=v.devices.map((d,i)=>{
+    need(d&&exact(d,['api','status','metrics',...(Object.hasOwn(d,'exit_codes')?['exit_codes']:[]),...(Object.hasOwn(d,'native_saf')?['native_saf']:[])])&&d.api===[26,28][i]&&STATUS.has(d.status));
+    const e=d.exit_codes;
+    need(e===undefined||(e&&typeof e==='object'&&!Array.isArray(e)&&Object.keys(e).every(k=>['job','runner','smoke'].includes(k)&&integer(e[k],0,255))));
+    const metrics=d.metrics===null?null:nativeMetrics(d.metrics,e);
+    let native_saf=null;
+    if(Object.hasOwn(d,'native_saf')){
+      const n=d.native_saf;
+      need(d.status==='passed'&&metrics!==null&&exact(n,['status','api','test_apk_sha256','phases','target_stop_observed','full_acceptance'])&&n.status==='passed'&&n.api===d.api&&n.test_apk_sha256===v.test_apk_sha256&&n.target_stop_observed===true&&n.full_acceptance===false);
+      native_saf={status:'passed',phases:nativePhases(n.phases),target_stop_observed:true};
+    }
+    need(d.status==='passed'?(metrics!==null&&native_saf!==null):(metrics===null&&native_saf===null));
+    return {api:d.api,status:d.status,metrics,native_saf,...(e===undefined?{}:{exit_codes:{...e}})};
+  });
+  need(v.status!=='passed'||devices.every(d=>d.status==='passed'));
+  need(v.status!=='incomplete'||devices.every(d=>d.status!=='failed'));
+  return {scope:NATIVE_SCOPE,status:v.status,source_sha:LEGACY_NATIVE.source,request_id:LEGACY_NATIVE.request,ci_run,apk_sha256:v.apk_sha256,test_apk_sha256:v.test_apk_sha256,devices,native_saf_tested:v.native_saf_tested,full_acceptance:false,physical_device:false};
+}
+function parseLegacyNativeDevice(content,api,pair){
+  need(typeof content==='string'&&content.length>0&&content.length<=16000);
+  const v=JSON.parse(content);
+  need(v&&v.version===1&&v.profile===NATIVE_PROFILE&&v.api===api&&v.source_sha===LEGACY_NATIVE.source&&typeof v.test_apk_sha256==='string'&&HASH64.test(v.test_apk_sha256)&&(!pair||v.test_apk_sha256===pair)&&['passed','failed'].includes(v.status)&&v.full_acceptance===false&&v.dispose_avd_required===true);
+  if(v.status==='passed'){
+    need(exact(v,['version','profile','api','status','source_sha','test_apk_sha256','phases','full_acceptance','dispose_avd_required','scope','target_stop_observed'])&&v.scope==='legacy SAF picker, provider, restart and revocation only'&&v.target_stop_observed===true);
+    return {status:'passed',phases:nativePhases(v.phases),target_stop_observed:true};
+  }
+  need(exact(v,['version','profile','api','status','source_sha','test_apk_sha256','phases','full_acceptance','dispose_avd_required','failure'])&&Array.isArray(v.phases)&&v.phases.length===0&&typeof v.failure==='string');
+  return {status:'failed',failure:FAILURE_CODES.has(v.failure)?v.failure:'other'};
+}
+function nativePhaseProjection(raw,s){
+  need(typeof raw==='string'&&raw.length>0&&raw.length<=40000);
+  const codes=[],final=[],ok=[],exceptions=new Set(),source_lines=new Set();
+  const allowedExceptions=['AssertionError','IllegalStateException','IllegalArgumentException','SecurityException','NullPointerException','ActivityNotFoundException','IOException','OperationCanceledException','TestTimedOutException'];
+  let bundle={},unknown=0,runner_failure=false,stack=false,valid=true;
+  const file=s.cls.split('.').pop()+'.kt';
+  for(const l of raw.split(/\r?\n/)){
+    const field=/^INSTRUMENTATION_STATUS: (class|test|numtests)=(.*)$/.exec(l);
+    if(field){if(Object.hasOwn(bundle,field[1]))valid=false;bundle[field[1]]=field[2];continue;}
+    const code=/^INSTRUMENTATION_STATUS_CODE: (-?\d{1,2})$/.exec(l.trimEnd());
+    if(code){
+      const n=Number(code[1]);
+      if(bundle.class!==s.cls||bundle.test!==s.method||bundle.numtests!=='1'||![-4,-3,-2,-1,0,1,2].includes(n)||codes.length>=4)unknown++;
+      else codes.push(n);
+      bundle={};stack=false;continue;
+    }
+    if(/^INSTRUMENTATION_STATUS: stack=/.test(l))stack=true;
+    if(stack){
+      for(const type of allowedExceptions)if(new RegExp('(?:^|[.$\\s=])'+type+'(?=[:\\s]|$)').test(l))exceptions.add(type);
+      const m=/\(([A-Za-z0-9_]+\.kt):([0-9]{1,5})\)/.exec(l);
+      if(m&&m[1]===file&&source_lines.size<8)source_lines.add(Number(m[2]));
+    }
+    const end=/^INSTRUMENTATION_CODE: (-?\d{1,3})$/.exec(l.trimEnd());
+    if(end){if(final.length<4)final.push(Number(end[1]));else valid=false;}
+    if(/^OK \(\d+ tests?\)$/.test(l.trim())){if(ok.length<4)ok.push(l.trim()==='OK (1 test)');else valid=false;}
+    if(/^(?:INSTRUMENTATION_FAILED:|INSTRUMENTATION_ABORTED:|INSTRUMENTATION_RESULT: (?:shortMsg|longMsg)=)/.test(l))runner_failure=true;
+  }
+  const passed=valid&&!unknown&&!runner_failure&&!Object.keys(bundle).length&&codes.length===2&&codes[0]===1&&codes[1]===0&&final.length===1&&final[0]===-1&&ok.length===1&&ok[0]===true;
+  return {phase:s.phase,method:s.method,passed,status_codes:codes,final_codes:final,unknown_status_count:unknown,runner_failure,exception_types:[...exceptions],source_lines:[...source_lines]};
+}
+export async function readLegacyNativeReport(read,jobPath,scope,jobId,catalog,workflow,recipeHash,hash){
+  if(!isLegacyNativeRun(workflow,recipeHash,hash))return [];
+  const records=[];
+  const get=async(type,rel,cap,project)=>{
+    const rows=catalog.filter(a=>typeof a.path==='string'&&a.path.replace(/^[0-9]{1,6}\//,'')==='android-smoke-report/'+rel);
+    const rec={type,read:false};records.push(rec);
+    if(rows.length!==1){rec.error=rows.length?'artifact_identity':'not_listed';return null;}
+    try{
+      const a=rows[0];
+      need(a.execution===undefined||a.execution===null||integer(a.execution,0,10000));
+      const p={artifact_path:a.path,max_chars:cap,...(integer(a.execution,0,10000)?{execution:a.execution}:{})};
+      const v=await read(jobPath+'/artifact',p);
+      need(v?.job_id===jobId&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true&&v.artifact_path===a.path&&(p.execution===undefined||v.execution===p.execution)&&v.truncated===false&&typeof v.content==='string'&&v.content.length<=cap);
+      rec.summary=project(v.content);rec.read=true;rec.chars=v.content.length;return rec.summary;
+    }catch(e){if(e?.message==='http_429')throw e;rec.error='artifact_identity';return null;}
+  };
+  const matrix=await get('legacy-native-matrix',LEGACY_NAME,16000,v=>parseLegacyNativeMatrix(v,workflow,recipeHash,hash));
+  for(const api of [26,28]){
+    const prefix='api'+api+'/run/instrumentation/';
+    const row=matrix?.devices.find(d=>d.api===api);
+    const device=await get('legacy-native-api'+api,prefix+'instrumentation-summary.json',16000,v=>parseLegacyNativeDevice(v,api,matrix?.test_apk_sha256));
+    // The verified Build matrix already reparses all ten raw phase receipts.
+    // Avoid re-reading successful transcripts. On incomplete/failed devices,
+    // read only existing phase artifacts in order through the first failure.
+    if(matrix?.status==='passed'&&row?.native_saf?.status==='passed'&&device?.status==='passed'){
+      const r=records[records.length-1];
+      if(JSON.stringify(row.native_saf.phases)!==JSON.stringify(device.phases)){
+        r.read=false;r.error='artifact_identity';delete r.summary;
+      }
+      continue;
+    }
+    for(const s of LEGACY_PHASES){
+      const raw=await get('legacy-native-api'+api+'-'+s.phase,prefix+s.file+'.txt',40000,v=>nativePhaseProjection(v,s));
+      if(!raw?.passed)break;
+    }
+  }
+  return records;
+}
+export async function legacyNativeSelfTest(){
+  let count=0;const check=v=>{if(!v)throw Error('legacy_native_self_test_failed');count++;};
+  const workflow=LEGACY_NATIVE.workflow,hash=v=>v===LEGACY_NATIVE.recipe?'b'.repeat(64):'c'.repeat(64),recipeHash=hash(LEGACY_NATIVE.recipe),pair='d'.repeat(64);
+  const phases=LEGACY_PHASES.map(s=>({phase:s.phase,tests:[s.cls+'#'+s.method],result_sha256:'e'.repeat(64)}));
+  const base={schema_version:1,scope:NATIVE_SCOPE,status:'passed',project_id:'znect-clockwork',source_sha:LEGACY_NATIVE.source,request_id:LEGACY_NATIVE.request,apk_sha256:'f'.repeat(64),test_apk_sha256:pair,ci_run:{workflow_id:workflow,job:'central-android-smoke',build_number:'1',recipe_sha:LEGACY_NATIVE.recipe},devices:[26,28].map(api=>({api,status:'passed',metrics:{guest_ram_kib:1392640,online_cpus:2,low_ram_flag:false,cold_start_ms:1234,total_pss_kib:123456},exit_codes:{job:0,runner:0,smoke:0},native_saf:{status:'passed',api,test_apk_sha256:pair,phases,target_stop_observed:true,full_acceptance:false}})),full_acceptance:false,native_saf_tested:true,physical_device:false};
+  const parse=v=>parseLegacyNativeMatrix(JSON.stringify(v),workflow,recipeHash,hash);
+  const badDevice=patch=>({...base,devices:[base.devices[0],{...base.devices[1],...patch}]});
+  check(parse(base).devices[1].native_saf.phases.length===5);
+  for(const bad of [{...base,source_sha:'0'.repeat(40)},{...base,request_id:'other'},{...base,scope:'clockwork-legacy-low-resource-launch-capture-memory-only'},{...base,native_saf_tested:false},{...base,full_acceptance:true},{...base,physical_device:true},{...base,apk_sha256:pair},{...base,ci_run:{...base.ci_run,recipe_sha:'0'.repeat(40)}},{...base,ci_run:{...base.ci_run,workflow_id:'other'}},badDevice({api:26}),badDevice({exit_codes:{job:1,runner:0,smoke:0}}),badDevice({native_saf:{...base.devices[1].native_saf,phases:phases.slice(0,4)}}),badDevice({native_saf:{...base.devices[1].native_saf,phases:[...phases.slice(0,4),phases[0]]}}),badDevice({native_saf:{...base.devices[1].native_saf,test_apk_sha256:'0'.repeat(64)}}),badDevice({native_saf:{...base.devices[1].native_saf,target_stop_observed:false}})]){
+    let rejected=false;try{parse(bad);}catch{rejected=true;}check(rejected);
+  }
+  check(parse({...base,status:'incomplete',native_saf_tested:false,devices:[base.devices[0],{api:28,status:'incomplete',metrics:null}]}).status==='incomplete');
+  const device=api=>({version:1,profile:NATIVE_PROFILE,api,status:'passed',source_sha:LEGACY_NATIVE.source,test_apk_sha256:pair,phases,full_acceptance:false,dispose_avd_required:true,scope:'legacy SAF picker, provider, restart and revocation only',target_stop_observed:true});
+  check(parseLegacyNativeDevice(JSON.stringify(device(26)),26,pair).phases.length===5);
+  const failed={version:1,profile:NATIVE_PROFILE,api:26,status:'failed',source_sha:LEGACY_NATIVE.source,test_apk_sha256:pair,phases:[],full_acceptance:false,dispose_avd_required:true,failure:'PRIVATE_FIXTURE'};
+  check(parseLegacyNativeDevice(JSON.stringify(failed),26,pair).failure==='other');
+  const s=LEGACY_PHASES[0],bundle=n=>'INSTRUMENTATION_STATUS: class='+s.cls+'\nINSTRUMENTATION_STATUS: test='+s.method+'\nINSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: '+n+'\n',raw=bundle(1)+bundle(0)+'OK (1 test)\nINSTRUMENTATION_CODE: -1\n';
+  check(nativePhaseProjection(raw,s).passed);
+  for(const bad of [raw.replace('CODE: 0','CODE: -2'),raw.replace('OK (1 test)','OK (2 tests)'),raw.replaceAll(s.cls,'foreign.Class'),raw+bundle(1),raw.replace('numtests=1','numtests=2')])check(!nativePhaseProjection(bad,s).passed);
+  const scope={project_id:'znect-build',connection_id:'circleci-main'},jobId='fixture',path='0/android-smoke-report/'+LEGACY_NAME,paths=[path,...[26,28].map(api=>'0/android-smoke-report/api'+api+'/run/instrumentation/instrumentation-summary.json')],rows=paths.map(path=>({path,execution:0}));
+  let calls=0;
+  const read=async(p,x)=>{calls++;return {...scope,job_id:jobId,read_only:true,execution:0,artifact_path:x.artifact_path,truncated:false,content:JSON.stringify(x.artifact_path===path?base:device(x.artifact_path.includes('/api26/')?26:28))};};
+  const get=(r,a,w=workflow,h=recipeHash)=>readLegacyNativeReport(r,'/job',scope,jobId,a,w,h,hash);
+  check((await get(read,rows)).every(r=>r.read)&&calls===3);
+  check((await get(read,rows,'foreign')).length===0&&calls===3);
+  check((await get(read,rows,workflow,'0'.repeat(64))).length===0&&calls===3);
+  check(!(await get(read,[...rows,rows[0]]))[0].read);
+  check(!(await get(async(p,x)=>({...await read(p,x),job_id:'foreign'}),rows))[0].read);
+  check(!(await get(async(p,x)=>({...await read(p,x),truncated:true}),rows))[0].read);
+  return count+'/'+count;
+}
