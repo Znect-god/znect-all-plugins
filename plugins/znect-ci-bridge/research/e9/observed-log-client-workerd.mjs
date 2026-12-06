@@ -17,13 +17,13 @@ replace("const bundles=[resolve(baselineArg),resolve(candidateArg)],bundleHashes
 // credential syntax for both providers, plus an unlabeled configured secret.
 replace("const log=marker+'\\nprogress '+cc+'\\nwarning: '+gh+'\\nlast\\n';","const log=marker+'\\nprogress token='+cc+'\\nwarning: token='+gh+'\\nlast\\n';");
 replace("const logResponse=async()=>{","const logResponse=async known=>{");
-replace("return new FixtureResponse(log,{headers:{'content-type':'text/plain'}});","return new FixtureResponse(log+'configured fixture value '+known+'\\n',{headers:{'content-type':'text/plain'}});");
+replace("return new FixtureResponse(log,{headers:{'content-type':'text/plain'}});","return new FixtureResponse(log+'configured fixture value '+known+'\\n'+('fixture ordinary output 🌍\\n').repeat(20),{headers:{'content-type':'text/plain'}});");
 replace("if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse();","if(p==='/api/v3/jobs/'+jobId+'/stdout')return await logResponse(cc);");
 replace("assert.equal(request.headers.get('cookie'),null);return await logResponse();","assert.equal(request.headers.get('cookie'),null);return await logResponse(gh);");
 const pos=s.indexOf("const rows=[];");assert(pos>0&&s.split("const rows=[];").length===2);
 s=s.slice(0,pos)+String.raw`
-const rows=[];
-const baseReceipt={kind:"observed-log-client-workerd",source:process.env.GITHUB_SHA??null,bundle_sha256:bundleHashes,rows,external_network:false,hosted_verified:false,limitations:"Actual local Public Worker/SQLite, synthetic providers, bounded fixture-only fetch adapter. Not actual network latency, external ChatGPT/Work, provider completeness, hosted usage or physical cancellation."};
+const rows=[],http_statuses=[];
+const baseReceipt={kind:"observed-log-client-workerd",source:process.env.GITHUB_SHA??null,bundle_sha256:bundleHashes,rows,http_statuses,external_network:false,hosted_verified:false,limitations:"Actual local Public Worker/SQLite, synthetic providers, bounded fixture-only fetch adapter. Not actual network latency, external ChatGPT/Work, provider completeness, hosted usage or physical cancellation."};
 function makeSink(){let staged="",published=null,aborted=false;return {write(x){staged+=x;},commit(){published=staged;},abort(){staged="";aborted=true;},state:()=>({staged,published,aborted})};}
 function scopeFor(s){const u=new URL(s.logPath,origin),q=u.searchParams;return {provider:s.github?"github-actions":"circleci",projectId:q.get("project_id"),connectionId:q.get("connection_id"),jobId:s.github?"gha-job:100:2:200":jobId,...(s.github?{repositoryId:123}:{step:1,execution:0,stream:"stdout"})};}
 function makeFetch(a,s,before=()=>{}){
@@ -32,13 +32,14 @@ function makeFetch(a,s,before=()=>{}){
   const u=new URL(url);assert.equal(u.origin,origin);assert.equal(u.pathname,new URL(s.logPath,origin).pathname);assert.equal(init.method,"GET");assert.equal(init.headers.Authorization,"Bearer "+s.token);assert.equal(init.redirect,"error");assert(!url.includes(s.token));
   await before(++pages);
   const r=await a.mf.dispatchFetch(url,{method:"GET",headers:{...init.headers,"cf-connecting-ip":"192.0.2.91"},signal:init.signal});
+  http_statuses.push({kind:s.kind,page:pages,status:r.status});
   const reader=r.body?.getReader(),chunks=[];let total=0;
   if(reader)try{for(;;){const x=await bounded(reader.read(),"local REST response body",5000);if(x.done)break;total+=x.value.byteLength;assert(total<=120000);chunks.push(Buffer.from(x.value));}}finally{try{void reader.cancel().catch(()=>{});}catch{}reader.releaseLock();}
   return new Response([204,205,304].includes(r.status)?null:Buffer.concat(chunks,total),{status:r.status,headers:r.headers});
  };
  return {fetcher,pages:()=>pages};
 }
-const collect=(a,s,sink,f)=>collectObservedLog({origin,scope:scopeFor(s),token:s.token,sink,fetcher:f.fetcher,maxChars:16,maxPages:16,deadlineMs:15000});
+const collect=(a,s,sink,f)=>collectObservedLog({origin,scope:scopeFor(s),token:s.token,sink,fetcher:f.fetcher,maxChars:256,maxPages:16,deadlineMs:15000});
 try{
  const a=await launch(0);
  for(const kind of ["circleci-temporary","circleci-saved","github-temporary","github-saved"]){
