@@ -28,6 +28,14 @@ describe("CircleCI webhook verification", () => {
     for(const slug of ["gh/Znect-god/znect-\u0000forge","gh/Znect-god/znect-forge\n","gh/Znect-god/other"]) expect(normalizeCircleCiWebhook({...workflowPayload,project:{slug}},"workflow-completed",new Set([exact]))).toBeNull();
     expect(normalizeCircleCiWebhook(workflowPayload,"workflow-completed",new Set([exact,"github/znect-god/znect-forge"]))).toBeNull();
   });
+  it("keeps the legacy default identity unambiguous without falling back from an explicit empty registry", () => {
+    const exact="gh/Znect-god/znect-forge";
+    const alias={...workflowPayload,project:{slug:"github/znect-god/ZNECT-FORGE"}};
+    expect(normalizeCircleCiWebhook(workflowPayload,"workflow-completed")?.project_slug).toBe(exact);
+    expect(normalizeCircleCiWebhook(alias,"workflow-completed")?.project_slug).toBe(exact);
+    expect(normalizeCircleCiWebhook(alias,"workflow-completed",new Set())).toBeNull();
+    expect(normalizeCircleCiWebhook(alias,"workflow-completed",new Set([exact,"github/Znect-god/znect-forge"]))).toBeNull();
+  });
   it("accepts an opaque GitHub App project slug only if explicitly registered",()=>{
     const slug="circleci/34R3kN5RtfEE7v4sa4nWAU/4nYdoKGkb6RXn7JGt8SQtg";
     const payload={...workflowPayload,project:{slug}};

@@ -20,6 +20,10 @@ export interface BridgeEvent {
   job_number?: number;
 }
 
+// The legacy no-registry helper represents one identity, not two registrations.
+// Real webhook entrypoints always pass their explicit validated registry.
+const DEFAULT_WEBHOOK_PROJECT_SLUGS = new Set(["gh/Znect-god/znect-forge"]);
+// Keep the historical exact append allowlist for the no-env storage constructor.
 const DEFAULT_PROJECT_SLUGS = new Set([
   "gh/Znect-god/znect-forge",
   "github/Znect-god/znect-forge"
@@ -143,7 +147,7 @@ export async function verifyCircleCiSignature(
 export function normalizeCircleCiWebhook(
   payload: unknown,
   headerEventType: string | null,
-  acceptedProjectSlugs: ReadonlySet<string> = DEFAULT_PROJECT_SLUGS
+  acceptedProjectSlugs: ReadonlySet<string> = DEFAULT_WEBHOOK_PROJECT_SLUGS
 ): BridgeEvent | null {
   const root = record(payload);
   const type = safeString(root.type, 64);
