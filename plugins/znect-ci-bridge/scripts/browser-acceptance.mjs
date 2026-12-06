@@ -796,6 +796,21 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   }
   let computedContrastSamples=0;
 
+  // Author frames are decorative backgrounds/inner shadows, never hit-test overlays.
+  async function checkAuthorFrame(theme,width,label){
+   if(!["angelus","daimon","necromantis"].includes(theme))return;
+   const frames=await evaluate("Array.from(document.querySelectorAll('.panel')).filter(n=>n.getClientRects().length&&!n.closest('[hidden]')).map(n=>{const s=getComputedStyle(n),r=n.getBoundingClientRect();return {size:parseFloat(s.backgroundSize),padding:Math.min(...[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft].map(parseFloat)),shadow:s.boxShadow,radius:s.borderTopLeftRadius,background:s.backgroundImage,width:r.width};})");
+   assert.ok(frames.length>0,"Visible author frames "+label);
+   for(const f of frames){
+    assert.equal((f.background.match(/data:image\/svg\+xml/g)||[]).length,4,"Four original corners "+label);
+    assert.ok(f.shadow.includes("inset")&&f.shadow.includes("3px"),"Continuous frame "+label);
+    assert.equal(f.radius,{angelus:"16px",daimon:"5px",necromantis:"9px"}[theme],"Distinct silhouette "+label);
+    assert.equal(f.size,width<=360?20:width>=960?28:24,"Adaptive corner scale "+label);
+    assert.ok(f.padding>=f.size&&f.width>=2*f.padding,"Ornament outside content "+label);
+   }
+  }
+
+
   async function checkConnectedLayout(mode){
    const ids=mode==="web"?["project-center","runs-panel","details-panel","job-panel","export-panel"]:["mcp-project-center","mcp-runs-panel","mcp-details-panel","mcp-comparison","mcp-analysis"];
    for(const width of widths){
@@ -815,6 +830,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
        assert.equal(state.direction,"column","Desktop sidebar direction "+label);
        for(const panel of state.panels)assert.ok(state.nav.right<=panel.left+1,"Desktop sidebar overlaps content "+label+" "+panel.id);
       }else assert.equal(state.direction,"row","Mobile nav direction "+label);
+      await checkAuthorFrame(theme,width,label);
       computedContrastSamples+=await checkComputedContrast([".workspace-nav a",mode==="web"?"#runs .meta":"#mcp-runs .meta",mode==="web"?"#export-preview":"#mcp-output"],label,null);
       connectedLayouts.push({mode,width,language,theme});
      }
@@ -840,6 +856,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
       assert.deepEqual([palette.button,palette.secondary,palette.body,palette.tab],expected,"Computed palette "+theme);
       if(["angelus","daimon","necromantis"].includes(theme))assert.equal((palette.ornament.match(/data:image\/svg\+xml/g)||[]).length,4,"Original decorative corners "+theme);
      }
+     await checkAuthorFrame(theme,width,"initial "+width+" "+language+" "+theme);
      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-workspace-link=projects]')).display"),"none");
      assert.ok(state.scroll<=state.width+1,"Horizontal overflow at "+width+" "+language+" "+theme);
      computedContrastSamples+=await checkComputedContrast(["h1","#connect","#token",".mode-tab[aria-current=page]",".ui-preferences label"],"initial "+width+" "+language+" "+theme,"token");
@@ -851,6 +868,7 @@ export async function browserAcceptance(mf,{edition,web,mcp,projectCount,firstPr
   await select("ui-language","en");await select("ui-theme","necromantis");
   await call("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"},{name:"forced-colors",value:"active"}]});
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.panel')).backgroundImage"),"none");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.panel')).boxShadow"),"none");
   assert.equal(await evaluate("getComputedStyle(document.getElementById('connect')).transitionDuration"),"0s");
   await call("Emulation.setEmulatedMedia",{features:[]});
   await select("ui-theme","dark");
