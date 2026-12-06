@@ -190,6 +190,65 @@ function api31TimeoutSelfTest(){
  return "8/8";
 }
 
+// Narrow follow-up: project only fixed states and numeric times, never raw lines.
+const API31_DETAIL=Object.freeze({install:"run/smoke/install.txt",launch:"run/smoke/launch.txt",resolve:"run/smoke/launcher-resolve.txt",process:"run/smoke/process.txt",emulator:"run/emulator.log"});
+function projectApi31Detail(name,raw){
+ if(typeof raw!=="string"||raw.length>40000||!Object.hasOwn(API31_DETAIL,name))throw Error("artifact_identity");
+ const lines=raw.split(/\r?\n/).map(x=>x.trim());
+ const any=r=>lines.some(x=>r.test(x));
+ const number=label=>{
+  const hits=lines.map(x=>new RegExp("^"+label+": ([0-9]{1,9})$").exec(x)).filter(Boolean);
+  return hits.length===1?Number(hits[0][1]):null;
+ };
+ if(name==="install")return {success:any(/^Success$/),failure:any(/^Failure\b|^adb: failed to install\b/),transport_error:any(/device offline|device not found|closed|no devices/i)};
+ if(name==="launch"){
+  const status=lines.filter(x=>/^Status:/.test(x));
+  return {status:status.length===1&&/^Status: (ok|timeout|canceled)$/.test(status[0])?status[0].slice(8):status.length?"other":"missing",
+    total_ms:number("TotalTime"),wait_ms:number("WaitTime"),
+    activity_expected:any(/^Activity: com\.znect\.clockwork\/[A-Za-z0-9_.$]+$/),
+    start_error:any(/^Error:|^Error type\b|^Exception\b|^java\.lang\./),
+    warning:any(/^Warning:/),transport_error:any(/device offline|device not found|closed|no devices/i),empty:raw.trim()===""};
+ }
+ if(name==="resolve")return {expected_component:any(/^com\.znect\.clockwork\/[A-Za-z0-9_.$]+$/),error:any(/^Error:|No activity found/),empty:raw.trim()===""};
+ if(name==="process")return {pid_observed:/^[0-9]+(?: [0-9]+)*$/.test(raw.trim()),empty:raw.trim()===""};
+ return {error:any(/\b(?:FATAL|PANIC|ERROR)\b/),kvm_error:any(/(?:KVM|accel).*(?:fail|error|denied)/i),gpu_error:any(/(?:GPU|EGL|Vulkan|OpenGL).*(?:fail|error|denied)/i),adb_disconnect:any(/(?:adb|device).*(?:offline|disconnect)/i),empty:raw.trim()===""};
+}
+async function readApi31Details(read,jobPath,scope,jobId,catalog){
+ const records=[];
+ for(const [name,path] of Object.entries(API31_DETAIL)){
+  const rows=catalog.filter(x=>typeof x.path==="string"&&x.path.replace(/^[0-9]{1,6}\//,"")==="android-smoke-report/"+path);
+  const rec={type:"api31-"+name,read:false};records.push(rec);
+  if(rows.length!==1){rec.error=rows.length?"artifact_identity":"not_listed";continue;}
+  try{
+   const a=rows[0];if(a.execution!==undefined&&a.execution!==null&&(!Number.isSafeInteger(a.execution)||a.execution<0||a.execution>10000))throw Error("artifact_identity");
+   const p={artifact_path:a.path,max_chars:40000,...(Number.isSafeInteger(a.execution)?{execution:a.execution}:{})},v=await read(jobPath+"/artifact",p);
+   if(v?.job_id!==jobId||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.read_only!==true||v.response_truncated===true||v.artifact_path!==a.path||(p.execution!==undefined&&v.execution!==p.execution)||v.truncated!==false)throw Error("artifact_identity");
+   rec.summary=projectApi31Detail(name,v.content);rec.read=true;rec.chars=v.content.length;
+  }catch(e){if(e?.message==="http_429")throw e;rec.error="artifact_identity";}
+ }
+ return records;
+}
+async function api31DetailSelfTest(){
+ const check=v=>{if(!v)throw Error("api31_detail_self_test_failed");};
+ check(projectApi31Detail("install","Success\nPRIVATE_FIXTURE").success);
+ const launch=projectApi31Detail("launch","Status: timeout\nTotalTime: 123\nWaitTime: 456\nPRIVATE_FIXTURE");
+ check(launch.status==="timeout"&&launch.total_ms===123&&launch.wait_ms===456&&!JSON.stringify(launch).includes("PRIVATE_FIXTURE"));
+ check(projectApi31Detail("launch","Status: PRIVATE_FIXTURE").status==="other");
+ check(projectApi31Detail("launch","Status: ok\nStatus: timeout").status==="other");
+ check(projectApi31Detail("launch","").empty);
+ check(projectApi31Detail("resolve","com.znect.clockwork/.MainActivity\nPRIVATE_FIXTURE").expected_component);
+ check(projectApi31Detail("process","123 456\n").pid_observed);
+ const scope={project_id:"znect-build",connection_id:"circleci-main"},job="fixture",path="0/android-smoke-report/run/smoke/launch.txt";
+ const reply=async(p,x)=>({...scope,job_id:job,read_only:true,artifact_path:x.artifact_path,execution:0,truncated:false,content:"Status: timeout\n"});
+ const get=(r,cat)=>readApi31Details(r,"/job",scope,job,cat);
+ const row={path,execution:0};
+ check((await get(reply,[row])).find(x=>x.type==="api31-launch").summary.status==="timeout");
+ check(!(await get(async(p,x)=>({...await reply(p,x),job_id:"foreign"}),[row])).find(x=>x.type==="api31-launch").read);
+ check(!(await get(reply,[row,row])).find(x=>x.type==="api31-launch").read);
+ check(!(await get(async(p,x)=>({...await reply(p,x),truncated:true}),[row])).find(x=>x.type==="api31-launch").read);
+ return "11/11";
+}
+
 async function inspect(q,get,hash){
  requestShape(q);
  const health=await get("/health",null);
@@ -316,6 +375,7 @@ async function inspect(q,get,hash){
   }
   result.artifacts.push(...await readCacheReports(read,jobPath,scope,m.id,a.artifacts));
   result.artifacts.push(...await readLegacySmokeReport(read,jobPath,scope,m.id,a.artifacts,d.job.workflowId,q.recipe_sha256,hash));
+  if(q.job_sha256===API31_TIMEOUT.job&&q.workflow_sha256===API31_TIMEOUT.workflow&&q.recipe_sha256===API31_TIMEOUT.recipe&&result.artifacts.some(x=>x.api31_timeout))result.artifacts.push(...await readApi31Details(read,jobPath,scope,m.id,a.artifacts));
  }catch(e){if(safeCode(e)==="http_429")throw e;result.artifacts_error=safeCode(e);}
  if(status==="failed"&&result.artifacts.some(a=>a.type==="gradle-cache-online.json"&&a.read&&a.summary?.failed_tasks?.includes(":app:testDebugUnitTest"))&&unitScans.size===1){
   const [rec,scan]=unitScans.entries().next().value;
@@ -407,7 +467,7 @@ async function selfTest(){
  for(const bad of [{...unitTail,snapshot:"b".repeat(64)},{...unitTail,offset:1},{...unitTail,truncated:true},{...unitTail,source_truncated:true},{...unitTail,step_num:105},{...unitTail,job_id:b}]){
   let rejected=false;try{unitTestProjection(bad,unitScan,unitScope,c,104,0);}catch(e){rejected=e.message==="log_identity";}assert(rejected);
  }
- return "15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest()+" + Clockwork range "+clockworkRangeSelfTest()+" + API31 timeout "+api31TimeoutSelfTest();
+ return "15/15 baseline + exact 21-stage central receipt + unit tail 7/7 + cache "+await cacheDiagnosticsSelfTest()+" + legacy smoke "+await legacySmokeSelfTest()+" + Clockwork range "+clockworkRangeSelfTest()+" + API31 timeout "+api31TimeoutSelfTest()+" + API31 details "+await api31DetailSelfTest();
 }
 let lastStage="local";
 async function get(path,params){
