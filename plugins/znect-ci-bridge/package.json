@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:relay": "node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs test/relay-product-identity.node.mjs test/configured-relay-product.node.mjs",
-    "check": "npm run typecheck && npm run test && npm run test:relay"
+    "check": "npm run typecheck && npm run test && npm run test:relay && npm run test:repair",
+    "test:repair": "node --test test/repair-contribution.node.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
