@@ -40,7 +40,7 @@ const secondary={id:"river-reports",repository:"SampleOrg/RiverPrivateReports",b
 const policy={version:1,destination:{repository:dest,branch:ref},report_destinations:[secondary,{id:"unused-reports",repository:"SampleOrg/UnusedPrivateReports",branch:"reports"}],routes:allRoutes};
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
-let binaryFixtureActive=false,comparisonFixtureActive=false;
+let binaryFixtureActive=false,comparisonFixtureActive=false,artifactPagingFixtureActive=false;
 // Host-side wall clock is independent of the bundled Worker's expiry gate.
 let expiryProbe=null;
 const baseline={run:uuid(150),workflow:uuid(151),job:uuid(152)};
@@ -129,7 +129,7 @@ for(const f of fixtures){
  getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),"REPOSITORY_HTTP_404\nAssertionError\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
- getCi("/api/v3/jobs/"+f.job+"/artifacts",()=>({data:edition==="combined"&&comparisonFixtureActive&&f===fixtures[0]?[{attributes:{path:"build/catalog-fixture.apk",size:4096,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.apk"}},{attributes:{path:"reports/catalog-fixture.txt",size:17,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.txt"}},...Array.from({length:119},(_,i)=>({attributes:{path:"build/extra-"+String(i).padStart(3,"0")+".zip",size:i+1,execution:0}}))]:[],page:{next:null}}));
+ getCi("/api/v3/jobs/"+f.job+"/artifacts",()=>({data:edition==="combined"&&comparisonFixtureActive&&f===fixtures[0]?[{attributes:{path:"build/catalog-fixture.apk",size:4096,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.apk"}},{attributes:{path:"reports/catalog-fixture.txt",size:17,execution:0,url:"https://fixture.s3.amazonaws.com/catalog.txt"}},...Array.from({length:artifactPagingFixtureActive?119:0},(_,i)=>({attributes:{path:"build/extra-"+String(i).padStart(3,"0")+".zip",size:i+1,execution:0}}))]:[],page:{next:null}}));
  if(f===fixtures[0]){
   const baselineJob={...job,id:baseline.job,references:{project:{id:f.project},workflow:{id:baseline.workflow}},attributes:{...job.attributes,ended_at:"2026-01-01T00:00:02Z"}};
   getCi("/api/v3/runs/"+baseline.run,{data:baselineResource});
@@ -216,7 +216,7 @@ try{
  }
  if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
    comparisonFixtureActive=true;
-   await browserAcceptance(mf,{edition,web,mcp:"fixture-mcp-only",comparisonFixture:{baseline:baseline.run,current:fixtures[0].run},projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes],largeFilename:"large-fixture.apk",largeSize:largeFixtureSize,largeHash:largeFixtureHash()}}:{})});
+   await browserAcceptance(mf,{edition,web,mcp:"fixture-mcp-only",comparisonFixture:{baseline:baseline.run,current:fixtures[0].run},setArtifactPagingFixture:enabled=>{artifactPagingFixtureActive=enabled===true;},projectCount:allRoutes.length,firstProject:fixtures[0].r.id,secondProject:fixtures[1].r.id,...(binaryFixtureActive?{binaryFixture:{filename:"cibridge-fixture.bin",bytes:[...binaryFixtureBytes],largeFilename:"large-fixture.apk",largeSize:largeFixtureSize,largeHash:largeFixtureHash()}}:{})});
    comparisonFixtureActive=false;
    assert.deepEqual(unexpected,[],"Browser fixture requests must remain inside the outbound allowlist");
  }
