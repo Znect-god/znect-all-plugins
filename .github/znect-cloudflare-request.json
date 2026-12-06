@@ -1,5 +1,4 @@
 {
-  "operation": "web_staging_p2",
-  "request_id": "p2-shared-repair-staging-web-mcp-20261206-01",
-  "source_sha": "673f29ede295bf2968da62858fdf4a50fd4b523d"
+  "operation": "staging_observability_inspect",
+  "request_id": "p2-shared-repair-module-preflight-20261206-02"
 }
