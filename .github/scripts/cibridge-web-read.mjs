@@ -124,7 +124,7 @@ function unitTestProjection(v,scan,scope,job,step,execution){
  return {read:true,observed_chars:v.observed_utf16_units,provider_full_log_verified:false,failures,omitted,counts};
 }
 // Exact failed Clockwork legacy pilot only. Never print raw range content.
-const LEGACY_FAILED_JOB="87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7";
+const LEGACY_FAILED_JOBS=new Set(["87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7","0407ee800a5e0467ef612c98f06e8616dcd3e44c954ef33e624ffcbacb5f83a0"]);
 function clockworkErrorRange(v,scan,scope,job,step,execution,start){
  const need=x=>{if(!x)throw Error("log_identity");};
  need(v?.job_id===job&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.step_num===step&&v.execution===execution&&v.stream==="stdout");
@@ -234,7 +234,7 @@ async function inspect(q,get,hash){
     const p={step_num:a.stepNumber,execution:a.execution,stream,max_chars:40000,view:"scan"},v=await read(jobPath+"/logs",p);
     if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.step_num!==p.step_num||v.execution!==p.execution||v.stream!==stream||typeof v.output!=="string"||v.output.length>40000)throw Error("log_identity");
     rec.streams[stream]=logReceipt(v,note,observed);
-    if(q.job_sha256===LEGACY_FAILED_JOB&&status==="failed"&&a.stepNumber===103&&stream==="stdout"&&v.log_view_version===1&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&HASH.test(v.snapshot??"")&&v.diagnostic_matches?.error&&Number.isSafeInteger(v.diagnostic_matches.error.first_line))legacyScan={rec,scan:v};
+    if(LEGACY_FAILED_JOBS.has(q.job_sha256)&&status==="failed"&&a.stepNumber===103&&stream==="stdout"&&v.log_view_version===1&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&HASH.test(v.snapshot??"")&&v.diagnostic_matches?.error&&Number.isSafeInteger(v.diagnostic_matches.error.first_line))legacyScan={rec,scan:v};
     if(stream==="stdout"&&v.log_view_version===1&&v.coverage==="provider_response_eof"&&v.source_truncated===false&&Number.isSafeInteger(v.observed_utf16_units)&&v.observed_utf16_units>0&&v.observed_utf16_units<=30000&&/^[a-f0-9]{64}$/.test(v.snapshot??""))unitScans.set(rec,v);
    }catch(e){if(safeCode(e)==="http_429")throw e;rec.streams[stream]={read:false,error:safeCode(e)};}
   }
