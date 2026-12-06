@@ -13,7 +13,7 @@ const DISCOVERY_ID="e9-staging-discovery-20261206-01";
 const DIRECT_ID="e9-hosted-direct-log-20261206-01";
 const BINARY_CATALOG_ID="e9-hosted-binary-catalog-20261206-02";
 const BINARY_PIN_ID="e9-hosted-binary-pinned-preflight-20261206-01";
-const BINARY_DIAG_ID="e9-hosted-binary-failure-diag-20261206-01";
+const BINARY_DIAG_ID="e9-hosted-binary-failure-diag-20261206-02";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY=/^[0-9a-f]{64}$/;
 const SESSION=/^[0-9a-f]{64}\.[0-9a-f]{64}$/;
@@ -433,8 +433,7 @@ async function verifyHostedDirectLog({read,scope,list,web,mcp,pin=DIRECT_LOG,run
 
 
 const BINARY_FAILURE_PINS=Object.freeze([
- {job:"87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",operation:"artifacts"},
- {job:"d9b9f7f6124287baf3a5306f138d8023bc94ba2fe0ce388877718c773278af4c",operation:"details"}
+ {job:"87e3323846f0d33ac06d4214f8f9e1684d15685fe7a8af5ecf7586e7b839e5f7",operation:"artifacts"}
 ]);
 async function diagnoseBinaryFailures({read,scope,list,pins=BINARY_FAILURE_PINS}){
  const result={scope:"exact_previously_failed_jobs",run_details_read:0,results:[],bytes_downloaded:0,complete:false};
@@ -495,10 +494,25 @@ async function discovery(fetcher=fetch){
  }catch(e){return {request_id:DISCOVERY_ID,source_sha:SOURCE,scope:"anonymous_hosted_discovery_only",checks,statuses,complete:false,mutated:false,failure:{stage,code:safeCode(e)}};}
 }
 // Error diagnostics are an allowlisted projection, not raw provider/Worker output.
+// Match only exact fixed messages in the reviewed runtime; never retain raw provider text.
+const ARTIFACT_ERROR_CLASSES=new Map([
+ ["CircleCI legacy artifact lookup unavailable.","legacy_lookup_unavailable"],
+ ["Invalid CircleCI legacy artifact response.","legacy_response_invalid"],
+ ["CircleCI legacy artifact job identity mismatch.","legacy_job_identity"],
+ ["CircleCI legacy artifact job scope mismatch.","legacy_job_scope"],
+ ["Invalid CircleCI legacy artifact pagination.","legacy_pagination_or_limit"],
+ ["Invalid CircleCI legacy artifact record.","legacy_record_invalid"],
+ ["Duplicate CircleCI legacy artifact identity.","legacy_duplicate_identity"],
+ ["Invalid CircleCI legacy artifact cursor.","legacy_cursor_invalid"],
+ ["CircleCI legacy artifact pagination limit.","legacy_page_limit"],
+ ["CircleCI API v3 returned an invalid artifacts collection.","v3_collection_invalid"],
+ ["CircleCI job returned more than 100 artifacts; refusing an unbounded response.","v3_artifact_limit"]
+]);
 const JOB_ERROR_CODES=new Set(["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable"]);
 function errorProjection(e){
  const out={code:safeCode(e)};
  if(JOB_ERROR_CODES.has(e?.job_code))out.job_code=e.job_code;
+ if([...ARTIFACT_ERROR_CLASSES.values()].includes(e?.artifact_class))out.artifact_class=e.artifact_class;
  if(["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error","other_json","non_json","unreadable"].includes(e?.category))out.category=e.category;
  if(Number.isInteger(e?.upstream_http)&&e.upstream_http>=500&&e.upstream_http<=599)out.upstream_http=e.upstream_http;
  return out;
@@ -511,6 +525,7 @@ async function httpFailure(r){
   const parts=[];let n=0;for await(const c of r.body){n+=c.length;if(n>8192)throw Error("error_response_limit");parts.push(c);}
   const v=JSON.parse(Buffer.concat(parts).toString("utf8"));
   if(JOB_ERROR_CODES.has(v?.code))e.job_code=v.code;
+  if(ARTIFACT_ERROR_CLASSES.has(v?.error))e.artifact_class=ARTIFACT_ERROR_CLASSES.get(v.error);
   const allowed=["session_unavailable","session_store_unavailable","public_sessions_unavailable","public_quota_unavailable","circleci_upstream_error"];
   e.category=allowed.includes(v?.error)?v.error:v?.provider_error==="circleci_upstream_error"?"circleci_upstream_error":"other_json";
   if(e.category==="circleci_upstream_error"&&Number.isInteger(v.upstream_http)&&v.upstream_http>=500&&v.upstream_http<=599)e.upstream_http=v.upstream_http;
@@ -697,6 +712,10 @@ async function selfTest(){
  await assert.rejects(()=>inspectBinaryCatalog({read:async(p)=>p.includes("/runs/")?run:p.endsWith("/artifacts")?descriptors:jobBase,rpc:async()=>({...descriptors,artifact_transfer:{...descriptors.artifact_transfer,candidates:[]}}),scope:scoped,list,bridge:{}}),/identity_mismatch/);
  const diagnosticError=await httpFailure(Response.json({code:"job_execution_index",error:"PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:502}));
  assert.equal(errorProjection(diagnosticError).job_code,"job_execution_index");assert(!JSON.stringify(errorProjection(diagnosticError)).includes("PRIVATE_FIXTURE"));
+ const artifactLimit=await httpFailure(Response.json({code:"job_detail_unavailable",error:"CircleCI job returned more than 100 artifacts; refusing an unbounded response."},{status:502}));
+ assert.equal(errorProjection(artifactLimit).artifact_class,"v3_artifact_limit");
+ const injectedArtifact=await httpFailure(Response.json({error:"CircleCI legacy artifact lookup unavailable. PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:502}));
+ assert.equal(errorProjection(injectedArtifact).artifact_class,undefined);
  const unknownJobError=await httpFailure(Response.json({code:"PRIVATE_FIXTURE_DO_NOT_PRINT"},{status:502}));assert.equal(errorProjection(unknownJobError).job_code,undefined);
  const diag=await diagnoseBinaryFailures({read:async p=>{if(p.includes("/runs/"))return run;throw diagnosticError;},scope:scoped,list,pins:[{job:hashId(c),operation:"details"}]});assert(diag.complete&&diag.results[0].failure.job_code==="job_execution_index");
  const partialCatalog=await inspectBinaryCatalog({read:async p=>{if(p.endsWith("/artifacts"))throw Object.assign(Error("http_502"),{category:"other_json"});return p.includes("/runs/")?run:jobBase;},rpc:async()=>{throw Error("must not execute")},scope:scoped,list,bridge:{}});
