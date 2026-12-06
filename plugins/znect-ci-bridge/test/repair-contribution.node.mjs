@@ -10,6 +10,10 @@ test('payload omits all private run/repository data and validates strict schema'
  const p=previewRepair(fixture());assert.equal(validateCard(p.card),p.card);const wire=JSON.stringify(p);for(const t of ['private-org','private-repo','private-check','private-run','a'.repeat(40),'b'.repeat(40)])assert(!wire.includes(t));assert.equal(p.card.consent,'repair-opt-in-v1');
  for(const [k,v] of [['raw_log','a'],['symptom','token: fake'],['remedy','https://example.test/a'],['signature','../path'],['verification','a\nb'],['limitations','foo@example.test'],['version','latest'],['schema',true]])assert.throws(()=>validateCard({...p.card,[k]:v}));
 });
+test('rejects copied private identities and terminal whitespace',()=>{
+ for(const field of ['symptom','remedy','verification','limitations']){const x=fixture();x.knowledge[field]='Review private-repo configuration';assert.throws(()=>previewRepair(x));}
+ const p=previewRepair(fixture());for(const [k,v] of [['signature','gradle-resolution\n'],['version','8.10\n']])assert.throws(()=>validateCard({...p.card,[k]:v}));
+});
 test('review digest binds the exact card and destination; no transmission on rejection',async()=>{
  const p=previewRepair(fixture()),d=reviewDigest(p);let calls=0;const transport=async()=>{calls++;throw Error('unexpected network')};
  for(const altered of [{...p,origin:'https://elsewhere.test'},{...p,card:{...p.card,remedy:'Another remedy'}}])await assert.rejects(submitRepair(altered,d,token,transport));await assert.rejects(submitRepair(p,d,'short',transport));assert.equal(calls,0);
