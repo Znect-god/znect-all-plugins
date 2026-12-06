@@ -84,3 +84,43 @@ test("reject missing metadata-only census without losing REST evidence or rollba
 test("do not allocate when preflight consumed the reserved testing window",async()=>{const f=fixture();let calls=0;f.opts.now=()=>calls++?120001:0;const r=await previewBinary(f.opts);assert.equal(r.failure,"preview_preflight_budget");assert.equal(f.writes.length,0);});
 test("do not overwrite concurrent allocation",async()=>{const f=fixture({competing:true});const r=await previewBinary(f.opts);assert(!r.preview_passed&&!r.restored_verified&&r.manual_inspection_required);assert.equal(f.writes.length,1);});
 test("adapter forbids nonstaging destinations and positive candidate allocation",async()=>{let calls=0;const get=cloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;return Response.json({success:true,result:{}});});for(const [p,b] of [["/subdomain",{}],["/module/"+stage,undefined],["/versions",new FormData()],["/versions/"+stage,undefined],["/deployments",{strategy:"percentage",versions:[{version_id:next,percentage:100}]}],["/deployments",{strategy:"percentage",versions:[{version_id:BASE.version,percentage:99},{version_id:next,percentage:1}]}]])await assert.rejects(get(p,b));assert.equal(calls,0);});
+
+import {P2_UPLOAD,P2_UPLOAD_GRANT,P2_UPLOAD_PINS,parseP2UploadGrant,verifyP2UploadDelta,p2UploadCloud,uploadP2Inactive} from "../deploy/public/staging-binary-preview.mjs";
+const p2next="42345678-1234-4321-8765-123456789abc";
+function p2Fixture(o={}){
+ const old=version(BASE.version),trial=version(next,true);
+ for(const [v,id,message] of [[old,P2_UPLOAD.version,P2_UPLOAD.message],[trial,p2next,P2_UPLOAD_GRANT.request_id]]){
+  v.id=id;v.annotations={"workers/tag":P2_UPLOAD.source,"workers/message":message};v.resources.bindings.find(b=>b.name==="ZNECT_PUBLIC_SOURCE_SHA").text=P2_UPLOAD.source;
+ }
+ if(o.wrongProvenance)old.annotations["workers/message"]="wrong";if(o.drift)trial.resources.bindings.find(b=>b.name==="PUBLIC_SESSION_STORE").namespace_id="9".repeat(32);
+ let latest=o.wrongLatest?p2next:old.id,attempts=0,reads=0;const writes=[],probes=[];
+ const get=async(path,body)=>{
+  if(path==="/deployments?per_page=1"){reads++;return {deployments:[{id:o.changedAllocation&&reads>2?"wrong":P2_UPLOAD.deployment,versions:[{version_id:old.id,percentage:100}]}]};}
+  if(path==="/versions?per_page=1")return {items:[{id:latest}]};
+  if(path==="/subdomain")return {enabled:true,previews_enabled:false};
+  if(path==="/schedules")return {schedules:[]};
+  if(path==="/versions/"+old.id)return old;
+  if(path==="/versions/"+trial.id){if(attempts++<(o.readFailures||0))throw Error(o.readError||"cloud_http_404");return trial;}
+  if(path==="/module/"+old.id||path==="/module/"+trial.id){const v=path.endsWith(trial.id)?trial:old;return {...v,modules:[{name:"index.js",content_base64:(o.wrongBytes&&v===trial?Buffer.from("changed"):bytes).toString("base64")}]};}
+  if(path==="/versions"&&body){writes.push(path);if(o.unknown)throw Error("cloud_outcome_unknown");const m=JSON.parse(await body.get("metadata").text());assert.equal(m.bindings_inherit,"strict");assert.equal(m.bindings.filter(b=>b.type!=="inherit").length,1);assert.equal(m.bindings.find(b=>b.name==="PUBLIC_ARTIFACT_DOWNLOADS").text,"true");assert.deepEqual(Buffer.from(await body.get("index.js").arrayBuffer()),bytes);latest=trial.id;return {id:trial.id};}
+  throw Error("unexpected_path");
+ };
+ return {writes,probes,opts:{get,current:()=>{},verify:async()=>{},probe:async()=>probes.push(true),expectedSha:o.wrongDigest?"0".repeat(64):createHash("sha256").update(bytes).digest("hex"),expectedBytes:bytes.length}};
+}
+test("P2 upload-only exact grant and source delta",()=>{
+ assert.equal(parseP2UploadGrant(P2_UPLOAD_GRANT),P2_UPLOAD_GRANT);
+ for(const q of [{...P2_UPLOAD_GRANT,request_id:GRANT.request_id},{...P2_UPLOAD_GRANT,baseline_version:BASE.version},{...P2_UPLOAD_GRANT,trial_version:p2next},{...P2_UPLOAD_GRANT,module_sha256:"0".repeat(64)}])assert.throws(()=>parseP2UploadGrant(q),/grant_denied/);
+ const names=[...Object.keys(P2_UPLOAD_PINS),".github/znect-cloudflare-request.json","plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs","plugins/znect-ci-bridge/test/staging-binary-preview.node.mjs"];
+ assert.doesNotThrow(()=>verifyP2UploadDelta(names,p=>P2_UPLOAD_PINS[p]));
+ assert.throws(()=>verifyP2UploadDelta([...names,"plugins/znect-ci-bridge/src/public-worker.ts"],p=>P2_UPLOAD_PINS[p]),/source_changed/);
+ assert.throws(()=>verifyP2UploadDelta(names,p=>"0".repeat(40)),/reviewed_delta_changed/);
+});
+test("P2 upload copies exact active module with only one added flag and no deployment",async()=>{const f=p2Fixture();const r=await uploadP2Inactive(f.opts);assert(r.complete&&r.resources_verified&&r.allocation_unchanged&&!r.activated&&!r.production_changed);assert.equal(r.uploaded_version,p2next);assert.deepEqual(f.writes,["/versions"]);assert.equal(f.probes.length,3);});
+test("P2 reject wrong provenance/latest/module before upload",async()=>{for(const o of [{wrongProvenance:true},{wrongLatest:true},{wrongDigest:true}]){const f=p2Fixture(o);assert(!(await uploadP2Inactive(f.opts)).complete);assert.equal(f.writes.length,0);}});
+test("P2 retry exact transient read only, no duplicate upload",async()=>{const f=p2Fixture({readFailures:2});assert((await uploadP2Inactive(f.opts)).complete);assert.deepEqual(f.writes,["/versions"]);});
+test("P2 reject bad module/resource/authorization, exhausted reads and allocation drift",async()=>{for(const o of [{wrongBytes:true},{drift:true},{readFailures:5},{readFailures:1,readError:"cloud_http_403"},{changedAllocation:true},{unknown:true}]){const f=p2Fixture(o),r=await uploadP2Inactive(f.opts);assert(!r.complete&&r.manual_inspection_required);assert.deepEqual(f.writes,["/versions"]);}});
+test("P2 upload adapter rejects deployment writes, unrelated IDs and repeat ambiguous POST",async()=>{
+ let calls=0;const get=p2UploadCloud({account:"a".repeat(32),token:"fixture"},async()=>{calls++;throw Error("ambiguous");});
+ for(const [path,body] of [["/deployments",{}],["/versions/"+BASE.version,undefined],["/module/"+p2next,undefined],["/subdomain",{}]])await assert.rejects(get(path,body),/path_denied/);
+ assert.equal(calls,0);await assert.rejects(get("/versions",new FormData()),/cloud_outcome_unknown/);await assert.rejects(get("/versions",new FormData()),/path_denied/);assert.equal(calls,1);
+});
