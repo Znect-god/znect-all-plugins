@@ -277,3 +277,6 @@ StreamGuard local final-authorization research evidence (06.12.2026): research/e
 
 
 StreamGuard MCP representation research (06.12.2026): research/e9/streamguard-mcp-profile-prepare.mjs blob c53c44f1739e91e82e06d16a8cf6a63c4d278b8a, research/e9/streamguard-mcp-profile-sdk.mjs blob 6243e0c4b03cd5bba3bd2b056dfd5fc80706a5a8, exact CI receipt research/e9/streamguard-mcp-profile-ci-20261206.json blob 8070d2205dc824371d900dca7b70b7e182760782. Supplemental OAuth research preparation and harness research/e9/streamguard-oauth-final-prepare.mjs blob 5a34ca33f6364aa4f7edfbb8443a572958c7cf63, research/e9/streamguard-oauth-final-workerd.mjs blob 928b96d84a192f061684f38bf1a1683be1cec383, evidence pending. These implementations, experimental outputs and supplemental guide text are recorded as research only, no new commercial grant. Existing source allowlist and ZTAL-1.0 permissions unchanged.
+
+
+StreamGuard final OAuth local Worker research (06.12.2026): research/e9/streamguard-oauth-final-ci-20261206.json blob 50d42c68f88ad18e9baa2561aff173ad4507dda7, candidate SHA256 022328fbc4befbd1ef8666bcc9c313b2c4ee3ed87243e088f1b79e1691df7727, 24 expected local scenario rows, no production adoption or hosted/client clearance. Supplemental code, output and guide text are research only, no new commercial grant. Existing source allowlist and ZTAL-1.0 permissions unchanged.

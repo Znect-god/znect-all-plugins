@@ -228,7 +228,7 @@
         "test/security.test.ts",
         "test/large-log-transport.test.ts"
       ],
-      "guide_git_blob_sha1": "fb151f39f40710c4425fe9637680dc10d3c1e85e",
+      "guide_git_blob_sha1": "f9a8c12357b1f3e3e9de59e3242764b17a4f6ff8",
       "public_name": "Znect StreamGuard",
       "research_extensions": [
         {
@@ -424,8 +424,19 @@
               "git_blob": "928b96d84a192f061684f38bf1a1683be1cec383"
             }
           ],
-          "evidence_status": "CI_PENDING",
-          "decision": "Authored temporary Public OAuth experiment using actual existing library revalidation plus exact parent revision after bounded completed response. All successful POST responses in temporary candidate only; fixture 1MiB/5s after dispatch, no approved policy. Four managed MCP connection types, delayed grant revoke by code replay and parent revoke; no outcome yet. No atomicity between checks/delivery, no production adoption or grant."
+          "evidence_status": "LOCAL_WORKER_RESEARCH_PASS",
+          "decision": "Strict temporary TypeScript build and real local OAuth library/SQLite Worker 24 scenario rows pass. Four managed variants: exact normalized normal payload parity, baseline 200 with marker on both revocation scenarios, candidate 401 no marker, same CC3/GH5 provider calls; next request denied. No atomic grant/parent/delivery, no actual upstream cancellation, expiry races, SSE/hosted, or aggregate/billed cost evidence. Broad successful POST buffer is research only, not adopted or new grant.",
+          "receipt": "research/e9/streamguard-oauth-final-ci-20261206.json",
+          "receipt_blob": "50d42c68f88ad18e9baa2561aff173ad4507dda7",
+          "candidate_source_sha256": "022328fbc4befbd1ef8666bcc9c313b2c4ee3ed87243e088f1b79e1691df7727",
+          "ci_receipt": {
+            "run_id": 47615038408,
+            "job_id": 145973129791,
+            "artifact_id": 15973535399,
+            "source_revision": "0f63c0cbff108e24cad469697aaa23c7a28bf81d",
+            "archive_sha256": "68ae1371826e9318f5099f0baa75586d8b89d1445603a901de4979d853476112",
+            "independently_downloaded": false
+          }
         }
       ]
     },
