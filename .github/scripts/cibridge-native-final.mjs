@@ -8,7 +8,7 @@ import {pathToFileURL} from "node:url";
 import {cloud,allocation,p2Fingerprint,p2ModuleBytes,DEADLINE_PROFILE} from "../../plugins/znect-ci-bridge/deploy/public/staging-binary-preview.mjs";
 import {githubReader,verifyChecks} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {runFinalNativePreview} from "./cibridge-web-staging.mjs";
-const GRANT=Object.freeze({"operation":"staging_native_final","request_id":"p3-final-native-only-20261207-01","source_sha":"ca177a7364f77eb0977f0ebf5e22650b4ee77c87","baseline_version":"13921e5f-e599-4653-9515-2fb10afef702","baseline_deployment":"ea546603-fa83-4f3d-93e3-ad6a837cebb7","trial_version":"8d804737-4842-4383-be2c-602327d5ccbf","module_sha256":"2bb4da16a0b71d6cafb34f7c1a5606c00444c98ace837d198fb950840e872601","not_before":"2026-12-07T00:55:00Z","not_after":"2026-12-07T01:35:00Z"});
+const GRANT=Object.freeze({"operation":"staging_native_final","request_id":"p3-final-native-only-20261207-02","source_sha":"ca177a7364f77eb0977f0ebf5e22650b4ee77c87","baseline_version":"13921e5f-e599-4653-9515-2fb10afef702","baseline_deployment":"ea546603-fa83-4f3d-93e3-ad6a837cebb7","trial_version":"8d804737-4842-4383-be2c-602327d5ccbf","module_sha256":"2bb4da16a0b71d6cafb34f7c1a5606c00444c98ace837d198fb950840e872601","not_before":"2026-12-07T00:55:00Z","not_after":"2026-12-07T01:35:00Z"});
 const PROFILE=Object.freeze({...DEADLINE_PROFILE,base:Object.freeze({...DEADLINE_PROFILE.base,deployment:GRANT.baseline_deployment}),grant:GRANT});
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const WORKER="znect-ci-bridge-public-e6-oauth-staging";
