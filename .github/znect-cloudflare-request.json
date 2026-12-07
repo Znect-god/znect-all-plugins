@@ -1,6 +1,4 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-auth-20261207-02",
-  "retired_receipt_run": 47728513690,
-  "reason": "Permanent independent keys live acceptance 15/15 PASS, test credentials revoked; consumed grant, no replay."
+  "operation": "inspect",
+  "request_id": "owner-key-continuity-preflight-20261207-01"
 }
