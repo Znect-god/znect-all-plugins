@@ -1,12 +1,6 @@
 {
-  "operation": "native_owner_policy_diagnosis",
-  "request_id": "owner-native-2-0-policy-diagnosis-20261207-01",
-  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
-  "engineering_run": 47768080525,
-  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
-  "baseline_deployment": "1bf060d1-0fe9-480d-b2d1-8728a019b037",
-  "candidate_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
-  "public_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
-  "public_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
-  "prepared_sha": "5ca55b20e77298e23d9588c7b295546ba28f0916"
+  "operation": "hold",
+  "retired_request_id": "owner-native-2-0-policy-diagnosis-20261207-01",
+  "retired_receipt_run": 47774971352,
+  "reason": "14/14 fixtures, 8/8 cloud checks. Valid enabled exact archive policy 5 registered, 0 product-bound, 0 shared-main; candidate at 0% only; restored owner f550cf6b-2c94-4b50-bd97-23b8692bd383, public unchanged. No activation or new provider requests."
 }
