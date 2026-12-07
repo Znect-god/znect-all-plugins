@@ -1,0 +1,125 @@
+{
+  "format": "znect-engineering-artifact-inventory-v1",
+  "recorded_on": "2026-12-07",
+  "run_id": 47768080525,
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "evidence_kind": "GitHub Actions reported metadata, archive bytes not independently downloaded/rehashed in this session",
+  "artifacts": [
+    {
+      "id": 16037695788,
+      "name": "e8-adopted-combined-events-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 831,
+      "reported_digest": "sha256:4003d29933137e9392f976262a56f101742be01f11f0f2b745141b7679c14ac9",
+      "expires_at": "2026-12-21T06:59:22Z"
+    },
+    {
+      "id": 16037376405,
+      "name": "e8-adopted-standard-events-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 827,
+      "reported_digest": "sha256:a8f4b7ea5fd683b47e518ff4c9ff1538da2eb1a82a445a238ae3a8aaa8b6a696",
+      "expires_at": "2026-12-21T06:59:31Z"
+    },
+    {
+      "id": 16036053823,
+      "name": "observed-log-client-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 1025,
+      "reported_digest": "sha256:95b98c37c2d0ee58c3214053d147b45e8207f76e33caa8c9756ae27d30e828f8",
+      "expires_at": "2026-12-21T07:01:40Z"
+    },
+    {
+      "id": 16036622610,
+      "name": "streamguard-integrated-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 1735,
+      "reported_digest": "sha256:f522e574130337ffee3447a8f42f6b0df97b25ab6c57df885213908629783669",
+      "expires_at": "2026-12-21T07:01:35Z"
+    },
+    {
+      "id": 16036334359,
+      "name": "znect-ci-bridge-cloudflare-template-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 729355,
+      "reported_digest": "sha256:32ef74a69dea26da818d72cb55de01b7d4ad7f93f9a4f08ac64707ef642a2652",
+      "expires_at": "2026-12-21T07:02:07Z"
+    },
+    {
+      "id": 16037216584,
+      "name": "znect-ci-bridge-combined-bundle-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 6324,
+      "reported_digest": "sha256:0c5d66be0616b7183b832c6df128eb1d5887eff548e1c337151549849b9465f7",
+      "expires_at": "2026-12-21T07:01:41Z"
+    },
+    {
+      "id": 16036792483,
+      "name": "znect-ci-bridge-combined-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 204402,
+      "reported_digest": "sha256:13e1e2ea97f314dc6b9d41745d2740d8c54c6de9aebea683fdc889dfae36eedd",
+      "expires_at": "2026-12-21T07:01:43Z"
+    },
+    {
+      "id": 16036947218,
+      "name": "znect-ci-bridge-combined-template-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 630004,
+      "reported_digest": "sha256:9ba56cc5a80f3647de959fa8da2f95b202a43bb86a96dce167da02dd00216b37",
+      "expires_at": "2026-12-21T07:02:22Z"
+    },
+    {
+      "id": 16036124436,
+      "name": "znect-ci-bridge-mcp-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 26111,
+      "reported_digest": "sha256:17b6c146438be9e604e0eb2aada3b623a22ca2c359a6aee92b43bf055b62f642",
+      "expires_at": "2026-12-21T06:58:57Z"
+    },
+    {
+      "id": 16036249305,
+      "name": "znect-ci-bridge-mcp-sbom-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 3575,
+      "reported_digest": "sha256:6afe71daff2a745c827167b5b4cfcc6f90d4f9f9033dcd02578053e9407c3fc5",
+      "expires_at": "2026-12-21T06:58:58Z"
+    },
+    {
+      "id": 16036019300,
+      "name": "znect-ci-bridge-public-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 734212,
+      "reported_digest": "sha256:c3fb1aceef9cea0c7020981cef861e8a72f7632dc7da3d67cc68be0c3afa66c1",
+      "expires_at": "2026-12-21T07:01:14Z"
+    },
+    {
+      "id": 16036472755,
+      "name": "znect-ci-bridge-public-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 211130,
+      "reported_digest": "sha256:ba19f566b2b5153e2fb346f467c5b4bfb4aa53e1781d0404794d8482754fd4fa",
+      "expires_at": "2026-12-21T07:01:13Z"
+    },
+    {
+      "id": 16036318451,
+      "name": "znect-ci-bridge-source-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 1830665,
+      "reported_digest": "sha256:6e3f017e805f6d2cf154746a339b64445e6ffb1ed713f0ee2ddf803fb3ba1fe5",
+      "expires_at": "2026-12-21T07:02:23Z"
+    },
+    {
+      "id": 16036274085,
+      "name": "znect-ci-bridge-standard-bundle-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 2408,
+      "reported_digest": "sha256:fa3e8a0af48ef7ee3e704a023a30a1b46acb8248d3cebfae50f26118b32a0d24",
+      "expires_at": "2026-12-21T06:59:32Z"
+    },
+    {
+      "id": 16037007508,
+      "name": "znect-ci-bridge-standard-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 113270,
+      "reported_digest": "sha256:617276e38db8b0849d0f7771b02f27296a6145983b3d5f16e67a001d97c49559",
+      "expires_at": "2026-12-21T06:59:33Z"
+    },
+    {
+      "id": 16037033705,
+      "name": "znect-ci-bridge-standard-sbom-41eaae218266f994867aa947437d132e7a9634ee",
+      "size_in_bytes": 16337,
+      "reported_digest": "sha256:f80a877856959f4ba045097485a45e956309fd42fd6fb18bf9a557508ab92312",
+      "expires_at": "2026-12-21T06:59:34Z"
+    }
+  ],
+  "count": 16,
+  "bytes": 4512211,
+  "independently_rehashed": false,
+  "release_certified": false
+}
