@@ -61,22 +61,11 @@ jobs:
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
           node --check .github/scripts/cibridge-web-staging.mjs
           node .github/scripts/cibridge-web-staging.mjs --self-test
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').operation")" == "web_staging_saved_key_regression" ]]; then
-            node --check .github/scripts/cibridge-owner-auth.mjs
-            node .github/scripts/cibridge-owner-auth.mjs --validate-request
-          else
-            node .github/scripts/cibridge-web-staging.mjs --validate-request
-          fi
+          node .github/scripts/cibridge-web-staging.mjs --validate-request
       - name: Read existing scoped CircleCI evidence through isolated 2.0 Web
         env:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').operation")" == "web_staging_saved_key_regression" ]]; then
-            node .github/scripts/cibridge-owner-auth.mjs
-          else
-            node .github/scripts/cibridge-web-staging.mjs
-          fi
+        run: node .github/scripts/cibridge-web-staging.mjs
 
   staging_update_upload:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-staging-update]')
