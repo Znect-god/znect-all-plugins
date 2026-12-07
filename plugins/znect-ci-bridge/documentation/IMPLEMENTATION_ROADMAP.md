@@ -1905,3 +1905,8 @@ Read-only Cloudflare Workers CPU and V8 isolate memory quantile collection metho
 ### 07.12.2026 — combined P2–P5 acceptance batch
 
 Owner requested all remaining acceptance work together. Exact current candidate vs accepted central/engineering Git-tree continuity confirmed; existing central, bounded log and REST receipts terminal successes; neutral Build and consumed request verified. P4 lock graph and upstream discovery documented, no legal clearance. See latest consolidated [matrix](RELEASE_ACCEPTANCE_MATRIX.md) and [review docket](P4_REVIEW_DOCKET.md). P2 hosted receiver/P3 actual external AI/physical device/full log/multi-GB/native browser/P4 private signed scheduled relay/independent review/attributable metrics/P5 administrator and safe migration still require external evidence; do not declare full stage done. No additional build, source change, grant or cloud action. Use current 2.0 only, no archive fallback.
+
+
+### 07.12.2026 — scope frozen; private user acceptance candidate
+
+Final targeted native transfer and exact upstream archive checks passed. Native current runtime proof CI47726060146; P4 six upstream archive SHA512 CI47725047731. Owner acceptance instructions and pinned package hashes: [OWNER_ACCEPTANCE_2_0.md](OWNER_ACCEPTANCE_2_0.md). P1 and P5 central subgate accepted; no new 2.0 features, only acceptance corrections, external evidence and safe migration review. Ordinary staging user test ready; P2–P5 outstanding external gates remain as documented, no public release. No new CircleCI build, branch or production change.
