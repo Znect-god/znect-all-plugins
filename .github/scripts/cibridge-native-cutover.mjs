@@ -26,6 +26,7 @@ function guard(){
  need(changed.every(x=>/^plugins\/znect-ci-bridge\/(?:documentation|research)\//.test(x)),"accepted_source_changed");return h;
 }
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
+function budget(deadline,max=45000){const left=deadline-Date.now();need(left>0,"operation_deadline");return Math.max(1,Math.min(max,left));}
 const only=id=>[{version_id:id,percentage:100}];
 const stage=(a,b)=>[{version_id:a,percentage:100},{version_id:b,percentage:0}];
 const eqRows=(a,b)=>Array.isArray(a)&&a.length===b.length&&new Set(a.map(x=>x.version_id)).size===a.length&&b.every(y=>a.some(x=>x.version_id===y.version_id&&x.percentage===y.percentage));
@@ -122,8 +123,8 @@ async function errorInfo(r){
 const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
 const tools=new Set(["get_bridge_info","list_projects","list_recent_runs","get_run_details","get_job_details","list_job_artifacts","get_job_artifact","get_job_logs"]);
 const route=/^\/api\/v1\/(?:bridge|projects|runs(?:\/[a-f0-9-]{36})?|jobs\/[a-f0-9-]{36}(?:\/(?:artifacts|artifact|logs))?)$/i;
-function makeClient(web,mcp){
- const deadline=Date.now()+420000;let webCalls=0,mcpCalls=0,lastFailure=null;
+function makeClient(web,mcp,outerDeadline=Infinity){
+ const deadline=Math.min(Date.now()+420000,outerDeadline);let webCalls=0,mcpCalls=0,lastFailure=null;
  async function call(path,params,token,body,expected=[200]){
   need((body?path==="/mcp"&&tools.has(body.params.name):route.test(path)),"route_denied");
   need(Date.now()<deadline,"audit_deadline");
@@ -149,7 +150,7 @@ const fixtureProjects=[{name:"Native migration continuity fixture",repository:"h
 function projectFixture(data){const p=data?.projects;need(p?.length===1&&p[0].name===fixtureProjects[0].name&&p[0].connections?.length===1&&p[0].connections[0].provider==="circleci","fixture_scope");return p[0].id+":"+p[0].connections[0].id;}
 function scope(data){const p=data?.projects?.filter(x=>x.id==="znect-build");need(p?.length===1,"build_scope");const c=p[0].connections?.filter(x=>x.provider==="circleci");need(c?.length===1&&typeof c[0].id==="string","build_connection");return p[0].id+":"+c[0].id;}
 function fixtureKeys(pat){return Object.fromEntries(["web","mcp","temp"].map(mode=>[mode,createHmac("sha256",pat).update("znect/cibridge/migration/"+G.request_id+"/"+mode).digest("hex")]));}
-function publicClient(web,mcp,pat,fetcher=fetch){
+function publicClient(web,mcp,pat,fetcher=fetch,deadline=()=>Infinity){
  let calls=0;
  async function call(path,method="GET",key,body,expected=200,override){
   need(++calls<=100,"public_call_budget");
@@ -157,7 +158,7 @@ function publicClient(web,mcp,pat,fetcher=fetch){
   const isMcp=path==="/mcp";if(isMcp)need(body&&["list_projects","get_bridge_info"].includes(body.params?.name),"public_rpc");
   need(!override||uuid.test(override),"public_override");
   const headers={Origin:publicOrigin,Accept:"application/json, text/event-stream",...(key?{Authorization:"Bearer "+key}:{}),...(body?{"Content-Type":"application/json"}:{}),...(isMcp?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{}),...(override?{"Cloudflare-Workers-Version-Overrides":publicWorker+'="'+override+'"'}:{})};
-  const r=await fetcher(publicOrigin+path,{method,headers,body:body?JSON.stringify(body):undefined,redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(45000)});
+  const r=await fetcher(publicOrigin+path,{method,headers,body:body?JSON.stringify(body):undefined,redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(budget(deadline(),45000))});
   if(!(Array.isArray(expected)?expected:[expected]).includes(r.status)){await r.body?.cancel();throw Error("public_http_"+r.status);}
   if(r.status!==200&&r.status!==201){await r.body?.cancel();return {status:r.status};}
   const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;need(n<=1000000,"public_response_limit");chunks.push(chunk);}
@@ -173,17 +174,17 @@ function publicClient(web,mcp,pat,fetcher=fetch){
  async function health(version,source,override){const h=(await call("/health","GET",undefined,undefined,200,override)).data;need(h.status==="ok"&&h.product_version===version&&h.configured_source_sha===source&&h.legacy_backend==="available","public_wrong_runtime");}
  return {call,mode,info,health,count:()=>calls};
 }
-async function policy(web,override){
+async function policy(web,override,deadline=Infinity){
  const h={Authorization:"Bearer "+web,Accept:"application/json",...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{})};
- const r=await fetch(origin+"/internal/relay-policy-status",{method:"GET",headers:h,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
+ const r=await fetch(origin+"/internal/relay-policy-status",{method:"GET",headers:h,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});
  need(r.status===200,"relay_policy_unavailable");const x=await readJson(r);
  need(x?.policy_state==="valid"&&x.relay_enabled===true&&Number.isSafeInteger(x.route_count)&&x.route_count>0&&x.route_count===x.bound_route_count&&x.route_count===x.registered_route_count,"relay_policy_unverified");
  return {route_count:x.route_count,bound_route_count:x.bound_route_count,registered_route_count:x.registered_route_count,shared_main_route_count:x.shared_main_route_count,relay_enabled:true};
 }
-async function ownerInfo(web,mcp,override){
+async function ownerInfo(web,mcp,override,deadline=Infinity){
  for(const [mode,key,expected] of [["standard",web,200],["mcp",mcp,200],["standard",mcp,401],["mcp",web,401],["standard",null,401],["mcp",null,401]]){
   const isMcp=mode==="mcp",headers={Accept:"application/json, text/event-stream",...(key?{Authorization:"Bearer "+key}:{}),...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{}),...(isMcp?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":"get_bridge_info"}:{})};
-  const r=await fetch(origin+(isMcp?"/mcp":"/api/v1/bridge"),{method:isMcp?"POST":"GET",headers,...(isMcp?{body:JSON.stringify(rpcBody("get_bridge_info",{}))}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
+  const r=await fetch(origin+(isMcp?"/mcp":"/api/v1/bridge"),{method:isMcp?"POST":"GET",headers,...(isMcp?{body:JSON.stringify(rpcBody("get_bridge_info",{}))}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});
   if(r.status!==expected){await r.body?.cancel();throw Error("owner_identity_http_"+r.status);}if(expected!==200){await r.body?.cancel();continue;}const x=await readJson(r);identity(isMcp?rpcInfo(x):x,mode);
  }
 }
@@ -218,6 +219,8 @@ async function selfTest(){
  await check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.filter(x=>x.name!==legacy)},id,code),/binding_inventory/));
  await check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.map(x=>x.name===publicKeep[1]?{...x,namespace_id:"c".repeat(32)}:x)},id,code),/storage_bindings_changed/));
  await check(()=>assert.throws(()=>payload({...a,migration_tag:"public-v3"},code),/migration_drift/));
+ await check(()=>assert.throws(()=>budget(Date.now()-1000),/operation_deadline/));
+ await check(()=>assert(budget(Infinity,1000)===1000));
  console.log("NATIVE_CUTOVER_FIXTURES "+n+"/"+n+" PASS");
 }
 async function execute(){
@@ -226,7 +229,7 @@ async function execute(){
  need(/^[a-f0-9]{32}$/i.test(account||"")&&typeof token==="string"&&token.length>0&&/^[a-f0-9]{64}$/.test(web||"")&&/^[a-f0-9]{64}$/.test(mcp||"")&&web!==mcp&&/^[!-~]{8,512}$/.test(pat||"")&&pat!==web&&pat!==mcp,"credentials_missing");
  const api="https://api.cloudflare.com/client/v4/accounts/"+account,state={owner:{...originalOwner},public:{...originalPublic}},report={request_id:G.request_id,source_sha:G.source_sha,engineering_run:G.engineering_run,checks:[],cleanup:{},complete:false,owner_active:false,public_active:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,public_module_sha256:hash(code),public_module_bytes:code.length};
  const keys=fixtureKeys(pat);need(!Object.values(keys).includes(web)&&!Object.values(keys).includes(mcp),"fixture_collision");
- const pub=publicClient(web,mcp,pat),owned=new Set();let temp=false,uploaded=null,fp=null,pfp=null,phase="preflight",uncertain=false;
+ let deadline=Date.now()+12*60000;const pub=publicClient(web,mcp,pat,fetch,()=>deadline),owned=new Set();let temp=false,uploaded=null,fp=null,pfp=null,phase="preflight",uncertain=false;
  const pass=x=>report.checks.push(x);
  function paths(which){const w=which==="owner"?worker:publicWorker;return {script:"/workers/scripts/"+w,version:"/workers/workers/"+w+"/versions"};}
  async function call(which,kind,id,body){
@@ -239,13 +242,13 @@ async function execute(){
   else if(kind==="upload"&&which==="public"&&body&&!uploaded){need(report.cloud_writes<10,"write_budget");path=version+"?deploy=false";}
   else throw Error("cloud_path_denied");
   if(body)report.cloud_writes++;
-  const r=await fetch(api+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(body?60000:20000)});
+  const r=await fetch(api+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,body?60000:20000))});
   if(!r.ok){let codes=[];try{const x=await r.json();codes=(x.errors??[]).map(e=>e.code).filter(Number.isSafeInteger).slice(0,5);}catch{}report.last_cloud_error={kind,worker:which,status:r.status,codes};throw Error("cloud_http_"+r.status);}
   const x=await r.json();need(x.success===true&&x.result,"cloud_response");return x.result;
  }
  async function ensure(which,expected){return allocation(await call(which,"deployments"),expected);}
  async function move(which,from,rows,rollback=false){
-  if(!rollback)guard();await ensure(which,from);const allowed=which==="owner"?[only(next),stage(old,next),only(old)]:[only(uploaded),stage(publicOld,uploaded),only(publicOld)];
+  if(!rollback){guard();need(deadline-Date.now()>90000,"insufficient_execution_budget");}await ensure(which,from);const allowed=which==="owner"?[only(next),stage(old,next),only(old)]:[only(uploaded),stage(publicOld,uploaded),only(publicOld)];
   need(rows.every(x=>uuid.test(x.version_id||""))&&allowed.some(x=>eqRows(rows,x)),"deployment_payload");
   if(rollback)need(eqRows(rows,only(which==="owner"?old:publicOld)),"rollback_payload");
   let x;try{x=await call(which,"deploy",null,{strategy:"percentage",versions:rows});}catch(e){try{await ensure(which,from);}catch{uncertain=true;}throw e;}
@@ -272,11 +275,11 @@ async function execute(){
   phase="old_storage_fixture";await pub.health("1.0.0",G.public_source);
   for(const mode of ["web","mcp"]){await pub.call("/public/connection/"+mode+"/check","POST",keys[mode],undefined,401);owned.add(mode);const z=(await pub.call("/public/connection/"+mode,"POST",undefined,{circleToken:pat,projects:fixtureProjects,accessToken:keys[mode],retain:true},201)).data;need(z.saved===true&&z.mode===mode&&z.retention==="until_deleted","fixture_save");}
   const initial=projectFixture(await pub.mode("web",keys.web,"list_projects"));need(projectFixture(await pub.mode("mcp",keys.mcp,"list_projects"))===initial,"fixture_scope_mismatch");pass("old_wire_saved_fixture");
-  phase="owner_policy_preview";guard();await ensure("public",state.public);await checkResources();await move("owner",state.owner,stage(old,next));await pause(5000);await ownerInfo(web,mcp,next);const policyBefore=await policy(web,next);pass("owner_preview_policy_and_identity");
-  phase="owner_cutover";await ensure("public",state.public);await checkResources();await move("owner",state.owner,only(next));await pause(5000);await ownerInfo(web,mcp);need(hash(await policy(web))===hash(policyBefore),"relay_policy_drift");report.owner_active=true;pass("owner_active_2_0");
-  phase="owner_provider_parity";const ac=makeClient(web,mcp);report.owner_catalog=await audit(ac);need(report.owner_catalog.complete,"owner_catalog_incomplete");pass("owner_provider_catalog_artifact_log_parity");
+  phase="owner_policy_preview";guard();await ensure("public",state.public);await checkResources();await move("owner",state.owner,stage(old,next));await pause(5000);await ownerInfo(web,mcp,next,deadline);const policyBefore=await policy(web,next,deadline);pass("owner_preview_policy_and_identity");
+  phase="owner_cutover";await ensure("public",state.public);await checkResources();await move("owner",state.owner,only(next));await pause(5000);await ownerInfo(web,mcp,undefined,deadline);need(hash(await policy(web,undefined,deadline))===hash(policyBefore),"relay_policy_drift");report.owner_active=true;pass("owner_active_2_0");
+  phase="owner_provider_parity";const ac=makeClient(web,mcp,deadline);report.owner_catalog=await audit(ac);need(report.owner_catalog.complete,"owner_catalog_incomplete");pass("owner_provider_catalog_artifact_log_parity");
   phase="old_public_default_compatibility";const ow=scope(await ac.read("/api/v1/projects",{})),om=scope(await ac.rpc("list_projects",{}));need(ow===om,"owner_scope_mismatch");need(scope(await pub.mode("web",web,"list_projects"))===ow&&scope(await pub.mode("mcp",mcp,"list_projects"))===ow,"public_default_incompatible");await pub.mode("web",mcp,"list_projects",undefined,401);await pub.mode("mcp",web,"list_projects",undefined,401);pass("active_old_public_default_compatibility");
-  phase="public_upload";guard();await ensure("owner",state.owner);await ensure("public",state.public);const pa=await checkResources(),body=payload(pa,code);const created=await call("public","upload",null,body);need(uuid.test(created.id||"")&&created.id!==publicOld&&created.id!==G.public_prior_version,"uploaded_identity");uploaded=created.id;report.public_candidate_version=uploaded;await pause(3000);confirm(pa,await call("public","version",uploaded),uploaded,code);await checkResources();pass("public_named_upload_exact_storage");
+  phase="public_upload";guard();await ensure("owner",state.owner);await ensure("public",state.public);const pa=await checkResources(),body=payload(pa,code);let created;try{created=await call("public","upload",null,body);need(uuid.test(created.id||"")&&created.id!==publicOld&&created.id!==G.public_prior_version,"uploaded_identity");}catch(e){uncertain=true;throw e;}uploaded=created.id;report.public_candidate_version=uploaded;await pause(3000);confirm(pa,await call("public","version",uploaded),uploaded,code);await checkResources();pass("public_named_upload_exact_storage");
   phase="public_zero_preview";await ensure("owner",state.owner);await move("public",state.public,stage(publicOld,uploaded));await pause(5000);await pub.health("2.0.0",G.source_sha,uploaded);
   for(const [mode,key] of [["web",web],["mcp",mcp],["web",keys.web],["mcp",keys.mcp]])await pub.info(mode,key,uploaded);
   need(projectFixture(await pub.mode("web",keys.web,"list_projects",uploaded))===initial&&projectFixture(await pub.mode("mcp",keys.mcp,"list_projects",uploaded))===initial,"saved_fixture_mismatch");
@@ -293,7 +296,7 @@ async function execute(){
   await pub.info("web",keys.web);await pub.info("mcp",keys.mcp);await pub.call("/public/connection/web","DELETE",keys.web,undefined,204);await pub.mode("web",keys.web,"get_bridge_info",undefined,401);owned.delete("web");report.cleanup.web=true;await pub.info("mcp",keys.mcp);await pub.call("/public/connection/mcp","DELETE",keys.mcp,undefined,204);await pub.mode("mcp",keys.mcp,"get_bridge_info",undefined,401);owned.delete("mcp");report.cleanup.mcp=true;pass("temporary_revoked_saved_independent_cleanup");
   phase="final";await ensure("owner",state.owner);await ensure("public",state.public);const p=await checkResources();confirm(p,await call("public","version",uploaded),uploaded,code);await pub.health("2.0.0",G.source_sha);need(owned.size===0&&!temp,"cleanup_incomplete");
   need(!uncertain,"uncertain_cloud_write");report.public_active=true;report.complete=true;pass("final_allocations_and_module");
- }catch(e){report.failure={phase,code:safe(e)};try{await cleanup();}catch{}const ok=await recover(state,ops,report);report.owner_active=ok?false:null;report.public_active=ok?false:null;if(ok){try{await cleanup();await pub.health("1.0.0",G.public_source);const a=scope(await pub.mode("web",web,"list_projects")),b=scope(await pub.mode("mcp",mcp,"list_projects"));need(a===b,"rollback_key_mismatch");report.restored_keys_verified=true;}catch(e){report.rollback_key_failure=safe(e);}}report.manual_inspection_required=uncertain||!ok||owned.size!==0||temp||!report.restored_keys_verified;}
+ }catch(e){report.failure={phase,code:safe(e)};deadline=Date.now()+5*60000;const ok=await recover(state,ops,report);report.owner_active=ok?false:null;report.public_active=ok?false:null;if(ok){try{await cleanup();await pub.health("1.0.0",G.public_source);const a=scope(await pub.mode("web",web,"list_projects")),b=scope(await pub.mode("mcp",mcp,"list_projects"));need(a===b,"rollback_key_mismatch");report.restored_keys_verified=true;}catch(e){report.rollback_key_failure=safe(e);}}report.pending_fixture_modes=[...owned];report.pending_temporary_fixture=temp;report.manual_inspection_required=uncertain||!ok||owned.size!==0||temp||!report.restored_keys_verified;}
  report.public_calls=pub.count();report.owner_allocation=state.owner;report.public_allocation=state.public;report.named_rpc_hosted_verified=report.complete;report.physical_device_verified=false;report.all_user_records_verified=false;report.release_certified=false;console.log("NATIVE_ORDERED_CUTOVER "+JSON.stringify(report));if(!report.complete)process.exitCode=1;
 }
 async function main(){if(process.argv[2]==="--self-test"){await selfTest();return;}if(process.argv[2]==="--validate-request"){guard();console.log("NATIVE_CUTOVER_REQUEST_VALIDATED");return;}if(process.argv[2]==="--prepare"){prepare();return;}need(process.argv[2]==="--execute"&&process.argv.length===3,"argument_denied");await execute();}
