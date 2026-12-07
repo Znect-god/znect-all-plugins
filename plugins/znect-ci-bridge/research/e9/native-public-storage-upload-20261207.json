@@ -1,0 +1,43 @@
+{
+  "format": "znect-native-public-storage-upload-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout, not secret values or user records",
+  "recorded_on": "2026-12-07",
+  "source_sha": "ea4af0061a695d82fc7211f378367d2c859c05b5",
+  "engineering_run": 47763224251,
+  "engineering_jobs_passed": 4,
+  "vitest_passed": 825,
+  "wire_acceptance": {
+    "passed": 8,
+    "total": 8,
+    "configurations": 2,
+    "request_count_per_configuration": 45,
+    "actual_hosted_records_verified": false
+  },
+  "request_id": "owner-native-public-storage-upload-20261207-01",
+  "request_commit": "3775f7e27be05412785726d9b99a0ec427cc64a3",
+  "run_id": 47764491524,
+  "job_id": 146446399152,
+  "conclusion": "success",
+  "fixture_checks": {
+    "passed": 11,
+    "total": 11
+  },
+  "active_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+  "baseline_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+  "uploaded_version": "eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8",
+  "module_sha256": "f5a6db371c265bf0a6db62953403b21ea87c70354b015fba22ff77be3403d84a",
+  "module_bytes": 3047221,
+  "activated": false,
+  "production_traffic_changed": false,
+  "secret_values_exported": false,
+  "old_service_binding_in_candidate": false,
+  "complete": true,
+  "storage_binding_metadata_verified": true,
+  "module_verified": true,
+  "limitations": [
+    "Inactive storage proof candidate only, not a promotion candidate; omits legacy service binding only in this version.",
+    "Exact active version inherit requested for secret, two distinct SQLite namespaces, two limiters; metadata checked, no secret plaintext verification or actual saved record read.",
+    "Version overrides are ignored when target is absent from location deployment; identity-only health probe cannot establish all later requests' version. Version URLs are unavailable for Workers implementing Durable Objects.",
+    "Do not repeat cloud upload grant. Do not send sensitive credentials to unverified ordinary host or promote this candidate without static-key native routing proof."
+  ]
+}

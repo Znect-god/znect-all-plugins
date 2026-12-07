@@ -1,11 +1,6 @@
 {
-  "operation": "native_public_storage_upload",
-  "request_id": "owner-native-public-storage-upload-20261207-01",
-  "source_sha": "ea4af0061a695d82fc7211f378367d2c859c05b5",
-  "baseline_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
-  "baseline_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
-  "baseline_source": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
-  "prior_version": "c8bff5f3-ffeb-4979-bca0-dcb9e2c661d9",
-  "engineering_run": 47763224251,
-  "prepared_sha": "c477d8be93f2cb2d578a67f10de49abbf9b3c0ae"
+  "operation": "hold",
+  "retired_request_id": "owner-native-public-storage-upload-20261207-01",
+  "retired_receipt_run": 47764491524,
+  "reason": "Exact inactive native public storage proof upload PASS; five bindings inherited, no old service in proof candidate, module readback verified. Ordinary allocation unchanged. No promotion; scoped hosted saved-record and native static-key route still open."
 }
