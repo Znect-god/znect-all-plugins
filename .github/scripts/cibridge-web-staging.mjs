@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
 import {randomBytes,createHash} from "node:crypto";
 import assert from "node:assert/strict";
+import {CENTRAL_V2_RUNTIME,validateCentralGrant,verifyCentralV2,centralReceiptSelfTest} from "./cibridge-central-receipt-v2.mjs";
 const ORIGIN="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const SOURCE="fe0227b463dbe2673d34e06ebffdab6713d38869";
 const ID="e9-staging-corroboration-central-20261206-01";
@@ -801,8 +802,8 @@ function client(fetcher=fetch){
   }catch{throw Error("invalid_response");}
  };
 }
-async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false,p3Log=false,deadline=false,deadlineBinary=false}){
- const report={receipt_version:2,request_id:deadlineBinary?DEADLINE_BINARY_ID:deadline?DEADLINE_ID:p3Log?P3_LOG_ID:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:deadline||deadlineBinary?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
+async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=false,large=false,binaryCatalog=false,apkOracle=false,apkTrialVersion=null,restOnly=false,batchCensus=false,trialReference=APK_REFERENCE,trialFetcher=fetch,directLog=false,binaryPinned=false,binaryDiagnose=false,catalogV2=false,p2=false,p2Binary=false,p3Log=false,deadline=false,deadlineBinary=false,centralGrant=null}){
+ const report={receipt_version:2,request_id:centralGrant?centralGrant.request_id:deadlineBinary?DEADLINE_BINARY_ID:deadline?DEADLINE_ID:p3Log?P3_LOG_ID:p2Binary?P2_BINARY_ID:p2?P2_ID:apkOracle?APK_ORACLE_ID:catalogV2?CATALOG_V2_ID:binaryDiagnose?BINARY_DIAG_ID:binaryPinned?BINARY_PIN_ID:binaryCatalog?BINARY_CATALOG_ID:directLog?DIRECT_ID:apkTrialVersion?(batchCensus?BATCH_TRIAL_ID:restOnly?REST_TRIAL_ID:TRIAL_ID):ID,source_sha:centralGrant?CENTRAL_V2_RUNTIME:deadline||deadlineBinary?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE,transport:exact?"web-rest+mcp-protocol":"web-rest",executor:"protected-github-actions",direct_chat_http:false,checks:{},evidence:{},cleanup:"not_needed",complete:false};
  const pass=(k)=>{report.checks[k]=true;};
  const rawCall=call,workSignal=batchCensus?AbortSignal.timeout(240000):null;
  if(workSignal)call=(path,options={})=>{check(!workSignal.aborted,"network_failure");return rawCall(path,{...options,signal:options.signal?AbortSignal.any([workSignal,options.signal]):workSignal});};
@@ -810,12 +811,13 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  const secrets=[pat,alias].filter(Boolean);
  const safe=v=>{check(!secrets.some(s=>JSON.stringify(v).includes(s)),"secret_leak");return v;};
  try{
+  if(centralGrant){validateCentralGrant(centralGrant);check(exact&&!large&&!binaryCatalog&&!apkOracle&&!apkTrialVersion&&!restOnly&&!batchCensus&&!directLog&&!binaryPinned&&!binaryDiagnose&&!catalogV2&&!p2&&!p2Binary&&!p3Log&&!deadline&&!deadlineBinary,"invalid_request");}
   check(!deadlineBinary||(exact&&!p2&&!p2Binary&&!p3Log&&!deadline&&restOnly&&batchCensus&&apkTrialVersion===DEADLINE_BINARY_VERSION&&!large&&!binaryCatalog&&!apkOracle&&!directLog&&!binaryPinned&&!binaryDiagnose&&!catalogV2),"invalid_request");
   check(!deadline||(exact&&p2&&!p2Binary&&!p3Log&&!apkTrialVersion&&!batchCensus&&!restOnly&&!large&&!binaryCatalog&&!apkOracle&&!directLog&&!binaryPinned&&!binaryDiagnose&&!catalogV2),"invalid_request");
   check(!batchCensus||(exact&&apkTrialVersion&&restOnly),"invalid_request");
   check(!p2Binary||(!p2&&exact&&restOnly&&batchCensus&&apkTrialVersion===P2_BINARY_VERSION),"invalid_request");
   check(!p3Log||(exact&&!p2&&!p2Binary&&!apkTrialVersion&&!batchCensus),"invalid_request");
-  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(deadline||deadlineBinary?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured","wrong_runtime");pass(stage);
+  const h=await call("/health");check(h?.service==="znect-ci-bridge-public"&&h.status==="ok"&&h.configured_source_sha===(centralGrant?CENTRAL_V2_RUNTIME:deadline||deadlineBinary?DEADLINE_SOURCE:p2||p2Binary||p3Log?P2_SOURCE:SOURCE)&&h.legacy_backend==="not_configured"&&(!centralGrant||h.product_version==="2.0.0"),"wrong_runtime");pass(stage);
   check(typeof pat==="string"&&/^[!-~]{8,512}$/.test(pat)&&KEY.test(alias),"missing_pat");
   stage="anonymous_denied";await call("/api/v1/projects",{expected:[401]});pass(stage);
   stage="session";possible=true;
@@ -832,7 +834,8 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(p3Log){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
+   if(centralGrant){stage="central_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0","wrong_runtime");pass(stage);stage="central_v2_receipt";report.evidence.central=await verifyCentralV2({read,rpc,scope,list,grant:centralGrant});pass(stage);}
+   else if(p3Log){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
    else if(p2){stage="ordinary_binary_disabled";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0"&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="p2_core_parity";report.evidence.p2_progress={};report.evidence.p2_core=await verifyP2Core({read,rpc,scope,progress:report.evidence.p2_progress});pass(stage);
     if(deadline){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
    }
@@ -910,6 +913,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  report.complete=!report.failure&&report.cleanup==="confirmed";return report;
 }
 async function selfTest(){
+ await centralReceiptSelfTest();
  const a="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",b="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",c="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
  const alias="a".repeat(64),web="b".repeat(64)+"."+"c".repeat(64),mcp="d".repeat(64)+"."+"e".repeat(64),pat="TEST_PAT_NOT_PRINTED";
  const q={operation:"web_staging_acceptance",request_id:ID,source_sha:SOURCE};requestShape(q);assert.throws(()=>requestShape({...q,source_sha:"0".repeat(40)}));assert.throws(()=>requestShape({...q,extra:true}));
@@ -1129,9 +1133,20 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)try{
  if(process.argv[2]==="--self-test")await selfTest();
  else{
   check(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY==="Znect-god/znect-all-plugins"&&process.env.GITHUB_REF==="refs/heads/ci-bridge-2.0"&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1","invalid_request");
-  const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
-  check(q.operation==="web_staging_deadline","invalid_request");
-  const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,p2:true,deadline:true});
-  console.log("P2_DEADLINE_HOSTED_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;
+  const raw=readFileSync(".github/znect-cloudflare-request.json","utf8");
+  const request=JSON.parse(raw);
+  if(request?.operation==="web_staging_central_v2"){
+   const approval=".github/cibridge-central-2-approval.json";
+   const previous=execFileSync("git",["show","HEAD^:"+approval],{encoding:"utf8",timeout:10000,maxBuffer:16384});
+   const current=readFileSync(approval,"utf8");
+   check(previous===current&&current===raw,"invalid_request");
+   const q=validateCentralGrant(request);
+   if(process.argv[2]==="--validate-request")console.log("P5_CENTRAL_V2_REQUEST_VALIDATED");
+   else{check(process.argv.length===2,"invalid_request");const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,centralGrant:q});console.log("P5_CENTRAL_V2_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;}
+  }else{
+   const q=requestShape(request);check(q.operation==="web_staging_deadline","invalid_request");
+   if(process.argv[2]==="--validate-request")console.log("P2_DEADLINE_REQUEST_VALIDATED");
+   else{check(process.argv.length===2,"invalid_request");const r=await acceptance({pat:process.env.CIRCLECI_ACCEPTANCE_TOKEN,call:client(),exact:true,p2:true,deadline:true});console.log("P2_DEADLINE_HOSTED_RECEIPT "+JSON.stringify(r));if(!r.complete)process.exitCode=1;}
+  }
  }
 }catch(e){console.error("E6_WEB_STAGING_FAILED "+safeCode(e));process.exitCode=1;}

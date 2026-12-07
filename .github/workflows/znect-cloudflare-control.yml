@@ -61,6 +61,7 @@ jobs:
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
           node --check .github/scripts/cibridge-web-staging.mjs
           node .github/scripts/cibridge-web-staging.mjs --self-test
+          node .github/scripts/cibridge-web-staging.mjs --validate-request
       - name: Read existing scoped CircleCI evidence through isolated 2.0 Web
         env:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
