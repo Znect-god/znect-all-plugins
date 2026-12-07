@@ -96,7 +96,9 @@ const config={workers:[
 let mf;
 // Miniflare v5 uses a single explicit resource persistence root, not v4 per-resource options.
 const start=()=>new Miniflare({...convertV4MiniflareOptions(config),resourcePersistencePath:directory});
-const req=(path,token,method="GET",payload,extra={},signal)=>mf.dispatchFetch(origin+path,{method,...(signal?{signal}:{}),headers:{...(path==="/mcp"?{}:{origin}), ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
+// Stable documentation-only addresses represent distinct fixture users; keep real 60/minute limits and persistence.
+const fixtureIP=token=>token===oldWeb||token===oldMcp?"192.0.2.21":token===savedWeb||token===savedMcp||/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token??"")?"192.0.2.22":"192.0.2.23";
+const req=(path,token,method="GET",payload,extra={},signal)=>mf.dispatchFetch(origin+path,{method,...(signal?{signal}:{}),headers:{"cf-connecting-ip":fixtureIP(token),...(path==="/mcp"?{}:{origin}), ...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{})});
 async function web(token,name){const r=await req("/api/v1/projects",token);assert.equal(r.status,200,await r.clone().text());assert.deepEqual((await r.json()).projects.map(p=>p.name),[name]);}
 async function rpc(token,name,mode="external",expected=200,args={},selectedTool){
  const tool=selectedTool??(Object.keys(args).length?"list_recent_runs":"list_projects"),path=mode==="browser"?"/browser/mcp":"/mcp";
