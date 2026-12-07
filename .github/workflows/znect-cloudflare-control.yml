@@ -314,9 +314,9 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
         run: |
           set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-continuity-preflight-20261207-01" ]]; then
-            node .github/scripts/cibridge-key-continuity.mjs --self-test
-            node .github/scripts/cibridge-key-continuity.mjs metadata
+          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-preflight-20261207-01" ]]; then
+            node .github/scripts/cibridge-key-inheritance.mjs --self-test
+            node .github/scripts/cibridge-key-inheritance.mjs
           else
             node plugins/znect-ci-bridge/deploy/public/github-control.mjs
           fi
@@ -353,18 +353,12 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
       - name: Audit exact historical receipts (read-only, no Cloudflare credentials)
-        if: steps.request.outputs.operation == 'original_receipts' || (steps.request.outputs.operation == 'inspect' && contains(github.event.head_commit.message, '[cibridge-key-continuity]'))
+        if: steps.request.outputs.operation == 'original_receipts'
         env:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-continuity-preflight-20261207-01" ]]; then
-            node .github/scripts/cibridge-key-continuity.mjs auth
-          else
-            node plugins/znect-ci-bridge/deploy/public/receipt-fixtures.mjs
-          fi
+        run: node plugins/znect-ci-bridge/deploy/public/receipt-fixtures.mjs
       - name: Preview isolated public Worker at zero traffic and restore (explicit grant only)
         if: steps.request.outputs.operation == 'public_preview' || steps.request.outputs.operation == 'public_storage'
         env:
