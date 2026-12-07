@@ -8,6 +8,7 @@ import {deflateRawSync} from "node:zlib";
 import miniflare from "miniflare";
 import {browserAcceptance} from "./browser-acceptance.mjs";
 import {probePublic} from "./public-live-probe.mjs";
+import {assertPublicStorageWireCompatibility} from "./public-storage-wire-fixture.mjs";
 const {Miniflare,convertV4MiniflareOptions}=miniflare;
 const FixtureResponse=miniflare.Response??globalThis.Response;
 const bundle=process.argv[2];assert.ok(bundle,"Specify public Worker bundle");
@@ -413,6 +414,7 @@ try{
   await browserAcceptance(mf,{edition:"public",publicCase:{...projects[0],github:{...githubProjects[0],baseline:githubBaseline(githubProjects[0]).run,zipSize:githubZip.length,zipHash:githubDigest.slice(7)},browserWeb:"1".repeat(64),browserMcp:"2".repeat(64),directWeb:projects[0].secret,directMcp:projects[1].secret,directWebProject:projects[0].project,directMcpProject:projects[1].project},binaryFixture:{filename:"public-fixture.bin",bytes:[...smallBytes],largeFilename:"public-large-fixture.apk",largeSize,largeHash:largeHash()}});
   binaryBrowserActive=false;
  }
+ console.log(JSON.stringify({public_storage_wire_compatibility:await assertPublicStorageWireCompatibility(mf,{origin,projects,providerCalls:calls})}));
  assert.deepEqual(unexpected,[]);
  console.log(JSON.stringify({workerd:true,sqlite_durable_objects:true,isolated_sessions:2,overlapping_registry_ids:true,scoped_runs:true,independent_mcp_bearer:true,registered_manual_keys:true,encrypted_storage:true,revocation:true,foreign_origin_denied:true,private_setup_denied:true,operator_probe_fixture:true,direct_web_and_mcp_without_registration:true,direct_scoped_runs:true,provider_fixture_calls:calls.length,external_network:false,live_verified:false}));
 }finally{await mf.dispose();}
