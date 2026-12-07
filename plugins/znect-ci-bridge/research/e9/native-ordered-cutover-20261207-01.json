@@ -1,0 +1,64 @@
+{
+  "format": "znect-native-ordered-cutover-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "run_id": 47774450581,
+  "job_id": 146478268464,
+  "request_commit": "eb9825468ece3da30b557332122cd882447085e3",
+  "conclusion": "failure",
+  "fixtures": {
+    "passed": 32,
+    "total": 32
+  },
+  "request_id": "owner-native-2-0-cutover-20261207-01",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "checks": [
+    "engineering_pin",
+    "exact_allocations_and_resources",
+    "old_wire_saved_fixture"
+  ],
+  "cleanup": {
+    "web": true,
+    "mcp": true
+  },
+  "complete": false,
+  "owner_active": false,
+  "public_active": false,
+  "rollback_verified": true,
+  "manual_inspection_required": false,
+  "cloud_writes": 2,
+  "public_module_sha256": "a723701fe14e042ea672f99c1dbe9b00d96ebb193d6f33b6e6518a960c8ffbed",
+  "public_module_bytes": 3048374,
+  "owner_last_deployment": "1bf060d1-0fe9-480d-b2d1-8728a019b037",
+  "failure": {
+    "phase": "owner_policy_preview",
+    "code": "relay_policy_unverified"
+  },
+  "owner_restored": "1bf060d1-0fe9-480d-b2d1-8728a019b037",
+  "restored_keys_verified": true,
+  "pending_fixture_modes": [],
+  "pending_temporary_fixture": false,
+  "public_calls": 14,
+  "owner_allocation": {
+    "id": "1bf060d1-0fe9-480d-b2d1-8728a019b037",
+    "versions": [
+      {
+        "version_id": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+        "percentage": 100
+      }
+    ]
+  },
+  "public_allocation": {
+    "id": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+    "versions": [
+      {
+        "version_id": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+        "percentage": 100
+      }
+    ]
+  },
+  "named_rpc_hosted_verified": false,
+  "physical_device_verified": false,
+  "all_user_records_verified": false,
+  "release_certified": false
+}
