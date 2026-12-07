@@ -913,7 +913,33 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
  report.complete=!report.failure&&report.cleanup==="confirmed";return report;
 }
 async function selfTest(){
- await centralReceiptSelfTest();
+ await centralReceiptSelfTest(async({q,scope,list,read,rpc})=>{
+  const stamp=t=>new Date(t).toISOString().replace(/\.\d{3}Z$/,"Z"),now=Date.now();
+  const grant={...q,not_before:stamp(now-10000),not_after:stamp(now+600000)};
+  const alias="1".repeat(64),web="2".repeat(64)+"."+"3".repeat(64),mcp="4".repeat(64)+"."+"5".repeat(64),pat="SYNTHETIC_CENTRAL_PAT";
+  const fixture=(tamper=false)=>{let revoked=false;return async(path,o={})=>{
+   const u=new URL(path,ORIGIN),p=u.pathname;
+   if(p==="/health")return {service:"znect-ci-bridge-public",status:"ok",product_version:"2.0.0",configured_source_sha:CENTRAL_V2_RUNTIME,legacy_backend:"not_configured"};
+   if(p==="/public/session"&&o.method==="POST"){assert.equal(o.body.remember,false);return {webToken:web,mcpToken:mcp,expiresAt:stamp(now+3600000)};}
+   if(p==="/public/session"&&o.method==="DELETE"){revoked=true;return {http:204};}
+   const catalog={projects:[{id:scope.project_id,name:NAME,connections:[{id:scope.connection_id,provider:"circleci"}]}]};
+   if(p==="/api/v1/projects"){if(!o.token||o.token===mcp||revoked)return {http:401};return catalog;}
+   if(p==="/mcp"){if(o.token!==mcp||revoked)return {http:401};const n=o.body.params.name;const d=n==="list_projects"?catalog:await rpc(n);return {id:1,result:{content:[{text:JSON.stringify(tamper&&n==="get_job_artifact"?{...d,content:"wrong"}:d)}]}};}
+   if(u.searchParams.get("project_id")==="e6-foreign-scope")return {http:404};
+   if(p==="/api/v1/bridge")return {product_version:"2.0.0"};
+   if(p==="/api/v1/runs")return list;
+   return read(p);
+  };};
+  const r=await acceptance({pat,alias,call:fixture(),exact:true,centralGrant:grant});
+  assert(r.complete&&r.cleanup==="confirmed"&&r.evidence.central.stage_count===21&&r.evidence.central.web_mcp_identical&&r.source_sha===CENTRAL_V2_RUNTIME);
+  const bad=await acceptance({pat,alias,call:fixture(true),exact:true,centralGrant:grant});assert(!bad.complete&&bad.cleanup==="confirmed"&&bad.failure.stage==="central_v2_receipt");
+  let calls=0;
+  for(const opts of [{exact:false},{p2:true},{deadline:true},{large:true}]){const x=await acceptance({pat,alias,call:async()=>{calls++;throw Error("must not fetch");},exact:true,centralGrant:grant,...opts});assert(!x.complete&&x.failure.code==="invalid_request");}
+  assert.equal(calls,0);
+  const old=await acceptance({pat,alias,exact:true,centralGrant:grant,call:async()=>{calls++;return {service:"znect-ci-bridge-public",status:"ok",configured_source_sha:CENTRAL_V2_RUNTIME,product_version:"1.0.0",legacy_backend:"not_configured"};}});
+  assert(!old.complete&&old.failure.code==="wrong_runtime"&&old.cleanup==="not_needed"&&calls===1);
+  console.log("P5 2.0 full synthetic session, both transports, revocation and no legacy fallback PASS");
+ });
  const a="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",b="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",c="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
  const alias="a".repeat(64),web="b".repeat(64)+"."+"c".repeat(64),mcp="d".repeat(64)+"."+"e".repeat(64),pat="TEST_PAT_NOT_PRINTED";
  const q={operation:"web_staging_acceptance",request_id:ID,source_sha:SOURCE};requestShape(q);assert.throws(()=>requestShape({...q,source_sha:"0".repeat(40)}));assert.throws(()=>requestShape({...q,extra:true}));

@@ -1,8 +1,5 @@
 # Cibridge 2.0 — complete instructions for AI (English)
 
-**07.12.2026 — current owner decision / действующее решение владельца.** For Znect Cibridge development, acceptance and deployment use only `ci-bridge-2.0`, path `plugins/znect-ci-bridge`; verify actual 2.0 runtime identity and authorization before reading. Astra and other agents must not automatically fall back to 1.0/Public Candidate, replay legacy requests, or develop from main/archive/old refs. If a valid 2.0 connection is unavailable, record a blocker; use only separately authorized evidence, never guess credentials. Existing live 1.0 infrastructure is not shut down by source archival; migration and rollback verification are separate release gates. External users choose their own authorized deployment. All five obsolete refs, including experimental, are frozen and prepared for later deletion, not deleted. Other projects are unaffected. [Archive and deletion queue](https://github.com/Znect-god/znect-all-plugins/blob/main/archives/cibridge/README.md).
-
-
 ## 1. Role, authority and resume
 Cibridge (Znect CI Bridge) is a standalone read-only diagnostics bridge for anyone using their own authorized CircleCI projects or configured GitHub Actions connections. It is not a CI executor, an AI service, general GitHub repository access or a grant of permissions. No author-owned build infrastructure, memory service, repository, account, project ID or specific AI subscription is required. The public hosted service, if chosen by the user, is only a bridge; their CI remains their own. Follow the user's existing workflow, authorization and budget. Version 2.0 documentation does not prove that the connected deployment is 2.0: check actual identity and capabilities.
 

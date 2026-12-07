@@ -23,10 +23,10 @@ const idHash=v=>hash(v.toLowerCase());
 const success=v=>["success","succeeded"].includes(v);
 const canon=v=>Array.isArray(v)?"["+v.map(canon).join(",")+"]":v!==null&&typeof v==="object"?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canon(v[k])).join(",")+"}":JSON.stringify(v);
 const date=v=>typeof v==="string"&&UTC.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().replace(".000Z","Z")===v;
-const pathOk=v=>typeof v==="string"&&/^(?:[0-9]+\/)?cibridge-acceptance-report\/summary\.json$/.test(v);
+const pathOk=v=>typeof v==="string"&&v.length<=512&&/^(?:[0-9]+\/)?cibridge-acceptance-report\/summary\.json$/.test(v);
 export function validateCentralGrant(q,now=Date.now()){
  const k="operation,request_id,source_sha,source_commit,source_tree,source_subtree,recipe_sha,build_request_id,run_sha256,workflow_sha256,job_sha256,artifact_path,execution,not_before,not_after";
- require(keys(q,k)&&q.operation==="web_staging_central_v2"&&/^p5-central-v2-\d{8}-\d{6}$/.test(q.request_id)&&q.source_sha===CENTRAL_V2_RUNTIME&&[q.source_commit,q.source_tree,q.source_subtree,q.recipe_sha].every(v=>typeof v==="string"&&SHA.test(v))&&typeof q.build_request_id==="string"&&RID.test(q.build_request_id)&&[q.run_sha256,q.workflow_sha256,q.job_sha256].every(v=>typeof v==="string"&&HASH.test(v))&&pathOk(q.artifact_path)&&(q.execution===null||Number.isSafeInteger(q.execution)&&q.execution>=0&&q.execution<=10000)&&date(q.not_before)&&date(q.not_after),"invalid_request");
+ require(keys(q,k)&&q.operation==="web_staging_central_v2"&&typeof q.request_id==="string"&&/^p5-central-v2-\d{8}-\d{6}$/.test(q.request_id)&&q.source_sha===CENTRAL_V2_RUNTIME&&[q.source_commit,q.source_tree,q.source_subtree,q.recipe_sha].every(v=>typeof v==="string"&&SHA.test(v))&&typeof q.build_request_id==="string"&&RID.test(q.build_request_id)&&[q.run_sha256,q.workflow_sha256,q.job_sha256].every(v=>typeof v==="string"&&HASH.test(v))&&pathOk(q.artifact_path)&&(q.execution===null||Number.isSafeInteger(q.execution)&&q.execution>=0&&q.execution<=10000)&&date(q.not_before)&&date(q.not_after),"invalid_request");
  const a=Date.parse(q.not_before),b=Date.parse(q.not_after);
  require(Number.isFinite(now)&&a<=now&&now<b&&b-a<=20*60*1000,"invalid_request");
  return q;
@@ -76,12 +76,12 @@ export async function verifyCentralV2({read,rpc,scope,list,grant}){
  require(wa.content===ma.content);
  return {...verifyCentralSummary(wa.content,grant),web_mcp_identical:true,artifact_reads:2,provider_catalog_recipe_verified:observed.length>0,job_status:"success",run_sha256:grant.run_sha256,workflow_sha256:grant.workflow_sha256,job_sha256:grant.job_sha256};
 }
-export async function centralReceiptSelfTest(){
+export async function centralReceiptSelfTest(exercise){
  const run="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",workflow="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",job="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
  const now=Date.parse("2026-12-07T01:05:00Z");
  const q={operation:"web_staging_central_v2",request_id:"p5-central-v2-20261207-010500",source_sha:CENTRAL_V2_RUNTIME,source_commit:"a".repeat(40),source_tree:"b".repeat(40),source_subtree:"c".repeat(40),recipe_sha:"d".repeat(40),build_request_id:"cibridge-acceptance-20261207-010000",run_sha256:idHash(run),workflow_sha256:idHash(workflow),job_sha256:idHash(job),artifact_path:"0/cibridge-acceptance-report/summary.json",execution:0,not_before:"2026-12-07T01:00:00Z",not_after:"2026-12-07T01:15:00Z"};
  assert.equal(validateCentralGrant(q,now),q);
- for(const patch of [{source_sha:"0".repeat(40)},{recipe_sha:"x"},{request_id:"old"},{extra:true},{not_after:"2026-12-07T01:04:59Z"},{not_after:"2026-12-07T02:00:00Z"},{not_before:"2026-12-07T01:06:00Z"},{not_before:"2026-11-31T01:00:00Z"},{artifact_path:"../summary.json"},{execution:false}])assert.throws(()=>validateCentralGrant({...q,...patch},now),/invalid_request/);
+ for(const patch of [{source_sha:"0".repeat(40)},{recipe_sha:"x"},{request_id:"old"},{request_id:[q.request_id]},{extra:true},{not_after:"2026-12-07T01:04:59Z"},{not_after:"2026-12-07T02:00:00Z"},{not_before:"2026-12-07T01:06:00Z"},{not_before:"2026-11-31T01:00:00Z"},{artifact_path:"../summary.json"},{execution:false}])assert.throws(()=>validateCentralGrant({...q,...patch},now),/invalid_request/);
  const v={scope:"cibridge-central-acceptance-only",schema_version:1,request_id:q.build_request_id,source_commit:q.source_commit,source_tree:q.source_tree,source_subtree:q.source_subtree,image:IMAGE,status:"passed",stage:"complete",recipe_sha:q.recipe_sha,checks:Object.fromEntries(CHECKS.map(x=>[x,true])),node:"v22.23.5",npm:"10.9.9",stages:STAGES.map(id=>({id,status:"passed",exit_code:0})),locks:LOCKS,cache:{files:10,bytes:1024,sha256:"e".repeat(64)},dependency_audit:"not_run",live_scheduled_delivery:"not_run",browser_acceptance:"not_run",deployment_performed:false};
  const body=canon(v);
  assert.equal(verifyCentralSummary(body,q).stage_count,21);
@@ -96,5 +96,6 @@ export async function centralReceiptSelfTest(){
  const hidden=await verifyCentralV2({...opts,list:{runs:[{id:run,status:"success"}]},read:async p=>p.includes("/runs/")?{...detail,run:{id:run}}:read(p),rpc:async n=>n==="get_run_details"?{...detail,run:{id:run}}:rpc(n)});assert(!hidden.provider_catalog_recipe_verified&&hidden.recipe_verified);
  for(const [name,mutate] of [["get_run_details",d=>({...d,run:{...d.run,commitSha:"f".repeat(40)}})],["get_run_details",d=>({...d,workflows:[]})],["get_job_details",d=>({...d,job:{...d.job,status:"failed"}})],["get_job_details",d=>({...d,project_id:"foreign"})],["list_job_artifacts",d=>({...d,artifacts:[...d.artifacts,...d.artifacts]})],["list_job_artifacts",d=>({...d,artifacts:[{...d.artifacts[0],url:"https://invalid.invalid"}]})],["get_job_artifact",d=>({...d,truncated:true})],["get_job_artifact",d=>({...d,execution:1})],["get_job_artifact",d=>({...d,content:"wrong"})]])await assert.rejects(()=>verifyCentralV2({...opts,rpc:async n=>{const d=await rpc(n);return n===name?mutate(d):d;}}),/identity_mismatch/);
  await assert.rejects(()=>verifyCentralV2({...opts,list:{runs:[...list.runs,...list.runs]}}),/no_evidence/);
+ if(exercise)await exercise({q,scope,list,read,rpc,detail,j,a,x});
  console.log("P5 2.0 central receipt: strict grant, canonical summary, 21 stages, scoped Web/MCP parity and negative controls PASS");
 }
