@@ -1,0 +1,61 @@
+{
+  "format": "znect-native-policy-diagnosis-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "run_id": 47774971352,
+  "job_id": 146479966488,
+  "request_commit": "65902b4ac94a10508caa5150a11d7ed8157f1b99",
+  "conclusion": "success",
+  "fixtures": {
+    "passed": 14,
+    "total": 14
+  },
+  "request_id": "owner-native-2-0-policy-diagnosis-20261207-01",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "preview_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "active_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "stage_deployment": "e190fc65-787f-43b3-b1c4-1be128d658bc",
+  "restored_deployment": "f550cf6b-2c94-4b50-bd97-23b8692bd383",
+  "checks": [
+    "engineering_pin",
+    "exact_module_bindings_and_baseline",
+    "zero_traffic",
+    "existing_web_mcp_authenticated_2_0_identity",
+    "anonymous_wrong_modes_denied",
+    "policy_metadata_and_reviewed_digest_comparison",
+    "resources_and_public_unchanged",
+    "restored_original_allocation"
+  ],
+  "readiness": [
+    {
+      "attempt": 1,
+      "web": "verified_2_0"
+    }
+  ],
+  "restored_verified": true,
+  "complete": true,
+  "activated": false,
+  "production_traffic_changed": false,
+  "provider_data_requests": 0,
+  "provider_api_token_used": false,
+  "exact_runtime_version_proven_by_metadata": false,
+  "named_rpc_hosted_verified": false,
+  "policy": {
+    "summary": {
+      "policy_state": "valid",
+      "relay_enabled": true,
+      "route_count": 5,
+      "bound_route_count": 0,
+      "registered_route_count": 5,
+      "shared_main_route_count": 0,
+      "source_attribution": "unverified"
+    },
+    "matches": {
+      "archive": true,
+      "product_bound": false,
+      "central_bound": false
+    }
+  },
+  "identity_requests": 6,
+  "manual_inspection_required": false
+}
