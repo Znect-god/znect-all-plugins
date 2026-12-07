@@ -101,6 +101,6 @@ export async function assertPublicStorageWireCompatibility(mf,{origin,projects,p
  }
  for(const mode of ["web","mcp"])scope(await list(mode,"circleci-"+mode+":"+owners[0].secret,200,"192.0.2.112"),owners[0]);
  pass("both_saved_revocation_orders_preserve_direct_api");
- assert.equal(checks.length,7);
- return {format:"v1-wire-to-native-v2",checks,passed:checks.length,total:7,saved_records:4,temporary_records:1,old_aliases:1,sqlite:true,external_network:false,old_runtime_executed:false,actual_hosted_records_verified:false,request_count:requestCount};
+ assert.equal(checks.length,8);
+ return {format:"v1-wire-to-native-v2",checks,passed:checks.length,total:8,saved_records:4,temporary_records:1,old_aliases:1,sqlite:true,external_network:false,old_runtime_executed:false,actual_hosted_records_verified:false,request_count:requestCount};
 }
