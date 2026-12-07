@@ -1,0 +1,295 @@
+{
+  "format": "znect-native-2-0-local-package-byte-audit-v1",
+  "recorded_on": "2026-12-07",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "run_id": 47768080525,
+  "method": "Downloaded original GitHub Actions ZIP bytes through authorized connector; independently computed SHA256 in local Python, validated CRC, safe unique paths, regular files/directories and no encrypted or link entries; no extracted executables executed. In-memory tar and manifest checks, lock/notice/SBOM verification.",
+  "zip_integrity": {
+    "count": 16,
+    "total_bytes": 4512211,
+    "entries": 511,
+    "verified": [
+      {
+        "id": 16037695788,
+        "name": "e8-adopted-combined-events-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 831,
+        "independently_computed_sha256": "4003d29933137e9392f976262a56f101742be01f11f0f2b745141b7679c14ac9",
+        "entries": 1,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16037376405,
+        "name": "e8-adopted-standard-events-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 827,
+        "independently_computed_sha256": "a8f4b7ea5fd683b47e518ff4c9ff1538da2eb1a82a445a238ae3a8aaa8b6a696",
+        "entries": 1,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036053823,
+        "name": "observed-log-client-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 1025,
+        "independently_computed_sha256": "95b98c37c2d0ee58c3214053d147b45e8207f76e33caa8c9756ae27d30e828f8",
+        "entries": 1,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036622610,
+        "name": "streamguard-integrated-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 1735,
+        "independently_computed_sha256": "f522e574130337ffee3447a8f42f6b0df97b25ab6c57df885213908629783669",
+        "entries": 2,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036334359,
+        "name": "znect-ci-bridge-cloudflare-template-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 729355,
+        "independently_computed_sha256": "32ef74a69dea26da818d72cb55de01b7d4ad7f93f9a4f08ac64707ef642a2652",
+        "entries": 2,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16037216584,
+        "name": "znect-ci-bridge-combined-bundle-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 6324,
+        "independently_computed_sha256": "0c5d66be0616b7183b832c6df128eb1d5887eff548e1c337151549849b9465f7",
+        "entries": 2,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036792483,
+        "name": "znect-ci-bridge-combined-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 204402,
+        "independently_computed_sha256": "13e1e2ea97f314dc6b9d41745d2740d8c54c6de9aebea683fdc889dfae36eedd",
+        "entries": 148,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036947218,
+        "name": "znect-ci-bridge-combined-template-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 630004,
+        "independently_computed_sha256": "9ba56cc5a80f3647de959fa8da2f95b202a43bb86a96dce167da02dd00216b37",
+        "entries": 2,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036124436,
+        "name": "znect-ci-bridge-mcp-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 26111,
+        "independently_computed_sha256": "17b6c146438be9e604e0eb2aada3b623a22ca2c359a6aee92b43bf055b62f642",
+        "entries": 14,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036249305,
+        "name": "znect-ci-bridge-mcp-sbom-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 3575,
+        "independently_computed_sha256": "6afe71daff2a745c827167b5b4cfcc6f90d4f9f9033dcd02578053e9407c3fc5",
+        "entries": 1,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036019300,
+        "name": "znect-ci-bridge-public-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 734212,
+        "independently_computed_sha256": "c3fb1aceef9cea0c7020981cef861e8a72f7632dc7da3d67cc68be0c3afa66c1",
+        "entries": 114,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036472755,
+        "name": "znect-ci-bridge-public-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 211130,
+        "independently_computed_sha256": "ba19f566b2b5153e2fb346f467c5b4bfb4aa53e1781d0404794d8482754fd4fa",
+        "entries": 149,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036318451,
+        "name": "znect-ci-bridge-source-candidate-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 1830665,
+        "independently_computed_sha256": "6e3f017e805f6d2cf154746a339b64445e6ffb1ed713f0ee2ddf803fb3ba1fe5",
+        "entries": 2,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16036274085,
+        "name": "znect-ci-bridge-standard-bundle-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 2408,
+        "independently_computed_sha256": "fa3e8a0af48ef7ee3e704a023a30a1b46acb8248d3cebfae50f26118b32a0d24",
+        "entries": 2,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16037007508,
+        "name": "znect-ci-bridge-standard-license-evidence-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 113270,
+        "independently_computed_sha256": "617276e38db8b0849d0f7771b02f27296a6145983b3d5f16e67a001d97c49559",
+        "entries": 69,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      },
+      {
+        "id": 16037033705,
+        "name": "znect-ci-bridge-standard-sbom-41eaae218266f994867aa947437d132e7a9634ee",
+        "bytes": 16337,
+        "independently_computed_sha256": "f80a877856959f4ba045097485a45e956309fd42fd6fb18bf9a557508ab92312",
+        "entries": 1,
+        "sha256_match": true,
+        "crc_ok": true,
+        "safe_paths": true
+      }
+    ]
+  },
+  "nested_tar": [
+    {
+      "package": "source",
+      "sha256": "c58d26b1c08fc46cc6f4f37be0b1584f0e9f2bf53ff6754d23adf934fa9805a1",
+      "regular_files": 285
+    },
+    {
+      "package": "standard",
+      "sha256": "2c8cbe2897022004a03ed140c308f661aba2a4842f8268f379ecf383ca0f050f",
+      "regular_files": 151
+    },
+    {
+      "package": "combined",
+      "sha256": "b06f7e07b835e09dba68e717967ce0da6a2d84ab85b761db8b68c02498905f1b",
+      "regular_files": 110
+    }
+  ],
+  "manifests": {
+    "source": 284,
+    "public": 113,
+    "unlisted_files_except_manifest": 0,
+    "hash_mismatches": 0
+  },
+  "lock_git_blobs": {
+    "combined_public": "46be5d17752d8de8b5ea8bd2956902a8b7f976c2",
+    "standard": "211947e0afc76d11dc75e43493c318ec5ac234a8",
+    "mcp": "c0ad58e98e14726594610a69106f0147f89fa4c0"
+  },
+  "notice_inventories": {
+    "combined": {
+      "locked": 248,
+      "installed": 160,
+      "notice_files": 146,
+      "review_flags": 23,
+      "no_top_level_notice": 16,
+      "specific_obligation": 7,
+      "reported_bundled_packages": 4,
+      "reported_bundle_review_flags": 0
+    },
+    "public": {
+      "locked": 248,
+      "installed": 160,
+      "notice_files": 146,
+      "review_flags": 23,
+      "no_top_level_notice": 16,
+      "specific_obligation": 7,
+      "reported_bundled_packages": 5,
+      "reported_bundle_review_flags": 0
+    },
+    "standard": {
+      "locked": 157,
+      "installed": 78,
+      "notice_files": 67,
+      "review_flags": 18,
+      "no_top_level_notice": 12,
+      "specific_obligation": 6,
+      "reported_bundled_packages": 0,
+      "reported_bundle_review_flags": 0
+    },
+    "mcp": {
+      "locked": 40,
+      "installed": 14,
+      "notice_files": 13,
+      "review_flags": 1,
+      "no_top_level_notice": 1,
+      "specific_obligation": 0
+    }
+  },
+  "sbom_matches": {
+    "standard": 78,
+    "mcp": 14,
+    "version_sha512_license_match": true
+  },
+  "client_parity": {
+    "artifact-client.mjs": {
+      "copies": 5,
+      "sha256": "39b202e4369ed54cf5761b722dd562c03fddd072c4e8a6d74bdb203005fb9d65",
+      "git_blob": "d5705e97060a34be44975dff537ae8c79873dcd5"
+    },
+    "observed-log-client.mjs": {
+      "copies": 5,
+      "sha256": "da8989b9b1c6b6e0f691964db4ca630565893df291b7a0e1f7f155f6c1643411",
+      "git_blob": "f222403c033e351a66a422fcf80079e783d8db0f"
+    }
+  },
+  "technology_catalog": {
+    "snapshot": "c83bd9c4937bfa68ecfc02f0bcd4308cb269628a",
+    "historical_source_references": 51,
+    "historical_matches": 51,
+    "current_matches": 41,
+    "changed_references": 10,
+    "unique_changed_paths": 9,
+    "guide_matches": 14,
+    "granted_entries": 13,
+    "grant_scope_changed": false
+  },
+  "local_workerd_receipt_correlation": {
+    "combined_events": {
+      "rows": 12,
+      "additional_checks": 3,
+      "reported_bundle_sha256": "ba724c6fc18fae5e10f6f2e72331277751c404dafb2865f04953ee033d59dbdc"
+    },
+    "standard_events": {
+      "rows": 12,
+      "additional_checks": 3,
+      "reported_bundle_sha256": "10eb1fafd6f3a9a3df906f28d7a5a5a3e7eb39f53c8449ce9e62a866e2a4aaac"
+    },
+    "observed_log_rows": 12,
+    "streamguard_client_rows": 24,
+    "reported_shared_bundle_sha256": "0540632c734806aa1f8a29c3d0278a8ad31996d332e649f108d6186f06764ad1"
+  },
+  "limitations": [
+    "Review flag totals overlap between editions, not unique vulnerabilities or legal violations.",
+    "Actual executable JS bytes absent from bundle-evidence ZIPs; digest correlation is not independent rehash of live native modules.",
+    "Earlier verified exact six upstream tarballs remain applicable to unchanged lock blobs; four lack separate notice files under inspected name pattern.",
+    "Independent legal/security sign-off, actual provider-full-log and hosted external/device gates remain open."
+  ],
+  "independent_executable_rehash": false,
+  "legal_clearance": false,
+  "release_certified": false,
+  "new_ci_dispatch": false
+}
