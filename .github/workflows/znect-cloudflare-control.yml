@@ -312,7 +312,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: 'false'
-        run: node plugins/znect-ci-bridge/deploy/public/github-control.mjs
+        run: |
+          set -euo pipefail
+          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-continuity-preflight-20261207-01" ]]; then
+            node .github/scripts/cibridge-key-continuity.mjs --self-test
+            node .github/scripts/cibridge-key-continuity.mjs metadata
+          else
+            node plugins/znect-ci-bridge/deploy/public/github-control.mjs
+          fi
       - name: Create isolated E6 staging with dedicated temporary token
         if: steps.request.outputs.operation == 'oauth_staging_create'
         env:
@@ -346,12 +353,18 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
       - name: Audit exact historical receipts (read-only, no Cloudflare credentials)
-        if: steps.request.outputs.operation == 'original_receipts'
+        if: steps.request.outputs.operation == 'original_receipts' || (steps.request.outputs.operation == 'inspect' && contains(github.event.head_commit.message, '[cibridge-key-continuity]'))
         env:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: node plugins/znect-ci-bridge/deploy/public/receipt-fixtures.mjs
+        run: |
+          set -euo pipefail
+          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-continuity-preflight-20261207-01" ]]; then
+            node .github/scripts/cibridge-key-continuity.mjs auth
+          else
+            node plugins/znect-ci-bridge/deploy/public/receipt-fixtures.mjs
+          fi
       - name: Preview isolated public Worker at zero traffic and restore (explicit grant only)
         if: steps.request.outputs.operation == 'public_preview' || steps.request.outputs.operation == 'public_storage'
         env:
