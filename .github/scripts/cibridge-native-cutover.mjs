@@ -8,7 +8,7 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from "node:f
 import {join,resolve} from "node:path";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {audit,selfTest as catalogSelfTest} from "./cibridge-native-catalog-audit.mjs";
-const G=Object.freeze({"operation":"native_ordered_cutover","request_id":"owner-native-2-0-cutover-20261207-02","source_sha":"41eaae218266f994867aa947437d132e7a9634ee","engineering_run":47768080525,"baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"f550cf6b-2c94-4b50-bd97-23b8692bd383","candidate_version":"88390283-1302-45be-a9c6-b5cc6350f6f9","public_version":"605e3e1d-34f4-439f-ab51-e6ed877499a5","public_deployment":"3123e14c-520a-450b-8f89-61a3ebd7b92d","public_source":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","public_prior_version":"eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8"});
+const G=Object.freeze({"operation":"native_ordered_cutover","request_id":"owner-native-2-0-cutover-20261207-03","source_sha":"41eaae218266f994867aa947437d132e7a9634ee","engineering_run":47768080525,"baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"3a586c9e-4ab8-4c4d-bc06-bc55d656cd0c","candidate_version":"88390283-1302-45be-a9c6-b5cc6350f6f9","public_version":"605e3e1d-34f4-439f-ab51-e6ed877499a5","public_deployment":"3123e14c-520a-450b-8f89-61a3ebd7b92d","public_source":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","public_prior_version":"eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8"});
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge"),worker="znect-ci-bridge",publicWorker="znect-ci-bridge-public-candidate",origin="https://"+worker+".znect699.workers.dev",publicOrigin="https://"+publicWorker+".znect699.workers.dev",old=G.baseline_version,next=G.candidate_version,publicOld=G.public_version;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(v,c)=>{if(!v)throw Error(c);};
@@ -184,8 +184,8 @@ function verifiedInheritedPolicy(x,comparison){
 }
 async function policy(web,override,deadline=Infinity){
  const h={Authorization:"Bearer "+web,Accept:"application/json",...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{})};
- async function read(headers){const r=await fetch(origin+"/internal/relay-policy-status",{method:"GET",headers,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});if(r.status!==200){await r.body?.cancel();throw Error("relay_policy_http_"+r.status);}return readJson(r);}
- return verifiedInheritedPolicy(await read(h),await read({...h,"x-znect-expected-policy-sha256":inheritedPolicyDigest}));
+ async function read(headers,kind){const r=await fetch(origin+"/internal/relay-policy-status",{method:"GET",headers,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});if(r.status!==200){await r.body?.cancel();throw Error("relay_policy_"+kind+"_http_"+r.status);}return readJson(r);}
+ return verifiedInheritedPolicy(await read(h,"summary"),await read({...h,"x-znect-expected-policy-sha256":inheritedPolicyDigest},"digest"));
 }
 
 async function ownerInfo(web,mcp,override,deadline=Infinity){
@@ -194,6 +194,17 @@ async function ownerInfo(web,mcp,override,deadline=Infinity){
   const r=await fetch(origin+(isMcp?"/mcp":"/api/v1/bridge"),{method:isMcp?"POST":"GET",headers,...(isMcp?{body:JSON.stringify(rpcBody("get_bridge_info",{}))}:{}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});
   if(r.status!==expected){await r.body?.cancel();throw Error("owner_identity_http_"+r.status);}if(expected!==200){await r.body?.cancel();continue;}const x=await readJson(r);identity(isMcp?rpcInfo(x):x,mode);
  }
+}
+// An exact normal allocation can take time to reach the request location.
+// Retry only explicit 404, never authentication, throttle, wrong identity,
+// policy digest/count mismatch or provider-data errors.
+async function readyOwner(verify,checkAllocation,observed,sleep=pause){
+ for(let attempt=1;attempt<=4;attempt++){
+  await sleep(attempt===1?5000:3000);await checkAllocation();
+  try{const p=await verify();observed.push({attempt,status:"verified_2_0"});return p;}
+  catch(e){const code=safe(e);observed.push({attempt,status:code});if(!["owner_identity_http_404","relay_policy_summary_http_404","relay_policy_digest_http_404"].includes(code)||attempt===4)throw e;}
+ }
+ throw Error("owner_readiness_exhausted");
 }
 // Rollback never overwrites an unrelated allocation; never restore owner while
 // public is not verified on its prior allocation. The orchestration tests below
@@ -234,6 +245,10 @@ async function selfTest(){
  await check(()=>assert.throws(()=>verifiedInheritedPolicy({...p,registered_route_count:4},{policy_matches:true}),/relay_policy_unverified/));
  await check(()=>assert.throws(()=>verifiedInheritedPolicy({...p,bound_route_count:5},{policy_matches:true}),/relay_policy_unverified/));
  await check(()=>assert.throws(()=>verifiedInheritedPolicy(p,{policy_matches:true,extra:1}),/relay_policy_digest_mismatch/));
+ await check(async()=>{let calls=0,alloc=0;const obs=[];const v=await readyOwner(async()=>{if(++calls<3)throw Error("relay_policy_digest_http_404");return "ok";},async()=>{alloc++;},obs,async()=>{});assert.equal(v,"ok");assert.equal(calls,3);assert.equal(alloc,3);assert.equal(obs.length,3);});
+ await check(async()=>{for(const err of ["owner_identity_http_401","owner_identity_http_429","wrong_identity","relay_policy_digest_mismatch","relay_policy_unverified"]){let calls=0;await assert.rejects(readyOwner(async()=>{calls++;throw Error(err);},async()=>{},[],async()=>{}),new RegExp(err));assert.equal(calls,1);}});
+ await check(async()=>{let calls=0;await assert.rejects(readyOwner(async()=>{calls++;throw Error("relay_policy_summary_http_404");},async()=>{},[],async()=>{}),/relay_policy_summary_http_404/);assert.equal(calls,4);});
+ await check(async()=>{let calls=0;await assert.rejects(readyOwner(async()=>{calls++;},async()=>{throw Error("allocation_drift");},[],async()=>{}),/allocation_drift/);assert.equal(calls,0);});
  console.log("NATIVE_CUTOVER_FIXTURES "+n+"/"+n+" PASS");
 }
 async function execute(){
@@ -289,7 +304,7 @@ async function execute(){
   for(const mode of ["web","mcp"]){await pub.call("/public/connection/"+mode+"/check","POST",keys[mode],undefined,401);owned.add(mode);const z=(await pub.call("/public/connection/"+mode,"POST",undefined,{circleToken:pat,projects:fixtureProjects,accessToken:keys[mode],retain:true},201)).data;need(z.saved===true&&z.mode===mode&&z.retention==="until_deleted","fixture_save");}
   const initial=projectFixture(await pub.mode("web",keys.web,"list_projects"));need(projectFixture(await pub.mode("mcp",keys.mcp,"list_projects"))===initial,"fixture_scope_mismatch");pass("old_wire_saved_fixture");
   phase="owner_policy_preview";guard();await ensure("public",state.public);await checkResources();await move("owner",state.owner,stage(old,next));await pause(5000);await ownerInfo(web,mcp,next,deadline);const policyBefore=await policy(web,next,deadline);report.preserved_policy=policyBefore;pass("owner_preview_policy_and_identity");
-  phase="owner_cutover";await ensure("public",state.public);await checkResources();await move("owner",state.owner,only(next));await pause(5000);await ownerInfo(web,mcp,undefined,deadline);need(hash(await policy(web,undefined,deadline))===hash(policyBefore),"relay_policy_drift");report.owner_active=true;pass("owner_active_2_0");
+  phase="owner_cutover";await ensure("public",state.public);await checkResources();await move("owner",state.owner,only(next));report.owner_readiness=[];const normalPolicy=await readyOwner(async()=>{await ownerInfo(web,mcp,undefined,deadline);return policy(web,undefined,deadline);},async()=>{await ensure("owner",state.owner);await ensure("public",state.public);},report.owner_readiness);need(hash(normalPolicy)===hash(policyBefore),"relay_policy_drift");report.owner_active=true;pass("owner_active_2_0");
   phase="owner_provider_parity";const ac=makeClient(web,mcp,deadline);report.owner_catalog=await audit(ac);need(report.owner_catalog.complete,"owner_catalog_incomplete");pass("owner_provider_catalog_artifact_log_parity");
   phase="old_public_default_compatibility";const ow=scope(await ac.read("/api/v1/projects",{})),om=scope(await ac.rpc("list_projects",{}));need(ow===om,"owner_scope_mismatch");need(scope(await pub.mode("web",web,"list_projects"))===ow&&scope(await pub.mode("mcp",mcp,"list_projects"))===ow,"public_default_incompatible");await pub.mode("web",mcp,"list_projects",undefined,401);await pub.mode("mcp",web,"list_projects",undefined,401);pass("active_old_public_default_compatibility");
   phase="public_upload";guard();await ensure("owner",state.owner);await ensure("public",state.public);const pa=await checkResources(),body=payload(pa,code);let created;try{created=await call("public","upload",null,body);need(uuid.test(created.id||"")&&created.id!==publicOld&&created.id!==G.public_prior_version,"uploaded_identity");}catch(e){uncertain=true;throw e;}uploaded=created.id;report.public_candidate_version=uploaded;await pause(3000);confirm(pa,await call("public","version",uploaded),uploaded,code);await checkResources();pass("public_named_upload_exact_storage");
