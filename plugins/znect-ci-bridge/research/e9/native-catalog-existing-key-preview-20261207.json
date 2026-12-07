@@ -1,0 +1,97 @@
+{
+  "format": "znect-native-catalog-preview-receipt-v1",
+  "evidence_kind": "normalized transcription of protected CI job stdout; not raw log or independent provider download",
+  "recorded_on": "2026-12-07",
+  "request_id": "owner-native-catalog-v2-preview-20261207-02",
+  "request_commit": "3d3f686711bc6567dd45bbad3195549c2ed5e9c2",
+  "run_id": 47759848184,
+  "job_id": 146431535249,
+  "run_conclusion": "success",
+  "fixture_checks": {
+    "passed": 29,
+    "total": 29
+  },
+  "source_sha": "c968be5bf32eab363ff47732b3cb9f57821a31d3",
+  "engineering_sha": "799b606174dfa46af16ebbab8989622393eda23a",
+  "engineering_run": 47757223756,
+  "module_sha256": "a25d6f6f9b4655e7b1668de4ca547dab500383e3f4044b24414fd347f418b62b",
+  "module_bytes": 2412136,
+  "preview_version": "85ad8198-3930-44bd-90c2-157bde607877",
+  "active_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "stage_deployment": "dec71404-7ad7-4465-a017-677ba1acdb1d",
+  "restored_deployment": "1139f7e4-3d8a-4316-9f44-63431e5ebcf6",
+  "checks": [
+    "engineering_pins",
+    "exact_module_and_bindings",
+    "zero_traffic",
+    "native_2_0_existing_keys",
+    "anonymous_and_wrong_mode_denied",
+    "paired_catalog_text_log",
+    "resources_unchanged",
+    "restored_old_allocation"
+  ],
+  "restored_verified": true,
+  "complete": true,
+  "activated": false,
+  "production_traffic_changed": false,
+  "provider_api_token_used": false,
+  "legacy_runtime_reads": 0,
+  "readiness": [
+    {
+      "attempt": 1,
+      "status": "verified_2_0"
+    }
+  ],
+  "evidence": {
+    "runs": 30,
+    "run_details": 2,
+    "catalogs": [
+      {
+        "legacy_http": 502,
+        "legacy_code": "job_detail_unavailable",
+        "legacy_class": "legacy_artifact_limit",
+        "legacy_upstream_http": null,
+        "pages": 8,
+        "observed_rows": 319,
+        "source_rows": 319,
+        "excluded_rows": 0,
+        "coverage": "provider_pagination_end_observed"
+      }
+    ],
+    "text_verified": true,
+    "log_verified": true,
+    "large_catalog_verified": true,
+    "complete": true,
+    "text_chars": 97,
+    "text_truncated": false,
+    "log_chars": 4000,
+    "log_truncated": true
+  },
+  "calls": {
+    "web": 19,
+    "mcp": 18
+  },
+  "manual_inspection_required": false,
+  "prior_failed_readiness": {
+    "run_id": 47759625637,
+    "job_id": 146430828502,
+    "fixtures_passed": 23,
+    "fixtures_total": 23,
+    "stage_deployment": "3763ffdd-76c1-475f-8dd3-26b08e20d8ed",
+    "failure": "bridge_http_404",
+    "failed_route": "/api/v1/bridge",
+    "web_calls": 1,
+    "mcp_calls": 0,
+    "restored_deployment": "1f7dbc0f-b8c7-42c3-813f-94fe3c944136",
+    "restored_verified": true,
+    "reason": "404 cause unproven; fixed readiness allows only 404 retries, initial 3s delay; corrected run succeeded first attempt"
+  },
+  "limitations": [
+    "Actual candidate predates new diagnostic codes; latest changed source engineering 4/4 only.",
+    "Legacy listing means old catalog API on native 2.0 candidate, not runtime 1.0; exact internal fixed overflow message classified.",
+    "319/319 observed safe records, terminal provider pagination observed; no universal provider completeness claim.",
+    "Sampled current catalog; no assertion that historical failing job UUID was identical.",
+    "Bounded log parity only, truncated; no full log or binary/multi-GB claim.",
+    "Public saved-session continuity, independent client/device and full release acceptance open."
+  ]
+}

@@ -1,10 +1,6 @@
 {
-  "operation": "native_catalog_preview",
-  "request_id": "owner-native-catalog-v2-preview-20261207-02",
-  "source_sha": "c968be5bf32eab363ff47732b3cb9f57821a31d3",
-  "engineering_sha": "799b606174dfa46af16ebbab8989622393eda23a",
-  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
-  "baseline_deployment": "1f7dbc0f-b8c7-42c3-813f-94fe3c944136",
-  "uploaded_version": "85ad8198-3930-44bd-90c2-157bde607877",
-  "prepared_sha": "fcb77f49bdddc743d8fc2e22d742337ea434462c"
+  "operation": "hold",
+  "retired_request_id": "owner-native-catalog-v2-preview-20261207-02",
+  "retired_receipt_run": 47759848184,
+  "reason": "Native exact 2.0 existing keys and v2 319 observed artifacts, text and bounded log parity PASS; baseline restored verified, no activation. Current engineering source/public saved-session acceptance remain open."
 }
