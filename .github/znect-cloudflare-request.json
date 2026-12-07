@@ -1,6 +1,10 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-key-inheritance-diagnostic-original-20261207-01",
-  "retired_receipt_run": 47756293324,
-  "reason": "Native exact 2.0 existing key auth PASS; shared job artifact HTTP502 remains OPEN; original restored verified; no activation or replay."
+  "operation": "native_catalog_preview",
+  "request_id": "owner-native-catalog-v2-preview-20261207-01",
+  "source_sha": "c968be5bf32eab363ff47732b3cb9f57821a31d3",
+  "engineering_sha": "799b606174dfa46af16ebbab8989622393eda23a",
+  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "baseline_deployment": "146416f8-5303-4f93-90c9-71d7f1a42a23",
+  "uploaded_version": "85ad8198-3930-44bd-90c2-157bde607877",
+  "prepared_sha": "fd92d3a246e471901c49c902e38e9c05ed4cbb95"
 }
