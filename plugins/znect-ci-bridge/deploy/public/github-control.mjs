@@ -20,6 +20,11 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
+ if(value.operation==="native_v2_export_inspect"){
+  const exact={"operation":"native_v2_export_inspect","request_id":"owner-native-2-0-export-inspect-20261207-01","source_sha":"41eaae218266f994867aa947437d132e7a9634ee","owner_active":"459327a0-7e85-4be2-9d71-3a3726cbb199","owner_deployment":"1139f7e4-3d8a-4316-9f44-63431e5ebcf6","owner_candidate":"88390283-1302-45be-a9c6-b5cc6350f6f9","public_active":"605e3e1d-34f4-439f-ab51-e6ed877499a5","public_deployment":"3123e14c-520a-450b-8f89-61a3ebd7b92d","public_candidate":"eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8"};
+  if(Object.keys(value).length===Object.keys(exact).length+1&&Object.entries(exact).every(([k,v])=>value[k]===v)&&shaPattern.test(value.prepared_sha||""))return value;
+  throw Error("Invalid native v2 export inspection request");
+ }
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
  if(isStagingCreate(value))return value;
  if(value.operation==="oauth_staging_preflight"&&keys==="operation,request_id"&&value.request_id===stagingRequestId)return value;
@@ -69,7 +74,7 @@ function current(){
 async function main(){
  const head=current();
  const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
- if(["cron_http_audit","cron_live_trial","cron_trial_preflight","relay_eligibility","original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_refresh","original_policy_refresh_preview","original_policy_preview","original_policy_inspect","original_policy_restore"].includes(request.operation))throw Error("Use isolated original Worker controller");
+ if(["native_v2_export_inspect","cron_http_audit","cron_live_trial","cron_trial_preflight","relay_eligibility","original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_refresh","original_policy_refresh_preview","original_policy_preview","original_policy_inspect","original_policy_restore"].includes(request.operation))throw Error("Use isolated original Worker controller");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
  if(request.operation==="oauth_staging_preflight"){
   const observation=await inspectOAuthStaging(credentials);
