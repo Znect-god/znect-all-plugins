@@ -1,0 +1,51 @@
+{
+  "format": "znect-native-owner-identity-preview-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "recorded_on": "2026-12-07",
+  "request_id": "owner-native-2-0-identity-preview-20261207-01",
+  "request_commit": "bf5283c5dd5c829bcbbc12811ea53230aa037919",
+  "run_id": 47771335787,
+  "job_id": 146468274870,
+  "conclusion": "success",
+  "fixture_checks": {
+    "passed": 12,
+    "total": 12
+  },
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "preview_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "active_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "stage_deployment": "f49d9a45-338e-4c75-b686-27f1d2e2576e",
+  "restored_deployment": "4cbaf380-0563-4427-9af4-acaf01de6d23",
+  "checks": [
+    "engineering_pin",
+    "exact_module_bindings_and_baseline",
+    "zero_traffic",
+    "existing_web_mcp_authenticated_2_0_identity",
+    "anonymous_wrong_modes_denied",
+    "resources_and_public_unchanged",
+    "restored_original_allocation"
+  ],
+  "readiness": [
+    {
+      "attempt": 1,
+      "web": "verified_2_0"
+    }
+  ],
+  "restored_verified": true,
+  "complete": true,
+  "activated": false,
+  "production_traffic_changed": false,
+  "provider_data_requests": 0,
+  "provider_api_token_used": false,
+  "exact_runtime_version_proven_by_metadata": false,
+  "named_rpc_hosted_verified": false,
+  "identity_requests": 6,
+  "manual_inspection_required": false,
+  "limitations": [
+    "Existing acceptance keys prove authenticated identity of native owner Web and MCP, not public saved records or provider connectivity.",
+    "Override with exact candidate at 0% plus 2.0 product identity and pinned module checks; independent per-request platform version metadata absent. No assertion that every request was independently platform version-pinned.",
+    "No named service RPC tested in Cloudflare; current public storage-only candidate is not promotion candidate.",
+    "Actual traffic cutover not performed; approval and bounded compatibility/rollback gate required before changing normal allocation."
+  ]
+}
