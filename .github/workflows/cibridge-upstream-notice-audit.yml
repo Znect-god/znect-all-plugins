@@ -1,0 +1,36 @@
+name: CI Bridge exact upstream notice evidence (read-only)
+
+on:
+  push:
+    branches: [ci-bridge-2.0]
+    paths:
+      - ".github/workflows/cibridge-upstream-notice-audit.yml"
+      - ".github/scripts/cibridge-upstream-notice-audit.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cibridge-upstream-notice-audit
+  cancel-in-progress: false
+
+jobs:
+  exact-notices:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1 && contains(github.event.head_commit.message, '[cibridge-notice-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify six exact public tarballs without installing or executing packages
+        run: python3 .github/scripts/cibridge-upstream-notice-audit.py "$RUNNER_TEMP/cibridge-notice-evidence"
+      - name: Retain original public notices and integrity receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cibridge-exact-upstream-notice-evidence
+          path: ${{ runner.temp }}/cibridge-notice-evidence/
+          retention-days: 14
+          if-no-files-found: warn
