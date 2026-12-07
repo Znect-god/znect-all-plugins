@@ -280,6 +280,23 @@ function classifyJobDetailFailure(error:unknown):string {
     case "CircleCI API v3 malformed job execution: object keys.":return "job_execution_object_keys";
     case "CircleCI API v3 malformed job execution: outer type.":return "job_execution_outer_type";
     case "The requested CircleCI API v3 resource was not found or is not accessible.":return "job_provider_not_found";
+    // Fixed internal messages only; do not infer provider HTTP status from text.
+    case "CircleCI job returned more than 100 artifacts; refusing an unbounded response.":return "job_artifact_legacy_limit";
+    case "Artifact inventory exceeds the bounded collection limit.":return "job_artifact_inventory_limit";
+    case "CircleCI API v3 returned an invalid artifacts collection.":
+    case "Invalid artifact inventory metadata.":
+    case "Invalid or duplicate artifact inventory identity.":
+    case "Invalid CircleCI legacy artifact response.":
+    case "Invalid CircleCI legacy artifact record.":
+    case "Duplicate CircleCI legacy artifact identity.":return "job_artifact_metadata";
+    case "Invalid CircleCI legacy artifact pagination.":
+    case "Invalid CircleCI legacy artifact cursor.":
+    case "CircleCI legacy artifact pagination limit.":
+    case "Artifact inventory pagination metadata disappeared.":
+    case "Invalid artifact inventory continuation.":
+    case "Artifact inventory pagination limit.":return "job_artifact_pagination";
+    case "CircleCI legacy artifact job identity mismatch.":
+    case "CircleCI legacy artifact job scope mismatch.":return "job_artifact_ownership";
   }
   if(/^CircleCI API v3 (authentication|authorization) failed/.test(message))return "job_provider_auth";
   if(/^CircleCI operation network budget reached/.test(message))return "job_provider_budget";
