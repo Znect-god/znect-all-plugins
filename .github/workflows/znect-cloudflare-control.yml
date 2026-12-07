@@ -551,3 +551,42 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/cron-live-trial.mjs recover
+
+  native_ordered_cutover:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-native-cutover]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact one-shot request and recovery controls without credentials
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
+          node --check .github/scripts/cibridge-native-cutover.mjs
+          node .github/scripts/cibridge-native-cutover.mjs --self-test
+          node .github/scripts/cibridge-native-cutover.mjs --validate-request
+      - name: Install exact accepted dependencies without cloud credentials
+        working-directory: plugins/znect-ci-bridge
+        run: npm ci
+      - name: Prepare exact native public bundle without cloud credentials
+        run: node .github/scripts/cibridge-native-cutover.mjs --prepare
+      - name: Ordered owner and public 2.0 cutover with guarded reverse rollback
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+        run: node .github/scripts/cibridge-native-cutover.mjs --execute
