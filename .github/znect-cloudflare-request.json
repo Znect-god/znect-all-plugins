@@ -1,6 +1,14 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-native-2-0-identity-preview-20261207-01",
-  "retired_receipt_run": 47771335787,
-  "reason": "Native owner 2.0 identity at zero percent PASS; existing Web/MCP keys and wrong-mode denial verified. Owner restored deployment 4cbaf380-0563-4427-9af4-acaf01de6d23 at100% prior version, public unchanged. No activation; named RPC and hosted public saved records remain open."
+  "operation": "native_ordered_cutover",
+  "request_id": "owner-native-2-0-cutover-20261207-01",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "baseline_deployment": "4cbaf380-0563-4427-9af4-acaf01de6d23",
+  "candidate_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "public_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+  "public_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+  "public_source": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
+  "public_prior_version": "eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8",
+  "prepared_sha": "111453750cf4634eb156fbb5f8f76280f6b15702"
 }
