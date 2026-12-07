@@ -1,6 +1,14 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-native-2-0-cutover-20261207-02",
-  "retired_receipt_run": 47775263238,
-  "reason": "37/37 guards, exact inherited policy at 0% PASS. Normal owner activation attempted; normal policy endpoint HTTP404, rollback owner 3a586c9e-4ab8-4c4d-bc06-bc55d656cd0c verified, public unchanged, disposable keys removed and original pair verified. No replay."
+  "operation": "native_ordered_cutover",
+  "request_id": "owner-native-2-0-cutover-20261207-03",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "baseline_deployment": "3a586c9e-4ab8-4c4d-bc06-bc55d656cd0c",
+  "candidate_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "public_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+  "public_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+  "public_source": "32b18c7ac1b18e43fbdd69fde8b4be2838c90745",
+  "public_prior_version": "eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8",
+  "prepared_sha": "b444a156d00a92302666e2c5a9e7a8ae0af83758"
 }
