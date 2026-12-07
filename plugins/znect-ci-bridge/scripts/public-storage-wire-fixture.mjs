@@ -28,7 +28,7 @@ export async function assertPublicStorageWireCompatibility(mf,{origin,projects,p
  const request=async(mode,token,path,method="GET",payload,ip="192.0.2.111")=>{
   requestCount++;assert.ok(requestCount<=80,"fixture request budget");
   const rpc=path==="/mcp";
-  const h={origin,"cf-connecting-ip":ip,accept:"application/json, text/event-stream",...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...(rpc?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":payload.params.name}:{})};
+  const h={...(!rpc?{origin}:{}),"cf-connecting-ip":ip,accept:"application/json, text/event-stream",...(token?{authorization:"Bearer "+token}:{}),...(payload?{"content-type":"application/json"}:{}),...(rpc?{"MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":payload.params.name}:{})};
   return mf.dispatchFetch(origin+path,{method,headers:h,...(payload?{body:JSON.stringify(payload)}:{})});
  };
  async function json(r,status=200){
