@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
+import {pathToFileURL} from "node:url";
 export const REQUEST_ID="owner-key-inheritance-preflight-20261207-01";
 const req=".github/znect-cloudflare-request.json";
 const sha=/^[a-f0-9]{40}$/,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -92,4 +93,4 @@ async function main(){
  }
  console.log("INHERITANCE_PREFLIGHT "+JSON.stringify(out));if(out.results.some(r=>r.error))process.exitCode=1;
 }
-main().catch(e=>{console.error("INHERITANCE_FAILED "+safe(e));process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("INHERITANCE_FAILED "+safe(e));process.exitCode=1;});
