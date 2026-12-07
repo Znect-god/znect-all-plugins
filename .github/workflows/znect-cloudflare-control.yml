@@ -305,14 +305,6 @@ jobs:
           if node -e 'process.exit(["public_upload","original_upload","original_policy_upload","original_policy_refresh","oauth_staging_create"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
             npm ci
           fi
-      - name: Prepare exact Combined 2.0 module without cloud credentials
-        if: steps.request.outputs.operation == 'original_upload'
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-upload-original-20261207-01" ]]; then
-            node .github/scripts/cibridge-key-inheritance-upload.mjs --self-test
-            node .github/scripts/cibridge-key-inheritance-upload.mjs --prepare
-          fi
       - name: Execute scoped request
         if: steps.request.outputs.operation != 'oauth_staging_create' && steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
         env:
@@ -320,14 +312,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: 'false'
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-preflight-20261207-01" ]]; then
-            node .github/scripts/cibridge-key-inheritance.mjs --self-test
-            node .github/scripts/cibridge-key-inheritance.mjs
-          else
-            node plugins/znect-ci-bridge/deploy/public/github-control.mjs
-          fi
+        run: node plugins/znect-ci-bridge/deploy/public/github-control.mjs
       - name: Create isolated E6 staging with dedicated temporary token
         if: steps.request.outputs.operation == 'oauth_staging_create'
         env:
@@ -349,13 +334,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: 'false'
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-upload-original-20261207-01" ]]; then
-            node .github/scripts/cibridge-key-inheritance-upload.mjs
-          else
-            node plugins/znect-ci-bridge/deploy/public/original-upload.mjs
-          fi
+        run: node plugins/znect-ci-bridge/deploy/public/original-upload.mjs
       - name: Preview original version at zero traffic and restore (explicit grant only)
         if: steps.request.outputs.operation == 'original_preview' || steps.request.outputs.operation == 'original_policy_preview' || steps.request.outputs.operation == 'original_policy_refresh_preview'
         env:
@@ -365,14 +344,7 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-diagnostic-original-20261207-01" ]]; then
-            node .github/scripts/cibridge-key-inheritance-preview.mjs --self-test
-            node .github/scripts/cibridge-key-inheritance-preview.mjs
-          else
-            node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
-          fi
+        run: node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
       - name: Audit exact historical receipts (read-only, no Cloudflare credentials)
         if: steps.request.outputs.operation == 'original_receipts'
         env:
