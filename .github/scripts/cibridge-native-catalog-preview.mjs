@@ -6,7 +6,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {audit,selfTest} from "./cibridge-native-catalog-audit.mjs";
-const G=Object.freeze({"operation":"native_catalog_preview","request_id":"owner-native-catalog-v2-preview-20261207-01","source_sha":"c968be5bf32eab363ff47732b3cb9f57821a31d3","engineering_sha":"799b606174dfa46af16ebbab8989622393eda23a","baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"146416f8-5303-4f93-90c9-71d7f1a42a23","uploaded_version":"85ad8198-3930-44bd-90c2-157bde607877"});
+const G=Object.freeze({"operation":"native_catalog_preview","request_id":"owner-native-catalog-v2-preview-20261207-02","source_sha":"c968be5bf32eab363ff47732b3cb9f57821a31d3","engineering_sha":"799b606174dfa46af16ebbab8989622393eda23a","baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"1f7dbc0f-b8c7-42c3-813f-94fe3c944136","uploaded_version":"85ad8198-3930-44bd-90c2-157bde607877"});
 const req=".github/znect-cloudflare-request.json",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",worker="znect-ci-bridge",origin="https://"+worker+".znect699.workers.dev",old=G.baseline_version,next=G.uploaded_version;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(v,c)=>{if(!v)throw Error(c);};
@@ -81,6 +81,17 @@ async function errorInfo(r){
  }catch{}finally{if(reader)try{await reader.cancel();}catch{}}
  return out;
 }
+// Routing propagation may briefly return 404 immediately after a verified zero-traffic stage.
+// Only that identity endpoint status is eligible for a bounded retry. Never retry auth,
+// throttling, wrong-runtime identity, catalog operations or use an unpinned endpoint.
+async function awaitIdentity(client,onAttempt,pause=ms=>new Promise(r=>setTimeout(r,ms))){
+ for(let i=1;i<=4;i++){
+  await pause(3000);
+  try{identity(await client.read("/api/v1/bridge",{}),await client.rpc("get_bridge_info",{}));onAttempt({attempt:i,status:"verified_2_0"});return;}
+  catch(e){if(e?.message==="bridge_http_404"){onAttempt({attempt:i,status:"preview_404"});if(i<4)continue;}throw e;}
+ }
+ throw Error("preview_identity_unavailable");
+}
 const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
 const tools=new Set(["get_bridge_info","list_projects","list_recent_runs","get_run_details","get_job_details","list_job_artifacts","get_job_artifact","get_job_logs"]);
 const route=/^\/api\/v1\/(?:bridge|projects|runs(?:\/[a-f0-9-]{36})?|jobs\/[a-f0-9-]{36}(?:\/(?:artifacts|artifact|logs))?)$/i;
@@ -104,7 +115,7 @@ function makeClient(web,mcp){
   return JSON.parse(raw);
  }
  async function rpc(name,args){const d=await call("/mcp",{},mcp,rpcBody(name,args));need(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","mcp_error");return JSON.parse(d.result.content[0].text);}
- return {read:(path,args)=>call(path,args,web),rpc,legacy:(path,args)=>call(path,args,web,undefined,[200,502]),negative:async()=>{need(await call("/api/v1/projects",{},null,undefined,[401,403])===401,"anonymous_web");need(await call("/api/v1/projects",{},mcp,undefined,[401,403])===401,"wrong_mode_web");need(await call("/mcp",{},web,rpcBody("list_projects",{}),[401,403])===401,"wrong_mode_mcp");need(await call("/mcp",{},null,rpcBody("list_projects",{}),[401,403])===401,"anonymous_mcp");},counts:()=>({web:webCalls,mcp:mcpCalls}),lastFailure:()=>lastFailure};
+ return {read:(path,args)=>call(path,args,web),rpc,legacy:(path,args)=>call(path,args,web,undefined,[200,502]),negative:async()=>{need(await call("/api/v1/projects",{},null,undefined,[401,403])===401,"anonymous_web");need(await call("/api/v1/projects",{},mcp,undefined,[401,403])===401,"wrong_mode_web");need(await call("/mcp",{},web,rpcBody("list_projects",{}),[401,403])===401,"wrong_mode_mcp");need(await call("/mcp",{},null,rpcBody("list_projects",{}),[401,403])===401,"anonymous_mcp");},counts:()=>({web:webCalls,mcp:mcpCalls}),lastFailure:()=>lastFailure,clearFailure:()=>{lastFailure=null;}};
 }
 async function main(){
  if(process.argv[2]==="--self-test"){
@@ -121,6 +132,11 @@ async function main(){
   check(()=>unknown.code===null&&unknown.classification===null&&unknown.upstream_http===null);
   const outage=await errorInfo(Response.json({provider_error:"circleci_upstream_error",upstream_http:503},{status:502}));
   check(()=>outage.upstream_http===503);
+  let attempts=0;const observed=[],w={product_version:"2.0.0",active_mode:"standard",client_authentication:"verified_for_this_request"},m={...w,active_mode:"mcp"};
+  await awaitIdentity({read:async()=>{if(++attempts<3)throw Error("bridge_http_404");return w;},rpc:async()=>m},v=>observed.push(v),async()=>{});
+  check(()=>attempts===3&&observed.map(x=>x.status).join(",")==="preview_404,preview_404,verified_2_0");
+  for(const err of ["bridge_http_401","bridge_http_403","bridge_http_429","wrong_runtime"]){let calls=0,stopped=false;try{await awaitIdentity({read:async()=>{calls++;throw Error(err);},rpc:async()=>m},()=>{},async()=>{});}catch(e){stopped=e.message===err;}check(()=>calls===1&&stopped);}
+  let calls=0,stopped=false;try{await awaitIdentity({read:async()=>{calls++;throw Error("bridge_http_404");},rpc:async()=>m},()=>{},async()=>{});}catch(e){stopped=e.message==="bridge_http_404";}check(()=>calls===4&&stopped);
   console.log("NATIVE_CATALOG_FIXTURES "+count+"/"+count+" PASS");return;
  }
  guard();need(process.argv.length===2,"argument_denied");
@@ -150,7 +166,7 @@ async function main(){
   const d=await call(script+"/deployments",zero());need(uuid.test(d.id||"")&&d.id!==G.baseline_deployment,"stage_identity");stage=d.id;result.stage_deployment=stage;await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));pass("zero_traffic");
   c=makeClient(web,mcp);
   // No fallback or automatic retry when the native candidate does not identify itself.
-  identity(await c.read("/api/v1/bridge",{}),await c.rpc("get_bridge_info",{}));pass("native_2_0_existing_keys");
+  result.readiness=[];await awaitIdentity(c,e=>result.readiness.push(e));c.clearFailure();pass("native_2_0_existing_keys");
   await c.negative();pass("anonymous_and_wrong_mode_denied");
   result.evidence=await audit(c,e=>{result.evidence=e;});need(result.evidence.complete,"catalog_text_log_acceptance_incomplete");pass("paired_catalog_text_log");
   await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));need(await resources()===fp,"resource_drift");pass("resources_unchanged");

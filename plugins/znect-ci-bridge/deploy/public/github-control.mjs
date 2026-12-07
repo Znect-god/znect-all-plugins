@@ -21,7 +21,7 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="native_catalog_preview"){
-  const exact={"operation":"native_catalog_preview","request_id":"owner-native-catalog-v2-preview-20261207-01","source_sha":"c968be5bf32eab363ff47732b3cb9f57821a31d3","engineering_sha":"799b606174dfa46af16ebbab8989622393eda23a","baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"146416f8-5303-4f93-90c9-71d7f1a42a23","uploaded_version":"85ad8198-3930-44bd-90c2-157bde607877"};
+  const exact={"operation":"native_catalog_preview","request_id":"owner-native-catalog-v2-preview-20261207-02","source_sha":"c968be5bf32eab363ff47732b3cb9f57821a31d3","engineering_sha":"799b606174dfa46af16ebbab8989622393eda23a","baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"1f7dbc0f-b8c7-42c3-813f-94fe3c944136","uploaded_version":"85ad8198-3930-44bd-90c2-157bde607877"};
   if(Object.keys(value).length===Object.keys(exact).length+1&&Object.entries(exact).every(([k,v])=>value[k]===v)&&shaPattern.test(value.prepared_sha||""))return value;
   throw Error("Invalid native catalog preview request");
  }
