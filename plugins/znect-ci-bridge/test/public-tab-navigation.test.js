@@ -40,7 +40,7 @@ describe("public tab navigation",()=>{
    const html=publicDashboard(mode);
    expect(html).toContain(".mode-tab");
    expect(html).toContain("public-tab-status");
-   const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes("let tracked=false;"));
+   const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]).find(x=>x.includes("function restore()")&&x.includes("znectPublicTab")&&x.includes("public-tab-status"));
    expect(script).toBeTruthy();
    const input=node(),connect=node(),disconnect=node(),status=node(),prefix=mode==="mcp"?"mcp-":"";
    const nodes={[prefix+"token"]:input,[prefix+"connect"]:connect,[prefix+"disconnect"]:disconnect,"public-tab-status":status};
