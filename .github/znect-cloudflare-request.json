@@ -1,6 +1,5 @@
 {
-  "operation": "hold",
-  "retired_request_id": "p3-final-native-only-20261207-02",
-  "retired_receipt_run": 47726060146,
-  "reason": "Exact current 2.0 native-only acceptance PASS; restored staging verified; consumed grant, no replay."
+  "operation": "web_staging_saved_key_regression",
+  "request_id": "owner-auth-20261207-01",
+  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87"
 }
