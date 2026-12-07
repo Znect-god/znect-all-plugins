@@ -179,6 +179,46 @@ describe("bounded upstream artifact inventory",()=>{
  });
 });
 describe("common REST/MCP read handler catalog v2",()=>{
+ it("distinguishes legacy artifact overflow from a working scoped v2 catalog without exposing URLs",async()=>{
+  const f=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   expect(u.origin).toBe("https://circleci.com");
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+   if(u.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",outcome:"success"}}});
+   if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:providerRows(121),page:{next:null}});
+   throw Error("unexpected provider fetch");
+  });vi.stubGlobal("fetch",f);
+  const legacy=new URL(request().url);legacy.searchParams.delete("catalog_version");
+  const failed=await handleReadOnlyRequest(new Request(legacy),env);
+  expect(failed.status).toBe(502);const error=await failed.json();
+  expect(error).toMatchObject({code:"job_artifact_legacy_limit"});
+  expect(error.upstream_http).toBeUndefined();expect(failed.headers.get("x-znect-upstream-http")).toBeNull();
+  const modern=await handleReadOnlyRequest(request("&catalog_limit=40"),env);
+  expect(modern.status).toBe(200);const raw=await modern.text(),body=JSON.parse(raw);
+  expect(body.artifacts).toHaveLength(40);expect(body.artifact_catalog).toMatchObject({observed_total:121,next_offset:40});
+  expect(raw).not.toContain("signature=never-emit");
+ });
+ it.each([
+  ["inventory", "job_artifact_inventory_limit"],
+  ["duplicate", "job_artifact_metadata"],
+  ["pagination", "job_artifact_pagination"]
+ ])("classifies %s catalog faults without inventing upstream HTTP provenance",async(kind,code)=>{
+  const f=vi.fn(async(input:RequestInfo|URL)=>{
+   const u=new URL(String(input));
+   if(u.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+   if(u.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",outcome:"success"}}});
+   if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts"){
+    if(kind==="inventory")return Response.json({data:providerRows(1001),page:{next:null}});
+    if(kind==="duplicate")return Response.json({data:[...providerRows(1),...providerRows(1)],page:{next:null}});
+    return Response.json({data:[],page:{next:"continuation"}});
+   }
+   throw Error("unexpected provider fetch");
+  });vi.stubGlobal("fetch",f);
+  const response=await handleReadOnlyRequest(request(),env);
+  expect(response.status).toBe(502);const body=await response.json();
+  expect(body.code).toBe(code);expect(body.upstream_http).toBeUndefined();
+  expect(response.headers.get("x-znect-upstream-http")).toBeNull();
+ });
  it("reads a scoped 121-row catalog, rejects invalid continuations before provider access and drift after refetch",async()=>{
   let count=121;
   const f=vi.fn(async(input:RequestInfo|URL)=>{
