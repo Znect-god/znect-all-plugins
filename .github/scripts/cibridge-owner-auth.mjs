@@ -2,7 +2,7 @@
 import {randomBytes} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
-const G=Object.freeze({"operation":"web_staging_saved_key_regression","request_id":"owner-auth-20261207-01","source_sha":"ca177a7364f77eb0977f0ebf5e22650b4ee77c87"});
+const G=Object.freeze({"operation":"web_staging_saved_key_regression","request_id":"owner-auth-20261207-02","source_sha":"ca177a7364f77eb0977f0ebf5e22650b4ee77c87"});
 const origin="https://znect-ci-bridge-public-e6-oauth-staging.znect699.workers.dev";
 const req=".github/znect-cloudflare-request.json",approval=".github/cibridge-owner-auth-approval.json";
 const need=(v,c)=>{if(!v)throw Error(c);};
@@ -28,7 +28,7 @@ async function call(path,method="GET",token,body,expected=200){
  if(r.headers.get("content-type")?.includes("text/event-stream")){for(const l of raw.split(/\r?\n/))if(l.startsWith("data:")){const x=JSON.parse(l.slice(5));if(x.id===1){data=x;break;}}}else data=JSON.parse(raw);
  need(data&&typeof data==="object","response");return {status:r.status,data};
 }
-const rpc={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"list_projects",arguments:{}}};
+const rpc={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"list_projects",arguments:{},_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}};
 function project(data){need(data?.projects?.length===1&&data.projects[0].name==="Owner auth regression"&&data.projects[0].connections?.length===1&&data.projects[0].connections[0].provider==="circleci","scope");return [data.projects[0].id,data.projects[0].connections[0].id].join(":");}
 async function webRead(k){return project((await call("/api/v1/projects","GET",k)).data);}
 async function mcpRead(k){const d=(await call("/mcp","POST",k,rpc)).data;need(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","rpc");return project(JSON.parse(d.result.content[0].text));}

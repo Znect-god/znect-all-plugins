@@ -1,5 +1,6 @@
 {
-  "operation": "web_staging_saved_key_regression",
-  "request_id": "owner-auth-20261207-01",
-  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87"
+  "operation": "hold",
+  "retired_request_id": "owner-auth-20261207-01",
+  "retired_receipt_run": 47728172936,
+  "reason": "Saved keys verified; MCP request lacked required protocol metadata. Both test keys deleted and checked."
 }
