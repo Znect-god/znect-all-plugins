@@ -123,6 +123,7 @@ try{
  const legacyRuns=await req("/api/v1/runs?project_id=original-project&connection_id=circleci&limit=1",oldWeb);
  assert.equal(legacyRuns.status,200,await legacyRuns.clone().text());assert.equal((await legacyRuns.json()).runs[0].id,projects[0].run);
  assert.ok(providerCalls.slice(before).every(p=>p==="Original"));
+ {
  const catalogArgs={project_id:"original-project",connection_id:"circleci",job_id:jobId(projects[0]),catalog_version:2,catalog_limit:40};
  const observed=[];let snapshot,offset=0,pages=0;
  while(offset!==null){
@@ -136,6 +137,7 @@ try{
  }
  assert.equal(pages,4);assert.equal(observed.length,121);assert.equal(new Set(observed).size,121);
  console.log(JSON.stringify({native_named_artifact_catalog:true,observed_rows:121,pages:4,web_mcp_parity:true,provider_live_verified:false}));
+ }
  const payload={circleToken:pat,projects:[{name:"Independent",repository:"https://github.com/Example/Independent",circleProject:projects[1].slug}]};
  const temporary=await req("/public/session",undefined,"POST",payload);assert.equal(temporary.status,201,await temporary.clone().text());const session=await temporary.json();
  for(const [mode,accessToken] of [["web",savedWeb],["mcp",savedMcp]]){
