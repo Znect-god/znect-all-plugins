@@ -365,7 +365,14 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
+        run: |
+          set -euo pipefail
+          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-preview-original-20261207-01" ]]; then
+            node .github/scripts/cibridge-key-inheritance-preview.mjs --self-test
+            node .github/scripts/cibridge-key-inheritance-preview.mjs
+          else
+            node plugins/znect-ci-bridge/deploy/public/original-preview.mjs
+          fi
       - name: Audit exact historical receipts (read-only, no Cloudflare credentials)
         if: steps.request.outputs.operation == 'original_receipts'
         env:

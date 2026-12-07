@@ -1,7 +1,6 @@
 {
-  "operation": "original_upload",
-  "request_id": "owner-key-inheritance-upload-original-20261207-01",
-  "source_sha": "c968be5bf32eab363ff47732b3cb9f57821a31d3",
-  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
-  "baseline_deployment": "017b9076-5f46-462d-858f-8aa472dbcf2e"
+  "operation": "hold",
+  "retired_request_id": "owner-key-inheritance-upload-original-20261207-01",
+  "retired_receipt_run": 47755498384,
+  "reason": "Exact inactive Combined 2.0 upload verified; no deployment. New preview grant required."
 }
