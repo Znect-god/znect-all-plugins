@@ -1,0 +1,47 @@
+{
+  "format": "znect-native-owner-v2-upload-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "recorded_on": "2026-12-07",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "engineering_jobs_passed": 4,
+  "vitest_passed": 830,
+  "integrated_local_acceptance": {
+    "catalog_observed": 121,
+    "pages": 4,
+    "web_mcp_parity": true,
+    "sqlite_restart": true,
+    "independent_revocation": true,
+    "large_log_bytes": 26214400,
+    "independent_binary_bytes": 104857600,
+    "resume_sha256_match": true,
+    "provider_live_verified": false
+  },
+  "request_id": "owner-native-2-0-named-upload-20261207-01",
+  "request_commit": "bb94088a03a55767423ccf05f56f591ddfb7fe6b",
+  "run_id": 47769080310,
+  "job_id": 146460952597,
+  "conclusion": "success",
+  "fixture_checks": {
+    "passed": 12,
+    "total": 12
+  },
+  "active_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "baseline_deployment": "1139f7e4-3d8a-4316-9f44-63431e5ebcf6",
+  "uploaded_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "module_sha256": "c352d8d021db88cec780e5463359466f623bbc1ac6927d5f78f4eaf781249f65",
+  "module_bytes": 2416720,
+  "activated": false,
+  "production_traffic_changed": false,
+  "secret_values_exported": false,
+  "bindings_preserved": true,
+  "module_verified": true,
+  "complete": true,
+  "named_export_metadata_observed": false,
+  "named_rpc_hosted_verified": false,
+  "limitations": [
+    "Upload success only. Named RPC source and local runtime verified; provider metadata did not confirm named export.",
+    "No actual public stored user record read or migration.",
+    "Do not replay grant or activate. Cloudflare declarative exports may require explicit metadata; inspect exact version export/runtime metadata, then consider explicit existing live export declaration without namespace lifecycle change. Do not copy entire version body or infer absence of RPC from missing metadata."
+  ]
+}
