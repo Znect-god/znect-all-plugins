@@ -1,0 +1,109 @@
+{
+  "format": "znect-native-ordered-cutover-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "run_id": 47775622206,
+  "job_id": 146482082524,
+  "request_commit": "dc1c1d2359ea38ab6e66886a0ce18c32e79c7e3c",
+  "conclusion": "success",
+  "fixtures": {
+    "passed": 41,
+    "total": 41
+  },
+  "request_id": "owner-native-2-0-cutover-20261207-03",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "checks": [
+    "engineering_pin",
+    "exact_allocations_and_resources",
+    "old_wire_saved_fixture",
+    "owner_preview_policy_and_identity",
+    "owner_active_2_0",
+    "owner_provider_catalog_artifact_log_parity",
+    "active_old_public_default_compatibility",
+    "public_named_upload_exact_storage",
+    "public_named_rpc_saved_direct_preview",
+    "public_active_2_0_independent_modes",
+    "temporary_revoked_saved_independent_cleanup",
+    "final_allocations_and_module"
+  ],
+  "cleanup": {
+    "temporary": true,
+    "web": true,
+    "mcp": true
+  },
+  "complete": true,
+  "owner_active": true,
+  "public_active": true,
+  "rollback_verified": false,
+  "manual_inspection_required": false,
+  "cloud_writes": 5,
+  "public_module_sha256": "a723701fe14e042ea672f99c1dbe9b00d96ebb193d6f33b6e6518a960c8ffbed",
+  "public_module_bytes": 3048374,
+  "owner_last_deployment": "55bcef9a-33ab-4def-bb06-9381482c94f0",
+  "preserved_policy": {
+    "policy_state": "valid",
+    "route_count": 5,
+    "bound_route_count": 0,
+    "registered_route_count": 5,
+    "shared_main_route_count": 0,
+    "relay_enabled": true,
+    "reviewed_archive_digest_matches": true,
+    "source_attribution": "unverified"
+  },
+  "owner_readiness": [
+    {
+      "attempt": 1,
+      "status": "verified_2_0"
+    }
+  ],
+  "owner_catalog": {
+    "runs": 30,
+    "run_details": 2,
+    "catalogs": [
+      {
+        "legacy_http": 502,
+        "legacy_code": "job_artifact_legacy_limit",
+        "legacy_class": "legacy_artifact_limit",
+        "legacy_upstream_http": null,
+        "pages": 8,
+        "observed_rows": 319,
+        "source_rows": 319,
+        "excluded_rows": 0,
+        "coverage": "provider_pagination_end_observed"
+      }
+    ],
+    "text_verified": true,
+    "log_verified": true,
+    "large_catalog_verified": true,
+    "complete": true,
+    "text_chars": 97,
+    "text_truncated": false,
+    "log_chars": 4000,
+    "log_truncated": true
+  },
+  "public_candidate_version": "85085097-6be5-4b83-879b-da18f76e1039",
+  "public_last_deployment": "741c6ebd-bb77-4e0f-b3da-b6835e56f5af",
+  "public_calls": 60,
+  "owner_allocation": {
+    "id": "55bcef9a-33ab-4def-bb06-9381482c94f0",
+    "versions": [
+      {
+        "version_id": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+        "percentage": 100
+      }
+    ]
+  },
+  "public_allocation": {
+    "id": "741c6ebd-bb77-4e0f-b3da-b6835e56f5af",
+    "versions": [
+      {
+        "version_id": "85085097-6be5-4b83-879b-da18f76e1039",
+        "percentage": 100
+      }
+    ]
+  },
+  "named_rpc_hosted_verified": true,
+  "physical_device_verified": false,
+  "all_user_records_verified": false,
+  "release_certified": false
+}
