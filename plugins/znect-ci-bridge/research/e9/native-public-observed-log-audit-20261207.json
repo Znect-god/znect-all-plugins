@@ -1,0 +1,42 @@
+{
+  "format": "znect-native-public-observed-log-audit-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "run_id": 47779829049,
+  "job_id": 146495817839,
+  "request_commit": "db56bbd7b7473c82c7e1b247adc5a5239e124686",
+  "conclusion": "success",
+  "fixtures": {
+    "passed": 11,
+    "total": 11
+  },
+  "request_id": "native-public-log-20261207-01",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "checks": [
+    "native_public_health",
+    "independent_existing_keys",
+    "paired_build_scope",
+    "eligible_observed_log",
+    "shipping_collector_paired_pages_and_private_file",
+    "final_native_public_health"
+  ],
+  "complete": true,
+  "provider_full_log_verified": false,
+  "physical_device_verified": false,
+  "cloud_writes": 0,
+  "provider_pat_supplied": false,
+  "selection_probes": 1,
+  "observed": {
+    "pages": 2,
+    "utf16_units": 6966,
+    "utf8_bytes": 6966,
+    "lines": 193,
+    "source_bytes_read_sum": 16010,
+    "coverage": "provider_response_eof",
+    "content_sha256": "790a61f2ea691c83be0f4c4ad190840b9d386db44bbd6c551ef7adc0d0bcc735",
+    "snapshot": "971c50490fba0916b7ee3e44cbb2d5e40b541e608c7ba87e08408334492ed360",
+    "private_file_mode": "0600",
+    "full_provider_log_verified": false
+  },
+  "private_file_cleanup": true,
+  "calls": 16
+}
