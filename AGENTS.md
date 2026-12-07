@@ -1,4 +1,8 @@
 # Znect maintainer instructions — CI Bridge 2.0
+## Current owner instruction: version freeze (07.12.2026)
+
+- 2.0 is in owner acceptance, feature-frozen. New enhancements, experiments, research and optional optimizations MUST be recorded only in [FUTURE_3_0.md](plugins/znect-ci-bridge/documentation/FUTURE_3_0.md). 3.0 is BACKLOG ONLY, do not implement or create a branch until separate owner authorization. No automatic CI or deployment for new ideas.
+- Fix evidenced 2.0 defects and retain required safety/release gates; do not broaden them or repeat valid evidence without material changes. Batch related fixes and run only necessary acceptance. No speculative continuation of historical research, repeated cloud deployments or credit expenditure without necessity. Separate practical owner acceptance from unverified final public certification. The newest freeze decision overrides older research/continuation instructions.
 
 This file is for agents working in the Znect project repository, not the universal product-user guide.
 
