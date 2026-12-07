@@ -1,0 +1,57 @@
+{
+  "format": "znect-native-v2-export-inspect-receipt-v1",
+  "evidence_kind": "normalized protected CI stdout",
+  "recorded_on": "2026-12-07",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "request_id": "owner-native-2-0-export-inspect-20261207-01",
+  "request_commit": "7abdda6ef602c5026dc7e908ccefb869960d5760",
+  "run_id": 47770146048,
+  "job_id": 146464425214,
+  "conclusion": "success",
+  "fixture_checks": {
+    "passed": 10,
+    "total": 10
+  },
+  "method": "GET_only",
+  "runtime_requests": 0,
+  "production_traffic_changed": false,
+  "secret_values_exported": false,
+  "complete": true,
+  "profiles": [
+    {
+      "worker": "znect-ci-bridge",
+      "active_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+      "baseline_deployment": "1139f7e4-3d8a-4316-9f44-63431e5ebcf6",
+      "candidate_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+      "candidate_source": "41eaae218266f994867aa947437d132e7a9634ee",
+      "active_migration_tag": "v1",
+      "candidate_migration_tag": null,
+      "matching_binding_inventory": true,
+      "matching_namespace_hashes": true,
+      "binding_count": 10,
+      "exact_candidate_module_verified": true,
+      "beta_and_classic_exports_present": false
+    },
+    {
+      "worker": "znect-ci-bridge-public-candidate",
+      "active_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+      "baseline_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+      "candidate_version": "eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8",
+      "candidate_source": "ea4af0061a695d82fc7211f378367d2c859c05b5",
+      "active_migration_tag": "public-v2",
+      "candidate_migration_tag": null,
+      "matching_namespace_hashes": true,
+      "active_binding_count": 7,
+      "candidate_binding_count": 6,
+      "active_service_target": "owner/default",
+      "candidate_service_binding_present": false,
+      "exact_candidate_module_verified": true,
+      "beta_and_classic_exports_present": false
+    }
+  ],
+  "limitations": [
+    "Neither classic nor beta version GET returned exports at top level, resources or script_runtime for any of the four versions. This is missing metadata, not proof of absent runtime entrypoint.",
+    "No actual stored user record read or plaintext secret verification.",
+    "Cloudflare official version override documentation explicitly limits downstream overrides to fetch-based service bindings; RPC method calls cannot select a version by override. Do not treat 0% named RPC target as verified, and do not replay prior preview grants."
+  ]
+}
