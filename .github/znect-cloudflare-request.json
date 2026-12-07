@@ -1,6 +1,12 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-native-2-0-named-upload-20261207-01",
-  "retired_receipt_run": 47769080310,
-  "reason": "Exact inactive native owner 2.0 upload PASS, ten active bindings and code verified, ordinary allocation unchanged. Named export metadata and hosted RPC not confirmed; no promotion. Fresh scoped inspection required."
+  "operation": "native_v2_export_inspect",
+  "request_id": "owner-native-2-0-export-inspect-20261207-01",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "owner_active": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "owner_deployment": "1139f7e4-3d8a-4316-9f44-63431e5ebcf6",
+  "owner_candidate": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "public_active": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+  "public_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+  "public_candidate": "eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8",
+  "prepared_sha": "59b757f16913004cc54519e1d372e30bd6b83b35"
 }
