@@ -1,6 +1,4 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-key-continuity-preflight-20261207-01",
-  "retired_receipt_run": 47729188313,
-  "reason": "Read-only continuity evidence confirmed; no mutation."
+  "operation": "inspect",
+  "request_id": "owner-key-inheritance-preflight-20261207-01"
 }
