@@ -1,0 +1,242 @@
+{
+  "note": "Structural schema fixtures only; no real payloads, trust or signatures. Never install.",
+  "cases": [
+    {
+      "schema": "catalog",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "sequence": 0,
+        "status": "draft",
+        "modules": []
+      }
+    },
+    {
+      "schema": "catalog",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "sequence": 1,
+        "status": "draft",
+        "modules": []
+      }
+    },
+    {
+      "schema": "catalog",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "sequence": 0,
+        "status": "published",
+        "modules": []
+      }
+    },
+    {
+      "schema": "catalog",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "sequence": 0,
+        "status": "draft",
+        "modules": [],
+        "extra": true
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": true,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "../profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "bad",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "01.0.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [
+          "example.read",
+          "example.read"
+        ],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "script": "arbitrary"
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 30,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    {
+      "schema": "manifest",
+      "valid": false,
+      "value": {
+        "schemaVersion": 1,
+        "id": "example.preview",
+        "version": "0.1.0",
+        "keyId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "title": "Synthetic preview",
+        "description": "Non-installable schema fixture.",
+        "minCore": "0.1.0",
+        "minApi": 31,
+        "maxApi": 35,
+        "risk": "read-only",
+        "capabilities": [],
+        "dependencies": [],
+        "conflicts": [],
+        "profile": {
+          "path": "profile.zsp",
+          "bytes": 1048577,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    }
+  ]
+}
