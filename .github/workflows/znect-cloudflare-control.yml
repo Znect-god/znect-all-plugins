@@ -367,7 +367,7 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-preview-original-20261207-01" ]]; then
+          if [[ "$(node -p "require('./.github/znect-cloudflare-request.json').request_id")" == "owner-key-inheritance-diagnostic-original-20261207-01" ]]; then
             node .github/scripts/cibridge-key-inheritance-preview.mjs --self-test
             node .github/scripts/cibridge-key-inheritance-preview.mjs
           else

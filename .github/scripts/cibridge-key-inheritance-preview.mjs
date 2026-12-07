@@ -8,7 +8,7 @@ import {pathToFileURL} from "node:url";
 import {PROFILES,plan} from "./cibridge-key-inheritance.mjs";
 import {client,probe} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
-const G=Object.freeze({"operation":"original_preview","request_id":"owner-key-inheritance-preview-original-20261207-01","source_sha":"c968be5bf32eab363ff47732b3cb9f57821a31d3","baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"017b9076-5f46-462d-858f-8aa472dbcf2e","uploaded_version":"85ad8198-3930-44bd-90c2-157bde607877"});
+const G=Object.freeze({"operation":"original_preview","request_id":"owner-key-inheritance-diagnostic-original-20261207-01","source_sha":"c968be5bf32eab363ff47732b3cb9f57821a31d3","baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"01362bd3-c1dd-4439-978c-9007ccb1c712","uploaded_version":"85ad8198-3930-44bd-90c2-157bde607877"});
 const P=PROFILES[0],req=".github/znect-cloudflare-request.json",origin="https://"+P.worker+".znect699.workers.dev",old=P.active,next=G.uploaded_version;
 const planHash="5ecbf04c928fbe52d9fbf15a7eda659bc69c52f1a28502dc1d7afb898c006786";
 const moduleHash="a25d6f6f9b4655e7b1668de4ca547dab500383e3f4044b24414fd347f418b62b",moduleBytes=2412136;
@@ -55,11 +55,62 @@ function registry(d){
 const rpc=(name,args={})=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
 function identity(w,m){need(w?.product_version==="2.0.0"&&m?.product_version==="2.0.0"&&w.active_mode==="standard"&&m.active_mode==="mcp"&&w.client_authentication==="verified_for_this_request"&&m.client_authentication==="verified_for_this_request","wrong_runtime");}
 async function keyRead(c){const w=registry(await c.call("/api/v1/projects",c.web)),m=registry(await c.rpc("list_projects",{}));need(hash(w)===hash(m),"catalog_mismatch");return w;}
+function routeName(path){
+ if(path==="/mcp")return "mcp";
+ if(path==="/api/v1/runs")return "runs";
+ if(/^\/api\/v1\/runs\/[a-f0-9-]{36}$/i.test(path))return "run_details";
+ if(/^\/api\/v1\/jobs\/[a-f0-9-]{36}$/i.test(path))return "job_details";
+ const m=/^\/api\/v1\/jobs\/[a-f0-9-]{36}\/(artifacts|artifact|logs)$/i.exec(path);
+ if(m)return "job_"+m[1];if(path==="/api/v1/report")return "report";
+ if(path==="/api/v1/projects")return "projects";if(path==="/health")return "health";
+ return "other";
+}
+async function errorInfo(response){
+ const out={http:response.status,provider_error:null,upstream_http:null,code:null,retryable:false};
+ if(!response.headers.get("content-type")?.includes("application/json"))return out;
+ const copy=response.clone(),reader=copy.body?.getReader();if(!reader)return out;
+ try{
+  let n=0,parts=[];for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>8192)return out;parts.push(value);}
+  const x=JSON.parse(Buffer.concat(parts).toString("utf8"));
+  if(x.provider_error==="circleci_upstream_error"&&Number.isInteger(x.upstream_http)&&x.upstream_http>=500&&x.upstream_http<=599){out.provider_error=x.provider_error;out.upstream_http=x.upstream_http;out.retryable=x.retryable===true;}
+  if(typeof x.code==="string"&&/^(?:job_(?:detail_identity|project_ownership|workflow_ownership|step_shape|execution_(?:shape|index|steps|limit|array_entries|object_keys|outer_type)|provider_(?:not_found|auth|budget|rate_limit)|detail_unavailable)|diagnostics_(?:run_ownership|run_ownership_limit|run_detail_identity|workflow_ownership|legacy_workflows_(?:unavailable|pagination|limit|identity|malformed)|resource_not_found|provider_(?:authentication|authorization)|network_budget|(?:run|workflows|processing)_(?:pagination|failed)))$/.test(x.code))out.code=x.code;
+  return out;
+ }catch{return out;}finally{try{void reader.cancel().catch(()=>{});}catch{}}
+}
+async function diagnosedProbe(web,mcp,result){
+ const originalFetch=globalThis.fetch;let failed=null,trace=[];
+ try{
+  globalThis.fetch=async (input,init)=>{
+   const response=await originalFetch(input,init),u=new URL(typeof input==="string"?input:input.url);
+   const headers=new Headers(init?.headers);
+   if(u.origin===origin&&headers.has("Cloudflare-Workers-Version-Overrides")){
+    const route=routeName(u.pathname);let tool=null;
+    if(route==="mcp"){const name=headers.get("Mcp-Name");if(["list_projects","list_recent_runs","get_run_details","list_job_artifacts","get_job_artifact","get_job_logs","get_bridge_info"].includes(name))tool=name;}
+    const item={route,tool,http:response.status};trace.push(item);
+    if(!response.ok&&response.status!==401){const info=await errorInfo(response);failed={input,init,info:{...item,...info}};}
+   }
+   return response;
+  };
+  return await probe(origin,web,mcp,true,undefined,next);
+ }catch(e){
+  result.diagnostic={trace:trace.slice(-40),failure:failed?.info??null,baseline_same_request:null};
+  // Compare only the exact failing read when the candidate returned 502.
+  // Never retry rate limits, credentials, or mutate the active service.
+  if(failed?.info.http===502){
+   try{
+    const headers=new Headers(failed.init?.headers);headers.delete("Cloudflare-Workers-Version-Overrides");
+    const r=await originalFetch(failed.input,{...failed.init,headers,signal:AbortSignal.timeout(25000)});
+    result.diagnostic.baseline_same_request=await errorInfo(r);await r.body?.cancel().catch(()=>{});
+   }catch{result.diagnostic.baseline_same_request={network:"unavailable"};}
+  }
+  throw e;
+ }finally{globalThis.fetch=originalFetch;}
+}
 async function main(){
  if(process.argv[2]==="--self-test"){
-  assert.doesNotThrow(()=>allocation({deployments:[{id:P.deployment,versions:oldOnly().versions}]},P.deployment));
-  assert.doesNotThrow(()=>allocation({deployments:[{id:P.deployment,versions:zero().versions}]},P.deployment,true));
-  assert.throws(()=>allocation({deployments:[{id:P.deployment,versions:[{version_id:next,percentage:100}]}]},P.deployment),/allocation_drift/);
+  assert.doesNotThrow(()=>allocation({deployments:[{id:G.baseline_deployment,versions:oldOnly().versions}]},G.baseline_deployment));
+  assert.doesNotThrow(()=>allocation({deployments:[{id:G.baseline_deployment,versions:zero().versions}]},G.baseline_deployment,true));
+  assert.throws(()=>allocation({deployments:[{id:G.baseline_deployment,versions:[{version_id:next,percentage:100}]}]},G.baseline_deployment),/allocation_drift/);
   assert.throws(()=>grant({...G,uploaded_version:P.latest}),/grant_denied/);
   assert.throws(()=>identity({product_version:"1.0.0"},{product_version:"2.0.0"}),/wrong_runtime/);
   assert.throws(()=>registry({projects:[]}),/catalog_shape/);
@@ -87,16 +138,16 @@ async function main(){
  const pass=n=>result.checks.push(n);
  try{
   need(await verifyChecks(G.source_sha,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""))===47719859202,"engineering_run_changed");
-  await call(script+"/deployments?per_page=1").then(x=>allocation(x,P.deployment));fp=await resources();pass("exact_module_and_bindings");
+  await call(script+"/deployments?per_page=1").then(x=>allocation(x,G.baseline_deployment));fp=await resources();pass("exact_module_and_bindings");
   const baseline=client(origin,web,mcp);ref=await keyRead(baseline);pass("baseline_catalog");
-  guard();await call(script+"/deployments?per_page=1").then(x=>allocation(x,P.deployment));need(await resources()===fp,"resource_drift");guard();
-  const d=await call(script+"/deployments",zero());need(uuid.test(d.id||"")&&d.id!==P.deployment,"stage_identity");stage=d.id;result.stage_deployment=stage;await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));pass("zero_traffic");
+  guard();await call(script+"/deployments?per_page=1").then(x=>allocation(x,G.baseline_deployment));need(await resources()===fp,"resource_drift");guard();
+  const d=await call(script+"/deployments",zero());need(uuid.test(d.id||"")&&d.id!==G.baseline_deployment,"stage_identity");stage=d.id;result.stage_deployment=stage;await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));pass("zero_traffic");
   const preview=client(origin,web,mcp,next);let observed=false;
   for(let i=0;i<4;i++){try{identity(await preview.call("/api/v1/bridge",web),await preview.rpc("get_bridge_info",{}));observed=true;break;}catch(e){if(i===3)throw e;await pause(3000);}}
   need(observed,"wrong_runtime");pass("native_2_0_web_mcp_identity");
   need(hash(await keyRead(preview))===hash(ref),"catalog_changed");pass("existing_web_key");pass("existing_mcp_key");pass("exact_catalog");
   await preview.call("/api/v1/projects",null,undefined,[401]);await preview.call("/api/v1/projects",mcp,undefined,[401]);await preview.call("/mcp",web,rpc("list_projects"),[401]);await preview.call("/mcp",null,rpc("list_projects"),[401]);pass("anonymous_and_wrong_mode_denied");
-  const evidence=await probe(origin,web,mcp,true,undefined,next);
+  const evidence=await diagnosedProbe(web,mcp,result);
   need(evidence.report.runs>0&&evidence.report.nonempty>0&&evidence.report.downloaded>0&&evidence.report.log_chars>0,"artifact_log_not_verified");
   result.evidence=evidence.report;pass("run_detail_log_artifact_parity");
   await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));need(await resources()===fp,"resource_drift");pass("resources_unchanged");

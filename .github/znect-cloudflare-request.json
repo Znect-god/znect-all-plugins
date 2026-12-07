@@ -1,8 +1,6 @@
 {
-  "operation": "original_preview",
-  "request_id": "owner-key-inheritance-preview-original-20261207-01",
-  "source_sha": "c968be5bf32eab363ff47732b3cb9f57821a31d3",
-  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
-  "baseline_deployment": "017b9076-5f46-462d-858f-8aa472dbcf2e",
-  "uploaded_version": "85ad8198-3930-44bd-90c2-157bde607877"
+  "operation": "hold",
+  "retired_request_id": "owner-key-inheritance-preview-original-20261207-01",
+  "retired_receipt_run": 47755923549,
+  "reason": "Existing native 2.0 keys and scope PASS; extended provider read HTTP502; baseline restored and verified. Fresh diagnostic only."
 }
