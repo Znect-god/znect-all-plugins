@@ -8,7 +8,7 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from "node:f
 import {join,resolve} from "node:path";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {audit,selfTest as catalogSelfTest} from "./cibridge-native-catalog-audit.mjs";
-const G=Object.freeze({"operation":"native_ordered_cutover","request_id":"owner-native-2-0-cutover-20261207-01","source_sha":"41eaae218266f994867aa947437d132e7a9634ee","engineering_run":47768080525,"baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"4cbaf380-0563-4427-9af4-acaf01de6d23","candidate_version":"88390283-1302-45be-a9c6-b5cc6350f6f9","public_version":"605e3e1d-34f4-439f-ab51-e6ed877499a5","public_deployment":"3123e14c-520a-450b-8f89-61a3ebd7b92d","public_source":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","public_prior_version":"eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8"});
+const G=Object.freeze({"operation":"native_ordered_cutover","request_id":"owner-native-2-0-cutover-20261207-02","source_sha":"41eaae218266f994867aa947437d132e7a9634ee","engineering_run":47768080525,"baseline_version":"459327a0-7e85-4be2-9d71-3a3726cbb199","baseline_deployment":"f550cf6b-2c94-4b50-bd97-23b8692bd383","candidate_version":"88390283-1302-45be-a9c6-b5cc6350f6f9","public_version":"605e3e1d-34f4-439f-ab51-e6ed877499a5","public_deployment":"3123e14c-520a-450b-8f89-61a3ebd7b92d","public_source":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","public_prior_version":"eca0ff70-bfd7-4dcb-b852-d15b70c4e5f8"});
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge"),worker="znect-ci-bridge",publicWorker="znect-ci-bridge-public-candidate",origin="https://"+worker+".znect699.workers.dev",publicOrigin="https://"+publicWorker+".znect699.workers.dev",old=G.baseline_version,next=G.candidate_version,publicOld=G.public_version;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(v,c)=>{if(!v)throw Error(c);};
@@ -174,13 +174,20 @@ function publicClient(web,mcp,pat,fetcher=fetch,deadline=()=>Infinity){
  async function health(version,source,override){const h=(await call("/health","GET",undefined,undefined,200,override)).data;need(h.status==="ok"&&h.product_version===version&&h.configured_source_sha===source&&h.legacy_backend==="available","public_wrong_runtime");}
  return {call,mode,info,health,count:()=>calls};
 }
+// Migration preserves the exact already active, independently reviewed policy;
+// product attribution/scheduled-delivery release acceptance is a separate gate.
+const inheritedPolicyDigest="cb97cd5c26b73efd450197908699ad06051c00bd36da3374cd17b3df432f5019";
+function verifiedInheritedPolicy(x,comparison){
+ need(x?.schema_version===1&&x.policy_state==="valid"&&x.relay_enabled===true&&x.route_count===5&&x.bound_route_count===0&&x.registered_route_count===5&&x.shared_main_route_count===0&&x.source_attribution==="unverified","relay_policy_unverified");
+ need(comparison&&Object.keys(comparison).join(",")==="policy_matches"&&comparison.policy_matches===true,"relay_policy_digest_mismatch");
+ return {policy_state:"valid",route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,relay_enabled:true,reviewed_archive_digest_matches:true,source_attribution:"unverified"};
+}
 async function policy(web,override,deadline=Infinity){
  const h={Authorization:"Bearer "+web,Accept:"application/json",...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{})};
- const r=await fetch(origin+"/internal/relay-policy-status",{method:"GET",headers:h,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});
- need(r.status===200,"relay_policy_unavailable");const x=await readJson(r);
- need(x?.policy_state==="valid"&&x.relay_enabled===true&&Number.isSafeInteger(x.route_count)&&x.route_count>0&&x.route_count===x.bound_route_count&&x.route_count===x.registered_route_count,"relay_policy_unverified");
- return {route_count:x.route_count,bound_route_count:x.bound_route_count,registered_route_count:x.registered_route_count,shared_main_route_count:x.shared_main_route_count,relay_enabled:true};
+ async function read(headers){const r=await fetch(origin+"/internal/relay-policy-status",{method:"GET",headers,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(budget(deadline,20000))});if(r.status!==200){await r.body?.cancel();throw Error("relay_policy_http_"+r.status);}return readJson(r);}
+ return verifiedInheritedPolicy(await read(h),await read({...h,"x-znect-expected-policy-sha256":inheritedPolicyDigest}));
 }
+
 async function ownerInfo(web,mcp,override,deadline=Infinity){
  for(const [mode,key,expected] of [["standard",web,200],["mcp",mcp,200],["standard",mcp,401],["mcp",web,401],["standard",null,401],["mcp",null,401]]){
   const isMcp=mode==="mcp",headers={Accept:"application/json, text/event-stream",...(key?{Authorization:"Bearer "+key}:{}),...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{}),...(isMcp?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":"get_bridge_info"}:{})};
@@ -221,6 +228,12 @@ async function selfTest(){
  await check(()=>assert.throws(()=>payload({...a,migration_tag:"public-v3"},code),/migration_drift/));
  await check(()=>assert.throws(()=>budget(Date.now()-1000),/operation_deadline/));
  await check(()=>assert(budget(Infinity,1000)===1000));
+ const p={schema_version:1,policy_state:"valid",relay_enabled:true,route_count:5,bound_route_count:0,registered_route_count:5,shared_main_route_count:0,source_attribution:"unverified"};
+ await check(()=>assert(verifiedInheritedPolicy(p,{policy_matches:true}).reviewed_archive_digest_matches));
+ await check(()=>assert.throws(()=>verifiedInheritedPolicy(p,{policy_matches:false}),/relay_policy_digest_mismatch/));
+ await check(()=>assert.throws(()=>verifiedInheritedPolicy({...p,registered_route_count:4},{policy_matches:true}),/relay_policy_unverified/));
+ await check(()=>assert.throws(()=>verifiedInheritedPolicy({...p,bound_route_count:5},{policy_matches:true}),/relay_policy_unverified/));
+ await check(()=>assert.throws(()=>verifiedInheritedPolicy(p,{policy_matches:true,extra:1}),/relay_policy_digest_mismatch/));
  console.log("NATIVE_CUTOVER_FIXTURES "+n+"/"+n+" PASS");
 }
 async function execute(){
@@ -275,7 +288,7 @@ async function execute(){
   phase="old_storage_fixture";await pub.health("1.0.0",G.public_source);
   for(const mode of ["web","mcp"]){await pub.call("/public/connection/"+mode+"/check","POST",keys[mode],undefined,401);owned.add(mode);const z=(await pub.call("/public/connection/"+mode,"POST",undefined,{circleToken:pat,projects:fixtureProjects,accessToken:keys[mode],retain:true},201)).data;need(z.saved===true&&z.mode===mode&&z.retention==="until_deleted","fixture_save");}
   const initial=projectFixture(await pub.mode("web",keys.web,"list_projects"));need(projectFixture(await pub.mode("mcp",keys.mcp,"list_projects"))===initial,"fixture_scope_mismatch");pass("old_wire_saved_fixture");
-  phase="owner_policy_preview";guard();await ensure("public",state.public);await checkResources();await move("owner",state.owner,stage(old,next));await pause(5000);await ownerInfo(web,mcp,next,deadline);const policyBefore=await policy(web,next,deadline);pass("owner_preview_policy_and_identity");
+  phase="owner_policy_preview";guard();await ensure("public",state.public);await checkResources();await move("owner",state.owner,stage(old,next));await pause(5000);await ownerInfo(web,mcp,next,deadline);const policyBefore=await policy(web,next,deadline);report.preserved_policy=policyBefore;pass("owner_preview_policy_and_identity");
   phase="owner_cutover";await ensure("public",state.public);await checkResources();await move("owner",state.owner,only(next));await pause(5000);await ownerInfo(web,mcp,undefined,deadline);need(hash(await policy(web,undefined,deadline))===hash(policyBefore),"relay_policy_drift");report.owner_active=true;pass("owner_active_2_0");
   phase="owner_provider_parity";const ac=makeClient(web,mcp,deadline);report.owner_catalog=await audit(ac);need(report.owner_catalog.complete,"owner_catalog_incomplete");pass("owner_provider_catalog_artifact_log_parity");
   phase="old_public_default_compatibility";const ow=scope(await ac.read("/api/v1/projects",{})),om=scope(await ac.rpc("list_projects",{}));need(ow===om,"owner_scope_mismatch");need(scope(await pub.mode("web",web,"list_projects"))===ow&&scope(await pub.mode("mcp",mcp,"list_projects"))===ow,"public_default_incompatible");await pub.mode("web",mcp,"list_projects",undefined,401);await pub.mode("mcp",web,"list_projects",undefined,401);pass("active_old_public_default_compatibility");
