@@ -41,9 +41,11 @@ export function validateCentralDiscoveryGrant(q,now=Date.now()){
  validateCentralGrant({...rest,operation:"web_staging_central_v2",run_sha256:"0".repeat(64),artifact_path:"cibridge-acceptance-report/summary.json",execution:null},now);
  return q;
 }
-export async function discoverCentralV2({read,rpc,scope,list,grant}){
+export async function discoverCentralV2({read,rpc,scope,list,grant,progress={}}){
+ progress.step="list_shape";
  require(Array.isArray(list?.runs)&&list.runs.length<=30&&list.response_truncated!==true);
  const a=Date.parse(grant.run_not_before),b=Date.parse(grant.run_not_after);
+ progress.step="candidate_filter";
  const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&(r.commitSha===grant.recipe_sha||(Date.parse(r.createdAt)>=a&&Date.parse(r.createdAt)<=b&&(r.branch===undefined||r.branch==="main"))));
  require(candidates.length>0&&candidates.length<=5&&new Set(candidates.map(r=>r.id)).size===candidates.length,"no_evidence");
  const locate=(d,id)=>{
@@ -51,24 +53,26 @@ export async function discoverCentralV2({read,rpc,scope,list,grant}){
   const found=[];for(const w of d.workflows)if(UUID.test(w?.workflow?.id||"")&&idHash(w.workflow.id)===grant.workflow_sha256)for(const j of w.jobs||[])if(UUID.test(j?.id||"")&&idHash(j.id)===grant.job_sha256)found.push({job:j.id,workflow:w.workflow.id});
   require(found.length<=1);return found[0];
  };
+ progress.candidates_checked=candidates.length;
  const matches=[];
  for(const r of candidates){
-  const d=await read("/api/v1/runs/"+r.id);const match=locate(d,r.id);
+  progress.step="web_run_details";const d=await read("/api/v1/runs/"+r.id);progress.step="web_run_identity";const match=locate(d,r.id);
   if(match)matches.push({r,d,...match});
  }
- require(matches.length===1,"no_evidence");const x=matches[0];
- require(success(x.r.status));
+ progress.step="unique_match";progress.matches=matches.length;require(matches.length===1,"no_evidence");const x=matches[0];
+ progress.step="run_terminal";progress.run_success=success(x.r.status);require(progress.run_success);
  const run_id=x.r.id,job_id=x.job,base="/api/v1/jobs/"+job_id;
- const md=await rpc("get_run_details",{...scope,run_id}),match=locate(md,run_id);
+ progress.step="mcp_run_details";const md=await rpc("get_run_details",{...scope,run_id});progress.step="mcp_run_identity";const match=locate(md,run_id);
  require(match?.job===job_id&&match.workflow===x.workflow);
+ progress.step="recipe_identity";
  const observed=[x.r.commitSha,x.d.run.commitSha,md.run.commitSha].filter(v=>v!==undefined&&v!==null&&v!=="");
- require(observed.every(v=>v===grant.recipe_sha));
+ progress.recipe_fields=observed.length;progress.recipe_match=observed.every(v=>v===grant.recipe_sha);require(progress.recipe_match);
  const identity=v=>v?.job_id===job_id&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true;
- const [wj,mj]=await Promise.all([read(base),rpc("get_job_details",{...scope,job_id})]);
- require([wj,mj].every(v=>identity(v)&&v.job?.id===job_id&&v.job.workflowId===x.workflow&&success(v.job.status)));
- const [wl,ml]=await Promise.all([read(base+"/artifacts"),rpc("list_job_artifacts",{...scope,job_id})]);
+ progress.step="job_details";const [wj,mj]=await Promise.all([read(base),rpc("get_job_details",{...scope,job_id})]);
+ progress.step="job_identity";require([wj,mj].every(v=>identity(v)&&v.job?.id===job_id&&v.job.workflowId===x.workflow&&success(v.job.status)));
+ progress.step="artifact_catalog";const [wl,ml]=await Promise.all([read(base+"/artifacts"),rpc("list_job_artifacts",{...scope,job_id})]);
  const pick=v=>{require(identity(v)&&Array.isArray(v.artifacts));const hits=v.artifacts.filter(y=>pathOk(y?.path));require(hits.length===1&&!hits[0].url&&!hits[0].download_url);const z=hits[0];require(z.execution==null||Number.isSafeInteger(z.execution)&&z.execution>=0&&z.execution<=10000);return {artifact_path:z.path,execution:z.execution??null};};
- const p=pick(wl),q=pick(ml);require(p.artifact_path===q.artifact_path&&p.execution===q.execution);
+ progress.step="web_artifact_identity";const p=pick(wl);progress.step="mcp_artifact_identity";const q=pick(ml);progress.step="artifact_parity";require(p.artifact_path===q.artifact_path&&p.execution===q.execution);
  return {...p,run_sha256:idHash(run_id),workflow_sha256:grant.workflow_sha256,job_sha256:grant.job_sha256,provider_catalog_recipe_verified:observed.length>0,job_status:"success",candidates_checked:candidates.length,metadata_only:true,artifact_reads:0};
 }
 export function verifyCentralSummary(text,q){
