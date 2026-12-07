@@ -1,16 +1,6 @@
 {
-  "operation": "web_staging_central_v2_discover",
-  "request_id": "p5-central-v2-20261207-001800",
-  "source_sha": "ca177a7364f77eb0977f0ebf5e22650b4ee77c87",
-  "source_commit": "2a7faad6fd6664f060014f89231689652620d880",
-  "source_tree": "0635b0159ef5f78fbe79a1ff667445c2d37f212b",
-  "source_subtree": "8b7aa6a1fc3484d8af296afb221dfbafe2da6d71",
-  "recipe_sha": "57b7b4db2335b1eb6898e2c5e204ba9a43593959",
-  "build_request_id": "cibridge-acceptance-20261207-001000",
-  "workflow_sha256": "90c130cbb2bf8addc1e8ab7c7d9e91b8387196c86d49c755b5d8798960019aee",
-  "job_sha256": "9a1f16b21df45f5bb4fe509706ccdd16a545d7feb6091e487089792dc51c55ad",
-  "run_not_before": "2026-12-07T00:08:00Z",
-  "run_not_after": "2026-12-07T00:14:00Z",
-  "not_before": "2026-12-07T00:17:00Z",
-  "not_after": "2026-12-07T00:36:00Z"
+  "operation": "hold",
+  "retired_request_id": "p5-central-v2-20261207-001800",
+  "retired_receipt_run": 47721392463,
+  "reason": "Consumed diagnostic; recipe identity mismatch; no replay."
 }

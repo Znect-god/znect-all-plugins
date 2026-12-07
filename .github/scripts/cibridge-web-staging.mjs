@@ -509,6 +509,28 @@ async function diagnoseBinaryFailures({read,scope,list,pins=BINARY_FAILURE_PINS}
 }
 
 // Independent provider v2 oracle: exact project/job/workflow, bounded JSON, no artifact bytes.
+// Read-only corroboration, restricted to the already matched job and workflow.
+// Only fixed classifications leave this function; never expose tokens or IDs.
+async function compareCentralProviderRevision({pat,run,workflow,job,recipe,observed,fetcher=fetch}){
+ check(UUID.test(run)&&UUID.test(workflow)&&UUID.test(job)&&/^[a-f0-9]{40}$/.test(recipe),"identity_mismatch");
+ const stop=AbortSignal.timeout(45000);let calls=0,total=0;
+ const get=async path=>{
+  check(++calls<=5,"response_limit");let r;try{r=await fetcher("https://circleci.com/api/v2/"+path,{method:"GET",headers:{"Circle-Token":pat,Accept:"application/json"},redirect:"error",cache:"no-store",credentials:"omit",signal:stop});}catch{throw Error("network_failure");}
+  if(r.status!==200)throw await httpFailure(r);
+  const chunks=[];let n=0;for await(const c of r.body){n+=c.length;total+=c.length;check(n<=1000000&&total<=3000000,"response_limit");chunks.push(c);}
+  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_response");}
+ };
+ const p=await get("project/"+PROVIDER_SLUG);check(UUID.test(p.id||"")&&providerSlug(p.slug),"identity_mismatch");
+ const j=await get("jobs/"+job);check(j.id===job&&j.project_id===p.id&&Number.isSafeInteger(j.job_number)&&j.job_number>0,"identity_mismatch");
+ const w=await get("workflow/"+workflow);check(w.id===workflow&&providerSlug(w.project_slug)&&w.status==="success"&&UUID.test(w.pipeline_id||"")&&w.name==="cibridge-one-shot","identity_mismatch");
+ const jobs=await get("workflow/"+workflow+"/job");check(Array.isArray(jobs.items)&&jobs.items.length<=100&&jobs.next_page_token===null,"identity_mismatch");
+ const matches=jobs.items.filter(x=>x.id===job&&x.job_number===j.job_number&&x.name==="cibridge-isolated-acceptance"&&x.status==="success"&&providerSlug(x.project_slug));
+ check(matches.length===1,"identity_mismatch");
+ const pipeline=await get("pipeline/"+w.pipeline_id);check(pipeline.id===w.pipeline_id&&providerSlug(pipeline.project_slug),"identity_mismatch");
+ const revision=pipeline.vcs?.revision;
+ return {workflow_job_verified:true,pipeline_matches_run:pipeline.id===run,revision_present:typeof revision==="string"&&revision.length>0,revision_exact:revision===recipe,revision_full_sha:typeof revision==="string"&&/^[a-f0-9]{40}$/i.test(revision),matches_bridge_fields:typeof revision==="string"&&observed.every(v=>v===revision),branch_main:pipeline.vcs?.branch==="main",provider_requests:calls,artifact_reads:0};
+}
+
 async function compareProviderCatalog({pat,job,workflow,observed,fetcher=fetch,progress={}}){
  check(UUID.test(job)&&UUID.test(workflow)&&Array.isArray(observed)&&observed.length<=1000,"identity_mismatch");
  const deadline=AbortSignal.timeout(90000);let calls=0,totalBytes=0;
@@ -834,7 +856,7 @@ async function acceptance({pat,call,alias=randomBytes(32).toString("hex"),exact=
    stage="mcp_catalog";const rpc=async(name,args)=>{const d=safe(await call("/mcp",{token:mcp,method:"POST",body:rpcBody(name,args)}));check(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","invalid_response");return safe(JSON.parse(d.result.content[0].text));};
    const mc=await rpc("list_projects",{});check(mc.projects?.length===1&&mc.projects[0].id===scope.project_id&&mc.projects[0].connections?.length===1&&mc.projects[0].connections[0].id===scope.connection_id,"scope_mismatch");pass(stage);
    stage="mcp_wrong_mode";await call("/mcp",{token:web,method:"POST",body:rpcBody("list_projects",{}),expected:[401]});pass(stage);
-   if(centralGrant){stage="central_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0","wrong_runtime");pass(stage);stage=centralGrant.operation==="web_staging_central_v2_discover"?"central_v2_discovery":"central_v2_receipt";if(centralGrant.operation==="web_staging_central_v2_discover")report.evidence.central_progress={};report.evidence.central=await (centralGrant.operation==="web_staging_central_v2_discover"?discoverCentralV2:verifyCentralV2)({read,rpc,scope,list,grant:centralGrant,progress:report.evidence.central_progress});pass(stage);}
+   if(centralGrant){stage="central_v2_capability";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0","wrong_runtime");pass(stage);stage=centralGrant.operation==="web_staging_central_v2_discover"?"central_v2_discovery":"central_v2_receipt";if(centralGrant.operation==="web_staging_central_v2_discover")report.evidence.central_progress={};report.evidence.central=await (centralGrant.operation==="web_staging_central_v2_discover"?discoverCentralV2:verifyCentralV2)({read,rpc,scope,list,grant:centralGrant,progress:report.evidence.central_progress,corroborate:args=>compareCentralProviderRevision({pat,...args})});pass(stage);}
    else if(p3Log){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
    else if(p2){stage="ordinary_binary_disabled";const bridge=await call("/api/v1/bridge",{token:web});check(bridge?.product_version==="2.0.0"&&!bridge.artifact_download,"identity_mismatch");pass(stage);stage="p2_core_parity";report.evidence.p2_progress={};report.evidence.p2_core=await verifyP2Core({read,rpc,scope,progress:report.evidence.p2_progress});pass(stage);
     if(deadline){stage="p3_core_direct_log";report.evidence.direct_progress={};report.evidence.direct_log=await verifyP3CoreDirect({read,scope,web,mcp,progress:report.evidence.direct_progress});pass(stage);}
