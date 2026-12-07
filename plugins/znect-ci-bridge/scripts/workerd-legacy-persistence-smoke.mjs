@@ -1,4 +1,4 @@
-// Real local Worker-to-Worker service binding and persisted SQLite acceptance.
+// Real local native named Worker-to-Worker service binding and persisted SQLite acceptance.
 // Neither production credentials nor external network are used.
 import assert from "node:assert/strict";
 import {resolve,dirname,join} from "node:path";
@@ -76,6 +76,7 @@ async function outboundService(request){
  if(u.pathname==="/api/v3/projects"&&(u.searchParams.get("filter[slug]")===owner.slug||u.searchParams.get("filter[org_id]")===uuid(100)))return out({data:[{id:owner.id,attributes:{slug:owner.slug,name:owner.name}}],page:{next:null}});
  if(u.pathname==="/api/v3/runs"&&u.searchParams.get("filter[project_id]")===owner.id)return out({data:[{id:owner.run,references:{project:{id:owner.id},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"success",created_at:"2026-11-29T12:00:00Z"}}],page:{next:null}});
  if(u.pathname==="/api/v3/jobs/"+jobId(owner))return out({data:{id:jobId(owner),references:{project:{id:owner.id},workflow:{id:uuid(31)}},attributes:{name:"stream-test",outcome:"failed"}}});
+ if(u.pathname==="/api/v3/jobs/"+jobId(owner)+"/artifacts"&&owner.name==="Original")return out({data:Array.from({length:121},(_,i)=>({id:"original-"+i,attributes:{path:"build/file-"+String(i).padStart(4,"0")+".zip",size:32,execution:0,url:"https://fixture.s3.amazonaws.com/object?signature=never-emit"}})),page:{next:null}});
  if(u.pathname==="/api/v3/jobs/"+jobId(owner)+"/artifacts"&&owner.name==="Independent"){
   const size=binarySizes.get(owner.name);if(!size){unexpected.push("missing binary fixture size");return out({},400);}
   return out({data:[{id:"fixture-binary",attributes:{path:binaryPath,size,execution:0,url:"https://fixture.s3.amazonaws.com/fixture/app.apk?signature=fixture"}}]});
@@ -89,7 +90,7 @@ async function outboundService(request){
 const common=bundle=>({modules:[{type:"ESModule",path:resolve(bundle)}],modulesRoot:dirname(resolve(bundle)),compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat","enable_request_signal"],outboundService,cf:false});
 const rate=namespace_id=>({namespace_id,simple:{limit:60,period:60}});
 const config={workers:[
- {...common(publicBundle),name:"candidate",serviceBindings:{LEGACY_BRIDGE:"original"},bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40),PUBLIC_ARTIFACT_DOWNLOADS:"true"},durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},ratelimits:{PUBLIC_ADMISSION_LIMITER:rate("1234501"),PUBLIC_READ_LIMITER:rate("1234502")}},
+ {...common(publicBundle),name:"candidate",serviceBindings:{LEGACY_BRIDGE:{name:"original",entrypoint:"ZnectNativeReadV2"}},bindings:{PUBLIC_SESSION_KEY:"a".repeat(64),ZNECT_PUBLIC_SOURCE_SHA:"b".repeat(40),PUBLIC_ARTIFACT_DOWNLOADS:"true"},durableObjects:{PUBLIC_SESSION_STORE:{className:"PublicSessionStore",useSQLite:true},PUBLIC_QUOTA_STORE:{className:"PublicQuotaStore",useSQLite:true}},ratelimits:{PUBLIC_ADMISSION_LIMITER:rate("1234501"),PUBLIC_READ_LIMITER:rate("1234502")}},
  {...common(combinedBundle),name:"original",bindings:{CIRCLECI_TOKEN:oldPat,WEB_ACCESS_TOKEN:oldWeb,MCP_ACCESS_TOKEN:oldMcp,ZNECT_PROJECT_REGISTRY:registry},ratelimits:{MCP_RATE_LIMITER:rate("1234503")}}
 ]};
 let mf;
@@ -112,6 +113,9 @@ try{
  mf=start();
  const health=await req("/health");assert.equal(health.status,200);assert.equal((await health.json()).legacy_backend,"available");
  await web(oldWeb,"Original");await rpc(oldMcp,"Original");await rpc(oldMcp,"Original","browser");
+ const nativeIdentity=await req("/api/v1/bridge",oldWeb);assert.equal(nativeIdentity.status,200);const nativeWebInfo=await nativeIdentity.json();assert.equal(nativeWebInfo.product_version,"2.0.0");assert.equal(nativeWebInfo.client_authentication,"verified_for_this_request");
+ const nativeMcpInfo=await rpc(oldMcp,"","external",200,{},"get_bridge_info");assert.equal(nativeMcpInfo.product_version,"2.0.0");assert.equal(nativeMcpInfo.client_authentication,"verified_for_this_request");
+ await denied("/api/v1/bridge",oldMcp);
  await denied("/api/v1/projects",oldMcp);await rpc(oldWeb,"","external",401);
  await denied("/api/v1/projects","6".repeat(64));await denied("/api/v1/setup",oldWeb);
  await denied("/public/connection/web/check",oldWeb,"POST");
@@ -119,6 +123,19 @@ try{
  const legacyRuns=await req("/api/v1/runs?project_id=original-project&connection_id=circleci&limit=1",oldWeb);
  assert.equal(legacyRuns.status,200,await legacyRuns.clone().text());assert.equal((await legacyRuns.json()).runs[0].id,projects[0].run);
  assert.ok(providerCalls.slice(before).every(p=>p==="Original"));
+ const catalogArgs={project_id:"original-project",connection_id:"circleci",job_id:jobId(projects[0]),catalog_version:2,catalog_limit:40};
+ const observed=[];let snapshot,offset=0,pages=0;
+ while(offset!==null){
+  assert.ok(pages<4);const args={...catalogArgs,...(offset?{catalog_offset:offset,catalog_snapshot:snapshot}:{})};
+  const {job_id,...q}=args,path="/api/v1/jobs/"+job_id+"/artifacts?"+new URLSearchParams(Object.entries(q).map(([k,v])=>[k,String(v)]));
+  const result=await req(path,oldWeb);assert.equal(result.status,200);const raw=await result.text();assert.ok(!raw.includes("signature=never-emit"));const page=JSON.parse(raw);
+  const peer=await rpc(oldMcp,"","external",200,args,"list_job_artifacts");assert.deepEqual(peer,page);
+  assert.equal(page.artifact_catalog.observed_total,121);assert.equal(page.artifact_catalog.offset,offset);assert.equal(page.artifact_catalog.provider_catalog_complete,false);
+  if(snapshot)assert.equal(page.artifact_catalog.snapshot,snapshot);else snapshot=page.artifact_catalog.snapshot;
+  observed.push(...page.artifacts.map(x=>x.path));offset=page.artifact_catalog.next_offset;pages++;
+ }
+ assert.equal(pages,4);assert.equal(observed.length,121);assert.equal(new Set(observed).size,121);
+ console.log(JSON.stringify({native_named_artifact_catalog:true,observed_rows:121,pages:4,web_mcp_parity:true,provider_live_verified:false}));
  const payload={circleToken:pat,projects:[{name:"Independent",repository:"https://github.com/Example/Independent",circleProject:projects[1].slug}]};
  const temporary=await req("/public/session",undefined,"POST",payload);assert.equal(temporary.status,201,await temporary.clone().text());const session=await temporary.json();
  for(const [mode,accessToken] of [["web",savedWeb],["mcp",savedMcp]]){
@@ -267,5 +284,5 @@ try{
  await denied("/api/v1/projects",savedWeb);await rpc(savedMcp,"","external",401);
  await web(oldWeb,"Original");await rpc(oldMcp,"Original");
  assert.deepEqual(unexpected,[]);
- console.log(JSON.stringify({actual_bundled_workers:2,local_service_binding:true,legacy_web:true,legacy_mcp_external:true,legacy_mcp_browser:true,legacy_run_read:true,persistent_sqlite_restart:true,temporary_session_restart:true,saved_web_restart:true,saved_mcp_restart:true,independent_revocation:true,wrong_mode_denied:true,cross_project_denied:true,original_unchanged:true,external_network:false,provider_live_verified:false}));
+ console.log(JSON.stringify({actual_bundled_workers:2,local_service_binding:true,native_named_rpc:true,native_web_mcp_identity:true,legacy_web:true,legacy_mcp_external:true,legacy_mcp_browser:true,legacy_run_read:true,persistent_sqlite_restart:true,temporary_session_restart:true,saved_web_restart:true,saved_mcp_restart:true,independent_revocation:true,wrong_mode_denied:true,cross_project_denied:true,original_unchanged:true,external_network:false,provider_live_verified:false}));
 }finally{try{if(mf)await mf.dispose();}finally{rmSync(directory,{recursive:true,force:true});}}

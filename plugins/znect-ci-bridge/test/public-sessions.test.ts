@@ -2,6 +2,7 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {createHash} from "node:crypto";
 import {publicSessionFetch,PublicSessionStore,PublicQuotaStore,PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,type PublicSessionEnv} from "../src/public-sessions";
 import publicWorker from "../src/public-worker";
+import {markNativeResponse} from "../src/native-service";
 import {handleNativeArtifact} from "../src/native-artifact";
 import {publicLanding,publicDashboard,PUBLIC_SECURITY_SCRIPT} from "../src/public-ui";
 import {Script,runInNewContext} from "node:vm";
@@ -722,7 +723,7 @@ describe("public setup and two-mode navigation",()=>{
    if(req.method==="POST")expect(await req.json()).toEqual({jsonrpc:"2.0"});
    return Response.json({authenticated:true},{headers:{"set-cookie":"private=secret"}});
   });
-  f.env.LEGACY_BRIDGE={fetch:legacy};
+  f.env.LEGACY_BRIDGE={readNativeV2:async request=>markNativeResponse(await legacy(request))};
   const ok=await f.call("/api/v1/projects","GET",web);expect(ok.status).toBe(200);expect(ok.headers.has("set-cookie")).toBe(false);
   expect((await f.call("/mcp","POST",mcp,{jsonrpc:"2.0"})).status).toBe(200);
   expect((await f.call("/api/v1/projects","GET",mcp)).status).toBe(401);
@@ -786,7 +787,7 @@ describe("public legacy outage boundary",()=>{
    .mockResolvedValueOnce(new Response("private upstream body",{status:502,headers:{"content-type":"application/json","x-znect-upstream-http":"500","set-cookie":"private=secret"}}))
    .mockResolvedValueOnce(new Response("unclassified private error",{status:502,headers:{"content-type":"application/json","x-znect-upstream-http":"401"}}))
    .mockResolvedValueOnce(Response.json({runs:[]}));
-  f.env.LEGACY_BRIDGE={fetch:legacy};const path="/api/v1/runs?project_id=znect-build&connection_id=circleci-main&limit=1";
+  f.env.LEGACY_BRIDGE={readNativeV2:async request=>markNativeResponse(await legacy(request))};const path="/api/v1/runs?project_id=znect-build&connection_id=circleci-main&limit=1";
   const upstream=await f.call(path,"GET",key);expect(upstream.status).toBe(503);expect(await upstream.json()).toEqual({error:"circleci_upstream_error",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true});expect(upstream.headers.has("set-cookie")).toBe(false);
   const unknown=await f.call(path,"GET",key);expect(unknown.status).toBe(503);expect(await unknown.json()).toEqual({error:"legacy_bridge_unavailable"});
   const recovered=await f.call(path,"GET",key);expect(recovered.status).toBe(200);expect(await recovered.json()).toEqual({runs:[]});expect(legacy).toHaveBeenCalledTimes(3);expect(f.dispatch).not.toHaveBeenCalled();
@@ -900,7 +901,7 @@ describe("opt-in authenticated public binary download",()=>{
  const pid="123e4567-e89b-42d3-a456-426614174001",wid="123e4567-e89b-42d3-a456-426614174003",jid="123e4567-e89b-42d3-a456-426614174004";
  const path="build/app.apk",route="/api/v1/jobs/"+jid+"/artifact-download?"+new URLSearchParams({project_id:"project-1",connection_id:"circleci",artifact_path:path,execution:"0"});
  function binaryFixture(enabled=true){
-  const f=fixture(),legacy=vi.fn(async()=>Response.json({error:"legacy fixture must not receive native requests"},{status:403})),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false",LEGACY_BRIDGE:{fetch:legacy}};
+  const f=fixture(),legacy=vi.fn(async()=>Response.json({error:"legacy fixture must not receive native requests"},{status:403})),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_ARTIFACT_DOWNLOADS:enabled?"true":"false",LEGACY_BRIDGE:{readNativeV2:legacy}};
   const bytes=new Uint8Array([0,255,1,128]),cancel=vi.fn(),size=bytes.length*4;
   let etag='"provider-fixture-v1"',rangeBehavior="valid",storageQuery="signature=private";
   const provider=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{

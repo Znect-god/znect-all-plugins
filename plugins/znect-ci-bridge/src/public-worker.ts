@@ -1,6 +1,7 @@
 // Explicit separate entrypoint. No private bindings, cron or webhook routes; optional isolated OAuth delegation.
 import combined from "./index";
 import {BRIDGE_VERSION} from "./bridge-info";
+import {callNativeRead,NATIVE_SERVICE_ORIGIN,NATIVE_SERVICE_PROTOCOL} from "./native-service";
 import {PublicSessionStore,PublicQuotaStore,publicSessionFetch,type PublicSessionEnv,type PublicMcpDelegation} from "./public-sessions";
 import type {PublicOAuthEnv} from "./public-oauth";
 import {publicLanding,publicDashboard} from "./public-ui";
@@ -17,7 +18,7 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    const nativeWeb=native&&url.pathname==="/connect/web";
    return new Response(url.pathname==="/"?publicLanding(env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"?{mcp:env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED==="true"}:undefined):publicDashboard(url.pathname==="/connect/web"?"web":"mcp",env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"&&(url.pathname==="/connect/web"||env.PUBLIC_GITHUB_ACTIONS_MCP_ENABLED==="true")?{saved:env.PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED==="true",binary:nativeWeb&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true"}:undefined),{headers:{...headers,...(nativeWeb?{"content-security-policy":headers["content-security-policy"].replace("form-action 'none'","form-action 'self'"),"referrer-policy":"same-origin"}:{}),"content-type":"text/html; charset=utf-8"}});
   }
-  if(request.method==="GET"&&url.pathname==="/health"){let legacy_backend="not_configured";if(env.LEGACY_BRIDGE){legacy_backend="unavailable";try{const r=await env.LEGACY_BRIDGE.fetch(new Request("https://legacy-bridge.internal/health",{redirect:"manual"}));if(r.ok){const data=await r.json() as {service?:string;status?:string};if(data.service==="znect-ci-bridge"&&data.status==="ok")legacy_backend="available";}else await r.body?.cancel();}catch{}}return Response.json({legacy_backend,service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions",configured_source_sha:typeof env.ZNECT_PUBLIC_SOURCE_SHA==="string"&&/^[a-f0-9]{40}$/.test(env.ZNECT_PUBLIC_SOURCE_SHA)?env.ZNECT_PUBLIC_SOURCE_SHA:null},{headers});}
+  if(request.method==="GET"&&url.pathname==="/health"){let legacy_backend="not_configured";if(env.LEGACY_BRIDGE){legacy_backend="unavailable";try{const r=await callNativeRead(env.LEGACY_BRIDGE,new Request(NATIVE_SERVICE_ORIGIN+"/health",{redirect:"manual"}));if(r.ok){const data=await r.json() as {service?:string;status?:string;product_version?:string;native_protocol?:string};if(data.service==="znect-ci-bridge"&&data.status==="ok"&&data.product_version===BRIDGE_VERSION&&data.native_protocol===NATIVE_SERVICE_PROTOCOL)legacy_backend="available";}else await r.body?.cancel();}catch{}}return Response.json({legacy_backend,service:"znect-ci-bridge-public",product_version:BRIDGE_VERSION,status:"ok",mode:"isolated-sessions",configured_source_sha:typeof env.ZNECT_PUBLIC_SOURCE_SHA==="string"&&/^[a-f0-9]{40}$/.test(env.ZNECT_PUBLIC_SOURCE_SHA)?env.ZNECT_PUBLIC_SOURCE_SHA:null},{headers});}
   // Explicit allowlist is enforced by publicSessionFetch. Construct a fresh
   // environment with ONLY this session's config and the per-key limiter.
   // Never spread the actual deployment environment into the private handler.

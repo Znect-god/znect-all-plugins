@@ -3,7 +3,7 @@ import {matchesOAuthParent} from "./streamguard-oauth-gate";
 import {parsePublicGithubInput,publicGithubReadPath,type PublicGithubInput} from "./github-actions-config.mjs";
 import {GithubActionsMetadataReader,GithubActionsReadError} from "./providers/github-actions.mjs";
 import {NetworkBudget} from "./network-budget";
-// Public sessions remain isolated; optional owner-hosted legacy backend authenticates its own keys.
+// Public sessions remain isolated; optional native owner service authenticates its own keys.
 import {seal,unseal,sealGithubSession,unsealGithubSession,validateSetup,verifyProjects,VerificationError} from "./managed-setup";
 import {parseProjectRegistry} from "./registry";
 import {safeEqual,redactKnownSecrets,type ArtifactTransferAdmission} from "./security";
@@ -11,6 +11,7 @@ import {createArtifactAdmission,artifactTransferRoute,boundedQuotaJson as body,P
 export {PUBLIC_DAILY_QUOTA,PUBLIC_ARTIFACT_LIMITS,PublicQuotaStore} from "./artifact-admission";
 import {directCredential,isDirectCredential,directRegistry,DirectProviderError} from "./public-direct";
 import {discoveryInput,discoverCatalog,DiscoveryError} from "./project-discovery";
+import {callNativeRead,nativeWebReadAllowed,nativeMcpReadAllowed,NATIVE_SERVICE_ORIGIN,type NativeReadService} from "./native-service";
 type Config=ReturnType<typeof validateSetup>&{PUBLIC_MANUAL_WEB_ALIAS?:string;PUBLIC_MANUAL_MCP_ALIAS?:string;DIRECT_CATALOG_COMPLETE?:boolean;ZNECT_GITHUB_ACTIONS_ENABLED?:"true";ZNECT_GITHUB_ACTIONS_CREDENTIALS?:string};
 type Limiter={limit(options:{key:string}):Promise<{success:boolean}>};
 export interface PublicSessionEnv {
@@ -23,8 +24,8 @@ export interface PublicSessionEnv {
  PUBLIC_GITHUB_ACTIONS_MCP_ENABLED?:string;
  PUBLIC_GITHUB_ACTIONS_SAVED_ENABLED?:string;
  PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS?:string;
- // Only the owner-hosted candidate has this service binding. No secrets copied.
- LEGACY_BRIDGE?:{fetch(request:Request):Promise<Response>};
+ // Historical binding name, native named RPC protocol only. No secrets copied.
+ LEGACY_BRIDGE?:NativeReadService;
 }
 const hex=/^[a-f0-9]{64}$/,tokenPattern=/^([a-f0-9]{64})\.([a-f0-9]{64})$/;
 const SHORT=60*60*1000,LONG=7*24*60*60*1000;
@@ -234,18 +235,17 @@ export async function legacyRead(request:Request,env:PublicSessionEnv,mode:"web"
  const invalid=()=>json({error:"bridge_key_not_registered_or_expired"},401);
  if(!env.LEGACY_BRIDGE||!hex.test(supplied)||supplied===env.PUBLIC_SESSION_KEY)return invalid();
  const source=new URL(request.url);
- const webPath=/^\/api\/v1\/(?:projects|status|report|runs|events|event-correlations|(?:runs|diagnostics)\/[a-f0-9-]{36}|jobs\/[a-f0-9-]{36}(?:\/(?:details|logs|tests|artifacts|artifact))?)$/i;
- if(mode==="web"&&(request.method!=="GET"||!webPath.test(source.pathname)))return invalid();
- if(mode==="mcp"&&(!["/mcp","/browser/mcp"].includes(source.pathname)||!["GET","POST","DELETE"].includes(request.method)||source.search))return invalid();
+ if(mode==="web"&&!nativeWebReadAllowed(source.pathname,request.method,source.search))return invalid();
+ if(mode==="mcp"&&!nativeMcpReadAllowed(source.pathname==="/browser/mcp"?"/mcp":source.pathname,request.method,source.search))return invalid();
  const blocked=await quota(env,"read");if(blocked)return blocked;
- const target=new URL("https://legacy-bridge.internal");
+ const target=new URL(NATIVE_SERVICE_ORIGIN);
  target.pathname=mode==="mcp"?"/mcp":source.pathname;
  target.search=source.search;
  const headers=new Headers({Authorization:"Bearer "+supplied});
  for(const name of ["accept","content-type","mcp-protocol-version","mcp-session-id","mcp-method","mcp-name","last-event-id"]){const v=request.headers.get(name);if(v)headers.set(name,v);}
  // No cookies, Access assertions, forwarded identity, arbitrary destinations or redirects.
  try{
-  const result=await env.LEGACY_BRIDGE.fetch(new Request(new Request(target,request),{headers,redirect:"manual"}));
+  const result=await callNativeRead(env.LEGACY_BRIDGE,new Request(new Request(target,request),{headers,redirect:"manual"}));
   if(result.status===401){await result.body?.cancel().catch(()=>{});return invalid();}
   if(result.status===429){const retry=result.headers.get("retry-after");await result.body?.cancel().catch(()=>{});const response=json({error:"rate_limited"},429);if(retry&&/^\d{1,8}$/.test(retry))response.headers.set("retry-after",retry);return response;}
   const type=result.headers.get("content-type")||"";

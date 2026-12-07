@@ -133,8 +133,10 @@ jobs:
         run: |
           mapfile -d '' -t bundles < <(find "$RUNNER_TEMP/public-worker" -maxdepth 1 -type f -name '*.js' -print0)
           test "${#bundles[@]}" -eq 1
-          node scripts/workerd-legacy-persistence-smoke.mjs "${bundles[0]}" "$RUNNER_TEMP/combined-worker/index.js"
-          node research/e9/native-service-entrypoint-workerd.mjs "${bundles[0]}" "$RUNNER_TEMP/combined-worker/index.js"
+          npx --no-install wrangler deploy src/native-owner-worker.ts --dry-run --outdir "$RUNNER_TEMP/native-owner-worker"
+          mapfile -d '' -t owner_bundles < <(find "$RUNNER_TEMP/native-owner-worker" -maxdepth 1 -type f -name '*.js' -print0)
+          test "${#owner_bundles[@]}" -eq 1
+          node scripts/workerd-legacy-persistence-smoke.mjs "${bundles[0]}" "${owner_bundles[0]}"
           node scripts/fixture-buffering-probe.mjs
 
       - name: Observe existing public health (informational, no credentials)
