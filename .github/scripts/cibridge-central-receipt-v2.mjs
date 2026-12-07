@@ -31,6 +31,46 @@ export function validateCentralGrant(q,now=Date.now()){
  require(Number.isFinite(now)&&a<=now&&now<b&&b-a<=20*60*1000,"invalid_request");
  return q;
 }
+// Separate metadata-only discovery grant. Never requests artifact bodies.
+export function validateCentralDiscoveryGrant(q,now=Date.now()){
+ const k="operation,request_id,source_sha,source_commit,source_tree,source_subtree,recipe_sha,build_request_id,workflow_sha256,job_sha256,run_not_before,run_not_after,not_before,not_after";
+ require(keys(q,k)&&q.operation==="web_staging_central_v2_discover"&&date(q.run_not_before)&&date(q.run_not_after),"invalid_request");
+ const a=Date.parse(q.run_not_before),b=Date.parse(q.run_not_after);
+ require(a<b&&b-a<=20*60*1000&&b<=now,"invalid_request");
+ const {run_not_before,run_not_after,...rest}=q;
+ validateCentralGrant({...rest,operation:"web_staging_central_v2",run_sha256:"0".repeat(64),artifact_path:"cibridge-acceptance-report/summary.json",execution:null},now);
+ return q;
+}
+export async function discoverCentralV2({read,rpc,scope,list,grant}){
+ require(Array.isArray(list?.runs)&&list.runs.length<=30&&list.response_truncated!==true);
+ const a=Date.parse(grant.run_not_before),b=Date.parse(grant.run_not_after);
+ const candidates=list.runs.filter(r=>UUID.test(r?.id||"")&&(r.commitSha===grant.recipe_sha||(Date.parse(r.createdAt)>=a&&Date.parse(r.createdAt)<=b&&(r.branch===undefined||r.branch==="main"))));
+ require(candidates.length>0&&candidates.length<=5&&new Set(candidates.map(r=>r.id)).size===candidates.length,"no_evidence");
+ const locate=(d,id)=>{
+  require(d?.run?.id===id&&d.response_truncated!==true&&Array.isArray(d.workflows));
+  const found=[];for(const w of d.workflows)if(UUID.test(w?.workflow?.id||"")&&idHash(w.workflow.id)===grant.workflow_sha256)for(const j of w.jobs||[])if(UUID.test(j?.id||"")&&idHash(j.id)===grant.job_sha256)found.push({job:j.id,workflow:w.workflow.id});
+  require(found.length<=1);return found[0];
+ };
+ const matches=[];
+ for(const r of candidates){
+  const d=await read("/api/v1/runs/"+r.id);const match=locate(d,r.id);
+  if(match)matches.push({r,d,...match});
+ }
+ require(matches.length===1,"no_evidence");const x=matches[0];
+ require(success(x.r.status));
+ const run_id=x.r.id,job_id=x.job,base="/api/v1/jobs/"+job_id;
+ const md=await rpc("get_run_details",{...scope,run_id}),match=locate(md,run_id);
+ require(match?.job===job_id&&match.workflow===x.workflow);
+ const observed=[x.r.commitSha,x.d.run.commitSha,md.run.commitSha].filter(v=>v!==undefined&&v!==null&&v!=="");
+ require(observed.every(v=>v===grant.recipe_sha));
+ const identity=v=>v?.job_id===job_id&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true;
+ const [wj,mj]=await Promise.all([read(base),rpc("get_job_details",{...scope,job_id})]);
+ require([wj,mj].every(v=>identity(v)&&v.job?.id===job_id&&v.job.workflowId===x.workflow&&success(v.job.status)));
+ const [wl,ml]=await Promise.all([read(base+"/artifacts"),rpc("list_job_artifacts",{...scope,job_id})]);
+ const pick=v=>{require(identity(v)&&Array.isArray(v.artifacts));const hits=v.artifacts.filter(y=>pathOk(y?.path));require(hits.length===1&&!hits[0].url&&!hits[0].download_url);const z=hits[0];require(z.execution==null||Number.isSafeInteger(z.execution)&&z.execution>=0&&z.execution<=10000);return {artifact_path:z.path,execution:z.execution??null};};
+ const p=pick(wl),q=pick(ml);require(p.artifact_path===q.artifact_path&&p.execution===q.execution);
+ return {...p,run_sha256:idHash(run_id),workflow_sha256:grant.workflow_sha256,job_sha256:grant.job_sha256,provider_catalog_recipe_verified:observed.length>0,job_status:"success",candidates_checked:candidates.length,metadata_only:true,artifact_reads:0};
+}
 export function verifyCentralSummary(text,q){
  require(typeof text==="string"&&text.length>0&&Buffer.byteLength(text,"utf8")<=16000);
  let v;try{v=JSON.parse(text);}catch{throw Error("identity_mismatch");}
@@ -96,6 +136,18 @@ export async function centralReceiptSelfTest(exercise){
  const hidden=await verifyCentralV2({...opts,list:{runs:[{id:run,status:"success"}]},read:async p=>p.includes("/runs/")?{...detail,run:{id:run}}:read(p),rpc:async n=>n==="get_run_details"?{...detail,run:{id:run}}:rpc(n)});assert(!hidden.provider_catalog_recipe_verified&&hidden.recipe_verified);
  for(const [name,mutate] of [["get_run_details",d=>({...d,run:{...d.run,commitSha:"f".repeat(40)}})],["get_run_details",d=>({...d,workflows:[]})],["get_job_details",d=>({...d,job:{...d.job,status:"failed"}})],["get_job_details",d=>({...d,project_id:"foreign"})],["list_job_artifacts",d=>({...d,artifacts:[...d.artifacts,...d.artifacts]})],["list_job_artifacts",d=>({...d,artifacts:[{...d.artifacts[0],url:"https://invalid.invalid"}]})],["get_job_artifact",d=>({...d,truncated:true})],["get_job_artifact",d=>({...d,execution:1})],["get_job_artifact",d=>({...d,content:"wrong"})]])await assert.rejects(()=>verifyCentralV2({...opts,rpc:async n=>{const d=await rpc(n);return n===name?mutate(d):d;}}),/identity_mismatch/);
  await assert.rejects(()=>verifyCentralV2({...opts,list:{runs:[...list.runs,...list.runs]}}),/no_evidence/);
+ const {run_sha256,artifact_path,execution,...common}=q;
+ const dq={...common,operation:"web_staging_central_v2_discover",run_not_before:"2026-12-07T00:55:00Z",run_not_after:"2026-12-07T01:03:00Z"};
+ assert.equal(validateCentralDiscoveryGrant(dq,now),dq);
+ assert.throws(()=>validateCentralDiscoveryGrant({...dq,run_sha256},now),/invalid_request/);
+ assert.throws(()=>validateCentralDiscoveryGrant({...dq,run_not_before:"2026-12-07T00:00:00Z"},now),/invalid_request/);
+ const dr=async p=>{assert(!p.endsWith("/artifact"));return read(p);},dm=async n=>{assert(n!=="get_job_artifact");return rpc(n);};
+ const disc=await discoverCentralV2({...opts,read:dr,rpc:dm,grant:dq});
+ assert(disc.metadata_only&&disc.artifact_reads===0&&disc.run_sha256===q.run_sha256&&disc.artifact_path===q.artifact_path&&disc.execution===q.execution);
+ await assert.rejects(()=>discoverCentralV2({...opts,read:dr,rpc:dm,grant:{...dq,job_sha256:"0".repeat(64)}}),/no_evidence/);
+ await assert.rejects(()=>discoverCentralV2({...opts,read:dr,rpc:async n=>n==="list_job_artifacts"?{...a,artifacts:[...a.artifacts,...a.artifacts]}:dm(n),grant:dq}),/identity_mismatch/);
+ await assert.rejects(()=>discoverCentralV2({...opts,list:{runs:[...list.runs,...list.runs]},read:dr,rpc:dm,grant:dq}),/no_evidence/);
+ console.log("P5 2.0 bounded exact workflow/job metadata discovery fixtures PASS");
  if(exercise)await exercise({q,scope,list,read,rpc,detail,j,a,x});
  console.log("P5 2.0 central receipt: strict grant, canonical summary, 21 stages, scoped Web/MCP parity and negative controls PASS");
 }
