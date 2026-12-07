@@ -1,6 +1,12 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-native-2-0-export-inspect-20261207-01",
-  "retired_receipt_run": 47770146048,
-  "reason": "Read-only exact native version metadata inspection PASS; both module hashes and existing namespace metadata match. All four versions omit exports; RPC version override unsupported. No activation; ordered native acceptance and rollback plan required."
+  "operation": "native_owner_identity_preview",
+  "request_id": "owner-native-2-0-identity-preview-20261207-01",
+  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
+  "engineering_run": 47768080525,
+  "baseline_version": "459327a0-7e85-4be2-9d71-3a3726cbb199",
+  "baseline_deployment": "1139f7e4-3d8a-4316-9f44-63431e5ebcf6",
+  "candidate_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
+  "public_version": "605e3e1d-34f4-439f-ab51-e6ed877499a5",
+  "public_deployment": "3123e14c-520a-450b-8f89-61a3ebd7b92d",
+  "prepared_sha": "c1146f562ab39799f7d7eaa309dbe665c4652e1b"
 }
