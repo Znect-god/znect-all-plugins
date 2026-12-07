@@ -54,11 +54,38 @@ function resourceProof(a,b){
  return fp;
 }
 function identity(w,m){need(w?.product_version==="2.0.0"&&m?.product_version==="2.0.0"&&w.active_mode==="standard"&&m.active_mode==="mcp"&&w.client_authentication==="verified_for_this_request"&&m.client_authentication==="verified_for_this_request","wrong_runtime");}
+// Read only bounded error metadata; never emit the provider message or raw response.
+async function errorInfo(r){
+ const out={http:r.status,code:null,classification:null,upstream_http:null};
+ if(!r.headers.get("content-type")?.includes("application/json")){await r.body?.cancel();return out;}
+ let reader;
+ try{
+  reader=r.body?.getReader();if(!reader)return out;let size=0;const chunks=[];
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8192)return out;chunks.push(value);}
+  const x=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const allowed=new Set(["job_detail_unavailable","job_detail_identity","job_project_ownership","job_workflow_ownership","job_provider_not_found","job_provider_auth","job_provider_budget","job_provider_rate_limit","job_artifact_legacy_limit","job_artifact_inventory_limit","job_artifact_metadata","job_artifact_pagination","job_artifact_ownership","artifact_catalog_snapshot_changed","artifact_catalog_identity_invalid"]);
+  if(allowed.has(x.code))out.code=x.code;
+  // The earlier exact candidate predates the new fixed error codes.
+  const messages=new Map([
+   ["CircleCI job returned more than 100 artifacts; refusing an unbounded response.","legacy_artifact_limit"],
+   ["CircleCI API v3 returned an invalid artifacts collection.","artifact_metadata"],
+   ["Artifact inventory exceeds the bounded collection limit.","inventory_shape_or_limit"],
+   ["Invalid or duplicate artifact inventory identity.","artifact_metadata"],
+   ["Invalid CircleCI legacy artifact pagination.","artifact_pagination"],
+   ["CircleCI legacy artifact pagination limit.","artifact_pagination"],
+   ["CircleCI legacy artifact job identity mismatch.","artifact_ownership"],
+   ["CircleCI legacy artifact job scope mismatch.","artifact_ownership"]
+  ]);
+  if(messages.has(x.error))out.classification=messages.get(x.error);
+  if(x.provider_error==="circleci_upstream_error"&&Number.isInteger(x.upstream_http)&&x.upstream_http>=500&&x.upstream_http<=599)out.upstream_http=x.upstream_http;
+ }catch{}finally{if(reader)try{await reader.cancel();}catch{}}
+ return out;
+}
 const rpcBody=(name,args)=>({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args,_meta:{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}});
 const tools=new Set(["get_bridge_info","list_projects","list_recent_runs","get_run_details","get_job_details","list_job_artifacts","get_job_artifact","get_job_logs"]);
 const route=/^\/api\/v1\/(?:bridge|projects|runs(?:\/[a-f0-9-]{36})?|jobs\/[a-f0-9-]{36}(?:\/(?:artifacts|artifact|logs))?)$/i;
 function makeClient(web,mcp){
- const deadline=Date.now()+420000;let webCalls=0,mcpCalls=0;
+ const deadline=Date.now()+420000;let webCalls=0,mcpCalls=0,lastFailure=null;
  async function call(path,params,token,body,expected=[200]){
   need((body?path==="/mcp"&&tools.has(body.params.name):route.test(path)),"route_denied");
   need(Date.now()<deadline,"audit_deadline");
@@ -66,15 +93,18 @@ function makeClient(web,mcp){
   const url=new URL(path,origin);for(const [k,v] of Object.entries(params||{}))url.searchParams.set(k,String(v));need(url.origin===origin,"origin_denied");
   const headers={Accept:"application/json, text/event-stream","Cloudflare-Workers-Version-Overrides":worker+'="'+next+'"',...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json","MCP-Protocol-Version":"2026-07-28","Mcp-Method":"tools/call","Mcp-Name":body.params.name}:{})};
   const r=await fetch(url,{method:body?"POST":"GET",headers,...(body?{body:JSON.stringify(body)}:{}),redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(Math.max(1,Math.min(45000,deadline-Date.now())))});
-  if(!expected.includes(r.status)){await r.body?.cancel();throw Error("bridge_http_"+r.status);}
-  if(expected.length>1){await r.body?.cancel();return r.status;}
+  if(!expected.includes(r.status)){lastFailure={route:body?body.params.name:path.replace(/[a-f0-9-]{36}/ig,"JOB"),...await errorInfo(r)};throw Error("bridge_http_"+r.status);}
+  if(expected.length>1){
+   if(expected.includes(200)){if(r.status===200){await r.body?.cancel();return {http:200,code:null,classification:null,upstream_http:null};}return errorInfo(r);}
+   await r.body?.cancel();return r.status;
+  }
   const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;need(n<=1000000,"response_limit");chunks.push(chunk);}
   const raw=Buffer.concat(chunks).toString("utf8");need(!raw.includes(web)&&!raw.includes(mcp),"secret_leak");
   if(r.headers.get("content-type")?.includes("text/event-stream")){for(const line of raw.split(/\r?\n/)){if(line.startsWith("data:")){const d=JSON.parse(line.slice(5));if(d.id===1)return d;}}throw Error("mcp_response_missing");}
   return JSON.parse(raw);
  }
  async function rpc(name,args){const d=await call("/mcp",{},mcp,rpcBody(name,args));need(d.id===1&&!d.error&&!d.result?.isError&&typeof d.result?.content?.[0]?.text==="string","mcp_error");return JSON.parse(d.result.content[0].text);}
- return {read:(path,args)=>call(path,args,web),rpc,legacy:(path,args)=>call(path,args,web,undefined,[200,502]),negative:async()=>{need(await call("/api/v1/projects",{},null,undefined,[401,403])===401,"anonymous_web");need(await call("/api/v1/projects",{},mcp,undefined,[401,403])===401,"wrong_mode_web");need(await call("/mcp",{},web,rpcBody("list_projects",{}),[401,403])===401,"wrong_mode_mcp");need(await call("/mcp",{},null,rpcBody("list_projects",{}),[401,403])===401,"anonymous_mcp");},counts:()=>({web:webCalls,mcp:mcpCalls})};
+ return {read:(path,args)=>call(path,args,web),rpc,legacy:(path,args)=>call(path,args,web,undefined,[200,502]),negative:async()=>{need(await call("/api/v1/projects",{},null,undefined,[401,403])===401,"anonymous_web");need(await call("/api/v1/projects",{},mcp,undefined,[401,403])===401,"wrong_mode_web");need(await call("/mcp",{},web,rpcBody("list_projects",{}),[401,403])===401,"wrong_mode_mcp");need(await call("/mcp",{},null,rpcBody("list_projects",{}),[401,403])===401,"anonymous_mcp");},counts:()=>({web:webCalls,mcp:mcpCalls}),lastFailure:()=>lastFailure};
 }
 async function main(){
  if(process.argv[2]==="--self-test"){
@@ -85,6 +115,12 @@ async function main(){
   allocation({deployments:[{id:G.baseline_deployment,versions:oldOnly().versions}]},G.baseline_deployment);count++;
   allocation({deployments:[{id:G.baseline_deployment,versions:zero().versions}]},G.baseline_deployment,true);count++;
   let denied=false;try{allocation({deployments:[{id:G.baseline_deployment,versions:[{version_id:next,percentage:100}]}]},G.baseline_deployment);}catch{denied=true;}check(()=>denied);
+  const overflow=await errorInfo(Response.json({code:"job_detail_unavailable",error:"CircleCI job returned more than 100 artifacts; refusing an unbounded response."},{status:502}));
+  check(()=>overflow.classification==="legacy_artifact_limit"&&overflow.upstream_http===null);
+  const unknown=await errorInfo(Response.json({code:"private_raw_code",error:"private raw data",upstream_http:503},{status:502}));
+  check(()=>unknown.code===null&&unknown.classification===null&&unknown.upstream_http===null);
+  const outage=await errorInfo(Response.json({provider_error:"circleci_upstream_error",upstream_http:503},{status:502}));
+  check(()=>outage.upstream_http===503);
   console.log("NATIVE_CATALOG_FIXTURES "+count+"/"+count+" PASS");return;
  }
  guard();need(process.argv.length===2,"argument_denied");
@@ -116,11 +152,11 @@ async function main(){
   // No fallback or automatic retry when the native candidate does not identify itself.
   identity(await c.read("/api/v1/bridge",{}),await c.rpc("get_bridge_info",{}));pass("native_2_0_existing_keys");
   await c.negative();pass("anonymous_and_wrong_mode_denied");
-  result.evidence=await audit(c);need(result.evidence.complete,"catalog_text_log_acceptance_incomplete");pass("paired_catalog_text_log");
+  result.evidence=await audit(c,e=>{result.evidence=e;});need(result.evidence.complete,"catalog_text_log_acceptance_incomplete");pass("paired_catalog_text_log");
   await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));need(await resources()===fp,"resource_drift");pass("resources_unchanged");
  }catch(e){result.failure=safe(e);}
  finally{
-  if(c)result.calls=c.counts();
+  if(c){result.calls=c.counts();if(c.lastFailure())result.http_failure=c.lastFailure();}
   if(stage){
    try{
     await call(script+"/deployments?per_page=1").then(x=>allocation(x,stage,true));

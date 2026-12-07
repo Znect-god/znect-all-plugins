@@ -42,7 +42,7 @@ function textCandidate(rows){
 
 function jobRefs(body,run){need(body?.run?.id===run&&Array.isArray(body.workflows),"run_detail_identity");const rows=[];for(const w of body.workflows){need(uuid(w.workflow?.id)&&Array.isArray(w.jobs),"workflow_shape");for(const j of w.jobs){need(uuid(j.id),"job_identity");rows.push([w.workflow.id,j.id]);}}need(new Set(rows.map(x=>JSON.stringify(x))).size===rows.length,"job_duplicate");return rows;}
 
-async function audit(client){
+async function audit(client,onEvidence=()=>{}){
  const wc=await client.read("/api/v1/projects",{}),mc=await client.rpc("list_projects",{}),scope=scopeOf(wc);
  need(equal(scope,scopeOf(mc)),"scope_transport_mismatch");
  const ar=await client.read("/api/v1/runs",{...scope,limit:30}),br=await client.rpc("list_recent_runs",{...scope,limit:30});
@@ -51,21 +51,24 @@ async function audit(client){
  const chosen=["failed","success"].map(status=>ar.runs.find(r=>r.status===status));need(chosen.every(Boolean),"run_fixture_missing");
  const jobs=[];for(const r of chosen){const a=await client.read("/api/v1/runs/"+r.id,scope),b=await client.rpc("get_run_details",{...scope,run_id:r.id}),x=jobRefs(a,r.id),y=jobRefs(b,r.id);need(equal(x,y),"job_transport_mismatch");for(const [,id] of x)if(jobs.length<4&&!jobs.includes(id))jobs.push(id);}
  need(jobs.length>0,"job_fixture_missing");
- const report={runs:ar.runs.length,run_details:chosen.length,catalogs:[],text_verified:false,log_verified:false,large_catalog_verified:false,complete:false};
+ const report={runs:ar.runs.length,run_details:chosen.length,catalogs:[],text_verified:false,log_verified:false,large_catalog_verified:false,complete:false};const observe=()=>onEvidence(JSON.parse(JSON.stringify(report)));observe();
  for(const job of jobs){
   // The legacy request is a diagnostic control on the native 2.0 candidate only.
   // Never send provider traffic to the old runtime or retry auth/throttle errors.
   const legacy=await client.legacy("/api/v1/jobs/"+job+"/artifacts",scope);
-  need(legacy===200||legacy===502,"legacy_catalog_status");
+  need(legacy?.http===200||legacy?.http===502,"legacy_catalog_status");
+  const itemReport={legacy_http:legacy.http,legacy_code:legacy.code??null,legacy_class:legacy.classification??null,legacy_upstream_http:legacy.upstream_http??null};
+  report.catalogs.push(itemReport);observe();
+  need(legacy.upstream_http===null||legacy.upstream_http===undefined,"typed_provider_outage");
   const c=await pairedCatalog(client,scope,job);
-  const p=c.fixed;report.catalogs.push({legacy_http:legacy,pages:c.pages,observed_rows:p.observed_total,source_rows:p.source_observed_rows,excluded_rows:p.excluded_rows,coverage:p.coverage});
+  const p=c.fixed;Object.assign(itemReport,{pages:c.pages,observed_rows:p.observed_total,source_rows:p.source_observed_rows,excluded_rows:p.excluded_rows,coverage:p.coverage});observe();
   if(p.source_observed_rows>100&&p.provider_pagination_verified&&p.observed_total===c.rows.length)report.large_catalog_verified=true;
   const item=textCandidate(c.rows);
   if(!report.text_verified&&item&&(p.source_observed_rows<=100||p.provider_pagination_verified)){
    const params={...scope,artifact_path:item.path,...(item.execution===undefined?{}:{execution:item.execution}),max_chars:4000};
    const a=await client.read("/api/v1/jobs/"+job+"/artifact",params),b=await client.rpc("get_job_artifact",{...params,job_id:job});
    need(a.job_id===job&&b.job_id===job&&a.artifact_path===item.path&&b.artifact_path===item.path&&typeof a.content==="string"&&a.content.length>0&&a.content.length<=4000&&a.content===b.content&&a.truncated===b.truncated&&a.execution===b.execution&&(item.execution===undefined||a.execution===item.execution),"artifact_text_parity");
-   report.text_verified=true;report.text_chars=a.content.length;report.text_truncated=a.truncated===true;
+   report.text_verified=true;report.text_chars=a.content.length;report.text_truncated=a.truncated===true;observe();
   }
   if(!report.log_verified){
    const a=await client.read("/api/v1/jobs/"+job,scope),b=await client.rpc("get_job_details",{...scope,job_id:job});
@@ -73,12 +76,12 @@ async function audit(client){
    const steps=x=>(x.job.steps||[]).flatMap(s=>(s.actions||[]).map(t=>({step:t.stepNumber,execution:s.execution,exitCode:t.exitCode}))).filter(t=>Number.isSafeInteger(t.step)&&t.step>=0&&Number.isSafeInteger(t.execution)&&t.execution>=0);
    const x=steps(a),y=steps(b);need(equal(x,y),"job_steps_parity");
    if(x.length){const step=x.find(s=>s.exitCode!==undefined&&s.exitCode!==0)||x[0],args={...scope,step_num:step.step,execution:step.execution,stream:"stdout",max_chars:4000};
-    const l=await client.read("/api/v1/jobs/"+job+"/logs",args),m=await client.rpc("get_job_logs",{...args,job_id:job});need(l.job_id===job&&m.job_id===job&&typeof l.output==="string"&&l.output.length<=4000&&l.output===m.output&&l.truncated===m.truncated,"log_parity");if(l.output.length){report.log_verified=true;report.log_chars=l.output.length;report.log_truncated=l.truncated===true;}
+    const l=await client.read("/api/v1/jobs/"+job+"/logs",args),m=await client.rpc("get_job_logs",{...args,job_id:job});need(l.job_id===job&&m.job_id===job&&typeof l.output==="string"&&l.output.length<=4000&&l.output===m.output&&l.truncated===m.truncated,"log_parity");if(l.output.length){report.log_verified=true;report.log_chars=l.output.length;report.log_truncated=l.truncated===true;observe();}
    }
   }
   if(report.text_verified&&report.log_verified&&report.large_catalog_verified)break;
  }
- report.complete=report.text_verified&&report.log_verified&&report.large_catalog_verified;return report;
+ report.complete=report.text_verified&&report.log_verified&&report.large_catalog_verified;observe();return report;
 }
 
 async function selfTest(){
