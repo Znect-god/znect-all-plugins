@@ -526,6 +526,41 @@ describe("legacy migration and conditional revocation",()=>{
 });
 
 
+describe("public dashboard credential selection stays independent of temporary session cache",()=>{
+ function harness(mode:"web"|"mcp"){
+  const pair=(prefix:string)=>({webToken:prefix.repeat(64)+"."+"b".repeat(64),mcpToken:prefix.repeat(64)+"."+"c".repeat(64),expiresAt:new Date(Date.now()+3600000).toISOString()});
+  let cached:ReturnType<typeof pair>|null=pair("a");
+  const original=cached,clear=vi.fn(()=>{cached=null;});
+  const input={value:""},choice={checked:true},status={textContent:""},listeners=new Map<string,(()=>void)[]>();
+  const button=(name:string)=>({addEventListener:(_event:string,fn:()=>void)=>{listeners.set(name,[...(listeners.get(name)||[]),fn]);},click:vi.fn(()=>{for(const fn of listeners.get(name)||[])fn();})});
+  const connect=button("connect"),disconnect=button("disconnect");
+  let pageShow:((e:{persisted:boolean})=>void)|undefined,tick:(()=>void)|undefined;
+  const elements:Record<string,unknown>={[mode==="web"?"token":"mcp-token"]:input,[mode==="web"?"connect":"mcp-connect"]:connect,[mode==="web"?"disconnect":"mcp-disconnect"]:disconnect,"public-tab-status":status,"public-provider-token":choice};
+  const source=[...publicDashboard(mode).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.includes("function restore()")&&s.includes("znectPublicTab")&&s.includes("public-tab-status"));
+  expect(source).toBeTruthy();
+  runInNewContext(source!,{document:{getElementById:(id:string)=>elements[id],documentElement:{lang:"en"}},location:{pathname:"/connect/"+mode},window:{znectPublicTab:{read:()=>cached,clear},addEventListener:(event:string,fn:(e:{persisted:boolean})=>void)=>{if(event==="pageshow")pageShow=fn;}},Date,setInterval:(fn:()=>void)=>{tick=fn;}});
+  return {input,choice,status,connect,disconnect,clear,original,read:()=>cached,expire:()=>{cached=null;},replace:()=>{cached=pair("d");return cached;},pageShow:()=>pageShow!({persisted:true}),tick:()=>tick!()};
+ }
+ it.each(["web","mcp"] as const)("preserves saved and direct %s choices, and never clears the independent temporary cache",mode=>{
+  const h=harness(mode),paired=mode==="web"?h.original.webToken:h.original.mcpToken;
+  expect(h.input.value).toBe(paired);expect(h.choice.checked).toBe(false);expect(h.connect.click).toHaveBeenCalledTimes(1);
+  const saved="e".repeat(64);h.input.value=saved;h.connect.click();
+  h.pageShow();expect(h.input.value).toBe(saved);expect(h.connect.click).toHaveBeenCalledTimes(2);
+  h.disconnect.click();expect(h.clear).not.toHaveBeenCalled();expect(h.read()).toEqual(h.original);
+  h.choice.checked=true;h.input.value="fixture-direct-alpha";h.connect.click();
+  h.pageShow();expect(h.input.value).toBe("fixture-direct-alpha");expect(h.choice.checked).toBe(true);
+  h.disconnect.click();expect(h.clear).not.toHaveBeenCalled();expect(h.read()).toEqual(h.original);
+  h.input.value=saved;h.choice.checked=false;h.connect.click();h.expire();h.tick();
+  expect(h.disconnect.click).toHaveBeenCalledTimes(2);expect(h.clear).not.toHaveBeenCalled();
+ });
+ it.each(["web","mcp"] as const)("clears only the selected paired %s generation and preserves a replacement",mode=>{
+  const h=harness(mode);const replacement=h.replace();h.tick();
+  expect(h.disconnect.click).toHaveBeenCalledTimes(1);expect(h.clear).not.toHaveBeenCalled();expect(h.read()).toEqual(replacement);
+  h.input.value=mode==="web"?replacement.webToken:replacement.mcpToken;h.choice.checked=false;h.connect.click();
+  h.disconnect.click();expect(h.clear).toHaveBeenCalledTimes(1);expect(h.read()).toBeNull();
+ });
+});
+
 describe("direct CircleCI provider access without registration",()=>{
  const org="123e4567-e89b-42d3-a456-426614174010",owner="123e4567-e89b-42d3-a456-426614174011",alpha="123e4567-e89b-42d3-a456-426614174012",beta="123e4567-e89b-42d3-a456-426614174013";
  function provider(){
