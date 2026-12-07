@@ -540,6 +540,44 @@ describe("direct CircleCI provider access without registration",()=>{
    throw Error("unexpected provider path");
   });
  }
+ it.each(["web","mcp"] as const)("keeps saved Web and MCP, direct API access and temporary sessions independent when deleting %s first",async(first)=>{
+  const f=fixture(),pat="fixture-direct-alpha",web="c".repeat(64),mcp="d".repeat(64);
+  const credentials={circleToken:pat,projects:input("alpha",pat).projects};
+  expect((await f.call("/public/connection/web","POST",undefined,{...credentials,accessToken:web,retain:true})).status).toBe(201);
+  expect((await f.call("/public/connection/mcp","POST",undefined,{...credentials,accessToken:mcp,retain:true})).status).toBe(201);
+  const temp=await f.call("/public/session","POST",undefined,input("alpha",pat));
+  expect(temp.status).toBe(201);const paired=await temp.json() as any;
+  const upstream=provider();vi.stubGlobal("fetch",upstream);
+  const route=(mode:"web"|"mcp")=>mode==="web"?"/api/v1/projects":"/mcp";
+  const method=(mode:"web"|"mcp")=>mode==="web"?"GET":"POST";
+  const read=(mode:"web"|"mcp",token:string)=>f.call(route(mode),method(mode),token);
+  const keys={web,mcp},other=first==="web"?"mcp":"web";
+  const records=()=>JSON.stringify([...f.values.entries()].map(([id,map])=>[id,[...map.entries()]]));
+  const assertBothDirect=async()=>{
+   const before=records();
+   for(const mode of ["web","mcp"] as const)expect(await (await read(mode,"circleci-"+mode+":"+pat)).json()).toEqual(["alpha"]);
+   expect(records()).toBe(before);
+  };
+  // Independently saved credentials work before any direct provider login.
+  for(const mode of ["web","mcp"] as const)expect(await (await read(mode,keys[mode])).json()).toEqual(["alpha"]);
+  expect(upstream).not.toHaveBeenCalled();await assertBothDirect();
+  expect((await read("web",mcp)).status).toBe(401);expect((await read("mcp",web)).status).toBe(401);
+  expect((await f.call("/public/session","DELETE","circleci-web:"+pat)).status).toBe(401);
+  expect((await f.call("/public/connection/"+first,"DELETE","circleci-"+first+":"+pat)).status).toBe(401);
+  expect((await f.call("/public/session","DELETE",paired.webToken)).status).toBe(204);
+  expect((await read("web",paired.webToken)).status).toBe(401);expect((await read("mcp",paired.mcpToken)).status).toBe(401);
+  for(const mode of ["web","mcp"] as const)expect(await (await read(mode,keys[mode])).json()).toEqual(["alpha"]);
+  await assertBothDirect();
+  expect((await f.call("/public/connection/"+first,"DELETE",keys[first])).status).toBe(204);
+  expect((await read(first,keys[first])).status).toBe(401);
+  expect(await (await read(other,keys[other])).json()).toEqual(["alpha"]);
+  await assertBothDirect();
+  expect((await f.call("/public/connection/"+other,"DELETE",keys[other])).status).toBe(204);
+  expect((await read(other,keys[other])).status).toBe(401);await assertBothDirect();
+  // A new direct request must revalidate the provider credential, not inherit saved auth.
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:401})));
+  for(const mode of ["web","mcp"] as const)expect((await read(mode,"circleci-"+mode+":"+pat)).status).toBe(401);
+ });
  it("accepts independent provider tokens in both modes, revalidates every time, and stores no credentials or aliases",async()=>{
   const f=fixture(),upstream=provider();vi.stubGlobal("fetch",upstream);
   expect(await (await f.call("/api/v1/projects","GET","circleci-web:fixture-direct-alpha")).json()).toEqual(["alpha"]);
