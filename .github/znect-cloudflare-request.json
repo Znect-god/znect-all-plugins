@@ -1,30 +1,6 @@
 {
-  "operation": "hold",
-  "retired_request_id": "owner-native-2-0-cutover-20261207-03",
-  "retired_receipt_run": 47775622206,
-  "reason": "Terminal SUCCESS 41/41 fixtures and 12/12 cloud gates; native owner and public 2.0 each at 100%; exact module and allocations verified. No replay. Prior rollback versions retained.",
-  "active_owner": {
-    "id": "55bcef9a-33ab-4def-bb06-9381482c94f0",
-    "versions": [
-      {
-        "version_id": "88390283-1302-45be-a9c6-b5cc6350f6f9",
-        "percentage": 100
-      }
-    ]
-  },
-  "active_public": {
-    "id": "741c6ebd-bb77-4e0f-b3da-b6835e56f5af",
-    "versions": [
-      {
-        "version_id": "85085097-6be5-4b83-879b-da18f76e1039",
-        "percentage": 100
-      }
-    ]
-  },
+  "operation": "native_preflight_receipt",
+  "request_id": "native-preflight-receipt-20261208-05",
   "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
-  "last_retired_read_only_request": {
-    "request_id": "native-public-log-20261207-01",
-    "run_id": 47779829049,
-    "conclusion": "success"
-  }
+  "prepared_sha": "3baaca2765cec973a3fee76ffeed1168eb459574"
 }
