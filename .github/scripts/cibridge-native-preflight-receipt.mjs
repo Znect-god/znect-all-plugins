@@ -9,7 +9,7 @@ import {pairedCatalog} from "./cibridge-native-catalog-audit.mjs";
 const REPO="Znect-god/znect-all-plugins", BRANCH="ci-bridge-2.0", PATH=".github/znect-cloudflare-request.json";
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const SOURCE="41eaae218266f994867aa947437d132e7a9634ee";
-const GRANT={operation:"native_preflight_receipt",request_id:"native-preflight-receipt-20261208-02",source_sha:SOURCE};
+const GRANT={operation:"native_preflight_receipt",request_id:"native-preflight-receipt-20261208-03",source_sha:SOURCE};
 const PINS=Object.freeze({"recipe_sha":"997844619865077d45614e75be281a09d92b3faf6dd15ea64db9fb57a4dfd013","workflow_id":"647ab3b40aa466d843234a3ceab50af7be7670c0e6130b725de405da6f0523e7","job_id":"de302c03da885abda4a31f1b413c507df59b18ea11a0a6e83b67c0ba36cfd036","request_id":"5c3962a67f86f996e8ec61d405952f25b5dbaf74831f482a5e8fa797f207b1e0","source_sha":"83b2edccff38ba28251ba03bfc7d106895b3d8a9c1e5081cd274c8164eeb850e","source_tree":"748dabb6f90857e19e36493faf625ad491114262a008f920228bdddfa08bbb8d","source_repository":"8ba668b8fd83b08bbe3bec980914fa2acd0c5cd0e00f67c5170c01d21947a5c8","source_ref":"32348e0890321d766fd6ebb62b2278bcb084c55c8bc86a3e1100cca6e6b27a56","project_id":"fdc0e62ad2c5a17a5902ff3f4c02902986ab3f77028ced829c65b1ee5b06bba3","lock_sha256":"190b78a5643fc9bd89403268a50358ebd7cb8b174d193f459248391af1d53fb2"});
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, SHA=/^[0-9a-f]{40}$/, HASH=/^[0-9a-f]{64}$/;
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -50,6 +50,16 @@ function references(v,id,pins){
  need(matches.length<=1,"ambiguous_job");
  return matches[0]??null;
 }
+function revisionProof(revisions,exact){
+ if(!revisions.length)return {provider_recipe_verified:false,provider_recipe_prefix_verified:false,catalog_revision_kind:"absent"};
+ if(revisions.every(v=>v===exact))return {provider_recipe_verified:true,provider_recipe_prefix_verified:false,catalog_revision_kind:"exact"};
+ const p=revisions[0];
+ if(revisions.length>=3&&/^[a-f0-9]{7,39}$/.test(p)&&exact.startsWith(p)&&revisions.every(v=>v===p))
+  return {provider_recipe_verified:false,provider_recipe_prefix_verified:true,catalog_revision_kind:"matching_prefix",catalog_revision_prefix_length:p.length};
+ const classify=v=>v===exact?"exact":/^[a-f0-9]{7,39}$/.test(v)&&exact.startsWith(v)?"matching_prefix":v==="[REDACTED]"?"redacted":SHA.test(v)?"different_full_sha":"other";
+ console.log("NATIVE_PREFLIGHT_REVISION_DIAGNOSTIC "+JSON.stringify({revision_classes:revisions.map(classify),fields_agree:revisions.every(v=>v===p)}));
+ throw Error("provider_recipe_mismatch");
+}
 async function inspect(client,pins=PINS){
  health(await client.health());mode(await client.read("/api/v1/bridge"),"standard");mode(await client.rpc("get_bridge_info"),"mcp");
  const sc=scope(await client.read("/api/v1/projects"));need(same(sc,scope(await client.rpc("list_projects"))),"scope_mismatch");
@@ -74,8 +84,9 @@ async function inspect(client,pins=PINS){
   need(same(x,y),"run_transport_mismatch");
   if(x){
    const revisions=[r.commitSha,b.find(z=>z.id===r.id)?.commitSha,u.run.commitSha,v.run.commitSha].filter(z=>typeof z==="string"&&z.length);
-   need(revisions.every(z=>match(z,pins.recipe_sha)),"provider_recipe_mismatch");
-   hits.push({...x,provider_recipe_verified:revisions.length>0});
+   // Keep metadata private until the exact job's full receipt has been checked.
+   // An abbreviated catalog revision cannot prove full VCS provenance.
+   hits.push({...x,revisions});
   }
  }
  need(hits.length===1,"exact_job_not_found");
@@ -89,8 +100,9 @@ async function inspect(client,pins=PINS){
  for(const x of [w,m])need(bound(x)&&x.artifact_path===item.path&&x.truncated===false&&(item.execution===undefined||x.execution===item.execution),"artifact_identity");
  need(w.content===m.content&&w.execution===m.execution,"receipt_transport_mismatch");
  const result=verifySummary(w.content,ids,pins);
+ const proof=revisionProof(ids.revisions,JSON.parse(w.content).recipe_sha);
  health(await client.health());
- return {...result,web_mcp_parity:true,provider_recipe_verified:ids.provider_recipe_verified,artifact_catalog_coverage:cat.fixed.coverage,cloud_writes:0};
+ return {...result,...proof,web_mcp_parity:true,artifact_catalog_coverage:cat.fixed.coverage,cloud_writes:0};
 }
 async function execute(){
  guard();const w=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,m=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
@@ -117,6 +129,11 @@ async function selfTest(){
  const f={...BASE,pipeline_id:ids.pipeline,workflow_id:ids.workflow,job_number:"125"};
  const pins={};for(const k of Object.keys(PINS)){if(k!=="job_id"){f[k]=k==="workflow_id"?ids.workflow:"fixture_"+k;pins[k]=hash(f[k]);}}pins.job_id=hash(ids.job);
  const raw=canonical(f);assert.equal(verifySummary(raw,ids,pins).status,"passed");
+ const full="abcdef0123456789abcdef0123456789abcdef01",prefix=full.slice(0,12);
+ assert.equal(revisionProof([full,full],full).provider_recipe_verified,true);
+ assert.equal(revisionProof([prefix,prefix,prefix],full).provider_recipe_prefix_verified,true);
+ assert.equal(revisionProof([prefix,prefix,prefix],full).provider_recipe_verified,false);
+ assert.equal(revisionProof([],full).catalog_revision_kind,"absent");
  for(const bad of [{...f,source_sha:"wrong"},{...f,lock_packages:134},{...f,extra:"private"},{...f,deployment_performed:0},{...f,job_number:"0"},{...f,pipeline_id:ids.job}])assert.throws(()=>verifySummary(canonical(bad),ids,pins));
  assert.throws(()=>verifySummary(raw.replace('"schema_version": 1','"schema_version": 1.0'),ids,pins));
  assert.throws(()=>verifySummary(raw.replace('"schema_version": 1','"schema_version": 0, "schema_version": 1'),ids,pins));
