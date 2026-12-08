@@ -9,7 +9,7 @@ import {pairedCatalog} from "./cibridge-native-catalog-audit.mjs";
 const REPO="Znect-god/znect-all-plugins", BRANCH="ci-bridge-2.0", PATH=".github/znect-cloudflare-request.json";
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const SOURCE="41eaae218266f994867aa947437d132e7a9634ee";
-const GRANT={operation:"native_preflight_receipt",request_id:"native-preflight-receipt-20261208-01",source_sha:SOURCE};
+const GRANT={operation:"native_preflight_receipt",request_id:"native-preflight-receipt-20261208-02",source_sha:SOURCE};
 const PINS=Object.freeze({"recipe_sha":"997844619865077d45614e75be281a09d92b3faf6dd15ea64db9fb57a4dfd013","workflow_id":"647ab3b40aa466d843234a3ceab50af7be7670c0e6130b725de405da6f0523e7","job_id":"de302c03da885abda4a31f1b413c507df59b18ea11a0a6e83b67c0ba36cfd036","request_id":"5c3962a67f86f996e8ec61d405952f25b5dbaf74831f482a5e8fa797f207b1e0","source_sha":"83b2edccff38ba28251ba03bfc7d106895b3d8a9c1e5081cd274c8164eeb850e","source_tree":"748dabb6f90857e19e36493faf625ad491114262a008f920228bdddfa08bbb8d","source_repository":"8ba668b8fd83b08bbe3bec980914fa2acd0c5cd0e00f67c5170c01d21947a5c8","source_ref":"32348e0890321d766fd6ebb62b2278bcb084c55c8bc86a3e1100cca6e6b27a56","project_id":"fdc0e62ad2c5a17a5902ff3f4c02902986ab3f77028ced829c65b1ee5b06bba3","lock_sha256":"190b78a5643fc9bd89403268a50358ebd7cb8b174d193f459248391af1d53fb2"});
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, SHA=/^[0-9a-f]{40}$/, HASH=/^[0-9a-f]{64}$/;
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -54,9 +54,19 @@ async function inspect(client,pins=PINS){
  health(await client.health());mode(await client.read("/api/v1/bridge"),"standard");mode(await client.rpc("get_bridge_info"),"mcp");
  const sc=scope(await client.read("/api/v1/projects"));need(same(sc,scope(await client.rpc("list_projects"))),"scope_mismatch");
  const a=rows(await client.read("/api/v1/runs",{...sc,limit:30})),b=rows(await client.rpc("list_recent_runs",{...sc,limit:30}));
- const end=Date.parse("2026-12-08T20:06:30Z"),start=Date.parse("2026-12-08T20:03:30Z");
- const candidates=a.filter(r=>b.some(x=>x.id===r.id&&x.status===r.status)&&r.status==="success"&&(match(r.commitSha,pins.recipe_sha)||(!r.commitSha&&r.branch==="main"&&Date.parse(r.createdAt)>=start&&Date.parse(r.createdAt)<=end)));
- need(candidates.length>0&&candidates.length<=6,"exact_run_not_found");
+ const end=Date.parse("2026-12-08T20:08:00Z"),start=Date.parse("2026-12-08T20:00:00Z");
+ // Aggregate run status is not job status; branch/revision may be absent.
+ // Candidate discovery is a hint only, final identity requires exact paired
+ // workflow/job fingerprints and the independently checked terminal job.
+ const common=a.filter(r=>b.some(x=>x.id===r.id));
+ const exact=common.filter(r=>match(r.commitSha,pins.recipe_sha)||match(b.find(x=>x.id===r.id)?.commitSha,pins.recipe_sha));
+ const window=common.filter(r=>Date.parse(r.createdAt)>=start&&Date.parse(r.createdAt)<=end&&(!r.branch||r.branch==="main"));
+ const candidates=[...new Map([...exact,...window].map(r=>[r.id,r])).values()];
+ if(!candidates.length&&common.length&&common.every(r=>!r.createdAt&&!r.commitSha))candidates.push(...common.slice(0,12));
+ if(!candidates.length||candidates.length>12){
+  console.log("NATIVE_PREFLIGHT_DISCOVERY "+JSON.stringify({web_rows:a.length,mcp_rows:b.length,common_rows:common.length,dated_rows:common.filter(r=>Number.isFinite(Date.parse(r.createdAt))).length,revision_matches:exact.length,window_matches:window.length,candidate_count:candidates.length}));
+  throw Error("exact_run_not_found");
+ }
  const hits=[];
  for(const r of candidates){
   const u=await client.read("/api/v1/runs/"+r.id,sc),v=await client.rpc("get_run_details",{...sc,run_id:r.id});
@@ -72,7 +82,7 @@ async function inspect(client,pins=PINS){
  const ids=hits[0],job=ids.job,path="/api/v1/jobs/"+job;
  const d=await client.read(path,sc),e=await client.rpc("get_job_details",{...sc,job_id:job});
  const bound=x=>x?.job_id===job&&x.project_id===sc.project_id&&x.connection_id===sc.connection_id&&x.read_only===true&&x.response_truncated!==true;
- for(const x of [d,e])need(bound(x)&&x.job?.id===job&&x.job.workflowId===ids.workflow&&x.job.status==="success","job_identity");
+ for(const x of [d,e])need(bound(x)&&x.job?.id===job&&x.job.workflowId===ids.workflow&&["success","succeeded"].includes(x.job.status),"job_identity");
  const cat=await pairedCatalog(client,sc,job),item=receiptRow(cat.rows);
  const params={...sc,artifact_path:item.path,max_chars:16000,...(item.execution===undefined?{}:{execution:item.execution})};
  const w=await client.read(path+"/artifact",params),m=await client.rpc("get_job_artifact",{...params,job_id:job});
@@ -131,6 +141,8 @@ async function selfTest(){
  const paths={get_bridge_info:"/api/v1/bridge",list_projects:"/api/v1/projects",list_recent_runs:"/api/v1/runs",get_run_details:"/api/v1/runs/"+ids.pipeline,get_job_details:"/api/v1/jobs/"+job,list_job_artifacts:"/api/v1/jobs/"+job+"/artifacts",get_job_artifact:"/api/v1/jobs/"+job+"/artifact"};
  const client={health:async()=>({service:"znect-ci-bridge-public",status:"ok",product_version:"2.0.0",configured_source_sha:SOURCE,legacy_backend:"available"}),read:async(p,q)=>reply(p,q),rpc:async(n,q)=>n==="get_bridge_info"?{...reply(paths[n],q),active_mode:"mcp"}:reply(paths[n],q)};
  const out=await inspect(client,pins);assert.equal(out.web_mcp_parity,true);assert.equal(out.provider_recipe_verified,true);assert(!JSON.stringify(out).includes("fixture_"));
+ const noAggregate={...client,read:async(p,q)=>p==="/api/v1/runs"?{runs:[{id:ids.pipeline,status:"not_run",createdAt:"2026-12-08T20:05:00Z"}]}:client.read(p,q),rpc:async(n,q)=>n==="list_recent_runs"?{runs:[{id:ids.pipeline,status:"ended",createdAt:"2026-12-08T20:05:00Z"}]}:client.rpc(n,q)};
+ assert.equal((await inspect(noAggregate,pins)).status,"passed");
  await assert.rejects(()=>inspect({...client,rpc:async(n,q)=>n==="get_job_artifact"?{...await client.rpc(n,q),truncated:true}:client.rpc(n,q)},pins));
  console.log("NATIVE_PREFLIGHT_RECEIPT_FIXTURES PASS");
 }
