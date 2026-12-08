@@ -27,30 +27,16 @@ jobs:
       - name: Require a fresh request-only commit and validate Web reader
         env:
           BEFORE_SHA: ${{ github.event.before }}
-          PRO_RECEIPT: ${{ contains(github.event.head_commit.message, '[native-preflight-receipt]') }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")" = ".github/znect-cloudflare-request.json"
-          if [[ "${PRO_RECEIPT:-false}" == true ]]; then
-            node --check .github/scripts/cibridge-native-preflight-receipt.mjs
-            node .github/scripts/cibridge-native-preflight-receipt.mjs --self-test
-            node .github/scripts/cibridge-native-preflight-receipt.mjs --validate-request
-          else
-            node --check .github/scripts/cibridge-web-read.mjs
-            node .github/scripts/cibridge-web-read.mjs --self-test
-          fi
+          node --check .github/scripts/cibridge-web-read.mjs
+          node .github/scripts/cibridge-web-read.mjs --self-test
       - name: Read existing scoped CircleCI evidence through Cibridge 1.0 Web
-        if: ${{ !contains(github.event.head_commit.message, '[native-preflight-receipt]') }}
         env:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
         run: node .github/scripts/cibridge-web-read.mjs
-      - name: Read exact sanitized native 2.0 preflight receipt via Web and MCP
-        if: contains(github.event.head_commit.message, '[native-preflight-receipt]')
-        env:
-          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
-          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
-        run: node .github/scripts/cibridge-native-preflight-receipt.mjs --execute
 
   web_staging_acceptance:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[cibridge-web-staging]')
