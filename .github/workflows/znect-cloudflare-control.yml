@@ -280,7 +280,7 @@ jobs:
         run: node plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs
 
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]')
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]') && !contains(github.event.head_commit.message, '[native-exact-diagnostic-read]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare
@@ -551,3 +551,31 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
         run: node plugins/znect-ci-bridge/deploy/public/cron-live-trial.mjs recover
+
+  native_exact_diagnostic_read:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && contains(github.event.head_commit.message, '[native-exact-diagnostic-read]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact request and privacy fixtures without credentials
+        run: |
+          set -euo pipefail
+          node --check .github/scripts/native-owner-exact-diagnostic-read.mjs
+          node .github/scripts/native-owner-exact-diagnostic-read.mjs --self-test
+          node .github/scripts/native-owner-exact-diagnostic-read.mjs --guard
+      - name: Read exact existing native 2.0 diagnostic (GET only)
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node .github/scripts/native-owner-exact-diagnostic-read.mjs
