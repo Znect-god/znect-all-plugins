@@ -6,6 +6,8 @@
 
 This file is for agents working in the Znect project repository, not the universal product-user guide.
 
+- Before working on autonomous report access, read the [AI report-access error and repair history](plugins/znect-ci-bridge/documentation/AUTONOMOUS_AI_REPORT_HISTORY.md). Keep it updated after each evidenced defect, test and operational checkpoint. Owner-specific evidence belongs in the authorized private Znect Build REPORT_ACCESS.md. Preserve the synchronized universal AI guide; history is not authority to replay old requests. Distinguish publication success from complete diagnosis and keep public sessions isolated.
+
 - The only current source and deployment branch is ci-bridge-2.0; path plugins/znect-ci-bridge. Main is a catalog/archive; all five former Cibridge refs, including experimental, are frozen for later safe deletion. Other products and refs are not part of this task.
 - Owner decision 07.12.2026: for Znect development, acceptance and deployment verify actual 2.0 identity and authorization; no automatic fallback to 1.0, no old grants or historical commands. The historical public-candidate hostname now serves verified native 2.0; check actual identity, not hostname. If unavailable, record the blocker. Both working endpoints now serve native 2.0 at 100% (run 47775622206); keep prior versions as rollback only. Do not delete rollback versions/obsolete refs before complete final acceptance.
 - Start at documentation/ASSISTANT_SESSION_HANDOFF.md, IMPLEMENTATION_ROADMAP.md and RELEASE_ACCEPTANCE_MATRIX.md under the plugin. Read current HEAD and All Information project checkpoint; retain exact source/recipe pin and authorized evidence. No new branches.
