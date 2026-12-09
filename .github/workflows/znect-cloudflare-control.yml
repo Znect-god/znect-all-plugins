@@ -528,18 +528,6 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
-      - name: Validate native relay delivery audit without credentials
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Audit native browser report delivery 20261209-01'
-        run: |
-          node --check plugins/znect-ci-bridge/scripts/native-relay-delivery-audit.mjs
-          node plugins/znect-ci-bridge/scripts/native-relay-delivery-audit.mjs --self-test
-      - name: Read current native scheduler aggregate status (no cloud writes)
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Audit native browser report delivery 20261209-01'
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node plugins/znect-ci-bridge/scripts/native-relay-delivery-audit.mjs
-
 
   cron_recovery:
     needs: control
