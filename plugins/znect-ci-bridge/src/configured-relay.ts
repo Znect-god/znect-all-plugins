@@ -1,5 +1,5 @@
 // Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
-import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest} from "../scripts/configured-relay.mjs";
+import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest,type ConfiguredRelayStage} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
@@ -56,10 +56,12 @@ export async function compareConfiguredRelayPolicy(env:ConfiguredRelayEnv,expect
 }
 export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
   if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
+  let failureStage:ConfiguredRelayStage|"registry"="credentials";
   try{
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||!env.CIRCLECI_TOKEN||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))
       throw Error("Configured relay credential invalid.");
+    failureStage="registry";
     const registryRaw=readConfigText(env,"ZNECT_PROJECT_REGISTRY");
     const registry=loadProjectRegistry(registryRaw);
     const getConnection=(route:ConfiguredRoute)=>routeConnection(registry,route);
@@ -103,7 +105,8 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       const values=needsValues?await legacy(run.id,true):undefined;
       return verifyConfiguredRevision({run,pipeline,values,route,projectSlug,request});
     };
-    const result=await runConfiguredRelay({enabled:true,policyRaw:readConfigText(env,"ZNECT_RELAY_POLICY"),now,githubToken:token,
+    failureStage="policy";
+    const result=await runConfiguredRelay({onStage:stage=>{failureStage=stage;},enabled:true,policyRaw:readConfigText(env,"ZNECT_RELAY_POLICY"),now,githubToken:token,
       validateRoute:route=>{getConnection(route);},
       readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
       resolveRevision,
@@ -113,6 +116,8 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
   }catch{
     // Do not leak credentials, raw provider errors, private request content or paths.
     console.error("configured-private-relay: failed");
+    // Only a fixed local phase label, never the caught exception or request data.
+    console.error("configured-private-relay: failure_stage="+failureStage);
     throw Error("Configured private relay failed.");
   }
 }
