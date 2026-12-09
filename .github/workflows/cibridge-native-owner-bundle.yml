@@ -1,0 +1,80 @@
+name: CI Bridge native owner bundle (offline candidate)
+on:
+  push:
+    branches: [ci-bridge-2.0]
+    paths: ['.github/workflows/cibridge-native-owner-bundle.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact engineering-accepted source
+        uses: actions/checkout@v4
+        with:
+          ref: 99540c9b7e13760503267f5c2edce28a40633f2b
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify source pins and install locked dependencies
+        working-directory: plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "99540c9b7e13760503267f5c2edce28a40633f2b"
+          test "$(git hash-object src/native-owner-worker.ts)" = "ce60d4a0d8315f7e8d7e8f916621e0ea6fc9b54a"
+          test "$(git hash-object src/read-api.ts)" = "9e324d1add371f4ff0d723d7633b313a59da840b"
+          test "$(git hash-object scripts/configured-relay.mjs)" = "6045b783ec592ec37af4e5d79e11c0c378d4e92e"
+          npm ci
+          git diff --exit-code -- package.json package-lock.json
+      - name: Bundle only; no Cloudflare credentials or writes
+        working-directory: plugins/znect-ci-bridge
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d "$RUNNER_TEMP/cibridge-bundle.XXXXXXXX")"
+          export BUNDLE_TEMP="$tmp"
+          node --input-type=module <<'JS'
+          import {writeFileSync} from "node:fs";
+          import {join} from "node:path";
+          const p=process.env.BUNDLE_TEMP;
+          writeFileSync(join(p,"dry-run.json"),JSON.stringify({
+            name:"cibridge-native-owner-offline-candidate",
+            main:join(process.cwd(),"src/native-owner-worker.ts"),
+            compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],
+            durable_objects:{bindings:[{name:"EVENT_STORE",class_name:"BuildEventStore"}]},
+            migrations:[{tag:"v1",new_sqlite_classes:["BuildEventStore"]}],
+            ratelimits:[{name:"MCP_RATE_LIMITER",namespace_id:"2026111101",simple:{limit:60,period:60}}]
+          }),{mode:0o600,flag:"wx"});
+          JS
+          env -i PATH="$PATH" HOME="$HOME" CI=true WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler deploy --config "$tmp/dry-run.json" --dry-run --outdir "$tmp/bundle"
+          node --input-type=module <<'JS'
+          import {readFileSync,readdirSync,mkdirSync,writeFileSync} from "node:fs";
+          import {join} from "node:path";
+          import {createHash} from "node:crypto";
+          import {execFileSync} from "node:child_process";
+          import assert from "node:assert/strict";
+          const p=process.env.BUNDLE_TEMP,dir=join(p,"bundle"),out=join(process.env.RUNNER_TEMP,"cibridge-owner-candidate");
+          const entries=readdirSync(dir,{withFileTypes:true}),js=entries.filter(x=>x.isFile()&&x.name.endsWith(".js"));
+          assert(js.length===1&&entries.every(x=>x.isFile()&&(/\.(?:js|map)$/.test(x.name)||x.name==="README.md")));
+          const code=readFileSync(join(dir,js[0].name));
+          assert(code.length>100000&&code.length<=12*1024*1024);
+          for(const marker of ["ZnectNativeReadV2","readNativeV2","failure_stage=","diagnostics_legacy_workflows_missing_cursor","job_detail_unavailable"])assert(code.includes(marker),"required bundle marker absent");
+          mkdirSync(out,{mode:0o700});
+          writeFileSync(join(out,"index.js"),code,{mode:0o600,flag:"wx"});
+          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"99540c9b7e13760503267f5c2edce28a40633f2b",engineering_run:48326868042,
+            native_entry_blob:"ce60d4a0d8315f7e8d7e8f916621e0ea6fc9b54a",lock_blob:execFileSync("git",["hash-object","package-lock.json"],{encoding:"utf8"}).trim(),
+            module:"index.js",module_bytes:code.length,module_sha256:createHash("sha256").update(code).digest("hex"),
+            compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],deployment_authorized:false,live_verified:false,cloud_writes:0};
+          writeFileSync(join(out,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{mode:0o600,flag:"wx"});
+          console.log("NATIVE_OWNER_OFFLINE_BUNDLE "+JSON.stringify(manifest));
+          JS
+          git diff --exit-code -- package.json package-lock.json src scripts
+      - name: Retain verified module and metadata only
+        uses: actions/upload-artifact@v4
+        with:
+          name: cibridge-native-owner-offline-99540c9
+          path: ${{ runner.temp }}/cibridge-owner-candidate
+          if-no-files-found: error
+          retention-days: 14
