@@ -528,29 +528,6 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
-      - name: Validate exact confidential inbox handoff
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Prepare corrected native browser inbox 20261209-01'
-        run: |
-          node --check .github/scripts/native-browser-inbox-handoff.mjs
-          node .github/scripts/native-browser-inbox-handoff.mjs --self-test
-      - name: Prepare and seal exact authorized browser inbox request
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Prepare corrected native browser inbox 20261209-01'
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
-          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
-        run: node .github/scripts/native-browser-inbox-handoff.mjs
-      - name: Retain encrypted request only for operator transfer
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Prepare corrected native browser inbox 20261209-01'
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-browser-inbox-sealed-20261209-01
-          path: ${{ runner.temp }}/znect-browser-inbox-sealed.json
-          if-no-files-found: error
-          retention-days: 1
-
 
   cron_recovery:
     needs: control
