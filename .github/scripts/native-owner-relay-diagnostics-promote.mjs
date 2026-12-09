@@ -56,7 +56,7 @@ export function candidateBindings(a,b,x,y){
 }
 export async function promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause}){
  const result={activated:false,preview_verified:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight',resumed_existing_stage:true};
- let owned=null,allocation=null,attempted=false;
+ let owned=null,allocation=null,attempted=false,writeUncertain=false;
  const read=async()=>{const d=(await get('/deployments?per_page=1')).deployments?.[0];need(uuid.test(d?.id??'')&&Array.isArray(d.versions),'allocation_invalid');return d;};
  const requireState=async(id,a)=>{const d=await read();need(d.id===id&&equalRows(d.versions,a),'allocation_changed');};
  const own=async()=>{need(owned&&allocation,'ownership_unknown');await requireState(owned,allocation);await checkMetadata();await publicCheck();await requireState(owned,allocation);};
@@ -64,10 +64,10 @@ export async function promote({get,checkMetadata,checkOld,probe,publicCheck,obse
  // propagation. An unrelated allocation never authorizes an additional write.
  const move=async(a)=>{
   await requireState(owned,allocation);
-  const prior={id:owned,rows:allocation};attempted=true;
+  const prior={id:owned,rows:allocation};attempted=true;writeUncertain=true;
   const r=await get('/deployments',{strategy:'percentage',versions:a});
   need(uuid.test(r?.id??'')&&r.id!==prior.id,'deployment_receipt_unknown');
-  result.cloud_writes++;owned=r.id;allocation=a;
+  result.cloud_writes++;owned=r.id;allocation=a;writeUncertain=false;
   for(let i=0;i<5;i++){
    const d=await read();
    if(d.id===owned&&equalRows(d.versions,allocation))return;
@@ -88,7 +88,8 @@ export async function promote({get,checkMetadata,checkOld,probe,publicCheck,obse
   result.activated=true;result.active_deployment=owned;result.phase='complete';return result;
  }catch(e){
   result.failure=safe(e);
-  if(owned){
+  if(writeUncertain){result.manual_inspection_required=true;}
+  else if(owned){
    try{
     // Do not require the failed candidate's metadata to restore the known
     // old allocation. Verify ownership and the old version independently.
@@ -113,10 +114,11 @@ export function eventMatch(d,from,to){
 async function selfTest(){
  const a='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',c='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
  const run=async(mode)=>{let state={id:initial,versions:stage},writes=0,stale=null;
- const r=await promote({get:async(p,body)=>{if(!body){if(stale){const s=stale;stale=null;return {deployments:[s]};}return {deployments:[state]};}writes++;if(mode==='stale_read')stale=state;state={id:[a,b,c][writes-1],versions:body.versions};return {id:state.id};},checkMetadata:async()=>{if(mode==='candidate_metadata_failure')throw Error('candidate_invalid');},checkOld:async()=>{},probe:async()=>({scope:'fixture'}),publicCheck:async()=>{},observe:async()=>mode!=='no_attribution',verify:async()=>{},guard:()=>{},pause:async()=>{}});
+ const r=await promote({get:async(p,body)=>{if(!body){if(stale){const s=stale;stale=null;return {deployments:[s]};}return {deployments:[state]};}writes++;if(mode==='unknown_write')throw Error('fixture_unknown_write');if(mode==='stale_read')stale=state;state={id:[a,b,c][writes-1],versions:body.versions};return {id:state.id};},checkMetadata:async()=>{if(mode==='candidate_metadata_failure')throw Error('candidate_invalid');},checkOld:async()=>{},probe:async()=>({scope:'fixture'}),publicCheck:async()=>{},observe:async()=>mode!=='no_attribution',verify:async()=>{},guard:()=>{},pause:async()=>{}});
  return {r,writes,state};};
  let r=await run('ok');assert.equal(r.r.activated,true);assert.equal(r.writes,1);
  r=await run('stale_read');assert.equal(r.r.activated,true);assert.equal(r.writes,1);
+ r=await run('unknown_write');assert.equal(r.r.manual_inspection_required,true);assert.equal(r.writes,1);
  r=await run('candidate_metadata_failure');assert.equal(r.r.activated,false);assert.equal(r.r.rollback_verified,true);assert.equal(r.state.versions[0].version_id,old);
  r=await run('no_attribution');assert.equal(r.r.activated,false);assert.equal(r.r.rollback_verified,true);assert.equal(r.state.versions[0].version_id,old);
  assert.equal(equalRows([rows(old)[0],rows(old)[0]],stage),false);
