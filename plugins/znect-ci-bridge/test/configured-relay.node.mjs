@@ -383,3 +383,51 @@ test("empty observed successful run can retain no-observation failure without fa
  assert.equal(Object.hasOwn(report,"successful_test_observations"),false);
  assert.throws(()=>buildConfiguredReport(context(),successful,{...data,successful_test_observations:{...data.successful_test_observations,inventory_incomplete:false}}));
 });
+
+
+test("verified job summary retains fixed detail failure without inventing log evidence",async()=>{
+ const reasons=["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable"];
+ for(const reason of [...reasons,"DO-NOT-EXPORT",undefined]){
+  const data=diag(),w=data.workflows[0],j=w.failed_jobs[0].job;
+  w.failed_jobs=[{job:j,diagnostics_status:"unavailable",job_detail_status:reason}];
+  const strict={...context(),route:{...route,mode:"strict"}};
+  data.diagnostics_mode="strict";data.diagnostics_summary={incomplete:false};
+  const report=buildConfiguredReport(strict,run,data);
+  assert.equal(report.diagnostics_partial,true);
+  assert.deepEqual(report.workflows[0].failed_jobs[0],{id:job,status:"failed",failed_steps:[],error_codes:[reasons.includes(reason)?reason:"job_detail_unavailable"],logs_inspected:false,logs_status:"unavailable",tests:null});
+  assert.ok(!JSON.stringify(report).includes("DO-NOT-EXPORT"));
+  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+  assert.equal((await runConfiguredRelay({...common,readDiagnostic:async()=>data,fetchImpl:async(_url,o)=>{calls.push(o);return queue.shift();}})).status,"published");
+  const actual=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+  assert.deepEqual(actual,report);
+  const prior=[meta(),branch(),file(inbox,request),file(path,actual)];
+  assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
+ }
+});
+test("unavailable detail cannot publish contradictory evidence or foreign job identity",()=>{
+ for(const patch of [{failed_steps:[]},{failed_step_logs:[]},{test_summary:null}]){
+  const data=diag(),w=data.workflows[0];
+  w.failed_jobs=[{job:w.failed_jobs[0].job,diagnostics_status:"unavailable",job_detail_status:"job_provider_not_found",...patch}];
+  assert.throws(()=>buildConfiguredReport(context(),run,data),/unavailable job detail contradictory/);
+ }
+ const data=diag(),w=data.workflows[0];
+ w.failed_jobs=[{job:{...w.failed_jobs[0].job,projectId:"other"},diagnostics_status:"unavailable",job_detail_status:"job_provider_not_found"}];
+ assert.throws(()=>buildConfiguredReport(context(),run,data),/job identity mismatch/);
+});
+test("stored fixed detail codes reject inconsistent log evidence and false completeness",async()=>{
+ const data=diag(),w=data.workflows[0];
+ w.failed_jobs=[{job:w.failed_jobs[0].job,diagnostics_status:"unavailable",job_detail_status:"job_execution_index"}];
+ const report=buildConfiguredReport(context(),run,data);
+ for(const mutate of [
+  d=>{d.diagnostics_partial=false;d.diagnostics_status="available";},
+  d=>d.workflows[0].failed_jobs[0].logs_inspected=true,
+  d=>d.workflows[0].failed_jobs[0].logs_status="available",
+  d=>d.workflows[0].failed_jobs[0].failed_steps=[{execution:0,step:1,exit_code:1}],
+  d=>d.workflows[0].failed_jobs[0].error_codes.push("typescript_compile_error"),
+  d=>d.workflows[0].failed_jobs[0].error_codes=["job_private_value"]
+ ]){
+  const bad=structuredClone(report);mutate(bad);
+  const prior=[meta(),branch(),file(inbox,request),file(path,bad)];
+  await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()}),/existing report mismatch/);
+ }
+});
