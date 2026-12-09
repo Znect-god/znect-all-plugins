@@ -74,7 +74,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       const query=new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id});
       const diagnostic=path.startsWith("/api/v1/diagnostics/");
       let response:Response;
-      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv,undefined,providerBudget);}
+      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv,undefined,providerBudget,false,diagnostic);}
       catch(error){if(diagnostic)throw new ConfiguredDiagnosticUnavailable("network_failed");throw error;}
       if(!response.ok){
         if(!diagnostic){await discardResponseBody(response);throw Error("Configured relay run list unavailable.");}

@@ -425,7 +425,7 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   }
 }
 
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget, comparisonProjection=false): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget, comparisonProjection=false, relaySuccessfulTests=false): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   if(url.pathname.startsWith("/api/v1/github-actions/"))return internalTarget||comparisonProjection?json({error:"API route not found."},404):githubActionsRead(request,env);
@@ -880,6 +880,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if(previousCheckpoint!==undefined&&previousCheckpoint.split(".")[1]!==checkpointScope)
         return json({error:"Compact diagnostic checkpoint scope mismatch."},409);
       const run = await adapter.getRun(scope, runId);
+      // Internal scheduled relay only. Reuse the bounded comparison sampler;
+      // never expose extra raw successful-job test records or add a public route.
+      const relaySample=relaySuccessfulTests&&!comparisonProjection&&!internalTarget&&run.providerPhase==="ended"&&["success","succeeded"].includes(run.status);
       diagnosticStage = "workflows";
       let workflows:Awaited<ReturnType<typeof adapter.listWorkflows>>;
       let observed:Awaited<ReturnType<typeof adapter.inspectObservedWorkflow>>[]|undefined;
@@ -931,7 +934,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const inspectedJobs = jobs.slice(0, 40);
         const jobsTruncated = jobs.length > inspectedJobs.length;
         if (jobsTruncated) { jobLimitReached = true; }
-        if(comparisonProjection)for(const job of inspectedJobs)comparisonJobs.push(jobMetric(workflow,job));
+        if(comparisonProjection||relaySample)for(const job of inspectedJobs)comparisonJobs.push(jobMetric(workflow,job));
         const failedJobs = inspectedJobs.filter((job) => job.status === "failed" || job.status === "failure");
         const reports: Array<Record<string, unknown>> = [];
         for (const job of failedJobs) {
@@ -1082,11 +1085,16 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           failed_jobs: reports
         });
       }
-      if(comparisonProjection){
+      if(comparisonProjection||relaySample){
         // Reuse already collected failed-job JSONL; sample at most three other jobs
         // per run, after diagnostics. Each phase has its own cap inside the
         // shared aggregate budget; no retries or artifact expansion.
+        const seenSampleJobs=new Set<string>();
+        const duplicateJobIds=new Set(comparisonJobs.map(m=>m.job_id)).size!==comparisonJobs.length;
+        if(relaySample&&duplicateJobIds)comparisonInventoryConflict=true;
         for(const metric of comparisonJobs){
+          if(relaySample&&(duplicateJobIds||seenSampleJobs.has(metric.job_id)))continue;
+          seenSampleJobs.add(metric.job_id);
           const state=budget.snapshot();
           if(comparisonTestReads>=3||state.limit_reached||state.requests_used>=state.max_requests-3)break;
           if(metric.tests||!["success","succeeded","passed"].includes(metric.status))continue;
@@ -1121,6 +1129,12 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         connection: { id: connection.id, provider: "circleci" },
         network_budget: networkBudget,
         data_trust: "untrusted_ci_output",
+        ...(relaySample?{successful_test_observations:{
+          source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",
+          reads_attempted:comparisonTestReads,
+          records:comparisonInventoryConflict?[]:comparisonJobs.filter(m=>m.tests!==null&&["success","succeeded","passed"].includes(m.status)).map(m=>({workflow_id:m.workflow_id,job_id:m.job_id,counts:m.tests})),
+          inventory_incomplete:comparisonInventoryConflict||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached
+        }}:{}),
         ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId,
           ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{}),
           ...(internalTarget.singleExecutionJobId?{single_execution_job_id:internalTarget.singleExecutionJobId}:{})} : {}),

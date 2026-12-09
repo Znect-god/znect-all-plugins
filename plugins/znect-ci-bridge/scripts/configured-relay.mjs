@@ -260,7 +260,11 @@ export function buildConfiguredReport(ctx,run,data){
   workflows.push({id:w.workflow.id,status:status(w.workflow.status),jobs_observed:num(w.jobs_inspected),failed_jobs:jobs});
  }
  if(["failed","failure"].includes(run.status)&&jids.size===0)partial=true;
- return {...reportIdentity(ctx,run),diagnostics_status:partial?"partial":"available",diagnostics_partial:partial,workflows};
+ const observations=data.successful_test_observations;
+ const summary={...reportIdentity(ctx,run),diagnostics_status:partial?"partial":"available",diagnostics_partial:partial,workflows,
+   ...(observations===undefined?{}:{successful_test_observations:observations})};
+ if(!validSuccessfulObservations(summary))throw Error("Configured relay successful test observations invalid.");
+ return summary;
 }
 async function bounded(response,max){
  if(!response.body)throw Error("Configured relay missing response body.");
@@ -286,13 +290,30 @@ const safeStatus=x=>typeof x==="string"&&status(x)===x;
 const safeSourceStatus=x=>typeof x==="string"&&sourceStatus(x)===x;
 const safeNum=x=>x===null||num(x)===x&&typeof x==="number";
 const SAFE_CODES=new Set([...FIXED_CODES.values(),...PATTERNS.map(([,code])=>code)]);
+function validSuccessfulObservations(d){
+ if(!Object.hasOwn(d,"successful_test_observations"))return true;
+ const o=d.successful_test_observations;
+ if(!["success","succeeded"].includes(d.status)||!exact(o,["source","count_scope","coverage","reads_attempted","records","inventory_incomplete"])||
+    o.source!=="circleci_jsonl_only"||o.count_scope!=="observed_records"||o.coverage!=="sampled_jobs_only"||
+    !Number.isInteger(o.reads_attempted)||o.reads_attempted<0||o.reads_attempted>3||
+    typeof o.inventory_incomplete!=="boolean"||!Array.isArray(o.records)||o.records.length>o.reads_attempted)return false;
+ const seen=new Set(),workflows=new Map(d.workflows.map(w=>[w.id,w]));
+ for(const r of o.records){
+  if(!exact(r,["workflow_id","job_id","counts"])||!matches(UUID,r.workflow_id)||!matches(UUID,r.job_id)||seen.has(r.job_id)||!workflows.has(r.workflow_id))return false;
+  const w=workflows.get(r.workflow_id);
+  if(w.failed_jobs.some(j=>j.id===r.job_id))return false;
+  seen.add(r.job_id);const c=r.counts;
+  if(!exact(c,["total","passed","failed","skipped","unknown"])||!["total","passed","failed","skipped","unknown"].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0&&c[k]<=10000)||c.total===0||c.total!==c.passed+c.failed+c.skipped+c.unknown)return false;
+ }
+ return true;
+}
 function validStoredDiagnostic(d){
  const required=["schema_version","kind","request_id","route_id","target","project_id","connection_id","recipe_repository","recipe_sha","recipe_branch","requested_source_sha","run_id","status","provider_phase","data_trust","source_sha_verified","provenance_verified","raw_logs_included","read_only_circleci","diagnostics_status","diagnostics_partial","workflows"];
- const optional=["report_destination_id","requested_product_id","requested_source_repository","requested_source_ref","requested_source_path","product_binding_kind","requested_build_request_id","api_request_verified","diagnostics_error"];
+ const optional=["report_destination_id","requested_product_id","requested_source_repository","requested_source_ref","requested_source_path","product_binding_kind","requested_build_request_id","api_request_verified","diagnostics_error","successful_test_observations"];
  if(!exact(d,required,optional)||!["available","partial","unavailable"].includes(d.diagnostics_status)||
     typeof d.diagnostics_partial!=="boolean"||d.diagnostics_partial!==(d.diagnostics_status!=="available")||
     !Array.isArray(d.workflows)||d.workflows.length>5)return false;
- if(d.diagnostics_status==="unavailable")return d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error);
+ if(d.diagnostics_status==="unavailable")return d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)&&!Object.hasOwn(d,"successful_test_observations");
  if(Object.hasOwn(d,"diagnostics_error"))return false;
  const wids=new Set(),jids=new Set();
  for(const w of d.workflows){
@@ -308,7 +329,7 @@ function validStoredDiagnostic(d){
   }
  }
  if(["failed","failure"].includes(d.status)&&jids.size===0&&!d.diagnostics_partial)return false;
- return true;
+ return validSuccessfulObservations(d);
 }
 function existingMatches(d,ctx){
  const {request:q,route:r}=ctx;

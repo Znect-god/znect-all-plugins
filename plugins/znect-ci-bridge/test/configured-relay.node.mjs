@@ -282,3 +282,23 @@ test("terminal successful report stays metadata-only and never implies executed 
  const prior=[meta(),branch(),file(inbox,request),file(path,report)];
  assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
 });
+
+test("successful relay preserves bounded observed test counts without implying suite totals",async()=>{
+ const successful={...run,status:"success"};
+ const detail={...diag(),run:successful,diagnostics_summary:{incomplete:false},diagnostics_mode:"strict",workflows:[{workflow:{id:wf,runId,status:"success"},jobs_inspected:1,jobs_truncated:false,failed_jobs_observed:0,failed_jobs:[]}],
+ successful_test_observations:{source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",reads_attempted:1,records:[{workflow_id:wf,job_id:job,counts:{total:3,passed:2,failed:0,skipped:1,unknown:0}}],inventory_incomplete:false}};
+ const report=buildConfiguredReport(context(),successful,detail);
+ assert.deepEqual(report.successful_test_observations,detail.successful_test_observations);
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ assert.equal((await runConfiguredRelay({...common,readRuns:async()=>runs([successful]),readDiagnostic:async()=>detail,fetchImpl:async(url,o)=>{calls.push(o);return queue.shift();}})).status,"published");
+ assert.deepEqual(JSON.parse(Buffer.from(JSON.parse(calls.at(-1).body).content,"base64").toString()).successful_test_observations,detail.successful_test_observations);
+ const absent=structuredClone(detail);absent.successful_test_observations.records=[];
+ assert.deepEqual(buildConfiguredReport(context(),successful,absent).successful_test_observations.records,[]);
+ for(const mutate of [o=>o.reads_attempted=4,o=>o.count_scope="suite_totals",o=>o.records[0].counts.total=4,o=>o.records[0].workflow_id=runId,o=>o.records[0].raw="FIXTURE",o=>o.records.push(o.records[0]),o=>o.records[0].counts.total=0]){
+  const malformed=structuredClone(detail);mutate(malformed.successful_test_observations);
+  assert.throws(()=>buildConfiguredReport(context(),successful,malformed),/observations invalid/);
+  const stored=structuredClone(report);mutate(stored.successful_test_observations);
+  const prior=[meta(),branch(),file(inbox,request),file(path,stored)];
+  await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async()=>prior.shift()}),/existing report mismatch/);
+ }
+});

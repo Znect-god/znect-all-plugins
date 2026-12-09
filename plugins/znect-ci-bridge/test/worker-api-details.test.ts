@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { handleReadOnlyRequest } from "../src/read-api";
 
 const TEST_REGISTRY = JSON.stringify({ version: 1, projects: [{ id: "znect-forge", name: "Znect Forge", repositories: [{ fullName: "Znect-god/znect-forge" }], components: [], connections: [{ id: "forge-circleci", provider: "circleci", projectSlug: "gh/Znect-god/znect-forge" }] }] });
 const env = {
@@ -810,5 +811,37 @@ describe("native ticket catalog page hint",()=>{
   expect((await call({...scope,catalog:{snapshot,offset:121}})).status).toBe(400);expect(dispatch).not.toHaveBeenCalled();
   const ok=await call({...scope,catalog:{snapshot,offset:120}});expect(ok.status).toBe(201);expect(await ok.json()).toMatchObject({format:"native-post-v1",expires_in_seconds:60});
   changed=true;expect((await call({...scope,catalog:{snapshot,offset:120}})).status).toBe(409);expect(dispatch).toHaveBeenCalledTimes(2);
+ });
+});
+
+describe("internal scheduled relay successful test observations",()=>{
+ it.each([false,true])("samples only exact job ownership, no public exposure (mismatch=%s)",async(mismatch)=>{
+  const providerId="123e4567-e89b-42d3-a456-426614174000",foreign="123e4567-e89b-42d3-a456-426614174012";
+  const row={id:runId,references:{project:{id:providerId},event:{attributes:{vcs:{branch:"main",revision:"a".repeat(40)}}}},attributes:{phase:"ended",current_outcome:"succeeded",created_at:"2026-01-02T11:30:00Z"}};
+  const makeJob=(detail=false)=>({id:jobId,references:{project:{id:providerId},workflow:{id:detail&&mismatch?foreign:workflowId}},attributes:{name:"synthetic build",outcome:"success"}});
+  const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   expect(init?.method).toBe("GET");
+   const p=new URL(String(input)).pathname;
+   if(p==="/api/v3/projects")return Response.json({data:[{id:providerId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+   if(p==="/api/v3/runs")return Response.json({data:[row],page:{next:null}});
+   if(p==="/api/v3/runs/"+runId)return Response.json({data:row});
+   if(p==="/api/v3/workflows")return Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"build",outcome:"success"}}],page:{next:null}});
+   if(p==="/api/v3/jobs")return Response.json({data:[makeJob()]});
+   if(p==="/api/v3/jobs/"+jobId)return Response.json({data:makeJob(true)});
+   if(p==="/api/v3/jobs/"+jobId+"/tests"){if(mismatch)throw Error("wrong owner");return new Response(JSON.stringify({name:"synthetic private test",result:"success"})+"\n");}
+   if(p.endsWith("/artifacts"))return Response.json({data:[]});
+   throw Error("unexpected provider call");
+  });vi.stubGlobal("fetch",mock);
+  const url="https://bridge.example/api/v1/diagnostics/"+runId+"?project_id=znect-forge&connection_id=forge-circleci";
+  const result=await handleReadOnlyRequest(new Request(url),env,undefined,undefined,false,true);
+  expect(result.status).toBe(200);
+  const raw=await result.text(),body=JSON.parse(raw);
+  expect(body.successful_test_observations).toMatchObject({source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",reads_attempted:1,records:mismatch?[]:[{workflow_id:workflowId,job_id:jobId,counts:{total:1,passed:1,failed:0,skipped:0,unknown:0}}]});
+  expect(raw).not.toContain("synthetic private test");
+  expect(mock.mock.calls.map(([input])=>new URL(String(input)).pathname).includes("/api/v3/jobs/"+jobId+"/tests")).toBe(!mismatch);
+  mock.mockClear();
+  const normal=await handleReadOnlyRequest(new Request(url),env);
+  expect(normal.status).toBe(200);expect(await normal.json()).not.toHaveProperty("successful_test_observations");
+  expect(mock.mock.calls.map(([input])=>new URL(String(input)).pathname).includes("/api/v3/jobs/"+jobId+"/tests")).toBe(false);
  });
 });
