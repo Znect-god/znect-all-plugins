@@ -528,6 +528,21 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
+      - name: Validate exact native activation check without credentials
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Check native browser relay activation prerequisites 20261209-01'
+        run: |
+          node --check plugins/znect-ci-bridge/scripts/native-owner-relay-activation-check.mjs
+          node plugins/znect-ci-bridge/scripts/native-owner-relay-activation-check.mjs --self-test
+      - name: Verify native owner version and exact provider eligibility (GET only)
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Check native browser relay activation prerequisites 20261209-01'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
+          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
+        run: node plugins/znect-ci-bridge/scripts/native-owner-relay-activation-check.mjs
+
 
   cron_recovery:
     needs: control
