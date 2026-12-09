@@ -593,11 +593,52 @@ async function listLegacyWorkflows(token:string,runId:string,maxPages:number,bud
   throw Error("CircleCI legacy workflow list limit.");
 }
 
+// Fixed read-only search exception: this endpoint is a query, not a CI action.
+// Admit it only after the exact run/project was independently verified and both
+// workflow list protocols omitted the cursor. Never infer EOF from omission.
+interface WorkflowRecoveryScope { projectId:string; createdAt:string; providerPhase:"ended" }
+async function recoverWorkflowInventory(token:string,runId:string,scope:WorkflowRecoveryScope,ids:readonly string[],budget?:NetworkBudget):Promise<V3Resource[]|undefined>{
+  assertUuid(scope.projectId,"project ID");
+  const time=Date.parse(scope.createdAt);
+  if(scope.providerPhase!=="ended"||!Number.isFinite(time)||ids.length>5||new Set(ids).size!==ids.length)return undefined;
+  for(const id of ids)assertUuid(id,"workflow ID");
+  const response=await fetchWithSafeErrors("https://circleci.com/api/v3/runs/search",{
+    method:"POST",headers:{Authorization:`Bearer ${token}`,Accept:"application/json","Content-Type":"application/json"},
+    body:JSON.stringify({scope:{project_ids:[scope.projectId],from:new Date(time-60000).toISOString(),to:new Date(time+60000).toISOString()},include:["workflows"],page:{limit:20}}),
+    redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)
+  },"CircleCI API",budget);
+  if(!response.ok){
+    if(response.status===429){const error=new CircleCiRateLimitError(retryAfterSeconds(response.headers.get("retry-after")));budget?.markRateLimit(error);await discardResponseBody(response);throw error;}
+    await discardResponseBody(response);
+    if(response.status===401||response.status===403)throw new CircleCiV3HttpError(response.status,"CircleCI workflow search access denied.");
+    return undefined;
+  }
+  const page=await readBoundedJson<V3Collection>(response,MAX_JSON_BYTES,budget);
+  if(!page||!Array.isArray(page.data)||page.data.length>20)return undefined;
+  const seen=new Set<string>();
+  for(const row of page.data){
+    if(!row||typeof row.id!=="string"||!isCircleCiUuid(row.id)||seen.has(row.id))return undefined;
+    assertCircleCiRunOwnership(row,scope.projectId);seen.add(row.id);
+  }
+  const run=page.data.find(row=>row.id===runId);
+  if(!run||run.attributes?.phase!=="ended"||Date.parse(String(run.attributes.created_at??""))!==time)return undefined;
+  const summary=run.attributes.workflows;
+  if(!summary||typeof summary!=="object"||Array.isArray(summary))return undefined;
+  const evidence=summary as Record<string,unknown>;
+  // Use only explicit uncapped totals, never search page length or a missing cursor.
+  if(evidence.is_truncated!==false||evidence.total_count!==ids.length)return undefined;
+  // Exact candidates are independently re-read with explicit parent ownership.
+  const result:V3Resource[]=[];
+  for(const id of ids)result.push(await getCircleCiWorkflowForRun(token,id,runId,budget));
+  return result;
+}
+
 export async function listCircleCiWorkflows(
   token: string,
   runId: string,
   maxPages = MAX_COLLECTION_PAGES,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  recoveryScope?: WorkflowRecoveryScope
 ): Promise<V3Resource[]> {
   assertUuid(runId, "run ID");
   try {
@@ -615,7 +656,15 @@ export async function listCircleCiWorkflows(
     if(!(error instanceof WorkflowCursorMissing))throw error;
     try{return await listLegacyWorkflows(token,runId,maxPages,budget);}catch(legacy){
       // Never merge independent incomplete lists. Preserve candidates only on the exact missing-cursor case.
-      if(legacy instanceof LegacyWorkflowPaginationError&&legacy.reason==="missing_cursor")throw new LegacyWorkflowPaginationError("missing_cursor",error.observedIds.length?error.observedIds:legacy.observedIds);
+      if(legacy instanceof LegacyWorkflowPaginationError&&legacy.reason==="missing_cursor"){
+        const candidates=error.observedIds.length?error.observedIds:legacy.observedIds;
+        // Do not combine incomplete lists or recover conflicting identities.
+        if(recoveryScope&&legacy.observedIds.every(id=>candidates.includes(id))){
+          const recovered=await recoverWorkflowInventory(token,runId,recoveryScope,candidates,budget);
+          if(recovered!==undefined)return recovered;
+        }
+        throw new LegacyWorkflowPaginationError("missing_cursor",candidates);
+      }
       throw legacy;
     }
   }

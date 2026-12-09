@@ -337,11 +337,13 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   }
 
   async listWorkflows(scope: CiProjectScope, runId: string): Promise<CiWorkflow[]> {
-    await this.getRun(scope, runId);
+    const run=await this.getRun(scope, runId);
     return cachedPromise(this.workflowCache, runId, async () => {
+      const recoveryScope=run.providerPhase==="ended"&&run.createdAt
+        ? {projectId:(await this.project(scope)).id,createdAt:run.createdAt,providerPhase:"ended" as const}:undefined;
       const workflows = this.targetedWorkflowId
         ? [await getCircleCiWorkflowForRun(this.token,this.targetedWorkflowId,runId,this.budget)]
-        : await listCircleCiWorkflows(this.token, runId, 2, this.budget);
+        : await listCircleCiWorkflows(this.token, runId, 2, this.budget,recoveryScope);
       for (const workflow of workflows) assertCircleCiWorkflowOwnership(workflow, runId);
       return workflows.map((workflow) => mapWorkflow(workflow, runId));
     });
