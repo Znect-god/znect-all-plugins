@@ -342,3 +342,19 @@ test("stage observer preserves successful publication and disabled mode",async()
  assert.deepEqual(calls,["GET","GET","GET","GET","PUT"]);
  assert.deepEqual(await runConfiguredRelay({...common,enabled:false,onStage:()=>{throw Error("unexpected stage")},fetchImpl:()=>{throw Error("unexpected I/O")}}),{status:"disabled"});
 });
+
+
+test("exact pagination categories survive publication and immutable report readback",async()=>{
+ for(const reason of ["invalid_items","missing_cursor","empty_cursor","invalid_cursor","cursor_limit","repeated_cursor","pagination"]){
+  const code="diagnostics_legacy_workflows_"+reason;
+  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+  const result=await runConfiguredRelay({...common,readDiagnostic:async()=>{throw new ConfiguredDiagnosticUnavailable(code)},fetchImpl:async(_url,o)=>{calls.push(o);return queue.shift();}});
+  assert.equal(result.status,"published",code);
+  const report=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+  assert.equal(report.diagnostics_error,code);assert.equal(report.diagnostics_partial,true);assert.equal(report.diagnostics_status,"unavailable");
+  assert.deepEqual(report.workflows,[]);assert.equal(report.raw_logs_included,false);
+  const prior=[meta(),branch(),file(inbox,request),file(path,report)];
+  assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
+ }
+ assert.equal(new ConfiguredDiagnosticUnavailable("diagnostics_legacy_workflows_private_value").code,"provider_unavailable");
+});
