@@ -5,10 +5,10 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {cloud,fingerprint,client} from '../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs';
+import {cloud,fingerprint,client,secretNames} from '../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs';
 import {inspectHosted,verifyChecks,githubReader} from '../../plugins/znect-ci-bridge/deploy/public/build.mjs';
 import {derive} from '../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs';
-const request='native-owner-relay-diagnostics-promote-20261209-01',op='native_relay_diagnostics_promote';
+const request='native-owner-relay-diagnostics-promote-20261209-02',op='native_relay_diagnostics_promote';
 const path='.github/znect-cloudflare-request.json',repo='Znect-god/znect-all-plugins',branch='ci-bridge-2.0';
 const old='7f8c7c95-f26b-490a-9597-04d38b5e3806',next='ea905d2b-6bf5-4be6-a9cc-085f66432a27',initial='bcd16d4b-8104-4131-9e4c-cf87effc420f';
 const oldSource='41eaae218266f994867aa947437d132e7a9634ee',source='cefe6dcfb415f72a2e8897909917331d15a4b9ec';
@@ -29,6 +29,33 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==='refs/heads/'+branch&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_SHA===head&&age>=-30&&age<=3600&&git(['diff','--name-only','HEAD^','HEAD'])===path&&git(['status','--porcelain','--untracked-files=no'])===''&&git(['ls-remote','https://github.com/'+repo+'.git','refs/heads/'+branch])===head+'\trefs/heads/'+branch,'context_denied');
  git(['merge-base','--is-ancestor',source,head]);
  need(git(['diff','--name-only',source,head,'--','plugins/znect-ci-bridge/src','plugins/znect-ci-bridge/scripts','plugins/znect-ci-bridge/package.json','plugins/znect-ci-bridge/package-lock.json','plugins/znect-ci-bridge/tsconfig.json'])==='','runtime_source_changed');
+}
+// Compare binding identities only after both API shapes corroborate the
+// observed missing candidate migration tag. Never accept a new/unknown tag.
+export function candidateBindings(a,b,x,y){
+ const rt=v=>v?.resources?.script_runtime;
+ const compatible=v=>/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(v?.compatibility_date||'')&&canon(v.compatibility_flags)===canon(['nodejs_compat']);
+ const noMigrations=v=>v.migrations==null||typeof v.migrations==='object'&&Object.keys(v.migrations).length===0;
+ need(a.id===old&&b.id===next&&x.id===old&&y.id===next,'metadata_identity');
+ need(rt(a)?.migration_tag==='v1'&&x.migration_tag==='v1'&&rt(b)?.migration_tag==null&&y.migration_tag==null,'migration_tag_unexpected');
+ need([rt(a),rt(b),x,y].every(compatible)&&noMigrations(x)&&noMigrations(y),'runtime_or_migration_changed');
+ const bindingRows=v=>{
+  const z=v.bindings??v.resources?.bindings;
+  const list=Array.isArray(z)?z:z&&typeof z==='object'?Object.entries(z).map(([name,value])=>({...value,name})):null;
+  need(Array.isArray(list)&&new Set(list.map(b=>b.name)).size===list.length,'binding_shape');
+  return list.map(b=>b.type==='secret_text'?{name:b.name,type:b.type}:b).sort((a,b)=>a.name.localeCompare(b.name));
+ };
+ need(canon(bindingRows(x))===canon(bindingRows(y)),'beta_bindings_changed');
+ for(const k of ['limits','placement','cache_options','usage_model','tail_consumers'])need(canon(x[k]??null)===canon(y[k]??null),'runtime_settings_changed');
+ for(const v of [x,y]){
+  need(!v.assets&&!v.containers?.length,'unexpected_resource');
+  if(v.exports){for(const [n,e] of Object.entries(v.exports)){need(e&&(e.state===undefined||e.state==='created'),'lifecycle_change');need(e.type==='durable-object'?n==='BuildEventStore'&&e.storage==='sqlite'&&!e.container:e.type==='worker'&&['default','ZnectNativeReadV2'].includes(n),'export_changed');}}
+ }
+ // The old helper hashes bindings, not the migration tag. Validate the
+ // missing tag independently above, then use its exact binding checks.
+ const fp=fingerprint(a);
+ const bForBindingCheck={...b,resources:{...b.resources,script_runtime:{...rt(b),migration_tag:'v1'}}};
+ need(fingerprint(bForBindingCheck)===fp,'standard_bindings_changed');return fp;
 }
 export async function promote({get,checkMetadata,probe,publicCheck,observe,verify,guard,pause}){
  const result={activated:false,preview_verified:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight'};
@@ -78,7 +105,15 @@ async function selfTest(){
  const t=1000,ev=p=>({timestamp:t,'$workers':{scriptName:name,scriptVersion:{id:next},eventType:'fetch',event:{request:{path:p},response:{status:200}}}});
  const entries=['/api/v1/bridge','/mcp','/internal/relay-policy-status'].map(ev);
  assert.equal(eventMatch({events:{events:entries}},t,t),true);assert.equal(eventMatch({events:{events:entries.slice(0,2)}},t,t),false);
- console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (9 checks)');
+ const binding=[...secretNames.map(name=>({name,type:'secret_text'})),{name:'EVENT_STORE',type:'durable_object_namespace',class_name:'BuildEventStore',namespace_id:'a'.repeat(32)},{name:'MCP_RATE_LIMITER',type:'ratelimit',namespace_id:'2026111101',simple:{limit:60,period:60}}];
+ const rt={compatibility_date:'2026-11-11',compatibility_flags:['nodejs_compat']};
+ const oa={id:old,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},nb={id:next,resources:{bindings:binding,script_runtime:rt}},ox={id:old,...rt,migration_tag:'v1',bindings:binding},ny={id:next,...rt,bindings:binding};
+ assert.equal(candidateBindings(oa,nb,ox,ny),fingerprint(oa));
+ assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migration_tag:'v2'}));
+ assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migrations:{new_classes:['Other']}}));
+ assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,bindings:binding.map(b=>b.name==='EVENT_STORE'?{...b,namespace_id:'b'.repeat(32)}:b)}));
+ assert.throws(()=>candidateBindings(oa,{...nb,resources:{...nb.resources,script_runtime:{...rt,compatibility_flags:[]}}},ox,ny));
+ console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (9 checks + 5 metadata checks)');
 }
 async function bounded(r,max=1000000){const chunks=[];let n=0;for await(const x of r.body){n+=x.length;need(n<=max,'response_limit');chunks.push(x);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
 async function main(){
@@ -88,11 +123,12 @@ async function main(){
  need(/^[a-f0-9]{64}$/.test(web??'')&&/^[a-f0-9]{64}$/.test(mcp??'')&&web!==mcp,'keys_unavailable');
  const hash=digest(derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE));
  let baseFingerprint=null,baseEtag=null;
+ const beta=async id=>{need([old,next].includes(id),'version_denied');const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+credentials.account+'/workers/workers/'+name+'/versions/'+id,{method:'GET',headers:{Authorization:'Bearer '+credentials.token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('beta_http_'+r.status);}const v=await bounded(r);need(v.success===true&&v.result?.id===id,'beta_identity');return v.result;};
  const checkMetadata=async()=>{
-  const [a,b,l,s,h]=await Promise.all([get('/versions/'+old),get('/versions/'+next),get('/versions?per_page=1'),get('/schedules'),get('/subdomain')]);
+  const [a,b,l,s,h,x,y]=await Promise.all([get('/versions/'+old),get('/versions/'+next),get('/versions?per_page=1'),get('/schedules'),get('/subdomain'),beta(old),beta(next)]);
   need(a.id===old&&a.annotations?.['workers/tag']===oldSource&&b.id===next&&b.annotations?.['workers/tag']===source&&b.annotations?.['workers/message']==='native-owner-relay-diagnostics-upload-20261209-01'&&l.items?.[0]?.id===next,'version_identity');
-  const fp=fingerprint(a),etag=a.resources?.script?.etag;
-  need(fp===fingerprint(b)&&/^[a-f0-9]{64}$/i.test(etag??'')&&/^[a-f0-9]{64}$/i.test(b.resources?.script?.etag??'')&&etag!==b.resources.script.etag,'code_or_binding_identity');
+  const fp=candidateBindings(a,b,x,y),etag=a.resources?.script?.etag;
+  need(/^[a-f0-9]{64}$/i.test(etag??'')&&/^[a-f0-9]{64}$/i.test(b.resources?.script?.etag??'')&&etag!==b.resources.script.etag,'code_or_binding_identity');
   if(baseFingerprint===null){baseFingerprint=fp;baseEtag=etag;}need(fp===baseFingerprint&&etag===baseEtag,'baseline_drift');
   need(s.schedules?.length===1&&s.schedules[0].cron==='* * * * *'&&h.enabled===true&&h.previews_enabled===true,'routing_drift');
  };
