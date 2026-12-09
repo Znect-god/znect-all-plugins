@@ -1,31 +1,11 @@
 {
-  "operation": "hold",
-  "retired_request_id": "native-owner-browser-policy-activate-20261209-01",
-  "retired_receipt_run": 48291225410,
-  "reason": "Terminal SUCCESS: exact policy-only clone, same runtime code and bindings, zero-traffic preview and owner active readback verified. Five previous routes preserved, one exact browser route added. No replay. Automatic report delivery not yet verified.",
-  "active_owner": {
-    "id": "bcd16d4b-8104-4131-9e4c-cf87effc420f",
-    "versions": [
-      {
-        "version_id": "7f8c7c95-f26b-490a-9597-04d38b5e3806",
-        "percentage": 100
-      }
-    ]
-  },
-  "active_public": {
-    "id": "741c6ebd-bb77-4e0f-b3da-b6835e56f5af",
-    "versions": [
-      {
-        "version_id": "85085097-6be5-4b83-879b-da18f76e1039",
-        "percentage": 100
-      }
-    ]
-  },
-  "prior_owner_version": "88390283-1302-45be-a9c6-b5cc6350f6f9",
-  "source_sha": "41eaae218266f994867aa947437d132e7a9634ee",
-  "last_retired_read_only_request": {
-    "request_id": "native-browser-relay-activation-check-20261209-02",
-    "run_id": 48290069348,
-    "conclusion": "success"
-  }
+  "operation": "native_relay_diagnostics_upload",
+  "request_id": "native-owner-relay-diagnostics-upload-20261209-01",
+  "source_sha": "cefe6dcfb415f72a2e8897909917331d15a4b9ec",
+  "baseline_version": "7f8c7c95-f26b-490a-9597-04d38b5e3806",
+  "baseline_deployment": "bcd16d4b-8104-4131-9e4c-cf87effc420f",
+  "baseline_source": "41eaae218266f994867aa947437d132e7a9634ee",
+  "prior_version": "7f8c7c95-f26b-490a-9597-04d38b5e3806",
+  "engineering_run": 48294494937,
+  "prepared_sha": "3550dc72ded0131f3d1871900c2f4b3aac5746b4"
 }
