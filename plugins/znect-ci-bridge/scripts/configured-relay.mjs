@@ -235,6 +235,22 @@ export function buildConfiguredReport(ctx,run,data){
     (data.run.branch!==undefined&&data.run.branch!==q.recipe_branch)||data.run.providerPhase!=="ended"||data.run.status!==run.status||
     run.commitSha!==q.recipe_sha||run.branch!==q.recipe_branch||run.providerPhase!=="ended"||!TERMINAL.has(run.status)||
     !Array.isArray(data.workflows)||data.workflows.length>5)throw Error("Configured relay diagnostic identity mismatch.");
+ // An explicitly observed recovery can return HTTP 200 yet contain no
+ // independently verified workflow. Preserve the existing unavailable-report
+ // contract, not an apparently useful partial report with no cause.
+ if(data.workflows_status==="unavailable"){
+  if(r.mode!=="observed"||data.diagnostics_mode!=="observed"||data.workflows.length!==0||
+     data.diagnostics_summary?.incomplete!==true||
+     data.workflows_error?.code!=="diagnostics_legacy_workflows_pagination"||
+     data.workflows_error?.reason!=="missing_cursor"||
+     Object.hasOwn(data,"successful_test_observations")&&
+       (!validSuccessfulObservations({...reportIdentity(ctx,run),workflows:[],successful_test_observations:data.successful_test_observations})||
+        data.successful_test_observations.records.length!==0||
+        data.successful_test_observations.inventory_incomplete!==true))
+    throw Error("Configured relay unavailable observation invalid.");
+  return {...reportIdentity(ctx,run),diagnostics_status:"unavailable",diagnostics_partial:true,
+    diagnostics_error:"diagnostics_legacy_workflows_missing_cursor",workflows:[]};
+ }
  let partial=data.diagnostics_summary?.incomplete!==false||data.diagnostics_mode==="observed";
  const wids=new Set(),jids=new Set(),workflows=[];
  for(const w of data.workflows){
