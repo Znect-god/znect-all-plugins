@@ -7,7 +7,7 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from "node:f
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
-const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-workflow-pagination-upload-20261210-01","source_sha":"b7132f79e2f02f730ad2aabcc2b5972a6a48febc","baseline_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","baseline_deployment":"bbf28e1f-5ebd-4109-8ac6-230f69e5feca","baseline_source":"cefe6dcfb415f72a2e8897909917331d15a4b9ec","prior_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","engineering_run":48411314741});
+const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-workflow-pagination-upload-20261210-02","source_sha":"b7132f79e2f02f730ad2aabcc2b5972a6a48febc","baseline_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","baseline_deployment":"bbf28e1f-5ebd-4109-8ac6-230f69e5feca","baseline_source":"cefe6dcfb415f72a2e8897909917331d15a4b9ec","prior_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","engineering_run":48411314741});
 const ARTIFACT=Object.freeze({run:48416504486,id:16341061021,source:"a82d53a0bccdbc2e1470630b8aa9a0ab53a48575",module_sha256:"6eacd2e7c5a079e5c31f78816f324931bb2fd4bdd0a9e9c9839647d60e53d4e4",module_bytes:2430604,zip_digest:"sha256:063a7abe1477db128d9e5d8f8749cfc8a23da74bf981dd1799a6dc79bdffb553"});
 const worker="znect-ci-bridge",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge");
 const old=G.baseline_version,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
@@ -89,6 +89,28 @@ function prepare(){
  mkdirSync(d,{mode:0o700});writeFileSync(join(d,"index.js"),code,{flag:"wx",mode:0o600});writeFileSync(join(d,"manifest.json"),JSON.stringify({head,source:G.source_sha,sha256:hash(code),bytes:code.length}),{flag:"wx",mode:0o600});
  console.log("NATIVE_OWNER_BUNDLE "+JSON.stringify({source:G.source_sha,bytes:code.length,sha256:hash(code),artifact_id:ARTIFACT.id,old_code_used:false}));
 }
+// Keep the shared CI reader unchanged. Only these two immutable public artifact
+// provenance endpoints are admitted, with the existing job's read-only token.
+async function artifactRead(path,token,fetcher=fetch){
+ need(path==="runs/"+ARTIFACT.run||path==="runs/"+ARTIFACT.run+"/artifacts?per_page=100","artifact_endpoint_denied");
+ need(typeof token==="string"&&!/[\r\n]/.test(token),"artifact_credential_invalid");
+ const headers={Accept:"application/vnd.github+json","User-Agent":"Znect-Owner-Artifact-Check"};
+ if(token.trim())headers.Authorization="Bearer "+token.trim();
+ let r;try{r=await fetcher("https://api.github.com/repos/"+repo+"/actions/"+path,{method:"GET",headers,redirect:"error",signal:AbortSignal.timeout(20000)});}catch{throw Error("artifact_network_unavailable");}
+ if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error("artifact_http_"+r.status);}
+ let n=0;const chunks=[];for await(const chunk of r.body){n+=chunk.length;need(n<=1024*1024,"artifact_metadata_limit");chunks.push(chunk);}
+ try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("artifact_metadata_invalid");}
+}
+async function artifactSelfTest(){
+ let n=0,calls=0;
+ const fake=async(url,options)=>{calls++;assert.equal(options.method,"GET");assert.equal(options.redirect,"error");assert.equal(options.headers.Authorization,"Bearer fixture-read-token");return Response.json({ok:true,url});};
+ for(const path of ["runs/"+ARTIFACT.run,"runs/"+ARTIFACT.run+"/artifacts?per_page=100"]){assert.equal((await artifactRead(path,"fixture-read-token",fake)).url,"https://api.github.com/repos/"+repo+"/actions/"+path);n++;}
+ for(const path of ["runs/1","runs/"+ARTIFACT.run+"/logs","https://example.invalid","runs/"+ARTIFACT.run+"/artifacts?per_page=101"]){await assert.rejects(artifactRead(path,"fixture-read-token",fake),/artifact_endpoint_denied/);n++;}
+ assert.equal(calls,2);n++;
+ await assert.rejects(artifactRead("runs/"+ARTIFACT.run,"fixture-read-token",async()=>new Response("denied",{status:403})),/artifact_http_403/);n++;
+ await assert.rejects(artifactRead("runs/"+ARTIFACT.run,"fixture-read-token",async()=>new Response("not json")),/artifact_metadata_invalid/);n++;
+ console.log("NATIVE_OWNER_ARTIFACT_READ_FIXTURES "+n+"/"+n+" PASS");
+}
 async function upload(){
  const head=guard(),d=dir(),file=join(d,"index.js"),mf=join(d,"manifest.json");need(lstatSync(file).isFile()&&lstatSync(mf).isFile(),"bundle_missing");const code=readFileSync(file),manifest=JSON.parse(readFileSync(mf,"utf8"));
  need(manifest.head===head&&manifest.source===G.source_sha&&manifest.sha256===hash(code)&&manifest.bytes===code.length&&hash(code)===ARTIFACT.module_sha256&&code.length===ARTIFACT.module_bytes,"bundle_drift");
@@ -111,7 +133,7 @@ async function upload(){
  try{
   const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
   need(await verifyChecks(G.source_sha,get)===G.engineering_run,"engineering_run_changed");
-  const arun=await get("runs/"+ARTIFACT.run),arts=await get("runs/"+ARTIFACT.run+"/artifacts?per_page=100");
+  const arun=await artifactRead("runs/"+ARTIFACT.run,process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),arts=await artifactRead("runs/"+ARTIFACT.run+"/artifacts?per_page=100",process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
   need(arun.head_sha===ARTIFACT.source&&arun.head_branch===branch&&arun.status==="completed"&&arun.conclusion==="success"&&arun.head_repository?.full_name===repo&&Array.isArray(arts.artifacts)&&arts.artifacts.filter(x=>x.id===ARTIFACT.id&&x.expired===false&&x.digest===ARTIFACT.zip_digest&&x.name==="cibridge-native-owner-offline-b7132f7").length===1,"artifact_provenance");
   const a=await baseline(G.prior_version),body=payload(a,code);guard();need(bindingProof(await baseline(G.prior_version))===bindingProof(a),"baseline_drift");guard();
   const created=await call(version+"?deploy=false",body);need(uuid.test(created.id||"")&&created.id!==old&&created.id!==G.prior_version,"uploaded_identity");uploaded=created.id;result.uploaded_version=uploaded;
@@ -120,5 +142,5 @@ async function upload(){
  }catch(e){result.failure=safe(e);result.manual_inspection_required=wrote;}
  console.log("NATIVE_OWNER_UPLOAD "+JSON.stringify(result));if(!result.complete)process.exitCode=1;
 }
-async function main(){if(process.argv[2]==="--self-test"){selfTest();return;}if(process.argv[2]==="--prepare"){prepare();return;}need(process.argv.length===2,"argument_denied");await upload();}
+async function main(){if(process.argv[2]==="--self-test"){selfTest();await artifactSelfTest();return;}if(process.argv[2]==="--prepare"){prepare();return;}need(process.argv.length===2,"argument_denied");await upload();}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("NATIVE_OWNER_UPLOAD_FAILED "+safe(e));process.exitCode=1;});

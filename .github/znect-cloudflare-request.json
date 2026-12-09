@@ -1,5 +1,5 @@
 {
-  "operation": "native_workflow_pagination_upload",
+  "operation": "hold",
   "request_id": "native-owner-workflow-pagination-upload-20261210-01",
   "source_sha": "b7132f79e2f02f730ad2aabcc2b5972a6a48febc",
   "baseline_version": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
@@ -7,5 +7,8 @@
   "baseline_source": "cefe6dcfb415f72a2e8897909917331d15a4b9ec",
   "prior_version": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
   "engineering_run": 48411314741,
-  "prepared_sha": "5fb0f04755f6f0bcaa0b1a59e0cc0fd1f6160101"
+  "prepared_sha": "5fb0f04755f6f0bcaa0b1a59e0cc0fd1f6160101",
+  "retired_request_id": "native-owner-workflow-pagination-upload-20261210-01",
+  "retired_receipt_run": 48417303492,
+  "reason": "Previous request stopped before any Cloudflare write: exact artifact provenance endpoints rejected by shared CI reader. Fresh fixed reader required; no replay."
 }
