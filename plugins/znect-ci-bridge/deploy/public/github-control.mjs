@@ -21,7 +21,6 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
- if(value.operation==="native_relay_diagnostics_promote"&&keys==="operation,request_id"&&value.request_id==="native-owner-relay-diagnostics-promote-20261209-01")return value;
  if(isStagingCreate(value))return value;
  if(value.operation==="oauth_staging_preflight"&&keys==="operation,request_id"&&value.request_id===stagingRequestId)return value;
  if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-api-capability-after-cron-20261203")return value;
