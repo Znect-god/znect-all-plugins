@@ -1,6 +1,10 @@
 # Znect maintainer instructions — CI Bridge 2.0
 ## Current owner instruction: version freeze (07.12.2026)
 
+## 10.12.2026 — обязательная профилактика AI-R15
+
+Перед новым подключением читать [универсальную инструкцию](plugins/znect-ci-bridge/README_FOR_AI.md) и [журнал](plugins/znect-ci-bridge/documentation/AUTONOMOUS_AI_REPORT_HISTORY.md). GitHub Actions — существующий авторизованный GitHub-коннектор, включая реальные артефакты; CircleCI — существующий CI Bridge 2.0 Web/MCP или разрешённый relay. Не смешивать доказательства, не требовать Work/Sites, не повторять закрытые grants, не запускать сборки ради отчёта. Полный CircleCI отчёт OPEN; следующее исправление только по фактической причине. Инструкция обновлена в исходниках, live deployment не подтверждён.
+
 - 2.0 is in owner acceptance, feature-frozen. New enhancements, experiments, research and optional optimizations MUST be recorded only in [FUTURE_3_0.md](plugins/znect-ci-bridge/documentation/FUTURE_3_0.md). 3.0 is BACKLOG ONLY, do not implement or create a branch until separate owner authorization. No automatic CI or deployment for new ideas.
 - Fix evidenced 2.0 defects and retain required safety/release gates; do not broaden them or repeat valid evidence without material changes. Batch related fixes and run only necessary acceptance. No speculative continuation of historical research, repeated cloud deployments or credit expenditure without necessity. Separate practical owner acceptance from unverified final public certification. The newest freeze decision overrides older research/continuation instructions.
 
