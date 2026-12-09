@@ -339,8 +339,10 @@ function existingMatches(d,ctx){
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
-export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,monotonicNow=()=>performance.now()}){
+export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
+ // Trusted local instrumentation only; no request fields or provider strings.
+ onStage("clock");
  // Keep the original poll time for run selection; elapsed monotonic time
  // only narrows authorization. A slow provider must not extend an inbox grant.
  const start=monotonicNow();let last=start;
@@ -350,7 +352,9 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
   last=current;return now+(current-start)<ctx.end;
  };
  const expired={status:"outside_window"};
+ onStage("policy");
  const policy=parseRelayPolicy(policyRaw);
+ onStage("credentials");
  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Configured relay credential invalid.");
  const makeCall=destination=>{
  const base="https://api.github.com/repos/"+destination.repository;
@@ -360,10 +364,12 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  };};
  const checkedDestination=async(destination)=>{
  const {repository,branch:ref}=destination,call=makeCall(destination);
+ onStage("destination_repository");
  const meta=await call("");
  if(!meta.ok){await discard(meta);throw Error("Configured relay destination unavailable.");}
  const d=await bounded(meta,65536);
  if(typeof d.full_name!=="string"||d.full_name.toLowerCase()!==repository.toLowerCase()||d.private!==true||d.visibility!=="private"||d.archived!==false||!branch(d.default_branch)||d.default_branch===ref)throw Error("Configured relay destination refused.");
+ onStage("destination_branch");
  const b=await call("/branches/"+encodeURIComponent(ref));
  if(!b.ok){await discard(b);throw Error("Configured relay branch unavailable.");}
  if((await bounded(b,65536)).name!==ref)throw Error("Configured relay branch mismatch.");
@@ -371,12 +377,15 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  };
  const inboxCall=await checkedDestination(policy.destination);
  const inbox="ci-reports/relay-request-v2.json",inboxSuffix="?ref="+encodeURIComponent(policy.destination.branch);
+ onStage("inbox_read");
  const q=await inboxCall("/contents/"+inbox+inboxSuffix);
  if(q.status===404){await discard(q);return {status:"no_request"};}
  if(!q.ok){await discard(q);throw Error("Configured relay inbox unavailable.");}
+ onStage("inbox_validate");
  const ctx=parseRelayRequest(await readFile(q,inbox,4096),policy,now);
  if(!ctx||!active(ctx))return expired;
  // This callback must verify the route against the host's provider registry, not the inbox.
+ onStage("route_registry");
  await validateRoute(ctx.route);
  if(!active(ctx))return expired;
  // Only the selected, host-authorized report destination is contacted.
@@ -384,8 +393,10 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(!active(ctx))return expired;
  const ref=ctx.destination.branch,suffix="?ref="+encodeURIComponent(ref);
  const path="ci-reports/v2/"+ctx.route.id+"/"+ctx.request.request_id+".json";
+ onStage("report_read");
  const prior=await call("/contents/"+path+suffix);
  if(prior.status===200){
+  onStage("report_existing_validate");
   if(!existingMatches(JSON.parse(await readFile(prior,path,65536)),ctx))throw Error("Configured relay existing report mismatch.");
   if(!active(ctx))return expired;
   return {status:"already_exists",path,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
@@ -393,31 +404,37 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(prior.status!==404){await discard(prior);throw Error("Configured relay report path unavailable.");}
  await discard(prior);
  if(!active(ctx))return expired;
+ onStage("provider_catalog");
  const runs=await readRuns(ctx.route);
  if(!active(ctx))return expired;
  // Do not start another revision lookup after the window closes.
  const ended=Symbol("relay_window_closed");
  let selection;
+ onStage("provider_revision");
  try{selection=await selectConfiguredRun(ctx,now,runs,resolveRevision?async(...args)=>{
   if(!active(ctx))throw ended;return resolveRevision(...args);
  }:undefined);}catch(error){if(error===ended)return expired;throw error;}
  if(!active(ctx))return expired;
  if(selection.status!=="ready")return selection;
  let diagnostic,report;
+ onStage("provider_diagnostic");
  try{diagnostic=await readDiagnostic(ctx.route,selection.run);}
  catch(error){
   if(!(error instanceof ConfiguredDiagnosticUnavailable))throw error;
   report={...reportIdentity(ctx,selection.run),diagnostics_status:"unavailable",diagnostics_error:DIAGNOSTIC_ERRORS.has(error.code)?error.code:"provider_unavailable",diagnostics_partial:true,workflows:[]};
  }
  if(!active(ctx))return expired;
+ onStage("report_validate");
  if(!report)report=buildConfiguredReport(ctx,selection.run,diagnostic);
  if(!existingMatches(report,ctx))throw Error("Configured relay generated report invalid.");
  const raw=JSON.stringify(report)+"\n";if(bytes(raw).length>65536)throw Error("Configured relay report limit.");
  const publication={branch:ref,message:"ci: store private diagnostic [skip ci]",content:encode(raw)};
  // This is a local dispatch gate, not a guarantee of remote commit time.
  if(!active(ctx))return expired;
+ onStage("report_write");
  const created=await call("/contents/"+path,"PUT",publication);
  if(created.status!==201){await discard(created);throw Error("Configured relay report creation unconfirmed.");}
+ onStage("publication_receipt");
  const receipt=await bounded(created,65536);
  if(receipt.content?.path!==path||!matches(SHA,receipt.commit?.sha))throw Error("Configured relay report creation ambiguous.");
  return {status:"published",path,commit_sha:receipt.commit.sha,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
