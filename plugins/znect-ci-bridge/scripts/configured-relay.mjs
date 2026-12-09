@@ -177,6 +177,13 @@ const FIXED_CODES=new Map([
  ["GIT_TRANSPORT_OR_TOOL_ERROR","git_transport_failed"],["WRONG_BRANCH","branch_mismatch"],
  ["REQUEST_IDENTITY_MISMATCH","request_identity_mismatch"],["GIT_INIT_FAILED","git_local_failure"]
 ]);
+// Fixed diagnostics from the independently scoped job-summary read. These
+// are transport/detail failures, not diagnoses inferred from build logs.
+const JOB_DETAIL_CODES=new Set(["job_provider_rate_limit","job_detail_identity",
+ "job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape",
+ "job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries",
+ "job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth",
+ "job_provider_budget","job_detail_unavailable"]);
 const PATTERNS=[
  [/\b(?:EAI_AGAIN|ENOTFOUND)\b|could not resolve host/i,"dns_failed"],
  [/\b(?:ECONNRESET|ETIMEDOUT|ECONNREFUSED)\b/i,"network_failed"],
@@ -260,7 +267,18 @@ export function buildConfiguredReport(ctx,run,data){
   for(const item of w.failed_jobs){
    const j=item?.job;
    if(!matches(UUID,j?.id)||jids.has(j.id)||j.projectId!==r.project_id||j.runId!==run.id||j.workflowId!==w.workflow.id)throw Error("Configured relay job identity mismatch.");
-   jids.add(j.id);const steps=[];
+   jids.add(j.id);
+   if(item.diagnostics_status==="unavailable"){
+    // The verified job summary is retained; no details or log evidence can
+    // be attributed to an unsuccessful detail lookup.
+    if(["failed_steps","failed_step_logs","test_summary"].some(key=>Object.hasOwn(item,key)))
+      throw Error("Configured relay unavailable job detail contradictory.");
+    const code=JOB_DETAIL_CODES.has(item.job_detail_status)?item.job_detail_status:"job_detail_unavailable";
+    partial=true;
+    jobs.push({id:j.id,status:status(j.status),failed_steps:[],error_codes:[code],logs_inspected:false,logs_status:"unavailable",tests:null});
+    continue;
+   }
+   const steps=[];
    for(const step of Array.isArray(item.failed_steps)?item.failed_steps.slice(0,40):[]){
     if(!Array.isArray(step.actions)){partial=true;continue;}
     if(step.actions.length>20)partial=true;
@@ -305,7 +323,7 @@ async function readFile(response,path,max){
 const safeStatus=x=>typeof x==="string"&&status(x)===x;
 const safeSourceStatus=x=>typeof x==="string"&&sourceStatus(x)===x;
 const safeNum=x=>x===null||num(x)===x&&typeof x==="number";
-const SAFE_CODES=new Set([...FIXED_CODES.values(),...PATTERNS.map(([,code])=>code)]);
+const SAFE_CODES=new Set([...FIXED_CODES.values(),...PATTERNS.map(([,code])=>code),...JOB_DETAIL_CODES]);
 function validSuccessfulObservations(d){
  if(!Object.hasOwn(d,"successful_test_observations"))return true;
  const o=d.successful_test_observations;
@@ -339,6 +357,9 @@ function validStoredDiagnostic(d){
    if(!exact(j,["id","status","failed_steps","error_codes","logs_inspected","logs_status","tests"])||!matches(UUID,j.id)||jids.has(j.id)||!safeStatus(j.status)||!Array.isArray(j.failed_steps)||j.failed_steps.length>40||
       !Array.isArray(j.error_codes)||j.error_codes.length>SAFE_CODES.size||new Set(j.error_codes).size!==j.error_codes.length||j.error_codes.some(c=>!SAFE_CODES.has(c))||typeof j.logs_inspected!=="boolean"||!safeSourceStatus(j.logs_status))return false;
    jids.add(j.id);
+   if(j.error_codes.some(code=>JOB_DETAIL_CODES.has(code))&&
+      (!d.diagnostics_partial||j.error_codes.length!==1||j.failed_steps.length!==0||
+       j.logs_inspected!==false||j.logs_status!=="unavailable"||j.tests!==null))return false;
    for(const step of j.failed_steps)if(!exact(step,["execution","step","exit_code"])||!safeNum(step.execution)||!safeNum(step.step)||!(step.exit_code===null||Number.isInteger(step.exit_code)&&Math.abs(step.exit_code)<=255))return false;
    const t=j.tests;
    if(t!==null&&(!exact(t,["total","passed","failed","skipped","unknown","incomplete"])||!["total","passed","failed","skipped","unknown"].every(k=>safeNum(t[k]))||typeof t.incomplete!=="boolean"))return false;
