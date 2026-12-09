@@ -302,11 +302,11 @@ jobs:
       - name: Install locked dependencies for explicit deployment
         working-directory: plugins/znect-ci-bridge
         run: |
-          if node -e 'process.exit(["public_upload","original_upload","original_policy_upload","original_policy_refresh","oauth_staging_create","native_owner_policy_activate"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
+          if node -e 'process.exit(["public_upload","original_upload","original_policy_upload","original_policy_refresh","oauth_staging_create"].includes(require("../../.github/znect-cloudflare-request.json").operation)?0:1)'; then
             npm ci
           fi
       - name: Execute scoped request
-        if: steps.request.outputs.operation != 'native_owner_policy_activate' && steps.request.outputs.operation != 'oauth_staging_create' && steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
+        if: steps.request.outputs.operation != 'oauth_staging_create' && steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -527,24 +527,6 @@ jobs:
           if node -e 'process.exit(["inspect-original-for-artifact-fix-20261130","inspect-cibridge-routing-baseline-20261202"].includes(require("./.github/znect-cloudflare-request.json").request_id)?0:1)'; then
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
-
-      - name: Validate scoped native policy activation without credentials
-        if: steps.request.outputs.operation == 'native_owner_policy_activate' && github.event.head_commit.message == 'Activate native browser report policy 20261209-01'
-        run: |
-          node --check plugins/znect-ci-bridge/scripts/native-owner-relay-activation-check.mjs
-          node plugins/znect-ci-bridge/scripts/native-owner-relay-activation-check.mjs --self-test
-          node --check plugins/znect-ci-bridge/scripts/native-owner-relay-activate.mjs
-          node plugins/znect-ci-bridge/scripts/native-owner-relay-activate.mjs --self-test
-      - name: Activate exact approved native owner policy with rollback
-        if: steps.request.outputs.operation == 'native_owner_policy_activate' && github.event.head_commit.message == 'Activate native browser report policy 20261209-01'
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
-          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
-          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
-        run: node plugins/znect-ci-bridge/scripts/native-owner-relay-activate.mjs
 
 
   cron_recovery:
