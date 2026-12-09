@@ -105,3 +105,10 @@ it("keeps repair contributions optional and separate from user CI authority in b
  expect(AI_TUTOR_PROMPTS.en).toContain("A quarantine receipt is not verified admission");
  expect(AI_TUTOR_PROMPTS.ru).toContain("Квитанция карантина не означает принятие проверенного знания");
 });
+
+
+it("checks existing authorized provider tools before new infrastructure",()=>{
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS))for(const marker of ["GitHub Actions","ZIP/APK/PNG","SHA-256","CircleCI","observed-log client","partial/unavailable","BLOCKED","Work"])expect(prompt).toContain(marker);
+ expect(AI_TUTOR_PROMPTS.en.indexOf("Transport selection: check existing native provider tools first")).toBeLessThan(AI_TUTOR_PROMPTS.en.indexOf("INITIAL SETUP ONLY"));
+ expect(AI_TUTOR_PROMPTS.ru.indexOf("Выбор транспорта: сначала проверь")).toBeLessThan(AI_TUTOR_PROMPTS.ru.indexOf("ТОЛЬКО ДЛЯ ПЕРВИЧНОЙ НАСТРОЙКИ"));
+});
