@@ -528,17 +528,6 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
-      - name: Validate exact native owner policy derivation without credentials
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Validate native owner browser report policy 20261209-01'
-        run: |
-          node --check plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs
-          node plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs --self-test
-      - name: Preflight reviewed policy input offline (no cloud writes)
-        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Validate native owner browser report policy 20261209-01'
-        env:
-          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
-        run: node plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs
-
 
   cron_recovery:
     needs: control
