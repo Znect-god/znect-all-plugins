@@ -306,7 +306,7 @@ jobs:
             npm ci
           fi
       - name: Execute scoped request
-        if: steps.request.outputs.operation != 'native_relay_diagnostics_promote' && steps.request.outputs.operation != 'oauth_staging_create' && steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
+        if: steps.request.outputs.operation != 'oauth_staging_create' && steps.request.outputs.operation != 'cron_http_audit' && steps.request.outputs.operation != 'cron_live_trial' && steps.request.outputs.operation != 'cron_trial_preflight' && steps.request.outputs.operation != 'relay_eligibility' && steps.request.outputs.operation != 'original_upload' && steps.request.outputs.operation != 'original_preview' && steps.request.outputs.operation != 'original_receipts' && steps.request.outputs.operation != 'public_preview' && steps.request.outputs.operation != 'public_storage' && steps.request.outputs.operation != 'original_policy_upload' && steps.request.outputs.operation != 'original_policy_refresh' && steps.request.outputs.operation != 'original_policy_refresh_preview' && steps.request.outputs.operation != 'original_policy_preview' && steps.request.outputs.operation != 'original_policy_inspect' && steps.request.outputs.operation != 'original_policy_restore'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -528,21 +528,14 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
-      - name: Validate exact native diagnostics promotion without credentials
-        if: steps.request.outputs.operation == 'native_relay_diagnostics_promote' && github.event.head_commit.message == 'Promote tested native owner diagnostics 20261209-02'
-        run: |
-          node --check .github/scripts/native-owner-relay-diagnostics-promote.mjs
-          node .github/scripts/native-owner-relay-diagnostics-promote.mjs --self-test
-      - name: Preview and promote exact native diagnostics candidate with rollback
-        if: steps.request.outputs.operation == 'native_relay_diagnostics_promote' && github.event.head_commit.message == 'Promote tested native owner diagnostics 20261209-02'
+      - name: Reconcile exact native owner allocation (GET only)
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Reconcile native owner allocation 20261209-01'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
-          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
-          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
-          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
-        run: node .github/scripts/native-owner-relay-diagnostics-promote.mjs
+        run: |
+          node --check .github/scripts/native-owner-diagnostics-metadata.mjs
+          node .github/scripts/native-owner-diagnostics-metadata.mjs
 
 
   cron_recovery:
