@@ -4,13 +4,14 @@ import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {cloud,deployment} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
-const REQUEST="native-owner-browser-job-read-20261209-03",PATH=".github/znect-cloudflare-request.json",RUN_HASH="4b2531ffd3e6a041e68a5f7ce0509cabc5d33a60f3d845ec3deca83eba4b53e8";
+const REQUEST="native-owner-browser-log-read-20261209-04",PATH=".github/znect-cloudflare-request.json",RUN_HASH="4b2531ffd3e6a041e68a5f7ce0509cabc5d33a60f3d845ec3deca83eba4b53e8";
 const scope={project_id:"znect-build",connection_id:"circleci-main"};
 const RECIPE="12367e251c03fedf19dfc64c7e14241cdc587425",WORKFLOW="64e8a11e-f128-408b-8f11-ac6fd15133dc",JOB="b0e1d811-9b3e-49b9-b919-06a27c57e510";
 const ACTIVE={deployment:"bbf28e1f-5ebd-4109-8ac6-230f69e5feca",version:"ea905d2b-6bf5-4be6-a9cc-085f66432a27"},SOURCE="cefe6dcfb415f72a2e8897909917331d15a4b9ec";
 const origin="https://znect-ci-bridge.znect699.workers.dev",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0";
 const need=(v,c)=>{if(!v)throw Error(c);},uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const isRun=v=>typeof v==="string"&&uuid.test(v)&&createHash("sha256").update(v.toLowerCase()).digest("hex")===RUN_HASH;
+import {collectObservedLog,ObservedLogError} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
 function guard(){
  const q=JSON.parse(readFileSync(PATH,"utf8"));
  need(Object.keys(q).sort().join(",")==="operation,prepared_sha,request_id"&&q.operation==="owner_exact_diagnostic_read"&&q.request_id===REQUEST&&/^[a-f0-9]{40}$/.test(q.prepared_sha),"request_denied");
@@ -19,69 +20,90 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&age>=-30&&age<=1800&&git(["rev-parse","HEAD^"])===q.prepared_sha&&git(["diff","--name-only","HEAD^","HEAD"])===PATH&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"context_denied");
 }
 
-function fixedError(status,body){
- const codes=["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_detail_unavailable","job_provider_authentication","job_provider_authorization","job_provider_unavailable","job_provider_failure","job_artifact_legacy_limit","job_artifact_inventory_limit","job_artifact_metadata","diagnostics_run_ownership","diagnostics_run_ownership_limit","diagnostics_run_detail_identity","diagnostics_workflow_ownership","diagnostics_legacy_workflows_pagination","diagnostics_legacy_workflows_missing_cursor","diagnostics_resource_not_found","diagnostics_provider_authentication","diagnostics_provider_authorization","diagnostics_run_pagination","diagnostics_workflows_pagination","diagnostics_processing_pagination","diagnostics_network_budget","diagnostics_run_failed","diagnostics_workflows_failed","diagnostics_processing_failed","circleci_rate_limited"];
- const schema=body?.job_execution_schema;
- const safeSchema=typeof schema==="string"&&schema.length<=512&&/^(?:[a-z_]+=(?:absent|null|array|integer|number|object|string|boolean|other))(?:;[a-z_]+=(?:absent|null|array|integer|number|object|string|boolean|other))*$/.test(schema)?schema:null;
- return {http:status,code:codes.includes(body?.code)?body.code:null,execution_schema:safeSchema,upstream_http:Number.isInteger(body?.upstream_http)&&body.upstream_http>=400&&body.upstream_http<=599?body.upstream_http:null};
+
+function failedActions(job){
+ if(!job||!Array.isArray(job.steps)||job.steps.length>128)throw Error("job_steps_invalid");
+ const rows=[],ids=new Set();let observed=0;
+ for(const step of job.steps){
+  if(!Number.isSafeInteger(step.execution)||step.execution<0||step.execution>10000||!Array.isArray(step.actions)||step.actions.length>500)throw Error("job_steps_invalid");
+  for(const a of step.actions){
+   if(!Number.isSafeInteger(a.stepNumber)||a.stepNumber<0||a.stepNumber>100000)throw Error("job_steps_invalid");
+   const key=step.execution+":"+a.stepNumber;if(ids.has(key))throw Error("job_steps_duplicate");ids.add(key);
+   if(a.isInsignificant!==true&&(a.status==="failed"||a.outcome==="failed")){
+    observed++;
+    if(rows.length<3)rows.push({execution:step.execution,step:a.stepNumber,exit_code:Number.isSafeInteger(a.exitCode)&&Math.abs(a.exitCode)<=255?a.exitCode:null});
+   }
+  }
+ }
+ return {rows,observed,incomplete:observed>rows.length};
 }
-function projectJobShape(value,expectedJob,expectedWorkflow){
- const d=value?.data;
- if(d?.id!==expectedJob||d.references?.workflow?.id!==expectedWorkflow||typeof d.references?.project?.id!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(d.references.project.id))throw Error("provider_job_identity");
- const a=d.attributes??{},raw=a.parallel_executions,kind=v=>v===undefined?"absent":v===null?"null":Array.isArray(v)?"array":typeof v==="number"?(Number.isSafeInteger(v)?"integer":"number"):typeof v;
- const rows=Array.isArray(raw)&&raw.length===1&&raw[0]&&typeof raw[0]==="object"&&!Array.isArray(raw[0])?raw[0]:null;
- const keys=["index","execution","execution_index","steps","actions","parallelism"];
- return {job_reference_verified:true,parallel_executions_shape:kind(raw),execution_count:Array.isArray(raw)?raw.length:null,singleton_shape:rows?Object.fromEntries(keys.map(k=>[k,kind(rows[k])])):null,parallelism_shape:kind(a.parallelism),parallelism_is_one:a.parallelism===1};
+function classifyText(content){
+ const markers=["dependency_preparation","dependency_preparation_evidence_missing","dependency_preparation_unit_failed","dependency_preparation_ambiguous","systemd_unavailable","execution_gate","sandboxed_entrypoint"];
+ const prep=["working_directory","state_directory","python_unavailable","venv_create","venv_python","pip_unavailable","pip_install","chromium_install"];
+ const lines=content.split(/\r?\n/);
+ const hits=markers.filter(x=>lines.some(l=>l.trim()==="ZNECT_BROWSER_VM_REJECTED="+x));
+ const prepHits=prep.filter(x=>lines.some(l=>l.trim()==="ZNECT_BROWSER_PREP_REJECTED="+x));
+ return {vm_rejection_markers:hits,prep_rejection_markers:prepHits,dependency_pass:lines.some(l=>l.trim()==="ZNECT_BROWSER_VM_DEPENDENCIES=PASS"),sandbox_pass:lines.some(l=>l.trim()==="ZNECT_BROWSER_VM_SANDBOXED_ENTRYPOINT=PASS")};
 }
-function testHelpers(error,shape){
+function testHelpers(actions,classify){
  let n=0;const ck=v=>{if(!v)throw Error("fixture_failed");n++};
- const e=error(502,{code:"job_execution_index",job_execution_schema:"index=absent;steps=array",upstream_http:503,error:"raw private"});
- ck(e.code==="job_execution_index"&&e.execution_schema==="index=absent;steps=array"&&e.upstream_http===503);
- ck(!JSON.stringify(e).includes("raw private"));ck(error(502,{code:"raw token",job_execution_schema:"secret text"}).code===null);ck(error(502,{job_execution_schema:"secret text"}).execution_schema===null);
- const project="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",job="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",workflow="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
- const v={data:{id:job,references:{workflow:{id:workflow},project:{id:project}},attributes:{parallel_executions:[{steps:[]}],secret:"never print"}}};
- const x=shape(v,job,workflow);ck(x.execution_count===1&&x.singleton_shape.index==="absent"&&x.singleton_shape.steps==="array");ck(!JSON.stringify(x).includes("never print")&&!JSON.stringify(x).includes(project));ck(shape({data:{...v.data,attributes:{parallelism:1}}},job,workflow).parallelism_is_one);
- for(const d of [{...v.data,id:project},{...v.data,references:{...v.data.references,workflow:{id:job}}},{...v.data,references:{...v.data.references,project:{id:"bad"}}}]){let reject=false;try{shape({data:d},job,workflow)}catch{reject=true;}ck(reject);}
+ const job={steps:[{execution:0,actions:[{stepNumber:1,status:"success"},{stepNumber:2,outcome:"failed",exitCode:2},{stepNumber:3,status:"failed",isInsignificant:true}]}]};
+ const r=actions(job);ck(r.observed===1&&r.rows[0].step===2&&r.rows[0].exit_code===2&&!r.incomplete);
+ const many=actions({steps:[{execution:0,actions:[1,2,3,4].map(stepNumber=>({stepNumber,status:"failed"}))}]});ck(many.rows.length===3&&many.incomplete);
+ for(const bad of [{steps:[{execution:0,actions:[{stepNumber:2},{stepNumber:2}]}]},{steps:[{execution:-1,actions:[]}]},{steps:[{execution:0,actions:[{stepNumber:"2"}]}]}]){let reject=false;try{actions(bad)}catch{reject=true;}ck(reject);}
+ const c=classify("private raw text\nZNECT_BROWSER_VM_REJECTED=dependency_preparation\nZNECT_BROWSER_PREP_REJECTED=pip_install\n");
+ ck(c.vm_rejection_markers.length===1&&c.vm_rejection_markers[0]==="dependency_preparation");ck(c.prep_rejection_markers[0]==="pip_install");
+ ck(!JSON.stringify(c).includes("private raw text"));ck(classify("printf ZNECT_BROWSER_VM_REJECTED=dependency_preparation").vm_rejection_markers.length===0);ck(classify("ZNECT_BROWSER_VM_DEPENDENCIES=PASS").dependency_pass);
  return n;
 }
 
 let stage="guard";
 async function live(){
  guard();
- const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,provider=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
- need(/^[a-f0-9]{64}$/.test(web??"")&&typeof provider==="string"&&provider.length>0&&web!==provider,"credentials_unavailable");
+ const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN;
+ need(/^[a-f0-9]{64}$/.test(web??""),"credentials_unavailable");
  const get=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
  const active=async()=>{
   const a=deployment(await get("/deployments?per_page=1"));need(a.deployment===ACTIVE.deployment&&a.version===ACTIVE.version,"owner_allocation_changed");
   const v=await get("/versions/"+ACTIVE.version);need(v.id===ACTIVE.version&&v.annotations?.["workers/tag"]===SOURCE,"owner_source_changed");
  };
- const read=async(url,headers,limit=262144)=>{
-  const response=await fetch(url,{method:"GET",headers:{...headers,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});
-  if(response.status===401||response.status===403||response.status===429){await response.body?.cancel();throw Error("http_"+response.status);}
-  let n=0;const chunks=[];for await(const chunk of response.body){n+=chunk.length;need(n<=limit,"response_limit");chunks.push(chunk);}
-  let value=null;try{value=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{if(response.ok)throw Error("invalid_json");}
-  return {ok:response.ok,status:response.status,value};
+ const read=async(path,params)=>{
+  need(path==="/api/v1/bridge"||path==="/api/v1/jobs/"+JOB,"path_denied");
+  const url=new URL(path,origin);if(params)url.search=new URLSearchParams(params);
+  const r=await fetch(url,{method:"GET",headers:{Authorization:"Bearer "+web,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(60000)});
+  if(!r.ok){await r.body?.cancel();throw Error("http_"+r.status);}
+  let n=0;const chunks=[];for await(const chunk of r.body){n+=chunk.length;need(n<=262144,"response_limit");chunks.push(chunk);}
+  try{return JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw Error("invalid_json");}
  };
- const bridge=async(path,params)=>{need(path==="/api/v1/bridge"||path==="/api/v1/jobs/"+JOB||path.startsWith("/api/v1/diagnostics/")&&isRun(path.slice("/api/v1/diagnostics/".length)),"path_denied");const u=new URL(path,origin);if(params)u.search=new URLSearchParams(params);return read(u,{Authorization:"Bearer "+web});};
  stage="preflight";await active();
- stage="bridge_identity";const info=await bridge("/api/v1/bridge");need(info.ok&&info.value?.service==="znect-ci-bridge"&&info.value.product_version==="2.0.0"&&info.value.active_mode==="standard"&&info.value.client_authentication==="verified_for_this_request","wrong_runtime");
- stage="workflow_identity";const wf=await read("https://circleci.com/api/v2/workflow/"+WORKFLOW,{"Circle-Token":provider});need(wf.ok&&wf.value?.id===WORKFLOW&&isRun(wf.value.pipeline_id),"workflow_identity");
- stage="job_bridge";const j=await bridge("/api/v1/jobs/"+JOB,scope);
- let job;
- if(j.ok){const v=j.value;need(v?.job_id===JOB&&v.project_id===scope.project_id&&v.connection_id===scope.connection_id&&v.read_only===true&&v.response_truncated!==true&&v.job?.id===JOB&&v.job.projectId===scope.project_id&&v.job.workflowId===WORKFLOW,"job_identity");job={http:j.status,verified:true,execution_count:Array.isArray(v.job.steps)?v.job.steps.length:null};}
- else job=fixedError(j.status,j.value);
- stage="job_provider";const raw=await read("https://circleci.com/api/v3/jobs/"+JOB,{Authorization:"Bearer "+provider},1000000);
- const providerShape=raw.ok?{http:raw.status,...projectJobShape(raw.value,JOB,WORKFLOW)}:{http:raw.status};
- stage="observed_diagnostic";const d=await bridge("/api/v1/diagnostics/"+wf.value.pipeline_id,{...scope,mode:"observed"});
- let observed;
- if(d.ok){const v=d.value;need(v?.project?.id===scope.project_id&&v.connection?.id===scope.connection_id&&v.run?.id===wf.value.pipeline_id&&v.run.projectId===scope.project_id&&v.response_truncated!==true&&Array.isArray(v.workflows)&&v.workflows.length<=5,"diagnostic_identity");observed={http:d.status,workflow_count:v.workflows.length,incomplete:v.diagnostics_summary?.incomplete!==false,observed_only:v.diagnostics_mode==="observed"};}
- else observed=fixedError(d.status,d.value);
+ stage="bridge_identity";const info=await read("/api/v1/bridge");need(info?.service==="znect-ci-bridge"&&info.product_version==="2.0.0"&&info.active_mode==="standard"&&info.client_authentication==="verified_for_this_request","wrong_runtime");
+ stage="job_identity";const j=await read("/api/v1/jobs/"+JOB,scope);
+ need(j?.job_id===JOB&&j.project_id===scope.project_id&&j.connection_id===scope.connection_id&&j.read_only===true&&j.response_truncated!==true&&j.job?.id===JOB&&j.job.projectId===scope.project_id&&j.job.workflowId===WORKFLOW&&["failed","failure"].includes(j.job.status),"job_identity");
+ const actions=failedActions(j.job),results=[];let stop=false;
+ stage="collect_observed_logs";
+ for(const action of actions.rows){
+  for(const stream of ["stdout","stderr"]){
+   if(stop)break;
+   let chunks=[],projection=null;
+   const sink={write(t){chunks.push(t);},commit(){projection=classifyText(chunks.join(""));chunks=[];},abort(){chunks=[];projection=null;}};
+   try{
+    const receipt=await collectObservedLog({origin,scope:{provider:"circleci",projectId:scope.project_id,connectionId:scope.connection_id,jobId:JOB,step:action.step,execution:action.execution,stream},token:web,sink,maxChars:30000,maxPages:4,maxSourceBytes:128*1024*1024,deadlineMs:45000,allowPrefix:false});
+    need(projection!==null&&receipt.complete_observed_view===true&&receipt.provider_full_log_verified===false,"collector_receipt");
+    results.push({...action,stream,receipt,markers:projection});
+   }catch(e){
+    const code=e instanceof ObservedLogError&&/^[a-z_]{1,80}$/.test(e.code)?e.code:"collector_failed";
+    results.push({...action,stream,error:code});
+    if(["rate_limited","access_denied","credential_echo","credential_in_target","snapshot_integrity_failed"].includes(code))stop=true;
+   }
+  }
+  if(stop)break;
+ }
  stage="postflight";await active();
- console.log("ZNECT_EXACT_JOB_EVIDENCE "+JSON.stringify({job_bridge:job,provider_job_shape:providerShape,observed_diagnostics:observed,owner_2_0_verified:true,workflow_hash_verified:true,provider_writes:0,cloud_writes:0,full_logs_verified:false}));
+ console.log("ZNECT_EXACT_LOG_EVIDENCE "+JSON.stringify({failed_actions_observed:actions.observed,failed_actions_truncated:actions.incomplete,streams:results,all_selected_streams_observed:!actions.incomplete&&actions.observed>0&&results.length===actions.observed*2&&results.every(r=>r.receipt?.complete_observed_view===true),provider_full_log_verified:false,cloud_writes:0,provider_writes:0}));
 }
 async function main(){
- if(process.argv[2]==="--self-test"){console.log("ZNECT_EXACT_JOB_FIXTURES="+testHelpers(fixedError,projectJobShape));return;}
+ if(process.argv[2]==="--self-test"){console.log("ZNECT_EXACT_LOG_FIXTURES="+testHelpers(failedActions,classifyText));return;}
  if(process.argv[2]==="--guard"){guard();return;}
  need(process.argv.length===2,"argument_denied");await live();
 }
-main().catch(e=>{console.error("ZNECT_EXACT_JOB_FAILED "+stage+" "+(/^[a-z0-9_]{1,80}$/.test(e?.message??"")?e.message:"read_failed"));process.exitCode=1;});
+main().catch(e=>{console.error("ZNECT_EXACT_LOG_FAILED "+stage+" "+(/^[a-z0-9_]{1,80}$/.test(e?.message??"")?e.message:"read_failed"));process.exitCode=1;});
