@@ -21,6 +21,7 @@ export function parseRequest(value){
  if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
+ if(value.operation==="native_relay_diagnostics_upload"){const exact={"operation":"native_relay_diagnostics_upload","request_id":"native-owner-relay-diagnostics-upload-20261209-01","source_sha":"cefe6dcfb415f72a2e8897909917331d15a4b9ec","baseline_version":"7f8c7c95-f26b-490a-9597-04d38b5e3806","baseline_deployment":"bcd16d4b-8104-4131-9e4c-cf87effc420f","baseline_source":"41eaae218266f994867aa947437d132e7a9634ee","prior_version":"7f8c7c95-f26b-490a-9597-04d38b5e3806","engineering_run":48294494937};if(Object.keys(value).length===Object.keys(exact).length+1&&Object.entries(exact).every(([k,v])=>value[k]===v)&&shaPattern.test(value.prepared_sha||""))return value;throw Error("Invalid exact diagnostics upload grant");}
  if(isStagingCreate(value))return value;
  if(value.operation==="oauth_staging_preflight"&&keys==="operation,request_id"&&value.request_id===stagingRequestId)return value;
  if(value.operation==="original_receipts"&&keys==="operation,request_id"&&value.request_id==="original-api-capability-after-cron-20261203")return value;
