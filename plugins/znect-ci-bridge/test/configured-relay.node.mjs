@@ -302,3 +302,43 @@ test("successful relay preserves bounded observed test counts without implying s
   await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async()=>prior.shift()}),/existing report mismatch/);
  }
 });
+
+
+test("scheduled failure phases remain fixed and do not expose error content",async()=>{
+ const canary="PRIVATE_CANARY_DO_NOT_EXPORT";
+ const fail=()=>{throw Error(canary);};
+ const newReport=()=>[meta(),branch(),file(inbox,request),new Response(null,{status:404})];
+ const cases=[
+  ["clock",{monotonicNow:()=>NaN},[]],
+  ["policy",{policyRaw:"invalid"},[]],
+  ["credentials",{githubToken:""},[]],
+  ["destination_repository",{},[new Response(null,{status:401})]],
+  ["destination_branch",{},[meta(),new Response(null,{status:403})]],
+  ["inbox_read",{},[meta(),branch(),new Response(null,{status:503})]],
+  ["inbox_validate",{},[meta(),branch(),file(inbox,{...request,target:"forbidden"})]],
+  ["route_registry",{validateRoute:fail},[meta(),branch(),file(inbox,request)]],
+  ["report_read",{},[meta(),branch(),file(inbox,request),new Response(null,{status:403})]],
+  ["report_existing_validate",{},[meta(),branch(),file(inbox,request),file(path,{connection_id:"foreign"})]],
+  ["provider_catalog",{readRuns:fail},newReport()],
+  ["provider_revision",{resolveRevision:fail},newReport()],
+  ["provider_diagnostic",{readDiagnostic:fail},newReport()],
+  ["report_validate",{readDiagnostic:async()=>({...diag(),connection:{id:"foreign"}})},newReport()],
+  ["report_write",{},[...newReport(),new Response(null,{status:403})]],
+  ["publication_receipt",{},[...newReport(),Response.json({content:{path:"foreign"}},{status:201})]]
+ ];
+ for(const [expected,patch,queue] of cases){
+  const stages=[],calls=[];
+  await assert.rejects(runConfiguredRelay({...common,...patch,onStage:s=>stages.push(s),fetchImpl:async(_url,o)=>{calls.push(o.method);assert.ok(queue.length,"unexpected I/O");return queue.shift();}}),undefined,expected);
+  assert.equal(stages.at(-1),expected,expected);
+  assert.ok(!JSON.stringify(stages).includes(canary));
+  assert.equal(calls.filter(x=>x==="PUT").length,["report_write","publication_receipt"].includes(expected)?1:0,expected);
+ }
+});
+test("stage observer preserves successful publication and disabled mode",async()=>{
+ const stages=[],queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const outcome=await runConfiguredRelay({...common,onStage:s=>stages.push(s),fetchImpl:async(_url,o)=>{calls.push(o.method);return queue.shift();}});
+ assert.equal(outcome.status,"published");
+ assert.deepEqual(stages,["clock","policy","credentials","destination_repository","destination_branch","inbox_read","inbox_validate","route_registry","report_read","provider_catalog","provider_revision","provider_diagnostic","report_validate","report_write","publication_receipt"]);
+ assert.deepEqual(calls,["GET","GET","GET","GET","PUT"]);
+ assert.deepEqual(await runConfiguredRelay({...common,enabled:false,onStage:()=>{throw Error("unexpected stage")},fetchImpl:()=>{throw Error("unexpected I/O")}}),{status:"disabled"});
+});
