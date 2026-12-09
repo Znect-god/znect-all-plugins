@@ -251,3 +251,34 @@ test("configured relay expiry during existing receipt verification starts no pro
   fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===4)tick=10;return q.shift();},readRuns:async()=>{throw Error("unexpected provider read");}});
  assert.deepEqual(result,{status:"outside_window"});assert.deepEqual(calls,["GET","GET","GET","GET"]);
 });
+
+test("stored report is a bounded metadata envelope, never a successful delivery with extra content",async()=>{
+ const good=buildConfiguredReport(context(),run,diag());
+ const mutations=[
+  d=>d.diagnostics_status="invented",d=>d.diagnostics_partial=false,d=>d.raw_log="FIXTURE",
+  d=>d.diagnostics_error="rate_limited",d=>d.workflows.push(d.workflows[0]),
+  d=>d.workflows[0].arbitrary="FIXTURE",d=>d.workflows[0].jobs_observed=-1,
+  d=>d.workflows[0].failed_jobs.push(d.workflows[0].failed_jobs[0]),
+  d=>d.workflows[0].failed_jobs[0].error_codes.push("arbitrary-fixture"),
+  d=>d.workflows[0].failed_jobs[0].failed_steps[0].raw="FIXTURE",
+  d=>d.workflows[0].failed_jobs[0].failed_steps[0].exit_code=256,
+  d=>d.workflows[0].failed_jobs[0].logs_inspected="true",
+  d=>d.workflows[0].failed_jobs[0].tests={total:1}
+ ];
+ for(const mutate of mutations){
+  const report=structuredClone(good);mutate(report);const queue=[meta(),branch(),file(inbox,request),file(path,report)],calls=[];
+  await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async(url,o)=>{calls.push(o.method);return queue.shift();}}),/existing report mismatch/);
+  assert.deepEqual(calls,["GET","GET","GET","GET"]);
+ }
+});
+test("terminal successful report stays metadata-only and never implies executed source or detailed acceptance",async()=>{
+ const successful={...run,status:"success"};
+ const detail={...diag(),run:successful,diagnostics_summary:{incomplete:false},diagnostics_mode:"strict",workflows:[{workflow:{id:wf,runId,status:"success"},jobs_inspected:1,jobs_truncated:false,failed_jobs_observed:0,failed_jobs:[]}]};
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,readRuns:async()=>runs([successful]),readDiagnostic:async()=>detail,fetchImpl:async(url,o)=>{calls.push(o);return queue.shift();}});
+ assert.equal(result.status,"published");const report=JSON.parse(Buffer.from(JSON.parse(calls.at(-1).body).content,"base64").toString());
+ assert.equal(report.status,"success");assert.equal(report.source_sha_verified,false);assert.equal(report.provenance_verified,false);assert.equal(report.raw_logs_included,false);assert.equal(report.diagnostics_status,"available");
+ assert.deepEqual(report.workflows,[{id:wf,status:"success",jobs_observed:1,failed_jobs:[]}]);
+ const prior=[meta(),branch(),file(inbox,request),file(path,report)];
+ assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
+});

@@ -280,9 +280,39 @@ async function readFile(response,path,max){
  const b=atob(s);if(b.length!==f.size)throw Error("Configured relay invalid file.");
  return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(b,c=>c.charCodeAt(0)));
 }
+// Validate the full bounded metadata schema before treating an immutable inbox
+// file as delivered. Never echo untrusted extra fields or claim source provenance.
+const safeStatus=x=>typeof x==="string"&&status(x)===x;
+const safeSourceStatus=x=>typeof x==="string"&&sourceStatus(x)===x;
+const safeNum=x=>x===null||num(x)===x&&typeof x==="number";
+const SAFE_CODES=new Set([...FIXED_CODES.values(),...PATTERNS.map(([,code])=>code)]);
+function validStoredDiagnostic(d){
+ const required=["schema_version","kind","request_id","route_id","target","project_id","connection_id","recipe_repository","recipe_sha","recipe_branch","requested_source_sha","run_id","status","provider_phase","data_trust","source_sha_verified","provenance_verified","raw_logs_included","read_only_circleci","diagnostics_status","diagnostics_partial","workflows"];
+ const optional=["report_destination_id","requested_product_id","requested_source_repository","requested_source_ref","requested_source_path","product_binding_kind","requested_build_request_id","api_request_verified","diagnostics_error"];
+ if(!exact(d,required,optional)||!["available","partial","unavailable"].includes(d.diagnostics_status)||
+    typeof d.diagnostics_partial!=="boolean"||d.diagnostics_partial!==(d.diagnostics_status!=="available")||
+    !Array.isArray(d.workflows)||d.workflows.length>5)return false;
+ if(d.diagnostics_status==="unavailable")return d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error);
+ if(Object.hasOwn(d,"diagnostics_error"))return false;
+ const wids=new Set(),jids=new Set();
+ for(const w of d.workflows){
+  if(!exact(w,["id","status","jobs_observed","failed_jobs"])||!matches(UUID,w.id)||wids.has(w.id)||!safeStatus(w.status)||!safeNum(w.jobs_observed)||!Array.isArray(w.failed_jobs)||w.failed_jobs.length>3)return false;
+  wids.add(w.id);
+  for(const j of w.failed_jobs){
+   if(!exact(j,["id","status","failed_steps","error_codes","logs_inspected","logs_status","tests"])||!matches(UUID,j.id)||jids.has(j.id)||!safeStatus(j.status)||!Array.isArray(j.failed_steps)||j.failed_steps.length>40||
+      !Array.isArray(j.error_codes)||j.error_codes.length>SAFE_CODES.size||new Set(j.error_codes).size!==j.error_codes.length||j.error_codes.some(c=>!SAFE_CODES.has(c))||typeof j.logs_inspected!=="boolean"||!safeSourceStatus(j.logs_status))return false;
+   jids.add(j.id);
+   for(const step of j.failed_steps)if(!exact(step,["execution","step","exit_code"])||!safeNum(step.execution)||!safeNum(step.step)||!(step.exit_code===null||Number.isInteger(step.exit_code)&&Math.abs(step.exit_code)<=255))return false;
+   const t=j.tests;
+   if(t!==null&&(!exact(t,["total","passed","failed","skipped","unknown","incomplete"])||!["total","passed","failed","skipped","unknown"].every(k=>safeNum(t[k]))||typeof t.incomplete!=="boolean"))return false;
+  }
+ }
+ if(["failed","failure"].includes(d.status)&&jids.size===0&&!d.diagnostics_partial)return false;
+ return true;
+}
 function existingMatches(d,ctx){
  const {request:q,route:r}=ctx;
- return d?.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&
+ return validStoredDiagnostic(d)&&d.schema_version===2&&d.kind==="configured_ci_diagnostic"&&d.request_id===q.request_id&&d.route_id===r.id&&d.target===q.target&&
  d.report_destination_id===r.destination_id&&d.project_id===r.project_id&&d.connection_id===r.connection_id&&d.recipe_repository===r.recipe_repository&&d.recipe_sha===q.recipe_sha&&d.recipe_branch===q.recipe_branch&&
  (apiBindingFor(r,q)?d.api_request_verified===true:!Object.hasOwn(d,'api_request_verified'))&&matchesProductReceipt(d,r,q)&&d.requested_source_sha===(q.source_sha??null)&&matches(UUID,d.run_id)&&(!q.run_id||d.run_id===q.run_id)&&TERMINAL.has(d.status)&&d.provider_phase==="ended"&&
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
@@ -360,6 +390,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  }
  if(!active(ctx))return expired;
  if(!report)report=buildConfiguredReport(ctx,selection.run,diagnostic);
+ if(!existingMatches(report,ctx))throw Error("Configured relay generated report invalid.");
  const raw=JSON.stringify(report)+"\n";if(bytes(raw).length>65536)throw Error("Configured relay report limit.");
  const publication={branch:ref,message:"ci: store private diagnostic [skip ci]",content:encode(raw)};
  // This is a local dispatch gate, not a guarantee of remote commit time.
