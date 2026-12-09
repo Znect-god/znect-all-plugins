@@ -28,7 +28,7 @@ const code=e=>/^[a-z0-9_]{1,100}$/.test(e?.message??'')?e.message:'operation_fai
 const rowsOld=()=>[{version_id:oldVersion,percentage:100}];
 const rowsStage=v=>[...rowsOld(),{version_id:v,percentage:0}];
 const rowsNew=v=>[{version_id:v,percentage:100}];
-function sameRows(a,b){return Array.isArray(a)&&a.length===b.length&&a.every(x=>b.some(y=>x.version_id===y.version_id&&x.percentage===y.percentage));}
+function sameRows(a,b){return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&new Set(a.map(x=>x?.version_id)).size===a.length&&new Set(b.map(x=>x?.version_id)).size===b.length&&a.every(x=>uuid.test(x?.version_id??'')&&Number.isInteger(x.percentage)&&x.percentage>=0&&x.percentage<=100&&b.some(y=>x.version_id===y.version_id&&x.percentage===y.percentage));}
 function validateGrant(q){need(q&&Object.keys(q).sort().join(',')==='operation,request_id'&&q.operation==='native_owner_policy_activate'&&q.request_id===requestId,'grant_denied');}
 export async function activate({get,post,verify,upload,probe,publicCheck,guard,pause,policy,now=Date.now}){
  const result={activated:false,uploaded_version:null,stage_deployment:null,active_deployment:null,rollback_verified:false,rollback_confirmation_used:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight'};
@@ -95,8 +95,8 @@ async function selfTest(){
  r=await run('rollback_ack');assert.equal(r.result.rollback_verified,true);assert.equal(r.result.rollback_confirmation_used,true);assert.equal(r.posts.filter(p=>p.force).length,1);
  r=await run('foreign_stage');assert.equal(r.result.manual_inspection_required,true);assert.equal(r.posts.length,1);
  r=await run('ambiguous_stage');assert.equal(r.result.manual_inspection_required,true);assert.equal(r.posts.length,1);
- assert.throws(()=>validateGrant({operation:'inspect',request_id:requestId}));
- console.log('NATIVE_POLICY_ACTIVATION_FIXTURES PASS (8 scenarios)');
+ assert.throws(()=>validateGrant({operation:'inspect',request_id:requestId}));assert.equal(sameRows([rowsOld()[0],rowsOld()[0]],rowsStage(newV)),false);
+ console.log('NATIVE_POLICY_ACTIVATION_FIXTURES PASS (8 scenarios + duplicate allocation denial)');
 }
 function guard(){
  validateGrant(JSON.parse(readFileSync(requestPath,'utf8')));
@@ -133,7 +133,7 @@ async function main(){
  need(process.argv.length===2,'arguments_denied');guard();
  const inputs=liveInputs(),credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web??'')&&/^[a-f0-9]{64}$/.test(mcp??'')&&web!==mcp,'keys_unavailable');
- const publicCheck=async()=>{const p=await inspectHosted(credentials);need(p.deployment_id===publicDeployment&&p.active_version_id===publicVersion,'public_allocation_changed');const h=await client(publicOrigin,web,mcp).call('/health');need(h.status==='ok'&&h.configured_source_sha===source,'public_health_changed');};
+ const publicCheck=async()=>{const p=await inspectHosted(credentials);need(p.deployment_id===publicDeployment&&p.active_version_id===publicVersion,'public_allocation_changed');const c=client(publicOrigin,web,mcp),h=await c.call('/health');need(h.status==='ok'&&h.configured_source_sha===source,'public_health_changed');const w=c.select(await c.call('/api/v1/projects',web)),m=c.select(await c.rpc('list_projects',{}));need(w.project_id==='znect-build'&&w.connection_id==='circleci-main'&&canon(w)===canon(m),'public_scope_changed');};
  const probe=async(override,hash,count,bound,shared)=>{
   const c=client(origin,web,mcp,override??undefined),identity=(x,mode)=>need(x?.service==='znect-ci-bridge'&&x.product_version==='2.0.0'&&x.active_mode===mode&&x.client_authentication==='verified_for_this_request'&&x.permissions==='read-only','runtime_identity_changed');
   identity(await c.call('/api/v1/bridge',web),'standard');identity(await c.rpc('get_bridge_info',{}),'mcp');
