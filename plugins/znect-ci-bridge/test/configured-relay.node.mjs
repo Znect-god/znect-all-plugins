@@ -358,3 +358,28 @@ test("exact pagination categories survive publication and immutable report readb
  }
  assert.equal(new ConfiguredDiagnosticUnavailable("diagnostics_legacy_workflows_private_value").code,"provider_unavailable");
 });
+
+
+test("empty explicitly observed recovery preserves unavailable diagnostic cause",async()=>{
+ const data={...diag(),workflows_status:"unavailable",workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason:"missing_cursor"},workflows:[]};
+ const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ assert.equal((await runConfiguredRelay({...common,readDiagnostic:async()=>data,fetchImpl:async(_url,o)=>{calls.push(o);return q.shift();}})).status,"published");
+ const report=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+ assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"diagnostics_legacy_workflows_missing_cursor");assert.equal(report.diagnostics_partial,true);assert.deepEqual(report.workflows,[]);
+ const prior=[meta(),branch(),file(inbox,request),file(path,report)];
+ assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
+ for(const bad of [{...data,workflows:diag().workflows},{...data,diagnostics_mode:"strict"},{...data,diagnostics_summary:{incomplete:false}},{...data,workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason:"private-token"}},{...data,successful_test_observations:null}]){
+  assert.throws(()=>buildConfiguredReport(context(),run,bad),/unavailable observation invalid/);
+ }
+ assert.throws(()=>buildConfiguredReport({...context(),route:{...route,mode:"strict"}},run,data),/unavailable observation invalid/);
+ const recovered={...diag(),workflows_status:"partial",workflows_error:data.workflows_error};
+ assert.equal(buildConfiguredReport(context(),run,recovered).diagnostics_status,"partial");
+});
+test("empty observed successful run can retain no-observation failure without fabricating test totals",()=>{
+ const successful={...run,status:"success"};
+ const data={...diag(),run:successful,workflows_status:"unavailable",workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason:"missing_cursor"},workflows:[],successful_test_observations:{source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",reads_attempted:0,records:[],inventory_incomplete:true}};
+ const report=buildConfiguredReport(context(),successful,data);
+ assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"diagnostics_legacy_workflows_missing_cursor");
+ assert.equal(Object.hasOwn(report,"successful_test_observations"),false);
+ assert.throws(()=>buildConfiguredReport(context(),successful,{...data,successful_test_observations:{...data.successful_test_observations,inventory_incomplete:false}}));
+});
