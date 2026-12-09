@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { handleReadOnlyRequest } from "../src/read-api";
 
 const MCP_TOKEN = "bridge-test-token";
 const CIRCLE_TOKEN = "circle-test-token";
@@ -784,4 +785,37 @@ describe("E6 combined MCP request-level identity",()=>{
   expect((await worker.fetch(new Request(wrong,{headers}),env,ctx)).status).toBe(401);
   expect(upstream).not.toHaveBeenCalled();
  });
+});
+
+
+describe("internal scheduled report pagination failure classification",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ const projectId="123e4567-e89b-42d3-a456-426614174010",workflowId="123e4567-e89b-42d3-a456-426614174002";
+ const run={id:RUN_ID,attributes:{phase:"ended",current_outcome:"failed"},references:{project:{id:projectId}}};
+ const workflow={id:workflowId,pipeline_id:RUN_ID,name:"build",status:"failed"};
+ const cases:[string,unknown[]][]=[
+  ["invalid_items",[{items:"private-payload"}]],
+  ["missing_cursor",[{items:[workflow]}]],
+  ["empty_cursor",[{items:[workflow],next_page_token:""}]],
+  ["invalid_cursor",[{items:[workflow],next_page_token:42}]],
+  ["cursor_limit",[{items:[workflow],next_page_token:"a".repeat(4097)}]],
+  ["repeated_cursor",[{items:[workflow],next_page_token:"opaque-cursor"},{items:[],next_page_token:"opaque-cursor"}]]
+ ];
+ for(const [reason,pages] of cases){
+  it("preserves "+reason+" only in scheduled diagnostics",async()=>{
+   for(const internal of [false,true]){
+    const responses=[{data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]},{data:[run],page:{next:null}},{data:run},{data:[{id:workflowId,references:{run:{id:RUN_ID}}}],page:{}},...pages];
+    const fetchMock=vi.fn().mockImplementation(async()=>{if(!responses.length)throw Error("unexpected network read");return Response.json(responses.shift());});
+    vi.stubGlobal("fetch",fetchMock);
+    const res=await handleReadOnlyRequest(new Request("https://internal.invalid/api/v1/diagnostics/"+RUN_ID+"?project_id=znect-forge&connection_id=forge-circleci"),env,undefined,undefined,false,internal);
+    expect(res.status).toBe(502);
+    const body=await res.json() as {code:string};
+    expect(body.code).toBe("diagnostics_legacy_workflows_"+(internal?reason:"pagination"));
+    expect(JSON.stringify(body)).not.toContain("private-payload");
+    expect(JSON.stringify(body)).not.toContain("opaque-cursor");
+    expect(responses).toHaveLength(0);
+    expect(fetchMock.mock.calls.every(call=>call[1]?.method==="GET")).toBe(true);
+   }
+  });
+ }
 });
