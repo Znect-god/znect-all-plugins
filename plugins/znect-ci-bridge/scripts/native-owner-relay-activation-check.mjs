@@ -74,12 +74,7 @@ async function json(url,headers){
  const r=await fetch(url,{method:'GET',headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(60000)});need(r.ok,'http_'+r.status);
  const chunks=[];let n=0;for await(const chunk of r.body){n+=chunk.length;need(n<=262144,'response_limit');chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-async function main(){
- if(process.argv[2]==='--self-test')return selfTest();need(process.argv.length===2,'arguments_denied');
- const q=JSON.parse(readFileSync(path,'utf8'));need(q&&Object.keys(q).sort().join(',')==='operation,request_id'&&q.operation==='inspect'&&q.request_id===requestId,'request_denied');
- const git=args=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15000}).trim();
- const head=git(['rev-parse','HEAD']),age=Date.now()/1000-Number(git(['log','-1','--format=%ct']));
- need(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REPOSITORY==='Znect-god/znect-all-plugins'&&process.env.GITHUB_REF==='refs/heads/ci-bridge-2.0'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_SHA===head&&age>=-30&&age<=3600&&git(['diff','--name-only','HEAD^','HEAD'])===path,'context_denied');
+export function liveInputs(){
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;need(/^[a-f0-9]{64}$/.test(web??'')&&typeof token==='string'&&token.length>0&&web!==token,'credentials_unavailable');
  const policy=derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE);
  const c=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
@@ -87,6 +82,15 @@ async function main(){
  const read=(p,q,h)=>{need(['/api/v1/bridge','/internal/relay-policy-status','/api/v1/runs','/api/v1/event-correlations','/api/v1/jobs/'+job].includes(p)||/^\/api\/v1\/runs\/[a-f0-9-]{36}$/.test(p),'path_denied');const u=new URL(p,origin);if(q)u.search=new URLSearchParams(q);return json(u,{Authorization:'Bearer '+web,Accept:'application/json',...(h?{'x-znect-expected-policy-sha256':h}:{})});};
  const provider=(id,values)=>{need(uuid.test(id),'pipeline_denied');return json('https://circleci.com/api/v2/pipeline/'+id+(values?'/values':''),{'Circle-Token':token,Accept:'application/json'});};
  const readWorkflow=()=>json('https://circleci.com/api/v2/workflow/'+workflow,{'Circle-Token':token,Accept:'application/json'});
- console.log('NATIVE_ACTIVATION_CHECK '+JSON.stringify(await inspect({get,read,provider,readWorkflow,policy,now:Date.now()})));
+ return {get,read,provider,readWorkflow,policy,now:Date.now()};
+}
+async function main(){
+ if(process.argv[2]==='--self-test')return selfTest();need(process.argv.length===2,'arguments_denied');
+ const q=JSON.parse(readFileSync(path,'utf8'));need(q&&Object.keys(q).sort().join(',')==='operation,request_id'&&q.operation==='inspect'&&q.request_id===requestId,'request_denied');
+ const git=args=>execFileSync('git',args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:15000}).trim();
+ const head=git(['rev-parse','HEAD']),age=Date.now()/1000-Number(git(['log','-1','--format=%ct']));
+ need(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REPOSITORY==='Znect-god/znect-all-plugins'&&process.env.GITHUB_REF==='refs/heads/ci-bridge-2.0'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_SHA===head&&age>=-30&&age<=3600&&git(['diff','--name-only','HEAD^','HEAD'])===path,'context_denied');
+ const inputs=liveInputs();
+ console.log('NATIVE_ACTIVATION_CHECK '+JSON.stringify(await inspect(inputs)));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('NATIVE_ACTIVATION_CHECK_FAILED '+(/^[a-z0-9_]{1,80}$/.test(e?.message??'')?e.message:'verification_failed'));process.exitCode=1;});
