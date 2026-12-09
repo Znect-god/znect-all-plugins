@@ -251,6 +251,20 @@ function rateLimitResponse(error: CircleCiRateLimitError): Response {
   if (error.retryAfterSeconds !== null) headers.set("retry-after", String(error.retryAfterSeconds));
   return new Response(JSON.stringify({ error: error.message, code: "circleci_rate_limited", retry_after_seconds: error.retryAfterSeconds }), { status: 429, headers });
 }
+// Keep public error codes stable. Only the internal configured report path
+// receives a finer fixed classification; never accept arbitrary provider text.
+function configuredRelayPaginationCode(error:unknown):string|undefined {
+  if(!(error instanceof LegacyWorkflowPaginationError))return undefined;
+  switch(error.reason){
+    case "invalid_items":return "diagnostics_legacy_workflows_invalid_items";
+    case "missing_cursor":return "diagnostics_legacy_workflows_missing_cursor";
+    case "empty_cursor":return "diagnostics_legacy_workflows_empty_cursor";
+    case "invalid_cursor":return "diagnostics_legacy_workflows_invalid_cursor";
+    case "cursor_limit":return "diagnostics_legacy_workflows_cursor_limit";
+    case "repeated_cursor":return "diagnostics_legacy_workflows_repeated_cursor";
+    default:return undefined;
+  }
+}
 // Fixed codes only; upstream errors and credentials never enter the relay receipt.
 function classifyDiagnosticFailure(stage:"run"|"workflows"|"processing",message:string):string {
   const exact:Record<string,string> = {"CircleCI run does not belong to the selected project.":"diagnostics_run_ownership","CircleCI run ownership could not be verified within the 400-run safety window.":"diagnostics_run_ownership_limit","CircleCI API v3 returned an invalid or mismatched run resource.":"diagnostics_run_detail_identity","CircleCI workflow does not belong to the selected run.":"diagnostics_workflow_ownership","CircleCI legacy workflow list unavailable.":"diagnostics_legacy_workflows_unavailable","CircleCI legacy workflow pagination invalid.":"diagnostics_legacy_workflows_pagination","CircleCI legacy workflow list limit.":"diagnostics_legacy_workflows_limit","CircleCI legacy workflow identity mismatch.":"diagnostics_legacy_workflows_identity","CircleCI legacy workflow list malformed.":"diagnostics_legacy_workflows_malformed","The requested CircleCI API v3 resource was not found or is not accessible.":"diagnostics_resource_not_found"};
@@ -1291,7 +1305,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
     const outage = providerOutage(error);
     const response = json({ error: outage ? "CircleCI API is temporarily unavailable." : limitText(redactKnownSecrets(message, env), 500).text,
       ...outage,
-      ...(diagnosticStage ? {code: classifyDiagnosticFailure(diagnosticStage,message)} : {}),
+      ...(diagnosticStage ? {code: (relaySuccessfulTests&&!comparisonProjection&&!internalTarget?configuredRelayPaginationCode(error):undefined)??classifyDiagnosticFailure(diagnosticStage,message)} : {}),
       ...(jobOperation?{code:classifyJobDetailFailure(error),...(executionIndexSchema(error)?{job_execution_schema:executionIndexSchema(error)}:{})}:{}) }, 502);
     // Fixed internal service marker, never copied from a provider response.
     if(outage)response.headers.set("x-znect-upstream-http",String(outage.upstream_http));
