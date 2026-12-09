@@ -7,7 +7,8 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from "node:f
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
-const G=Object.freeze({"operation":"native_relay_diagnostics_upload","request_id":"native-owner-relay-diagnostics-upload-20261209-01","source_sha":"cefe6dcfb415f72a2e8897909917331d15a4b9ec","baseline_version":"7f8c7c95-f26b-490a-9597-04d38b5e3806","baseline_deployment":"bcd16d4b-8104-4131-9e4c-cf87effc420f","baseline_source":"41eaae218266f994867aa947437d132e7a9634ee","prior_version":"7f8c7c95-f26b-490a-9597-04d38b5e3806","engineering_run":48294494937});
+const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-workflow-pagination-upload-20261210-01","source_sha":"b7132f79e2f02f730ad2aabcc2b5972a6a48febc","baseline_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","baseline_deployment":"bbf28e1f-5ebd-4109-8ac6-230f69e5feca","baseline_source":"cefe6dcfb415f72a2e8897909917331d15a4b9ec","prior_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","engineering_run":48411314741});
+const ARTIFACT=Object.freeze({run:48416504486,id:16341061021,source:"a82d53a0bccdbc2e1470630b8aa9a0ab53a48575",module_sha256:"6eacd2e7c5a079e5c31f78816f324931bb2fd4bdd0a9e9c9839647d60e53d4e4",module_bytes:2430604,zip_digest:"sha256:063a7abe1477db128d9e5d8f8749cfc8a23da74bf981dd1799a6dc79bdffb553"});
 const worker="znect-ci-bridge",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge");
 const old=G.baseline_version,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(x,c)=>{if(!x)throw Error(c);};
@@ -21,7 +22,7 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&Date.now()/1000-Number(git(["log","-1","--format=%ct"]))<=3600&&Date.now()/1000-Number(git(["log","-1","--format=%ct"]))>=-30,"context");
  need(git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch&&git(["rev-parse","HEAD^"])===q.prepared_sha&&git(["diff","--name-only",head+"^",head])===req&&git(["status","--porcelain","--untracked-files=no"])==="","stale_request");
  git(["merge-base","--is-ancestor",G.source_sha,head]);
- need(git(["diff","--name-only",G.source_sha,head,"--","plugins/znect-ci-bridge"])==="plugins/znect-ci-bridge/deploy/public/github-control.mjs","accepted_source_changed");
+ need(git(["diff","--name-only",G.source_sha,head,"--","plugins/znect-ci-bridge"])==="","accepted_source_changed");
  return head;
 }
 const secrets=["CIRCLECI_TOKEN","MCP_ACCESS_TOKEN","WEB_ACCESS_TOKEN","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_PRIVATE_RELAY_PILOT","ZNECT_PROJECT_REGISTRY","ZNECT_RELAY_POLICY"],keep=[...secrets,"EVENT_STORE","MCP_RATE_LIMITER"];
@@ -79,18 +80,18 @@ function selfTest(){
 }
 const dir=()=>{need(typeof process.env.RUNNER_TEMP==="string"&&process.env.RUNNER_TEMP.startsWith("/"),"runner_temp");return join(process.env.RUNNER_TEMP,"cibridge-native-owner-relay-diagnostics");};
 function prepare(){
- const head=guard(),d=dir();mkdirSync(d,{mode:0o700});const cfg=join(d,"wrangler.json"),out=join(d,"bundle");
- writeFileSync(cfg,JSON.stringify({name:worker,main:join(root,"src/native-owner-worker.ts"),compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],durable_objects:{bindings:[{name:"EVENT_STORE",class_name:"BuildEventStore"}]},migrations:[{tag:"v1",new_sqlite_classes:["BuildEventStore"]}],ratelimits:[{name:"MCP_RATE_LIMITER",namespace_id:"2026111101",simple:{limit:60,period:60}}]}),{flag:"wx",mode:0o600});
- try{execFileSync(join(root,"node_modules/.bin/wrangler"),["deploy","--config",cfg,"--dry-run","--outdir",out],{cwd:root,env:{PATH:process.env.PATH,HOME:process.env.HOME,CI:"true",WRANGLER_SEND_METRICS:"false"},stdio:"pipe",timeout:360000,maxBuffer:8*1024*1024});}catch{throw Error("bundle_failed");}
- const entries=readdirSync(out,{withFileTypes:true}),js=entries.filter(x=>x.isFile()&&x.name.endsWith(".js"));
- need(js.length===1&&entries.every(x=>x.isFile()&&(/\.(?:js|map)$/.test(x.name)||x.name==="README.md")),"module_inventory");
- const code=readFileSync(join(out,js[0].name));need(code.length>100000&&code.length<=12*1024*1024&&code.includes("ZnectNativeReadV2")&&code.includes("readNativeV2")&&code.includes("failure_stage="),"module_shape");
- writeFileSync(join(d,"index.js"),code,{flag:"wx",mode:0o600});writeFileSync(join(d,"manifest.json"),JSON.stringify({head,source:G.source_sha,sha256:hash(code),bytes:code.length}),{flag:"wx",mode:0o600});
- console.log("NATIVE_OWNER_BUNDLE "+JSON.stringify({source:G.source_sha,bytes:code.length,sha256:hash(code),old_code_used:false}));
+ const head=guard(),d=dir(),input=join(process.env.RUNNER_TEMP,"cibridge-reviewed-owner-artifact");
+ const entries=readdirSync(input,{withFileTypes:true});
+ need(entries.length===2&&entries.every(x=>x.isFile()&&["index.js","manifest.json"].includes(x.name)),"artifact_inventory");
+ const code=readFileSync(join(input,"index.js")),m=JSON.parse(readFileSync(join(input,"manifest.json"),"utf8"));
+ need(code.length===ARTIFACT.module_bytes&&hash(code)===ARTIFACT.module_sha256&&m.source_sha===G.source_sha&&m.engineering_run===G.engineering_run&&m.module_sha256===ARTIFACT.module_sha256&&m.module_bytes===ARTIFACT.module_bytes&&m.native_entry_blob==="ce60d4a0d8315f7e8d7e8f916621e0ea6fc9b54a"&&m.lock_blob==="46be5d17752d8de8b5ea8bd2956902a8b7f976c2"&&m.deployment_authorized===false&&m.live_verified===false&&m.cloud_writes===0,"artifact_identity");
+ need(code.includes("/api/v3/runs/search")&&code.includes("ZnectNativeReadV2"),"module_shape");
+ mkdirSync(d,{mode:0o700});writeFileSync(join(d,"index.js"),code,{flag:"wx",mode:0o600});writeFileSync(join(d,"manifest.json"),JSON.stringify({head,source:G.source_sha,sha256:hash(code),bytes:code.length}),{flag:"wx",mode:0o600});
+ console.log("NATIVE_OWNER_BUNDLE "+JSON.stringify({source:G.source_sha,bytes:code.length,sha256:hash(code),artifact_id:ARTIFACT.id,old_code_used:false}));
 }
 async function upload(){
  const head=guard(),d=dir(),file=join(d,"index.js"),mf=join(d,"manifest.json");need(lstatSync(file).isFile()&&lstatSync(mf).isFile(),"bundle_missing");const code=readFileSync(file),manifest=JSON.parse(readFileSync(mf,"utf8"));
- need(manifest.head===head&&manifest.source===G.source_sha&&manifest.sha256===hash(code)&&manifest.bytes===code.length,"bundle_drift");
+ need(manifest.head===head&&manifest.source===G.source_sha&&manifest.sha256===hash(code)&&manifest.bytes===code.length&&hash(code)===ARTIFACT.module_sha256&&code.length===ARTIFACT.module_bytes,"bundle_drift");
  const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN;
  need(/^[a-f0-9]{32}$/i.test(account||"")&&typeof token==="string"&&token.length>0,"cloud_credentials");
  const api="https://api.cloudflare.com/client/v4/accounts/"+account,script="/workers/scripts/"+worker,version="/workers/workers/"+worker+"/versions";let wrote=false,uploaded=null;
@@ -108,7 +109,10 @@ async function upload(){
  }
  const result={source:G.source_sha,request_id:G.request_id,active_version:old,baseline_deployment:G.baseline_deployment,uploaded_version:null,module_sha256:hash(code),module_bytes:code.length,activated:false,production_traffic_changed:false,secret_values_exported:false,complete:false};
  try{
-  need(await verifyChecks(G.source_sha,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""))===G.engineering_run,"engineering_run_changed");
+  const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+  need(await verifyChecks(G.source_sha,get)===G.engineering_run,"engineering_run_changed");
+  const arun=await get("runs/"+ARTIFACT.run),arts=await get("runs/"+ARTIFACT.run+"/artifacts?per_page=100");
+  need(arun.head_sha===ARTIFACT.source&&arun.head_branch===branch&&arun.status==="completed"&&arun.conclusion==="success"&&arun.head_repository?.full_name===repo&&Array.isArray(arts.artifacts)&&arts.artifacts.filter(x=>x.id===ARTIFACT.id&&x.expired===false&&x.digest===ARTIFACT.zip_digest&&x.name==="cibridge-native-owner-offline-b7132f7").length===1,"artifact_provenance");
   const a=await baseline(G.prior_version),body=payload(a,code);guard();need(bindingProof(await baseline(G.prior_version))===bindingProof(a),"baseline_drift");guard();
   const created=await call(version+"?deploy=false",body);need(uuid.test(created.id||"")&&created.id!==old&&created.id!==G.prior_version,"uploaded_identity");uploaded=created.id;result.uploaded_version=uploaded;
   await new Promise(r=>setTimeout(r,3000));const b=await call(version+"/"+uploaded+"?include=modules");result.named_export_metadata_observed=confirm(a,b,uploaded,code);need(bindingProof(await baseline(uploaded))===bindingProof(a),"baseline_drift");
