@@ -528,6 +528,17 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
+      - name: Validate native owner diagnostic read
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Read native 2.0 browser job diagnostics 20261209-01'
+        run: |
+          node --check plugins/znect-ci-bridge/scripts/native-owner-diagnostics.mjs
+          node plugins/znect-ci-bridge/scripts/native-owner-diagnostics.mjs --self-test
+      - name: Read exact browser job through native owner Web interface (GET only)
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Read native 2.0 browser job diagnostics 20261209-01'
+        env:
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+        run: node plugins/znect-ci-bridge/scripts/native-owner-diagnostics.mjs
+
 
   cron_recovery:
     needs: control
