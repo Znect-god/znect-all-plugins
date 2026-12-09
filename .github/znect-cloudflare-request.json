@@ -1,5 +1,201 @@
 {
-  "operation": "owner_exact_diagnostic_read",
-  "prepared_sha": "8900fb511b949f0c2bfb8f7fcb511c3c0071b013",
-  "request_id": "native-owner-browser-log-read-20261209-04"
+  "operation": "hold",
+  "retired_request_id": "native-owner-browser-policy-activate-20261209-01",
+  "retired_receipt_run": 48291225410,
+  "reason": "HOLD: exact job and observed log read grants consumed; both succeeded. Original owner/public allocations preserved, no provider/cloud writes. No replay. Observed coverage only; provider full log and actual browser preparation cause remain unverified.",
+  "active_owner": {
+    "id": "bbf28e1f-5ebd-4109-8ac6-230f69e5feca",
+    "versions": [
+      {
+        "version_id": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
+        "percentage": 100
+      }
+    ]
+  },
+  "active_public": {
+    "id": "741c6ebd-bb77-4e0f-b3da-b6835e56f5af",
+    "versions": [
+      {
+        "version_id": "85085097-6be5-4b83-879b-da18f76e1039",
+        "percentage": 100
+      }
+    ]
+  },
+  "prior_owner_version": "7f8c7c95-f26b-490a-9597-04d38b5e3806",
+  "source_sha": "cefe6dcfb415f72a2e8897909917331d15a4b9ec",
+  "last_retired_read_only_request": {
+    "request_id": "native-browser-relay-activation-check-20261209-02",
+    "run_id": 48290069348,
+    "conclusion": "success"
+  },
+  "last_inactive_upload": {
+    "request_id": "native-owner-relay-diagnostics-upload-20261209-01",
+    "run_id": 48298057891,
+    "conclusion": "success",
+    "version_id": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
+    "source_sha": "cefe6dcfb415f72a2e8897909917331d15a4b9ec",
+    "activated": false
+  },
+  "last_promotion_attempt": {
+    "request_id": "native-owner-relay-diagnostics-promote-20261209-03",
+    "run_id": 48300411904,
+    "conclusion": "success",
+    "preview_verified": true,
+    "activated": true,
+    "cloud_writes": 1
+  },
+  "last_metadata_audit": {
+    "run_id": 48299065459,
+    "conclusion": "success",
+    "candidate_migration_tag": "absent",
+    "old_migration_tag": "v1",
+    "binding_comparison": "equal",
+    "beta_no_migration_declarations": true
+  },
+  "active_owner_status": "DIAGNOSTICS_ACTIVE_VERIFIED",
+  "last_allocation_reconcile": {
+    "run_id": 48299931509,
+    "conclusion": "success",
+    "old_migration_tag": "v1",
+    "candidate_migration_tag": "v1",
+    "both_api_shapes_agree": true
+  },
+  "last_stage_audit": {
+    "run_id": 48301028470,
+    "conclusion": "success",
+    "failure_stage": "inbox_validate",
+    "count": 2,
+    "source": "active diagnostics version"
+  },
+  "last_inbox_handoff": {
+    "request_id": "native-browser-inbox-handoff-20261209-01",
+    "run_id": 48301946686,
+    "conclusion": "success",
+    "private_inbox_commit": "f0bb97ade921c19ca6fab089e558e58b45eb4ec0",
+    "expiry_unchanged": true
+  },
+  "last_exact_diagnostic_read": {
+    "request_id": "native-owner-exact-diagnostic-read-20261209-02",
+    "run_id": 48350460720,
+    "conclusion": "success",
+    "fixtures": 30,
+    "owner_2_0_verified": true,
+    "exact_workflow_hash_verified": true,
+    "bridge_transport_error": "http_502",
+    "legacy_reason": "missing_cursor",
+    "legacy_inventory_complete": false,
+    "known_workflow_observed": true,
+    "known_job_status": "unavailable",
+    "full_logs_verified": false,
+    "acceptance_verified": false,
+    "cloud_writes": 0,
+    "provider_writes": 0
+  },
+  "previous_exact_diagnostic_read": {
+    "run_id": 48349790716,
+    "conclusion": "failure",
+    "fixtures": 16,
+    "bridge_transport_error": "http_502"
+  },
+  "last_exact_job_read": {
+    "request_id": "native-owner-browser-job-read-20261209-03",
+    "run_id": 48365397800,
+    "conclusion": "success",
+    "fixtures": 10,
+    "job_bridge": {
+      "http": 200,
+      "verified": true,
+      "execution_count": 1
+    },
+    "provider_job_shape": {
+      "http": 200,
+      "job_reference_verified": true,
+      "parallel_executions_shape": "array",
+      "execution_count": 1,
+      "singleton_shape": {
+        "index": "absent",
+        "execution": "absent",
+        "execution_index": "absent",
+        "steps": "array",
+        "actions": "absent",
+        "parallelism": "absent"
+      },
+      "parallelism_shape": "absent",
+      "parallelism_is_one": false
+    },
+    "observed_diagnostics": {
+      "http": 200,
+      "workflow_count": 1,
+      "incomplete": true,
+      "observed_only": true
+    },
+    "owner_2_0_verified": true,
+    "workflow_hash_verified": true,
+    "cloud_writes": 0,
+    "provider_writes": 0
+  },
+  "last_exact_log_read": {
+    "request_id": "native-owner-browser-log-read-20261209-04",
+    "run_id": 48365820405,
+    "conclusion": "success",
+    "fixtures": 10,
+    "failed_actions_observed": 1,
+    "failed_actions_truncated": false,
+    "streams": [
+      {
+        "execution": 0,
+        "step": 102,
+        "exit_code": 2,
+        "stream": "stdout",
+        "receipt": {
+          "format": "cibridge-observed-log-v2",
+          "pages": 1,
+          "source_bytes_read_sum": 54,
+          "response_bytes": 1342,
+          "observed_utf16_units": 53,
+          "observed_lines": 1,
+          "snapshot": "d0079a6a59825eda3aacf4e48aa471676b9e3df3c7f283f1f4a108e58b125099",
+          "coverage": "provider_response_eof",
+          "provider_full_log_verified": false,
+          "complete_observed_view": true,
+          "data_trust": "untrusted_ci_output"
+        },
+        "markers": {
+          "vm_rejection_markers": [],
+          "prep_rejection_markers": [],
+          "dependency_pass": false,
+          "sandbox_pass": false
+        }
+      },
+      {
+        "execution": 0,
+        "step": 102,
+        "exit_code": 2,
+        "stream": "stderr",
+        "receipt": {
+          "format": "cibridge-observed-log-v2",
+          "pages": 1,
+          "source_bytes_read_sum": 34,
+          "response_bytes": 1322,
+          "observed_utf16_units": 32,
+          "observed_lines": 2,
+          "snapshot": "dbee444172ccefd3f0320213e74464bcffc12a30467be57b1cc7e642cae620b8",
+          "coverage": "provider_response_eof",
+          "provider_full_log_verified": false,
+          "complete_observed_view": true,
+          "data_trust": "untrusted_ci_output"
+        },
+        "markers": {
+          "vm_rejection_markers": [],
+          "prep_rejection_markers": [],
+          "dependency_pass": false,
+          "sandbox_pass": false
+        }
+      }
+    ],
+    "all_selected_streams_observed": true,
+    "provider_full_log_verified": false,
+    "cloud_writes": 0,
+    "provider_writes": 0
+  }
 }
