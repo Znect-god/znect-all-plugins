@@ -528,6 +528,18 @@ jobs:
             node plugins/znect-ci-bridge/scripts/inspect-legacy-worker.mjs
           fi
 
+      - name: Validate current native owner read-only inspection
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Inspect native owner policy metadata 20261209-01'
+        run: |
+          node --check plugins/znect-ci-bridge/scripts/inspect-native-owner-policy.mjs
+          node plugins/znect-ci-bridge/scripts/inspect-native-owner-policy.mjs --self-test
+      - name: Inspect exact current native owner policy binding metadata (GET only)
+        if: steps.request.outputs.operation == 'inspect' && github.event.head_commit.message == 'Inspect native owner policy metadata 20261209-01'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node plugins/znect-ci-bridge/scripts/inspect-native-owner-policy.mjs
+
 
   cron_recovery:
     needs: control
