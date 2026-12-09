@@ -1,6 +1,8 @@
 # Configuration-driven private report export (candidate)
 Znect CI Bridge is a standalone read-only CircleCI diagnostics product. Adding a project does not require a code change, a new product release, or Znect Build. Standard REST/Web and standalone MCP retain their existing project registry. This optional scheduled GitHub export is available in Standard Worker and combined Worker; standalone MCP does not require or include the publisher. CircleCI operations remain GET-only. The publisher writes only to host-authorized private report repositories. A single repository remains the default.
 
+Maintenance and continuation for AI report access: [AUTONOMOUS_AI_REPORT_HISTORY.md](AUTONOMOUS_AI_REPORT_HISTORY.md). Keep owner-specific evidence private and keep the universal embedded AI guide synchronized.
+
 ## Enable only after acceptance
 1. Register the provider project and exact CircleCI connection through ZNECT_PROJECT_REGISTRY (see PROJECT_REGISTRY.md). Include the actual recipe repository in repositories, even if a central CI repository builds several products.
 2. Create a private GitHub report repository and a dedicated non-default report branch. Disable CI/deploy automation on that branch. Verify write permissions, collaborators, retention and branch protections. Use a separate narrowly scoped Contents credential, not CircleCI, MCP, Web, webhook or a source-fetch credential. Never put credential values in config files, requests, logs or chat.
