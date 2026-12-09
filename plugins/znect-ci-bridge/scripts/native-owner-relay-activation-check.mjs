@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {derive} from './native-owner-policy-preflight.mjs';
 import {prepareRelayRequest} from './configured-relay.mjs';
 import {cloud,deployment,fingerprint} from '../deploy/public/legacy-update.mjs';
-const requestId='native-browser-relay-activation-check-20261209-01';
+const requestId='native-browser-relay-activation-check-20261209-02';
 const path='.github/znect-cloudflare-request.json';
 const expected={deployment:'55bcef9a-33ab-4def-bb06-9381482c94f0',version:'88390283-1302-45be-a9c6-b5cc6350f6f9'};
 const source='41eaae218266f994867aa947437d132e7a9634ee';
@@ -18,9 +18,10 @@ const repo='Znect-god/znect-build',subject='Znect Build approved request browser
 const origin='https://znect-ci-bridge.znect699.workers.dev';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const need=(v,c)=>{if(!v)throw Error(c);};
-export function chooseRun(rows){
+export function chooseRun(rows,pipelineId){
  need(rows?.project?.id===scope.project_id&&rows.project.provider==='circleci'&&rows.response_truncated!==true&&Array.isArray(rows.runs)&&rows.runs.length<=30,'catalog_invalid');
- const matches=rows.runs.filter(r=>r.branch==='main'&&(r.commitSha===sha||(!r.commitSha&&r.commitMessage===subject)));
+ need(pipelineId===undefined||uuid.test(pipelineId),'pipeline_identity_invalid');
+ const matches=rows.runs.filter(r=>pipelineId!==undefined?r.id===pipelineId:r.branch==='main'&&(r.commitSha===sha||(!r.commitSha&&r.commitMessage===subject)));
  need(matches.length<=1,'catalog_ambiguous');return matches[0]??null;
 }
 export function readyRun(run,now){
@@ -29,7 +30,7 @@ export function readyRun(run,now){
  need(Number.isFinite(created)&&created<=now,'time_invalid');
  return created+86400000>now+120000;
 }
-export async function inspect({get,read,provider,policy,now}){
+export async function inspect({get,read,provider,readWorkflow,policy,now}){
  const a=deployment(await get('/deployments?per_page=1'));
  need(a.deployment===expected.deployment&&a.version===expected.version,'owner_allocation_changed');
  const [v,l,s,h]=await Promise.all([get('/versions/'+expected.version),get('/versions?per_page=1'),get('/schedules'),get('/subdomain')]);
@@ -41,8 +42,12 @@ export async function inspect({get,read,provider,policy,now}){
  const info=await read('/api/v1/bridge');need(info?.service==='znect-ci-bridge'&&info.product_version==='2.0.0'&&info.active_mode==='standard'&&info.client_authentication==='verified_for_this_request','wrong_runtime');
  const cmp=await read('/internal/relay-policy-status',undefined,'cb97cd5c26b73efd450197908699ad06051c00bd36da3374cd17b3df432f5019');
  need(cmp?.policy_matches===true,'policy_baseline_changed');
- const rows=await read('/api/v1/runs',{...scope,limit:30});const run=chooseRun(rows);
- if(!run)return {...out,reason:'run_not_in_exact_catalog'};
+ const d=await read('/api/v1/jobs/'+job,scope);
+ need(d?.job_id===job&&d.project_id===scope.project_id&&d.connection_id===scope.connection_id&&d.read_only===true&&d.response_truncated!==true&&d.job?.id===job&&d.job.projectId===scope.project_id&&d.job.workflowId===workflow,'job_scope_mismatch');
+ const wf=await readWorkflow();
+ need(wf?.id===workflow&&uuid.test(wf.pipeline_id),'provider_workflow_mismatch');
+ const rows=await read('/api/v1/runs',{...scope,limit:30});const run=chooseRun(rows,wf.pipeline_id);
+ if(!run)return {...out,workflow_pipeline_verified:true,reason:'exact_pipeline_absent_from_catalog',catalog_count:rows.runs.length};
  if(!readyRun(run,now))return {...out,reason:'insufficient_remaining_window'};
  const detail=await read('/api/v1/runs/'+run.id,scope);
  need(detail?.run?.id===run.id&&detail.run.projectId===scope.project_id&&detail.response_truncated!==true&&Array.isArray(detail.workflows),'run_detail_mismatch');
@@ -63,7 +68,7 @@ export async function inspect({get,read,provider,policy,now}){
 function selfTest(){
  const now=Date.now(),run={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',projectId:scope.project_id,branch:'main',commitSha:sha,providerPhase:'ended',status:'failed',createdAt:new Date(now-1000).toISOString()};
  const rows={project:{id:scope.project_id,provider:'circleci'},runs:[run]};
- assert.equal(chooseRun(rows),run);assert.equal(chooseRun({...rows,runs:[{...run,commitSha:'a'.repeat(40)}]}),null);assert.throws(()=>chooseRun({...rows,runs:[run,run]}));assert.throws(()=>chooseRun({...rows,response_truncated:true}));assert.equal(readyRun(run,now),true);assert.equal(readyRun({...run,createdAt:new Date(now-86400000).toISOString()},now),false);assert.throws(()=>readyRun({...run,status:'running'},now));console.log('NATIVE_ACTIVATION_CHECK_FIXTURES PASS (7 checks)');
+ assert.equal(chooseRun(rows),run);assert.equal(chooseRun({...rows,runs:[{...run,commitSha:sha.slice(0,7)}]},run.id).id,run.id);assert.equal(chooseRun(rows,'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),null);assert.throws(()=>chooseRun(rows,'bad'));assert.equal(chooseRun({...rows,runs:[{...run,commitSha:'a'.repeat(40)}]}),null);assert.throws(()=>chooseRun({...rows,runs:[run,run]}));assert.throws(()=>chooseRun({...rows,response_truncated:true}));assert.equal(readyRun(run,now),true);assert.equal(readyRun({...run,createdAt:new Date(now-86400000).toISOString()},now),false);assert.throws(()=>readyRun({...run,status:'running'},now));console.log('NATIVE_ACTIVATION_CHECK_FIXTURES PASS (10 checks)');
 }
 async function json(url,headers){
  const r=await fetch(url,{method:'GET',headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(60000)});need(r.ok,'http_'+r.status);
@@ -79,8 +84,9 @@ async function main(){
  const policy=derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE);
  const c=cloud({account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN});
  const get=p=>c(p);
- const read=(p,q,h)=>{need(['/api/v1/bridge','/internal/relay-policy-status','/api/v1/runs','/api/v1/event-correlations'].includes(p)||/^\/api\/v1\/runs\/[a-f0-9-]{36}$/.test(p),'path_denied');const u=new URL(p,origin);if(q)u.search=new URLSearchParams(q);return json(u,{Authorization:'Bearer '+web,Accept:'application/json',...(h?{'x-znect-expected-policy-sha256':h}:{})});};
+ const read=(p,q,h)=>{need(['/api/v1/bridge','/internal/relay-policy-status','/api/v1/runs','/api/v1/event-correlations','/api/v1/jobs/'+job].includes(p)||/^\/api\/v1\/runs\/[a-f0-9-]{36}$/.test(p),'path_denied');const u=new URL(p,origin);if(q)u.search=new URLSearchParams(q);return json(u,{Authorization:'Bearer '+web,Accept:'application/json',...(h?{'x-znect-expected-policy-sha256':h}:{})});};
  const provider=(id,values)=>{need(uuid.test(id),'pipeline_denied');return json('https://circleci.com/api/v2/pipeline/'+id+(values?'/values':''),{'Circle-Token':token,Accept:'application/json'});};
- console.log('NATIVE_ACTIVATION_CHECK '+JSON.stringify(await inspect({get,read,provider,policy,now:Date.now()})));
+ const readWorkflow=()=>json('https://circleci.com/api/v2/workflow/'+workflow,{'Circle-Token':token,Accept:'application/json'});
+ console.log('NATIVE_ACTIVATION_CHECK '+JSON.stringify(await inspect({get,read,provider,readWorkflow,policy,now:Date.now()})));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('NATIVE_ACTIVATION_CHECK_FAILED '+(/^[a-z0-9_]{1,80}$/.test(e?.message??'')?e.message:'verification_failed'));process.exitCode=1;});
