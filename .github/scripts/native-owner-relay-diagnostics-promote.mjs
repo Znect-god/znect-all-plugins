@@ -8,9 +8,9 @@ import {pathToFileURL} from 'node:url';
 import {cloud,fingerprint,client,secretNames} from '../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs';
 import {inspectHosted,verifyChecks,githubReader} from '../../plugins/znect-ci-bridge/deploy/public/build.mjs';
 import {derive} from '../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs';
-const request='native-owner-relay-diagnostics-promote-20261209-02',op='native_relay_diagnostics_promote';
+const request='native-owner-relay-diagnostics-promote-20261209-03',op='native_relay_diagnostics_promote';
 const path='.github/znect-cloudflare-request.json',repo='Znect-god/znect-all-plugins',branch='ci-bridge-2.0';
-const old='7f8c7c95-f26b-490a-9597-04d38b5e3806',next='ea905d2b-6bf5-4be6-a9cc-085f66432a27',initial='bcd16d4b-8104-4131-9e4c-cf87effc420f';
+const old='7f8c7c95-f26b-490a-9597-04d38b5e3806',next='ea905d2b-6bf5-4be6-a9cc-085f66432a27',initial='493e14e1-c186-42fd-ae74-a0c6e0978395';
 const oldSource='41eaae218266f994867aa947437d132e7a9634ee',source='cefe6dcfb415f72a2e8897909917331d15a4b9ec';
 const publicVersion='85085097-6be5-4b83-879b-da18f76e1039',publicDeployment='741c6ebd-bb77-4e0f-b3da-b6835e56f5af';
 const name='znect-ci-bridge',origin='https://znect-ci-bridge.znect699.workers.dev',publicOrigin='https://znect-ci-bridge-public-candidate.znect699.workers.dev';
@@ -30,14 +30,14 @@ function guard(){
  git(['merge-base','--is-ancestor',source,head]);
  need(git(['diff','--name-only',source,head,'--','plugins/znect-ci-bridge/src','plugins/znect-ci-bridge/scripts','plugins/znect-ci-bridge/package.json','plugins/znect-ci-bridge/package-lock.json','plugins/znect-ci-bridge/tsconfig.json'])==='','runtime_source_changed');
 }
-// Compare binding identities only after both API shapes corroborate the
-// observed missing candidate migration tag. Never accept a new/unknown tag.
+// The already staged candidate now reports the existing v1 tag in both APIs.
+// Require exact matching runtime and storage identity; no tag substitution.
 export function candidateBindings(a,b,x,y){
  const rt=v=>v?.resources?.script_runtime;
  const compatible=v=>/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(v?.compatibility_date||'')&&canon(v.compatibility_flags)===canon(['nodejs_compat']);
  const noMigrations=v=>v.migrations==null||typeof v.migrations==='object'&&Object.keys(v.migrations).length===0;
  need(a.id===old&&b.id===next&&x.id===old&&y.id===next,'metadata_identity');
- need(rt(a)?.migration_tag==='v1'&&x.migration_tag==='v1'&&rt(b)?.migration_tag==null&&y.migration_tag==null,'migration_tag_unexpected');
+ need(rt(a)?.migration_tag==='v1'&&x.migration_tag==='v1'&&rt(b)?.migration_tag==='v1'&&y.migration_tag==='v1','migration_tag_unexpected');
  need([rt(a),rt(b),x,y].every(compatible)&&noMigrations(x)&&noMigrations(y),'runtime_or_migration_changed');
  const bindingRows=v=>{
   const z=v.bindings??v.resources?.bindings;
@@ -51,25 +51,36 @@ export function candidateBindings(a,b,x,y){
   need(!v.assets&&!v.containers?.length,'unexpected_resource');
   if(v.exports){for(const [n,e] of Object.entries(v.exports)){need(e&&(e.state===undefined||e.state==='created'),'lifecycle_change');need(e.type==='durable-object'?n==='BuildEventStore'&&e.storage==='sqlite'&&!e.container:e.type==='worker'&&['default','ZnectNativeReadV2'].includes(n),'export_changed');}}
  }
- // The old helper hashes bindings, not the migration tag. Validate the
- // missing tag independently above, then use its exact binding checks.
  const fp=fingerprint(a);
- const bForBindingCheck={...b,resources:{...b.resources,script_runtime:{...rt(b),migration_tag:'v1'}}};
- need(fingerprint(bForBindingCheck)===fp,'standard_bindings_changed');return fp;
+ need(fingerprint(b)===fp,'standard_bindings_changed');return fp;
 }
-export async function promote({get,checkMetadata,probe,publicCheck,observe,verify,guard,pause}){
- const result={activated:false,preview_verified:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight'};
+export async function promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause}){
+ const result={activated:false,preview_verified:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight',resumed_existing_stage:true};
  let owned=null,allocation=null,attempted=false;
  const read=async()=>{const d=(await get('/deployments?per_page=1')).deployments?.[0];need(uuid.test(d?.id??'')&&Array.isArray(d.versions),'allocation_invalid');return d;};
  const requireState=async(id,a)=>{const d=await read();need(d.id===id&&equalRows(d.versions,a),'allocation_changed');};
  const own=async()=>{need(owned&&allocation,'ownership_unknown');await requireState(owned,allocation);await checkMetadata();await publicCheck();await requireState(owned,allocation);};
- const move=async(a)=>{attempted=true;const r=await get('/deployments',{strategy:'percentage',versions:a});need(uuid.test(r?.id??''),'deployment_receipt_unknown');result.cloud_writes++;owned=r.id;allocation=a;await requireState(owned,allocation);};
+ // Allow only the immediately previous exact allocation to be observed during
+ // propagation. An unrelated allocation never authorizes an additional write.
+ const move=async(a)=>{
+  await requireState(owned,allocation);
+  const prior={id:owned,rows:allocation};attempted=true;
+  const r=await get('/deployments',{strategy:'percentage',versions:a});
+  need(uuid.test(r?.id??'')&&r.id!==prior.id,'deployment_receipt_unknown');
+  result.cloud_writes++;owned=r.id;allocation=a;
+  for(let i=0;i<5;i++){
+   const d=await read();
+   if(d.id===owned&&equalRows(d.versions,allocation))return;
+   need(d.id===prior.id&&equalRows(d.versions,prior.rows),'allocation_changed');
+   if(i<4)await pause();
+  }
+  throw Error('allocation_not_converged');
+ };
  try{
-  guard();await verify();await requireState(initial,rows(old));await checkMetadata();await publicCheck();const before=await probe(null);
-  guard();await requireState(initial,rows(old));await checkMetadata();await requireState(initial,rows(old));
-  result.phase='preview';await move(stage);result.stage_deployment=owned;await own();await pause();
+  guard();await verify();await requireState(initial,stage);owned=initial;allocation=stage;
+  await checkOld();await own();const before=await probe(null);
+  result.phase='preview';result.stage_deployment=owned;
   const start=Date.now();const p=await probe(next);need(canon(p)===canon(before),'preview_scope_changed');await own();
-  // An HTTP 200 alone does not prove a Cloudflare version override was applied.
   need(await observe(start,Date.now()),'preview_version_unconfirmed');
   result.preview_verified=true;
   guard();await verify();await own();result.phase='promotion';await move(rows(next));await own();await pause();
@@ -78,9 +89,15 @@ export async function promote({get,checkMetadata,probe,publicCheck,observe,verif
  }catch(e){
   result.failure=safe(e);
   if(owned){
-   try{await own();await move(rows(old));await pause();await probe(null);await publicCheck();await own();result.rollback_verified=true;result.restored_deployment=owned;}
-   catch(error){result.rollback_failure=safe(error);result.manual_inspection_required=true;}
-  }else if(attempted){try{await requireState(initial,rows(old));}catch{result.manual_inspection_required=true;}}
+   try{
+    // Do not require the failed candidate's metadata to restore the known
+    // old allocation. Verify ownership and the old version independently.
+    await requireState(owned,allocation);await checkOld();await publicCheck();
+    await requireState(owned,allocation);await move(rows(old));await pause();
+    await probe(null);await publicCheck();await checkOld();await requireState(owned,allocation);
+    result.rollback_verified=true;result.restored_deployment=owned;
+   }catch(error){result.rollback_failure=safe(error);result.manual_inspection_required=true;}
+  }else if(attempted){result.manual_inspection_required=true;}
   return result;
  }
 }
@@ -95,10 +112,12 @@ export function eventMatch(d,from,to){
 }
 async function selfTest(){
  const a='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',c='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
- const run=async(mode)=>{let state={id:initial,versions:rows(old)},writes=0;
- const r=await promote({get:async(p,body)=>{if(!body)return {deployments:[state]};writes++;state={id:[a,b,c][writes-1],versions:body.versions};return {id:state.id};},checkMetadata:async()=>{},probe:async()=>({scope:'fixture'}),publicCheck:async()=>{},observe:async()=>mode!=='no_attribution',verify:async()=>{},guard:()=>{},pause:async()=>{}});
+ const run=async(mode)=>{let state={id:initial,versions:stage},writes=0,stale=null;
+ const r=await promote({get:async(p,body)=>{if(!body){if(stale){const s=stale;stale=null;return {deployments:[s]};}return {deployments:[state]};}writes++;if(mode==='stale_read')stale=state;state={id:[a,b,c][writes-1],versions:body.versions};return {id:state.id};},checkMetadata:async()=>{if(mode==='candidate_metadata_failure')throw Error('candidate_invalid');},checkOld:async()=>{},probe:async()=>({scope:'fixture'}),publicCheck:async()=>{},observe:async()=>mode!=='no_attribution',verify:async()=>{},guard:()=>{},pause:async()=>{}});
  return {r,writes,state};};
- let r=await run('ok');assert.equal(r.r.activated,true);assert.equal(r.writes,2);
+ let r=await run('ok');assert.equal(r.r.activated,true);assert.equal(r.writes,1);
+ r=await run('stale_read');assert.equal(r.r.activated,true);assert.equal(r.writes,1);
+ r=await run('candidate_metadata_failure');assert.equal(r.r.activated,false);assert.equal(r.r.rollback_verified,true);assert.equal(r.state.versions[0].version_id,old);
  r=await run('no_attribution');assert.equal(r.r.activated,false);assert.equal(r.r.rollback_verified,true);assert.equal(r.state.versions[0].version_id,old);
  assert.equal(equalRows([rows(old)[0],rows(old)[0]],stage),false);
  assert.throws(()=>validate({operation:'inspect',request_id:request}));
@@ -107,13 +126,13 @@ async function selfTest(){
  assert.equal(eventMatch({events:{events:entries}},t,t),true);assert.equal(eventMatch({events:{events:entries.slice(0,2)}},t,t),false);
  const binding=[...secretNames.map(name=>({name,type:'secret_text'})),{name:'EVENT_STORE',type:'durable_object_namespace',class_name:'BuildEventStore',namespace_id:'a'.repeat(32)},{name:'MCP_RATE_LIMITER',type:'ratelimit',namespace_id:'2026111101',simple:{limit:60,period:60}}];
  const rt={compatibility_date:'2026-11-11',compatibility_flags:['nodejs_compat']};
- const oa={id:old,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},nb={id:next,resources:{bindings:binding,script_runtime:rt}},ox={id:old,...rt,migration_tag:'v1',bindings:binding},ny={id:next,...rt,bindings:binding};
+ const oa={id:old,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},nb={id:next,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},ox={id:old,...rt,migration_tag:'v1',bindings:binding},ny={id:next,...rt,migration_tag:'v1',bindings:binding};
  assert.equal(candidateBindings(oa,nb,ox,ny),fingerprint(oa));
- assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migration_tag:'v2'}));
+ assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migration_tag:'v2'}));assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migration_tag:null}));
  assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migrations:{new_classes:['Other']}}));
  assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,bindings:binding.map(b=>b.name==='EVENT_STORE'?{...b,namespace_id:'b'.repeat(32)}:b)}));
  assert.throws(()=>candidateBindings(oa,{...nb,resources:{...nb.resources,script_runtime:{...rt,compatibility_flags:[]}}},ox,ny));
- console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (9 checks + 5 metadata checks)');
+ console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (existing stage, propagation, independent rollback, 6 metadata checks)');
 }
 async function bounded(r,max=1000000){const chunks=[];let n=0;for await(const x of r.body){n+=x.length;need(n<=max,'response_limit');chunks.push(x);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
 async function main(){
@@ -123,6 +142,7 @@ async function main(){
  need(/^[a-f0-9]{64}$/.test(web??'')&&/^[a-f0-9]{64}$/.test(mcp??'')&&web!==mcp,'keys_unavailable');
  const hash=digest(derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE));
  let baseFingerprint=null,baseEtag=null;
+ const checkOld=async()=>{const a=await get('/versions/'+old);need(a.id===old&&a.annotations?.['workers/tag']===oldSource,'old_source_changed');const fp=fingerprint(a),etag=a.resources?.script?.etag;need(/^[a-f0-9]{64}$/i.test(etag??''),'old_code_identity');if(baseFingerprint===null){baseFingerprint=fp;baseEtag=etag;}need(fp===baseFingerprint&&etag===baseEtag,'baseline_drift');};
  const beta=async id=>{need([old,next].includes(id),'version_denied');const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+credentials.account+'/workers/workers/'+name+'/versions/'+id,{method:'GET',headers:{Authorization:'Bearer '+credentials.token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('beta_http_'+r.status);}const v=await bounded(r);need(v.success===true&&v.result?.id===id,'beta_identity');return v.result;};
  const checkMetadata=async()=>{
   const [a,b,l,s,h,x,y]=await Promise.all([get('/versions/'+old),get('/versions/'+next),get('/versions?per_page=1'),get('/schedules'),get('/subdomain'),beta(old),beta(next)]);
@@ -150,7 +170,7 @@ async function main(){
   for(let i=0;i<4;i++){await pause();const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+credentials.account+'/workers/observability/telemetry/query',{method:'POST',headers:{Authorization:'Bearer '+credentials.token,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('telemetry_http_'+r.status);}const v=await bounded(r);need(v.success===true,'telemetry_rejected');if(eventMatch(v.result,from,to+1000))return true;}return false;
  };
  const verify=async()=>need(await verifyChecks(source,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||''))===48294494937,'engineering_run_changed');
- const result=await promote({get,checkMetadata,probe,publicCheck,observe,verify,guard,pause});
+ const result=await promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause});
  console.log('NATIVE_DIAGNOSTICS_PROMOTION '+JSON.stringify(result));if(!result.activated)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('NATIVE_DIAGNOSTICS_PROMOTION_FAILED '+safe(e));process.exitCode=1;});
