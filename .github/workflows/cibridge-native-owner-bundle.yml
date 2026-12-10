@@ -14,7 +14,7 @@ jobs:
       - name: Checkout exact engineering source (release gate remains separate)
         uses: actions/checkout@v4
         with:
-          ref: 688786ce45b621f93b647ca6561c1faaa91473e9
+          ref: 67a2965885edb5604065209c2aeda8cfc8790c31
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -23,23 +23,28 @@ jobs:
         working-directory: plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "688786ce45b621f93b647ca6561c1faaa91473e9"
-          test "$(git hash-object src/native-owner-worker.ts)" = "0a66175b1b9edccf11b9d2ada26557afce76ece5"
-          test "$(git hash-object src/read-api.ts)" = "bf7e2c70481c539fc7b8bb4e480904e471d5b387"
+          test "$(git rev-parse HEAD)" = "67a2965885edb5604065209c2aeda8cfc8790c31"
+          test "$(git hash-object src/native-owner-worker.ts)" = "b29f2af75b743dfe4de483b0f82f5c47443174db"
+          test "$(git hash-object src/read-api.ts)" = "2cb0c3940293e7c3d9f82f0c121577583c72be9f"
           test "$(git hash-object src/circleci-v3.ts)" = "e838cb77a68c47713b02881f3ee4f0e38e766b03"
           test "$(git hash-object src/providers/circleci.ts)" = "c69cf831c81a7692a1e9e675dce6691b0a507042"
           test "$(git hash-object package-lock.json)" = "46be5d17752d8de8b5ea8bd2956902a8b7f976c2"
           test "$(git hash-object scripts/configured-relay.mjs)" = "863072bd4fd232fa13b74ff13ac00bd03cef3c76"
-          test "$(git hash-object scripts/sealed-relay.mjs)" = "776bdb21501315ce0a02030943220f741bd1586e"
+          test "$(git hash-object scripts/sealed-relay.mjs)" = "6f7541d354d29ea9b8aeb92b2572a3cb6a645062"
           test "$(git hash-object src/configured-relay.ts)" = "9d501fdb09dc3088ea8da43eff7b4fa78cf81037"
-          test "$(git hash-object scripts/sealed-relay-v2.mjs)" = "aaf570df3f28313cfa5cd2d9b4a8e5f85e70c9a2"
+          test "$(git hash-object scripts/sealed-relay-v2.mjs)" = "7563110fcfcac6ce7e944930c6c43e2926e2d795"
           test "$(git hash-object scripts/sealed-report-evidence.mjs)" = "79aa996d4ef8cf4f092cf86010be43fa43ef6dda"
-          test "$(git hash-object src/large-log.ts)" = "a8c5bbd05f91d7f821a37559bdd2c880c16ed85a"
-          test "$(git hash-object src/owner-artifact-admission.ts)" = "16e53d1166f1490c1bbcbb639fccf77b4a84e962"
-          test "$(git hash-object src/artifact-admission.ts)" = "1e23b1b7c36d81642271ad4da03458561d967160"
+          test "$(git hash-object src/large-log.ts)" = "2f8d4b36cb80d7d982962636d46b31e5250d6b0f"
+          test "$(git hash-object src/owner-artifact-admission.ts)" = "254e4f8091d16d81af125a6f5a92109915bf4a60"
+          test "$(git hash-object src/artifact-admission.ts)" = "6d7f7d49abc2b79140189f7e5aaa00a800ea3dbc"
           test "$(git hash-object src/events.ts)" = "b03413cd281c92eddf4bb3806e49148f7c9871e3"
-          test "$(git hash-object src/index.ts)" = "1f8441c6e3e082be8fadb1fef52b047e72ef534d"
+          test "$(git hash-object src/index.ts)" = "288dcf9af784cba4a1f06c719407f34df319488e"
           test "$(git hash-object src/bridge-info.ts)" = "7d2843e035058819dadedd5148b431c943746686"
+          test "$(git hash-object src/full-run-export.ts)" = "0f78be5a308a7a91b3ced92014891cae2aefc3c8"
+          test "$(git hash-object src/public-worker.ts)" = "c29501e39e65447c3c82251e2edd96f09ed176cc"
+          test "$(git hash-object scripts/observed-run-report.mjs)" = "3dc6a04fe6b179ff83980bfc1d8abbc6605e697b"
+          test "$(git hash-object scripts/report-json.mjs)" = "0f01bd9308d189e8fffa50aa18c0e3627837a5e4"
+          test "$(git hash-object scripts/run-report-client.mjs)" = "d0d529e134cc4e47039c4a14b50cd65909533e2b"
           npm ci
           git diff --exit-code -- package.json package-lock.json
       - name: Bundle only; no Cloudflare credentials or writes
@@ -73,11 +78,11 @@ jobs:
           assert(js.length===1&&entries.every(x=>x.isFile()&&(/\.(?:js|map)$/.test(x.name)||x.name==="README.md")));
           const code=readFileSync(join(dir,js[0].name));
           assert(code.length>100000&&code.length<=12*1024*1024);
-          for(const marker of ["ZnectNativeReadV2","readNativeV2","failure_stage=","diagnostics_legacy_workflows_missing_cursor","job_detail_unavailable","/api/v3/runs/search","total_count","is_truncated","cibridge_sealed_report","RSA-OAEP-3072+AES-256-GCM","cibridge_sealed_report_multipart","sealed_multipart_tree_drift","owner-artifact-quota-v1","owner_artifact_scope_denied","ZNECT_OWNER_ARTIFACT_DOWNLOADS"])assert(code.includes(marker),"required bundle marker absent");
+          for(const marker of ["ZnectNativeReadV2","readNativeV2","failure_stage=","diagnostics_legacy_workflows_missing_cursor","job_detail_unavailable","/api/v3/runs/search","total_count","is_truncated","cibridge_sealed_report","RSA-OAEP-3072+AES-256-GCM","cibridge_sealed_report_multipart","sealed_multipart_tree_drift","owner-artifact-quota-v1","owner_artifact_scope_denied","ZNECT_OWNER_ARTIFACT_DOWNLOADS","ZNECT_OWNER_FULL_LOG_EXPORTS","observed-run-export-v1","report-export"])assert(code.includes(marker),"required bundle marker absent");
           mkdirSync(out,{mode:0o700});
           writeFileSync(join(out,"index.js"),code,{mode:0o600,flag:"wx"});
-          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"688786ce45b621f93b647ca6561c1faaa91473e9",engineering_run:48523330140,
-            native_entry_blob:"0a66175b1b9edccf11b9d2ada26557afce76ece5",lock_blob:execFileSync("git",["hash-object","package-lock.json"],{encoding:"utf8"}).trim(),
+          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"67a2965885edb5604065209c2aeda8cfc8790c31",engineering_run:48549031361,
+            native_entry_blob:"b29f2af75b743dfe4de483b0f82f5c47443174db",lock_blob:execFileSync("git",["hash-object","package-lock.json"],{encoding:"utf8"}).trim(),
             module:"index.js",module_bytes:code.length,module_sha256:createHash("sha256").update(code).digest("hex"),
             compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],deployment_authorized:false,live_verified:false,cloud_writes:0};
           writeFileSync(join(out,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{mode:0o600,flag:"wx"});
@@ -87,7 +92,7 @@ jobs:
       - name: Retain verified module and metadata only
         uses: actions/upload-artifact@v4
         with:
-          name: cibridge-native-owner-offline-688786c
+          name: cibridge-native-owner-offline-67a2965
           path: ${{ runner.temp }}/cibridge-owner-candidate
           if-no-files-found: error
           retention-days: 14
