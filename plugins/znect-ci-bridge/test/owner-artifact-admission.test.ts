@@ -70,7 +70,7 @@ describe("direct owner artifact admission",()=>{
   expect(f.adapter.getRun).toHaveBeenCalledTimes(1);expect(f.adapter.listJobs).toHaveBeenCalledWith({projectId:project,connectionId:connection},run,workflow);
   await lease.reserve(20*1024*1024);expect(await lease.check()).toBe(true);await lease.release();
   expect(f.quotaCalls).toEqual(["/artifact-acquire","/artifact-reserve","/artifact-release"]);
-  expect((f.kv.get("artifact-quota-v1") as any).global.bytes).toBe(20*1024*1024);expect((f.kv.get("artifact-quota-v1") as any).leases).toHaveLength(0);
+  expect((f.kv.get("artifact-quota-v1") as any).global).toEqual({starts:0,bytes:0});expect((f.kv.get("artifact-quota-v1") as any).leases).toHaveLength(0);
   expect((await f.store.fetch(new Request("https://event-store/artifact-acquire",{method:"POST"}))).status).toBe(404);
  });
  for(const mode of ["public","missing","inbox","manifest","recipe","foreign-job"])it("rejects "+mode+" and releases lease without binary reservation",async()=>{
