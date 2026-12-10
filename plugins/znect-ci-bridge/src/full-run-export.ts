@@ -65,7 +65,7 @@ export async function fullRunExport(request:Request,env:ReadApiEnv):Promise<Resp
   };
   const report=await collectObservedRun({scope:{schema_version:1,bridge_origin:url.origin,provider:"circleci",project_id:projectId,connection_id:connectionId,run_id:runId},selected,read,active,knownSecrets:[env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET,...(env.redactionOnlySecrets??[])].filter((x):x is string=>typeof x==="string"&&x.length>0),readWholeLog,large:true,limits:{jobs:40,actions:100,requests:MAX_REQUESTS}});
   await authorize();
-  const payload={...report,report_transport:"authorized_web_report_v1",observed_revision:selected.commitSha??null,observed_branch:selected.branch??null,independent_revision_verified:false,provider_requests:budget.snapshot().requests_used};
+  const payload={...report,report_transport:"authorized_web_report_v1",observed_revision:selected.commitSha??null,observed_branch:selected.branch??null,independent_revision_verified:false,provider_requests:budget.snapshot().requests_used,provider_source_bytes:budget.snapshot().buffered_bytes};
   const enc=new TextEncoder(),hash=createHash("sha256");let bytes=0;
   // Measure and hash without materializing another 64 MiB JSON string.
   for(const s of jsonFragments(payload)){if(!active())throw Error("sealed_report_budget");const part=enc.encode(s);bytes+=part.byteLength;if(bytes>MAX_JSON)throw Error("sealed_report_size_limit");hash.update(part);}
