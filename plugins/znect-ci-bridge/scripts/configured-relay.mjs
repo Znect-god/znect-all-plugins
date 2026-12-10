@@ -1,6 +1,7 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
 import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
 import {parseSealedGrant,admitSealedGrant,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
+import {publishMultipart,validateMultipartEnvelope} from "./sealed-relay-v2.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
 const SHA=/^[a-f0-9]{40}$/;
@@ -377,7 +378,7 @@ function existingMatches(d,ctx){
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
-export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,readFullReport,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
+export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
  // Trusted local instrumentation only; no request fields or provider strings.
  onStage("clock");
@@ -395,10 +396,12 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const grant=parseSealedGrant(sealedGrantRaw);
  onStage("credentials");
  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Configured relay credential invalid.");
+ let githubRequests=0;
  const makeCall=destination=>{
  const base="https://api.github.com/repos/"+destination.repository;
  return async(path,method="GET",body)=>{
-  const response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/vnd.github+json","User-Agent":"CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(15000)});
+  githubRequests++;
+  const response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/vnd.github+json","User-Agent":"CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(path==="/git/blobs"&&method==="POST"?30000:15000)});
   if(response.status>=300&&response.status<400){await discard(response);throw Error("Configured relay redirect refused.");}return response;
  };};
  const checkedDestination=async(destination)=>{
@@ -446,12 +449,21 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(prior.status!==404){await discard(prior);throw Error("Configured relay report path unavailable.");}
  await discard(prior);
  if(!active(ctx))return expired;
- const sealedPath=basePath+".sealed.json";
+ const large=sealed?.schema_version===2;
+ const sealedPath=basePath+(large?".sealed-v2/manifest.json":".sealed.json");
  if(sealed){
   const previous=await call("/contents/"+sealedPath+suffix);
-  if(previous.status===200){checkSealedEnvelope(sealed,ctx,JSON.parse(await readFile(previous,sealedPath,540*1024)));if(!active(ctx))return expired;return {status:"already_exists",path:sealedPath};}
+  if(previous.status===200){
+   const existing=JSON.parse(await readFile(previous,sealedPath,large?65536:540*1024));
+   if(large)validateMultipartEnvelope(sealed,ctx,existing);else checkSealedEnvelope(sealed,ctx,existing);
+   if(!active(ctx))return expired;return {status:"already_exists",path:sealedPath};
+  }
   if(previous.status!==404){await discard(previous);throw Error("sealed_report_path_unavailable");}
   await discard(previous);if(!active(ctx))return expired;
+ }
+ if(large){
+  if(typeof prepareLargeReport!=="function"||typeof providerRequests!=="function"||typeof readWholeLog!=="function")throw Error("sealed_report_transport_unavailable");
+  prepareLargeReport();
  }
  onStage("provider_catalog");
  // A host-bound sealed request already identifies one exact provider run. Do
@@ -475,9 +487,16 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(selection.status!=="ready")return selection;
  if(sealed){
   onStage("provider_diagnostic");
-  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>path==="/api/v1/runs/"+sealed.run_id&&Object.keys(params).length===0?Promise.resolve(exactReport):readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets]);
+  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>path==="/api/v1/runs/"+sealed.run_id&&Object.keys(params).length===0?Promise.resolve(exactReport):readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets],large?{readWholeLog:(j,step,execution,stream)=>readWholeLog(ctx.route,j,step,execution,stream)}:{});
   if(!active(ctx))return expired;
   onStage("report_validate");
+  if(large){
+   const remainingRequests=()=>{const n=providerRequests();if(!Number.isSafeInteger(n)||n<0||n>40)throw Error("sealed_multipart_budget");return 48-githubRequests-n;};
+   onStage("report_write");
+   const published=await publishMultipart({g:sealed,ctx,payload,call,active:()=>active(ctx),remainingRequests});
+   onStage("publication_receipt");
+   return {...published,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
+  }
   const envelope=await sealReport(sealed,ctx,payload);
   checkSealedEnvelope(sealed,ctx,envelope);
   if(!active(ctx))return expired;
