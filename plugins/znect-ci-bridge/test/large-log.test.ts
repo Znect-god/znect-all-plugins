@@ -1,5 +1,6 @@
 import {describe,expect,it} from "vitest";
-import {inspectLargeLog,parseLargeLogOptions,normalizeLargeLog,LARGE_LOG_MAX_BYTES,createStreamLogProjection,STREAM_LOG_MAX_LINE_UNITS} from "../src/large-log";
+import {createHash} from "node:crypto";
+import {inspectLargeLog,parseLargeLogOptions,normalizeLargeLog,LARGE_LOG_MAX_BYTES,createStreamLogProjection,STREAM_LOG_MAX_LINE_UNITS,createRelayWholeLogProjection} from "../src/large-log";
 const opts=(view:"scan"|"tail"|"range")=>({view,maxChars:1000} as const);
 const redact=(s:string)=>s.replace(/private-fixture-key/g,"[REDACTED]");
 describe("opt-in large log inspection",()=>{
@@ -116,4 +117,19 @@ describe("E3 internal v2 streaming normalization and projection",()=>{
     expect(result.output).toContain("context deadline exceeded");
     expect(JSON.stringify(result).length).toBeLessThan(16000);
   },30000);
+});
+
+
+describe("owner-only whole-log projection",()=>{
+  it("normalizes and retains an actual 20 MiB stream in one pass, with snapshot parity",()=>{
+    const size=20*1024*1024,block=new TextEncoder().encode(("progress "+"x".repeat(118)+"\n").repeat(256)),scope=JSON.stringify(["fixture-project","fixture-connection","fixture-job",0,0,"stdout"]);
+    const p=createRelayWholeLogProjection(scope,{CIRCLECI_TOKEN:"fixture-credential"}),h=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(scope)+"\0");
+    let bytes=0;while(bytes<size){const b=block.subarray(0,Math.min(block.length,size-bytes));p.accept(b);h.update(b);bytes+=b.length;}
+    const r=p.finish(false);expect(r.text.length).toBe(size);expect(r.observed_utf16_units).toBe(size);expect(r.snapshot).toBe(h.update("\0"+"0").digest("hex"));expect(r.coverage).toBe("provider_response_eof");
+  },60000);
+  it("redacts split credentials and rejects a provider prefix instead of exporting it",()=>{
+    const e=new TextEncoder(),p=createRelayWholeLogProjection("scope",{CIRCLECI_TOKEN:"fixture-secret-key"});p.accept(e.encode("fixture-se"));p.accept(e.encode("cret-key\r\nlast\n"));
+    expect(p.finish(false).text).toBe("[REDACTED]\nlast\n");
+    const q=createRelayWholeLogProjection("scope",{CIRCLECI_TOKEN:"fixture-secret-key"});q.accept(e.encode("partial\n"));expect(()=>q.finish(true)).toThrow("sealed_log_incomplete");
+  });
 });
