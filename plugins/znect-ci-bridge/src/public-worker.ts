@@ -28,7 +28,7 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
   // Access policy at the edge on every route.
   const cleanHeaders=new Headers(request.headers);
   for(const name of ["cookie","cf-access-jwt-assertion","cf-access-authenticated-user-email","cf-access-client-id","cf-access-client-secret"])cleanHeaders.delete(name);
-  return publicSessionFetch(new Request(request,{headers:cleanHeaders,signal:request.signal}),env,async(verified,config,artifactAdmission)=>{
+  return publicSessionFetch(new Request(request,{headers:cleanHeaders,signal:request.signal}),env,async(verified,config,artifactAdmission,logExportAdmission)=>{
    if(gate&&!await nativeArtifactGate(gate,config,env.PUBLIC_SESSION_KEY))return Response.json({error:"native_artifact_scope_changed"},{status:403,headers});
    return combined.fetch(verified,{
    CIRCLECI_TOKEN:config.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:config.WEB_ACCESS_TOKEN,
@@ -38,7 +38,8 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    MCP_DELEGATED_OAUTH:delegation?.expectedRevision?true:undefined,redactionOnlySecrets:delegation?.redactionOnlySecrets,
    onBoundedOAuthLog:delegation?.expectedRevision?delegation.onBoundedOAuthLog:undefined,
    onMaterializedOAuthLog:delegation?.expectedRevision?delegation.onMaterializedOAuthLog:undefined,
-   MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined
+   MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined,
+   logExportAdmission:logExportAdmission?signal=>logExportAdmission(AbortSignal.any([signal,request.signal])):undefined
   },ctx);},typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,!gate&&!delegation,delegation);
 }
 export default {fetch:async(request:Request,env:Env,ctx:ExecutionContext)=>{
