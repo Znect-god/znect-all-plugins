@@ -12,8 +12,8 @@ import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/co
 import {readAuthorizedRunExport} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
 import {verifyExportedRunReport} from "../../plugins/znect-ci-bridge/scripts/observed-run-report.mjs";
 import {deriveSealedEvidence,canonicalEvidence} from "../../plugins/znect-ci-bridge/scripts/sealed-report-evidence.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-02";
-const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="6fcf576b-5c32-46b0-b461-beec0a27a5da",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-03";
+const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="64ab1424-cf1b-4244-8303-482982e2ec14",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
 const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=origin;
 const runId="93910297-a58e-4cbe-aebe-1bcc39b172a6",recipe="12367e251c03fedf19dfc64c7e14241cdc587425",projectId="znect-build",connectionId="circleci-main";
 const expectedEvidence="f89740e69bbe20ee53e449201104514ad1f8aa68549eb064e42a4660ebeb88a9";
@@ -126,7 +126,18 @@ async function main(){
   receipt.independent_revision_verified=true;
   stage="report";
   const scope={provider:"circleci",projectId,connectionId,runId};
-  const wire=await readAuthorizedRunExport({origin:preview,scope,token:web,signal:AbortSignal.timeout(150000),fetcher:(url,options)=>{need(url===origin+reportPath&&options.method==="GET"&&options.redirect==="error","report_path_denied");return fetch(url,{...options,headers:{...options.headers,"Cloudflare-Workers-Version-Overrides":worker+"=\""+next+"\""}});}});
+  const wire=await readAuthorizedRunExport({origin:preview,scope,token:web,signal:AbortSignal.timeout(150000),fetcher:async(url,options)=>{
+   need(url===origin+reportPath&&options.method==="GET"&&options.redirect==="error","report_path_denied");
+   const r=await fetch(url,{...options,headers:{...options.headers,"Cloudflare-Workers-Version-Overrides":worker+"=\""+next+"\""}});
+   receipt.report_http=r.status;
+   if(!r.ok){
+    // Retain only fixed Bridge classifications, never provider content.
+    const allowed=new Set(["report_export_not_enabled","scope_not_found","report_read_failed","report_collection_incomplete","report_capacity_exceeded","report_admission_unavailable","report_authorization_expired","report_quota_exhausted","report_run_not_terminal","invalid_report_identity","report_identity_redacted","circleci_rate_limited","API route not found."]);
+    let n=0;const chunks=[];try{for await(const chunk of r.body??[]){n+=chunk.length;if(n>4096)throw Error("bounded_error");chunks.push(chunk);}const code=JSON.parse(Buffer.concat(chunks).toString("utf8"))?.error;receipt.report_error=allowed.has(code)?code==="API route not found."?"api_route_not_found":code:"unclassified";}catch{receipt.report_error="unclassified";}
+    return new Response(null,{status:r.status,headers:r.headers});
+   }
+   return r;
+  }});
   const report=verifyExportedRunReport(wire.value,{origin:preview,projectId,connectionId,runId,token:web});
   const logs=report.jobs.flatMap(j=>j.actions.flatMap(a=>a.streams)),logBytes=logs.reduce((n,x)=>n+Buffer.byteLength(x.text),0);
   need(report.run_status==="failed"&&report.coverage.jobs_read===1&&report.coverage.actions_observed===4&&logs.length===8&&logBytes===21647,"historical_coverage_mismatch");
