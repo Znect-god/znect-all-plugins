@@ -34,7 +34,12 @@ export async function fullRunExport(request:Request,env:ReadApiEnv):Promise<Resp
   try{c=createScopedRelayReadContext(env,projectId,connectionId,budget);}catch{return fail("scope_not_found",404);}
   lease=await env.logExportAdmission(request.signal);
   const started=Date.now(),active=()=>!request.signal.aborted&&!lease!.signal.aborted&&Date.now()-started<MAX_MS&&!budget.snapshot().limit_reached;
-  const authorize=async()=>{if(!active()||!await lease!.check())throw new ArtifactTransferError(401);};
+  let lastAuthorization=0;
+  const authorize=async(force=false)=>{
+   if(!active())throw new ArtifactTransferError(401);
+   if(force||Date.now()-lastAuthorization>=5000){if(!await lease!.check())throw new ArtifactTransferError(401);lastAuthorization=Date.now();}
+   if(!active())throw new ArtifactTransferError(401);
+  };
   const read=async(path:string,params:Record<string,string>={})=>{
    await authorize();
    const q=new URLSearchParams({project_id:projectId,connection_id:connectionId});
@@ -65,7 +70,7 @@ export async function fullRunExport(request:Request,env:ReadApiEnv):Promise<Resp
   // Measure and hash without materializing another 64 MiB JSON string.
   for(const s of jsonFragments(payload)){if(!active())throw Error("sealed_report_budget");const part=enc.encode(s);bytes+=part.byteLength;if(bytes>MAX_JSON)throw Error("sealed_report_size_limit");hash.update(part);}
   const digest=hash.digest("hex");
-  await lease.reserve(bytes);await authorize();
+  await authorize(true);await lease.reserve(bytes);await authorize(true);
   const fragments=jsonFragments(payload);
   const body=new ReadableStream<Uint8Array>({
    pull(controller){const value=fragments.next();if(value.done){controller.close();return;}controller.enqueue(enc.encode(value.value));},
