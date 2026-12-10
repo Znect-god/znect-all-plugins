@@ -140,6 +140,52 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
  }catch(e){if(e instanceof ObservedLogError)throw e;deny("client_collection_failed");}
  finally{if(!committed){try{sink?.abort?.();}catch{}}}
 }
+// One-pass normalized log export. Existing Web authorization, exact run and
+// workflow membership, bounded response, no provider redirect or prefix fallback.
+export async function collectWholeObservedLog({origin,scope,runId,workflowId,token,sink,fetcher=globalThis.fetch,signal,deadlineMs=120000}){
+ let committed=false,reader,ended=false;
+ try{
+  if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
+  if(!record(scope)||scope.provider!=="circleci"||!int(deadlineMs,1,300000)||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
+  const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+  if(typeof runId!=="string"||!uuid.test(runId)||typeof workflowId!=="string"||!uuid.test(workflowId))deny("invalid_scope");
+  scope=Object.freeze({...scope});const t=target(origin,scope),q=new URLSearchParams(t.q);
+  q.delete("view");q.delete("log_version");q.set("run_id",runId);q.set("workflow_id",workflowId);
+  const url=t.origin+t.path.replace(/\/logs$/,"/log-export")+"?"+q.toString();
+  if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+  const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]),deadline=performance.now()+deadlineMs;
+  const check=()=>{live(stop);if(performance.now()>=deadline)deny("cancelled_or_deadline");};
+  let r;check();
+  try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/octet-stream"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:stop}),stop,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
+  try{check();}catch(e){discard(r);throw e;}
+  if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
+  if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,5}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");if(r.status===404)deny("full_log_export_unavailable");if(r.status===413)deny("log_incomplete");deny("bridge_response_unavailable");}
+  const header=k=>r.headers.get("x-znect-log-"+k),expect={format:"observed-log-export-v1",project:scope.projectId,connection:scope.connectionId,run:runId,workflow:workflowId,job:scope.jobId,step:String(scope.step),execution:String(scope.execution),stream:scope.stream,coverage:"provider_response_eof"};
+  if(!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")??"")||!r.body||Object.entries(expect).some(([k,v])=>header(k)!==v)||!HEX.test(header("snapshot")??"")){discard(r);deny("scope_mismatch");}
+  const number=(k,max)=>{const s=header(k);if(s===null||!/^(?:0|[1-9]\d*)$/.test(s)||!int(Number(s),0,max)){discard(r);deny("invalid_view");}return Number(s);};
+  const bytes=number("bytes",SOURCE_CAP),units=number("units",UNIT_CAP),lines=number("lines",UNIT_CAP+1),sourceBytes=number("source-bytes",SOURCE_CAP);
+  if(r.headers.get("content-range")!==null||r.headers.get("content-encoding")&&!/^identity$/i.test(r.headers.get("content-encoding"))){discard(r);deny("invalid_view");}
+  const digest=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(t.scopeKey)+"\0"),decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+  let received=0,observed=0,tail="",lineBreaks=0,last="";
+  const accept=s=>{
+   if(!s)return;
+   if(!s.isWellFormed()||(tail+s).includes(token))deny("credential_echo");
+   tail=(tail+s).slice(-(token.length-1));observed+=s.length;if(observed>units)deny("invalid_coordinates");
+   for(let i=0;i<s.length;i++)if(s.charCodeAt(i)===10)lineBreaks++;
+   last=s.slice(-1);digest.update(s);check();sink.write(s);
+  };
+  reader=r.body.getReader();
+  for(;;){check();const part=await wait(reader.read(),stop);if(part.done){ended=true;break;}
+   if(!(part.value instanceof Uint8Array)||part.value.byteLength>bytes-received)deny("response_limit");received+=part.value.byteLength;accept(decoder.decode(part.value,{stream:true}));
+  }
+  accept(decoder.decode());check();
+  const actual=digest.update("\0"+"0").digest("hex"),actualLines=observed===0?0:lineBreaks+(last==="\n"?0:1);
+  if(received!==bytes||observed!==units||actualLines!==lines||actual!==header("snapshot"))deny("snapshot_integrity_failed");
+  const receipt=Object.freeze({format:"cibridge-observed-log-v2",pages:1,source_bytes_read_sum:sourceBytes,response_bytes:received,observed_utf16_units:observed,observed_lines:lines,snapshot:actual,coverage:"provider_response_eof",provider_full_log_verified:false,complete_observed_view:true,data_trust:"untrusted_ci_output"});
+  check();sink.commit(receipt);committed=true;return receipt;
+ }catch(e){if(e instanceof ObservedLogError)throw e;deny("client_collection_failed");}
+ finally{if(reader){if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}if(!committed){try{sink?.abort?.();}catch{}}}
+}
 // Node-only private same-filesystem staging, atomic no-clobber publication using link.
 export function privateFileSink(output){
  const target=resolve(output),dir=mkdtempSync(join(dirname(target),".cibridge-observed-"));
