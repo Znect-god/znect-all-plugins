@@ -1,6 +1,6 @@
-// Bounded owner-only compatibility trial of the exact previously tested
-// candidate; always restore the old allocation. No force, migration, grant,
-// provider dispatch, credential export or private publication.
+// Owner-only activation of the exact candidate already verified at 100% and
+// restored in run 48557736193. Roll back on any failed gate. No force, new
+// grant, migration, public change, provider dispatch or raw publication.
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
@@ -13,8 +13,8 @@ import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/co
 import {readAuthorizedRunExport} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
 import {verifyExportedRunReport} from "../../plugins/znect-ci-bridge/scripts/observed-run-report.mjs";
 import {deriveSealedEvidence,canonicalEvidence} from "../../plugins/znect-ci-bridge/scripts/sealed-report-evidence.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-do-trial-20261210-01";
-const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="35febd20-641d-4e8a-86d6-190c1383da29",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-activate-20261210-01";
+const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="af44f596-ca12-414a-b9aa-bbcd15bffdef",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
 const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=origin;
 const runId="93910297-a58e-4cbe-aebe-1bcc39b172a6",recipe="12367e251c03fedf19dfc64c7e14241cdc587425",projectId="znect-build",connectionId="circleci-main";
 const expectedEvidence="f89740e69bbe20ee53e449201104514ad1f8aa68549eb064e42a4660ebeb88a9";
@@ -24,7 +24,7 @@ const git=args=>execFileSync("git",args,{encoding:"utf8",stdio:["ignore","pipe",
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function guard(){
  const q=JSON.parse(readFileSync(path,"utf8")),head=git(["rev-parse","HEAD"]),age=Date.now()/1000-Number(git(["log","-1","--format=%ct"]));
- need(Object.keys(q).sort().join(",")==="operation,request_id"&&q.operation==="native_owner_full_report_do_trial"&&q.request_id===marker&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_ACTOR==="Znect-god"&&process.env.GITHUB_SHA===head&&age>=-30&&age<=1800&&git(["diff","--name-only","HEAD^","HEAD"])===path&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"context_denied");
+ need(Object.keys(q).sort().join(",")==="operation,request_id"&&q.operation==="native_owner_full_report_activate"&&q.request_id===marker&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_ACTOR==="Znect-god"&&process.env.GITHUB_SHA===head&&age>=-30&&age<=1800&&git(["diff","--name-only","HEAD^","HEAD"])===path&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"context_denied");
  need(git(["diff","--name-only",source,head,"--","plugins/znect-ci-bridge/src","plugins/znect-ci-bridge/scripts","plugins/znect-ci-bridge/deploy","plugins/znect-ci-bridge/package.json","plugins/znect-ci-bridge/package-lock.json"])==="","runtime_source_changed");
 }
 const bounded=async(r,max=1048576)=>{if(!r.ok){const status=r.status;await r.body?.cancel();throw Error("http_"+status);}let n=0;const chunks=[];for await(const b of r.body){n+=b.length;need(n<=max,"response_limit");chunks.push(b);}return JSON.parse(Buffer.concat(chunks).toString("utf8"));};
@@ -40,7 +40,7 @@ function bindingProof(v,enabled){
 const rows=[{version_id:old,percentage:100}],staged=[{version_id:next,percentage:100}];
 const uuid=/^[a-f0-9-]{36}$/i;
 const same=(a,b)=>Array.isArray(a)&&a.length===b.length&&new Set(a.map(x=>x.version_id)).size===a.length&&a.every(x=>b.some(y=>x.version_id===y.version_id&&x.percentage===y.percentage));
-async function withOwnerTrial({get,verifyOld,checkBaseline,probe,guard,pause,receipt}){
+async function activateOwner({get,verifyOld,checkBaseline,probe,guard,pause,receipt}){
  let owned=deployment,allocation=rows,uncertain=false;
  const read=async()=>{const d=(await get("/deployments?per_page=1")).deployments?.[0];need(uuid.test(d?.id??"")&&Array.isArray(d.versions),"allocation_invalid");return d;};
  const requireState=async()=>{const d=await read();need(d.id===owned&&same(d.versions,allocation),"allocation_changed");};
@@ -54,30 +54,30 @@ async function withOwnerTrial({get,verifyOld,checkBaseline,probe,guard,pause,rec
  };
  try{
   guard();await requireState();await verifyOld();await checkBaseline();await requireState();
-  await move(staged);receipt.stage_deployment=owned;receipt.temporary_owner_activation=true;await requireState();
-  await probe();await requireState();receipt.attribution_method="single_version_allocation_and_capability_differential";receipt.preview_verified=true;
+  await move(staged);receipt.stage_deployment=owned;await requireState();
+  await probe();await requireState();guard();need(receipt.report_verified===true,"report_not_verified");receipt.attribution_method="single_version_allocation_and_capability_differential";receipt.active_report_verified=true;receipt.activated=true;receipt.active_deployment=owned;receipt.active_version=next;
  }catch(e){receipt.failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"operation_failed";receipt.complete=false;}
  finally{
   if(uncertain)receipt.manual_inspection_required=true;
-  else if(receipt.cloud_writes>0){try{
+  else if(receipt.cloud_writes>0&&!receipt.activated){try{
     await requireState();await verifyOld();await requireState();await move(rows);await pause();await requireState();await checkBaseline();
-    receipt.rollback_verified=true;receipt.restored_deployment=owned;receipt.temporary_owner_activation=false;
+    receipt.rollback_verified=true;receipt.restored_deployment=owned;
    }catch(e){receipt.rollback_failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"rollback_failed";receipt.manual_inspection_required=true;}
   }
  }
- receipt.complete=receipt.preview_verified===true&&receipt.report_verified===true&&receipt.rollback_verified===true&&!receipt.failure&&!receipt.manual_inspection_required;
+ receipt.complete=receipt.activated===true&&receipt.active_report_verified===true&&receipt.report_verified===true&&!receipt.failure&&!receipt.manual_inspection_required;
 }
 async function selfTest(){
  const cases=["ok","probe_failure","unknown_write","external_change","baseline_failure"];
  for(const mode of cases){
   let state={id:deployment,versions:rows},writes=0,probes=0;const receipt={cloud_writes:0};
-  await withOwnerTrial({receipt,get:async(p,b)=>{if(!b)return {deployments:[state]};assert.deepEqual(b.code_update_strategy,{mode:"immediate"});assert.equal(Object.hasOwn(b,"force"),false);assert.equal(b.versions.length,1);writes++;if(mode==="unknown_write")throw Error("write_unknown");state={id:writes===1?"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",versions:b.versions};return {id:state.id};},verifyOld:async()=>{},checkBaseline:async()=>{if(mode==="baseline_failure")throw Error("baseline_failed");},guard:()=>{},pause:async()=>{},probe:async()=>{probes++;if(mode==="probe_failure")throw Error("probe_failed");if(mode==="external_change")state={id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",versions:rows};receipt.report_verified=true;}});
-  if(mode==="ok"){assert.equal(receipt.complete,true);assert.equal(writes,2);assert.equal(receipt.rollback_verified,true);assert.deepEqual(state.versions,rows);}
+  await activateOwner({receipt,get:async(p,b)=>{if(!b)return {deployments:[state]};assert.deepEqual(b.code_update_strategy,{mode:"immediate"});assert.equal(Object.hasOwn(b,"force"),false);assert.equal(b.versions.length,1);writes++;if(mode==="unknown_write")throw Error("write_unknown");state={id:writes===1?"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",versions:b.versions};return {id:state.id};},verifyOld:async()=>{},checkBaseline:async()=>{if(mode==="baseline_failure")throw Error("baseline_failed");},guard:()=>{},pause:async()=>{},probe:async()=>{probes++;if(mode==="probe_failure")throw Error("probe_failed");if(mode==="external_change")state={id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",versions:rows};receipt.report_verified=true;}});
+  if(mode==="ok"){assert.equal(receipt.complete,true);assert.equal(writes,1);assert.equal(receipt.activated,true);assert.deepEqual(state.versions,staged);}
   else if(mode==="probe_failure"){assert.equal(receipt.complete,false);assert.equal(writes,2);assert.equal(receipt.rollback_verified,true);}
   else if(mode==="unknown_write"||mode==="external_change"){assert.equal(receipt.complete,false);assert.equal(writes,1);assert.equal(receipt.manual_inspection_required,true);}
   else{assert.equal(writes,0);assert.equal(probes,0);assert.equal(receipt.complete,false);}
  }
- console.log("NATIVE_FULL_REPORT_DO_TRIAL_FIXTURES 5/5 PASS");
+ console.log("NATIVE_FULL_REPORT_ACTIVATION_FIXTURES 5/5 PASS");
 }
 async function main(){
  if(process.argv[2]==="--self-test")return selfTest();
@@ -85,7 +85,12 @@ async function main(){
  const receipt={source,version:next,active_version:old,cloud_writes:0,provider_dispatches:0,activated:false,new_provider_run:false,report_verified:false,private_publication:false,raw_report_exported:false};
  let stage="metadata";
  try{
-  need(await verifyChecks(source,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""))===48549031361,"engineering_run_changed");
+  const github=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
+  need(await verifyChecks(source,github)===48549031361,"engineering_run_changed");
+  const prior=await github("runs/48557736193/jobs?filter=latest&per_page=100");
+  const exact=prior.jobs?.filter(j=>j.id===149191429158&&j.name==="native_owner_session_preflight"&&j.conclusion==="success"&&j.status==="completed")??[];
+  need(exact.length===1&&exact[0].head_sha==="955f28055f21547fb0999882de392fc0407af564"&&exact[0].steps?.some(s=>s.name==="Verify exact owner candidate with immediate DO update and mandatory restore"&&s.conclusion==="success"),"prior_hosted_trial_unverified");
+  receipt.prior_trial_verified=true;
   const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},readCloud=cloud(credentials);
   const get=async(path,body)=>{
    if(!body)return readCloud(path);
@@ -115,9 +120,9 @@ async function main(){
   const publicCheck=async()=>{const p=await inspectHosted(credentials);need(p.active_version_id==="85085097-6be5-4b83-879b-da18f76e1039"&&p.deployment_id==="741c6ebd-bb77-4e0f-b3da-b6835e56f5af","public_allocation_changed");};
   const checkBaseline=async()=>{let consecutive=0;for(let i=0;i<8;i++){const info=await oldClient.call("/api/v1/bridge",web);need(info.product_version==="2.0.0"&&info.client_authentication==="verified_for_this_request"&&!info.artifact_download,"baseline_identity");consecutive=info.full_run_export?0:consecutive+1;if(consecutive===3)break;await new Promise(r=>setTimeout(r,5000));}need(consecutive===3,"baseline_capability");await publicCheck();};
   const verifyOld=async()=>{const v=await beta(old);need(v.annotations?.["workers/tag"]===oldSource&&bindingProof(v,false)===bindingProof(a,false),"old_metadata_drift");};
-  stage="owner_do_trial";
-  await withOwnerTrial({get,verifyOld,checkBaseline,guard,pause:()=>new Promise(r=>setTimeout(r,5000)),receipt,probe:async()=>{
-  stage="preview";
+  stage="owner_activation";
+  await activateOwner({get,verifyOld,checkBaseline,guard,pause:()=>new Promise(r=>setTimeout(r,5000)),receipt,probe:async()=>{
+  stage="active_capability";
   const c=client(preview,web,mcp);
   // Wait for three consecutive candidate capability observations on the
   // single-version allocation; no provider report retry.
@@ -136,7 +141,7 @@ async function main(){
   need(compare.policy_matches===true,"policy_digest_mismatch");
   const qs=new URLSearchParams({project_id:projectId,connection_id:connectionId}),reportPath="/api/v1/runs/"+runId+"/report-export?"+qs;
   await c.call(reportPath,mcp,undefined,[401]);await c.call(reportPath,null,undefined,[401]);
-  receipt.preview_capability_verified=true;
+  receipt.active_capability_verified=true;
   stage="provider_identity";
   const detail=await c.call("/api/v1/runs/"+runId+"?"+qs,web);
   need(detail.project?.id===projectId&&detail.connection?.id===connectionId&&detail.run?.id===runId&&detail.run.projectId===projectId&&detail.run.branch==="main"&&detail.run.providerPhase==="ended"&&detail.run.status==="failed","run_identity");
@@ -168,11 +173,11 @@ async function main(){
   const historyScope={schema_version:1,bridge_origin:origin,provider:"circleci",project_id:projectId,connection_id:connectionId,request_id:"sealed-owner-multipart-20261210-01",route_id:route.id,target:pin.target,product_id:pin.product.id,source_repository:pin.product.repository,source_ref:pin.product.source_ref,source_path:pin.product.source_path??null,source_sha:pin.source_sha,recipe_repository:route.recipe_repository,recipe_branch:"main",recipe_sha:recipe,run_id:runId,observed_jobs:report.report_scope.observed_jobs};
   const evidence=deriveSealedEvidence({...report,report_scope:historyScope});
   need(evidence.sha256===expectedEvidence,"historical_semantic_digest_mismatch");
-  Object.assign(receipt,{report_verified:true,report_bytes:wire.bytes,report_sha256:wire.sha256,semantic_sha256:evidence.sha256,jobs:1,actions:4,streams:8,log_bytes:logBytes,artifact_entries:report.jobs.reduce((n,j)=>n+j.artifacts.observed_count,0),provider_requests:report.provider_requests,provider_full_log_verified:false,preview_only:true});
-  await publicCheck();stage="restore";
+  Object.assign(receipt,{report_verified:true,report_bytes:wire.bytes,report_sha256:wire.sha256,semantic_sha256:evidence.sha256,jobs:1,actions:4,streams:8,log_bytes:logBytes,artifact_entries:report.jobs.reduce((n,j)=>n+j.artifacts.observed_count,0),provider_requests:report.provider_requests,provider_full_log_verified:false,preview_only:false});
+  await publicCheck();stage="active_verification";
   }});
   if(!receipt.complete)receipt.failure_stage=stage;
  }catch(e){receipt.failure_stage=stage;receipt.failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"operation_failed";receipt.complete=false;}
- console.log("NATIVE_FULL_REPORT_DO_TRIAL "+JSON.stringify(receipt));if(!receipt.complete)process.exitCode=1;
+ console.log("NATIVE_FULL_REPORT_ACTIVATION "+JSON.stringify(receipt));if(!receipt.complete)process.exitCode=1;
 }
 main().catch(e=>{console.error("NATIVE_FULL_REPORT_PREVIEW_FAILED "+(/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"context_denied"));process.exitCode=1;});
