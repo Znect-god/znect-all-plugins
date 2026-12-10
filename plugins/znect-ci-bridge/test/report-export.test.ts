@@ -1,6 +1,6 @@
 import { describe,it,expect,vi } from "vitest";
 import { runInNewContext } from "node:vm";
-import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER } from "../src/report-export";
+import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER, FULL_RUN_REPORT_HELPER } from "../src/report-export";
 const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean;bytes:number;runs:number;failed:number;diagnostics:number;diagnosticsOmitted:boolean}>;
 const id="123e4567-e89b-42d3-a456-426614174001",id2="123e4567-e89b-42d3-a456-426614174002";
 const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}]},completeness:{runs_limited:false,events_limited:false}});
@@ -164,5 +164,26 @@ describe("explicit bounded reviewed JSON download",()=>{
    const blocked=fixture(true);expect(blocked.save("{}","forge")).toBe("Browser download could not be started.");
    expect(blocked.revoke).toHaveBeenCalledWith("blob:fixture");expect(blocked.link.remove).toHaveBeenCalledOnce();
    expect(blocked.timers).toHaveLength(0);
+ });
+});
+
+
+describe("verified exact-run browser file handoff",()=>{
+ const receive=runInNewContext(FULL_RUN_REPORT_HELPER+"\nverifiedFullRunBlob;",{crypto,Uint8Array,Blob}) as (r:Response,s:{project:string;connection:string;run:string},current:()=>boolean,signal:AbortSignal)=>Promise<Blob>;
+ const scope={project:"forge",connection:"circle",run:id};
+ async function fixture(mode="ok"){
+  const bytes=new TextEncoder().encode(JSON.stringify({scope,text:"fixture 😀"})),digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+  const headers={"content-type":"application/octet-stream","x-znect-report-format":"observed-run-export-v1","x-znect-report-project":scope.project,"x-znect-report-connection":mode==="foreign"?"another":scope.connection,"x-znect-report-run":scope.run,"x-znect-report-sha256":mode==="digest"?"0".repeat(64):digest,"x-znect-report-bytes":String(mode==="overflow"?64*1024*1024+1:bytes.length)};
+  const response=new Response(mode==="short"?bytes.slice(0,-1):bytes,{headers});
+  return {bytes,response};
+ }
+ it("returns exact verified bytes as a local blob; rejects foreign, truncated, oversized or altered files",async()=>{
+  const f=await fixture(),blob=await receive(f.response,scope,()=>true,new AbortController().signal);
+  expect(blob.size).toBe(f.bytes.length);expect(new Uint8Array(await blob.arrayBuffer())).toEqual(f.bytes);
+  for(const mode of ["foreign","digest","short","overflow"]){const x=await fixture(mode);await expect(receive(x.response,scope,()=>true,new AbortController().signal)).rejects.toThrow("verification failed");}
+ });
+ it("refuses stale scope and cancelled session",async()=>{
+  const f=await fixture();await expect(receive(f.response,scope,()=>false,new AbortController().signal)).rejects.toThrow("cancelled");
+  const x=await fixture(),stop=new AbortController();stop.abort();await expect(receive(x.response,scope,()=>true,stop.signal)).rejects.toThrow("cancelled");
  });
 });
