@@ -2,6 +2,7 @@
 // A recipient key is NOT a CI/Cloudflare/GitHub access credential.
 import {createHash} from "node:crypto";
 import {Buffer} from "node:buffer";
+import {deriveSealedEvidence} from "./sealed-report-evidence.mjs";
 const MAX=384*1024,MAX_ENVELOPE=540*1024;
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const enc=x=>Buffer.from(x,"utf8");
@@ -22,7 +23,7 @@ export function parseSealedGrant(raw){
  if(raw===undefined)return null;
  need(typeof raw==="string"&&enc(raw).length<=8192);
  const g=JSON.parse(raw);
- need(exact(g,fields)&&g.schema_version===1&&uuid(g.run_id)&&hex(g.recipe_sha,40)&&hex(g.source_sha,40)&&hex(g.recipient_sha256,64));
+ need(exact(g,fields)&&[1,2].includes(g.schema_version)&&uuid(g.run_id)&&hex(g.recipe_sha,40)&&hex(g.source_sha,40)&&hex(g.recipient_sha256,64));
  for(const k of ["request_id","route_id","product_id"])need(typeof g[k]==="string"&&/^[a-z0-9][a-z0-9-]{1,79}$/.test(g[k]));
  need(typeof g.destination_repository==="string"&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(g.destination_repository)&&g.destination_repository.split("/").every(x=>![".",".."].includes(x)));
  need(typeof g.destination_branch==="string"&&g.destination_branch.length<=255&&g.destination_branch.split("/").every(x=>/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(x)&&!x.includes("..")&&!x.endsWith(".lock")));
@@ -39,7 +40,7 @@ export function admitSealedGrant(g,ctx){
  need(pins.length===1&&pins[0].source_sha===q.source_sha&&pins[0].target===q.target&&pins[0].product?.id===q.product_id&&pins[0].product.repository===q.source_repository&&pins[0].product.source_ref===q.source_ref&&pins[0].product.source_path===q.source_path,"sealed_grant_scope_rejected");
  return g;
 }
-const headerFor=(g,ctx)=>({schema_version:1,kind:"cibridge_sealed_report",algorithm:"RSA-OAEP-3072+AES-256-GCM",request_id:g.request_id,route_id:g.route_id,run_id:g.run_id,product_id:g.product_id,recipe_sha:g.recipe_sha,source_sha:g.source_sha,project_id:ctx.route.project_id,connection_id:ctx.route.connection_id,destination_repository:g.destination_repository,destination_branch:g.destination_branch,recipient_sha256:g.recipient_sha256,expires_at:g.expires_at});
+export const headerFor=(g,ctx)=>({schema_version:1,kind:"cibridge_sealed_report",algorithm:"RSA-OAEP-3072+AES-256-GCM",request_id:g.request_id,route_id:g.route_id,run_id:g.run_id,product_id:g.product_id,recipe_sha:g.recipe_sha,source_sha:g.source_sha,project_id:ctx.route.project_id,connection_id:ctx.route.connection_id,destination_repository:g.destination_repository,destination_branch:g.destination_branch,recipient_sha256:g.recipient_sha256,expires_at:g.expires_at});
 export async function sealReport(g,ctx,payload){
  need(admitSealedGrant(g,ctx)===g);
  const h=headerFor(g,ctx),plain=enc(JSON.stringify(payload));
@@ -58,7 +59,9 @@ export function checkSealedEnvelope(g,ctx,e){
 }
 // All reads use the existing internal scoped read API; no caller-provided URLs.
 // Failure/overflow prevents ANY encrypted report publication; no prefix masquerades as complete.
-export async function collectSealedReport(g,ctx,selected,read,active,knownSecrets=[]){
+export async function collectSealedReport(g,ctx,selected,read,active,knownSecrets=[],{readWholeLog,evidenceOnly=false}={}){
+ const large=g.schema_version===2;
+ need(large?(evidenceOnly||typeof readWholeLog==="function"):(!evidenceOnly&&!readWholeLog),"sealed_report_transport_unavailable");
  const q=ctx.request,r=ctx.route,projectId=r.project_id,connectionId=r.connection_id,runId=q.run_id;
  need(admitSealedGrant(g,ctx)===g&&selected.id===runId&&selected.commitSha===q.recipe_sha&&selected.branch===q.recipe_branch&&selected.providerPhase==="ended","sealed_run_identity");
  let calls=0,totalBytes=0;
@@ -77,7 +80,7 @@ export async function collectSealedReport(g,ctx,selected,read,active,knownSecret
  }
  need(jobs.length>0&&jobs.length<=12,"sealed_report_budget");jobs.sort((a,b)=>a.job_id.localeCompare(b.job_id));
  const scope={schema_version:1,bridge_origin:g.bridge_origin,provider:"circleci",project_id:projectId,connection_id:connectionId,request_id:q.request_id,route_id:q.route_id,target:q.target,product_id:q.product_id,source_repository:q.source_repository,source_ref:q.source_ref,source_path:q.source_path??null,source_sha:q.source_sha,recipe_repository:r.recipe_repository,recipe_branch:q.recipe_branch,recipe_sha:q.recipe_sha,run_id:runId,observed_jobs:jobs};
- const text=s=>{need(typeof s==="string"&&s.isWellFormed()&&!knownSecrets.some(k=>typeof k==="string"&&k.length>0&&s.includes(k)),"sealed_content_rejected");totalBytes+=enc(s).length;need(totalBytes<=MAX,"sealed_report_size_limit");return s;};
+ const text=s=>{need(typeof s==="string"&&s.isWellFormed()&&!knownSecrets.some(k=>typeof k==="string"&&k.length>0&&s.includes(k)),"sealed_content_rejected");totalBytes+=Buffer.byteLength(s);need(totalBytes<=(large?25*1024*1024:MAX),"sealed_report_size_limit");return s;};
  const scoped=async(j,op,args={})=>{const v=await readSafe("/api/v1/jobs/"+j.job_id+(op?"/"+op:""),args);need(v.job_id===j.job_id&&v.project_id===projectId&&v.connection_id===connectionId&&v.read_only===true&&v.data_trust==="untrusted_ci_output","sealed_job_identity");return v;};
  let actions=0,streams=0;
  for(const j of jobs){
@@ -91,6 +94,23 @@ export async function collectSealedReport(g,ctx,selected,read,active,knownSecret
     need(integer(a?.stepNumber,0,100000)&&!steps.has(a.stepNumber)&&++actions<=12,"sealed_step_inventory");steps.add(a.stepNumber);
     const action={execution:e.execution,step:a.stepNumber,streams:[]};
     for(const stream of ["stdout","stderr"]){
+     if(large){
+      let l;
+      if(evidenceOnly)l=await scoped(j,"logs",{view:"scan",log_version:"2",step_num:String(a.stepNumber),execution:String(e.execution),stream,max_chars:"256"});
+      else{
+       need(active()&&++calls<=40,"sealed_report_budget");
+       l=await readWholeLog(j,a.stepNumber,e.execution,stream);
+       need(active()&&l?.job_id===j.job_id&&l.project_id===projectId&&l.connection_id===connectionId&&l.read_only===true&&l.data_trust==="untrusted_ci_output"&&l.network_budget?.limit_reached!==true,"sealed_job_identity");
+      }
+      need(l.step_num===a.stepNumber&&l.execution===e.execution&&l.stream===stream&&l.log_view_version===2&&l.coordinate_space==="normalized_redacted_utf16"&&l.coverage==="provider_response_eof"&&l.source_truncated===false&&l.provider_full_log_verified===false&&hex(l.snapshot,64)&&integer(l.observed_utf16_units,0,32*1024*1024)&&l.observed_end_reached===true,"sealed_log_incomplete");
+      const entry={stream,snapshot:l.snapshot,observed_utf16_units:l.observed_utf16_units,coverage:"provider_response_eof"};
+      if(!evidenceOnly){
+       const value=text(l.text),key=JSON.stringify([projectId,connectionId,j.job_id,a.stepNumber,e.execution,stream]);
+       need(value.length===l.observed_utf16_units&&sha("cibridge-log-v2\0"+JSON.stringify(key)+"\0"+value+"\0"+"0")===l.snapshot,"sealed_log_integrity");
+       Object.assign(entry,{pages:1,sha256:sha(value),text:value});
+      }
+      action.streams.push(entry);streams++;continue;
+     }
      let offset=0,prior=null,parts=[],done=false;
      for(let page=0;page<16;page++){
       const l=await scoped(j,"logs",{view:"range",log_version:"2",step_num:String(a.stepNumber),execution:String(e.execution),stream,max_chars:"30000",offset:String(offset),...(prior?{snapshot:prior.snapshot}:{})});
@@ -126,6 +146,10 @@ export async function collectSealedReport(g,ctx,selected,read,active,knownSecret
   item.artifacts={observed_count:entries.length,entries,catalog_snapshot:snapshot,contents_read:false,inventory_verified:true};output.push(item);
  }
  const report={schema_version:1,kind:"circleci_observed_report",report_scope:scope,project_id:projectId,connection_id:connectionId,run_id:runId,run_status:selected.status,requested_recipe_sha:q.recipe_sha,requested_source_sha:q.source_sha,source_execution_verified:false,workflow_inventory_verified:true,step_inventory_verified:false,provider_full_log_verified:false,artifact_contents_verified:false,acceptance_verified:false,execution_authorized:false,core_write_authorized:false,status:"observed_collection_complete",stop_reason:null,jobs:output,coverage:{jobs_observed:jobs.length,jobs_read:output.length,actions_observed:actions,streams_read:streams,attempted_bridge_requests:calls}};
- need(!knownSecrets.some(k=>typeof k==="string"&&k.length>0&&JSON.stringify(report).includes(k)),"sealed_content_rejected");
+ // Avoid serializing a multi-MiB report merely to check known secrets.
+ const forbidden=knownSecrets.filter(k=>typeof k==="string"&&k.length>0);
+ const clean=v=>typeof v==="string"?!forbidden.some(k=>v.includes(k)):Array.isArray(v)?v.every(clean):rec(v)?Object.entries(v).every(([k,x])=>clean(k)&&clean(x)):true;
+ need(large?clean(report):!forbidden.some(k=>JSON.stringify(report).includes(k)),"sealed_content_rejected");
+ if(evidenceOnly)return {evidence:deriveSealedEvidence(report),provider_revision_verified:q.recipe_sha};
  return {report,provider_revision_verified:q.recipe_sha};
 }
