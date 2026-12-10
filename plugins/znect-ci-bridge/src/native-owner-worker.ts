@@ -4,10 +4,11 @@
 import {WorkerEntrypoint} from "cloudflare:workers";
 import combined from "./index";
 import {nativeOwnerRead} from "./native-service";
-import {ownerArtifactEnvironment} from "./owner-artifact-admission";
+import {ownerArtifactEnvironment,ownerLogExportEnvironment} from "./owner-artifact-admission";
 export * from "./index";
 export default {...combined,async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
- return combined.fetch(request,await ownerArtifactEnvironment(request,env,ctx),ctx);
+ const binary=await ownerArtifactEnvironment(request,env,ctx);
+ return combined.fetch(request,await ownerLogExportEnvironment(request,binary,ctx),ctx);
 }};
 type Env=Parameters<typeof combined.fetch>[1];
 export class ZnectNativeReadV2 extends WorkerEntrypoint<Env>{
