@@ -35,7 +35,7 @@ jobs:
         run: node .github/scripts/native-owner-sealed-observe.mjs
 
   native_owner_sealed_trial:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify historical run delivery correction 20261210-02'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify scoped collection correction 20261210-03'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: znect-cloudflare
@@ -54,10 +54,10 @@ jobs:
           node .github/scripts/native-owner-sealed-trial.mjs --self-test
       - uses: actions/download-artifact@v4
         with:
-          name: cibridge-native-owner-offline-ab09f0b
+          name: cibridge-native-owner-offline-5157dde
           path: ${{ runner.temp }}/cibridge-reviewed-sealed-artifact
           github-token: ${{ github.token }}
-          run-id: 48495922219
+          run-id: 48497476029
       - name: Activate exact owner-only sealed recipient with rollback on mismatch
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
