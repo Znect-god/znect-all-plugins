@@ -1,4 +1,11 @@
 {
-  "operation": "hold",
-  "reason": "Exact Pro catalog inspection 48561567484 succeeded: v3 one unpaged item, v2 one exact matching path/execution with explicit null terminal cursor. No mutations."
+  "operation": "native_workflow_pagination_upload",
+  "request_id": "native-owner-ai-r21-catalog-upload-20261210-01",
+  "source_sha": "86de9bc7bbe881a2ef358cfa99069c21873c05e9",
+  "baseline_version": "c5cb7f6f-1db7-47ed-8823-529684b089ac",
+  "baseline_deployment": "2a17a191-8b1d-41bd-84f8-b03e25988b31",
+  "baseline_source": "67a2965885edb5604065209c2aeda8cfc8790c31",
+  "prior_version": "c5cb7f6f-1db7-47ed-8823-529684b089ac",
+  "engineering_run": 48562246778,
+  "prepared_sha": "5cae740b1f307bced569b5b5ea7d91a9662e2640"
 }
