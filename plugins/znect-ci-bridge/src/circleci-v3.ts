@@ -871,7 +871,9 @@ export async function listCircleCiJobArtifacts(
 
 // Opt-in inventory. The original <=100-item API remains unchanged.
 // Missing v3 pagination metadata alone is never completeness proof.
-// A large scoped observation may be corroborated by the complete independently verified v2 list.
+// A scoped observation may be corroborated by the complete independently verified v2 list.
+// Catalog readers opt into corroboration of small/empty inventories too; legacy
+// exact binary/text selection retains its existing <=100-row read behavior.
 // Every fetch shares the existing network budget and 1MB per-response cap.
 export interface CircleCiArtifactInventory {
   items:CircleCiArtifact[];
@@ -898,7 +900,7 @@ function matchingArtifactIdentities(observed:CircleCiArtifact[],verified:CircleC
   return a!==null&&b!==null&&a.size===b.size&&[...a].every(k=>b.has(k));
 }
 
-export async function listCircleCiArtifactInventory(token:string,jobId:string,budget?:NetworkBudget,scope?:ArtifactScope):Promise<CircleCiArtifactInventory>{
+export async function listCircleCiArtifactInventory(token:string,jobId:string,budget?:NetworkBudget,scope?:ArtifactScope,corroborateSmall=false):Promise<CircleCiArtifactInventory>{
   assertUuid(jobId,"job ID");
   const items:CircleCiArtifact[]=[],ids=new Set<string>(),cursors=new Set<string>();
   let cursor:string|null=null;
@@ -923,10 +925,11 @@ export async function listCircleCiArtifactInventory(token:string,jobId:string,bu
     }
     if(!Object.hasOwn(data,"page")){
       if(page!==0)throw Error("Artifact inventory pagination metadata disappeared.");
-      // Only a scoped large inventory needs independent enumeration. Do not query
-      // v2 after auth/throttle/provider errors or replace mismatching metadata.
-      // All provider failures propagate through the normal guarded error path.
-      if(scope&&items.length>MAX_ARTIFACTS){
+      // Missing metadata is never end-of-pagination proof. Complete catalog
+      // readers request independent enumeration even for a single or empty list.
+      // Legacy direct selection retains the previous large-only behavior.
+      // Never query v2 after auth/throttle/provider errors or replace mismatching metadata.
+      if(scope&&(corroborateSmall||items.length>MAX_ARTIFACTS)){
         const verified=await listLegacyJobArtifacts(token,jobId,scope,budget,true);
         return {items,paginationVerified:matchingArtifactIdentities(items,verified)};
       }
