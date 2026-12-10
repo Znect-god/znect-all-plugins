@@ -1,4 +1,4 @@
-import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER } from "./report-export";
+import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER, FULL_RUN_REPORT_HELPER } from "./report-export";
 import {connectionFilePanel,CONNECTION_FILE_SCRIPT} from "./connection-files";
 import {BROWSER_SESSION_PANEL,BROWSER_SESSION_SCRIPT} from "./browser-session-ui";
 import { PRIVATE_SECURITY_STATUS_PANEL,PRIVATE_SECURITY_STATUS_HELPER,PIPELINE_OBSERVATION_HELPER,PROJECT_CENTER_HELPER,RUN_ANALYSIS_HELPER,workspaceNavigation,DASHBOARD_CSS,UI_PREFERENCES_HTML,UI_PREFERENCES_CSS,UI_PREFERENCES_SCRIPT,localizeStaticMarkup } from "./ui-preferences";
@@ -61,6 +61,7 @@ ${REPAIR_REVIEW_PANEL}
 <section class="panel" id="details-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Run details</h2><button id="copy">Copy JSON</button></div>
 <div id="details"></div>
+<section id="full-run-report" hidden><div class="actions"><button id="full-run-save" type="button">Save full run report</button><button id="full-run-cancel" type="button" disabled>Cancel full report</button></div><p class="small">Includes all observed job logs, test results and artifact inventory. Review the saved file before sharing it with an AI. Binary artifacts are separate.</p><p id="full-run-status" class="small" role="status" aria-live="polite"></p></section>
 <section id="run-analysis" hidden aria-labelledby="run-analysis-title">
 <h3 id="run-analysis-title">Run analysis</h3>
 <div class="actions"><button id="analysis-diagnose" type="button">Analyze observed failures</button><button id="analysis-baseline-find" type="button">Find successful baseline</button><button id="analysis-cancel" type="button" disabled>Cancel analysis</button></div>
@@ -87,6 +88,7 @@ ${REPAIR_REVIEW_PANEL}
   ${BROWSER_SESSION_SCRIPT}
   ${REPORT_EXPORT_HELPERS}
   ${REVIEWED_JSON_SAVE_HELPER}
+  ${FULL_RUN_REPORT_HELPER}
   ${JOB_DIAGNOSTICS_HELPERS}
   ${REPAIR_REVIEW_HELPERS}
   ${PIPELINE_OBSERVATION_HELPER}
@@ -311,6 +313,7 @@ ${REPAIR_REVIEW_PANEL}
   }
   function stopAnalysis(){analysisEpoch++;if(analysisController)analysisController.abort();analysisController=null;}
   function clearAnalysis(){
+    cancelFullRunExport(true);
     stopAnalysis();compactSnapshot=null;if(pendingExport?.run)discardExport();analysisRun=null;analysisChoices.clear();document.getElementById("run-analysis").hidden=true;
     analysisNode("baseline").replaceChildren();analysisNode("results").replaceChildren();analysisNode("message").textContent="";delete analysisNode("message").dataset.uiText;analysisControls();
   }
@@ -323,12 +326,45 @@ ${REPAIR_REVIEW_PANEL}
     analysisChoices.forEach(function(r){var option=formatted("option","",tr=>tr(r.status)+" · "+r.id+(r.at?" · "+r.at:""));option.value=r.id;select.appendChild(option);});
     select.value=analysisChoices.has(prior)?prior:"";analysisControls();
   }
+  var fullRunController=null,fullRunEpoch=0;
+  function cancelFullRunExport(hide){
+    fullRunEpoch++;if(fullRunController)fullRunController.abort();fullRunController=null;
+    var panel=document.getElementById("full-run-report"),save=document.getElementById("full-run-save"),cancel=document.getElementById("full-run-cancel"),status=document.getElementById("full-run-status");
+    if(panel&&hide)panel.hidden=true;
+    if(save)save.disabled=false;if(cancel)cancel.disabled=true;
+    if(status){if(hide){status.textContent="";delete status.dataset.uiText;}else uiSet(status,"Full report cancelled.");}
+  }
+  async function exportFullRun(){
+    if(!verifiedAccess||!analysisRun||!currentProject||!currentConnection||fullRunController)return;
+    var scope={project:currentProject,connection:currentConnection,run:analysisRun},version=sessionVersion,epoch=++fullRunEpoch,credential=token,remembered=sessionActive;
+    var controller=new AbortController();fullRunController=controller;
+    var signal=AbortSignal.any([controller.signal,AbortSignal.timeout(150000)]);
+    var save=document.getElementById("full-run-save"),cancel=document.getElementById("full-run-cancel"),status=document.getElementById("full-run-status");
+    var current=()=>epoch===fullRunEpoch&&version===sessionVersion&&verifiedAccess&&scope.project===currentProject&&scope.connection===currentConnection&&scope.run===analysisRun&&credential===token&&remembered===sessionActive;
+    save.disabled=true;cancel.disabled=false;uiSet(status,"Collecting full report…");
+    try{
+      var info=await request("/api/v1/bridge",signal);
+      if(!current()||signal.aborted)return;
+      if(info?.full_run_export?.format!=="observed-run-export-v1"||info.full_run_export.one_lease_per_report!==true){uiSet(status,"Full report is not enabled on this connection.");return;}
+      var path="/api/v1/runs/"+encodeURIComponent(scope.run)+"/report-export?project_id="+encodeURIComponent(scope.project)+"&connection_id="+encodeURIComponent(scope.connection);
+      var response=await fetch(remembered?"/browser"+path:path,{method:"GET",headers:remembered?{"X-Znect-Browser":"1",Accept:"application/octet-stream"}:{Authorization:"Bearer "+credential,Accept:"application/octet-stream"},cache:"no-store",credentials:remembered?"same-origin":"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
+      if(!current()||signal.aborted){void response.body?.cancel().catch(()=>{});return;}
+      if(!response.ok){void response.body?.cancel().catch(()=>{});uiSet(status,response.status===429?"Rate limited. Wait before requesting again.":response.status===413?"Full report exceeds the server capacity.":"Full report unavailable. No complete file was saved.");return;}
+      var blob=await verifiedFullRunBlob(response,scope,current,signal);
+      if(!current()||signal.aborted)return;
+      uiSet(status,saveFullRunBlob(blob,scope)?"Verified report passed to browser downloads. Review the file before sharing.":"Browser download could not be started.");
+    }catch{if(current())uiSet(status,signal.aborted?"Full report cancelled.":"Full report verification failed. No complete file was saved.");}
+    finally{if(current()){fullRunController=null;save.disabled=false;cancel.disabled=true;}}
+  }
+  document.getElementById("full-run-save")?.addEventListener("click",exportFullRun);
+  document.getElementById("full-run-cancel")?.addEventListener("click",function(){cancelFullRunExport(false);});
   function startAnalysis(id){
     clearAnalysis();if(!validJobId(id))return;analysisRun=id;
     observedRuns.forEach(r=>addAnalysisChoice(r.id,r.status,r.createdAt));
     var key=JSON.stringify([currentProject,currentConnection,"circleci"]),history=centerObservations.get(key);
     (history?.runs||[]).forEach(r=>addAnalysisChoice(r.id,r.status,r.at===null?"":new Date(r.at).toISOString()));
     document.getElementById("run-analysis").hidden=false;updateAnalysisChoices();
+    document.getElementById("full-run-report").hidden=false;
   }
   function analysisValue(n,tr){return n===null?tr("Not available"):String(n);}
   function renderDiagnostic(result){
@@ -755,7 +791,7 @@ ${REPAIR_REVIEW_PANEL}
     try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload()))uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
     catch{if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload())){artifactReadPreview=true;jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
   });
-  if(window.addEventListener)window.addEventListener("pagehide",function(){repairReview.reset();if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();discardExport();compactSnapshot=null;});
+  if(window.addEventListener)window.addEventListener("pagehide",function(){repairReview.reset();if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();cancelFullRunExport(true);discardExport();compactSnapshot=null;});
   document.getElementById("job-close").addEventListener("click",clearJob);
   document.getElementById("job-details").addEventListener("click",function(){loadJob("details");});
   document.getElementById("job-tests").addEventListener("click",function(){loadJob("tests");});
