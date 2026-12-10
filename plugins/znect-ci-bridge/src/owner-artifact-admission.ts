@@ -58,7 +58,7 @@ export async function ownerArtifactEnvironment<T extends OwnerEnv>(request:Reque
   const project=url.searchParams.get("project_id"),connection=url.searchParams.get("connection_id");
   const secret=await deriveQuotaKey(token);
   let confirmed:OwnerArtifactReportAuthorization|undefined,last=0;
-  let proofSignal=AbortSignal.any([signal,request.signal]);
+  let proofSignal=AbortSignal.any([signal,request.signal,AbortSignal.timeout(120000)]);
   const read=()=>readActiveOwnerArtifactReport({policyRaw,grantRaw,origin:url.origin,now:Date.now(),githubToken:token,signal:proofSignal});
   const verify=async()=>{
    if(proofSignal.aborted||!active())return false;
@@ -67,7 +67,7 @@ export async function ownerArtifactEnvironment<T extends OwnerEnv>(request:Reque
    if(Date.now()-last<5000)return true;
    try{const a=await read();if(JSON.stringify(a)!==JSON.stringify(confirmed)||Date.now()>=a.end)return false;last=Date.now();return true;}catch{return false;}
   };
-  const lease=await createArtifactAdmission(env.EVENT_STORE!,secret,env.CIRCLECI_TOKEN,verify,undefined,task=>ctx.waitUntil(task),"owner-artifact-quota-v1")(proofSignal);
+  const lease=await createArtifactAdmission(env.EVENT_STORE!,secret,env.CIRCLECI_TOKEN,verify,Date.now()+120000,task=>ctx.waitUntil(task),"owner-artifact-quota-v1")(proofSignal);
   proofSignal=lease.signal;
   try{
    const a=await read();
