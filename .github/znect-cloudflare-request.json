@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_pro_report_diagnose",
-  "request_id": "native-owner-pro-report-diagnose-20261210-03"
+  "operation": "hold",
+  "reason": "Exact Pro range diagnosis isolated sealed_catalog_incomplete; all 10 log streams and tests verified, one artifact with unverified pagination. No cloud writes or publication."
 }
