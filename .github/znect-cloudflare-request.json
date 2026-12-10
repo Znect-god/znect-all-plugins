@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_pro_report_read",
-  "request_id": "native-owner-pro-report-read-20261210-01"
+  "operation": "hold",
+  "reason": "Exact Pro read failed job_identity before report retrieval; no writes or publication."
 }
