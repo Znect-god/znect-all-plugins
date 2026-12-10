@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_full_report_preview",
-  "request_id": "native-owner-full-report-preview-20261210-03"
+  "operation": "hold",
+  "reason": "Zero-traffic classification attempt failed preview capability; restored old 100% allocation 9019275e-e7ff-4743-8e24-2be620c3932e."
 }
