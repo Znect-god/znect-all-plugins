@@ -20,11 +20,43 @@ function b64(x,max){
  const b=Buffer.from(x,"base64");need(b.length>0&&b.length<=max&&b.toString("base64")===x);return b;
 }
 const fields=["schema_version","request_id","route_id","run_id","product_id","recipe_sha","source_sha","destination_repository","destination_branch","bridge_origin","expires_at","recipient_spki","recipient_sha256"];
+// Session grants are separate host settings, not inbox permissions. The policy
+// digest prevents a policy change from silently expanding a recipient's scope.
+// Only exact already-authorized immutable recipe pins are selectable.
+const sessionFields=["schema_version","kind","session_id","not_before","expires_at","policy_sha256","bindings","recipient_spki","recipient_sha256","bridge_origin"];
+const sessionBindingFields=["route_id","recipe_sha"];
+const canonicalTime=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString()===x;
+const validId=x=>typeof x==="string"&&/^[a-z0-9][a-z0-9-]{1,79}$/.test(x);
+export const sealedPolicyDigest=policy=>sha(canonical(policy));
+function parseSealedSession(g){
+ need(exact(g,sessionFields)&&g.schema_version===3&&g.kind==="owner_recipe_session"&&validId(g.session_id)&&canonicalTime(g.not_before)&&canonicalTime(g.expires_at)&&hex(g.policy_sha256,64)&&hex(g.recipient_sha256,64),"sealed_session_rejected");
+ const start=Date.parse(g.not_before),end=Date.parse(g.expires_at);
+ need(end>start&&end-start<=60*60*1000&&Array.isArray(g.bindings)&&g.bindings.length>0&&g.bindings.length<=16,"sealed_session_rejected");
+ const seen=new Set();
+ for(const b of g.bindings){
+  need(exact(b,sessionBindingFields)&&validId(b.route_id)&&hex(b.recipe_sha,40)&&!seen.has(b.route_id+":"+b.recipe_sha),"sealed_session_rejected");seen.add(b.route_id+":"+b.recipe_sha);
+ }
+ const u=new URL(g.bridge_origin);need(u.protocol==="https:"&&u.origin===g.bridge_origin&&!u.username&&!u.password,"sealed_session_rejected");
+ need(sha(b64(g.recipient_spki,1024))===g.recipient_sha256,"sealed_recipient_rejected");return g;
+}
+export function selectSealedGrant(g,ctx,policy,now){
+ const q=ctx.request;
+ // No matching explicit session opt-in: leave legacy compact and one-shot
+ // paths unchanged. Explicit opt-in MUST NOT silently become a compact read.
+ if(q.sealed_session_id===undefined)return g?.schema_version===3?null:admitSealedGrant(g,ctx);
+ need(g?.schema_version===3&&g.session_id===q.sealed_session_id&&Number.isFinite(now)&&now>=Date.parse(g.not_before)&&now<Date.parse(g.expires_at)&&Date.parse(q.expires_at)<=Date.parse(g.expires_at)&&sealedPolicyDigest(policy)===g.policy_sha256,"sealed_session_scope_rejected");
+ need(g.bindings.some(b=>b.route_id===q.route_id&&b.recipe_sha===q.recipe_sha),"sealed_session_scope_rejected");
+ // All other immutable product/source/target/route/destination checks are
+ // exactly the existing per-request v2 admission, not a new authorization path.
+ const exactGrant={schema_version:2,request_id:q.request_id,route_id:q.route_id,run_id:q.run_id,product_id:q.product_id,recipe_sha:q.recipe_sha,source_sha:q.source_sha,destination_repository:ctx.destination.repository,destination_branch:ctx.destination.branch,bridge_origin:g.bridge_origin,expires_at:q.expires_at,recipient_spki:g.recipient_spki,recipient_sha256:g.recipient_sha256};
+ return admitSealedGrant(parseSealedGrant(JSON.stringify(exactGrant)),ctx);
+}
 // Only trusted host settings can authorize this mode. Inbox cannot choose a recipient.
 export function parseSealedGrant(raw){
  if(raw===undefined)return null;
  need(typeof raw==="string"&&enc(raw).length<=8192);
  const g=JSON.parse(raw);
+ if(g?.schema_version===3)return parseSealedSession(g);
  need(exact(g,fields)&&[1,2].includes(g.schema_version)&&uuid(g.run_id)&&hex(g.recipe_sha,40)&&hex(g.source_sha,40)&&hex(g.recipient_sha256,64));
  for(const k of ["request_id","route_id","product_id"])need(typeof g[k]==="string"&&/^[a-z0-9][a-z0-9-]{1,79}$/.test(g[k]));
  need(typeof g.destination_repository==="string"&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(g.destination_repository)&&g.destination_repository.split("/").every(x=>![".",".."].includes(x)));
