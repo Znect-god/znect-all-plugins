@@ -98,5 +98,5 @@ export async function ownerLogExportEnvironment<T extends OwnerEnv>(request:Requ
  if(!seed||!/^[a-f0-9]{64}$/.test(env.WEB_ACCESS_TOKEN)||new Set([seed,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_TOKEN]).size!==4||seed===env.CIRCLECI_WEBHOOK_SECRET||!await safeEqual(supplied,env.WEB_ACCESS_TOKEN))return env;
  const secret=await deriveQuotaKey(seed);
  const admit=createArtifactAdmission(env.EVENT_STORE,secret,env.CIRCLECI_TOKEN,()=>safeEqual(supplied,env.WEB_ACCESS_TOKEN!),undefined,typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,"owner-artifact-quota-v1");
- return {...env,logExportAdmission:(signal:AbortSignal)=>admit(AbortSignal.any([signal,request.signal]))};
+ return {...env,redactionOnlySecrets:[...(env.redactionOnlySecrets??[]),seed],logExportAdmission:(signal:AbortSignal)=>admit(AbortSignal.any([signal,request.signal]))};
 }
