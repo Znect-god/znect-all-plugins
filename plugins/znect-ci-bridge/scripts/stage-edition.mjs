@@ -39,8 +39,8 @@ writeFileSync(join(dest,"README.md"),"# Cibridge "+edition+" — independent pac
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for(const name of ["observed-log-client.mjs","artifact-client.mjs"])copy("scripts/"+name);
-  for(const name of ["E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md"])copy("documentation/"+name);
+  for(const name of ["observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs"])copy("scripts/"+name);
+  for(const name of ["E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","FULL_RUN_REPORT.md"])copy("documentation/"+name);
   for (const file of ["standard.ts","artifact-admission.ts","oauth-do-storage.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","repair-review-ui.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");
   copy("tsconfig.json");
@@ -56,7 +56,7 @@ if (edition === "standard") {
   copy("src/private-pilot.ts");
   copy("src/configured-relay.ts");
   for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts","relay-product-identity.mjs","prepare-relay-request.mjs","sealed-relay.mjs","sealed-relay-v2.mjs","sealed-report-evidence.mjs"])copy("scripts/"+file);
-  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs","sealed-relay.node.mjs","sealed-relay-v2.node.mjs"])copy("test/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs","sealed-relay.node.mjs","sealed-relay-v2.node.mjs","run-report-client.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
   copy("test/configured-relay-runtime.test.ts");
   for (const file of [...commonTests,"events.test.ts","ui.test.ts","standard-edition.test.ts","report-export.test.ts","repair-review-ui.test.ts","job-diagnostics-ui.test.ts","ui-preferences.test.ts","dashboard-interaction.test.ts"]) copy("test/"+file);
