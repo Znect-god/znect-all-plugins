@@ -22,11 +22,11 @@ export function bridgeInfo(mode:BridgeMode,transport:BridgeTransport,authenticat
 }
 // Authenticated Web capability only; independent MCP does not advertise an
 // HTTP download endpoint unless a separately verified Web connection exists.
-export function artifactDownloadInfo(maxBytes:number){
+export function artifactDownloadInfo(maxBytes:number,native=true){
  return {format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",
   max_bytes:maxBytes,range_supported:true,range_mode:"single_open_ended_with_bridge_etag",provider_range_support:"conditional",
   provider_connectivity_implied:false,requires_explicit_project_connection_and_path:true,credentials_in_url:false,
-  native_download:{format:"native-post-v1",issue_path:"/artifact-transfer/ticket",redeem_path:"/artifact-transfer/redeem",expires_in_seconds:60,one_use:true,resume_supported:false}};
+  ...(native?{native_download:{format:"native-post-v1",issue_path:"/artifact-transfer/ticket",redeem_path:"/artifact-transfer/redeem",expires_in_seconds:60,one_use:true,resume_supported:false}}:{})};
 }
 // Public identity only. A health check never establishes CircleCI or AI linking.
 export function bridgeHealth(mode:BridgeMode,transport:BridgeTransport){
