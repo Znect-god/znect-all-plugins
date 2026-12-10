@@ -51,7 +51,7 @@ async function main(){
   await active();
   const [a,b,l,h]=await Promise.all([beta(old),beta(next,true),get("/versions?per_page=1"),get("/subdomain")]);
   need(a.annotations?.["workers/tag"]===oldSource&&b.annotations?.["workers/tag"]===source&&b.annotations?.["workers/message"]==="native-owner-full-report-upload-20261210-05"&&l.items?.[0]?.id===next&&h.enabled===true&&h.previews_enabled===true,"metadata_identity");
-  need(bindingProof(a,false)===bindingProof(b,true)&&canonicalEvidence(a.compatibility_flags)===canonicalEvidence(b.compatibility_flags)&&a.compatibility_date===b.compatibility_date&&!b.migrations,"binding_drift");
+  need(bindingProof(a,false)===bindingProof(b,true)&&canonicalEvidence(a.compatibility_flags)===canonicalEvidence(b.compatibility_flags)&&a.compatibility_date===b.compatibility_date&&(!b.migrations||Object.keys(b.migrations).length===0),"binding_drift");
   need(b.modules?.length===1&&b.modules[0].name==="index.js"&&hash(Buffer.from(b.modules[0].content_base64,"base64"))===expectedModule,"module_integrity");
   receipt.metadata_verified=true;
   const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,provider=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
