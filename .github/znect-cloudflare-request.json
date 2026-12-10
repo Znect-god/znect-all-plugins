@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "AI-R29 inactive upload 48617703735 SUCCESS; candidate 4ba07f07-b6a2-4496-912a-10d70649c584, old allocation preserved. Request retired before trial."
+  "operation": "native_owner_full_report_do_trial",
+  "request_id": "native-owner-ai-r29-quota-do-trial-20261210-01"
 }
