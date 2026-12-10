@@ -15,6 +15,7 @@ import { createArtifactAdmission,artifactTransferRoute,fullLogTransferRoute,Publ
 import {handleNativeArtifact,isNativeArtifactRoute,nativeArtifactConfigured,nativeArtifactGate,type NativeArtifactGate} from "./native-artifact";
 export {PublicQuotaStore};
 import { handleReadOnlyRequest } from "./read-api";
+import {fullRunExport,isFullRunExport,fullRunExportInfo} from "./full-run-export";
 import { runPrivatePilotScheduled } from "./private-pilot";
 export { BuildEventStore };
 
@@ -135,7 +136,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
-  if (new URL(request.url).pathname === "/api/v1/bridge") return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES)}:{}),...(env.logExportAdmission?{full_log_export:{format:"observed-log-export-v1",provider:"circleci",max_bytes:25*1024*1024,requires_web:true}}:{})});
+  if (new URL(request.url).pathname === "/api/v1/bridge") return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES)}:{}),...(env.logExportAdmission?{full_log_export:{format:"observed-log-export-v1",provider:"circleci",max_bytes:25*1024*1024,requires_web:true},full_run_export:fullRunExportInfo()}:{})});
   if (new URL(request.url).pathname === "/api/v1/runtime") {
     let registryStatus: "configured"|"empty"|"invalid" = "invalid";
     let projectCount: number|null = null;
@@ -155,6 +156,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
       provider_connectivity:"not_checked",mcp_enabled:false
     });
   }
+  if(isFullRunExport(request))return fullRunExport(request,env);
   return handleReadOnlyRequest(request, {
     ...env,
     readEvents: env.EVENT_STORE ? (projectId, after, limit) =>
