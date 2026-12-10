@@ -1403,3 +1403,45 @@ it("shares Necromantis with public landing and both provider dashboards",()=>{
   expect(page).toContain('--author-secondary:#d5cdb0');
  }
 });
+
+
+describe("isolated public full-run export",()=>{
+ it("binds two real session-router identities to independent provider projects and one quota start per report",async()=>{
+  const f=fixture(),env={...f.env,PUBLIC_READ_LIMITER:{limit:async()=>({success:true})},PUBLIC_FULL_LOG_EXPORTS:"true"};
+  const request=(path:string,method="GET",token?:string,data?:unknown)=>publicWorker.fetch(new Request(host+path,{method,headers:{Origin:host,...(token?{Authorization:"Bearer "+token}:{}),...(data?{"content-type":"application/json"}:{})},...(data?{body:JSON.stringify(data)}:{})}),env,{} as any);
+  const a=await (await request("/public/session","POST",undefined,input("alpha",circleA))).json() as any,b=await (await request("/public/session","POST",undefined,input("beta",circleB))).json() as any;
+  expect(a.webToken).toBeTruthy();expect(b.webToken).toBeTruthy();
+  const id=(n:number)=>"123e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
+  const calls:{token:string;path:string}[]=[];
+  vi.stubGlobal("fetch",vi.fn(async(raw:string,init?:RequestInit)=>{
+   const u=new URL(raw),token=new Headers(init?.headers).get("authorization")?.replace(/^Bearer /,"")??"";
+   expect([circleA,circleB]).toContain(token);const a=token===circleA,base=a?100:200,pid=id(base),rid=id(base+1),wid=id(base+2),jid=id(base+3);
+   const p=u.pathname;calls.push({token,path:p});
+   const run={id:rid,references:{project:{id:pid}},attributes:{phase:"ended",current_outcome:"success"}};
+   const job={id:jid,references:{project:{id:pid},workflow:{id:wid}},attributes:{name:"build",phase:"completed",outcome:"success"}};
+   if(p==="/api/v3/projects")return Response.json({data:[{id:pid,attributes:{slug:"gh/example/"+(a?"alpha":"beta")}}]});
+   if(p==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+   if(p==="/api/v3/runs/"+rid)return Response.json({data:run});
+   if(p==="/api/v3/workflows")return Response.json({data:[{id:wid,references:{run:{id:rid}},attributes:{name:"build"}}],page:{next:null}});
+   if(p==="/api/v3/jobs")return Response.json({data:[job],page:{next:null}});
+   if(p==="/api/v3/jobs/"+jid)return Response.json({data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"build",num:0,phase:"completed",type:"run",outcome:"success"}]]}}});
+   if(p==="/api/v3/jobs/"+jid+"/stdout")return new Response((a?"alpha-only":"beta-only")+" "+token+" "+(a?keysA:keysB)+"\n");
+   if(p==="/api/v3/jobs/"+jid+"/stderr"||p==="/api/v3/jobs/"+jid+"/tests")return new Response("");
+   if(p==="/api/v3/jobs/"+jid+"/artifacts")return Response.json({data:[],page:{next:null}});
+   throw Error("unexpected or foreign provider call");
+  }));
+  const keysA=a.webToken,keysB=b.webToken,route=(base:number)=>"/api/v1/runs/"+id(base+1)+"/report-export?project_id=project-1&connection_id=circleci";
+  const info=await (await request("/api/v1/bridge","GET",keysA)).json();expect(info).toMatchObject({full_run_export:{one_lease_per_report:true}});
+  expect((await request(route(100),"GET",a.mcpToken)).status).toBe(401);
+  for(const [key,base,own,other] of [[keysA,100,"alpha-only","beta-only"],[keysB,200,"beta-only","alpha-only"]] as const){
+   const response=await request(route(base),"GET",key);expect(response.status).toBe(200);
+   const body=await response.text();expect(body).toContain(own);expect(body).not.toContain(other);expect(body).not.toContain(key);expect(body).not.toContain(circleA);expect(body).not.toContain(circleB);
+   expect(JSON.parse(body)).toMatchObject({run_id:id(base+1),status:"observed_collection_complete",coverage:{jobs_read:1,streams_read:2}});
+  }
+  const quota=f.counters.get("artifact-quota-v1") as {global:{starts:number};leases:unknown[]};
+  expect(quota.global.starts).toBe(2);expect(quota.leases).toHaveLength(0);
+  const before=calls.length,foreign=await request(route(200),"GET",keysA);expect(foreign.ok).toBe(false);expect(foreign.headers.get("x-znect-report-sha256")).toBeNull();expect(calls.slice(before).every(x=>x.token===circleA&&!/\/(?:stdout|stderr)$/.test(x.path))).toBe(true);
+  expect((await request("/public/session","DELETE",keysA)).status).toBe(204);
+  expect((await request(route(100),"GET",keysA)).status).toBe(401);
+ });
+});
