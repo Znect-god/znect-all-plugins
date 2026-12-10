@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_full_report_activate",
-  "request_id": "native-owner-ai-r29-quota-activate-20261210-01"
+  "operation": "hold",
+  "reason": "AI-R29 activation 48618490514 SUCCESS; owner active version 4ba07f07-b6a2-4496-912a-10d70649c584 at 100%, deployment e9cf9b4f-e7c4-4d95-afe0-4634d5f011ba; exact current Pro report HTTP 200. One-shot request retired."
 }
