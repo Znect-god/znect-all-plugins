@@ -25,7 +25,7 @@ function fixture(mode="ok"){
  const calls=[];
  const read=async(path,p={})=>{
   calls.push([path,p]);
-  if(path==="/api/v1/runs/"+runId)return {project:{id:project,provider:"circleci"},connection:{id:connection,provider:"circleci"},run:{...selected,commitSha:recipe.slice(0,7)},workflows:[{workflow:{id:workflow,runId},jobs_status:"available",jobs_total:2,jobs_truncated:false,jobs:[failed,success].map(id=>({id,projectId:project,workflowId:workflow,runId}))}],diagnostics_summary:{incomplete:mode==="partial",workflows_total:1,workflows_inspected:1,workflows_truncated:false,jobs_truncated:false,jobs_unavailable:false},network_budget:{limit_reached:false}};
+  if(path==="/api/v1/runs/"+runId)return {project:{id:project,provider:"circleci"},connection:{id:mode==="wrong_connection"?"foreign":connection,provider:"circleci"},run:{...selected,commitSha:recipe.slice(0,7),...(mode==="wrong_run"?{id:uid(9)}:mode==="old_run"?{createdAt:"2026-01-02T10:59:59.000Z"}:{})},workflows:[{workflow:{id:workflow,runId},jobs_status:"available",jobs_total:2,jobs_truncated:false,jobs:[failed,success].map(id=>({id,projectId:project,workflowId:workflow,runId}))}],diagnostics_summary:{incomplete:mode==="partial",workflows_total:1,workflows_inspected:1,workflows_truncated:false,jobs_truncated:false,jobs_unavailable:false},network_budget:{limit_reached:false}};
   const [,api,v,jobs,job,op]=path.split("/");
   assert.equal(api,"api");assert.equal(v,"v1");assert.equal(jobs,"jobs");assert.ok([failed,success].includes(job));
   const base={job_id:mode==="foreign"&&job===success?uid(9):job,project_id:project,connection_id:connection,read_only:true,data_trust:"untrusted_ci_output"};
@@ -74,7 +74,7 @@ function relay(mode="ok",prior=null){
   if(p==="/contents/"+path&&prior)return file(path,prior);
   return new Response(null,{status:404});
  };
- const run=()=>runConfiguredRelay({enabled:true,policyRaw:JSON.stringify(policy),now,githubToken:"synthetic-publisher-credential",fetchImpl:get,validateRoute:()=>{},readRuns:async()=>({project:{id:project,provider:"circleci"},runs:[selected]}),resolveRevision:async()=>recipe,readDiagnostic:async()=>{throw Error("compact path must not execute");},sealedGrantRaw:JSON.stringify(grant),readFullReport:(_r,p,params)=>f.read(p,params)});
+ const run=()=>runConfiguredRelay({enabled:true,policyRaw:JSON.stringify(policy),now,githubToken:"synthetic-publisher-credential",fetchImpl:get,validateRoute:()=>{},readRuns:async()=>{throw Error("sealed report must use exact run, not recent list");},resolveRevision:async()=>recipe,readDiagnostic:async()=>{throw Error("compact path must not execute");},sealedGrantRaw:JSON.stringify(grant),readFullReport:(_r,p,params)=>f.read(p,params)});
  return {run,calls,writes,reads:f.calls};
 }
 test("existing relay publishes only ciphertext to exact private branch; repeat does not reread provider",async()=>{
@@ -83,3 +83,7 @@ test("existing relay publishes only ciphertext to exact private branch; repeat d
  const again=relay("ok",envelope);assert.equal((await again.run()).status,"already_exists");assert.equal(again.reads.length,0);assert.equal(again.writes.length,0);
 });
 test("wrong job response fails before any repository write",async()=>{const f=relay("foreign");await assert.rejects(f.run(),/sealed_job_identity/);assert.equal(f.writes.length,0);});
+
+test("sealed exact run outside recent list is selected once and independently revision checked",async()=>{const f=relay();assert.equal((await f.run()).status,"published");assert.equal(f.reads.filter(([p])=>p==="/api/v1/runs/"+runId).length,1);});
+for(const mode of ["wrong_run","wrong_connection"])test("sealed direct lookup rejects "+mode,async()=>{const f=relay(mode);await assert.rejects(f.run(),/sealed_run_identity/);assert.equal(f.writes.length,0);});
+test("sealed exact lookup preserves creation window",async()=>{const f=relay("old_run");assert.equal((await f.run()).status,"awaiting_run");assert.equal(f.writes.length,0);});
