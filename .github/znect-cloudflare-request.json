@@ -1,16 +1,4 @@
 {
-  "operation": "hold",
-  "retired_request_id": "native-owner-strict-report-upload-20261210-01",
-  "retired_receipt_run": 48485000936,
-  "active_owner": {
-    "id": "9212317f-3da4-40e1-9402-39dbd1ab0eb7",
-    "versions": [
-      {
-        "version_id": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
-        "percentage": 100
-      }
-    ]
-  },
-  "inactive_candidate": "4f37eab5-81fb-4e6a-869f-f640c8818ead",
-  "reason": "Exact strict-report module upload completed. Require detailed report and all bounded observed streams through both clients before promotion; exact version attribution and rollback retained."
+  "operation": "native_workflow_pagination_promote",
+  "request_id": "native-owner-strict-report-promote-20261210-01"
 }
