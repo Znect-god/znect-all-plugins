@@ -1,3 +1,4 @@
+import {PublicQuotaStore} from "./artifact-admission";
 import { isCircleCiProjectSlug, loadProjectRegistry, registeredCircleCiSlug } from "./registry";
 
 export interface BridgeEvent {
@@ -208,7 +209,7 @@ export class BuildEventStore {
   private readonly sql: SqlStorage;
   private readonly acceptedProjectSlugs: ReadonlySet<string>;
 
-  constructor(state: DurableObjectState, env?: { ZNECT_PROJECT_REGISTRY?: string }) {
+  constructor(private readonly state: DurableObjectState, env?: { ZNECT_PROJECT_REGISTRY?: string }) {
     this.acceptedProjectSlugs = env
       ? new Set(loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY).projects.flatMap((project) =>
           project.connections
@@ -242,6 +243,8 @@ export class BuildEventStore {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    // Internal DO RPC only. Never dispatched by the HTTP event routes.
+    if(url.origin==="https://public-quota"&&request.method==="POST"&&!url.search&&["/artifact-acquire","/artifact-reserve","/artifact-release"].includes(url.pathname))return new PublicQuotaStore(this.state).fetch(request);
     if (request.method === "POST" && url.pathname === "/append") {
       if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) {
         return Response.json({ error: "Unsupported media type." }, { status: 415 });
