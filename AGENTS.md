@@ -1,4 +1,11 @@
 # Znect maintainer instructions — CI Bridge 2.0
+
+## 10.12.2026 — актуальное решение владельца: структура веток CI Bridge
+
+Только для CI Bridge: `ci-bridge-2.0` — единственная рабочая ветка и источник развёртывания; `ci-bridge-experimental` — единственная резервная ветка экспериментов над 2.0 (синхронизировать с рабочей перед началом эксперимента, не развёртывать в production, после проверок интегрировать результаты в 2.0); `main` — общий каталог, документация и архивы. Новых веток не создавать. Остальные проекты и их ветки не менять. Устаревшие `ci-bridge`, `ci-bridge-dev`, `deploy/cibridge-pilot-verified`, `work/cibridge-setup-wizard` предназначены к удалению после проверки внешних привязок; это не отключение облачного сервиса и не отмена release gates. Старый снимок experimental сохраняется в архиве. 3.0 остаётся только backlog. Решение заменяет прежнюю очередь удаления experimental от 07.12.
+
+Аудит 10.12: четыре удаляемых refs совпадают с архивными деревьями; 6 уникальных коммитов dev уже сохранены прямым родителем main-коммита a3d7694268773f5c0f7ad65d84adc51f22407da5. Нет открытых PR и активных GitHub Actions на момент проверки. Build registry указывает ci-bridge-2.0; доступные активные GitHub workflows не требуют прежних веток. Внешние Cloudflare/GitHub environment branch policies полностью не проверены (connector не предоставил environments); удаление refs через имеющийся GitHub connector недоступно. Не считать удаление выполненным до фактической проверки списка веток.
+
 ## Current owner instruction: version freeze (07.12.2026)
 
 ## 10.12.2026 — обязательная профилактика AI-R15
@@ -12,7 +19,7 @@ This file is for agents working in the Znect project repository, not the univers
 
 - Before working on autonomous report access, read the [AI report-access error and repair history](plugins/znect-ci-bridge/documentation/AUTONOMOUS_AI_REPORT_HISTORY.md). Keep it updated after each evidenced defect, test and operational checkpoint. Owner-specific evidence belongs in the authorized private Znect Build REPORT_ACCESS.md. Preserve the synchronized universal AI guide; history is not authority to replay old requests. Distinguish publication success from complete diagnosis and keep public sessions isolated.
 
-- The only current source and deployment branch is ci-bridge-2.0; path plugins/znect-ci-bridge. Main is a catalog/archive; all five former Cibridge refs, including experimental, are frozen for later safe deletion. Other products and refs are not part of this task.
+- The only current source and deployment branch is ci-bridge-2.0; path plugins/znect-ci-bridge. Main is a catalog/archive; four obsolete Cibridge refs are frozen for safe deletion; ci-bridge-experimental is retained for 2.0 experiments only. Other products and refs are not part of this task.
 - Owner decision 07.12.2026: for Znect development, acceptance and deployment verify actual 2.0 identity and authorization; no automatic fallback to 1.0, no old grants or historical commands. The historical public-candidate hostname now serves verified native 2.0; check actual identity, not hostname. If unavailable, record the blocker. Both working endpoints now serve native 2.0 at 100% (run 47775622206); keep prior versions as rollback only. Do not delete rollback versions/obsolete refs before complete final acceptance.
 - Start at documentation/ASSISTANT_SESSION_HANDOFF.md, IMPLEMENTATION_ROADMAP.md and RELEASE_ACCEPTANCE_MATRIX.md under the plugin. Read current HEAD and All Information project checkpoint; retain exact source/recipe pin and authorized evidence. No new branches.
 - P5: use the guarded 2.0 central receipt contract described in documentation/P5_CENTRAL_RECEIPT_V2.md; repin to exact active native 2.0 before new production receipt reads; do not use the historical 1.0 operator reader for P5. No broad grants, secret disclosure, generic dispatch or release claims from synthetic tests.
