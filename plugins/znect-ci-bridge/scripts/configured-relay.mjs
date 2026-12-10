@@ -426,7 +426,7 @@ export async function readActiveOwnerArtifactReport({policyRaw,grantRaw,origin,n
  const envelope=JSON.parse(await readFile(await call(ctx.destination,"/contents/"+manifest+"?ref="+encodeURIComponent(ctx.destination.branch)),manifest,100000));
  validateMultipartEnvelope(grant,ctx,envelope);
  if(signal.aborted)deny();
- return {request:ctx.request,route:ctx.route,end:ctx.end};
+ return {request:ctx.request,route:ctx.route,end:ctx.end,manifest_sha256:envelope.manifest_sha256};
 }
 export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
