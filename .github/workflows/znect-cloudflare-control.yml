@@ -11,12 +11,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_owner_session_preflight:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Activate verified AI-R21 owner Pro report 20261210-01'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.event.repository.id == 1454349357 && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Deliver exact encrypted Pro report to current owner recipient 20261210-01'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 8
     environment: znect-cloudflare
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -24,20 +24,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate owner activation and rollback fixtures without credentials
+      - name: Validate read-only recipient and authenticated encryption without credentials
         run: |
-          node --check .github/scripts/native-owner-full-report-preview.mjs
-          node .github/scripts/native-owner-full-report-preview.mjs --self-test
-      - name: Activate exact owner candidate and verify Pro report with rollback on mismatch
+          node --check .github/scripts/native-owner-pro-report-read.mjs
+          node .github/scripts/native-owner-pro-report-read.mjs --self-test
+      - name: Read exact previously authorized Pro report and encrypt in memory
         env:
-          ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
-          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: node .github/scripts/native-owner-full-report-preview.mjs
+        run: node .github/scripts/native-owner-pro-report-read.mjs
+      - name: Retain ciphertext only for one day
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: znect-owner-pro-encrypted-session-20261210-01
+          path: ${{ runner.temp }}/znect-encrypted-pro-report/report.sealed.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: false
 
   native_owner_sealed_trial:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify exact multipart owner delivery 20261210-01'
