@@ -8,7 +8,7 @@ import {cloud,client} from "../../plugins/znect-ci-bridge/deploy/public/legacy-u
 import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/configured-relay.mjs";
 import {readAuthorizedRunExport} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
 import {verifyExportedRunReport} from "../../plugins/znect-ci-bridge/scripts/observed-run-report.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-pro-report-read-20261210-01";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-pro-report-read-20261210-02";
 const source="67a2965885edb5604065209c2aeda8cfc8790c31",version="c5cb7f6f-1db7-47ed-8823-529684b089ac",deployment="2a17a191-8b1d-41bd-84f8-b03e25988b31";
 const origin="https://znect-ci-bridge.znect699.workers.dev",projectId="znect-build",connectionId="circleci-main";
 const recipe="d4c583bdd7ea5fa9fd32535135bc9ceea2a9ce3b",proSource="96f93dd04a17aeca4d93a1ce912f1df49802e7d2",currentPro="99ef5bfc45b6c97bd3031c321035a60667bf559a";
@@ -36,7 +36,16 @@ async function main(){
   stage="provider_identity";
   const providerRead=async p=>bounded(await fetch("https://circleci.com/api/v2/"+p,{method:"GET",headers:{"Circle-Token":provider,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}),262144);
   const w=await providerRead("workflow/"+workflow);need(w.id===workflow&&uuid.test(w.pipeline_id??"")&&w.name==="pro-product-one-shot"&&w.status==="success","workflow_identity");
-  const j=await providerRead("workflow/"+workflow+"/job");need(Array.isArray(j.items)&&j.items.length===1&&j.next_page_token===null&&j.items[0].id===job&&j.items[0].name==="pro-product-acceptance"&&j.items[0].status==="success","job_identity");
+  const j=await providerRead("workflow/"+workflow+"/job");
+  // The v2 response independently corroborates the exact job; the v3
+  // report inventory must independently prove enumeration and completion.
+  // An omitted v2 cursor is not treated as proof of end-of-pagination.
+  receipt.v2_job_shape={items:Array.isArray(j.items),count:Array.isArray(j.items)?j.items.length:null,cursor:j.next_page_token===null?"end":j.next_page_token===undefined?"omitted":"present",id_match:j.items?.[0]?.id===job,name_match:j.items?.[0]?.name==="pro-product-acceptance",status_success:j.items?.[0]?.status==="success"};
+  need(Array.isArray(j.items)&&j.items.length===1,"v2_job_count");
+  need(j.next_page_token===null||j.next_page_token===undefined,"v2_job_cursor_present");
+  need(j.items[0].id===job,"v2_job_id");
+  need(j.items[0].name==="pro-product-acceptance","v2_job_name");
+  need(j.items[0].status==="success","v2_job_status");
   const runId=w.pipeline_id,qs=new URLSearchParams({project_id:projectId,connection_id:connectionId}),runPath="/api/v1/runs/"+runId;
   const detail=await c.call(runPath+"?"+qs,web),pipeline=await providerRead("pipeline/"+runId),values=await providerRead("pipeline/"+runId+"/values");
   need(detail.project?.id===projectId&&detail.connection?.id===connectionId&&detail.run?.id===runId&&detail.run.branch==="main"&&detail.run.providerPhase==="ended"&&["success","succeeded"].includes(detail.run.status)&&Array.isArray(detail.workflows)&&detail.workflows.length===1&&detail.workflows[0].workflow?.id===workflow&&detail.workflows[0].jobs?.length===1&&detail.workflows[0].jobs[0].id===job,"bridge_inventory");
