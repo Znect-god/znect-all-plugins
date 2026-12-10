@@ -14,13 +14,14 @@ const hex=(x,n)=>typeof x==="string"&&x.length===n&&/^[a-f0-9]+$/.test(x);
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(x);
 const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const canonical=x=>Array.isArray(x)?"["+x.map(canonical).join(",")+"]":rec(x)?"{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}":JSON.stringify(x);
-export async function collectObservedRun({scope:scopeBase,selected,read,active,knownSecrets=[],readWholeLog,evidenceOnly=false,large=false,expectedRevision,expectedBranch}){
+export async function collectObservedRun({scope:scopeBase,selected,read,active,knownSecrets=[],readWholeLog,evidenceOnly=false,large=false,expectedRevision,expectedBranch,limits={jobs:12,actions:12,requests:40}}){
  need(large?(evidenceOnly||typeof readWholeLog==="function"):(!evidenceOnly&&!readWholeLog),"sealed_report_transport_unavailable");
  const {project_id:projectId,connection_id:connectionId,run_id:runId}=scopeBase??{};
  need(scopeBase?.provider==="circleci"&&typeof projectId==="string"&&typeof connectionId==="string"&&uuid(runId)&&selected?.id===runId&&selected.providerPhase==="ended"&&(expectedRevision===undefined||hex(expectedRevision,40)&&selected.commitSha===expectedRevision)&&(expectedBranch===undefined||selected.branch===expectedBranch),"sealed_run_identity");
+ need(integer(limits.jobs,1,40)&&integer(limits.actions,1,100)&&integer(limits.requests,1,256),"sealed_report_budget");
  let calls=0,totalBytes=0;
  const readSafe=async(path,params={})=>{
-  need(active()&&++calls<=40,"sealed_report_budget");
+  need(active()&&++calls<=limits.requests,"sealed_report_budget");
   const v=await read(path,params);need(active(),"sealed_report_budget");
   need(rec(v)&&v.response_truncated!==true&&v.network_budget?.limit_reached!==true,"sealed_report_incomplete");return v;
  };
@@ -32,7 +33,7 @@ export async function collectObservedRun({scope:scopeBase,selected,read,active,k
   const w=row.workflow;need(uuid(w?.id)&&w.runId===runId&&!wids.has(w.id)&&row.jobs_status==="available"&&Array.isArray(row.jobs)&&row.jobs_total===row.jobs.length&&row.jobs_truncated===false,"sealed_inventory_incomplete");wids.add(w.id);
   for(const j of row.jobs){need(uuid(j?.id)&&j.projectId===projectId&&j.workflowId===w.id&&j.runId===runId&&!jids.has(j.id),"sealed_job_identity");jids.add(j.id);jobs.push({job_id:j.id,workflow_id:w.id});}
  }
- need(jobs.length>0&&jobs.length<=12,"sealed_report_budget");jobs.sort((a,b)=>a.job_id.localeCompare(b.job_id));
+ need(jobs.length>0&&jobs.length<=limits.jobs,"sealed_report_budget");jobs.sort((a,b)=>a.job_id.localeCompare(b.job_id));
  const scope={...scopeBase,observed_jobs:jobs};
  const text=s=>{need(typeof s==="string"&&s.isWellFormed()&&!knownSecrets.some(k=>typeof k==="string"&&k.length>0&&s.includes(k)),"sealed_content_rejected");totalBytes+=Buffer.byteLength(s);need(totalBytes<=(large?25*1024*1024:MAX),"sealed_report_size_limit");return s;};
  const scoped=async(j,op,args={})=>{const v=await readSafe("/api/v1/jobs/"+j.job_id+(op?"/"+op:""),args);need(v.job_id===j.job_id&&v.project_id===projectId&&v.connection_id===connectionId&&v.read_only===true&&v.data_trust==="untrusted_ci_output","sealed_job_identity");return v;};
@@ -45,14 +46,14 @@ export async function collectObservedRun({scope:scopeBase,selected,read,active,k
    need(integer(e?.execution,0,10000)&&!executions.has(e.execution)&&Array.isArray(e.actions)&&e.actions.length>0,"sealed_step_inventory");executions.add(e.execution);
    const steps=new Set();
    for(const a of e.actions){
-    need(integer(a?.stepNumber,0,100000)&&!steps.has(a.stepNumber)&&++actions<=12,"sealed_step_inventory");steps.add(a.stepNumber);
+    need(integer(a?.stepNumber,0,100000)&&!steps.has(a.stepNumber)&&++actions<=limits.actions,"sealed_step_inventory");steps.add(a.stepNumber);
     const action={execution:e.execution,step:a.stepNumber,streams:[]};
     for(const stream of ["stdout","stderr"]){
      if(large){
       let l;
       if(evidenceOnly){l=await scoped(j,"logs",{view:"scan",log_version:"2",step_num:String(a.stepNumber),execution:String(e.execution),stream,max_chars:"256"});need(l.view==="scan","sealed_log_incomplete");}
       else{
-       need(active()&&++calls<=40,"sealed_report_budget");
+       need(active()&&++calls<=limits.requests,"sealed_report_budget");
        l=await readWholeLog(j,a.stepNumber,e.execution,stream);
        need(active()&&l?.job_id===j.job_id&&l.project_id===projectId&&l.connection_id===connectionId&&l.read_only===true&&l.data_trust==="untrusted_ci_output"&&l.network_budget?.limit_reached!==true,"sealed_job_identity");
       }
