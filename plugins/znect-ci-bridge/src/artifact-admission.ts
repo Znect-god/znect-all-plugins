@@ -134,14 +134,14 @@ export function artifactTransferRoute(request:Request):boolean{
  return request.method==="GET"&&(path==="/api/v1/bridge"||/^\/api\/v1\/jobs\/[^/]+\/artifact-download$/.test(path));
 }
 // The caller must first authenticate and choose a trusted deployment secret.
-export function createArtifactAdmission(namespace:DurableObjectNamespace,secret:string,providerToken:string,verify:()=>Promise<boolean>,expires?:number,keepCleanup?:(task:Promise<void>)=>void):ArtifactTransferAdmission{
+export function createArtifactAdmission(namespace:DurableObjectNamespace,secret:string,providerToken:string,verify:()=>Promise<boolean>,expires?:number,keepCleanup?:(task:Promise<void>)=>void,quotaObjectName:"global-daily-v1"|"owner-artifact-quota-v1"="global-daily-v1"):ArtifactTransferAdmission{
  return async signal=>{
   const check=async()=>{try{return !signal.aborted&&(expires===undefined||expires>Date.now())&&await verify();}catch{return false;}};
   if(!await check())throw new ArtifactTransferError(401);
   const enc=new TextEncoder(),key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const mac=await crypto.subtle.sign("HMAC",key,enc.encode("znect-artifact-owner-v1:"+providerToken));
   const owner=Array.from(new Uint8Array(mac),x=>x.toString(16).padStart(2,"0")).join(""),id=random();
-  const stub=namespace.get(namespace.idFromName("global-daily-v1"));
+  const stub=namespace.get(namespace.idFromName(quotaObjectName));
   const invoke=(op:string,size?:number)=>stub.fetch("https://public-quota/artifact-"+op,{method:"POST",body:JSON.stringify({owner,id,...(size===undefined?{}:{size})})});
   const ensure=(r:Response,status:number)=>{
    if(r.status===status)return;
