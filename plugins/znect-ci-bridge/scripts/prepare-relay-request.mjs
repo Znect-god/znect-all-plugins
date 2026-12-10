@@ -1,6 +1,6 @@
 // Offline request producer; no credentials, network, publishing, or build dispatch.
 import {openSync, fstatSync, readSync, closeSync} from "node:fs";
-import {prepareRelayRequest} from "./configured-relay.mjs";
+import {prepareRelayRequest,prepareSessionRelayRequest} from "./configured-relay.mjs";
 function boundedFile(path,max){
  const fd=openSync(path,"r");
  try{
@@ -13,9 +13,15 @@ function boundedFile(path,max){
  }finally{closeSync(fd);}
 }
 try{
- if(process.argv.length!==5)throw Error("usage");
- const [policy,intent,receipt]=process.argv.slice(2);
- const request=await prepareRelayRequest(boundedFile(policy,65536),boundedFile(intent,4096),boundedFile(receipt,65536),Date.now());
+ const args=process.argv.slice(2),now=Date.now();
+ let request;
+ if(args.length===5&&args[0]==="--session"){
+  const [,policy,session,selection,receipt]=args;
+  request=await prepareSessionRelayRequest(boundedFile(policy,65536),boundedFile(session,8192),boundedFile(selection,4096),boundedFile(receipt,65536),now);
+ }else if(args.length===3){
+  const [policy,intent,receipt]=args;
+  request=await prepareRelayRequest(boundedFile(policy,65536),boundedFile(intent,4096),boundedFile(receipt,65536),now);
+ }else throw Error("usage");
  process.stdout.write(JSON.stringify(request,null,2)+"\n");
 }catch{
  process.stderr.write("Relay request not prepared. Check explicit identity, policy, terminal receipt and expiry.\n");
