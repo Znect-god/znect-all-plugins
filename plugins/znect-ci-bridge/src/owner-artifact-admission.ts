@@ -1,13 +1,14 @@
 // Direct owner Web only. A host-enabled, active exact report session is
 // necessary; public RPC, standalone modes and MCP do not gain binary access.
 import {ownerArtifactSessionAvailable,readActiveOwnerArtifactReport,verifyConfiguredRevision,type OwnerArtifactReportAuthorization} from "../scripts/configured-relay.mjs";
-import {createArtifactAdmission,artifactTransferRoute} from "./artifact-admission";
+import {createArtifactAdmission,artifactTransferRoute,fullLogTransferRoute} from "./artifact-admission";
 import {createScopedRelayReadContext,type ReadApiEnv} from "./read-api";
 import {readConfigText} from "./registry";
 import {NetworkBudget} from "./network-budget";
 import {ArtifactTransferError,readBoundedJson,discardResponseBody,safeEqual,releaseArtifactLease,type ArtifactTransferAdmission} from "./security";
 type OwnerEnv=ReadApiEnv & {
  ZNECT_OWNER_ARTIFACT_DOWNLOADS?:string;
+ ZNECT_OWNER_FULL_LOG_EXPORTS?:string;
  ZNECT_PRIVATE_RELAY_ENABLED?:string;
  ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?:string;
  ZNECT_RELAY_POLICY?:string;
@@ -85,4 +86,17 @@ export async function ownerArtifactEnvironment<T extends OwnerEnv>(request:Reque
   }catch{await releaseArtifactLease(lease);return deny();}
  };
  return {...env,artifactAdmission:admission,ownerArtifactAdmission:true};
+}
+
+// Separate read-only Web capability for all registered owner connections.
+// A sealed grant is required for private publication or binary owner download,
+// not for normalized logs already readable by the authorized owner Web key.
+// Use the existing owner quota object and existing server-only HMAC seed.
+export async function ownerLogExportEnvironment<T extends OwnerEnv>(request:Request,env:T,ctx:ExecutionContext):Promise<T>{
+ if(env.ZNECT_OWNER_FULL_LOG_EXPORTS!=="true"||!fullLogTransferRoute(request)||!env.EVENT_STORE||!env.WEB_ACCESS_TOKEN||!env.MCP_ACCESS_TOKEN||!env.CIRCLECI_TOKEN)return env;
+ const seed=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN,supplied=/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1]??"";
+ if(!seed||!/^[a-f0-9]{64}$/.test(env.WEB_ACCESS_TOKEN)||new Set([seed,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_TOKEN]).size!==4||seed===env.CIRCLECI_WEBHOOK_SECRET||!await safeEqual(supplied,env.WEB_ACCESS_TOKEN))return env;
+ const secret=await deriveQuotaKey(seed);
+ const admit=createArtifactAdmission(env.EVENT_STORE,secret,env.CIRCLECI_TOKEN,()=>safeEqual(supplied,env.WEB_ACCESS_TOKEN!),undefined,typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,"owner-artifact-quota-v1");
+ return {...env,logExportAdmission:signal=>admit(AbortSignal.any([signal,request.signal]))};
 }
