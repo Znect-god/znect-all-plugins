@@ -1,0 +1,98 @@
+// Read-only exact hosted preview; never allocates traffic, replays a sealed
+// grant, dispatches provider jobs, exports credentials or publishes CI logs.
+import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
+import {cloud,client,versionOrigin} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
+import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
+import {derive} from "../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs";
+import {sealedPolicyDigest} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
+import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/configured-relay.mjs";
+import {readAuthorizedRunExport} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
+import {verifyExportedRunReport} from "../../plugins/znect-ci-bridge/scripts/observed-run-report.mjs";
+import {deriveSealedEvidence,canonicalEvidence} from "../../plugins/znect-ci-bridge/scripts/sealed-report-evidence.mjs";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-01";
+const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="6fcf576b-5c32-46b0-b461-beec0a27a5da",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
+const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=versionOrigin(next);
+const runId="93910297-a58e-4cbe-aebe-1bcc39b172a6",recipe="12367e251c03fedf19dfc64c7e14241cdc587425",projectId="znect-build",connectionId="circleci-main";
+const expectedEvidence="f89740e69bbe20ee53e449201104514ad1f8aa68549eb064e42a4660ebeb88a9";
+const expectedModule="f016600f610d65b5215d4499eb0dbf5076b030a0150bef2c900b02a36889efa8";
+const need=(v,code)=>{if(!v)throw Error(code);};
+const git=args=>execFileSync("git",args,{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:20000,env:{PATH:process.env.PATH,HOME:process.env.HOME,LC_ALL:"C",GIT_TERMINAL_PROMPT:"0"}}).trim();
+const hash=v=>createHash("sha256").update(v).digest("hex");
+function guard(){
+ const q=JSON.parse(readFileSync(path,"utf8")),head=git(["rev-parse","HEAD"]),age=Date.now()/1000-Number(git(["log","-1","--format=%ct"]));
+ need(Object.keys(q).sort().join(",")==="operation,request_id"&&q.operation==="native_owner_full_report_preview"&&q.request_id===marker&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_ACTOR==="Znect-god"&&process.env.GITHUB_SHA===head&&age>=-30&&age<=1800&&git(["diff","--name-only","HEAD^","HEAD"])===path&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"context_denied");
+ need(git(["diff","--name-only",source,head,"--","plugins/znect-ci-bridge/src","plugins/znect-ci-bridge/scripts","plugins/znect-ci-bridge/deploy","plugins/znect-ci-bridge/package.json","plugins/znect-ci-bridge/package-lock.json"])==="","runtime_source_changed");
+}
+const bounded=async(r,max=1048576)=>{if(!r.ok){const status=r.status;await r.body?.cancel();throw Error("http_"+status);}let n=0;const chunks=[];for await(const b of r.body){n+=b.length;need(n<=max,"response_limit");chunks.push(b);}return JSON.parse(Buffer.concat(chunks).toString("utf8"));};
+function bindingProof(v,enabled){
+ const raw=v.bindings??v.resources?.bindings,rows=Array.isArray(raw)?raw:raw&&typeof raw==="object"?Object.entries(raw).map(([name,value])=>({...value,name})):null;
+ need(Array.isArray(rows)&&new Set(rows.map(x=>x.name)).size===rows.length,"binding_shape");
+ const flag=rows.filter(x=>x.name==="ZNECT_OWNER_FULL_LOG_EXPORTS");
+ need(enabled?flag.length===1&&flag[0].type==="plain_text"&&flag[0].text==="true":flag.length===0,"report_flag_changed");
+ const safe=rows.filter(x=>x.name!=="ZNECT_OWNER_FULL_LOG_EXPORTS").map(x=>x.type==="secret_text"?{name:x.name,type:x.type}:x).sort((a,b)=>a.name.localeCompare(b.name));
+ need(safe.length===11&&safe.some(x=>x.name==="ZNECT_RELAY_SEALED_GRANT"&&x.type==="plain_text"&&Date.parse(JSON.parse(x.text).expires_at)<=Date.now())&&!safe.some(x=>x.name==="ZNECT_OWNER_ARTIFACT_DOWNLOADS"),"unexpected_authority");
+ return hash(canonicalEvidence(safe));
+}
+async function main(){
+ guard();
+ const receipt={source,version:next,active_version:old,cloud_writes:0,provider_dispatches:0,activated:false,new_provider_run:false,report_verified:false,private_publication:false,raw_report_exported:false};
+ let stage="metadata";
+ try{
+  need(await verifyChecks(source,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||""))===48549031361,"engineering_run_changed");
+  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},get=cloud(credentials);
+  const beta=async(id,modules=false)=>{
+   need([old,next].includes(id)&&(!modules||id===next),"version_denied");
+   const r=await fetch("https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers/workers/"+worker+"/versions/"+id+(modules?"?include=modules":""),{method:"GET",headers:{Authorization:"Bearer "+credentials.token,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)});
+   const v=await bounded(r,18*1024*1024);need(v.success===true&&v.result?.id===id,"version_identity");return v.result;
+  };
+  const active=async()=>{const d=(await get("/deployments?per_page=1")).deployments?.[0];need(d?.id===deployment&&d.versions?.length===1&&d.versions[0].version_id===old&&d.versions[0].percentage===100,"owner_allocation_changed");};
+  await active();
+  const [a,b,l,h]=await Promise.all([beta(old),beta(next,true),get("/versions?per_page=1"),get("/subdomain")]);
+  need(a.annotations?.["workers/tag"]===oldSource&&b.annotations?.["workers/tag"]===source&&b.annotations?.["workers/message"]==="native-owner-full-report-upload-20261210-05"&&l.items?.[0]?.id===next&&h.enabled===true&&h.previews_enabled===true,"metadata_identity");
+  need(bindingProof(a,false)===bindingProof(b,true)&&canonicalEvidence(a.compatibility_flags)===canonicalEvidence(b.compatibility_flags)&&a.compatibility_date===b.compatibility_date&&!b.migrations,"binding_drift");
+  need(b.modules?.length===1&&b.modules[0].name==="index.js"&&hash(Buffer.from(b.modules[0].content_base64,"base64"))===expectedModule,"module_integrity");
+  receipt.metadata_verified=true;
+  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN,provider=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
+  need(/^[a-f0-9]{64}$/.test(web??"")&&/^[a-f0-9]{64}$/.test(mcp??"")&&web!==mcp&&!!provider,"credentials_unavailable");
+  const policy=derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE),route=policy.routes.find(r=>r.id==="central-main"),pin=route?.recipe_bindings?.[0];
+  need(route?.project_id===projectId&&route.connection_id===connectionId&&route.recipe_bindings.length===1&&pin.recipe_sha===recipe&&pin.product.id==="znect-build","policy_scope");
+  stage="baseline";
+  const oldClient=client(origin,web,mcp),oldInfo=await oldClient.call("/api/v1/bridge",web);
+  need(oldInfo.product_version==="2.0.0"&&oldInfo.client_authentication==="verified_for_this_request"&&!oldInfo.full_run_export,"baseline_capability");
+  stage="preview";
+  const c=client(preview,web,mcp),info=await c.call("/api/v1/bridge",web);
+  need(info.product_version==="2.0.0"&&info.client_authentication==="verified_for_this_request"&&info.full_run_export?.format==="observed-run-export-v1"&&info.full_run_export.one_lease_per_report===true&&!info.artifact_download,"preview_capability");
+  const mc=await c.rpc("get_bridge_info",{});need(mc.product_version==="2.0.0"&&mc.active_mode==="mcp"&&!mc.full_run_export,"mcp_capability");
+  const compare=await bounded(await fetch(preview+"/internal/relay-policy-status",{method:"GET",headers:{Authorization:"Bearer "+web,Accept:"application/json","x-znect-expected-policy-sha256":sealedPolicyDigest(policy)},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}));
+  need(compare.policy_matches===true,"policy_digest_mismatch");
+  const qs=new URLSearchParams({project_id:projectId,connection_id:connectionId}),reportPath="/api/v1/runs/"+runId+"/report-export?"+qs;
+  await c.call(reportPath,mcp,undefined,[401]);await c.call(reportPath,null,undefined,[401]);
+  receipt.preview_capability_verified=true;
+  stage="provider_identity";
+  const detail=await c.call("/api/v1/runs/"+runId+"?"+qs,web);
+  need(detail.project?.id===projectId&&detail.connection?.id===connectionId&&detail.run?.id===runId&&detail.run.projectId===projectId&&detail.run.branch==="main"&&detail.run.providerPhase==="ended"&&detail.run.status==="failed","run_identity");
+  const readProvider=async suffix=>bounded(await fetch("https://circleci.com/api/v2/pipeline/"+runId+suffix,{method:"GET",headers:{"Circle-Token":provider,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}),262144);
+  const pipeline=await readProvider(""),values=await readProvider("/values");
+  need(verifyConfiguredRevision({run:detail.run,pipeline,values,route,projectSlug:pipeline.project_slug})===recipe,"revision_identity");
+  receipt.independent_revision_verified=true;
+  stage="report";
+  const scope={provider:"circleci",projectId,connectionId,runId};
+  const wire=await readAuthorizedRunExport({origin:preview,scope,token:web,signal:AbortSignal.timeout(150000)});
+  const report=verifyExportedRunReport(wire.value,{origin:preview,projectId,connectionId,runId,token:web});
+  const logs=report.jobs.flatMap(j=>j.actions.flatMap(a=>a.streams)),logBytes=logs.reduce((n,x)=>n+Buffer.byteLength(x.text),0);
+  need(report.run_status==="failed"&&report.coverage.jobs_read===1&&report.coverage.actions_observed===4&&logs.length===8&&logBytes===21647,"historical_coverage_mismatch");
+  // Reconstruct ONLY the historical semantic evidence domain; never recreate a
+  // grant, call the relay or publish a request. Scope identity was independently
+  // verified above. Compare normalized content with earlier protected evidence.
+  const historyScope={schema_version:1,bridge_origin:origin,provider:"circleci",project_id:projectId,connection_id:connectionId,request_id:"sealed-owner-multipart-20261210-01",route_id:route.id,target:pin.target,product_id:pin.product.id,source_repository:pin.product.repository,source_ref:pin.product.source_ref,source_path:pin.product.source_path??null,source_sha:pin.source_sha,recipe_repository:route.recipe_repository,recipe_branch:"main",recipe_sha:recipe,run_id:runId,observed_jobs:report.report_scope.observed_jobs};
+  const evidence=deriveSealedEvidence({...report,report_scope:historyScope});
+  need(evidence.sha256===expectedEvidence,"historical_semantic_digest_mismatch");
+  stage="final_baseline";
+  await active();guard();
+  Object.assign(receipt,{report_verified:true,report_bytes:wire.bytes,report_sha256:wire.sha256,semantic_sha256:evidence.sha256,jobs:1,actions:4,streams:8,log_bytes:logBytes,artifact_entries:report.jobs.reduce((n,j)=>n+j.artifacts.observed_count,0),provider_requests:report.provider_requests,provider_full_log_verified:false,preview_only:true,complete:true});
+ }catch(e){receipt.failure_stage=stage;receipt.failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"operation_failed";receipt.complete=false;}
+ console.log("NATIVE_FULL_REPORT_PREVIEW "+JSON.stringify(receipt));if(!receipt.complete)process.exitCode=1;
+}
+main().catch(e=>{console.error("NATIVE_FULL_REPORT_PREVIEW_FAILED "+(/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"context_denied"));process.exitCode=1;});
