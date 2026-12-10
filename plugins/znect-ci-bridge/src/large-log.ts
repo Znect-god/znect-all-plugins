@@ -139,7 +139,7 @@ export const STREAM_LOG_MAX_LINE_UNITS=65536;
 const STREAM_LOG_MAX_UNITS=32*1024*1024;
 type StreamMatch={count:number;first_line:number;last_line:number;last_excerpt:string;last_offset:number};
 type TailPart={text:string;line:number};
-export function createStreamLogProjection(options:LargeLogOptions,scopeKey:string,env:SecretEnv) {
+export function createStreamLogProjection(options:LargeLogOptions,scopeKey:string,env:SecretEnv,onNormalizedLine?:(line:string)=>void) {
   if(!Number.isSafeInteger(options.maxChars)||options.maxChars<256||options.maxChars>30000||
     !["scan","tail","range"].includes(options.view))throw new LargeLogError("Invalid streaming view.",400);
   const coordinate=(n:number|undefined,min:number)=>n===undefined||Number.isSafeInteger(n)&&n>=min&&n<=STREAM_LOG_MAX_UNITS;
@@ -190,6 +190,8 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
     if(part.length>STREAM_LOG_MAX_UNITS-total)fail("Normalized streaming log exceeds the safe inspection limit.");
     const start=total,line=++lines;total+=part.length;lastNewline=newline;
     hashWindow+=part;if(hashWindow.length>=65536){digest.update(hashWindow);hashWindow="";}
+    // Internal trusted relay only; never raw provider bytes or an unfinished line.
+    onNormalizedLine?.(part);
     keepTail(part,line);
     if(options.view==="range"){
       if(rangeStart===null){
