@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_session_preflight",
-  "request_id": "native-owner-session-preflight-20261210-03"
+  "operation": "hold",
+  "reason": "Read-only owner preflight 48526102175 completed; request retired."
 }
