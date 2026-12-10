@@ -45,7 +45,7 @@ function runtime(v){
 function payload(v,code,grant){
  runtime(v);need(v.id===old&&v.annotations?.["workers/tag"]===oldSource&&v.migration_tag==="v1"&&bindingRows(v).map(x=>x.name).sort().join(",")===[...keep].sort().join(",")&&hash(code)===moduleHash&&code.length===moduleBytes,"baseline_identity");
  need(bindingRows(v).some(b=>b.name===grantName&&b.type==="plain_text"&&b.text===grant),"existing_grant_changed");
- const result={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],main_module:"index.js",bindings:keep.map(name=>({name,type:"inherit",old_name:name,version_id:old})),annotations:{"workers/tag":source,"workers/message":marker},modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:code.toString("base64")}]};
+ const result={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],main_module:"index.js",bindings:[...keep.filter(name=>name!==grantName).map(name=>({name,type:"inherit",old_name:name,version_id:old})),{name:grantName,type:"plain_text",text:grant}],annotations:{"workers/tag":source,"workers/message":marker},modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:code.toString("base64")}]};
  for(const k of ["limits","placement","cache_options","usage_model","tail_consumers"])if(v[k]!=null)result[k]=v[k];return result;
 }
 function confirm(a,b,id,grant,code){
