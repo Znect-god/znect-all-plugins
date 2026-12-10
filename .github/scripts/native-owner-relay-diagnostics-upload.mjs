@@ -7,7 +7,8 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from "node:f
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
-const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-session-candidate-upload-20261210-03","source_sha":"688786ce45b621f93b647ca6561c1faaa91473e9","baseline_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","baseline_deployment":"6fcf576b-5c32-46b0-b461-beec0a27a5da","baseline_source":"2f99d447da96204eefb2bda9eb4903f9b1b2203f","prior_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","engineering_run":48523330140});
+import {parseSealedGrant} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
+const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-session-candidate-upload-20261210-04","source_sha":"688786ce45b621f93b647ca6561c1faaa91473e9","baseline_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","baseline_deployment":"6fcf576b-5c32-46b0-b461-beec0a27a5da","baseline_source":"2f99d447da96204eefb2bda9eb4903f9b1b2203f","prior_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","engineering_run":48523330140});
 const ARTIFACT=Object.freeze({"run":48525928955,"id":16393694487,"source":"8bf97e7126b14d1840303c9d77745fab6bb1625e","module_sha256":"2e7ce27bccd457ad28513b028603cd7be32c08f92ef1025a63f65481c32daa4c","module_bytes":2511682,"zip_digest":"sha256:03c4f6697c75a365e82b13a00e6bd775e0901e1f979e1339e10233b2ea2ff3bf"});
 const worker="znect-ci-bridge",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge");
 const old=G.baseline_version,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
@@ -25,15 +26,21 @@ function guard(){
  need(git(["diff","--name-only",G.source_sha,head,"--","plugins/znect-ci-bridge"])==="","accepted_source_changed");
  return head;
 }
-const secrets=["CIRCLECI_TOKEN","MCP_ACCESS_TOKEN","WEB_ACCESS_TOKEN","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_PRIVATE_RELAY_PILOT","ZNECT_PROJECT_REGISTRY","ZNECT_RELAY_POLICY"],keep=[...secrets,"EVENT_STORE","MCP_RATE_LIMITER"];
+const secrets=["CIRCLECI_TOKEN","MCP_ACCESS_TOKEN","WEB_ACCESS_TOKEN","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_PRIVATE_RELAY_PILOT","ZNECT_PROJECT_REGISTRY","ZNECT_RELAY_POLICY"],grantName="ZNECT_RELAY_SEALED_GRANT",keep=[...secrets,"EVENT_STORE","MCP_RATE_LIMITER",grantName];
 function rows(v){
  const a=v?.bindings??v?.resources?.bindings,b=Array.isArray(a)?a:a&&typeof a==="object"?Object.entries(a).map(([name,value])=>({...value,name})):null;
  need(Array.isArray(b)&&b.every(x=>typeof x.name==="string"&&typeof x.type==="string")&&new Set(b.map(x=>x.name)).size===b.length,"binding_shape");
  return b.map(x=>x.type==="secret_text"?{name:x.name,type:x.type}:x).sort((a,b)=>a.name.localeCompare(b.name));
 }
+function expiredGrant(row){
+ need(row?.type==="plain_text","grant_binding_type");
+ const g=parseSealedGrant(row.text);
+ need(g?.schema_version===2&&g.request_id==="sealed-owner-multipart-20261210-01"&&g.route_id==="central-main"&&g.run_id==="93910297-a58e-4cbe-aebe-1bcc39b172a6"&&g.destination_repository==="Znect-god/znect-build"&&g.destination_branch==="ci-reports"&&g.bridge_origin==="https://znect-ci-bridge.znect699.workers.dev"&&g.expires_at==="2026-12-10T10:00:00.000Z"&&Date.now()>=Date.parse(g.expires_at),"existing_grant_changed");
+}
 function bindingProof(v){
  const b=rows(v),m=new Map(b.map(x=>[x.name,x]));need(b.map(x=>x.name).sort().join(",")===[...keep].sort().join(","),"binding_inventory");
  for(const n of secrets)need(m.get(n)?.type==="secret_text","secret_binding");
+ expiredGrant(m.get(grantName));
  const d=m.get("EVENT_STORE"),r=m.get("MCP_RATE_LIMITER");
  need(d?.type==="durable_object_namespace"&&d.class_name==="BuildEventStore"&&/^[a-f0-9]{32}$/i.test(d.namespace_id||"")&&(!d.script_name||d.script_name===worker)&&!d.environment&&!d.dispatch_namespace,"namespace_drift");
  need(r?.type==="ratelimit"&&String(r.namespace_id)==="2026111101"&&r.simple?.limit===60&&r.simple?.period===60&&!r.simple.mitigation_timeout,"limiter_drift");
@@ -63,10 +70,11 @@ function confirm(a,b,id,code){
 }
 function allocation(list){const d=list?.deployments?.[0];need(d?.id===G.baseline_deployment&&d.versions?.length===1&&d.versions[0].version_id===old&&d.versions[0].percentage===100,"allocation_drift");}
 function selfTest(){
- const a={id:old,annotations:{"workers/tag":G.baseline_source},compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1",bindings:[...secrets.map(name=>({name,type:"secret_text",text:"never_include_secret"})),{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],exports:{BuildEventStore:{type:"durable-object",storage:"sqlite",state:"created"}}};
+ const publicBytes=Buffer.from("synthetic-public-recipient-fixture"),g={schema_version:2,request_id:"sealed-owner-multipart-20261210-01",route_id:"central-main",run_id:"93910297-a58e-4cbe-aebe-1bcc39b172a6",product_id:"fixture",recipe_sha:"a".repeat(40),source_sha:"b".repeat(40),destination_repository:"Znect-god/znect-build",destination_branch:"ci-reports",bridge_origin:"https://znect-ci-bridge.znect699.workers.dev",expires_at:"2026-12-10T10:00:00.000Z",recipient_spki:publicBytes.toString("base64"),recipient_sha256:hash(publicBytes)};
+ const a={id:old,annotations:{"workers/tag":G.baseline_source},compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1",bindings:[...secrets.map(name=>({name,type:"secret_text",text:"never_include_secret"})),{name:grantName,type:"plain_text",text:JSON.stringify(g)},{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],exports:{BuildEventStore:{type:"durable-object",storage:"sqlite",state:"created"}}};
  const code=Buffer.alloc(100001,65),p=payload(a,code),id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",b={...a,id,annotations:p.annotations,main_module:"index.js",modules:p.modules,migration_tag:null,exports:{...a.exports,default:{type:"worker"},ZnectNativeReadV2:{type:"worker"}}};
  let n=0;const check=f=>{f();n++;};
- check(()=>assert.equal(p.bindings.length,10));check(()=>assert(p.bindings.every(x=>x.type==="inherit"&&x.version_id===old)&&!JSON.stringify(p).includes("never_include_secret")&&!p.migrations&&!p.exports));check(()=>assert.equal(confirm(a,b,id,code),true));
+ check(()=>assert.equal(p.bindings.length,11));check(()=>assert(p.bindings.every(x=>x.type==="inherit"&&x.version_id===old)&&!JSON.stringify(p).includes("never_include_secret")&&!p.migrations&&!p.exports));check(()=>assert.equal(confirm(a,b,id,code),true));
  check(()=>assert.equal(confirm(a,{...b,exports:a.exports},id,code),false));
  check(()=>assert.throws(()=>confirm(a,{...b,exports:{...b.exports,Unexpected:{type:"worker"}}},id,code),/entrypoint_change/));
  check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.map(x=>x.name==="EVENT_STORE"?{...x,namespace_id:"b".repeat(32)}:x)},id,code),/bindings_changed/));
@@ -76,6 +84,10 @@ function selfTest(){
  check(()=>assert.throws(()=>confirm(a,{...b,modules:[{...b.modules[0],content_base64:"YQ=="}]},id,code),/module_changed/));
  check(()=>assert.throws(()=>parse({...G,prepared_sha:"a".repeat(40),extra:true}),/grant_denied/));
  check(()=>assert.throws(()=>allocation({deployments:[{id:G.baseline_deployment,versions:[{version_id:old,percentage:0}]}]}),/allocation_drift/));
+ check(()=>assert(p.bindings.some(x=>x.name===grantName&&x.type==="inherit")&&!JSON.stringify(p).includes(g.recipient_spki)));
+ check(()=>assert.throws(()=>payload({...a,bindings:a.bindings.filter(x=>x.name!==grantName)},code),/binding_inventory/));
+ check(()=>assert.throws(()=>payload({...a,bindings:a.bindings.map(x=>x.name===grantName?{...x,text:JSON.stringify({...g,expires_at:"2026-12-11T10:00:00.000Z"})}:x)},code),/existing_grant_changed/));
+ check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.map(x=>x.name===grantName?{...x,text:JSON.stringify({...g,product_id:"changed"})}:x)},id,code),/bindings_changed/));
  console.log("NATIVE_OWNER_UPLOAD_FIXTURES "+n+"/"+n+" PASS");
 }
 const dir=()=>{need(typeof process.env.RUNNER_TEMP==="string"&&process.env.RUNNER_TEMP.startsWith("/"),"runner_temp");return join(process.env.RUNNER_TEMP,"cibridge-native-owner-relay-diagnostics");};
