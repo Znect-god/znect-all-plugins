@@ -61,6 +61,22 @@ async function readJson(r,cap,signal,token){
   return {value,bytes:used};
  }finally{if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
 }
+// Read bounded metadata from an existing authenticated Web API route. The
+// caller supplies the same exact HTTPS origin; no provider URL is followed.
+export async function readAuthorizedBridgeJson({origin,path,params,token,signal,fetcher=globalThis.fetch,cap=524288}){
+ if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
+ let u;try{u=new URL(origin);}catch{deny("invalid_origin");}
+ if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash||!int(cap,1,524288)||!signal||typeof fetcher!=="function")deny("invalid_origin");
+ if(typeof path!=="string"||!/^\/api\/v1\/(?:runs|jobs)\/[a-f0-9-]{36}(?:\/(?:tests|artifacts))?$/.test(path)||!(params instanceof URLSearchParams))deny("invalid_scope");
+ const url=u.origin+path+"?"+params.toString();
+ if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+ live(signal);let r;
+ try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal}),signal,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
+ try{live(signal);}catch(e){discard(r);throw e;}
+ if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
+ if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===409)deny("snapshot_changed");if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,5}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");deny("bridge_response_unavailable");}
+ return (await readJson(r,cap,signal,token)).value;
+}
 function pageShape(v,scope,t,offset,maxChars,prior){
  if(!record(v)||v.project_id!==scope.projectId||v.connection_id!==scope.connectionId||v.read_only!==true||v.data_trust!=="untrusted_ci_output")deny("scope_mismatch");
  let r=v;
