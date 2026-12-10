@@ -1,6 +1,6 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
 import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
-import {parseSealedGrant,admitSealedGrant,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
+import {parseSealedGrant,selectSealedGrant,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
 import {publishMultipart,validateMultipartEnvelope} from "./sealed-relay-v2.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
@@ -58,9 +58,9 @@ export function parseRelayPolicy(raw){
 }
 export function parseRelayRequest(raw,policy,now){
  const q=parse(raw,4096);
- if(!Number.isFinite(now)||!exact(q,["version","request_id","route_id","target","recipe_sha","recipe_branch","not_before","expires_at"],["run_id","source_sha","product_id","source_repository","source_ref","source_path","build_request_id"])||
+ if(!Number.isFinite(now)||!exact(q,["version","request_id","route_id","target","recipe_sha","recipe_branch","not_before","expires_at"],["run_id","source_sha","product_id","source_repository","source_ref","source_path","build_request_id","sealed_session_id"])||
    q.version!==1||!matches(REQ,q.request_id)||!matches(ID,q.route_id)||!matches(ID,q.target)||!matches(SHA,q.recipe_sha)||!branch(q.recipe_branch)||
-   (q.run_id!==undefined&&!matches(UUID,q.run_id))||(q.source_sha!==undefined&&!matches(SHA,q.source_sha)))fail();
+   (q.run_id!==undefined&&!matches(UUID,q.run_id))||(q.source_sha!==undefined&&!matches(SHA,q.source_sha))||(q.sealed_session_id!==undefined&&(!matches(REQ,q.sealed_session_id)||!matches(UUID,q.run_id))))fail();
  const route=policy.routes.find(x=>x.id===q.route_id);
  if(!route||!validProductRequest(route,q)||!route.targets.includes(q.target)||!(route.branch_prefixes.some(x=>q.recipe_branch.startsWith(x))||route.branches?.includes(q.recipe_branch)))fail();
  const start=Date.parse(q.not_before),end=Date.parse(q.expires_at);
@@ -126,7 +126,7 @@ export async function selectConfiguredRun(ctx,now,data,resolveRevision){
  */
 export async function prepareRelayRequest(policyRaw,intentRaw,receiptRaw,now){
  const policy=parseRelayPolicy(policyRaw),intent=parse(intentRaw,4096),receipt=parse(receiptRaw,65536);
- if(!Number.isFinite(now)||!exact(intent,["request_id","route_id","target","recipe_sha","recipe_branch","run_id","expires_at"],["source_sha","product_id","source_repository","source_ref","source_path","build_request_id"])||
+ if(!Number.isFinite(now)||!exact(intent,["request_id","route_id","target","recipe_sha","recipe_branch","run_id","expires_at"],["source_sha","product_id","source_repository","source_ref","source_path","build_request_id","sealed_session_id"])||
     !matches(UUID,intent.run_id)||!exact(receipt,["project","connection","project_slug","run","pipeline"],["values"]))fail();
  const route=policy.routes.find(x=>x.id===intent.route_id);
  if(!route||!scopeOK(receipt,route)||receipt.connection?.id!==route.connection_id||
@@ -426,7 +426,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  onStage("inbox_validate");
  const ctx=parseRelayRequest(await readFile(q,inbox,4096),policy,now);
  if(!ctx||!active(ctx))return expired;
- const sealed=admitSealedGrant(grant,ctx);
+ const sealed=selectSealedGrant(grant,ctx,policy,now);
  if(sealed&&typeof readFullReport!=="function")throw Error("sealed_report_transport_unavailable");
  // This callback must verify the route against the host's provider registry, not the inbox.
  onStage("route_registry");
@@ -441,6 +441,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  onStage("report_read");
  const prior=await call("/contents/"+path+suffix);
  if(prior.status===200){
+  if(ctx.request.sealed_session_id!==undefined){await discard(prior);throw Error("sealed_session_request_collision");}
   onStage("report_existing_validate");
   if(!existingMatches(JSON.parse(await readFile(prior,path,65536)),ctx))throw Error("Configured relay existing report mismatch.");
   if(!active(ctx))return expired;
