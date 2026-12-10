@@ -118,6 +118,11 @@ export function verifyDetails(v,id,inventory){
  need(unique.length>0&&unique.length<=24,'full_step_log_scope_limit');
  return {digest:digest(keys.sort((a,b)=>canon(a).localeCompare(canon(b)))),streams:unique,failed_jobs:failed,failed_actions:actions};
 }
+// Match the shipping observed-log-client's v2 protocol: scopeKey is itself JSON text.
+function logSnapshotHasher(s){
+ const scopeKey=JSON.stringify([scope.project_id,scope.connection_id,s.job_id,s.step_num,s.execution,s.stream]);
+ return createHash('sha256').update('cibridge-log-v2\0'+JSON.stringify(scopeKey)+'\0');
+}
 async function checkReportWith(c,id){
  need(uuid.test(id??''),'target_not_pinned');const qs=new URLSearchParams(scope).toString();
  const web=verifyInventory(await c.call('/api/v1/runs/'+id+'?'+qs,c.web),id),mcp=verifyInventory(await c.rpc('get_run_details',{...scope,run_id:id}),id);
@@ -129,7 +134,7 @@ async function checkReportWith(c,id){
  let units=0,streamCount=0;const receipts=[];
  for(const s of a.streams){
   const args={...scope,...s,view:'range',log_version:2,max_chars:30000};
-  const scan=async mode=>{let offset=0,snapshot=null,total=null,lines=null;const h=createHash('sha256').update('cibridge-log-v2\0'+JSON.stringify([scope.project_id,scope.connection_id,s.job_id,s.step_num,s.execution,s.stream])+'\0');
+  const scan=async mode=>{let offset=0,snapshot=null,total=null,lines=null;const h=logSnapshotHasher(s);
    for(let page=0;page<4;page++){
     const q={...args,offset,...(snapshot?{snapshot}:{})};const {job_id,...params}=q;
     const r=mode==='web'?await c.call('/api/v1/jobs/'+job_id+'/logs?'+new URLSearchParams(params),c.web):await c.rpc('get_job_logs',q);
@@ -253,7 +258,20 @@ async function selfTest(){
  assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,migrations:{new_classes:['Other']}}));
  assert.throws(()=>candidateBindings(oa,nb,ox,{...ny,bindings:binding.map(b=>b.name==='EVENT_STORE'?{...b,namespace_id:'b'.repeat(32)}:b)}));
  assert.throws(()=>candidateBindings(oa,{...nb,resources:{...nb.resources,script_runtime:{...rt,compatibility_flags:[]}}},ox,ny));
- console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (existing stage, propagation, independent rollback, 6 metadata checks)');
+ // Independent v2 producer-format fixture, including empty and paginated Unicode streams.
+ for(const stream of ['stdout','stderr']){
+  const s={job_id:c,step_num:0,execution:0,stream};
+  const key=JSON.stringify([scope.project_id,scope.connection_id,c,0,0,stream]);
+  for(const chunks of [[],['line\n'],['first\n','😀 second\n']]){
+   const expected=createHash('sha256').update('cibridge-log-v2\0'+JSON.stringify(key)+'\0'+chunks.join('')+'\0'+'0').digest('hex');
+   const legacy=createHash('sha256').update('cibridge-log-v2\0'+key+'\0'+chunks.join('')+'\0'+'0').digest('hex');
+   const actual=logSnapshotHasher(s);for(const chunk of chunks)actual.update(chunk);
+   assert.equal(actual.update('\0'+'0').digest('hex'),expected);assert.notEqual(legacy,expected);
+   assert.notEqual(logSnapshotHasher({...s,step_num:1}).update(chunks.join('')).update('\0'+'0').digest('hex'),expected);
+   assert.notEqual(logSnapshotHasher(s).update(chunks.join('')+'!').update('\0'+'0').digest('hex'),expected);
+  }
+ }
+ console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (existing stage, propagation, independent rollback, 6 metadata checks, v2 snapshot encoding)');
 }
 async function bounded(r,max=1000000){const chunks=[];let n=0;for await(const x of r.body){n+=x.length;need(n<=max,'response_limit');chunks.push(x);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
 async function main(){
