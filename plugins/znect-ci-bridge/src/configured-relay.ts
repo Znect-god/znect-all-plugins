@@ -2,9 +2,8 @@
 import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest,type ConfiguredRelayStage} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,createScopedRelayReadContext,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
-import {readBoundedJson,discardResponseBody,redactKnownSecrets} from "./security";
-import {createStreamLogProjection} from "./large-log";
-import {Buffer} from "node:buffer";
+import {readBoundedJson,discardResponseBody} from "./security";
+import {createRelayWholeLogProjection} from "./large-log";
 import {NetworkBudget} from "./network-budget";
 
 export interface ConfiguredRelayEnv extends ReadApiEnv {
@@ -103,20 +102,12 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       if(!c||c.scope.projectId!==route.project_id||c.scope.connectionId!==route.connection_id||c.budget!==providerBudget)throw Error("sealed_job_identity");
       const job=await c.adapter.getJob(c.scope,j.job_id);
       if(job.id!==j.job_id||job.projectId!==route.project_id||job.workflowId!==j.workflow_id||!job.steps?.some(e=>e.execution===execution&&e.actions.some(a=>a.stepNumber===step)))throw Error("sealed_job_identity");
-      let bytes=0,pending="";const blocks:string[]=[];
       const key=JSON.stringify([route.project_id,route.connection_id,j.job_id,step,execution,stream]);
-      const projection=createStreamLogProjection({version:2,view:"range",maxChars:256,offset:0},key,readEnv,part=>{
-        // Match the existing second redaction gate; never export a changed snapshot.
-        if(redactKnownSecrets(part,readEnv)!==part)throw Error("sealed_content_rejected");
-        bytes+=Buffer.byteLength(part);
-        if(bytes>25*1024*1024)throw Error("sealed_report_size_limit");
-        pending+=part;if(pending.length>=65536){blocks.push(pending);pending="";}
-      });
+      const projection=createRelayWholeLogProjection(key,readEnv);
       const result=await c.adapter.consumeJobLog(c.scope,j.job_id,{step,execution,stream},chunk=>projection.accept(chunk));
       const meta=projection.finish(result.truncated);
-      if(result.truncated||meta.source_truncated||providerBudget.snapshot().limit_reached)throw Error("sealed_log_incomplete");
-      blocks.push(pending);
-      return {...meta,observed_end_reached:true,job_id:j.job_id,project_id:route.project_id,connection_id:route.connection_id,step_num:step,execution,stream,read_only:true,data_trust:"untrusted_ci_output",text:blocks.join(""),network_budget:providerBudget.snapshot()};
+      if(providerBudget.snapshot().limit_reached)throw Error("sealed_log_incomplete");
+      return {...meta,job_id:j.job_id,project_id:route.project_id,connection_id:route.connection_id,step_num:step,execution,stream,read_only:true,data_trust:"untrusted_ci_output",network_budget:providerBudget.snapshot()};
     };
     const legacy=async(id:string,values=false):Promise<unknown>=>{
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))throw Error("Configured relay provider identity mismatch.");
