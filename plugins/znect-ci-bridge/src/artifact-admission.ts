@@ -34,7 +34,8 @@ type ArtifactLease={owner:string;id:string;expires:number;reserved?:number};
 type ArtifactQuotaState={day:number;global:ArtifactCounter;owners:Record<string,ArtifactCounter>;leases:ArtifactLease[]};
 const freshArtifactCounter=():ArtifactCounter=>({starts:0,bytes:0});
 export class PublicQuotaStore {
- constructor(private state:DurableObjectState,private readonly artifactPolicy:"public"|"owner"="public"){}
+ constructor(private state:DurableObjectState){}
+ protected get dailyArtifactLimited():boolean{return true;}
  async fetch(request:Request):Promise<Response>{
   const kind=new URL(request.url).pathname.slice(1);
   if(kind==="oauth-storage-v1")return oauthStorageRequest(this.state,request,boundedQuotaJson);
@@ -109,7 +110,7 @@ export class PublicQuotaStore {
    const limits=PUBLIC_ARTIFACT_LIMITS,ownerCounter=state.owners[owner]??freshArtifactCounter();
    // Only a private deployment's server-selected class can exempt daily totals.
    // Retain prior counters and existing leases for live upgrade/rollback.
-   const dailyLimited=this.artifactPolicy==="public";
+   const dailyLimited=this.dailyArtifactLimited;
    const dayRetry=(day+1)*86400000-now;
    if(kind==="artifact-acquire"){
     if(existing)return json({error:"lease_conflict"},409);
@@ -138,7 +139,7 @@ export class PublicQuotaStore {
 // Export only from private deployment entrypoints. Public worker retains
 // PublicQuotaStore's default policy. No caller-supplied role or quota switch.
 export class OwnerArtifactQuotaStore extends PublicQuotaStore {
- constructor(state:DurableObjectState){super(state,"owner");}
+ protected override get dailyArtifactLimited():boolean{return false;}
 }
 
 export function artifactTransferRoute(request:Request):boolean{
