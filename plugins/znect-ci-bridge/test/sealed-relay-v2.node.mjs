@@ -7,7 +7,7 @@ import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
 import {createHash,generateKeyPairSync,privateDecrypt,createDecipheriv,constants} from "node:crypto";
 import {parseSealedGrant,collectSealedReport,selectSealedGrant,sealedPolicyDigest,sessionReportRequestId,validateSealedSessionPolicy} from "../scripts/sealed-relay.mjs";
-import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay,prepareSessionRelayRequest} from "../scripts/configured-relay.mjs";
+import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay,prepareSessionRelayRequest,ownerArtifactSessionAvailable,readActiveOwnerArtifactReport} from "../scripts/configured-relay.mjs";
 import {measureMultipart,sealMultipart,publishMultipart,PART_BYTES,jsonFragments} from "../scripts/sealed-relay-v2.mjs";
 import {canonicalEvidence,deriveSealedEvidence} from "../scripts/sealed-report-evidence.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -173,4 +173,34 @@ test("existing CLI prepares session request from trusted receipt without recipie
   assert.equal(q.request_id,sessionReportRequestId(g.session_id,x.route.id,x.f.q.recipe_sha,x.f.q.run_id));assert.equal(q.not_before,r.run.createdAt);assert.equal(q.expires_at,g.expires_at);assert.equal(q.product_id,x.f.q.product_id);assert.equal(q.source_sha,x.f.q.source_sha);assert.equal(q.sealed_session_id,g.session_id);assert.ok(!p.stdout.includes(g.recipient_spki));assert.ok(!p.stdout.includes(g.recipient_sha256));
   const bad={...g,policy_sha256:"0".repeat(64)};writeFileSync(args[3],JSON.stringify(bad));const deny=spawnSync(process.execPath,args,{encoding:"utf8",timeout:10000});assert.notEqual(deny.status,0);assert.equal(deny.stdout,"");
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("owner binary authorization requires active session and the exact private published encrypted report",async()=>{
+ const x=sessionFixture(),f=x.f,q=await x.prepare(),ctx=parseRelayRequest(JSON.stringify(q),x.policy,f.now),grant=selectSealedGrant(x.g,ctx,x.policy,f.now);
+ const payload=await collectSealedReport(grant,ctx,f.selected,f.read,()=>true,[],{readWholeLog:f.readWholeLog});
+ const envelope=await sealMultipart(grant,ctx,payload,measureMultipart(payload),async()=>{},()=>true);
+ const manifest="ci-reports/v2/"+q.route_id+"/"+q.request_id+".sealed-v2/manifest.json",inbox="ci-reports/relay-request-v2.json",calls=[];
+ const file=(path,value)=>{const b=Buffer.from(JSON.stringify(value)+"\n");return Response.json({type:"file",path,encoding:"base64",sha:gitSha(b),size:b.length,content:b.toString("base64")});};
+ let mode="ok";
+ const fetchImpl=async(url,o)=>{
+  const u=new URL(url),base="/repos/"+ctx.destination.repository;assert.equal(u.origin,"https://api.github.com");assert.ok(u.pathname.startsWith(base));assert.equal(o.method,"GET");assert.equal(o.redirect,"manual");calls.push(u.pathname);
+  const p=u.pathname.slice(base.length);
+  if(p==="")return Response.json({full_name:ctx.destination.repository,private:mode!=="public",visibility:mode==="public"?"public":"private",archived:false,default_branch:"main"});
+  if(p==="/branches/"+ctx.destination.branch)return Response.json({name:mode==="branch"?"foreign":ctx.destination.branch});
+  assert.equal(u.searchParams.get("ref"),ctx.destination.branch);
+  if(p==="/contents/"+inbox)return file(inbox,mode==="inbox"?{...q,run_id:uid(9)}:q);
+  assert.equal(p,"/contents/"+manifest);
+  if(mode==="missing")return new Response(null,{status:404});
+  if(mode==="redirect")return new Response(null,{status:302,headers:{location:"https://other.invalid"}});
+  return file(manifest,mode==="header"?{...envelope,header:{...envelope.header,run_id:uid(9)}}:envelope);
+ };
+ const opts={policyRaw:JSON.stringify(x.policy),grantRaw:JSON.stringify(x.g),origin:x.g.bridge_origin,now:f.now,githubToken:"synthetic-publisher-credential",signal:new AbortController().signal,fetchImpl};
+ assert.equal(ownerArtifactSessionAvailable(opts.policyRaw,opts.grantRaw,opts.origin,opts.now),true);
+ assert.equal(ownerArtifactSessionAvailable(opts.policyRaw,JSON.stringify(f.grant),opts.origin,opts.now),false);
+ const a=await readActiveOwnerArtifactReport(opts);assert.deepEqual(a.request,q);assert.equal(a.manifest_sha256,envelope.manifest_sha256);assert.equal(calls.length,4);
+ for(const wrong of ["public","branch","inbox","missing","redirect","header"]){mode=wrong;await assert.rejects(readActiveOwnerArtifactReport(opts));}
+ const before=calls.length;
+ for(const patch of [{origin:"https://other.invalid"},{now:Date.parse(x.g.expires_at)},{grantRaw:JSON.stringify(f.grant)},{policyRaw:JSON.stringify(f.policy)},{signal:AbortSignal.abort()}])await assert.rejects(readActiveOwnerArtifactReport({...opts,...patch}));
+ assert.equal(calls.length,before);
 });
