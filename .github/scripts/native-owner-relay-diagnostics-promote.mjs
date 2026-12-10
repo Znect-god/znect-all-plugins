@@ -8,10 +8,10 @@ import {pathToFileURL} from 'node:url';
 import {cloud,fingerprint,client,secretNames} from '../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs';
 import {inspectHosted,verifyChecks,githubReader} from '../../plugins/znect-ci-bridge/deploy/public/build.mjs';
 import {derive} from '../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs';
-const request='native-owner-workflow-pagination-promote-20261210-03',op='native_workflow_pagination_promote';
+const request='native-owner-strict-report-promote-20261210-01',op='native_workflow_pagination_promote';
 const path='.github/znect-cloudflare-request.json',repo='Znect-god/znect-all-plugins',branch='ci-bridge-2.0';
-const old='ea905d2b-6bf5-4be6-a9cc-085f66432a27',next='0a1f3360-62b6-4eb4-ae04-1390be450c91',initial='cea8d97e-1b28-44ea-a51b-c2c26a499794';
-const oldSource='cefe6dcfb415f72a2e8897909917331d15a4b9ec',source='b7132f79e2f02f730ad2aabcc2b5972a6a48febc',publicSource='41eaae218266f994867aa947437d132e7a9634ee';
+const old='ea905d2b-6bf5-4be6-a9cc-085f66432a27',next='4f37eab5-81fb-4e6a-869f-f640c8818ead',initial='9212317f-3da4-40e1-9402-39dbd1ab0eb7';
+const oldSource='cefe6dcfb415f72a2e8897909917331d15a4b9ec',source='ca2e52347479935db55c75f93d4a76f70b2e5bb7',publicSource='41eaae218266f994867aa947437d132e7a9634ee';
 const publicVersion='85085097-6be5-4b83-879b-da18f76e1039',publicDeployment='741c6ebd-bb77-4e0f-b3da-b6835e56f5af';
 const name='znect-ci-bridge',origin='https://znect-ci-bridge.znect699.workers.dev',publicOrigin='https://znect-ci-bridge-public-candidate.znect699.workers.dev';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -88,13 +88,63 @@ export function verifyInventory(v,id,{workflow=WORKFLOW,job=JOB}={}){
  }
  need(jobs.size>0,'report_jobs_empty');need(known,'known_job_missing');return {keys:keys.sort((a,b)=>a[0].localeCompare(b[0])),workflows:seen.size,jobs:jobs.size};
 }
+// Compare the entire strict failure report, without publishing any provider output.
+export function verifyDetails(v,id,inventory){
+ need(v?.run?.id===id&&v.run.projectId===scope.project_id&&v.run.providerPhase==='ended'&&v.run.status==='failed'&&v.project?.id===scope.project_id&&v.project.provider==='circleci'&&v.connection?.id===scope.connection_id&&v.connection.provider==='circleci','diagnostic_identity');
+ const d=v.diagnostics_summary,ws=v.workflows;
+ need(v.response_truncated!==true&&v.diagnostics_mode===undefined&&v.workflows_status===undefined&&Array.isArray(ws)&&ws.length===inventory.workflows&&d?.workflows_total===ws.length&&d.workflows_inspected===ws.length&&d.workflows_truncated===false&&d.jobs_truncated===false&&v.network_budget?.limit_reached===false,'diagnostic_inventory_incomplete');
+ const keys=[],streams=[],seen=new Set();let failed=0,actions=0,known=false;
+ for(const r of ws){
+  const wid=r.workflow?.id,k=inventory.keys.find(x=>x[0]===wid);
+  need(k&&r.workflow.runId===id&&!seen.has(wid)&&r.jobs_total===k[1].length&&r.jobs_inspected===r.jobs_total&&r.jobs_truncated===false&&Array.isArray(r.failed_jobs)&&r.failed_jobs_total===r.failed_jobs.length,'diagnostic_workflow_incomplete');seen.add(wid);
+  const jobs=new Set();
+  for(const f of r.failed_jobs){
+   const j=f.job;
+   need(k[1].includes(j?.id)&&!jobs.has(j.id)&&j.projectId===scope.project_id&&j.workflowId===wid&&(j.runId===undefined||j.runId===id),'diagnostic_job_identity');jobs.add(j.id);
+   need(f.job_detail_status==='available'&&Array.isArray(j.steps)&&j.steps.length>0,'strict_job_detail_unavailable');
+   need(Array.isArray(f.failed_steps)&&Array.isArray(f.failed_step_logs)&&f.failed_step_logs_status==='available','strict_failed_logs_unavailable');
+   need(['available','empty','none_found'].includes(f.test_results_status)&&['available','none_found'].includes(f.report_artifacts_status)&&Array.isArray(f.report_artifacts)&&f.test_summary?.incomplete===false,'strict_tests_or_artifacts_incomplete');
+   const expected=f.failed_steps.flatMap(s=>s.actions.map(a=>[s.execution,a.stepNumber]));
+   need(expected.length>0&&expected.length===f.failed_step_logs.length&&new Set(expected.map(x=>canon(x))).size===expected.length,'strict_failed_action_count');
+   const logs=f.failed_step_logs.map(l=>{need(expected.some(x=>x[0]===l.execution&&x[1]===l.step_num)&&typeof l.stdout==='string'&&typeof l.stderr==='string'&&![l.stdout,l.stderr].some(t=>t==='Unable to retrieve this output stream.'||t.includes('[TRUNCATED')),'strict_log_content_incomplete');return [l.execution,l.step_num,digest(l.stdout),digest(l.stderr)];});
+   need(new Set(logs.map(x=>canon(x.slice(0,2)))).size===logs.length,'strict_log_duplicate');
+   for(const s of j.steps){need(Number.isSafeInteger(s.execution)&&s.execution>=0&&Array.isArray(s.actions),'step_identity');for(const a of s.actions){need(Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000,'action_identity');for(const stream of ['stdout','stderr'])streams.push({job_id:j.id,step_num:a.stepNumber,execution:s.execution,stream});}}
+   failed++;actions+=expected.length;if(wid===WORKFLOW&&j.id===JOB)known=true;
+   keys.push([wid,j.id,logs.sort((a,b)=>canon(a).localeCompare(canon(b))),f.test_results_status,digest(f.test_results??''),f.report_artifacts_status,f.report_artifacts.map(a=>[a.path??'',a.execution??null,digest(a.content??'')]).sort((a,b)=>canon(a).localeCompare(canon(b)))]);
+  }
+ }
+ need(known&&failed===d.failed_jobs_inspected&&actions===d.log_actions_inspected&&d.incomplete===false&&d.report_data_incomplete===false&&d.failed_job_limit_reached===false&&d.log_action_limit_reached===false&&d.report_artifact_limit_reached===false,'strict_diagnostic_incomplete');
+ const unique=[...new Map(streams.map(s=>[canon(s),s])).values()].sort((a,b)=>canon(a).localeCompare(canon(b)));
+ need(unique.length>0&&unique.length<=24,'full_step_log_scope_limit');
+ return {digest:digest(keys.sort((a,b)=>canon(a).localeCompare(canon(b)))),streams:unique,failed_jobs:failed,failed_actions:actions};
+}
 async function checkReportWith(c,id){
  need(uuid.test(id??''),'target_not_pinned');const qs=new URLSearchParams(scope).toString();
  const web=verifyInventory(await c.call('/api/v1/runs/'+id+'?'+qs,c.web),id),mcp=verifyInventory(await c.rpc('get_run_details',{...scope,run_id:id}),id);
  need(canon(web.keys)===canon(mcp.keys),'web_mcp_inventory_mismatch');
- return {workflows:web.workflows,jobs:web.jobs,inventory_digest:digest(web.keys),web:true,mcp:true,complete_inventory:true,full_original_logs_verified:false};
+ const a=verifyDetails(await c.call('/api/v1/diagnostics/'+id+'?'+qs,c.web),id,web),b=verifyDetails(await c.rpc('diagnose_run',{...scope,run_id:id}),id,mcp);
+ need(canon(a)===canon(b),'web_mcp_diagnostic_mismatch');
+ // Use the existing range protocol. Read each stream to its verified observed
+ // end, compare exact redacted content and snapshot between Web and MCP.
+ let units=0,streamCount=0;const receipts=[];
+ for(const s of a.streams){
+  const args={...scope,...s,view:'range',log_version:2,max_chars:30000};
+  const scan=async mode=>{let offset=0,snapshot=null,total=null,lines=null;const h=createHash('sha256').update('cibridge-log-v2\0'+JSON.stringify([scope.project_id,scope.connection_id,s.job_id,s.step_num,s.execution,s.stream])+'\0');
+   for(let page=0;page<4;page++){
+    const q={...args,offset,...(snapshot?{snapshot}:{})};const {job_id,...params}=q;
+    const r=mode==='web'?await c.call('/api/v1/jobs/'+job_id+'/logs?'+new URLSearchParams(params),c.web):await c.rpc('get_job_logs',q);
+    need(r.project_id===scope.project_id&&r.connection_id===scope.connection_id&&r.job_id===s.job_id&&r.step_num===s.step_num&&r.execution===s.execution&&r.stream===s.stream&&r.log_view_version===2&&r.view==='range'&&r.read_only===true&&r.coordinate_space==='normalized_redacted_utf16'&&r.source_truncated===false&&r.coverage==='provider_response_eof'&&r.provider_full_log_verified===false&&/^[a-f0-9]{64}$/.test(r.snapshot??'')&&Number.isSafeInteger(r.observed_utf16_units)&&r.observed_utf16_units>=0&&Number.isSafeInteger(r.observed_lines),'log_view_incomplete');
+    if(snapshot===null){snapshot=r.snapshot;total=r.observed_utf16_units;lines=r.observed_lines;}need(r.snapshot===snapshot&&r.observed_utf16_units===total&&r.observed_lines===lines&&r.offset===offset&&typeof r.output==='string'&&r.output.isWellFormed()&&r.output.length<=30000&&r.end_offset===offset+r.output.length&&r.end_offset<=total,'log_snapshot_mismatch');
+    h.update(r.output);offset=r.end_offset;
+    if(offset===total){need(r.observed_end_reached===true&&r.next_offset===null&&h.update('\0'+'0').digest('hex')===snapshot,'log_integrity_failed');return {snapshot,units:total,lines};}
+    need(r.observed_end_reached===false&&r.next_offset===offset&&r.output.length>0,'log_continuation_invalid');
+   }throw Error('log_page_limit');
+  };
+  const x=await scan('web'),y=await scan('mcp');need(canon(x)===canon(y),'web_mcp_log_mismatch');units+=x.units;streamCount++;receipts.push([s,x]);
+ }
+ return {workflows:web.workflows,jobs:web.jobs,inventory_digest:digest(web.keys),diagnostic_digest:a.digest,failed_jobs:a.failed_jobs,failed_actions:a.failed_actions,log_streams:streamCount,log_units:units,log_digest:digest(receipts),web:true,mcp:true,complete_inventory:true,complete_diagnostics:true,complete_observed_logs:true,full_original_logs_verified:false};
 }
-export async function promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause,checkReport,prepareReport}){
+export async function promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause,checkReport,prepareReport,baselineDefect=async()=>null}){
  const result={activated:false,preview_verified:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight',resumed_existing_stage:false,preview_report_verified:false,active_report_verified:false};
  let owned=null,allocation=null,attempted=false,writeUncertain=false;
  const read=async()=>{const d=(await get('/deployments?per_page=1')).deployments?.[0];need(uuid.test(d?.id??'')&&Array.isArray(d.versions),'allocation_invalid');return d;};
@@ -119,10 +169,15 @@ export async function promote({get,checkMetadata,checkOld,probe,publicCheck,obse
  try{
   guard();await verify();await requireState(initial,rows(old));owned=initial;allocation=rows(old);
   await checkOld();await checkMetadata(false);await publicCheck();await requireState(initial,rows(old));const before=await probe(null);await prepareReport();
+  const baseline=await baselineDefect();
   guard();await verify();result.phase='stage';await move(stage);await own();
   result.phase='preview';result.stage_deployment=owned;
-  const start=Date.now();const p=await probe(next);need(canon(p)===canon(before),'preview_scope_changed');const pre=await checkReport(next);need(pre.complete_inventory===true,'preview_report_incomplete');result.preview_report_verified=true;result.preview_report=pre;await own();
-  need(await observe(start,Date.now()),'preview_version_unconfirmed');
+  const start=Date.now();const p=await probe(next);need(canon(p)===canon(before),'preview_scope_changed');const pre=await checkReport(next);need(pre.complete_inventory===true&&pre.complete_diagnostics===true&&pre.complete_observed_logs===true,'preview_report_incomplete');result.preview_report_verified=true;result.preview_report=pre;await own();
+  // The 0%-candidate response must differ from the same exact old-only request,
+  // with the old failure reproduced on both sides. Otherwise require telemetry.
+  const afterBaseline=baseline?await baselineDefect():null;
+  if(baseline&&afterBaseline===baseline){result.attribution_method='controlled_version_differential';result.baseline_defect=baseline;}
+  else{need(await observe(start,Date.now()),'preview_version_unconfirmed');result.attribution_method='version_telemetry';}
   result.preview_verified=true;
   guard();await verify();await own();result.phase='promotion';await move(rows(next));await own();await pause();
   const after=await probe(null);need(canon(after)===canon(before),'active_scope_changed');const post=await checkReport(null);need(post.complete_inventory===true&&canon(post)===canon(pre),'active_report_changed');result.active_report_verified=true;result.active_report=post;await publicCheck();await own();
@@ -155,9 +210,10 @@ export function eventMatch(d,from,to,matchReport=reportPath){
 async function selfTest(){
  const a='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',c='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
  const run=async(mode)=>{let state={id:initial,versions:rows(old)},writes=0,stale=null;
- const r=await promote({get:async(p,body)=>{if(!body){if(stale){const s=stale;stale=null;return {deployments:[s]};}return {deployments:[state]};}writes++;if(mode==='unknown_write')throw Error('fixture_unknown_write');if(mode==='stale_read')stale=state;state={id:[a,b,c][writes-1],versions:body.versions};return {id:state.id};},checkMetadata:async()=>{if(mode==='candidate_metadata_failure')throw Error('candidate_invalid');},checkOld:async()=>{},probe:async()=>({scope:'fixture'}),prepareReport:async()=>{if(mode==='no_target')throw Error('no_common_failed_terminal_run');},publicCheck:async()=>{},observe:async()=>mode!=='no_attribution',checkReport:async override=>{if(mode==='preview_report_failure'&&override||mode==='active_report_failure'&&!override)throw Error('fixture_report_failure');return {complete_inventory:true,workflows:1,jobs:1};},verify:async()=>{},guard:()=>{},pause:async()=>{}});
+ const r=await promote({get:async(p,body)=>{if(!body){if(stale){const s=stale;stale=null;return {deployments:[s]};}return {deployments:[state]};}writes++;if(mode==='unknown_write')throw Error('fixture_unknown_write');if(mode==='stale_read')stale=state;state={id:[a,b,c][writes-1],versions:body.versions};return {id:state.id};},checkMetadata:async()=>{if(mode==='candidate_metadata_failure')throw Error('candidate_invalid');},checkOld:async()=>{},probe:async()=>({scope:'fixture'}),prepareReport:async()=>{if(mode==='no_target')throw Error('no_common_failed_terminal_run');},publicCheck:async()=>{},observe:async()=>mode!=='no_attribution'&&mode!=='differential',baselineDefect:async()=>mode==='differential'?'workflow_inventory_missing_cursor':null,checkReport:async override=>{if(mode==='preview_report_failure'&&override||mode==='active_report_failure'&&!override)throw Error('fixture_report_failure');return {complete_inventory:true,complete_diagnostics:true,complete_observed_logs:true,workflows:1,jobs:1};},verify:async()=>{},guard:()=>{},pause:async()=>{}});
  return {r,writes,state};};
  let r=await run('ok');assert.equal(r.r.activated,true);assert.equal(r.writes,2);
+ r=await run('differential');assert.equal(r.r.activated,true);assert.equal(r.r.attribution_method,'controlled_version_differential');
  r=await run('stale_read');assert.equal(r.r.activated,true);assert.equal(r.writes,2);
  r=await run('unknown_write');assert.equal(r.r.manual_inspection_required,true);assert.equal(r.writes,1);
  r=await run('no_target');assert.equal(r.r.activated,false);assert.equal(r.writes,0);assert.equal(r.r.failure,'no_common_failed_terminal_run');
@@ -185,6 +241,10 @@ async function selfTest(){
  await assert.rejects(selectTarget('fixture-token',async(url,options)=>{calls++;assert.equal(url,'https://circleci.com/api/v2/workflow/'+WORKFLOW);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.headers['Circle-Token'],'fixture-token');return new Response('denied',{status:403});}),/provider_workflow_http_403/);
  assert.equal(calls,1);
  await assert.rejects(selectTarget('',async()=>{throw Error('unexpected_request');}),/provider_credential_unavailable/);
+ const dv={...fixture,workflows:[{workflow:{id:b,runId:a},jobs_total:1,jobs_inspected:1,jobs_truncated:false,failed_jobs_total:1,failed_jobs:[{job:{id:c,projectId:scope.project_id,workflowId:b,runId:a,steps:[{execution:0,actions:[{stepNumber:0}]}]},job_detail_status:'available',failed_steps:[{execution:0,actions:[{stepNumber:0}]}],failed_step_logs:[{execution:0,step_num:0,stdout:'x',stderr:'y'}],failed_step_logs_status:'available',test_results_status:'empty',report_artifacts_status:'none_found',report_artifacts:[],test_summary:{incomplete:false}}]}],diagnostics_summary:{...fixture.diagnostics_summary,failed_jobs_inspected:1,log_actions_inspected:1,report_data_incomplete:false,failed_job_limit_reached:false,log_action_limit_reached:false,report_artifact_limit_reached:false}};
+ const iv={keys:[[b,[c]]],workflows:1,jobs:1};
+ assert.throws(()=>verifyDetails(dv,a,iv),/strict_diagnostic_incomplete/);
+ assert.throws(()=>verifyDetails({...dv,diagnostics_summary:{...dv.diagnostics_summary,incomplete:true}},a,iv),/strict_diagnostic_incomplete/);
  const binding=[...secretNames.map(name=>({name,type:'secret_text'})),{name:'EVENT_STORE',type:'durable_object_namespace',class_name:'BuildEventStore',namespace_id:'a'.repeat(32)},{name:'MCP_RATE_LIMITER',type:'ratelimit',namespace_id:'2026111101',simple:{limit:60,period:60}}];
  const rt={compatibility_date:'2026-11-11',compatibility_flags:['nodejs_compat']};
  const oa={id:old,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},nb={id:next,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},ox={id:old,...rt,migration_tag:'v1',bindings:binding},ny={id:next,...rt,migration_tag:'v1',bindings:binding};
@@ -207,7 +267,7 @@ async function main(){
  const beta=async id=>{need([old,next].includes(id),'version_denied');const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+credentials.account+'/workers/workers/'+name+'/versions/'+id,{method:'GET',headers:{Authorization:'Bearer '+credentials.token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('beta_http_'+r.status);}const v=await bounded(r);need(v.success===true&&v.result?.id===id,'beta_identity');return v.result;};
  const checkMetadata=async(staged=true)=>{
   const [a,b,l,s,h,x,y]=await Promise.all([get('/versions/'+old),get('/versions/'+next),get('/versions?per_page=1'),get('/schedules'),get('/subdomain'),beta(old),beta(next)]);
-  need(a.id===old&&a.annotations?.['workers/tag']===oldSource&&b.id===next&&b.annotations?.['workers/tag']===source&&b.annotations?.['workers/message']==='native-owner-workflow-pagination-upload-20261210-02'&&l.items?.[0]?.id===next,'version_identity');
+  need(a.id===old&&a.annotations?.['workers/tag']===oldSource&&b.id===next&&b.annotations?.['workers/tag']===source&&b.annotations?.['workers/message']==='native-owner-strict-report-upload-20261210-01'&&l.items?.[0]?.id===next,'version_identity');
   const fp=candidateBindings(a,b,x,y,staged),etag=a.resources?.script?.etag;
   need(/^[a-f0-9]{64}$/i.test(etag??'')&&/^[a-f0-9]{64}$/i.test(b.resources?.script?.etag??'')&&etag!==b.resources.script.etag,'code_or_binding_identity');
   if(baseFingerprint===null){baseFingerprint=fp;baseEtag=etag;}need(fp===baseFingerprint&&etag===baseEtag,'baseline_drift');
@@ -232,9 +292,10 @@ async function main(){
   const body={queryId:'native-owner-diagnostics-preview',timeframe:{from,to:to+1000},dry:true,limit:50,view:'events',parameters:{filters:[filter('$workers.scriptName',name),filter('$workers.scriptVersion.id',next),filter('$workers.eventType','fetch')],filterCombination:'and'}};
   for(let i=0;i<4;i++){await pause();const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+credentials.account+'/workers/observability/telemetry/query',{method:'POST',headers:{Authorization:'Bearer '+credentials.token,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('telemetry_http_'+r.status);}const v=await bounded(r);need(v.success===true,'telemetry_rejected');if(eventMatch(v.result,from,to+1000,p=>reportPath(p)&&p.slice(13)===pinnedRun))return true;}return false;
  };
- const verify=async()=>need(await verifyChecks(source,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||''))===48411314741,'engineering_run_changed');
+ const verify=async()=>need(await verifyChecks(source,githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||''))===48484356314,'engineering_run_changed');
  const checkReport=override=>checkReportWith(client(origin,web,mcp,override??undefined),pinnedRun);
- const result=await promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause,checkReport,prepareReport});
+ const baselineDefect=async()=>{const c=client(origin,web,mcp);const qs=new URLSearchParams(scope).toString();try{verifyInventory(await c.call('/api/v1/runs/'+pinnedRun+'?'+qs,c.web),pinnedRun);return null;}catch(e){if(e.message==='workflow_inventory_missing_cursor')return e.message;throw e;}};
+ const result=await promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause,checkReport,prepareReport,baselineDefect});
  console.log('NATIVE_DIAGNOSTICS_PROMOTION '+JSON.stringify(result));if(!result.activated)process.exitCode=1;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error('NATIVE_DIAGNOSTICS_PROMOTION_FAILED '+safe(e));process.exitCode=1;});
