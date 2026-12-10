@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_full_report_activate",
-  "request_id": "native-owner-ai-r21-pro-activate-20261210-01"
+  "operation": "hold",
+  "reason": "AI-R21 activation run 48566181078 succeeded; verified active version 40ba1633-2327-4233-bedd-57210023f36f and historical Pro report HTTP 200; request retired."
 }
