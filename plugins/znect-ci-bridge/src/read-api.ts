@@ -2,8 +2,8 @@ import {diagnoseGithubRun,compareGithubRuns} from "./github-actions-diagnostics"
 import { readDiagnosticZip,allowedGithubDiagnosticTextPath } from "./github-actions-zip.mjs";
 import { GithubActionsMetadataReader, GithubActionsReadError, parseGithubActionsRunId, parseGithubActionsJobId } from "./providers/github-actions.mjs";
 import { resolveGithubActionsConnection } from "./github-actions-config.mjs";
-import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection } from "./large-log";
-import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget } from "./network-budget";
+import { LARGE_LOG_MAX_BYTES, LargeLogError, parseLargeLogOptions, inspectLargeLog, createStreamLogProjection, createRelayWholeLogProjection } from "./large-log";
+import { CircleCiRateLimitError, NetworkBudget, createStreamLogBudget, STREAM_LOG_MAX_BYTES } from "./network-budget";
 import {ArtifactCatalogError,parseArtifactCatalogOptions,projectArtifactCatalog} from "./artifact-catalog";
 // Internal, transport-neutral diagnostics. Call only after authenticating the caller.
 // Never expose this function directly as a network listener.
@@ -29,6 +29,7 @@ export interface ReadApiEnv extends SecretEnv {
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string;
   readEvents?: (projectId: string, after: number, limit: number) => Promise<Response>;
   artifactAdmission?:ArtifactTransferAdmission;
+  logExportAdmission?:ArtifactTransferAdmission;
   onMaterializedOAuthLog?:(provider:"circleci"|"github-actions")=>void;
   onBoundedOAuthLog?:(provider:"circleci"|"github-actions",phase:"begin"|"success"|"error")=>void;
 }
@@ -461,6 +462,74 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
   let diagnosticStage: "run" | "workflows" | "processing" | undefined;
   let jobOperation=false;
   try {
+    const exportLog=/^\/api\/v1\/jobs\/([^/]+)\/log-export$/.exec(url.pathname);
+    if(exportLog){
+      // A host-wide capability, not a recipe grant. Only an authenticated Web
+      // caller with the existing large-transfer quota lease may enter.
+      if(internalTarget||comparisonProjection||relayContext||!env.logExportAdmission)return json({error:"log_export_not_enabled"},404);
+      const fields=["project_id","connection_id","run_id","workflow_id","step_num","execution","stream"];
+      const p=url.searchParams,projectId=p.get("project_id"),connectionId=p.get("connection_id"),runId=p.get("run_id"),workflowId=p.get("workflow_id"),stream=p.get("stream");
+      const step=Number(p.get("step_num")),execution=Number(p.get("execution")),jobId=exportLog[1];
+      if(!projectId||!connectionId||!runId||!workflowId||!isCircleCiUuid(runId)||!isCircleCiUuid(workflowId)||!isCircleCiUuid(jobId)||
+        fields.some(k=>p.getAll(k).length!==1)||[...p.keys()].some(k=>!fields.includes(k))||
+        !/^\d+$/.test(p.get("step_num")!)||!Number.isSafeInteger(step)||step>100000||
+        !/^\d+$/.test(p.get("execution")!)||!Number.isSafeInteger(execution)||execution>10000||
+        (stream!=="stdout"&&stream!=="stderr")||request.headers.has("range")||
+        [projectId,connectionId,runId,workflowId,jobId].some(v=>redactKnownSecrets(v,env)!==v))
+        return json({error:"invalid_log_export_identity"},400);
+      let lease:ArtifactTransferLease|undefined,handedOff=false;
+      try{
+        const {adapter,scope,budget}=getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,true,createStreamLogBudget());
+        lease=await env.logExportAdmission(request.signal);
+        const run=await adapter.getRun(scope,runId);
+        if(run.id!==runId||run.projectId!==projectId||run.providerPhase!=="ended")return json({error:"log_export_run_unavailable"},409);
+        const jobs=await adapter.listJobs(scope,runId,workflowId);
+        if(!jobs.some(j=>j.id===jobId&&j.projectId===projectId&&j.workflowId===workflowId&&j.runId===runId))return json({error:"scope_not_found"},404);
+        const job=await adapter.getJob(scope,jobId);
+        if(job.id!==jobId||job.projectId!==projectId||job.workflowId!==workflowId||!job.steps?.some(e=>e.execution===execution&&e.actions.some(a=>a.stepNumber===step)))return json({error:"scope_not_found"},404);
+        if(lease.signal.aborted||!await lease.check())throw new ArtifactTransferError(401);
+        const projection=createRelayWholeLogProjection(JSON.stringify([projectId,connectionId,jobId,step,execution,stream]),env);
+        const result=await adapter.consumeJobLog(scope,jobId,{step,execution,stream},chunk=>{
+          if(lease!.signal.aborted)throw new ArtifactTransferError(401);
+          projection.accept(chunk);
+        });
+        const meta=projection.finish(result.truncated);
+        if(budget.snapshot().limit_reached||meta.coverage!=="provider_response_eof"||meta.source_truncated||meta.normalized_utf8_bytes>STREAM_LOG_MAX_BYTES)return json({error:"log_export_incomplete"},413);
+        // Share the existing durable concurrency/byte allowance; no unmetered
+        // alternative large-data path or new quota namespace.
+        await lease.reserve(meta.normalized_utf8_bytes);
+        if(lease.signal.aborted||!await lease.check())throw new ArtifactTransferError(401);
+        let text=meta.text,offset=0;
+        const encoder=new TextEncoder();
+        const body=new ReadableStream<Uint8Array>({
+          pull(controller){
+            if(offset===text.length){text="";controller.close();return;}
+            let end=Math.min(text.length,offset+32768);
+            if(end<text.length&&text.charCodeAt(end)>=0xdc00&&text.charCodeAt(end)<=0xdfff)end--;
+            const bytes=encoder.encode(text.slice(offset,end));offset=end;controller.enqueue(bytes);
+          },cancel(){text="";}
+        },{highWaterMark:0});
+        const response=artifactDownloadResponse({size:meta.normalized_utf8_bytes,body},lease,"ci-log.txt");
+        const h=response.headers;
+        h.set("x-znect-log-format","observed-log-export-v1");h.set("x-znect-log-project",projectId);h.set("x-znect-log-connection",connectionId);
+        h.set("x-znect-log-run",runId);h.set("x-znect-log-workflow",workflowId);h.set("x-znect-log-job",jobId);
+        h.set("x-znect-log-step",String(step));h.set("x-znect-log-execution",String(execution));h.set("x-znect-log-stream",stream);
+        h.set("x-znect-log-snapshot",meta.snapshot);h.set("x-znect-log-units",String(meta.observed_utf16_units));
+        h.set("x-znect-log-lines",String(meta.observed_lines));h.set("x-znect-log-bytes",String(meta.normalized_utf8_bytes));
+        h.set("x-znect-log-source-bytes",String(result.bytesRead));h.set("x-znect-log-coverage","provider_response_eof");
+        handedOff=true;return response;
+      }catch(error){
+        if(error instanceof ReadScopeError)return json({error:error.code},error.status);
+        if(error instanceof CircleCiRateLimitError)return rateLimitResponse(error);
+        if(error instanceof ArtifactTransferError){
+          const response=json({error:error.status===429?"log_export_quota_exhausted":error.status===401?"log_export_authorization_expired":"log_export_admission_unavailable"},error.status);
+          if(error.status===429&&error.retryAfterSeconds!==undefined)response.headers.set("retry-after",String(error.retryAfterSeconds));
+          return response;
+        }
+        if(error instanceof LargeLogError||error instanceof Error&&["sealed_log_incomplete","sealed_report_size_limit","sealed_content_rejected"].includes(error.message))return json({error:"log_export_incomplete"},413);
+        return json({error:"log_export_unavailable"},502);
+      }finally{if(!handedOff&&lease)await releaseArtifactLease(lease);}
+    }
     const download=/^\/api\/v1\/jobs\/([^/]+)\/artifact-download$/.exec(url.pathname);
     if(download){
       // Never use the text/MCP path as a binary transport or allow internal
