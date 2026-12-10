@@ -11,7 +11,7 @@ import {sealedPolicyDigest} from "../../plugins/znect-ci-bridge/scripts/sealed-r
 import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/configured-relay.mjs";
 import {collectCircleCiRunReport} from "../../plugins/znect-ci-bridge/scripts/run-report-client.mjs";
 import {deriveSealedEvidence,canonicalEvidence} from "../../plugins/znect-ci-bridge/scripts/sealed-report-evidence.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-quota-compat-preview-20261210-01";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-quota-compat-inspect-20261210-02";
 const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="35febd20-641d-4e8a-86d6-190c1383da29",next="5110c811-df3f-4e7f-bb8b-6abc9b89c1c7",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
 const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=origin;
 const runId="93910297-a58e-4cbe-aebe-1bcc39b172a6",recipe="12367e251c03fedf19dfc64c7e14241cdc587425",projectId="znect-build",connectionId="circleci-main";
@@ -23,7 +23,7 @@ const git=args=>execFileSync("git",args,{encoding:"utf8",stdio:["ignore","pipe",
 const hash=v=>createHash("sha256").update(v).digest("hex");
 function guard(){
  const q=JSON.parse(readFileSync(path,"utf8")),head=git(["rev-parse","HEAD"]),age=Date.now()/1000-Number(git(["log","-1","--format=%ct"]));
- need(Object.keys(q).sort().join(",")==="operation,request_id"&&q.operation==="native_owner_quota_compat_preview"&&q.request_id===marker&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_ACTOR==="Znect-god"&&process.env.GITHUB_SHA===head&&age>=-30&&age<=1800&&git(["diff","--name-only","HEAD^","HEAD"])===path&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"context_denied");
+ need(Object.keys(q).sort().join(",")==="operation,request_id"&&q.operation==="native_owner_quota_compat_inspect"&&q.request_id===marker&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_ACTOR==="Znect-god"&&process.env.GITHUB_SHA===head&&age>=-30&&age<=1800&&git(["diff","--name-only","HEAD^","HEAD"])===path&&git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch,"context_denied");
  need(git(["diff","--name-only",source,head,"--","plugins/znect-ci-bridge/src","plugins/znect-ci-bridge/scripts","plugins/znect-ci-bridge/deploy","plugins/znect-ci-bridge/package.json","plugins/znect-ci-bridge/package-lock.json"])==="","runtime_source_changed");
 }
 const bounded=async(r,max=1048576)=>{if(!r.ok){const status=r.status;await r.body?.cancel();throw Error("http_"+status);}let n=0;const chunks=[];for await(const b of r.body){n+=b.length;need(n<=max,"response_limit");chunks.push(b);}return JSON.parse(Buffer.concat(chunks).toString("utf8"));};
@@ -131,31 +131,18 @@ async function main(){
    }
    return false;
   };
+  stage="allocation_readback";
   await publicCheck();
-  stage="zero_traffic_preview";
-  await withZeroTraffic({get,verifyOld,checkBaseline,guard,pause:()=>new Promise(r=>setTimeout(r,5000)),receipt,probe:async()=>{
-   await new Promise(r=>setTimeout(r,20000));const start=Date.now();
-   stage="legacy_web_mcp";const c=await probe(next);
-   const detail=await c.call(runPath+"?"+qs,web),m=await c.rpc("get_run_details",{project_id:projectId,connection_id:connectionId,run_id:runId});
-   need(detail.run?.id===runId&&detail.run.projectId===projectId&&detail.run.providerPhase==="ended"&&detail.run.status==="failed"&&m.run?.id===runId&&m.run.projectId===projectId&&canonicalEvidence(detail.workflows)===canonicalEvidence(m.workflows),"run_parity");
-   const readProvider=async suffix=>bounded(await fetch("https://circleci.com/api/v2/pipeline/"+runId+suffix,{method:"GET",headers:{"Circle-Token":provider,Accept:"application/json"},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}),262144);
-   const pipeline=await readProvider(""),values=await readProvider("/values");
-   need(verifyConfiguredRevision({run:detail.run,pipeline,values,route,projectSlug:pipeline.project_slug})===recipe,"revision_identity");receipt.independent_revision_verified=true;
-   stage="legacy_report";
-   const report=await collectCircleCiRunReport({origin,scope:{provider:"circleci",projectId,connectionId,runId},token:web,transport:"range",deadlineMs:120000,maxRequests:40,maxPages:4,fetcher:(url,options)=>{
-    const u=new URL(url);need(u.origin===origin&&options.method==="GET"&&options.redirect==="error"&&u.searchParams.get("project_id")===projectId&&u.searchParams.get("connection_id")===connectionId&&(u.pathname===runPath||/^\/api\/v1\/jobs\/[a-f0-9-]{36}(?:\/(?:logs|tests|artifacts))?$/.test(u.pathname)),"report_path_denied");
-    const headers=new Headers(options.headers);headers.set("Cloudflare-Workers-Version-Overrides",worker+"=\""+next+"\"");return fetch(url,{...options,headers});
-   }});
-   const logs=report.jobs.flatMap(j=>j.actions.flatMap(a=>a.streams)),logBytes=logs.reduce((n,x)=>n+Buffer.byteLength(x.text),0);
-   need(report.run_status==="failed"&&report.coverage.jobs_read===1&&report.coverage.actions_observed===4&&logs.length===8&&logBytes===21647,"historical_coverage_mismatch");
-   const historyScope={schema_version:1,bridge_origin:origin,provider:"circleci",project_id:projectId,connection_id:connectionId,request_id:"sealed-owner-multipart-20261210-01",route_id:route.id,target:pin.target,product_id:pin.product.id,source_repository:pin.product.repository,source_ref:pin.product.source_ref,source_path:pin.product.source_path??null,source_sha:pin.source_sha,recipe_repository:route.recipe_repository,recipe_branch:"main",recipe_sha:recipe,run_id:runId,observed_jobs:report.report_scope.observed_jobs};
-   const evidence=deriveSealedEvidence({...report,report_scope:historyScope});need(evidence.sha256===expectedEvidence,"historical_semantic_digest_mismatch");
-   Object.assign(receipt,{report_verified:true,semantic_sha256:evidence.sha256,jobs:1,actions:4,streams:8,log_bytes:logBytes,provider_full_log_verified:false});
-   stage="version_attribution";need(await observe(start,Date.now()),"preview_version_unconfirmed");
-   await publicCheck();stage="restore";
-  }});
-  if(!receipt.complete)receipt.failure_stage=stage;
+  const first=(await get("/deployments?per_page=1")).deployments?.[0];
+  need(uuid.test(first?.id??"")&&Array.isArray(first.versions)&&first.versions.length<=2&&first.versions.every(v=>[old,next,fullVersion].includes(v.version_id)&&Number.isFinite(v.percentage)),"unexpected_allocation");
+  receipt.observed_deployment=first.id;receipt.allocation=first.versions.map(v=>({version_id:v.version_id,percentage:v.percentage}));
+  const last=(await get("/deployments?per_page=1")).deployments?.[0];need(last?.id===first.id&&same(last.versions,first.versions),"allocation_changed");
+  need(first.id===deployment&&same(first.versions,rows),"baseline_allocation_not_restored");
+  await checkBaseline();await verifyOld();
+  const final=(await get("/deployments?per_page=1")).deployments?.[0];need(final?.id===first.id&&same(final.versions,rows),"allocation_changed");
+  receipt.baseline_verified=true;receipt.public_unchanged=true;receipt.complete=true;
+
  }catch(e){receipt.failure_stage=stage;receipt.failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"operation_failed";receipt.complete=false;}
- console.log("NATIVE_COMPAT_PREVIEW "+JSON.stringify(receipt));if(!receipt.complete)process.exitCode=1;
+ console.log("NATIVE_COMPAT_INSPECT "+JSON.stringify(receipt));if(!receipt.complete)process.exitCode=1;
 }
 main().catch(e=>{console.error("NATIVE_COMPAT_PREVIEW_FAILED "+(/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"context_denied"));process.exitCode=1;});
