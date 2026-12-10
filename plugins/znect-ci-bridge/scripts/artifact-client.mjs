@@ -89,7 +89,9 @@ async function pagedDescriptor(metadata,path,scope,route,pin){
    c.coverage!==(c.provider_pagination_verified?"provider_pagination_end_observed":"provider_response_observed"))deny("invalid_catalog_page");
   if(prior&&(c.snapshot!==prior.snapshot||c.observed_total!==prior.observed_total||c.source_observed_rows!==prior.source_observed_rows||c.excluded_rows!==prior.excluded_rows||c.coverage!==prior.coverage))deny("restart_required");
   if(!c.provider_pagination_verified)deny("artifact_catalog_unverified");
-  if(pin&&(c.snapshot!==pin.snapshot||c.excluded_rows!==0))deny("artifact_catalog_pin_mismatch");
+  // Descriptor mode is part of the server snapshot domain. The independent
+  // report pin is metadata-only (false); verify both domains after collection.
+  if(pin&&c.excluded_rows!==0)deny("artifact_catalog_pin_mismatch");
   prior=c;
   for(const item of v.artifacts){
    if(!record(item)||typeof item.id!=="string"||!item.id||ids.has(item.id)||typeof item.path!=="string"||!item.path||
@@ -106,10 +108,16 @@ async function pagedDescriptor(metadata,path,scope,route,pin){
     if(rows.some(a=>Object.keys(a).some(k=>!["id","path","size","execution"].includes(k))))deny("artifact_catalog_pin_mismatch");
     const sorted=[...rows].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:(a.execution??-1)-(b.execution??-1)||(a.id<b.id?-1:a.id>b.id?1:0));
     if(sorted.some((a,i)=>a!==rows[i]))deny("artifact_catalog_pin_mismatch");
-    const safe=rows.map(a=>({id:a.id,path:a.path,...(a.size===undefined?{}:{size:a.size}),...(a.execution===undefined?{}:{execution:a.execution})})),counts=new Map();
-    for(const a of safe)counts.set(a.path,(counts.get(a.path)??0)+1);
-    const digest=createHash("sha256").update(JSON.stringify(["artifact-catalog-v2",scope.projectId,scope.connectionId,scope.jobId,true,safe.length,false,safe.map(a=>[a,(a.size===undefined||a.size<=MAX)&&(a.execution!==undefined||counts.get(a.path)===1)])])).digest("hex");
-    if(digest!==pin.snapshot)deny("artifact_catalog_pin_mismatch");
+    const safe=rows.map(a=>({id:a.id,path:a.path,...(a.size===undefined?{}:{size:a.size}),...(a.execution===undefined?{}:{execution:a.execution})})),counts=new Map(),exactCounts=new Map();
+    const coordinate=a=>JSON.stringify([a.path,a.execution??null]);
+    for(const a of safe){counts.set(a.path,(counts.get(a.path)??0)+1);const k=coordinate(a);exactCounts.set(k,(exactCounts.get(k)??0)+1);}
+    const eligible=a=>(a.size===undefined||a.size<=MAX)&&(a.execution===undefined?counts.get(a.path)===1:exactCounts.get(coordinate(a))===1);
+    const projection=safe.map(a=>[a,eligible(a)]);
+    const digest=descriptors=>createHash("sha256").update(JSON.stringify(["artifact-catalog-v2",scope.projectId,scope.connectionId,scope.jobId,true,safe.length,descriptors,projection])).digest("hex");
+    if(digest(true)!==prior.snapshot||digest(false)!==pin.snapshot)deny("artifact_catalog_pin_mismatch");
+    const expected=safe.filter(eligible).map(a=>[a.path,a.execution??null,a.size??null]);
+    const actual=candidates.map(a=>[a.artifact_path,a.execution,a.size_bytes]);
+    if(JSON.stringify(actual)!==JSON.stringify(expected))deny("artifact_catalog_pin_mismatch");
    }
    return exactDescriptor(rows,candidates,scope,pin);
   }
