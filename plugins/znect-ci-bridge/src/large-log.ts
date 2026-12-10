@@ -1,6 +1,5 @@
 import {createHash} from "node:crypto";
 import {createStreamingLineRedactor,redactKnownSecrets,type SecretEnv} from "./security";
-import {Buffer} from "node:buffer";
 import {STREAM_LOG_MAX_BYTES} from "./network-budget";
 // Opt-in bounded inspection of authorized provider output. No storage or raw export.
 export const LARGE_LOG_MAX_BYTES=7*1024*1024;
@@ -324,10 +323,10 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
 // Private owner export only. Whole normalized text is bounded; upstream bytes
 // are consumed once through the same normalization and secret-redaction code.
 export function createRelayWholeLogProjection(scopeKey:string,env:SecretEnv){
-  let bytes=0,pending="";const blocks:string[]=[];
+  let bytes=0,pending="";const blocks:string[]=[],encoder=new TextEncoder();
   const projection=createStreamLogProjection({version:2,view:"range",maxChars:256,offset:0},scopeKey,env,part=>{
     if(redactKnownSecrets(part,env)!==part)throw Error("sealed_content_rejected");
-    bytes+=Buffer.byteLength(part);
+    bytes+=encoder.encode(part).length;
     if(bytes>STREAM_LOG_MAX_BYTES)throw Error("sealed_report_size_limit");
     pending+=part;if(pending.length>=65536){blocks.push(pending);pending="";}
   });
