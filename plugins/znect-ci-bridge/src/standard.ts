@@ -11,9 +11,11 @@ import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } fr
 import { findCircleCiProject, loadProjectRegistry, readConfigText } from "./registry";
 import { githubActionsSecretValues,resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { safeEqual, limitText, ARTIFACT_TRANSFER_MAX_BYTES,type ArtifactTransferAdmission } from "./security";
-import { createArtifactAdmission,artifactTransferRoute,fullLogTransferRoute,PublicQuotaStore } from "./artifact-admission";
+import { createArtifactAdmission,artifactTransferRoute,fullLogTransferRoute,OwnerArtifactQuotaStore } from "./artifact-admission";
 import {handleNativeArtifact,isNativeArtifactRoute,nativeArtifactConfigured,nativeArtifactGate,type NativeArtifactGate} from "./native-artifact";
-export {PublicQuotaStore};
+// Preserve the existing Durable Object binding and storage; this private deployment
+// uses owner admission, never the shared public worker quota policy.
+export class PublicQuotaStore extends OwnerArtifactQuotaStore {}
 import { handleReadOnlyRequest } from "./read-api";
 import {fullRunExport,isFullRunExport,fullRunExportInfo} from "./full-run-export";
 import { runPrivatePilotScheduled } from "./private-pilot";
