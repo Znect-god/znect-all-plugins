@@ -1,6 +1,6 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
 import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
-import {parseSealedGrant,selectSealedGrant,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
+import {parseSealedGrant,selectSealedGrant,sessionReportRequestId,validateSealedSessionPolicy,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
 import {publishMultipart,validateMultipartEnvelope} from "./sealed-relay-v2.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
@@ -140,6 +140,20 @@ export async function prepareRelayRequest(policyRaw,intentRaw,receiptRaw,now){
  const selected=await selectConfiguredRun(ctx,now,{project:receipt.project,runs:[receipt.run]},(run,r,request)=>verifyConfiguredRevision({run,pipeline:receipt.pipeline,values:receipt.values,route:r,projectSlug:receipt.project_slug,request}));
  if(selected.status!=="ready")throw Error("Configured relay receipt not ready.");
  return request;
+}
+// Trusted operator helper: derive product/ref/revisions from an already approved
+// recipe pin, not caller labels. All provider records are independently read;
+// the scheduled relay will corroborate them again. No writes or grants here.
+export async function prepareSessionRelayRequest(policyRaw,sessionRaw,selectionRaw,receiptRaw,now){
+ const policy=parseRelayPolicy(policyRaw),g=parseSealedGrant(sessionRaw),selection=parse(selectionRaw,4096),receipt=parse(receiptRaw,65536);
+ if(!g||g.schema_version!==3||!Number.isFinite(now)||!exact(selection,["route_id","recipe_sha","run_id"])||!matches(ID,selection.route_id)||!matches(SHA,selection.recipe_sha)||!matches(UUID,selection.run_id))fail();
+ validateSealedSessionPolicy(g,policy);
+ if(!g.bindings.some(b=>b.route_id===selection.route_id&&b.recipe_sha===selection.recipe_sha)||now<Date.parse(g.not_before)||now>=Date.parse(g.expires_at))throw Error("sealed_session_scope_rejected");
+ const route=policy.routes.find(r=>r.id===selection.route_id),pin=route.recipe_bindings.find(p=>p.recipe_sha===selection.recipe_sha),created=Date.parse(receipt.run?.createdAt);
+ if(!Number.isFinite(created)||created>now)fail();
+ const intent={request_id:sessionReportRequestId(g.session_id,route.id,pin.recipe_sha,selection.run_id),route_id:route.id,target:pin.target,recipe_sha:pin.recipe_sha,recipe_branch:route.branches[0],source_sha:pin.source_sha,product_id:pin.product.id,source_repository:pin.product.repository,source_ref:pin.product.source_ref,...(pin.product.source_path===undefined?{}:{source_path:pin.product.source_path}),run_id:selection.run_id,sealed_session_id:g.session_id,expires_at:new Date(Math.min(Date.parse(g.expires_at),created+86400000)).toISOString()};
+ const request=await prepareRelayRequest(policyRaw,JSON.stringify(intent),receiptRaw,now),ctx=parseRelayRequest(JSON.stringify(request),policy,now);
+ if(!selectSealedGrant(g,ctx,policy,now))throw Error("sealed_session_scope_rejected");return request;
 }
 const FIXED_CODES=new Map([
  ["PRO_BUILD_ENVIRONMENT_REJECTED","environment_rejected"],
@@ -394,6 +408,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  onStage("policy");
  const policy=parseRelayPolicy(policyRaw);
  const grant=parseSealedGrant(sealedGrantRaw);
+ validateSealedSessionPolicy(grant,policy);
  onStage("credentials");
  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Configured relay credential invalid.");
  let githubRequests=0;
@@ -486,6 +501,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  }:undefined);}catch(error){if(error===ended)return expired;throw error;}
  if(!active(ctx))return expired;
  if(selection.status!=="ready")return selection;
+ if(ctx.request.sealed_session_id!==undefined&&selection.run.createdAt!==ctx.request.not_before)throw Error("sealed_session_run_time_mismatch");
  if(sealed){
   onStage("provider_diagnostic");
   const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>path==="/api/v1/runs/"+sealed.run_id&&Object.keys(params).length===0?Promise.resolve(exactReport):readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets],large?{readWholeLog:(j,step,execution,stream)=>readWholeLog(ctx.route,j,step,execution,stream)}:{});
