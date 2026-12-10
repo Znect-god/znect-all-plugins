@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_full_report_preview",
-  "request_id": "native-owner-full-report-preview-20261210-01"
+  "operation": "hold",
+  "reason": "Read-only inactive preview returned HTTP 404; metadata verified; no allocation change."
 }
