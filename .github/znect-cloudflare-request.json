@@ -1,11 +1,4 @@
 {
-  "operation": "native_workflow_pagination_upload",
-  "request_id": "native-owner-ai-r29-quota-upload-20261210-01",
-  "source_sha": "1639385177bab7f007c345d800d55148b468f387",
-  "baseline_version": "40ba1633-2327-4233-bedd-57210023f36f",
-  "baseline_deployment": "85893960-8e90-4f89-8343-22e66e676fba",
-  "baseline_source": "86de9bc7bbe881a2ef358cfa99069c21873c05e9",
-  "prior_version": "40ba1633-2327-4233-bedd-57210023f36f",
-  "engineering_run": 48615768220,
-  "prepared_sha": "ad585a9d785d58dc58f146bf0efd198d6c802fae"
+  "operation": "hold",
+  "reason": "AI-R29 inactive upload 48617703735 SUCCESS; candidate 4ba07f07-b6a2-4496-912a-10d70649c584, old allocation preserved. Request retired before trial."
 }
