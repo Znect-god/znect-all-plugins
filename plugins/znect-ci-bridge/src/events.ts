@@ -1,4 +1,4 @@
-import {PublicQuotaStore} from "./artifact-admission";
+import {OwnerArtifactQuotaStore} from "./artifact-admission";
 import { isCircleCiProjectSlug, loadProjectRegistry, registeredCircleCiSlug } from "./registry";
 
 export interface BridgeEvent {
@@ -244,7 +244,7 @@ export class BuildEventStore {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     // Internal DO RPC only. Never dispatched by the HTTP event routes.
-    if(url.origin==="https://public-quota"&&request.method==="POST"&&!url.search&&["/artifact-acquire","/artifact-reserve","/artifact-release"].includes(url.pathname))return new PublicQuotaStore(this.state).fetch(request);
+    if(url.origin==="https://public-quota"&&request.method==="POST"&&!url.search&&["/artifact-acquire","/artifact-reserve","/artifact-release"].includes(url.pathname))return new OwnerArtifactQuotaStore(this.state).fetch(request);
     if (request.method === "POST" && url.pathname === "/append") {
       if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) {
         return Response.json({ error: "Unsupported media type." }, { status: 415 });
