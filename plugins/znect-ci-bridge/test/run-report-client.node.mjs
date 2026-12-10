@@ -8,7 +8,7 @@ const runId=uid(1),workflow=uid(2),jobs=[uid(3),uid(4)],origin="https://bridge.e
 const terminal={id:runId,branch:"main",commitSha:"a".repeat(12),providerPhase:"ended",status:"failed"};
 function fixture({projectId="project-one",connectionId="connection-one",mode="ok",large=false}={}){
  const token="fixture-user-token-"+projectId,scope={provider:"circleci",projectId,connectionId,runId},calls=[];
- const tail="😀\n",big=large?"x".repeat(20*1024*1024-Buffer.byteLength(tail))+tail:null;
+ const tail="😀\n",pattern="progress 0123456789\n",n=20*1024*1024-Buffer.byteLength(tail),big=large?pattern.repeat(Math.ceil(n/pattern.length)).slice(0,n)+tail:null;
  const log=(job,stream)=>stream==="stderr"?"":large&&job===jobs[0]?big:projectId+" "+job+" 😀\n";
  const base=job_id=>({job_id,project_id:projectId,connection_id:connectionId,read_only:true,data_trust:"untrusted_ci_output"});
  const fetcher=async(url,o)=>{
@@ -22,7 +22,7 @@ function fixture({projectId="project-one",connectionId="connection-one",mode="ok
   if(op==="log-export"){
    const stream=q.get("stream"),v=mode==="echo"?token:log(job,stream),key=JSON.stringify([projectId,connectionId,job,0,0,stream]),snapshot=mode==="digest"?"0".repeat(64):hash("cibridge-log-v2\0"+JSON.stringify(key)+"\0"+v+"\0"+"0"),bytes=Buffer.from(v);
    assert.equal(q.get("run_id"),runId);assert.equal(q.get("workflow_id"),workflow);assert.equal(o.headers.Accept,"application/octet-stream");
-   const fields={format:"observed-log-export-v1",project:projectId,connection:connectionId,run:runId,workflow,job:mode==="foreign-log"?uid(9):job,step:"0",execution:"0",stream,snapshot,units:String(v.length),lines:v?"1":"0",bytes:String(bytes.length),"source-bytes":String(bytes.length),coverage:mode==="prefix"?"bounded_provider_prefix":"provider_response_eof"};
+   const fields={format:"observed-log-export-v1",project:projectId,connection:connectionId,run:runId,workflow,job:mode==="foreign-log"?uid(9):job,step:"0",execution:"0",stream,snapshot,units:String(v.length),lines:String(v?((v.match(/\n/g)??[]).length+(v.endsWith("\n")?0:1)):0),bytes:String(bytes.length),"source-bytes":String(bytes.length),coverage:mode==="prefix"?"bounded_provider_prefix":"provider_response_eof"};
    const headers={"content-type":"application/octet-stream",...Object.fromEntries(Object.entries(fields).map(([k,x])=>["x-znect-log-"+k,x]))};
    let at=0;const body=new ReadableStream({pull(controller){if(at===bytes.length){controller.close();return;}const end=Math.min(bytes.length,at+65533);controller.enqueue(bytes.subarray(at,end));at=end;}});
    return new Response(body,{headers});
