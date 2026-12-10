@@ -25,7 +25,8 @@ async function deriveQuotaKey(secret:string){
 async function verifyJob(env:OwnerEnv,a:OwnerArtifactReportAuthorization,jobId:string,signal:AbortSignal){
  const q=a.request,r=a.route,budget=new NetworkBudget();
  const c=createScopedRelayReadContext(env,r.project_id,r.connection_id,budget);
- if(!c.project.repositories.some(x=>x.fullName.toLowerCase()===r.recipe_repository.toLowerCase())||!c.connection.projectSlug)deny();
+ const projectSlug=c.connection.projectSlug;
+ if(!c.project.repositories.some(x=>x.fullName.toLowerCase()===r.recipe_repository.toLowerCase())||!projectSlug)throw new ArtifactTransferError(401);
  const run=await c.adapter.getRun(c.scope,q.run_id);
  if(signal.aborted||run.id!==q.run_id||run.projectId!==r.project_id||run.branch!==q.recipe_branch||run.createdAt!==q.not_before||run.providerPhase!=="ended"||!terminal.has(run.status))deny();
  const legacy=async(values=false)=>{
@@ -34,8 +35,8 @@ async function verifyJob(env:OwnerEnv,a:OwnerArtifactReportAuthorization,jobId:s
   return readBoundedJson<unknown>(response,65536,budget);
  };
  const pipeline=await legacy(),vcs=(pipeline as {vcs?:{branch?:string;revision?:string}}|null)?.vcs;
- const values=!/^(?:gh|github)\//i.test(c.connection.projectSlug)||!vcs?.branch||!vcs?.revision?await legacy(true):undefined;
- if(verifyConfiguredRevision({run:{...run,branch:q.recipe_branch,createdAt:q.not_before},pipeline,values,route:r,projectSlug:c.connection.projectSlug,request:q})!==q.recipe_sha)deny();
+ const values=!/^(?:gh|github)\//i.test(projectSlug)||!vcs?.branch||!vcs?.revision?await legacy(true):undefined;
+ if(verifyConfiguredRevision({run:{...run,branch:q.recipe_branch,createdAt:q.not_before},pipeline,values,route:r,projectSlug,request:q})!==q.recipe_sha)deny();
  if(signal.aborted)deny();
  const job=await c.adapter.getJob(c.scope,jobId);
  if(job.id!==jobId||job.projectId!==r.project_id||!job.workflowId||!uuid.test(job.workflowId))deny();
