@@ -159,7 +159,7 @@ describe("whole-log Web export",()=>{
 describe("single-lease full-run report export",()=>{
  const runId="123e4567-e89b-42d3-a456-426614174001",job2="123e4567-e89b-42d3-a456-426614174004";
  const target="https://bridge.example/api/v1/runs/"+runId+"/report-export?project_id=fixture&connection_id=fixture-circleci";
- function fixture({foreign=false,partial=false,large=false,denied=false,expired=false,actions=11}={}){
+ function fixture({foreign=false,partial=false,large=false,denied=false,expired=false,actions=11,legacyCatalog=false,catalogMismatch=false}={}){
   const tail="😀\n",pattern="progress 0123456789\n",n=20*1024*1024-new TextEncoder().encode(tail).length;
   const big=large?pattern.repeat(Math.ceil(n/pattern.length)).slice(0,n)+tail:"build completed\n";
   const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}};
@@ -172,6 +172,9 @@ describe("single-lease full-run report export",()=>{
    if(p==="/api/v3/runs/"+runId)return Response.json({data:run});
    if(p==="/api/v3/workflows")return Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"build"}}],page:{next:null}});
    if(p==="/api/v3/jobs")return Response.json({data:[job(jobId),job(job2)],page:{next:null}});
+   if(legacyCatalog&&p==="/api/v2/jobs/"+jobId)return Response.json({id:jobId,project_id:projectId,job_number:123});
+   if(legacyCatalog&&p==="/api/v2/project/gh/example/fixture/job/123")return Response.json({number:123,project:{slug:"gh/example/fixture"},latest_workflow:{id:workflowId}});
+   if(legacyCatalog&&p==="/api/v2/project/gh/example/fixture/123/artifacts")return Response.json({items:[{path:catalogMismatch?"foreign.json":"reports/summary.json",node_index:0,url:"https://fixture.s3.amazonaws.com/verified?signature=private"}],next_page_token:null});
    const m=/^\/api\/v3\/jobs\/([^/]+)(?:\/(stdout|stderr|tests|artifacts))?$/.exec(p);
    if(!m||![jobId,job2].includes(m[1]))throw Error("unexpected provider call");
    const [_,j,op]=m;
@@ -179,6 +182,7 @@ describe("single-lease full-run report export",()=>{
    if(op==="stdout")return new Response(j===jobId&&u.searchParams.get("filter[step_num]")==="0"?big:"done circle-test-token\n");
    if(op==="stderr")return new Response("");
    if(op==="tests")return new Response('{"name":"fixture","result":"success"}\n');
+   if(legacyCatalog&&j===jobId)return Response.json({data:[{attributes:{path:"reports/summary.json",execution:0,url:"https://fixture.s3.amazonaws.com/source?signature=private"}}]});
    return Response.json({data:[],...(partial?{}:{page:{next:null}})});
   });
   vi.stubGlobal("fetch",provider);
@@ -202,6 +206,15 @@ describe("single-lease full-run report export",()=>{
   expect(f.calls.filter(x=>/\/(?:stdout|stderr)$/.test(x))).toHaveLength(24);
   expect(f.admission).toHaveBeenCalledTimes(1);expect(f.reserve).toHaveBeenCalledExactlyOnceWith(bytes.length);expect(f.release).toHaveBeenCalledTimes(1);
  },60000);
+ it("includes a one-item unpaged provider catalog only after exact legacy corroboration",async()=>{
+  const f=fixture({actions:1,legacyCatalog:true}),r=await f.request();
+  expect(r.status).toBe(200);const body=await r.text(),report=JSON.parse(body);
+  expect(report.status).toBe("observed_collection_complete");
+  expect(report.jobs[0].artifacts).toMatchObject({observed_count:1,inventory_verified:true,contents_read:false,entries:[{path:"reports/summary.json",execution:0,job_id:jobId,workflow_id:workflowId,run_id:runId}]});
+  expect(body).not.toContain("signature=private");expect(f.admission).toHaveBeenCalledTimes(1);expect(f.calls.filter(x=>x.startsWith("/api/v2/"))).toHaveLength(3);
+  const mismatch=fixture({actions:1,legacyCatalog:true,catalogMismatch:true}),bad=await mismatch.request();
+  expect(bad.status).toBe(502);expect(bad.headers.get("x-znect-report-sha256")).toBeNull();expect(mismatch.reserve).not.toHaveBeenCalled();
+ });
  it("denies unknown scope, unauthorized/disabled route, and duplicate identity before upstream",async()=>{
   const f=fixture();
   expect((await f.request("","bridge-test-token")).status).toBe(401);
