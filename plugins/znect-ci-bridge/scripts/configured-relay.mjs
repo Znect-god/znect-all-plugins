@@ -454,7 +454,15 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
   await discard(previous);if(!active(ctx))return expired;
  }
  onStage("provider_catalog");
- const runs=await readRuns(ctx.route);
+ // A host-bound sealed request already identifies one exact provider run. Do
+ // not require it to remain in the rolling 30-run list. Still validate scope,
+ // creation window and independently resolve its full recipe revision below.
+ let exactReport=null,runs;
+ if(sealed){
+  exactReport=await readFullReport(ctx.route,"/api/v1/runs/"+sealed.run_id,{});
+  if(!scopeOK(exactReport,ctx.route)||exactReport.connection?.id!==ctx.route.connection_id||exactReport.connection?.provider!=="circleci"||exactReport.run?.id!==sealed.run_id||exactReport.run.projectId!==ctx.route.project_id||exactReport.network_budget?.limit_reached===true)throw Error("sealed_run_identity");
+  runs={project:exactReport.project,runs:[exactReport.run]};
+ }else runs=await readRuns(ctx.route);
  if(!active(ctx))return expired;
  // Do not start another revision lookup after the window closes.
  const ended=Symbol("relay_window_closed");
@@ -467,7 +475,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(selection.status!=="ready")return selection;
  if(sealed){
   onStage("provider_diagnostic");
-  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets]);
+  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>path==="/api/v1/runs/"+sealed.run_id&&Object.keys(params).length===0?Promise.resolve(exactReport):readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets]);
   if(!active(ctx))return expired;
   onStage("report_validate");
   const envelope=await sealReport(sealed,ctx,payload);
