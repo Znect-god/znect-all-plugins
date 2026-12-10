@@ -98,7 +98,7 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node .github/scripts/native-owner-relay-diagnostics-promote.mjs
   native_workflow_pagination_upload:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-upload] Upload verified owner session candidate 20261210-03'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-upload] Upload verified owner session candidate 20261210-04'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: znect-cloudflare
