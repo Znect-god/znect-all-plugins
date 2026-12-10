@@ -758,7 +758,7 @@ export default {
           return safeEqual(/^Bearer\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"")?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
         };
         const admit=createArtifactAdmission(env.EVENT_STORE,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,"owner-artifact-quota-v1");
-        env={...env,logExportAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
+        env={...env,redactionOnlySecrets:[...(env.redactionOnlySecrets??[]),secret],logExportAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
       }
     }
     const url = new URL(request.url);
