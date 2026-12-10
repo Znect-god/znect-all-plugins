@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "Compatibility stage rejected cloud_http_400; inspect actual allocation read-only before any write."
+  "operation": "native_owner_quota_compat_inspect",
+  "request_id": "native-owner-quota-compat-inspect-20261210-02"
 }
