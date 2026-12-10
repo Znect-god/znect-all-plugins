@@ -63,15 +63,16 @@ function descriptorPage(v,scope,route){
  if(!scopeMatches(v,scope)||v.job_id!==scope.jobId||v.response_truncated===true||d?.format!=="descriptor-v1"||d.method!=="GET"||d.route_template!==route||d.availability!=="not_checked"||d.catalog_completeness!=="not_verified"||d.requires_separately_verified_web_access!==true||d.raw_binary_in_mcp!==false||!Array.isArray(d.candidates)||!Array.isArray(v.artifacts))deny("invalid_descriptor");
  return d;
 }
-function exactDescriptor(rows,candidates,scope){
+function exactDescriptor(rows,candidates,scope,pin){
  const matches=candidates.filter(x=>x?.artifact_path===scope.artifactPath&&(scope.execution===null||x.execution===scope.execution));
  const inventory=rows.filter(x=>x?.path===scope.artifactPath&&(scope.execution===null||x.execution===scope.execution));
  if(matches.length!==1||matches[0].execution!==scope.execution||inventory.length!==1||(inventory[0].execution??null)!==scope.execution)deny("artifact_identity_mismatch");
  const size=matches[0].size_bytes;
  if(size!==null&&!int(size,0,MAX)||(inventory[0].size??null)!==size)deny("invalid_descriptor");
+ if(pin&&(inventory[0].id!==pin.artifact_id||size!==pin.size_bytes))deny("artifact_catalog_pin_mismatch");
  return size;
 }
-async function pagedDescriptor(metadata,path,scope,route){
+async function pagedDescriptor(metadata,path,scope,route,pin){
  let prior=null,offset=0;
  const rows=[],candidates=[],ids=new Set(),limit=40;
  for(let page=0;page<25;page++){
@@ -88,6 +89,7 @@ async function pagedDescriptor(metadata,path,scope,route){
    c.coverage!==(c.provider_pagination_verified?"provider_pagination_end_observed":"provider_response_observed"))deny("invalid_catalog_page");
   if(prior&&(c.snapshot!==prior.snapshot||c.observed_total!==prior.observed_total||c.source_observed_rows!==prior.source_observed_rows||c.excluded_rows!==prior.excluded_rows||c.coverage!==prior.coverage))deny("restart_required");
   if(!c.provider_pagination_verified)deny("artifact_catalog_unverified");
+  if(pin&&(c.snapshot!==pin.snapshot||c.excluded_rows!==0))deny("artifact_catalog_pin_mismatch");
   prior=c;
   for(const item of v.artifacts){
    if(!record(item)||typeof item.id!=="string"||!item.id||ids.has(item.id)||typeof item.path!=="string"||!item.path||
@@ -99,18 +101,20 @@ async function pagedDescriptor(metadata,path,scope,route){
    if(match.length!==1||(match[0].execution??null)!==candidate.execution||(match[0].size??null)!==candidate.size_bytes)deny("invalid_descriptor");
    candidates.push(candidate);
   }
-  if(c.next_offset===null)return exactDescriptor(rows,candidates,scope);
+  if(c.next_offset===null)return exactDescriptor(rows,candidates,scope,pin);
   offset=c.next_offset;
  }
  deny("catalog_page_limit");
 }
-export async function collectArtifact({origin,scope,token,sink,fetcher=globalThis.fetch,signal,maxBytes=100*MiB,deadlineMs=120000,expectedSha256,allowUnverifiedDigest=false}){
+export async function collectArtifact({origin,scope,token,sink,fetcher=globalThis.fetch,signal,maxBytes=100*MiB,deadlineMs=120000,expectedSha256,allowUnverifiedDigest=false,expectedCircleCiCatalog}){
  let committed=false,response,reader,ended=false;
  try{
   if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
   if(!int(maxBytes,0,MAX)||!int(deadlineMs,1,300000)||typeof allowUnverifiedDigest!=="boolean"||expectedSha256!==undefined&&(typeof expectedSha256!=="string"||!HEX.test(expectedSha256))||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
   if(typeof origin==="string"&&origin.includes(token))deny("credential_in_target");
  if(!record(scope))deny("invalid_scope");scope=Object.freeze({...scope});const t=target(origin,scope);
+ const pin=expectedCircleCiCatalog;
+ if(pin!==undefined&&(!record(pin)||Object.keys(pin).sort().join(",")!=="artifact_id,size_bytes,snapshot"||scope.provider!=="circleci"||typeof pin.artifact_id!=="string"||!pin.artifact_id||pin.artifact_id.length>1024||!HEX.test(pin.snapshot??"")||!int(pin.size_bytes,0,MAX)||!expectedSha256||allowUnverifiedDigest))deny("invalid_catalog_pin");
   for(const path of [t.descriptor,t.download]){const url=t.origin+path;if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");}
   const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]),deadline=performance.now()+deadlineMs;
   const check=()=>{if(stop.aborted||performance.now()>=deadline)deny("cancelled_or_deadline");};
@@ -129,8 +133,8 @@ export async function collectArtifact({origin,scope,token,sink,fetcher=globalThi
    const cap=await metadata("/api/v1/bridge"),a=cap?.artifact_download;
    if(cap?.service!=="znect-ci-bridge"||cap.product_version!=="2.0.0"||cap.active_mode!=="standard"||cap.client_authentication!=="verified_for_this_request"||cap.permissions!=="read-only"||a?.format!=="opaque-binary-v1"||a.method!=="GET"||a.route!=="/api/v1/jobs/{job_id}/artifact-download"||!int(a.max_bytes,0,MAX)||a.credentials_in_url!==false)deny("artifact_capability_unavailable");
    maxBytes=Math.min(maxBytes,a.max_bytes);
-   if(catalogCap(cap))size=await pagedDescriptor(metadata,t.descriptor,scope,a.route);
-   else{const v=await metadata(t.descriptor),d=descriptorPage(v,scope,a.route);size=exactDescriptor(v.artifacts,d.candidates,scope);}
+   if(catalogCap(cap))size=await pagedDescriptor(metadata,t.descriptor,scope,a.route,pin);
+   else{if(pin)deny("artifact_catalog_unverified");const v=await metadata(t.descriptor),d=descriptorPage(v,scope,a.route);size=exactDescriptor(v.artifacts,d.candidates,scope);}
    if(!digest&&!allowUnverifiedDigest)deny("trusted_digest_required");
   }else{
    const v=await metadata(t.descriptor),d=v?.result;
@@ -147,7 +151,7 @@ export async function collectArtifact({origin,scope,token,sink,fetcher=globalThi
   if(response.body){reader=response.body.getReader();for(;;){check();let r;try{r=await wait(reader.read(),stop);}catch(e){if(e instanceof ArtifactClientError)throw e;deny("artifact_stream_interrupted");}if(r.done){ended=true;break;}if(!(r.value instanceof Uint8Array)||r.value.byteLength>total-bytes)deny("artifact_size_mismatch");hash.update(r.value);sink.write(r.value);bytes+=r.value.byteLength;}}
   if(bytes!==total)deny("artifact_size_mismatch");
   const actual=hash.digest("hex");if(digest&&actual!==digest)deny("artifact_digest_mismatch");
-  check();const receipt=Object.freeze({format:"cibridge-artifact-client-v1",provider:scope.provider,bytes,sha256:actual,digest_verified:Boolean(digest),digest_source:digestSource,artifact_scope:scope.provider==="github-actions"?"run_only_attempt_unverified":"job_path_execution",data_trust:"untrusted_ci_output",resumed:false});
+  check();const receipt=Object.freeze({format:"cibridge-artifact-client-v1",provider:scope.provider,bytes,sha256:actual,digest_verified:Boolean(digest),digest_source:digestSource,artifact_scope:scope.provider==="github-actions"?"run_only_attempt_unverified":"job_path_execution",data_trust:"untrusted_ci_output",resumed:false,...(pin?{catalog_snapshot:pin.snapshot,artifact_id:pin.artifact_id}:{})});
   sink.commit(receipt);committed=true;return receipt;
  }catch(e){if(e instanceof ArtifactClientError)throw e;deny("artifact_collection_failed");}
  finally{if(reader){if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}else if(response&&!committed)discard(response);if(!committed)try{sink?.abort?.();}catch{}}
@@ -157,7 +161,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  try{
   if(process.argv.length!==4)deny("usage_config_json_and_new_output_path");
   const config=JSON.parse(readFileSync(process.argv[2],"utf8"));
-  if(!record(config)||Object.keys(config).some(k=>!["origin","scope","maxBytes","deadlineMs","expectedSha256","allowUnverifiedDigest"].includes(k)))deny("invalid_config");
+  if(!record(config)||Object.keys(config).some(k=>!["origin","scope","maxBytes","deadlineMs","expectedSha256","allowUnverifiedDigest","expectedCircleCiCatalog"].includes(k)))deny("invalid_config");
   sink=privateFileSink(process.argv[3]);console.log(JSON.stringify(await collectArtifact({...config,token:process.env.ZNECT_WEB_TOKEN,sink})));
  }catch(e){sink?.abort();console.error(JSON.stringify({error:e instanceof ArtifactClientError?e.code:"artifact_collection_failed",retry_after:e instanceof ArtifactClientError?e.retryAfter:null}));process.exitCode=1;}
 }
