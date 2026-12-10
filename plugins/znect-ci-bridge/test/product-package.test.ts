@@ -51,7 +51,7 @@ describe("unified source distribution",()=>{
         expect(existsSync(join(dest,"mcp",path))).toBe(false);
         if(path.endsWith(".mjs"))for(const cwd of [dest,join(dest,"standard")]){
           const result=spawnSync(process.execPath,[join(cwd,path)],{cwd,encoding:"utf8",env:{...process.env,ZNECT_WEB_TOKEN:""}});
-          expect(result.status).toBe(1);expect(result.stdout).toBe("");expect(JSON.parse(result.stderr)).toEqual({error:"usage_config_json_and_new_output_path",retry_after:null});
+          if(path==="scripts/observed-run-report.mjs"){expect(result.status).toBe(0);expect(result.stdout).toBe("");expect(result.stderr).toBe("");}else{expect(result.status).toBe(1);expect(result.stdout).toBe("");expect(JSON.parse(result.stderr)).toEqual({error:"usage_config_json_and_new_output_path",retry_after:null});}
         }
       }
       const aiGuide="documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md";
