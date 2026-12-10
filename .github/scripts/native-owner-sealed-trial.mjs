@@ -1,5 +1,5 @@
 // Fresh exact owner-only trial. Public Worker, existing policy and secret bindings remain unchanged.
-// Preserve the existing exact owner recipient grant, with no expiry extension.
+// Replace the consumed expired v1 grant with a fresh exact v2 request for the same recipient and run.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync} from "node:fs";
@@ -9,15 +9,16 @@ import {pathToFileURL} from "node:url";
 import {cloud,fingerprint,client,secretNames} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
 import {inspectHosted,verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {derive} from "../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs";
-import {parseSealedGrant} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
+import {parseSealedGrant,collectSealedReport} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
+import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/configured-relay.mjs";
 import {resolveRun} from "./native-owner-relay-diagnostics-promote.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",worker="znect-ci-bridge",requestPath=".github/znect-cloudflare-request.json";
-const source="5157dde8fdd0880852cacaa437d351f60dd7e9d6",engineering=48497403763,artifactRun=48497476029,artifactSource="722a5511610c124d9844d6840ab28c381c4a74c1",artifactId=16379005209,artifactName="cibridge-native-owner-offline-5157dde",zipDigest="sha256:e5ecea84dac5ab7a59ca4b3340a2a38afbfa2c315ed299695a751c196c207e3d",moduleHash="aea3525d69511eaa50d0deb5c1ad53e08083d20f6f0edc92f4126ff9caf42c26",moduleBytes=2454766;
-const old="544b63a4-3260-4db4-b696-5cbe24b90cd6",oldSource="ab09f0be0ec7aee9207d10834f22314aff5d2094",initial="47be69d6-c203-410d-ab8a-51d15c468a7d";
-const uploaded="51bf0837-5ab4-4333-b002-62c1d22a4a4c",uploadMarker="native-owner-sealed-report-trial-20261210-03";
+const source="2f99d447da96204eefb2bda9eb4903f9b1b2203f",engineering=48502681184,artifactRun=48503100601,artifactSource="e2250458b6f014ebf512d7a4bddeb61eaf7b561d",artifactId=16379699738,artifactName="cibridge-native-owner-offline-2f99d44",zipDigest="sha256:2817c2f82d8ac11be22f90fb62b30e1dccfce7bcc98728373a9e6e32d2d8029a",moduleHash="acd60531225510107ab11452efd6a01b6b85a7eaba654493fc5cf33d8017dc15",moduleBytes=2477969;
+const old="51bf0837-5ab4-4333-b002-62c1d22a4a4c",oldSource="5157dde8fdd0880852cacaa437d351f60dd7e9d6",initial="3dc7aeda-0f86-4fed-a65c-d23b8c13007b";
 const publicVersion="85085097-6be5-4b83-879b-da18f76e1039",publicDeployment="741c6ebd-bb77-4e0f-b3da-b6835e56f5af";
 const origin="https://znect-ci-bridge.znect699.workers.dev",publicOrigin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
-const marker="native-owner-sealed-report-trial-20261210-04",grantName="ZNECT_RELAY_SEALED_GRANT",grantRequest="sealed-owner-read-20261210-01",expires="2026-12-10T08:15:00.000Z";
+const marker="native-owner-multipart-trial-20261210-01",grantName="ZNECT_RELAY_SEALED_GRANT",grantRequest="sealed-owner-multipart-20261210-01",expires="2026-12-10T10:00:00.000Z";
+const consumedRequest="sealed-owner-read-20261210-01",consumedExpiry="2026-12-10T08:15:00.000Z";
 const recipientFingerprint="cb689e65bfd1ac842b7b3fa0abad4322110c04e307213f3bcfdbe8a8229677d7";
 const keep=[...secretNames,"EVENT_STORE","MCP_RATE_LIMITER",grantName],uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha40=/^[a-f0-9]{40}$/;
 const need=(x,c)=>{if(!x)throw Error(c);};
@@ -43,16 +44,16 @@ function runtime(v){
  need(/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(v.compatibility_date??"")&&canon(v.compatibility_flags)===canon(["nodejs_compat"])&&(v.migration_tag==null||v.migration_tag==="v1")&&(!v.migrations||!Object.keys(v.migrations).length)&&!v.assets&&!v.containers?.length,"runtime_drift");
  if(v.exports)for(const [n,e] of Object.entries(v.exports))need(e&&(e.state==null||e.state==="created")&&(e.type==="durable-object"?n==="BuildEventStore"&&e.storage==="sqlite"&&!e.container:e.type==="worker"&&["default","ZnectNativeReadV2"].includes(n)),"export_drift");
 }
-function payload(v,code,grant){
+function payload(v,code,grant,priorGrant){
  runtime(v);need(v.id===old&&v.annotations?.["workers/tag"]===oldSource&&v.migration_tag==="v1"&&bindingRows(v).map(x=>x.name).sort().join(",")===[...keep].sort().join(",")&&hash(code)===moduleHash&&code.length===moduleBytes,"baseline_identity");
- need(bindingRows(v).some(b=>b.name===grantName&&b.type==="plain_text"&&b.text===grant),"existing_grant_changed");
+ need(bindingRows(v).some(b=>b.name===grantName&&b.type==="plain_text"&&b.text===priorGrant)&&Date.now()>=Date.parse(consumedExpiry),"existing_grant_changed");
  const result={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],main_module:"index.js",bindings:[...keep.filter(name=>name!==grantName).map(name=>({name,type:"inherit",old_name:name,version_id:old})),{name:grantName,type:"plain_text",text:grant}],annotations:{"workers/tag":source,"workers/message":marker},modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:code.toString("base64")}]};
  for(const k of ["limits","placement","cache_options","usage_model","tail_consumers"])if(v[k]!=null)result[k]=v[k];return result;
 }
 function confirm(a,b,id,grant,code){
- runtime(b);need(uuid.test(id)&&b.id===id&&id!==old&&b.annotations?.["workers/tag"]===source&&b.annotations?.["workers/message"]===uploadMarker,"candidate_identity");
+ runtime(b);need(uuid.test(id)&&b.id===id&&id!==old&&b.annotations?.["workers/tag"]===source&&b.annotations?.["workers/message"]===marker,"candidate_identity");
  const rows=bindingRows(b),extra=rows.filter(x=>x.name===grantName);
- need(extra.length===1&&extra[0].type==="plain_text"&&extra[0].text===grant&&canon(rows)===canon(bindingRows(a)),"candidate_binding_drift");
+ need(extra.length===1&&extra[0].type==="plain_text"&&extra[0].text===grant&&canon(rows.filter(x=>x.name!==grantName))===canon(bindingRows(a).filter(x=>x.name!==grantName)),"candidate_binding_drift");
  for(const k of ["limits","placement","cache_options","usage_model","tail_consumers"])need(canon(a[k]??null)===canon(b[k]??null),"runtime_settings_changed");
  need(b.main_module==="index.js"&&b.modules?.length===1&&b.modules[0].name==="index.js"&&b.modules[0].content_type==="application/javascript+module"&&Buffer.from(b.modules[0].content_base64??"","base64").equals(code),"module_changed");
 }
@@ -99,24 +100,46 @@ async function main(){
  const policy=derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE),route=policy.routes.find(r=>r.id==="central-main"),pin=route?.recipe_bindings?.[0];
  need(route?.recipe_bindings?.length===1&&route.mode==="strict"&&policy.destination.repository==="Znect-god/znect-build"&&policy.destination.branch==="ci-reports","policy_scope");
  const workflow="64e8a11e-f128-408b-8f11-ac6fd15133dc",w=await json("https://circleci.com/api/v2/workflow/"+workflow,{Accept:"application/json","Circle-Token":process.env.CIRCLECI_ACCEPTANCE_TOKEN},undefined,262144),runId=resolveRun(w);
- const grant=canon({schema_version:1,request_id:grantRequest,route_id:route.id,run_id:runId,product_id:pin.product.id,recipe_sha:pin.recipe_sha,source_sha:pin.source_sha,destination_repository:policy.destination.repository,destination_branch:policy.destination.branch,bridge_origin:origin,expires_at:expires,recipient_spki:q.recipient_spki,recipient_sha256:recipientFingerprint});
- parseSealedGrant(grant);
+ const grant=canon({schema_version:2,request_id:grantRequest,route_id:route.id,run_id:runId,product_id:pin.product.id,recipe_sha:pin.recipe_sha,source_sha:pin.source_sha,destination_repository:policy.destination.repository,destination_branch:policy.destination.branch,bridge_origin:origin,expires_at:expires,recipient_spki:q.recipient_spki,recipient_sha256:recipientFingerprint});
+ const g=parseSealedGrant(grant);
+ const priorGrant=canon({...g,schema_version:1,request_id:consumedRequest,expires_at:consumedExpiry});
+ need(Date.now()>=Date.parse(consumedExpiry),"previous_grant_not_expired");
+ // Independent exact provider recipe check. The protected Web read below must
+ // corroborate the run/project and complete workflow/job inventory.
+ const ciHeaders={Accept:"application/json","Circle-Token":process.env.CIRCLECI_ACCEPTANCE_TOKEN};
+ const pipeline=await json("https://circleci.com/api/v2/pipeline/"+runId,ciHeaders,undefined,262144);
+ const values=await json("https://circleci.com/api/v2/pipeline/"+runId+"/values",ciHeaders,undefined,262144);
+ const request={version:1,request_id:grantRequest,route_id:route.id,run_id:runId,product_id:pin.product.id,recipe_sha:pin.recipe_sha,source_sha:pin.source_sha,recipe_branch:route.branches[0],target:pin.target,source_repository:pin.product.repository,source_ref:pin.product.source_ref,...(pin.product.source_path===undefined?{}:{source_path:pin.product.source_path}),not_before:"2026-12-09T10:24:05.279Z",expires_at:expires};
+ const ctx={request,route,destination:policy.destination};
+ let independentDigest=null;
+ const evidence=async c=>{
+  const read=(p,args={})=>c.call(p+"?"+new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id,...args}),web);
+  const observed=await read("/api/v1/runs/"+runId);
+  need(observed.project?.id===route.project_id&&observed.connection?.id===route.connection_id&&observed.run?.id===runId&&observed.run.createdAt===request.not_before&&observed.run.status==="failed","independent_run_scope");
+  const full=verifyConfiguredRevision({run:observed.run,pipeline,values,route,projectSlug:pipeline.project_slug,request});
+  need(full===pin.recipe_sha,"independent_recipe");
+  const result=await collectSealedReport(g,ctx,{...observed.run,commitSha:full},(p,args)=>p==="/api/v1/runs/"+runId&&Object.keys(args??{}).length===0?Promise.resolve(observed):read(p,args),()=>Date.now()<Date.parse(expires),[web,mcp],{evidenceOnly:true});
+  const proof=result.evidence;
+  need(proof.value.jobs.length===1&&proof.value.jobs[0].actions.length===4&&proof.value.jobs[0].actions.every(a=>a.streams.length===2),"independent_inventory");
+  if(independentDigest===null)independentDigest=proof.sha256;else need(independentDigest===proof.sha256,"independent_evidence_changed");
+  return proof.sha256;
+ };
  const policyDigest=hash(canon(policy)),base="https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers/workers/"+worker+"/versions",headers={Authorization:"Bearer "+credentials.token,Accept:"application/json"};
  const beta=async(id,include=false)=>{const x=await json(base+"/"+id+(include?"?include=modules":""),headers);need(x.success===true&&x.result?.id===id,"beta_identity");return x.result;};
  const stripGrant=v=>{const raw=v.resources.bindings,list=Array.isArray(raw)?raw:Object.entries(raw).map(([name,b])=>({...b,name}));need(list.filter(x=>x.name===grantName).length===1,"grant_binding_count");return {...v,resources:{...v.resources,bindings:list.filter(x=>x.name!==grantName)}};};
  const oldMeta=await get("/versions/"+old),fp=fingerprint(stripGrant(oldMeta)),a=await beta(old);
- need(bindingRows(a).some(b=>b.name===grantName&&b.type==="plain_text"&&b.text===grant),"existing_grant_changed");
+ need(bindingRows(a).some(b=>b.name===grantName&&b.type==="plain_text"&&b.text===priorGrant),"existing_grant_changed");
  const checkBase=async()=>{const v=await get("/versions/"+old),[s,h]=await Promise.all([get("/schedules"),get("/subdomain")]);need(v.id===old&&v.annotations?.["workers/tag"]===oldSource&&fingerprint(stripGrant(v))===fp&&s.schedules?.length===1&&s.schedules[0].cron==="* * * * *"&&h.enabled===true&&h.previews_enabled===true,"baseline_drift");};
  const publicCheck=async()=>{const p=await inspectHosted(credentials);need(p.deployment_id===publicDeployment&&p.active_version_id===publicVersion,"public_allocation_changed");const h=await client(publicOrigin,web,mcp).call("/health");need(h.status==="ok"&&h.configured_source_sha==="41eaae218266f994867aa947437d132e7a9634ee","public_identity_changed");};
- const probe=async override=>{const c=client(origin,web,mcp,override??undefined),identity=(x,mode)=>need(x?.service==="znect-ci-bridge"&&x.product_version==="2.0.0"&&x.active_mode===mode&&x.client_authentication==="verified_for_this_request"&&x.permissions==="read-only","runtime_identity_changed");identity(await c.call("/api/v1/bridge",web),"standard");identity(await c.rpc("get_bridge_info",{}),"mcp");const result=await json(origin+"/internal/relay-policy-status",{Authorization:"Bearer "+web,Accept:"application/json","x-znect-expected-policy-sha256":policyDigest,...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{})},undefined,4096);need(result.policy_matches===true,"policy_digest_mismatch");const x=c.select(await c.call("/api/v1/projects",web)),y=c.select(await c.rpc("list_projects",{}));need(x.project_id===route.project_id&&x.connection_id===route.connection_id&&canon(x)===canon(y),"scope_changed");};
+ const probe=async override=>{const c=client(origin,web,mcp,override??undefined),identity=(x,mode)=>need(x?.service==="znect-ci-bridge"&&x.product_version==="2.0.0"&&x.active_mode===mode&&x.client_authentication==="verified_for_this_request"&&x.permissions==="read-only","runtime_identity_changed");identity(await c.call("/api/v1/bridge",web),"standard");identity(await c.rpc("get_bridge_info",{}),"mcp");const result=await json(origin+"/internal/relay-policy-status",{Authorization:"Bearer "+web,Accept:"application/json","x-znect-expected-policy-sha256":policyDigest,...(override?{"Cloudflare-Workers-Version-Overrides":worker+'="'+override+'"'}:{})},undefined,4096);need(result.policy_matches===true,"policy_digest_mismatch");const x=c.select(await c.call("/api/v1/projects",web)),y=c.select(await c.rpc("list_projects",{}));need(x.project_id===route.project_id&&x.connection_id===route.connection_id&&canon(x)===canon(y),"scope_changed");await evidence(c);};
  await checkBase();await publicCheck();await probe(null);
- const d=(await get("/deployments?per_page=1")).deployments?.[0];need(d?.id===initial&&same(d.versions,rows(old))&&(await get("/versions?per_page=1")).items?.[0]?.id===uploaded,"allocation_drift");
- guard();payload(a,code,grant);const next=uploaded;
- confirm(a,await beta(next,true),next,grant,code);
- console.log("SEALED_OWNER_EXISTING_CANDIDATE "+JSON.stringify({version:next,source,traffic_changed:false}));
- const checkCandidate=async(staged)=>{const v=await get("/versions/"+next),b=await beta(next);need(v.id===next&&v.annotations?.["workers/tag"]===source&&v.annotations?.["workers/message"]===uploadMarker&&b.id===next&&canon(bindingRows(b))===canon(bindingRows(a))&&bindingRows(b).some(x=>x.name===grantName&&x.type==="plain_text"&&x.text===grant),"candidate_binding_changed");const stripped=stripGrant(v),rt=v.resources.script_runtime;need(!staged||rt.migration_tag==="v1","candidate_metadata_changed");need(fingerprint({...stripped,resources:{...stripped.resources,script_runtime:{...rt,migration_tag:"v1"}}})===fp,"candidate_resource_changed");};
+ const d=(await get("/deployments?per_page=1")).deployments?.[0];need(d?.id===initial&&same(d.versions,rows(old))&&(await get("/versions?per_page=1")).items?.[0]?.id===old,"allocation_drift");
+ guard();const body=payload(a,code,grant,priorGrant),created=await json(base+"?deploy=false",headers,body);need(created.success===true&&uuid.test(created.result?.id??"")&&created.result.id!==old,"upload_unconfirmed");const next=created.result.id;
+ console.log("SEALED_OWNER_INACTIVE_UPLOAD "+JSON.stringify({version:next,source,traffic_changed:false}));
+ await sleep(3000);confirm(a,await beta(next,true),next,grant,code);
+ const checkCandidate=async(staged)=>{const v=await get("/versions/"+next),b=await beta(next);need(v.id===next&&v.annotations?.["workers/tag"]===source&&v.annotations?.["workers/message"]===marker&&b.id===next&&canon(bindingRows(b).filter(x=>x.name!==grantName))===canon(bindingRows(a).filter(x=>x.name!==grantName))&&bindingRows(b).some(x=>x.name===grantName&&x.type==="plain_text"&&x.text===grant),"candidate_binding_changed");const stripped=stripGrant(v),rt=v.resources.script_runtime;need(!staged||rt.migration_tag==="v1","candidate_metadata_changed");need(fingerprint({...stripped,resources:{...stripped.resources,script_runtime:{...rt,migration_tag:"v1"}}})===fp,"candidate_resource_changed");};
  const observe=async(from,to)=>{for(let i=0;i<12;i++){await sleep(10000);const filter=(key,value)=>({key,value,type:"string",operation:"eq"}),body={queryId:"owner-sealed-preview",timeframe:{from,to:to+1000},dry:true,limit:50,view:"events",parameters:{filters:[filter("$workers.scriptName",worker),filter("$workers.scriptVersion.id",next),filter("$workers.eventType","fetch")],filterCombination:"and"}};const x=await json("https://api.cloudflare.com/client/v4/accounts/"+credentials.account+"/workers/observability/telemetry/query",headers,body,2*1024*1024);need(x.success===true,"telemetry_rejected");const paths=new Set();for(const e of x.result?.events?.events??[]){const v=e["$workers"];if(v?.scriptName!==worker||v.scriptVersion?.id!==next||v.eventType!=="fetch"||v.truncated===true||v.preview||e.timestamp<from||e.timestamp>to+1000||(v.event?.response?.status??e["$metadata"]?.statusCode)!==200)continue;const p=v.event?.request?.path??new URL(v.event?.request?.url??"https://invalid.invalid/").pathname;if(["/api/v1/bridge","/mcp","/internal/relay-policy-status"].includes(p))paths.add(p);}console.log("SEALED_PREVIEW_ATTRIBUTION "+JSON.stringify({attempt:i+1,matched_route_count:paths.size}));if(paths.size===3)return true;}return false;};
  const result=await allocationTrial({get,next,checkBase,checkCandidate,probe,publicCheck,observe,guard,pause:()=>sleep(7000)});
- console.log("SEALED_OWNER_TRIAL "+JSON.stringify({...result,source,version:next,request_id:grantRequest,recipient_sha256:recipientFingerprint,expires_at:expires,public_unchanged:result.activated||result.rollback_verified,report_delivered:false}));if(!result.activated)process.exitCode=2;
+ console.log("SEALED_OWNER_TRIAL "+JSON.stringify({...result,source,version:next,request_id:grantRequest,recipient_sha256:recipientFingerprint,expires_at:expires,public_unchanged:result.activated||result.rollback_verified,evidence_sha256:result.activated?independentDigest:null,report_delivered:false}));if(!result.activated)process.exitCode=2;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error("SEALED_OWNER_TRIAL_FAILED "+safe(e));process.exitCode=2;});
