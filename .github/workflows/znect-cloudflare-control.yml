@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_owner_session_preflight:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Verify temporary owner DO compatibility trial 20261210-01'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Activate verified owner full report version 20261210-01'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: znect-cloudflare
@@ -24,11 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate single-allocation trial ownership and rollback fixtures without credentials
+      - name: Validate owner activation and failure rollback fixtures without credentials
         run: |
           node --check .github/scripts/native-owner-full-report-preview.mjs
           node .github/scripts/native-owner-full-report-preview.mjs --self-test
-      - name: Verify exact owner candidate with immediate DO update and mandatory restore
+      - name: Activate exact verified owner candidate and verify live report; rollback on failure
         env:
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
