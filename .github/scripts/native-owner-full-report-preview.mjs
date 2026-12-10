@@ -12,8 +12,8 @@ import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/co
 import {readAuthorizedRunExport} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
 import {verifyExportedRunReport} from "../../plugins/znect-ci-bridge/scripts/observed-run-report.mjs";
 import {deriveSealedEvidence,canonicalEvidence} from "../../plugins/znect-ci-bridge/scripts/sealed-report-evidence.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-03";
-const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="64ab1424-cf1b-4244-8303-482982e2ec14",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-04";
+const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="9019275e-e7ff-4743-8e24-2be620c3932e",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
 const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=origin;
 const runId="93910297-a58e-4cbe-aebe-1bcc39b172a6",recipe="12367e251c03fedf19dfc64c7e14241cdc587425",projectId="znect-build",connectionId="circleci-main";
 const expectedEvidence="f89740e69bbe20ee53e449201104514ad1f8aa68549eb064e42a4660ebeb88a9";
@@ -109,8 +109,20 @@ async function main(){
   stage="zero_traffic_preview";
   await withZeroTraffic({get,verifyOld,checkBaseline,guard,pause:()=>new Promise(r=>setTimeout(r,5000)),receipt,probe:async()=>{
   stage="preview";
-  const c=client(preview,web,mcp,next),info=await c.call("/api/v1/bridge",web);
-  need(info.product_version==="2.0.0"&&info.client_authentication==="verified_for_this_request"&&info.full_run_export?.format==="observed-run-export-v1"&&info.full_run_export.one_lease_per_report===true&&!info.artifact_download,"preview_capability");
+  const c=client(preview,web,mcp,next);
+  // Allocation API convergence does not prove edge propagation. The override
+  // is ignored by an edge that still knows only the previous deployment.
+  // Wait for three consecutive read-only capability observations; no log retry.
+  let consecutive=0;receipt.capability_probes=0;receipt.capability_candidate_hits=0;
+  for(let i=0;i<8;i++){
+   await new Promise(r=>setTimeout(r,5000));
+   const info=await c.call("/api/v1/bridge",web);
+   need(info.product_version==="2.0.0"&&info.client_authentication==="verified_for_this_request"&&!info.artifact_download,"preview_identity");
+   const yes=info.full_run_export?.format==="observed-run-export-v1"&&info.full_run_export.one_lease_per_report===true;
+   receipt.capability_probes++;if(yes){receipt.capability_candidate_hits++;consecutive++;}else consecutive=0;
+   if(consecutive===3)break;
+  }
+  need(consecutive===3,"preview_propagation_unconfirmed");
   const mc=await c.rpc("get_bridge_info",{});need(mc.product_version==="2.0.0"&&mc.active_mode==="mcp"&&!mc.full_run_export,"mcp_capability");
   const compare=await bounded(await fetch(preview+"/internal/relay-policy-status",{method:"GET",headers:{Authorization:"Bearer "+web,Accept:"application/json","x-znect-expected-policy-sha256":sealedPolicyDigest(policy),"Cloudflare-Workers-Version-Overrides":worker+"=\""+next+"\""},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}));
   need(compare.policy_matches===true,"policy_digest_mismatch");
@@ -128,7 +140,8 @@ async function main(){
   const scope={provider:"circleci",projectId,connectionId,runId};
   const wire=await readAuthorizedRunExport({origin:preview,scope,token:web,signal:AbortSignal.timeout(150000),fetcher:async(url,options)=>{
    need(url===origin+reportPath&&options.method==="GET"&&options.redirect==="error","report_path_denied");
-   const r=await fetch(url,{...options,headers:{...options.headers,"Cloudflare-Workers-Version-Overrides":worker+"=\""+next+"\""}});
+   const headers=new Headers(options.headers);headers.set("Cloudflare-Workers-Version-Overrides",worker+"=\""+next+"\"");
+   const r=await fetch(url,{...options,headers});
    receipt.report_http=r.status;
    if(!r.ok){
     // Retain only fixed Bridge classifications, never provider content.
