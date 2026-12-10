@@ -98,7 +98,7 @@ jobs:
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node .github/scripts/native-owner-relay-diagnostics-promote.mjs
   native_workflow_pagination_upload:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-upload] Upload verified owner session candidate 20261210-04'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-upload] Upload verified full report candidate 20261210-05'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: znect-cloudflare
@@ -117,10 +117,10 @@ jobs:
           node .github/scripts/native-owner-relay-diagnostics-upload.mjs --self-test
       - uses: actions/download-artifact@v4
         with:
-          name: cibridge-native-owner-offline-688786c
+          name: cibridge-native-owner-offline-67a2965
           path: ${{ runner.temp }}/cibridge-reviewed-owner-artifact
           github-token: ${{ github.token }}
-          run-id: 48525928955
+          run-id: 48551076179
       - name: Verify exact existing artifact and request without cloud credentials
         run: node .github/scripts/native-owner-relay-diagnostics-upload.mjs --prepare
       - name: Require exact completed engineering gate before any Cloudflare credentials
@@ -129,8 +129,8 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {waitForChecks,githubReader} from './plugins/znect-ci-bridge/deploy/public/build.mjs';
-          const actual=await waitForChecks('688786ce45b621f93b647ca6561c1faaa91473e9',githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||''),()=>{},undefined,25);
-          if(actual!==48523330140)throw Error('engineering_run_changed');
+          const actual=await waitForChecks('67a2965885edb5604065209c2aeda8cfc8790c31',githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||''),()=>{},undefined,25);
+          if(actual!==48549031361)throw Error('engineering_run_changed');
           console.log('EXACT_ENGINEERING_GATE PASS');
           JS
       - name: Upload inactive owner module only; preserve bindings and production allocation
