@@ -3,6 +3,8 @@ import {attachPrivateGithubPanel} from "./github-actions-ui";
 import {githubActionsMcpConfigured,registerGithubActionsTools} from "./github-actions-mcp";
 import { handleReadOnlyRequest } from "./read-api";
 import {fullRunExport,isFullRunExport,fullRunExportInfo} from "./full-run-export";
+import {createArtifactAdmission,fullLogTransferRoute} from "./artifact-admission";
+import {githubActionsSecretValues} from "./github-actions-config.mjs";
 import { BRIDGE_VERSION, bridgeInfo, artifactDownloadInfo } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
@@ -40,6 +42,8 @@ interface Env extends SetupEnv, WorkerOAuthEnv {
   onMaterializedOAuthLog?:(provider:"circleci"|"github-actions")=>void;
   artifactAdmission?:ArtifactTransferAdmission;
   logExportAdmission?:ArtifactTransferAdmission;
+  COMBINED_FULL_LOG_EXPORTS?:string;
+  ARTIFACT_QUOTA_KEY?:string;
   ownerArtifactAdmission?:true;
   MCP_REQUEST_ACCESS_TOKEN?: string;
   redactionOnlySecrets?: readonly string[];
@@ -734,12 +738,29 @@ export default {
       return json(summarizeConfiguredRelay(env));
     }
     // PRIVATE_RELAY_STATUS_END
+    const originalRequest=request,originalEnv=env;
     const setup=await resolveSetup(request,env,true);
     if(setup.response)return setup.response;
     env=setup.env;
     const browser=await resolveBrowserSession(request,env,true);
     if(browser.response)return browser.response;
     request=browser.request;
+    // Self-hosted Combined uses its existing event-store quota object. The
+    // public/owner wrappers already supply their own isolated admission.
+    if(!env.logExportAdmission&&env.COMBINED_FULL_LOG_EXPORTS==="true"&&fullLogTransferRoute(request)&&env.EVENT_STORE&&env.WEB_ACCESS_TOKEN&&env.CIRCLECI_TOKEN){
+      const secret=env.ARTIFACT_QUOTA_KEY??env.ZNECT_SETUP_ADMIN_TOKEN,snapshot=env;
+      if(typeof secret==="string"&&secret.length>=32&&![env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET,env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN].includes(secret)&&!githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS).includes(secret)){
+        const verify=async()=>{
+          const fresh=await resolveSetup(originalRequest,originalEnv,true);
+          if(fresh.response||fresh.env.CIRCLECI_TOKEN!==snapshot.CIRCLECI_TOKEN||fresh.env.WEB_ACCESS_TOKEN!==snapshot.WEB_ACCESS_TOKEN||readConfigText(fresh.env,"ZNECT_PROJECT_REGISTRY")!==readConfigText(snapshot,"ZNECT_PROJECT_REGISTRY"))return false;
+          const authorized=await resolveBrowserSession(originalRequest,fresh.env,true);
+          if(authorized.response)return false;
+          return safeEqual(/^Bearer\s+(.+)$/i.exec(authorized.request.headers.get("authorization")??"")?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
+        };
+        const admit=createArtifactAdmission(env.EVENT_STORE,secret,env.CIRCLECI_TOKEN,verify,undefined,typeof ctx.waitUntil==="function"?task=>ctx.waitUntil(task):undefined,"owner-artifact-quota-v1");
+        env={...env,logExportAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
+      }
+    }
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
       let projectCount = 0;
