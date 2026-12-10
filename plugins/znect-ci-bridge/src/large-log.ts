@@ -334,6 +334,6 @@ export function createRelayWholeLogProjection(scopeKey:string,env:SecretEnv){
     const meta=projection.finish(truncated);
     if(truncated||meta.source_truncated)throw Error("sealed_log_incomplete");
     blocks.push(pending);const text=blocks.join("");blocks.length=0;pending="";
-    return {...meta,observed_end_reached:true,text};
+    return {...meta,observed_end_reached:true,normalized_utf8_bytes:bytes,text};
   }};
 }
