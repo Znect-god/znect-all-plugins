@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "AI-R21 inactive owner upload 48564790791 successful; exact module verified; allocation unchanged; request retired."
+  "operation": "native_owner_full_report_do_trial",
+  "request_id": "native-owner-ai-r21-pro-do-trial-20261210-01"
 }
