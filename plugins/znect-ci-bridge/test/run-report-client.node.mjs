@@ -68,3 +68,36 @@ test("one-pass exact 20 MiB report includes both job outcomes without repeated r
  assert.equal(f.calls.filter(x=>x.endsWith("/log-export")).length,4);assert.equal(f.calls.filter(x=>x.endsWith("/logs")).length,0);
 });
 for(const [mode,pattern] of [["foreign-log","scope_mismatch"],["prefix","scope_mismatch"],["digest","snapshot_integrity_failed"],["echo","credential_echo"]])test("one-pass refuses "+mode,async()=>assert.rejects(fixture({mode}).collect({transport:"whole"}),new RegExp(pattern)));
+
+async function reportFixture({large=false,mode="ok"}={}){
+ const f=fixture({large}),base=await f.collect({transport:"whole"});
+ const report={...base,report_transport:"authorized_web_report_v1",provider_requests:22,provider_source_bytes:large?21*1024*1024:1000};
+ delete report.transport_requests;delete report.transport_source_bytes_read;
+ const calls=[];
+ if(mode==="scope")report.report_scope.connection_id="foreign-connection";
+ if(mode==="stream")report.jobs[0].actions[0].streams[0].text+="tampered";
+ if(mode==="inventory")report.jobs.pop();
+ if(mode==="catalog")report.jobs[1].artifacts.catalog_snapshot="0".repeat(64);
+ if(mode==="claim")report.provider_full_log_verified=true;
+ if(mode==="source-budget")report.provider_source_bytes=31*1024*1024;
+ if(mode==="token")report.observed_branch=f.token;
+ const raw=Buffer.from(JSON.stringify(report)),bytes=raw.length,digest=hash(raw);
+ const fetcher=async(url,o)=>{
+  calls.push(url);assert.equal(new URL(url).pathname,"/api/v1/runs/"+runId+"/report-export");assert.equal(o.headers.Authorization,"Bearer "+f.token);assert.equal(o.redirect,"error");
+  const fields={format:"observed-run-export-v1",project:f.scope.projectId,connection:f.scope.connectionId,run:mode==="header"?uid(9):runId,sha256:mode==="digest"?"0".repeat(64):digest,bytes:String(bytes)};
+  const headers={"content-type":"application/octet-stream",...Object.fromEntries(Object.entries(fields).map(([k,v])=>["x-znect-report-"+k,v]))};
+  if(mode==="disabled")return Response.json({}, {status:404});
+  let at=0;const body=new ReadableStream({pull(controller){const limit=mode==="short"?bytes-1:bytes;if(at===limit){controller.close();return;}const end=Math.min(limit,at+65533);controller.enqueue(raw.subarray(at,end));at=end;}});
+  return new Response(body,{headers});
+ };
+ return {f,report,calls,collect:opts=>collectCircleCiRunReport({origin,scope:f.scope,token:f.token,fetcher,...opts})};
+}
+test("default report transport reads 20 MiB in exactly one authorized request and verifies all content",async()=>{
+ const x=await reportFixture({large:true}),r=await x.collect();
+ assert.equal(r.report_transport,"authorized_web_report_v1");assert.equal(r.transport_requests,1);assert.equal(x.calls.length,1);
+ assert.equal(r.jobs[0].actions[0].streams[0].text,x.f.big);
+ assert.equal(r.jobs[0].actions[0].streams[0].sha256,hash(x.f.big));assert.equal(r.coverage.streams_read,4);
+});
+for(const [mode,pattern] of [["scope","report_content_integrity"],["stream","report_content_integrity"],["inventory","report_content_integrity"],["catalog","report_content_integrity"],["claim","report_content_integrity"],["header","report_response_identity"],["digest","report_integrity_failed"],["short","report_integrity_failed"],["token","credential_echo"],["disabled","full_report_export_unavailable"],["source-budget","report_content_integrity"]])test("single report refuses "+mode+" without fallback",async()=>{
+ const x=await reportFixture({mode});await assert.rejects(x.collect(mode==="source-budget"?{maxSourceBytes:25*1024*1024}:{}),new RegExp(pattern));assert.equal(x.calls.length,1);
+});
