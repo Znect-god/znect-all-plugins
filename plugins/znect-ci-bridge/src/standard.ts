@@ -11,7 +11,7 @@ import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } fr
 import { findCircleCiProject, loadProjectRegistry, readConfigText } from "./registry";
 import { githubActionsSecretValues,resolveGithubActionsConnection } from "./github-actions-config.mjs";
 import { safeEqual, limitText, ARTIFACT_TRANSFER_MAX_BYTES,type ArtifactTransferAdmission } from "./security";
-import { createArtifactAdmission,artifactTransferRoute,PublicQuotaStore } from "./artifact-admission";
+import { createArtifactAdmission,artifactTransferRoute,fullLogTransferRoute,PublicQuotaStore } from "./artifact-admission";
 import {handleNativeArtifact,isNativeArtifactRoute,nativeArtifactConfigured,nativeArtifactGate,type NativeArtifactGate} from "./native-artifact";
 export {PublicQuotaStore};
 import { handleReadOnlyRequest } from "./read-api";
@@ -31,9 +31,11 @@ interface Env extends SetupEnv {
   ZNECT_PROJECT_REGISTRY?: string;
   BUILD_SOURCE_SHA?: string;
   STANDARD_ARTIFACT_DOWNLOADS?:string;
+  STANDARD_FULL_LOG_EXPORTS?:string;
   ARTIFACT_QUOTA_STORE?:DurableObjectNamespace;
   ARTIFACT_QUOTA_KEY?:string;
   artifactAdmission?:ArtifactTransferAdmission;
+  logExportAdmission?:ArtifactTransferAdmission;
   MCP_PEER_ORIGIN?: string;
   EVENT_STORE: DurableObjectNamespace;
   API_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -133,7 +135,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
   if (!rateLimit.success) return json({ error: "Rate limit exceeded. Retry after the current window." }, 429);
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
 
-  if (new URL(request.url).pathname === "/api/v1/bridge") return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES)}:{})});
+  if (new URL(request.url).pathname === "/api/v1/bridge") return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES)}:{}),...(env.logExportAdmission?{full_log_export:{format:"observed-log-export-v1",provider:"circleci",max_bytes:25*1024*1024,requires_web:true}}:{})});
   if (new URL(request.url).pathname === "/api/v1/runtime") {
     let registryStatus: "configured"|"empty"|"invalid" = "invalid";
     let projectCount: number|null = null;
@@ -249,8 +251,10 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
         ownerToken=resolveGithubActionsConnection(getProjectRegistry(env),env.ZNECT_GITHUB_ACTIONS_CREDENTIALS,params.get("project_id")!,params.get("connection_id")!,[secret,env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.ZNECT_SETUP_ADMIN_TOKEN,env.CIRCLECI_WEBHOOK_SECRET]).token;
       }catch{ownerToken="";}
     }
-    if(env.STANDARD_ARTIFACT_DOWNLOADS==="true"&&namespace&&typeof secret==="string"&&/^[a-f0-9]{64}$/.test(secret)&&
-      secret!==env.CIRCLECI_TOKEN&&secret!==env.WEB_ACCESS_TOKEN&&secret!==env.ZNECT_SETUP_ADMIN_TOKEN&&secret!==env.CIRCLECI_WEBHOOK_SECRET&&ownerToken&&env.WEB_ACCESS_TOKEN&&(artifactTransferRoute(request)||githubDownload)&&!githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS).includes(secret)){
+    const artifactEnabled=env.STANDARD_ARTIFACT_DOWNLOADS==="true"&&(artifactTransferRoute(request)||githubDownload);
+    const logEnabled=env.STANDARD_FULL_LOG_EXPORTS==="true"&&fullLogTransferRoute(request);
+    if((artifactEnabled||logEnabled)&&namespace&&typeof secret==="string"&&/^[a-f0-9]{64}$/.test(secret)&&
+      secret!==env.CIRCLECI_TOKEN&&secret!==env.WEB_ACCESS_TOKEN&&secret!==env.ZNECT_SETUP_ADMIN_TOKEN&&secret!==env.CIRCLECI_WEBHOOK_SECRET&&ownerToken&&env.WEB_ACCESS_TOKEN&&!githubActionsSecretValues(env.ZNECT_GITHUB_ACTIONS_CREDENTIALS).includes(secret)){
       const snapshot=env;
       const verify=async()=>{
         const fresh=await resolveSetup(originalRequest,originalEnv,false);
@@ -263,7 +267,8 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
         return safeEqual(match?.[1]??"",snapshot.WEB_ACCESS_TOKEN);
       };
       const admit=createArtifactAdmission(namespace,secret,ownerToken,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
-      env={...env,artifactAdmission:signal=>admit(AbortSignal.any([signal,originalRequest.signal]))};
+      const transfer:ArtifactTransferAdmission=signal=>admit(AbortSignal.any([signal,originalRequest.signal]));
+      env={...env,...(artifactEnabled?{artifactAdmission:transfer}:{}),...(logEnabled?{logExportAdmission:transfer}:{})};
     }
     if(gate&&(!native||!await nativeArtifactGate(gate,env,secret!)))return json({error:"native_artifact_scope_changed"},403);
     const url = new URL(request.url);
