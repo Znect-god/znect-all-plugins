@@ -5,7 +5,7 @@ import {createArtifactAdmission,artifactTransferRoute} from "./artifact-admissio
 import {createScopedRelayReadContext,type ReadApiEnv} from "./read-api";
 import {readConfigText} from "./registry";
 import {NetworkBudget} from "./network-budget";
-import {ArtifactTransferError,readBoundedJson,discardResponseBody,safeEqual,type ArtifactTransferAdmission} from "./security";
+import {ArtifactTransferError,readBoundedJson,discardResponseBody,safeEqual,releaseArtifactLease,type ArtifactTransferAdmission} from "./security";
 type OwnerEnv=ReadApiEnv & {
  ZNECT_OWNER_ARTIFACT_DOWNLOADS?:string;
  ZNECT_PRIVATE_RELAY_ENABLED?:string;
@@ -16,7 +16,7 @@ type OwnerEnv=ReadApiEnv & {
 };
 const terminal=new Set(["success","succeeded","failed","failure","canceled","cancelled","not_run"]);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const deny=()=>{throw new ArtifactTransferError(401);};
+const deny=():never=>{throw new ArtifactTransferError(401);};
 const encoder=new TextEncoder();
 async function deriveQuotaKey(secret:string){
  const key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -78,7 +78,7 @@ export async function ownerArtifactEnvironment<T extends OwnerEnv>(request:Reque
    proofSignal=AbortSignal.any([lease.signal,AbortSignal.timeout(Math.max(1,a.end-Date.now()))]);
    if(!await lease.check())deny();
    return {...lease,signal:proofSignal};
-  }catch{await lease.release();return deny();}
+  }catch{await releaseArtifactLease(lease);return deny();}
  };
  return {...env,artifactAdmission:admission,ownerArtifactAdmission:true};
 }
