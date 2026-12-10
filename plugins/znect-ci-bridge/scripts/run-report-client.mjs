@@ -1,7 +1,7 @@
 // Exact-run report for any authorized CircleCI Web connection. No owner grant,
 // private publisher, credentials storage or additional permissions.
 import {collectObservedRun} from "./observed-run-report.mjs";
-import {collectObservedLog,readAuthorizedBridgeJson,privateFileSink,ObservedLogError} from "./observed-log-client.mjs";
+import {collectObservedLog,collectWholeObservedLog,readAuthorizedBridgeJson,privateFileSink,ObservedLogError} from "./observed-log-client.mjs";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {resolve} from "node:path";
@@ -11,9 +11,9 @@ const rec=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const deny=code=>{throw new ObservedLogError(code);};
 const allowedScope=["provider","projectId","connectionId","runId"];
 const terminal=new Set(["success","succeeded","failed","failure","canceled","cancelled","not_run"]);
-export async function collectCircleCiRunReport({origin,scope,token,fetcher=globalThis.fetch,signal,deadlineMs=300000,maxRequests=128,maxPages=16,maxSourceBytes=128*MiB}){
+export async function collectCircleCiRunReport({origin,scope,token,fetcher=globalThis.fetch,signal,deadlineMs=300000,maxRequests=128,maxPages=16,maxSourceBytes=128*MiB,transport="whole"}){
  if(!rec(scope)||Object.keys(scope).length!==allowedScope.length||!allowedScope.every(k=>Object.hasOwn(scope,k))||scope.provider!=="circleci"||typeof scope.projectId!=="string"||!ID.test(scope.projectId)||typeof scope.connectionId!=="string"||!ID.test(scope.connectionId)||typeof scope.runId!=="string"||!UUID.test(scope.runId))deny("invalid_scope");
- if(!int(deadlineMs,1,300000)||!int(maxRequests,1,256)||!int(maxPages,1,128)||!int(maxSourceBytes,25*MiB,1024*MiB)||typeof fetcher!=="function")deny("invalid_client_options");
+ if(!int(deadlineMs,1,300000)||!int(maxRequests,1,256)||!int(maxPages,1,128)||!int(maxSourceBytes,25*MiB,1024*MiB)||typeof fetcher!=="function"||!["whole","range"].includes(transport))deny("invalid_client_options");
  scope=Object.freeze({...scope});
  const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]);
  const end=performance.now()+deadlineMs,active=()=>!stop.aborted&&performance.now()<end;
@@ -42,22 +42,24 @@ export async function collectCircleCiRunReport({origin,scope,token,fetcher=globa
   let parts=[],receipt=null;
   const sink={write(s){logBytes+=Buffer.byteLength(s);if(logBytes>25*MiB)deny("report_size_limit");parts.push(s);},commit(r){receipt=r;},abort(){parts=[];}};
   if(maxSourceBytes-sourceBytes<25*MiB)deny("report_source_budget");
-  await collectObservedLog({origin,scope:{provider:"circleci",projectId:scope.projectId,connectionId:scope.connectionId,jobId:j.job_id,step,execution,stream},token,sink,fetcher:budgetFetch,signal:stop,maxPages,maxSourceBytes:maxSourceBytes-sourceBytes,deadlineMs:Math.max(1,Math.floor(end-performance.now())),allowPrefix:false});
+  const args={origin,scope:{provider:"circleci",projectId:scope.projectId,connectionId:scope.connectionId,jobId:j.job_id,step,execution,stream},token,sink,fetcher:budgetFetch,signal:stop,deadlineMs:Math.max(1,Math.floor(end-performance.now()))};
+  if(transport==="whole")await collectWholeObservedLog({...args,runId:scope.runId,workflowId:j.workflow_id});
+  else await collectObservedLog({...args,maxPages,maxSourceBytes:maxSourceBytes-sourceBytes,allowPrefix:false});
   if(!receipt||receipt.coverage!=="provider_response_eof"||receipt.complete_observed_view!==true)deny("log_incomplete");
   sourceBytes+=receipt.source_bytes_read_sum;
   const text=parts.join("");parts=[];
   return {job_id:j.job_id,project_id:scope.projectId,connection_id:scope.connectionId,step_num:step,execution,stream,read_only:true,data_trust:"untrusted_ci_output",log_view_version:2,coordinate_space:"normalized_redacted_utf16",coverage:receipt.coverage,source_truncated:false,provider_full_log_verified:false,snapshot:receipt.snapshot,observed_utf16_units:receipt.observed_utf16_units,observed_end_reached:true,text};
  };
- const report=await collectObservedRun({scope:{schema_version:1,bridge_origin:new URL(origin).origin,provider:"circleci",project_id:scope.projectId,connection_id:scope.connectionId,run_id:scope.runId},selected,read:scopedRead,active,knownSecrets:[token],readWholeLog,large:true});
+ const report=await collectObservedRun({scope:{schema_version:1,bridge_origin:new URL(origin).origin,provider:"circleci",project_id:scope.projectId,connection_id:scope.connectionId,run_id:scope.runId},selected,read:scopedRead,active,knownSecrets:[token],readWholeLog,large:true,limits:{jobs:40,actions:100,requests:maxRequests}});
  if(!active())deny("cancelled_or_deadline");
- return {...report,report_transport:"authorized_web_range_v2",observed_revision:selected.commitSha??null,observed_branch:selected.branch??null,independent_revision_verified:false,transport_requests:requests,transport_source_bytes_read:sourceBytes};
+ return {...report,report_transport:transport==="whole"?"authorized_web_one_pass_v1":"authorized_web_range_v2",observed_revision:selected.commitSha??null,observed_branch:selected.branch??null,independent_revision_verified:false,transport_requests:requests,transport_source_bytes_read:sourceBytes};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  let sink;
  try{
   if(process.argv.length!==4)deny("usage_config_json_and_new_output_path");
   const config=JSON.parse(readFileSync(process.argv[2],"utf8"));
-  if(!rec(config)||Object.keys(config).some(k=>!["origin","scope","deadlineMs","maxRequests","maxPages","maxSourceBytes"].includes(k)))deny("invalid_config");
+  if(!rec(config)||Object.keys(config).some(k=>!["origin","scope","deadlineMs","maxRequests","maxPages","maxSourceBytes","transport"].includes(k)))deny("invalid_config");
   sink=privateFileSink(process.argv[3]);
   const report=await collectCircleCiRunReport({...config,token:process.env.ZNECT_WEB_TOKEN});
   const data=JSON.stringify(report);
