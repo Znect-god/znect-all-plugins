@@ -155,3 +155,66 @@ describe("whole-log Web export",()=>{
   const b=access();b.check.mockResolvedValue(false);expect((await b.request()).status).toBe(401);expect(b.reserve).not.toHaveBeenCalled();expect(b.release).toHaveBeenCalledTimes(1);
  });
 });
+
+describe("single-lease full-run report export",()=>{
+ const runId="123e4567-e89b-42d3-a456-426614174001",job2="123e4567-e89b-42d3-a456-426614174004";
+ const target="https://bridge.example/api/v1/runs/"+runId+"/report-export?project_id=fixture&connection_id=fixture-circleci";
+ function fixture({foreign=false,partial=false,large=false,denied=false,expired=false,actions=11}={}){
+  const tail="😀\n",pattern="progress 0123456789\n",n=20*1024*1024-new TextEncoder().encode(tail).length;
+  const big=large?pattern.repeat(Math.ceil(n/pattern.length)).slice(0,n)+tail:"build completed\n";
+  const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}};
+  const calls:string[]=[];
+  const job=(j:string)=>({id:j,references:{project:{id:foreign&&j===job2?jobId:projectId},workflow:{id:workflowId}},attributes:{name:"build",phase:"completed",outcome:j===jobId?"failed":"success"}});
+  const provider=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   expect(init?.method).toBe("GET");const u=new URL(String(input)),p=u.pathname;calls.push(p);
+   if(p==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/example/fixture"}}]});
+   if(p==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+   if(p==="/api/v3/runs/"+runId)return Response.json({data:run});
+   if(p==="/api/v3/workflows")return Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"build"}}],page:{next:null}});
+   if(p==="/api/v3/jobs")return Response.json({data:[job(jobId),job(job2)],page:{next:null}});
+   const m=/^\/api\/v3\/jobs\/([^/]+)(?:\/(stdout|stderr|tests|artifacts))?$/.exec(p);
+   if(!m||![jobId,job2].includes(m[1]))throw Error("unexpected provider call");
+   const [_,j,op]=m;
+   if(!op)return Response.json({data:{...job(j),attributes:{...job(j).attributes,parallel_executions:[Array.from({length:j===jobId?actions:1},(_,i)=>({name:"step "+i,num:i,phase:"completed",type:"run",outcome:j===jobId?"failed":"success"}))]}}});
+   if(op==="stdout")return new Response(j===jobId&&u.searchParams.get("filter[step_num]")==="0"?big:"done circle-test-token\n");
+   if(op==="stderr")return new Response("");
+   if(op==="tests")return new Response('{"name":"fixture","result":"success"}\n');
+   return Response.json({data:[],...(partial?{}:{page:{next:null}})});
+  });
+  vi.stubGlobal("fetch",provider);
+  const reserve=vi.fn(async(_bytes:number)=>{if(denied)throw new Error("quota denied");}),release=vi.fn(async()=>{}),check=vi.fn(async()=>!expired);
+  const admission=vi.fn(async(signal:AbortSignal)=>({signal,reserve,release,check}));
+  const request=(suffix="",token="web-test-token",enabled=true)=>worker.fetch(new Request(target+suffix,{headers:{authorization:"Bearer "+token}}),{...env,...(enabled?{logExportAdmission:admission}:{})},ctx);
+  return {request,provider,calls,big,reserve,release,check,admission};
+ }
+ it("collects 24 streams across successful and failed jobs, including 20 MiB, with exactly one lease",async()=>{
+  const f=fixture({large:true}),r=await f.request();
+  expect(r.status).toBe(200);
+  expect(r.headers.get("x-znect-report-format")).toBe("observed-run-export-v1");
+  expect(r.headers.get("x-znect-report-run")).toBe(runId);
+  const body=await r.text(),bytes=new TextEncoder().encode(body);
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+  expect(r.headers.get("x-znect-report-sha256")).toBe(digest);expect(r.headers.get("x-znect-report-bytes")).toBe(String(bytes.length));
+  const result=JSON.parse(body);
+  expect(result).toMatchObject({status:"observed_collection_complete",report_transport:"authorized_web_report_v1",provider_full_log_verified:false,artifact_contents_verified:false,coverage:{jobs_observed:2,jobs_read:2,actions_observed:12,streams_read:24}});
+  expect(result.jobs[0].actions[0].streams[0].text).toBe(f.big);
+  expect(body).not.toContain("circle-test-token");expect(body).toContain("[REDACTED]");
+  expect(f.calls.filter(x=>/\/(?:stdout|stderr)$/.test(x))).toHaveLength(24);
+  expect(f.admission).toHaveBeenCalledTimes(1);expect(f.reserve).toHaveBeenCalledExactlyOnceWith(bytes.length);expect(f.release).toHaveBeenCalledTimes(1);
+ },60000);
+ it("denies unknown scope, unauthorized/disabled route, and duplicate identity before upstream",async()=>{
+  const f=fixture();
+  expect((await f.request("","bridge-test-token")).status).toBe(401);
+  expect((await f.request("","web-test-token",false)).status).toBe(404);
+  expect((await f.request("&project_id=fixture")).status).toBe(400);
+  expect((await f.request("&anything=foreign")).status).toBe(400);
+  expect(f.provider).not.toHaveBeenCalled();expect(f.admission).not.toHaveBeenCalled();
+ });
+ it("refuses foreign inventory and revoked or unreservable delivery without a report body",async()=>{
+  for(const opts of [{foreign:true},{expired:true},{denied:true,actions:1}]){
+   const f=fixture(opts),r=await f.request();
+   expect(r.ok).toBe(false);expect(r.headers.get("x-znect-report-sha256")).toBeNull();expect(await r.text()).not.toContain("observed_collection_complete");expect(f.release).toHaveBeenCalledTimes(1);
+   if(opts.foreign||opts.expired)expect(f.reserve).not.toHaveBeenCalled();
+  }
+ });
+});
