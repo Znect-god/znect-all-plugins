@@ -1,1 +1,4 @@
-{"operation":"hold","reason":"session_preflight_no_fresh_approved_run_binary_admission_unconfigured"}
+{
+  "operation": "native_owner_session_preflight",
+  "request_id": "native-owner-session-preflight-20261210-03"
+}
