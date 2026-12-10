@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "Inactive full-report owner upload 48551472374 succeeded; one-shot request retired."
+  "operation": "native_owner_full_report_preview",
+  "request_id": "native-owner-full-report-preview-20261210-01"
 }
