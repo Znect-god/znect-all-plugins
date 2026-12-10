@@ -138,3 +138,38 @@ function requestReviewedJsonDownload(serialized,project){
   return "Browser download requested. Check the browser download manager; completion is not confirmed.";
 }
 `;
+
+
+// Browser handoff for one exact-run export. No giant JSON preview, no provider
+// URL or credentials in a link. Verify the scoped response and every wire byte
+// before constructing a private local download.
+export const FULL_RUN_REPORT_HELPER=String.raw`
+async function verifiedFullRunBlob(response,scope,current,signal){
+  function fail(){throw Error("Full report verification failed.");}
+  function check(){if(signal.aborted||!current())throw Error("Full report cancelled.");}
+  var reader,ended=false;
+  try{
+    check();
+    var h=k=>response.headers.get("x-znect-report-"+k),sizeText=h("bytes"),size=Number(sizeText),digest=h("sha256");
+    if(response.status!==200||response.redirected||!response.body||!/^application\/octet-stream(?:\s*;|$)/i.test(response.headers.get("content-type")||"")||
+      h("format")!=="observed-run-export-v1"||h("project")!==scope.project||h("connection")!==scope.connection||h("run")!==scope.run||
+      !/^[1-9]\d*$/.test(sizeText||"")||!Number.isSafeInteger(size)||size>64*1024*1024||!/[a-f0-9]{64}/.test(digest||"")||digest.length!==64||
+      response.headers.has("content-range")||(response.headers.get("content-encoding")&&!/^identity$/i.test(response.headers.get("content-encoding"))))fail();
+    var bytes=new Uint8Array(size),offset=0;
+    reader=response.body.getReader();
+    for(;;){check();var part=await reader.read();check();if(part.done){ended=true;break;}if(!(part.value instanceof Uint8Array)||part.value.length>size-offset)fail();bytes.set(part.value,offset);offset+=part.value.length;}
+    if(offset!==size)fail();
+    var hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+    check();if(hash!==digest)fail();
+    return new Blob([bytes],{type:"application/json"});
+  }finally{if(reader){if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}else if(response.body)try{void response.body.cancel().catch(()=>{});}catch{}}
+}
+function saveFullRunBlob(blob,scope){
+  if(!(blob instanceof Blob)||blob.size<1||blob.size>64*1024*1024)return false;
+  var url,link;
+  try{url=URL.createObjectURL(blob);link=document.createElement("a");link.href=url;link.download="ci-report-"+scope.project+"-"+scope.run+".json";document.body.appendChild(link);link.click();}
+  catch{if(url)URL.revokeObjectURL(url);return false;}
+  finally{if(link)link.remove();}
+  window.setTimeout(function(){URL.revokeObjectURL(url);},30000);return true;
+}
+`;
