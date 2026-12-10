@@ -123,16 +123,97 @@ function logSnapshotHasher(s){
  const scopeKey=JSON.stringify([scope.project_id,scope.connection_id,s.job_id,s.step_num,s.execution,s.stream]);
  return createHash('sha256').update('cibridge-log-v2\0'+JSON.stringify(scopeKey)+'\0');
 }
+async function collectAllJobEvidence(c,id,inventory){
+ const streams=[],keys=[];let jobs=0,actions=0,artifacts=0,requests=0;
+ const read=async(mode,job,operation,args={})=>{
+  need(++requests<=256,'all_job_metadata_budget');
+  const q={...scope,...args};
+  const methods={details:'get_job_details',tests:'get_job_test_results',artifacts:'list_job_artifacts'};
+  const r=mode==='web'?await c.call('/api/v1/jobs/'+job+(operation==='details'?'':'/'+operation)+'?'+new URLSearchParams(q),c.web):await c.rpc(methods[operation],{...q,job_id:job});
+  need(r?.job_id===job&&r.project_id===scope.project_id&&r.connection_id===scope.connection_id&&r.read_only===true&&r.data_trust==='untrusted_ci_output'&&r.response_truncated!==true,'all_job_response_identity');
+  return r;
+ };
+ const paired=async(job,operation,args={})=>{
+  const w=await read('web',job,operation,args),m=await read('mcp',job,operation,args);
+  const fields=operation==='details'?['job']:operation==='tests'?['format','results','truncated']:['artifacts','artifact_catalog'];
+  const project=r=>fields.map(k=>r[k]??null);
+  need(canon(project(w))===canon(project(m)),'all_job_transport_mismatch');return w;
+ };
+ need(inventory.jobs>0&&inventory.jobs<=40,'all_job_inventory_limit');
+ for(const [wid,ids] of inventory.keys)for(const job of ids){
+  const detail=await paired(job,'details'),j=detail.job;
+  need(j?.id===job&&j.projectId===scope.project_id&&j.workflowId===wid&&(j.runId===undefined||j.runId===id)&&typeof j.status==='string'&&Array.isArray(j.steps)&&j.steps.length>0&&j.steps.length<=128,'all_job_detail_incomplete');
+  const seenExecutions=new Set();
+  for(const s of j.steps){
+   need(Number.isSafeInteger(s.execution)&&s.execution>=0&&s.execution<=10000&&!seenExecutions.has(s.execution)&&Array.isArray(s.actions)&&s.actions.length>0&&s.actions.length<=500,'all_job_execution_incomplete');seenExecutions.add(s.execution);
+   const seenSteps=new Set();
+   for(const a of s.actions){
+    need(Number.isSafeInteger(a.stepNumber)&&a.stepNumber>=0&&a.stepNumber<=100000&&!seenSteps.has(a.stepNumber),'all_job_action_identity');seenSteps.add(a.stepNumber);actions++;
+    for(const stream of ['stdout','stderr'])streams.push({job_id:job,step_num:a.stepNumber,execution:s.execution,stream});
+    need(streams.length<=24,'full_step_log_scope_limit');
+   }
+  }
+  const tests=await paired(job,'tests',{max_chars:40000});
+  need(['jsonl','junit','json'].includes(tests.format)&&typeof tests.results==='string'&&tests.truncated===false,'all_job_tests_incomplete');
+  let offset=0,snapshot=null,total=null,catalogRows=[],catalogDone=false;const seenIds=new Set();
+  for(let page=0;page<25;page++){
+   const r=await paired(job,'artifacts',{catalog_version:2,catalog_limit:40,catalog_offset:offset,...(snapshot?{catalog_snapshot:snapshot}:{})}),a=r.artifact_catalog;
+   need(a?.format==='artifact-catalog-v2'&&/^[a-f0-9]{64}$/.test(a.snapshot??'')&&a.provider_pagination_verified===true&&a.coverage==='provider_pagination_end_observed'&&a.provider_catalog_complete===false&&a.excluded_rows===0&&Number.isSafeInteger(a.observed_total)&&a.observed_total>=0&&a.observed_total<=1000&&a.source_observed_rows===a.observed_total&&a.offset===offset&&a.page_limit===40&&Array.isArray(r.artifacts)&&r.artifacts.length<=40&&a.end_offset===offset+r.artifacts.length&&a.end_offset<=a.observed_total,'all_job_catalog_incomplete');
+   if(snapshot===null){snapshot=a.snapshot;total=a.observed_total;}
+   need(a.snapshot===snapshot&&a.observed_total===total,'all_job_catalog_snapshot_changed');
+   for(const row of r.artifacts){
+    need(typeof row?.id==='string'&&row.id.length>0&&!seenIds.has(row.id)&&typeof row.path==='string'&&row.path.length>0&&(row.execution===undefined||Number.isSafeInteger(row.execution)&&row.execution>=0&&row.execution<=10000)&&(row.size===undefined||Number.isSafeInteger(row.size)&&row.size>=0),'all_job_catalog_row_invalid');seenIds.add(row.id);catalogRows.push(row);
+   }
+   offset=a.end_offset;
+   if(offset===total){need(a.next_offset===null,'all_job_catalog_end');catalogDone=true;break;}
+   need(a.next_offset===offset&&r.artifacts.length>0,'all_job_catalog_continuation');
+  }
+  need(catalogDone&&catalogRows.length===total,'all_job_catalog_page_limit');
+  artifacts+=catalogRows.length;jobs++;
+  keys.push([wid,job,digest(j),tests.format,digest(tests.results),snapshot,digest(catalogRows)]);
+ }
+ need(jobs===inventory.jobs&&actions>0,'all_job_coverage_incomplete');
+ return {streams:streams.sort((a,b)=>canon(a).localeCompare(canon(b))),jobs,actions,artifacts,metadata_requests:requests,coverage_digest:digest(keys)};
+}
+async function allJobCoverageFixtures(){
+ const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',wid='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',bad='cccccccc-cccc-4ccc-8ccc-cccccccccccc',good='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ const inventory={keys:[[wid,[bad,good]]],jobs:2};let count=0;
+ const check=(v)=>{need(v,'all_job_fixture_failed');count++;};
+ function fixture(mode){
+  const seen=[];
+  const data=(operation,job,q,transport)=>{
+   seen.push([transport,job,operation]);const base={...scope,job_id:job,read_only:true,data_trust:'untrusted_ci_output'};
+   if(operation==='details')return {...base,job:{id:job,projectId:scope.project_id,runId:id,workflowId:mode==='foreign'&&job===good?'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee':wid,status:job===bad?'failed':'success',steps:mode==='missing_steps'&&job===good?[]:[{execution:0,actions:mode==='duplicate_step'&&job===good?[{stepNumber:0},{stepNumber:0}]:[{stepNumber:0},{stepNumber:1,isInsignificant:true}]},...(job===good?[{execution:1,actions:[{stepNumber:0}]}]:[])]}};
+   if(operation==='tests')return {...base,format:'jsonl',results:mode==='mismatch'&&transport==='mcp'&&job===good?'changed':'',truncated:mode==='truncated_tests'&&job===good};
+   const rows=job===good?Array.from({length:41},(_,i)=>({id:'artifact-'+i,path:'reports/'+String(i).padStart(2,'0')+'.txt',execution:0})):[],offset=Number(q.catalog_offset),page=rows.slice(offset,offset+40),end=offset+page.length;
+   if(mode==='duplicate_artifact'&&offset>0&&job===good)page[0]=rows[0];
+   return {...base,artifacts:page,artifact_catalog:{format:'artifact-catalog-v2',snapshot:(mode==='changed_catalog'&&offset>0?'b':'a').repeat(64),provider_pagination_verified:mode!=='partial_catalog',coverage:'provider_pagination_end_observed',provider_catalog_complete:false,excluded_rows:mode==='excluded_catalog'?1:0,observed_total:rows.length,source_observed_rows:rows.length,offset,end_offset:end,page_limit:40,next_offset:end===rows.length?null:end}};
+  };
+  return {seen,web:'fixture',call:async(path)=>{const [pathname,query]=path.split('?'),p=pathname.split('/'),q=Object.fromEntries(query.split('&').map(x=>x.split('=').map(decodeURIComponent)));return data(p[5]??'details',p[4],q,'web');},rpc:async(method,q)=>data({get_job_details:'details',get_job_test_results:'tests',list_job_artifacts:'artifacts'}[method],q.job_id,q,'mcp')};
+ }
+ const c=fixture('ok'),r=await collectAllJobEvidence(c,id,inventory);
+ check(r.jobs===2&&r.actions===5&&r.streams.length===10&&r.artifacts===41&&r.metadata_requests===14);
+ check(r.streams.filter(s=>s.job_id===good).length===6);
+ check(r.streams.some(s=>s.job_id===good&&s.execution===1&&s.stream==='stderr'));
+ check(c.seen.filter(x=>x[1]===good&&x[2]==='artifacts').length===4);
+ for(const [mode,expected] of [['foreign','all_job_detail_incomplete'],['missing_steps','all_job_detail_incomplete'],['duplicate_step','all_job_action_identity'],['mismatch','all_job_transport_mismatch'],['truncated_tests','all_job_tests_incomplete'],['partial_catalog','all_job_catalog_incomplete'],['excluded_catalog','all_job_catalog_incomplete'],['changed_catalog','all_job_catalog_snapshot_changed'],['duplicate_artifact','all_job_catalog_row_invalid']]){
+  let actual=null;try{await collectAllJobEvidence(fixture(mode),id,inventory);}catch(e){actual=e.message;}check(actual===expected);
+ }
+ return count;
+}
 async function checkReportWith(c,id){
  need(uuid.test(id??''),'target_not_pinned');const qs=new URLSearchParams(scope).toString();
  const web=verifyInventory(await c.call('/api/v1/runs/'+id+'?'+qs,c.web),id),mcp=verifyInventory(await c.rpc('get_run_details',{...scope,run_id:id}),id);
  need(canon(web.keys)===canon(mcp.keys),'web_mcp_inventory_mismatch');
  const a=verifyDetails(await c.call('/api/v1/diagnostics/'+id+'?'+qs,c.web),id,web),b=verifyDetails(await c.rpc('diagnose_run',{...scope,run_id:id}),id,mcp);
  need(canon(a)===canon(b),'web_mcp_diagnostic_mismatch');
+ const full=await collectAllJobEvidence(c,id,web);
+ const fullKeys=new Set(full.streams.map(s=>canon(s)));
+ need(a.streams.every(s=>fullKeys.has(canon(s))),'diagnostic_step_inventory_mismatch');
  // Use the existing range protocol. Read each stream to its verified observed
  // end, compare exact redacted content and snapshot between Web and MCP.
  let units=0,streamCount=0;const receipts=[];
- for(const s of a.streams){
+ for(const s of full.streams){
   const args={...scope,...s,view:'range',log_version:2,max_chars:30000};
   const scan=async mode=>{let offset=0,snapshot=null,total=null,lines=null;const h=logSnapshotHasher(s);
    for(let page=0;page<4;page++){
@@ -147,7 +228,7 @@ async function checkReportWith(c,id){
   };
   const x=await scan('web'),y=await scan('mcp');need(canon(x)===canon(y),'web_mcp_log_mismatch');units+=x.units;streamCount++;receipts.push([s,x]);
  }
- return {workflows:web.workflows,jobs:web.jobs,inventory_digest:digest(web.keys),diagnostic_digest:a.digest,failed_jobs:a.failed_jobs,failed_actions:a.failed_actions,log_streams:streamCount,log_units:units,log_digest:digest(receipts),web:true,mcp:true,complete_inventory:true,complete_diagnostics:true,complete_observed_logs:true,full_original_logs_verified:false};
+ return {workflows:web.workflows,jobs:web.jobs,inventory_digest:digest(web.keys),diagnostic_digest:a.digest,failed_jobs:a.failed_jobs,failed_actions:a.failed_actions,all_jobs_read:full.jobs,all_actions_read:full.actions,observed_artifact_rows:full.artifacts,all_job_metadata_requests:full.metadata_requests,all_job_coverage_digest:full.coverage_digest,artifact_contents_verified:false,step_inventory_provider_complete_verified:false,log_streams:streamCount,log_units:units,log_digest:digest(receipts),web:true,mcp:true,complete_inventory:true,complete_diagnostics:true,complete_observed_logs:true,full_original_logs_verified:false};
 }
 export async function promote({get,checkMetadata,checkOld,probe,publicCheck,observe,verify,guard,pause,checkReport,prepareReport,baselineDefect=async()=>null}){
  const result={activated:false,preview_verified:false,rollback_verified:false,manual_inspection_required:false,cloud_writes:0,phase:'preflight',resumed_existing_stage:false,preview_report_verified:false,active_report_verified:false};
@@ -271,7 +352,8 @@ async function selfTest(){
    assert.notEqual(logSnapshotHasher(s).update(chunks.join('')+'!').update('\0'+'0').digest('hex'),expected);
   }
  }
- console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (existing stage, propagation, independent rollback, 6 metadata checks, v2 snapshot encoding)');
+ const coverageCases=await allJobCoverageFixtures();
+ console.log('NATIVE_DIAGNOSTICS_PROMOTION_FIXTURES PASS (existing stage, propagation, independent rollback, 6 metadata checks, v2 snapshot encoding, '+coverageCases+' all-job coverage checks)');
 }
 async function bounded(r,max=1000000){const chunks=[];let n=0;for await(const x of r.body){n+=x.length;need(n<=max,'response_limit');chunks.push(x);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
 async function main(){
