@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "AI-R29 owner trial 48618071900 SUCCESS, exact Pro report HTTP 200, old allocation restored f6c5f7e3-bbd5-4256-83ac-65931b33b1b8; trial retired before permanent activation."
+  "operation": "native_owner_full_report_activate",
+  "request_id": "native-owner-ai-r29-quota-activate-20261210-01"
 }
