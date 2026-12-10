@@ -66,6 +66,21 @@ function getCircleCiAdapter(env: ReadApiEnv, projectId: string, connectionId?: s
   };
 }
 
+/** A single trusted scheduled collection owns this adapter and its identity caches.
+ * No global cache, caller-selected adapter, or transfer between provider scopes. */
+export function createScopedRelayReadContext(env:ReadApiEnv,projectId:string,connectionId:string,budget:NetworkBudget){
+  return getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,true,budget);
+}
+type ScopedRelayReadContext=ReturnType<typeof createScopedRelayReadContext>;
+function scopedRelayAdapter(context:ScopedRelayReadContext|undefined,request:Request,env:ReadApiEnv,projectId:string,connectionId:string|undefined,budget:NetworkBudget|undefined){
+  if(!context)return undefined;
+  const {project,connection}=getCircleCiConnection(env,projectId,connectionId);
+  if(new URL(request.url).origin!=="https://internal.invalid"||request.method!=="GET"||!connectionId||context.scope.projectId!==project.id||context.scope.connectionId!==connection.id||
+     context.connection.projectSlug!==connection.projectSlug||context.budget!==budget)
+    throw new ReadScopeError(404,"scope_not_found");
+  return context;
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -439,7 +454,7 @@ async function githubActionsRead(request:Request,env:ReadApiEnv):Promise<Respons
   }
 }
 
-export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget, comparisonProjection=false, relaySuccessfulTests=false): Promise<Response> {
+export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, internalTarget?: {runId:string;workflowId:string;singleExecutionJobId?:string;diagnosticProtocol?:string}, sharedBudget?:NetworkBudget, comparisonProjection=false, relaySuccessfulTests=false, relayContext?:ScopedRelayReadContext): Promise<Response> {
   if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
   const url = new URL(request.url);
   if(url.pathname.startsWith("/api/v1/github-actions/"))return internalTarget||comparisonProjection?json({error:"API route not found."},404):githubActionsRead(request,env);
@@ -784,7 +799,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         return json({error:"Only an exact listed diagnostic text artifact path is accepted."},400);
       }
       jobOperation=true;
-      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true,sharedBudget??(logView?.version===2?createStreamLogBudget():undefined));
+      const {scope, adapter, budget} = scopedRelayAdapter(relayContext,request,env,projectId,url.searchParams.get("connection_id")??undefined,sharedBudget)??getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true,sharedBudget??(logView?.version===2?createStreamLogBudget():undefined));
       const base = {job_id:jobId, project_id:scope.projectId, connection_id:scope.connectionId, data_trust:"untrusted_ci_output", read_only:true};
       let payload: Record<string,unknown>;
       if (operation === "details") {
@@ -1229,7 +1244,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       if (!isCircleCiUuid(runId)) return json({ error: "A valid CI run UUID is required." }, 400);
       const projectId = url.searchParams.get("project_id");
       if (!projectId) return json({ error: "project_id query parameter is required." }, 400);
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined);
+      const { project, connection, scope, adapter, budget } = scopedRelayAdapter(relayContext,request,env,projectId,url.searchParams.get("connection_id")??undefined,sharedBudget)??getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,false,sharedBudget);
       const run = await adapter.getRun(scope, runId);
       // The verified run is still useful when neither provider pagination envelope
       // establishes a complete workflow list. Only independently reverified
