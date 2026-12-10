@@ -392,6 +392,42 @@ function existingMatches(d,ctx){
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
+// Owner binary admission reuses the active session and the already-published
+// exact sealed report. Inbox is selection only; it cannot grant access.
+export function ownerArtifactSessionAvailable(policyRaw,grantRaw,origin,now){
+ try{
+  const policy=parseRelayPolicy(policyRaw),g=parseSealedGrant(grantRaw);
+  if(g?.schema_version!==3||g.bridge_origin!==origin||!Number.isFinite(now)||now<Date.parse(g.not_before)||now>=Date.parse(g.expires_at))return false;
+  validateSealedSessionPolicy(g,policy);return true;
+ }catch{return false;}
+}
+export async function readActiveOwnerArtifactReport({policyRaw,grantRaw,origin,now,githubToken,signal,fetchImpl=fetch}){
+ const deny=()=>{throw Error("owner_artifact_scope_denied");};
+ if(!ownerArtifactSessionAvailable(policyRaw,grantRaw,origin,now)||typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken)||!signal||signal.aborted)deny();
+ const policy=parseRelayPolicy(policyRaw),g=parseSealedGrant(grantRaw);
+ const call=async(destination,path)=>{
+  if(signal.aborted)deny();
+  const response=await fetchImpl("https://api.github.com/repos/"+destination.repository+path,{method:"GET",headers:{Authorization:"Bearer "+githubToken,Accept:"application/vnd.github+json","User-Agent":"CI-Bridge","X-GitHub-Api-Version":"2022-11-28"},redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(10000)])});
+  if(response.status!==200){await discard(response);deny();}return response;
+ };
+ const checked=async destination=>{
+  const d=await bounded(await call(destination,""),65536);
+  if(typeof d.full_name!=="string"||d.full_name.toLowerCase()!==destination.repository.toLowerCase()||d.private!==true||d.visibility!=="private"||d.archived!==false||!branch(d.default_branch)||d.default_branch===destination.branch)deny();
+  const b=await bounded(await call(destination,"/branches/"+encodeURIComponent(destination.branch)),65536);
+  if(b.name!==destination.branch)deny();
+ };
+ await checked(policy.destination);
+ const inbox="ci-reports/relay-request-v2.json",suffix="?ref="+encodeURIComponent(policy.destination.branch);
+ const raw=await readFile(await call(policy.destination,"/contents/"+inbox+suffix),inbox,4096);
+ const ctx=parseRelayRequest(raw,policy,now),grant=ctx&&selectSealedGrant(g,ctx,policy,now);
+ if(!ctx||ctx.request.sealed_session_id!==g.session_id||grant?.schema_version!==2||grant.bridge_origin!==origin)deny();
+ if(ctx.route.destination_id!==undefined)await checked(ctx.destination);
+ const manifest="ci-reports/v2/"+ctx.route.id+"/"+ctx.request.request_id+".sealed-v2/manifest.json";
+ const envelope=JSON.parse(await readFile(await call(ctx.destination,"/contents/"+manifest+"?ref="+encodeURIComponent(ctx.destination.branch)),manifest,100000));
+ validateMultipartEnvelope(grant,ctx,envelope);
+ if(signal.aborted)deny();
+ return {request:ctx.request,route:ctx.route,end:ctx.end};
+}
 export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
  // Trusted local instrumentation only; no request fields or provider strings.
