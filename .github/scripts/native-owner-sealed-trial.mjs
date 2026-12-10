@@ -12,11 +12,11 @@ import {derive} from "../../plugins/znect-ci-bridge/scripts/native-owner-policy-
 import {parseSealedGrant} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
 import {resolveRun} from "./native-owner-relay-diagnostics-promote.mjs";
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",worker="znect-ci-bridge",requestPath=".github/znect-cloudflare-request.json";
-const source="ab09f0be0ec7aee9207d10834f22314aff5d2094",engineering=48495758486,artifactRun=48495922219,artifactSource="13456f799c72e96e9cf93cb41a4b88b16cddf4f1",artifactId=16376951332,artifactName="cibridge-native-owner-offline-ab09f0b",zipDigest="sha256:c0ab643759a257b512ee72023c9f3ef098c6bb17f8ec345dc4ace593df2a3f14",moduleHash="2d7f49cf0474811341d5970c44a1a8d75f69befc2270cc97e45de9297e98eca5",moduleBytes=2452452;
-const old="cf35fbd9-902e-4885-a1dd-4557e80968a6",oldSource="9208f62c180c94f341381bcbf8048b476d5451f5",initial="c5f0d1f8-12fb-43f6-8100-c2b87191ed17";
+const source="5157dde8fdd0880852cacaa437d351f60dd7e9d6",engineering=48497403763,artifactRun=48497476029,artifactSource="722a5511610c124d9844d6840ab28c381c4a74c1",artifactId=16379005209,artifactName="cibridge-native-owner-offline-5157dde",zipDigest="sha256:e5ecea84dac5ab7a59ca4b3340a2a38afbfa2c315ed299695a751c196c207e3d",moduleHash="aea3525d69511eaa50d0deb5c1ad53e08083d20f6f0edc92f4126ff9caf42c26",moduleBytes=2454766;
+const old="544b63a4-3260-4db4-b696-5cbe24b90cd6",oldSource="ab09f0be0ec7aee9207d10834f22314aff5d2094",initial="165a3d5b-f98b-418a-94dd-d5c19a167756";
 const publicVersion="85085097-6be5-4b83-879b-da18f76e1039",publicDeployment="741c6ebd-bb77-4e0f-b3da-b6835e56f5af";
 const origin="https://znect-ci-bridge.znect699.workers.dev",publicOrigin="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
-const marker="native-owner-sealed-report-trial-20261210-02",grantName="ZNECT_RELAY_SEALED_GRANT",grantRequest="sealed-owner-read-20261210-01",expires="2026-12-10T08:15:00.000Z";
+const marker="native-owner-sealed-report-trial-20261210-03",grantName="ZNECT_RELAY_SEALED_GRANT",grantRequest="sealed-owner-read-20261210-01",expires="2026-12-10T08:15:00.000Z";
 const recipientFingerprint="cb689e65bfd1ac842b7b3fa0abad4322110c04e307213f3bcfdbe8a8229677d7";
 const keep=[...secretNames,"EVENT_STORE","MCP_RATE_LIMITER",grantName],uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha40=/^[a-f0-9]{40}$/;
 const need=(x,c)=>{if(!x)throw Error(c);};
