@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_owner_session_preflight:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Verify exact Pro job response 20261210-02'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Diagnose exact Pro report collection 20261210-03'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: znect-cloudflare
