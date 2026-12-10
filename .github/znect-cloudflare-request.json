@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "Stabilized preview reached report admission HTTP 503; old 100% allocation restored and verified at 35febd20-641d-4e8a-86d6-190c1383da29. Do not repeat zero-traffic report preview against incompatible old quota handler."
+  "operation": "native_owner_quota_compat_preview",
+  "request_id": "native-owner-quota-compat-preview-20261210-01"
 }
