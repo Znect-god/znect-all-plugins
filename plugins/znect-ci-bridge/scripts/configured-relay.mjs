@@ -1,5 +1,6 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
 import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
+import {parseSealedGrant,admitSealedGrant,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
 const SHA=/^[a-f0-9]{40}$/;
@@ -376,7 +377,7 @@ function existingMatches(d,ctx){
  d.data_trust==="untrusted_ci_output"&&d.source_sha_verified===false&&d.provenance_verified===false&&d.raw_logs_included===false&&d.read_only_circleci===true&&Array.isArray(d.workflows)&&
  (d.diagnostics_status!=="unavailable"||(d.diagnostics_partial===true&&d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)));
 }
-export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,monotonicNow=()=>performance.now(),onStage=()=>{}}){
+export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,readFullReport,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
  // Trusted local instrumentation only; no request fields or provider strings.
  onStage("clock");
@@ -391,6 +392,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const expired={status:"outside_window"};
  onStage("policy");
  const policy=parseRelayPolicy(policyRaw);
+ const grant=parseSealedGrant(sealedGrantRaw);
  onStage("credentials");
  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Configured relay credential invalid.");
  const makeCall=destination=>{
@@ -421,6 +423,8 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  onStage("inbox_validate");
  const ctx=parseRelayRequest(await readFile(q,inbox,4096),policy,now);
  if(!ctx||!active(ctx))return expired;
+ const sealed=admitSealedGrant(grant,ctx);
+ if(sealed&&typeof readFullReport!=="function")throw Error("sealed_report_transport_unavailable");
  // This callback must verify the route against the host's provider registry, not the inbox.
  onStage("route_registry");
  await validateRoute(ctx.route);
@@ -429,7 +433,8 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const call=ctx.route.destination_id===undefined?inboxCall:await checkedDestination(ctx.destination);
  if(!active(ctx))return expired;
  const ref=ctx.destination.branch,suffix="?ref="+encodeURIComponent(ref);
- const path="ci-reports/v2/"+ctx.route.id+"/"+ctx.request.request_id+".json";
+ const basePath="ci-reports/v2/"+ctx.route.id+"/"+ctx.request.request_id;
+ const path=basePath+".json";
  onStage("report_read");
  const prior=await call("/contents/"+path+suffix);
  if(prior.status===200){
@@ -441,6 +446,13 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(prior.status!==404){await discard(prior);throw Error("Configured relay report path unavailable.");}
  await discard(prior);
  if(!active(ctx))return expired;
+ const sealedPath=basePath+".sealed.json";
+ if(sealed){
+  const previous=await call("/contents/"+sealedPath+suffix);
+  if(previous.status===200){checkSealedEnvelope(sealed,ctx,JSON.parse(await readFile(previous,sealedPath,540*1024)));if(!active(ctx))return expired;return {status:"already_exists",path:sealedPath};}
+  if(previous.status!==404){await discard(previous);throw Error("sealed_report_path_unavailable");}
+  await discard(previous);if(!active(ctx))return expired;
+ }
  onStage("provider_catalog");
  const runs=await readRuns(ctx.route);
  if(!active(ctx))return expired;
@@ -453,6 +465,22 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  }:undefined);}catch(error){if(error===ended)return expired;throw error;}
  if(!active(ctx))return expired;
  if(selection.status!=="ready")return selection;
+ if(sealed){
+  onStage("provider_diagnostic");
+  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets]);
+  if(!active(ctx))return expired;
+  onStage("report_validate");
+  const envelope=await sealReport(sealed,ctx,payload);
+  checkSealedEnvelope(sealed,ctx,envelope);
+  if(!active(ctx))return expired;
+  onStage("report_write");
+  const created=await call("/contents/"+sealedPath,"PUT",{branch:ref,message:"ci: store encrypted private diagnostic [skip ci]",content:encode(JSON.stringify(envelope)+"\n")});
+  if(created.status!==201){await discard(created);throw Error("sealed_report_creation_unconfirmed");}
+  onStage("publication_receipt");
+  const receipt=await bounded(created,65536);
+  if(receipt.content?.path!==sealedPath||!matches(SHA,receipt.commit?.sha))throw Error("sealed_report_creation_ambiguous");
+  return {status:"published",path:sealedPath,commit_sha:receipt.commit.sha,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
+ }
  let diagnostic,report;
  onStage("provider_diagnostic");
  try{diagnostic=await readDiagnostic(ctx.route,selection.run);}
