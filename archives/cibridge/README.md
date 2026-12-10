@@ -1,5 +1,12 @@
 # Cibridge — архив прежних исходников (07.12.2026)
 
+## 10.12.2026 — актуальное решение владельца: структура веток CI Bridge
+
+Только для CI Bridge: `ci-bridge-2.0` — единственная рабочая ветка и источник развёртывания; `ci-bridge-experimental` — единственная резервная ветка экспериментов над 2.0 (синхронизировать с рабочей перед началом эксперимента, не развёртывать в production, после проверок интегрировать результаты в 2.0); `main` — общий каталог, документация и архивы. Новых веток не создавать. Остальные проекты и их ветки не менять. Устаревшие `ci-bridge`, `ci-bridge-dev`, `deploy/cibridge-pilot-verified`, `work/cibridge-setup-wizard` предназначены к удалению после проверки внешних привязок; это не отключение облачного сервиса и не отмена release gates. Старый снимок experimental сохраняется в архиве. 3.0 остаётся только backlog. Решение заменяет прежнюю очередь удаления experimental от 07.12.
+
+Аудит 10.12: четыре удаляемых refs совпадают с архивными деревьями; 6 уникальных коммитов dev уже сохранены прямым родителем main-коммита a3d7694268773f5c0f7ad65d84adc51f22407da5. Нет открытых PR и активных GitHub Actions на момент проверки. Build registry указывает ci-bridge-2.0; доступные активные GitHub workflows не требуют прежних веток. Внешние Cloudflare/GitHub environment branch policies полностью не проверены (connector не предоставил environments); удаление refs через имеющийся GitHub connector недоступно. Не считать удаление выполненным до фактической проверки списка веток.
+
+
 **Архив только для доказательств, восстановления истории и аудита. Не является рабочим исходником, инструкцией для Astra/ИИ или разрешением на deployment.** Единственный рабочий исходник и контур развёртывания 2.0: [ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0). Решение владельца от 07.12 заменяет прежнее KEEP для experimental: все пять старых refs подготовить к последующему удалению, без новых веток.
 
 ## Снимки 1.0 и прежних refs
@@ -19,13 +26,13 @@
 
 Each snapshot is the complete existing public Git tree, including source, manifests, npm lockfiles (all editions), tests, CI and historical deployment configuration. It does NOT contain downloaded npm caches, independently rebuilt offline dependencies, private secrets, live Cloudflare resources, private reports or signed deployment binaries. Historical .github files below archives/ are inert. [Operator controls](1.0.0/operator-controls/) and [maintenance evidence](1.0.0/PUBLIC_1_0_LOG_MAINTENANCE.md) preserved by exact blobs. Public observed activation [47305847840](https://github.com/Znect-god/znect-all-plugins/actions/runs/47305847840) source32b18c7a, original ae2f6f0a; recovery candidates 4b195f55/101b1cb1 engineering tested but no later deployment proven here. Current live identities require separate authorized readback. Do not stop or change existing service until safe 2.0 cutover and rollback confirmed.
 
-## Deletion queue (PREPARED, not executed)
+## Historical deletion queue (07.12; superseded by current decision above)
 
 | Ref | Tip | Unique commits vs 2.0 | State |
 |---|---|---:|---|
 | ci-bridge | d954bda55614fbac248ddda3389e2d349cb4d86d | 0 | HOLD |
 | ci-bridge-dev | 5eabd3e267c60cf3b03cf4d7436fffc0129e097e | 6 | HOLD |
-| ci-bridge-experimental | 7e149d994b0b155ddf6c640697aef40d8889af35 | 0 | HOLD |
+| ci-bridge-experimental | 7e149d994b0b155ddf6c640697aef40d8889af35 | 0 | KEEP for 2.0 experiments; old tip archived |
 | deploy/cibridge-pilot-verified | 9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c | 0 | HOLD |
 | work/cibridge-setup-wizard | 9b9f7e021e2612d5f4f9ad16d397c96ad17bb14c | 0 | HOLD |
 
