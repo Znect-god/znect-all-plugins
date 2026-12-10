@@ -38,6 +38,7 @@ interface Env extends SetupEnv, WorkerOAuthEnv {
   onBoundedOAuthLog?:(provider:"circleci"|"github-actions",phase:"begin"|"success"|"error")=>void;
   onMaterializedOAuthLog?:(provider:"circleci"|"github-actions")=>void;
   artifactAdmission?:ArtifactTransferAdmission;
+  logExportAdmission?:ArtifactTransferAdmission;
   ownerArtifactAdmission?:true;
   MCP_REQUEST_ACCESS_TOKEN?: string;
   redactionOnlySecrets?: readonly string[];
@@ -633,7 +634,7 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
 
   if(new URL(request.url).pathname==="/api/v1/bridge")return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{
     artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES,env.ownerArtifactAdmission!==true)
-  }:{})});
+  }:{}),...(env.logExportAdmission?{full_log_export:{format:"observed-log-export-v1",provider:"circleci",max_bytes:25*1024*1024,requires_web:true}}:{})});
   return handleReadOnlyRequest(request, {
     ...env,
     readEvents: env.EVENT_STORE ? (projectId, after, limit) =>
