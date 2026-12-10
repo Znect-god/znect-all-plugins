@@ -156,6 +156,26 @@ describe("bounded upstream artifact inventory",()=>{
    expect(f.mock.calls.length).toBeLessThanOrEqual(5);
   }
  });
+ it("corroborates small and empty unpaged scoped catalogs only with exact terminal legacy enumeration",async()=>{
+  const slug="gh/Znect-god/znect-forge",legacyScope={projectId,projectSlug:slug,workflowId};
+  for(const [count,kind] of [[1,"match"],[0,"match"],[1,"foreign"],[1,"mismatch"],[1,"missing-terminal"],[1,"unauthorized"]] as const){
+   const source=providerRows(count).map(x=>({attributes:x.attributes})),legacy=source.map(x=>({path:x.attributes.path,node_index:0,url:x.attributes.url}));
+   const f=vi.fn(async(input:RequestInfo|URL)=>{
+    const u=new URL(String(input));expect(u.origin).toBe("https://circleci.com");
+    if(u.pathname==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:source});
+    if(u.pathname==="/api/v2/jobs/"+jobId)return kind==="unauthorized"?new Response(null,{status:403}):Response.json({id:jobId,project_id:kind==="foreign"?workflowId:projectId,job_number:123});
+    if(u.pathname.endsWith("/job/123"))return Response.json({number:123,project:{slug},latest_workflow:{id:workflowId}});
+    return Response.json({items:kind==="mismatch"?legacy.map(x=>({...x,path:"different.zip"})):legacy,...(kind==="missing-terminal"?{}:{next_page_token:null})});
+   });vi.stubGlobal("fetch",f);
+   if(kind==="match"||kind==="mismatch"){
+    const observed=await listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope,true);
+    expect(observed.paginationVerified).toBe(kind==="match");expect(observed.items).toHaveLength(count);expect(f).toHaveBeenCalledTimes(4);
+    if(count)expect(observed.items[0].id).toMatch(/^observed:[a-f0-9]{64}$/);
+   }else await expect(listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope,true)).rejects.toThrow();
+  }
+  const f=vi.fn(async()=>Response.json({data:providerRows(1)}));vi.stubGlobal("fetch",f);
+  expect((await listCircleCiArtifactInventory("token",jobId,new NetworkBudget(),legacyScope)).paginationVerified).toBe(false);expect(f).toHaveBeenCalledTimes(1);
+ });
  it("rejects duplicated resource IDs, repeated cursors, missing continuation metadata, count limit and throttle",async()=>{
   for(const pages of [
     [{data:[...providerRows(1),...providerRows(1)],page:{next:null}}],
