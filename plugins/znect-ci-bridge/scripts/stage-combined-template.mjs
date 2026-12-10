@@ -44,7 +44,8 @@ export function stageCombined(output,sha,worker,rate,previewRate){
  const dest=join(realpathSync(dirname(resolve(output))),resolve(output).split(sep).pop()),rel=relative(root,dest);
  if(!rel||(!rel.startsWith(".."+sep)&&rel!==".."))throw Error("Destination must be outside source.");
  const files=git(["ls-files","-z","--","src"]).split("\0").filter(Boolean);
- const exclusions=new Set(["src/standard.ts","src/private-pilot.ts","src/configured-relay.ts"]);
+ // Owner-only entry and admission are not shipped in interactive/public packages.
+ const exclusions=new Set(["src/standard.ts","src/private-pilot.ts","src/configured-relay.ts","src/native-owner-worker.ts","src/owner-artifact-admission.ts"]);
  // Explicitly reviewed E5 JS runtime modules and their type declarations.
  const runtimeModules=new Set(["src/github-actions-config.mjs","src/github-actions-config.d.mts","src/github-actions-zip.mjs","src/github-actions-zip.d.mts","src/providers/github-actions.mjs","src/providers/github-actions.d.mts"]);
  const write=(path,data)=>{const target=join(dest,path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,data);};
@@ -65,7 +66,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
     if(data===before||data.includes("runPrivatePilotScheduled")||data.includes("async scheduled(")||data.includes("compareConfiguredRelayPolicy")||data.includes("summarizeConfiguredRelay")||data.includes("/internal/relay-policy-status"))throw Error("Cannot remove scheduled relay safely.");
    }
    if(path==="src/events.ts")data=stripLegacyEventDefaults(data);
-   if(/znect699\.workers\.dev|(?:from\s+["'].*(?:private-pilot|configured-relay))/.test(data))throw Error("Unexpected private relay dependency: "+path);
+   if(/znect699\.workers\.dev|(?:from\s+["'].*(?:private-pilot|configured-relay|owner-artifact-admission|native-owner-worker))/.test(data))throw Error("Unexpected private relay dependency: "+path);
    write(path,data);
   }
   for(const path of ["package-lock.json","tsconfig.json","LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","SUPPORT.md"])write(path,read(path));
