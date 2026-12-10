@@ -6,7 +6,7 @@ import {cloud,client} from "../../plugins/znect-ci-bridge/deploy/public/legacy-u
 import {derive} from "../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs";
 import {sealedPolicyDigest,parseSealedGrant} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
 import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/configured-relay.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-session-preflight-20261210-02";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-session-preflight-20261210-03";
 const version="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="6fcf576b-5c32-46b0-b461-beec0a27a5da",source="2f99d447da96204eefb2bda9eb4903f9b1b2203f",origin="https://znect-ci-bridge.znect699.workers.dev";
 const consumed="93910297-a58e-4cbe-aebe-1bcc39b172a6";
 const need=(v,code)=>{if(!v)throw Error(code);};
@@ -26,7 +26,7 @@ async function main(){
  guard();
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN},get=cloud(credentials);
  const active=async()=>{const d=(await get("/deployments?per_page=1")).deployments?.[0];need(d?.id===deployment&&d.versions?.length===1&&d.versions[0].version_id===version&&d.versions[0].percentage===100,"owner_changed");};
- await active();const v=await get("/versions/"+version);need(v.id===version&&v.annotations?.["workers/tag"]===source,"owner_source_changed");
+ await active();const latest=(await get("/versions?per_page=1")).items?.[0]?.id;need(uuid.test(latest??""),"latest_version_invalid");const v=await get("/versions/"+version);need(v.id===version&&v.annotations?.["workers/tag"]===source,"owner_source_changed");
  const web=process.env.LEGACY_WEB_ACCEPTANCE_TOKEN,mcp=process.env.LEGACY_MCP_ACCEPTANCE_TOKEN;
  need(/^[a-f0-9]{64}$/.test(web??"")&&/^[a-f0-9]{64}$/.test(mcp??"")&&web!==mcp&&!!process.env.CIRCLECI_ACCEPTANCE_TOKEN,"credentials_unavailable");
  const policy=derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE),route=policy.routes.find(r=>r.id==="central-main");
@@ -46,7 +46,7 @@ async function main(){
  // v2.0 run list has project but no connection field. It is selection
  // metadata only; the exact run and its provider revision are read separately.
  need(list.project?.id===route.project_id&&list.project?.provider==="circleci"&&Array.isArray(list.runs)&&list.runs.length<=30&&list.response_truncated!==true,"catalog_scope");
- const now=Date.now(),out={approved_exact_recipe_pins:1,approved_products:new Set(route.recipe_bindings.map(p=>p.product.id)).size,observed_recent_runs:list.runs.length,unidentified_revision:0,eligible_fresh_runs:0,consumed_runs_skipped:0,exact_revision_checks:0,nonterminal_or_outside_window:0,independent_revision_failures:0,matching_run_with_multiple_jobs:0,matching_run_with_observed_artifacts:0,artifact_web_capability:info.artifact_download?.format==="opaque-binary-v1",provider_dispatches:0,cloud_writes:0,complete_run_discovery:false};
+ const now=Date.now(),out={active_version:version,active_deployment:deployment,latest_version:latest,approved_exact_recipe_pins:1,approved_products:new Set(route.recipe_bindings.map(p=>p.product.id)).size,observed_recent_runs:list.runs.length,unidentified_revision:0,eligible_fresh_runs:0,consumed_runs_skipped:0,exact_revision_checks:0,nonterminal_or_outside_window:0,independent_revision_failures:0,matching_run_with_multiple_jobs:0,matching_run_with_observed_artifacts:0,artifact_web_capability:info.artifact_download?.format==="opaque-binary-v1",provider_dispatches:0,cloud_writes:0,complete_run_discovery:false};
  const candidates=[];
  for(const r of list.runs){
   if(!uuid.test(r?.id??"")||r.projectId!==route.project_id||r.branch!==route.branches[0])continue;
