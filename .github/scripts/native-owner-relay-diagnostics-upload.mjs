@@ -7,8 +7,8 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,lstatSync} from "node:f
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
-const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-strict-report-upload-20261210-01","source_sha":"ca2e52347479935db55c75f93d4a76f70b2e5bb7","baseline_version":"ea905d2b-6bf5-4be6-a9cc-085f66432a27","baseline_deployment":"9212317f-3da4-40e1-9402-39dbd1ab0eb7","baseline_source":"cefe6dcfb415f72a2e8897909917331d15a4b9ec","prior_version":"0a1f3360-62b6-4eb4-ae04-1390be450c91","engineering_run":48484356314});
-const ARTIFACT=Object.freeze({"run":48484716119,"id":16372420811,"source":"7398116a4240b6555ab97d815255a86a017bd7fa","module_sha256":"6814698e8e6a89a4c1e7d5128f2fe7cc7770ad5a086cd949c0f833512ef0f76a","module_bytes":2430597,"zip_digest":"sha256:ffe9ea4ca78210740f892039c54f2172686f76a1cda5f96d1b62878b5eb115f9"});
+const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-session-candidate-upload-20261210-03","source_sha":"688786ce45b621f93b647ca6561c1faaa91473e9","baseline_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","baseline_deployment":"6fcf576b-5c32-46b0-b461-beec0a27a5da","baseline_source":"2f99d447da96204eefb2bda9eb4903f9b1b2203f","prior_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","engineering_run":48523330140});
+const ARTIFACT=Object.freeze({"run":48525928955,"id":16393694487,"source":"8bf97e7126b14d1840303c9d77745fab6bb1625e","module_sha256":"2e7ce27bccd457ad28513b028603cd7be32c08f92ef1025a63f65481c32daa4c","module_bytes":2511682,"zip_digest":"sha256:03c4f6697c75a365e82b13a00e6bd775e0901e1f979e1339e10233b2ea2ff3bf"});
 const worker="znect-ci-bridge",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge");
 const old=G.baseline_version,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(x,c)=>{if(!x)throw Error(c);};
@@ -84,8 +84,8 @@ function prepare(){
  const entries=readdirSync(input,{withFileTypes:true});
  need(entries.length===2&&entries.every(x=>x.isFile()&&["index.js","manifest.json"].includes(x.name)),"artifact_inventory");
  const code=readFileSync(join(input,"index.js")),m=JSON.parse(readFileSync(join(input,"manifest.json"),"utf8"));
- need(code.length===ARTIFACT.module_bytes&&hash(code)===ARTIFACT.module_sha256&&m.source_sha===G.source_sha&&m.engineering_run===G.engineering_run&&m.module_sha256===ARTIFACT.module_sha256&&m.module_bytes===ARTIFACT.module_bytes&&m.native_entry_blob==="ce60d4a0d8315f7e8d7e8f916621e0ea6fc9b54a"&&m.lock_blob==="46be5d17752d8de8b5ea8bd2956902a8b7f976c2"&&m.deployment_authorized===false&&m.live_verified===false&&m.cloud_writes===0,"artifact_identity");
- need(code.includes("/api/v3/runs/search")&&code.includes("ZnectNativeReadV2"),"module_shape");
+ need(code.length===ARTIFACT.module_bytes&&hash(code)===ARTIFACT.module_sha256&&m.source_sha===G.source_sha&&m.engineering_run===G.engineering_run&&m.module_sha256===ARTIFACT.module_sha256&&m.module_bytes===ARTIFACT.module_bytes&&m.native_entry_blob==="0a66175b1b9edccf11b9d2ada26557afce76ece5"&&m.lock_blob==="46be5d17752d8de8b5ea8bd2956902a8b7f976c2"&&m.deployment_authorized===false&&m.live_verified===false&&m.cloud_writes===0,"artifact_identity");
+ need(code.includes("/api/v3/runs/search")&&code.includes("ZnectNativeReadV2")&&code.includes("owner-artifact-quota-v1")&&code.includes("ZNECT_OWNER_ARTIFACT_DOWNLOADS"),"module_shape");
  mkdirSync(d,{mode:0o700});writeFileSync(join(d,"index.js"),code,{flag:"wx",mode:0o600});writeFileSync(join(d,"manifest.json"),JSON.stringify({head,source:G.source_sha,sha256:hash(code),bytes:code.length}),{flag:"wx",mode:0o600});
  console.log("NATIVE_OWNER_BUNDLE "+JSON.stringify({source:G.source_sha,bytes:code.length,sha256:hash(code),artifact_id:ARTIFACT.id,old_code_used:false}));
 }
@@ -134,7 +134,7 @@ async function upload(){
   const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
   need(await verifyChecks(G.source_sha,get)===G.engineering_run,"engineering_run_changed");
   const arun=await artifactRead("runs/"+ARTIFACT.run,process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),arts=await artifactRead("runs/"+ARTIFACT.run+"/artifacts?per_page=100",process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
-  need(arun.head_sha===ARTIFACT.source&&arun.head_branch===branch&&arun.status==="completed"&&arun.conclusion==="success"&&arun.head_repository?.full_name===repo&&Array.isArray(arts.artifacts)&&arts.artifacts.filter(x=>x.id===ARTIFACT.id&&x.expired===false&&x.digest===ARTIFACT.zip_digest&&x.name==="cibridge-native-owner-offline-ca2e523").length===1,"artifact_provenance");
+  need(arun.head_sha===ARTIFACT.source&&arun.head_branch===branch&&arun.status==="completed"&&arun.conclusion==="success"&&arun.head_repository?.full_name===repo&&Array.isArray(arts.artifacts)&&arts.artifacts.filter(x=>x.id===ARTIFACT.id&&x.expired===false&&x.digest===ARTIFACT.zip_digest&&x.name==="cibridge-native-owner-offline-688786c").length===1,"artifact_provenance");
   const a=await baseline(G.prior_version),body=payload(a,code);guard();need(bindingProof(await baseline(G.prior_version))===bindingProof(a),"baseline_drift");guard();
   const created=await call(version+"?deploy=false",body);need(uuid.test(created.id||"")&&created.id!==old&&created.id!==G.prior_version,"uploaded_identity");uploaded=created.id;result.uploaded_version=uploaded;
   await new Promise(r=>setTimeout(r,3000));const b=await call(version+"/"+uploaded+"?include=modules");result.named_export_metadata_observed=confirm(a,b,uploaded,code);need(bindingProof(await baseline(uploaded))===bindingProof(a),"baseline_drift");
