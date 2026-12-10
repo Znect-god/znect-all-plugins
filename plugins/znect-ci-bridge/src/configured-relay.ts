@@ -1,6 +1,6 @@
 // Scheduled export uses only trusted policy + existing provider registry. The inbox cannot supply destinations or credentials.
 import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest,type ConfiguredRelayStage} from "../scripts/configured-relay.mjs";
-import {handleReadOnlyRequest,type ReadApiEnv} from "./read-api";
+import {handleReadOnlyRequest,createScopedRelayReadContext,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
 import {readBoundedJson,discardResponseBody} from "./security";
 import {NetworkBudget} from "./network-budget";
@@ -73,15 +73,17 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
       CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:registryRaw,ZNECT_BUILD_GITHUB_TOKEN:token};
     // The origin is a local Request parsing placeholder; no external loopback call.
-    const internal=async(path:string,route:ConfiguredRoute,max:number)=>{
+    let sealedContext:ReturnType<typeof createScopedRelayReadContext>|undefined;
+    const internal=async(path:string,route:ConfiguredRoute,max:number,fullReport=false)=>{
       getConnection(route);
       const query=new URLSearchParams({project_id:route.project_id,connection_id:route.connection_id});
       const diagnostic=path.startsWith("/api/v1/diagnostics/");
+      const context=fullReport?(sealedContext??=createScopedRelayReadContext(readEnv,route.project_id,route.connection_id,providerBudget)):undefined;
       let response:Response;
-      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv,undefined,providerBudget,false,diagnostic);}
+      try{response=await handleReadOnlyRequest(new Request("https://internal.invalid"+path+(path.includes("?")?"&":"?")+query,{method:"GET"}),readEnv,undefined,providerBudget,false,diagnostic,context);}
       catch(error){if(diagnostic)throw new ConfiguredDiagnosticUnavailable("network_failed");throw error;}
       if(!response.ok){
-        if(!diagnostic){await discardResponseBody(response);throw Error("Configured relay run list unavailable.");}
+        if(!diagnostic){const status=response.status;await discardResponseBody(response);if(fullReport)throw Error("sealed_read_http_"+status);throw Error("Configured relay run list unavailable.");}
         let code=response.status===429?"rate_limited":response.status===401||response.status===403?"access_denied":response.status===404?"resource_unavailable":response.status===413?"response_limit":"provider_unavailable";
         if(response.status===502){
           try{const data=await readBoundedJson<{code?:unknown}>(response,4096);if(typeof data?.code==="string")code=data.code;}
@@ -114,15 +116,19 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       resolveRevision,
       sealedGrantRaw:env.ZNECT_RELAY_SEALED_GRANT,
       knownSecrets:[env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].filter((x):x is string=>typeof x==="string"&&x.length>0),
-      readFullReport:(route,path,params)=>internal(path+(Object.keys(params).length?"?"+new URLSearchParams(params).toString():""),route,524288),
+      readFullReport:(route,path,params)=>internal(path+(Object.keys(params).length?"?"+new URLSearchParams(params).toString():""),route,524288,true),
       readDiagnostic:(route,run)=>internal("/api/v1/diagnostics/"+run.id+(route.mode==="observed"?"?mode=observed":""),route,524288)});
     const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal"]);
     console.log("configured-private-relay:",allowed.has(result.status)?result.status:"unknown_status");
-  }catch{
+  }catch(error){
     // Do not leak credentials, raw provider errors, private request content or paths.
     console.error("configured-private-relay: failed");
     // Only a fixed local phase label, never the caught exception or request data.
     console.error("configured-private-relay: failure_stage="+failureStage);
+    // Fixed local enum only; do not print arbitrary exception strings.
+    const code=error instanceof Error?error.message:"";
+    const safeCodes=new Set(["sealed_report_budget","sealed_report_incomplete","sealed_run_identity","sealed_inventory_incomplete","sealed_job_identity","sealed_step_inventory","sealed_log_incomplete","sealed_log_coordinates","sealed_log_integrity","sealed_tests_incomplete","sealed_catalog_incomplete","sealed_catalog_changed","sealed_catalog_row","sealed_catalog_integrity","sealed_content_rejected","sealed_report_size_limit","sealed_read_http_401","sealed_read_http_403","sealed_read_http_404","sealed_read_http_409","sealed_read_http_413","sealed_read_http_429","sealed_read_http_502","sealed_read_http_503"]);
+    if(safeCodes.has(code))console.error("configured-private-relay: failure_code="+code);
     throw Error("Configured private relay failed.");
   }
 }
