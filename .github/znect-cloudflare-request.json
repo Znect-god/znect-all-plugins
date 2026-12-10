@@ -1,4 +1,11 @@
 {
-  "operation": "hold",
-  "reason": "Inactive upload 48526344266 failed closed before mutation; request retired."
+  "operation": "native_workflow_pagination_upload",
+  "request_id": "native-owner-session-candidate-upload-20261210-04",
+  "source_sha": "688786ce45b621f93b647ca6561c1faaa91473e9",
+  "baseline_version": "6132df59-c4b5-4e2b-8aef-253569e1039d",
+  "baseline_deployment": "6fcf576b-5c32-46b0-b461-beec0a27a5da",
+  "baseline_source": "2f99d447da96204eefb2bda9eb4903f9b1b2203f",
+  "prior_version": "6132df59-c4b5-4e2b-8aef-253569e1039d",
+  "engineering_run": 48523330140,
+  "prepared_sha": "e112c05887f806a55f2bb347254aefaef081df2d"
 }
