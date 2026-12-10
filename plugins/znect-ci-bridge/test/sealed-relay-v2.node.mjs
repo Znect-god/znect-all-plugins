@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,privateDecrypt,createDecipheriv,constants} from "node:crypto";
-import {parseSealedGrant,collectSealedReport} from "../scripts/sealed-relay.mjs";
-import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay} from "../scripts/configured-relay.mjs";
+import {parseSealedGrant,collectSealedReport,selectSealedGrant,sealedPolicyDigest,sessionReportRequestId,validateSealedSessionPolicy} from "../scripts/sealed-relay.mjs";
+import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay,prepareSessionRelayRequest} from "../scripts/configured-relay.mjs";
 import {measureMultipart,sealMultipart,publishMultipart,PART_BYTES,jsonFragments} from "../scripts/sealed-relay-v2.mjs";
 import {canonicalEvidence,deriveSealedEvidence} from "../scripts/sealed-report-evidence.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -98,4 +98,58 @@ for(const mode of ["blob","tree","race","budget"])test("multipart transaction fa
  const f=largeFixture({large:false}),p=await f.collect(),g=gitMock(f,mode);
  await assert.rejects(publishMultipart({g:f.grant,ctx:f.ctx,payload:p,call:g.call,active:()=>true,remainingRequests:()=>mode==="budget"?Math.max(0,5-g.calls.length):48-g.calls.length}),/sealed_multipart_/);
  assert.equal(g.patches,0);assert.equal(g.head,"c".repeat(40));
+});
+
+
+function sessionFixture(){
+ const f=largeFixture({large:false}),policy=structuredClone(f.policy),route=policy.routes[0],otherRecipe="c".repeat(40),otherSource="d".repeat(40);
+ route.recipe_bindings.push({recipe_sha:otherRecipe,source_sha:otherSource,target:f.q.target,product:{id:"other-approved-product",repository:"ExampleOrg/OtherApproved",source_ref:"main"}});
+ const g={schema_version:3,kind:"owner_recipe_session",session_id:"owner-session-fixture-001",not_before:"2026-01-02T11:45:00.000Z",expires_at:"2026-01-02T12:45:00.000Z",policy_sha256:sealedPolicyDigest(policy),bindings:[{route_id:route.id,recipe_sha:f.q.recipe_sha},{route_id:route.id,recipe_sha:otherRecipe}],recipient_spki:f.grant.recipient_spki,recipient_sha256:f.grant.recipient_sha256,bridge_origin:f.grant.bridge_origin,destination_repository:f.ctx.destination.repository,destination_branch:f.ctx.destination.branch};
+ const receipt=(runId=f.q.run_id,recipe=f.q.recipe_sha)=>({project:f.providerRun.project,connection:f.providerRun.connection,project_slug:"gh/"+route.recipe_repository,run:{...f.selected,id:runId,commitSha:recipe},pipeline:{id:runId,project_slug:"gh/"+route.recipe_repository,vcs:{branch:"main",revision:recipe}}});
+ const prepare=(runId=f.q.run_id,recipe=f.q.recipe_sha,r=receipt(runId,recipe),grant=g,p=policy,now=f.now)=>prepareSessionRelayRequest(JSON.stringify(p),JSON.stringify(grant),JSON.stringify({route_id:route.id,recipe_sha:recipe,run_id:runId}),JSON.stringify(r),now);
+ return {f,policy,route,g,receipt,prepare,otherRecipe,otherSource};
+}
+test("owner session selects two explicitly approved product pins, deterministic per-run requests, unchanged recipient",async()=>{
+ const x=sessionFixture(),first=await x.prepare(),second=await x.prepare(uid(8),x.otherRecipe);
+ assert.equal(first.request_id,sessionReportRequestId(x.g.session_id,x.route.id,x.f.q.recipe_sha,x.f.q.run_id));assert.deepEqual(first,await x.prepare());
+ assert.notEqual(first.request_id,second.request_id);assert.equal(second.product_id,"other-approved-product");assert.equal(second.source_sha,x.otherSource);assert.equal(second.source_repository,"ExampleOrg/OtherApproved");
+ for(const q of [first,second]){
+  const ctx=parseRelayRequest(JSON.stringify(q),x.policy,x.f.now),g=selectSealedGrant(parseSealedGrant(JSON.stringify(x.g)),ctx,x.policy,x.f.now);
+  assert.equal(g.schema_version,2);assert.equal(g.run_id,q.run_id);assert.equal(g.recipient_sha256,x.g.recipient_sha256);assert.equal(g.expires_at,x.g.expires_at);
+ }
+});
+test("session grant requires exact policy, same destination and approved strict recipe pins",async()=>{
+ const x=sessionFixture(),g=parseSealedGrant(JSON.stringify(x.g));assert.doesNotThrow(()=>validateSealedSessionPolicy(g,x.policy));
+ for(const patch of [{bindings:[{route_id:x.route.id,recipe_sha:"0".repeat(40)}]},{destination_repository:"Other/Private"},{destination_branch:"foreign"},{policy_sha256:"0".repeat(64)}])assert.throws(()=>validateSealedSessionPolicy({...g,...patch},x.policy),/sealed_session_scope_rejected/);
+ for(const patch of [{expires_at:"2026-01-02T13:00:00.000Z"},{bindings:[...g.bindings,g.bindings[0]]},{recipient_sha256:"0".repeat(64)},{recipient_spki:"forged"},{extra:true}])assert.throws(()=>parseSealedGrant(JSON.stringify({...g,...patch})));
+ const changed=structuredClone(x.policy);changed.routes[0].targets.push("other-target");
+ const q=await x.prepare(),ctx=parseRelayRequest(JSON.stringify(q),x.policy,x.f.now);
+ assert.throws(()=>selectSealedGrant(g,ctx,changed,x.f.now),/sealed_session_scope_rejected/);
+});
+test("session request rejects expired grant, forged ID, wrong recipient session and substituted provider identity",async()=>{
+ const x=sessionFixture(),g=parseSealedGrant(JSON.stringify(x.g)),q=await x.prepare(),ctx=parseRelayRequest(JSON.stringify(q),x.policy,x.f.now);
+ for(const now of [Date.parse(g.not_before)-1,Date.parse(g.expires_at)])assert.throws(()=>selectSealedGrant(g,ctx,x.policy,now),/sealed_session_scope_rejected/);
+ for(const patch of [{sealed_session_id:"foreign-session"},{request_id:"forged-request-001"},{expires_at:"2026-01-02T12:30:00.000Z"}])assert.throws(()=>selectSealedGrant(g,{...ctx,request:{...q,...patch}},x.policy,x.f.now),/sealed_session_scope_rejected/);
+ assert.throws(()=>selectSealedGrant(null,ctx,x.policy,x.f.now),/sealed_session_scope_rejected/);
+ assert.throws(()=>selectSealedGrant(x.f.grant,ctx,x.policy,x.f.now),/sealed_session_scope_rejected/);
+ assert.equal(selectSealedGrant(g,x.f.ctx,x.policy,x.f.now),null);
+ assert.equal(selectSealedGrant(x.f.grant,x.f.ctx,x.f.policy,x.f.now),x.f.grant);
+ await assert.rejects(x.prepare(uid(9),x.f.q.recipe_sha,x.receipt()),/Invalid configured relay/);
+ const foreign=x.receipt();foreign.pipeline.project_slug="gh/Foreign/Repo";await assert.rejects(x.prepare(x.f.q.run_id,x.f.q.recipe_sha,foreign),/provider identity mismatch/);
+ const different=x.receipt();different.connection.provider="github";await assert.rejects(x.prepare(x.f.q.run_id,x.f.q.recipe_sha,different),/Invalid configured relay/);
+});
+test("session relay publishes only explicitly selected run and refuses compact collision before provider access",async()=>{
+ const x=sessionFixture(),q=await x.prepare(),f=x.f;f.q=q;f.ctx=parseRelayRequest(JSON.stringify(q),x.policy,f.now);
+ const g=gitMock(f),ghCalls=[];let prepared=0,compactCollision=false;
+ const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;ghCalls.push([path,o.method]);assert.equal(o.redirect,"manual");
+  if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
+  if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
+  if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(q);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:f.q.recipe_sha,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});}
+  if(path.startsWith("/contents/"))return new Response(null,{status:compactCollision&&path.includes(q.request_id+".json?")?200:404});
+  return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
+ };
+ const invoke=grant=>runConfiguredRelay({enabled:true,policyRaw:JSON.stringify(x.policy),now:f.now,githubToken:"synthetic-publisher-credential",fetchImpl,validateRoute:()=>{},readRuns:async()=>{throw Error("rolling catalog denied");},resolveRevision:async()=>q.recipe_sha,readDiagnostic:async()=>{throw Error("compact path denied");},sealedGrantRaw:grant,readFullReport:(_r,p,params)=>f.read(p,params),prepareLargeReport:()=>prepared++,providerRequests:()=>12,readWholeLog:(_r,...args)=>f.readWholeLog(...args)});
+ await assert.rejects(invoke(undefined),/sealed_session_scope_rejected/);assert.equal(prepared,0);
+ compactCollision=true;await assert.rejects(invoke(JSON.stringify(x.g)),/sealed_session_request_collision/);assert.equal(prepared,0);assert.equal(f.metadata.length,0);
+ compactCollision=false;const result=await invoke(JSON.stringify(x.g));assert.equal(result.status,"published");assert.equal(g.patches,1);assert.equal(f.whole.length,4);assert.equal(prepared,1);
 });
