@@ -14,6 +14,7 @@ class Node {
   addEventListener(event:string,fn:()=>unknown){this.handlers[event]=fn;}
   click(){if(!this.disabled)return this.handlers.click?.();}
   scrollIntoView(){}
+  remove(){}
   setAttribute(key:string,value:string){(this as any)[key]=value;}
   getAttribute(key:string){return (this as any)[key]??null;}
 }
@@ -27,7 +28,7 @@ describe("emitted dashboard interaction",()=>{
     const root={lang:"en",dataset:{}};
     const media={matches:true,addEventListener(){}};
     const saved:number[]=[],pickerNames:string[]=[];let committed=0;
-    const win={matchMedia:()=>media,showSaveFilePicker:async(options:{suggestedName:string})=>{pickerNames.push(options.suggestedName);return {createWritable:async()=>({write:async(chunk:Uint8Array)=>{saved.push(...chunk);},close:async()=>{committed++;},abort:async()=>{}})};}};
+    const win={matchMedia:()=>media,setTimeout:(fn:()=>void)=>{fn();return 0;},showSaveFilePicker:async(options:{suggestedName:string})=>{pickerNames.push(options.suggestedName);return {createWritable:async()=>({write:async(chunk:Uint8Array)=>{saved.push(...chunk);},close:async()=>{committed++;},abort:async()=>{}})};}};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
     let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false;
@@ -49,7 +50,12 @@ describe("emitted dashboard interaction",()=>{
       }
       calls.push({path,auth:new Headers(init.headers).get("authorization")});
       if(url.pathname==="/api/v1/projects")return Response.json({projects:[{id:"forge",name:"Forge",connections:[{id:"circle",provider:"circleci"}]},{id:"other",name:"Other",connections:[{id:"other-ci",provider:"circleci"}]}]});
-      if(url.pathname==="/api/v1/bridge")return Response.json({service:"znect-ci-bridge",client_authentication:"verified_for_this_request",artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,requires_explicit_project_connection_and_path:true,credentials_in_url:false}});
+      if(url.pathname==="/api/v1/bridge")return Response.json({service:"znect-ci-bridge",client_authentication:"verified_for_this_request",full_run_export:{format:"observed-run-export-v1",one_lease_per_report:true},artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,requires_explicit_project_connection_and_path:true,credentials_in_url:false}});
+      if(url.pathname==="/api/v1/runs/"+runId+"/report-export"){
+        expect(url.searchParams.get("project_id")).toBe("forge");expect(url.searchParams.get("connection_id")).toBe("circle");
+        const bytes=new TextEncoder().encode('{"fixture":"private CI log"}'),digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+        return new Response(bytes,{headers:{"content-type":"application/octet-stream","x-znect-report-format":"observed-run-export-v1","x-znect-report-project":"forge","x-znect-report-connection":"circle","x-znect-report-run":runId,"x-znect-report-sha256":digest,"x-znect-report-bytes":String(bytes.length)}});
+      }
       if(url.pathname==="/api/v1/jobs/"+jobId+"/artifacts"){
         expect(url.searchParams.get("download_info")).toBe("descriptor-v1");
         return Response.json({...scope,artifacts:[{path:"build/app.apk",execution:0,size:4}],artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",requires_separately_verified_web_access:true,availability:"not_checked",raw_binary_in_mcp:false,candidates:[{artifact_path:"build/app.apk",execution:0,size_bytes:4}]}});
@@ -91,7 +97,7 @@ describe("emitted dashboard interaction",()=>{
       throw Error("Unexpected path "+path);
     };
     const document={documentElement:root,getElementById:get,createElement:(tag:string)=>new Node(tag),querySelectorAll:()=>[],body:new Node()};
-    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,setTimeout,clearTimeout,location:{protocol:"https:",origin:"https://bridge.example",pathname:"/"},crypto:globalThis.crypto};
+    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder,TextDecoder,Uint8Array,Blob,AbortController,AbortSignal,setTimeout,clearTimeout,location:{protocol:"https:",origin:"https://bridge.example",pathname:"/"},crypto:globalThis.crypto};
     const scripts=Array.from(DASHBOARD_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g),match=>match[1]);
     expect(scripts.length).toBe(2);
     for(const script of scripts)runInNewContext(script,context);
@@ -123,6 +129,11 @@ describe("emitted dashboard interaction",()=>{
     expect(get("details").children.at(-1)?.children.map(node=>node.textContent)).toEqual(["Reported pipeline errors",": 1"]);
     partialRun=false;run.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("run-analysis").hidden).toBe(false);
+    expect(get("full-run-report").hidden).toBe(false);
+    const reportStart=calls.length,pendingReport=get("full-run-save").click();get("full-run-save").click();await pendingReport;
+    expect(calls.slice(reportStart).map(x=>new URL(x.path,"https://bridge.example").pathname)).toEqual(["/api/v1/bridge","/api/v1/runs/"+runId+"/report-export"]);
+    expect(get("full-run-status").textContent).toContain("Verified report passed to browser downloads");
+    expect(get("raw").textContent).not.toContain("private CI log");
     expect(get("analysis-compare").disabled).toBe(true);
     analysisHold=true;const analysisStart=calls.length;
     get("analysis-diagnose").click();get("analysis-diagnose").click();await settle();
