@@ -34,7 +34,7 @@ type ArtifactLease={owner:string;id:string;expires:number;reserved?:number};
 type ArtifactQuotaState={day:number;global:ArtifactCounter;owners:Record<string,ArtifactCounter>;leases:ArtifactLease[]};
 const freshArtifactCounter=():ArtifactCounter=>({starts:0,bytes:0});
 export class PublicQuotaStore {
- constructor(private state:DurableObjectState){}
+ constructor(private state:DurableObjectState,private readonly artifactPolicy:"public"|"owner"="public"){}
  async fetch(request:Request):Promise<Response>{
   const kind=new URL(request.url).pathname.slice(1);
   if(kind==="oauth-storage-v1")return oauthStorageRequest(this.state,request,boundedQuotaJson);
@@ -107,26 +107,38 @@ export class PublicQuotaStore {
     await this.state.storage.put("artifact-quota-v1",state);return new Response(null,{status:204});
    }
    const limits=PUBLIC_ARTIFACT_LIMITS,ownerCounter=state.owners[owner]??freshArtifactCounter();
+   // Only a private deployment's server-selected class can exempt daily totals.
+   // Retain prior counters and existing leases for live upgrade/rollback.
+   const dailyLimited=this.artifactPolicy==="public";
    const dayRetry=(day+1)*86400000-now;
    if(kind==="artifact-acquire"){
     if(existing)return json({error:"lease_conflict"},409);
-    if(state.global.starts>=limits.dailyStarts||ownerCounter.starts>=limits.perOwnerDailyStarts||
-      state.global.bytes>=limits.dailyBytes||ownerCounter.bytes>=limits.perOwnerDailyBytes)return limited(dayRetry);
+    if(dailyLimited&&(state.global.starts>=limits.dailyStarts||ownerCounter.starts>=limits.perOwnerDailyStarts||
+      state.global.bytes>=limits.dailyBytes||ownerCounter.bytes>=limits.perOwnerDailyBytes))return limited(dayRetry);
     const mine=leases.filter(l=>l.owner===owner);
     if(mine.length>=limits.perOwnerConcurrent)return limited(Math.min(...mine.map(l=>l.expires))-now);
     if(leases.length>=limits.concurrent)return limited(Math.min(...leases.map(l=>l.expires))-now);
-    state.global.starts++;ownerCounter.starts++;state.owners[owner]=ownerCounter;
+    if(dailyLimited){state.global.starts++;ownerCounter.starts++;state.owners[owner]=ownerCounter;}
     const expires=now+limits.leaseMs;state.leases.push({owner,id,expires});
     await this.state.storage.put("artifact-quota-v1",state);
     return json({expires},201);
    }
    if(!existing||existing.owner!==owner||existing.reserved!==undefined)return json({error:"lease_conflict"},409);
    const size=value.size as number;
-   if(size>limits.dailyBytes-state.global.bytes||size>limits.perOwnerDailyBytes-ownerCounter.bytes)return limited(dayRetry);
-   state.global.bytes+=size;ownerCounter.bytes+=size;state.owners[owner]=ownerCounter;existing.reserved=size;
+   if(dailyLimited){
+    if(size>limits.dailyBytes-state.global.bytes||size>limits.perOwnerDailyBytes-ownerCounter.bytes)return limited(dayRetry);
+    state.global.bytes+=size;ownerCounter.bytes+=size;state.owners[owner]=ownerCounter;
+   }
+   existing.reserved=size;
    await this.state.storage.put("artifact-quota-v1",state);return new Response(null,{status:204});
   });
  }
+}
+
+// Export only from private deployment entrypoints. Public worker retains
+// PublicQuotaStore's default policy. No caller-supplied role or quota switch.
+export class OwnerArtifactQuotaStore extends PublicQuotaStore {
+ constructor(state:DurableObjectState){super(state,"owner");}
 }
 
 export function artifactTransferRoute(request:Request):boolean{
