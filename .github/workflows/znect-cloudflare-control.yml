@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_owner_session_preflight:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Verify quota compatible intermediate version 20261210-01'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Inspect quota compatibility allocation 20261210-02'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: znect-cloudflare
@@ -28,7 +28,7 @@ jobs:
         run: |
           node --check .github/scripts/native-owner-compatibility-preview.mjs
           node .github/scripts/native-owner-compatibility-preview.mjs --self-test
-      - name: Verify quota compatible version at zero traffic and restore prior allocation
+      - name: Inspect actual owner allocation without mutation
         env:
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
