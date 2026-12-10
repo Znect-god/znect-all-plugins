@@ -784,7 +784,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         return json({error:"Only an exact listed diagnostic text artifact path is accepted."},400);
       }
       jobOperation=true;
-      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true,logView?.version===2?createStreamLogBudget():undefined);
+      const {scope, adapter, budget} = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,undefined,undefined,true,sharedBudget??(logView?.version===2?createStreamLogBudget():undefined));
       const base = {job_id:jobId, project_id:scope.projectId, connection_id:scope.connectionId, data_trust:"untrusted_ci_output", read_only:true};
       let payload: Record<string,unknown>;
       if (operation === "details") {
