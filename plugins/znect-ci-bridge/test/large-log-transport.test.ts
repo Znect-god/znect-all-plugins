@@ -115,7 +115,9 @@ describe("whole-log Web export",()=>{
   return vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
    expect(init?.method).toBe("GET");const u=new URL(String(input)),path=u.pathname;
    if(path==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/example/fixture"}}]});
-   if(path==="/api/v3/runs/"+runId)return Response.json({data:{id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}}});
+   const run={id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}};
+   if(path==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
+   if(path==="/api/v3/runs/"+runId)return Response.json({data:run});
    if(path==="/api/v3/workflows")return Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"build"}}],page:{next:null}});
    const job={id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",phase:"completed",outcome:"failed"}};
    if(path==="/api/v3/jobs")return Response.json({data:foreign?[]:[job],page:{next:null}});
