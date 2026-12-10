@@ -1,4 +1,4 @@
 {
-  "operation": "native_workflow_pagination_promote",
-  "request_id": "native-owner-strict-report-promote-20261210-02"
+  "operation": "hold",
+  "reason": "strict_report_repair_acceptance_completed"
 }
