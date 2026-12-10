@@ -47,7 +47,7 @@ export async function ownerArtifactEnvironment<T extends OwnerEnv>(request:Reque
  // Never authorize via cookie translation, MCP or forwarded internal origin.
  if(!artifactTransferRoute(request)||env.ZNECT_OWNER_ARTIFACT_DOWNLOADS!=="true"||env.ZNECT_PRIVATE_RELAY_ENABLED!=="true"||!env.EVENT_STORE||!env.WEB_ACCESS_TOKEN||!env.CIRCLECI_TOKEN)return env;
  const url=new URL(request.url),token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
- if(!token||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token)||!await safeEqual(/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1]??"",env.WEB_ACCESS_TOKEN))return env;
+ if(!token||!/^[a-f0-9]{64}$/.test(env.WEB_ACCESS_TOKEN)||!env.MCP_ACCESS_TOKEN||env.WEB_ACCESS_TOKEN===env.MCP_ACCESS_TOKEN||[env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN].includes(env.CIRCLECI_TOKEN)||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token)||!await safeEqual(/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1]??"",env.WEB_ACCESS_TOKEN))return env;
  let policyRaw:string|undefined;
  try{policyRaw=readConfigText(env,"ZNECT_RELAY_POLICY");}catch{return env;}
  const grantRaw=env.ZNECT_RELAY_SEALED_GRANT;
@@ -75,10 +75,13 @@ export async function ownerArtifactEnvironment<T extends OwnerEnv>(request:Reque
    if(project!==a.route.project_id||connection!==a.route.connection_id||Date.now()>=a.end)deny();
    await verifyJob(env,a,scope[1],proofSignal);
    if(Date.now()>=a.end||proofSignal.aborted||!active())deny();
-   confirmed=a;last=Date.now();
+   // Re-read the inbox after the provider identity proof, not a stale cache.
+   confirmed=a;last=0;
    proofSignal=AbortSignal.any([lease.signal,AbortSignal.timeout(Math.max(1,a.end-Date.now()))]);
    if(!await lease.check())deny();
-   return {...lease,signal:proofSignal};
+   // Reserve is immediately before binary delivery; force a fresh proof even
+   // when provider headers were returned within the five-second cache window.
+   return {...lease,signal:proofSignal,reserve:async size=>{last=0;await lease.reserve(size);}};
   }catch{await releaseArtifactLease(lease);return deny();}
  };
  return {...env,artifactAdmission:admission,ownerArtifactAdmission:true};
