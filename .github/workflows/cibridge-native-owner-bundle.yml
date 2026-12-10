@@ -14,7 +14,7 @@ jobs:
       - name: Checkout exact engineering source (release gate remains separate)
         uses: actions/checkout@v4
         with:
-          ref: 5a01be5b5b11e32e66ecdaa34c6f5506451b623c
+          ref: 688786ce45b621f93b647ca6561c1faaa91473e9
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -23,7 +23,7 @@ jobs:
         working-directory: plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "5a01be5b5b11e32e66ecdaa34c6f5506451b623c"
+          test "$(git rev-parse HEAD)" = "688786ce45b621f93b647ca6561c1faaa91473e9"
           test "$(git hash-object src/native-owner-worker.ts)" = "0a66175b1b9edccf11b9d2ada26557afce76ece5"
           test "$(git hash-object src/read-api.ts)" = "bf7e2c70481c539fc7b8bb4e480904e471d5b387"
           test "$(git hash-object src/circleci-v3.ts)" = "e838cb77a68c47713b02881f3ee4f0e38e766b03"
@@ -76,7 +76,7 @@ jobs:
           for(const marker of ["ZnectNativeReadV2","readNativeV2","failure_stage=","diagnostics_legacy_workflows_missing_cursor","job_detail_unavailable","/api/v3/runs/search","total_count","is_truncated","cibridge_sealed_report","RSA-OAEP-3072+AES-256-GCM","cibridge_sealed_report_multipart","sealed_multipart_tree_drift","owner-artifact-quota-v1","owner_artifact_scope_denied","ZNECT_OWNER_ARTIFACT_DOWNLOADS"])assert(code.includes(marker),"required bundle marker absent");
           mkdirSync(out,{mode:0o700});
           writeFileSync(join(out,"index.js"),code,{mode:0o600,flag:"wx"});
-          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"5a01be5b5b11e32e66ecdaa34c6f5506451b623c",engineering_run:48520101783,
+          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"688786ce45b621f93b647ca6561c1faaa91473e9",engineering_run:48523330140,
             native_entry_blob:"0a66175b1b9edccf11b9d2ada26557afce76ece5",lock_blob:execFileSync("git",["hash-object","package-lock.json"],{encoding:"utf8"}).trim(),
             module:"index.js",module_bytes:code.length,module_sha256:createHash("sha256").update(code).digest("hex"),
             compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],deployment_authorized:false,live_verified:false,cloud_writes:0};
@@ -87,7 +87,7 @@ jobs:
       - name: Retain verified module and metadata only
         uses: actions/upload-artifact@v4
         with:
-          name: cibridge-native-owner-offline-5a01be5
+          name: cibridge-native-owner-offline-688786c
           path: ${{ runner.temp }}/cibridge-owner-candidate
           if-no-files-found: error
           retention-days: 14
