@@ -10,7 +10,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:relay": "node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs test/relay-product-identity.node.mjs test/configured-relay-product.node.mjs test/sealed-relay.node.mjs",
+    "test:relay": "node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs test/relay-product-identity.node.mjs test/configured-relay-product.node.mjs test/sealed-relay.node.mjs test/sealed-relay-v2.node.mjs",
     "check": "npm run typecheck && npm run test && npm run test:relay && npm run test:repair",
     "dry-run": "wrangler deploy --dry-run --outdir dist",
     "test:repair": "node --test test/repair-contribution.node.mjs"
