@@ -101,7 +101,18 @@ async function pagedDescriptor(metadata,path,scope,route,pin){
    if(match.length!==1||(match[0].execution??null)!==candidate.execution||(match[0].size??null)!==candidate.size_bytes)deny("invalid_descriptor");
    candidates.push(candidate);
   }
-  if(c.next_offset===null)return exactDescriptor(rows,candidates,scope,pin);
+  if(c.next_offset===null){
+   if(pin){
+    if(rows.some(a=>Object.keys(a).some(k=>!["id","path","size","execution"].includes(k))))deny("artifact_catalog_pin_mismatch");
+    const sorted=[...rows].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:(a.execution??-1)-(b.execution??-1)||(a.id<b.id?-1:a.id>b.id?1:0));
+    if(sorted.some((a,i)=>a!==rows[i]))deny("artifact_catalog_pin_mismatch");
+    const safe=rows.map(a=>({id:a.id,path:a.path,...(a.size===undefined?{}:{size:a.size}),...(a.execution===undefined?{}:{execution:a.execution})})),counts=new Map();
+    for(const a of safe)counts.set(a.path,(counts.get(a.path)??0)+1);
+    const digest=createHash("sha256").update(JSON.stringify(["artifact-catalog-v2",scope.projectId,scope.connectionId,scope.jobId,true,safe.length,false,safe.map(a=>[a,(a.size===undefined||a.size<=MAX)&&(a.execution!==undefined||counts.get(a.path)===1)])])).digest("hex");
+    if(digest!==pin.snapshot)deny("artifact_catalog_pin_mismatch");
+   }
+   return exactDescriptor(rows,candidates,scope,pin);
+  }
   offset=c.next_offset;
  }
  deny("catalog_page_limit");
@@ -113,7 +124,7 @@ export async function collectArtifact({origin,scope,token,sink,fetcher=globalThi
   if(!int(maxBytes,0,MAX)||!int(deadlineMs,1,300000)||typeof allowUnverifiedDigest!=="boolean"||expectedSha256!==undefined&&(typeof expectedSha256!=="string"||!HEX.test(expectedSha256))||typeof fetcher!=="function"||!sink||!["write","commit","abort"].every(k=>typeof sink[k]==="function"))deny("invalid_client_options");
   if(typeof origin==="string"&&origin.includes(token))deny("credential_in_target");
  if(!record(scope))deny("invalid_scope");scope=Object.freeze({...scope});const t=target(origin,scope);
- const pin=expectedCircleCiCatalog;
+ const pin=record(expectedCircleCiCatalog)?Object.freeze({...expectedCircleCiCatalog}):expectedCircleCiCatalog;
  if(pin!==undefined&&(!record(pin)||Object.keys(pin).sort().join(",")!=="artifact_id,size_bytes,snapshot"||scope.provider!=="circleci"||typeof pin.artifact_id!=="string"||!pin.artifact_id||pin.artifact_id.length>1024||!HEX.test(pin.snapshot??"")||!int(pin.size_bytes,0,MAX)||!expectedSha256||allowUnverifiedDigest))deny("invalid_catalog_pin");
   for(const path of [t.descriptor,t.download]){const url=t.origin+path;if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");}
   const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]),deadline=performance.now()+deadlineMs;
