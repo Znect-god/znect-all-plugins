@@ -11,9 +11,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_owner_session_preflight:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Inspect quota compatibility allocation 20261210-02'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Verify temporary owner DO compatibility trial 20261210-01'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     environment: znect-cloudflare
     steps:
       - uses: actions/checkout@v4
@@ -24,11 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate zero-traffic ownership and rollback fixtures without credentials
+      - name: Validate single-allocation trial ownership and rollback fixtures without credentials
         run: |
-          node --check .github/scripts/native-owner-compatibility-preview.mjs
-          node .github/scripts/native-owner-compatibility-preview.mjs --self-test
-      - name: Inspect actual owner allocation without mutation
+          node --check .github/scripts/native-owner-full-report-preview.mjs
+          node .github/scripts/native-owner-full-report-preview.mjs --self-test
+      - name: Verify exact owner candidate with immediate DO update and mandatory restore
         env:
           ZNECT_GITHUB_CI_READ_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -37,7 +37,7 @@ jobs:
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
           CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: node .github/scripts/native-owner-compatibility-preview.mjs
+        run: node .github/scripts/native-owner-full-report-preview.mjs
 
   native_owner_sealed_trial:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify exact multipart owner delivery 20261210-01'
