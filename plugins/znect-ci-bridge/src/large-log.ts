@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
-import {createStreamingLineRedactor,type SecretEnv} from "./security";
+import {createStreamingLineRedactor,redactKnownSecrets,type SecretEnv} from "./security";
+import {Buffer} from "node:buffer";
 import {STREAM_LOG_MAX_BYTES} from "./network-budget";
 // Opt-in bounded inspection of authorized provider output. No storage or raw export.
 export const LARGE_LOG_MAX_BYTES=7*1024*1024;
@@ -317,4 +318,23 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
     }catch(e){failed=true;if(e instanceof LargeLogError)throw e;throw new LargeLogError("Streaming projection could not be completed safely.",413);}
   }
   return {accept,finish};
+}
+
+
+// Private owner export only. Whole normalized text is bounded; upstream bytes
+// are consumed once through the same normalization and secret-redaction code.
+export function createRelayWholeLogProjection(scopeKey:string,env:SecretEnv){
+  let bytes=0,pending="";const blocks:string[]=[];
+  const projection=createStreamLogProjection({version:2,view:"range",maxChars:256,offset:0},scopeKey,env,part=>{
+    if(redactKnownSecrets(part,env)!==part)throw Error("sealed_content_rejected");
+    bytes+=Buffer.byteLength(part);
+    if(bytes>STREAM_LOG_MAX_BYTES)throw Error("sealed_report_size_limit");
+    pending+=part;if(pending.length>=65536){blocks.push(pending);pending="";}
+  });
+  return {accept:projection.accept,finish(truncated:boolean){
+    const meta=projection.finish(truncated);
+    if(truncated||meta.source_truncated)throw Error("sealed_log_incomplete");
+    blocks.push(pending);const text=blocks.join("");blocks.length=0;pending="";
+    return {...meta,observed_end_reached:true,text};
+  }};
 }
