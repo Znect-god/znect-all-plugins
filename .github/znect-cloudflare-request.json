@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_quota_compat_preview",
-  "request_id": "native-owner-quota-compat-preview-20261210-01"
+  "operation": "hold",
+  "reason": "Compatibility stage rejected cloud_http_400; inspect actual allocation read-only before any write."
 }
