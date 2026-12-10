@@ -2,6 +2,7 @@
 // No raw logs written to GitHub. All transport paths derive from the trusted context.
 import {createHash} from "node:crypto";
 import {Buffer} from "node:buffer";
+import {jsonFragments} from "./report-json.mjs";
 import {admitSealedGrant,headerFor} from "./sealed-relay.mjs";
 import {canonicalEvidence,deriveSealedEvidence} from "./sealed-report-evidence.mjs";
 export const MAX_MULTIPART_BYTES=64*1024*1024, PART_BYTES=4*1024*1024, MAX_PARTS=16;
@@ -17,18 +18,7 @@ const filename=i=>"part-"+String(i).padStart(4,"0")+".bin";
 export const multipartHeader=(g,ctx)=>({...headerFor(g,ctx),schema_version:2,kind:"cibridge_sealed_report_multipart"});
 // Exact JSON.stringify representation for trusted constructed JSON values, without
 // a second giant escaped string. Slice on Unicode boundaries.
-export function* jsonFragments(v,depth=0){
- need(depth<=64,"sealed_multipart_depth");
- if(typeof v==="string"){
-  need(v.isWellFormed(),"sealed_multipart_utf8");yield '"';
-  for(let i=0;i<v.length;){let end=Math.min(i+32768,v.length);if(end<v.length&&v.charCodeAt(end)>=0xdc00&&v.charCodeAt(end)<=0xdfff)end--;yield JSON.stringify(v.slice(i,end)).slice(1,-1);i=end;}
-  yield '"';return;
- }
- if(v===null||typeof v==="boolean"||typeof v==="number"){need(typeof v!=="number"||Number.isFinite(v));yield JSON.stringify(v);return;}
- if(Array.isArray(v)){yield "[";for(let i=0;i<v.length;i++){if(i)yield ",";yield* jsonFragments(v[i]===undefined?null:v[i],depth+1);}yield "]";return;}
- need(object(v)&&[Object.prototype,null].includes(Object.getPrototypeOf(v)));yield "{";
- let first=true;for(const k of Object.keys(v)){if(v[k]===undefined)continue;need(!["__proto__","constructor","prototype"].includes(k));if(!first)yield ",";first=false;yield JSON.stringify(k);yield ":";yield* jsonFragments(v[k],depth+1);}yield "}";
-}
+export {jsonFragments} from "./report-json.mjs";
 export function measureMultipart(payload){
  const h=createHash("sha256");let bytes=0;
  for(const s of jsonFragments(payload)){bytes+=Buffer.byteLength(s);need(bytes<=MAX_MULTIPART_BYTES,"sealed_multipart_size_limit");h.update(s);}
