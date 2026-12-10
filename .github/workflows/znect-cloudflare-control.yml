@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_workflow_pagination_promote:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-promote] Verify and promote owner pagination repair 20261210-02'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-promote] Verify and promote owner pagination repair 20261210-03'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     environment: znect-cloudflare
@@ -36,6 +36,7 @@ jobs:
           LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
           LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
           ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
+          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
         run: node .github/scripts/native-owner-relay-diagnostics-promote.mjs
   native_workflow_pagination_upload:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-upload] Upload verified owner pagination repair 20261210-02'

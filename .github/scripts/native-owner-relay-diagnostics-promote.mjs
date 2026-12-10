@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {cloud,fingerprint,client,secretNames} from '../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs';
 import {inspectHosted,verifyChecks,githubReader} from '../../plugins/znect-ci-bridge/deploy/public/build.mjs';
 import {derive} from '../../plugins/znect-ci-bridge/scripts/native-owner-policy-preflight.mjs';
-const request='native-owner-workflow-pagination-promote-20261210-02',op='native_workflow_pagination_promote';
+const request='native-owner-workflow-pagination-promote-20261210-03',op='native_workflow_pagination_promote';
 const path='.github/znect-cloudflare-request.json',repo='Znect-god/znect-all-plugins',branch='ci-bridge-2.0';
 const old='ea905d2b-6bf5-4be6-a9cc-085f66432a27',next='0a1f3360-62b6-4eb4-ae04-1390be450c91',initial='cea8d97e-1b28-44ea-a51b-c2c26a499794';
 const oldSource='cefe6dcfb415f72a2e8897909917331d15a4b9ec',source='b7132f79e2f02f730ad2aabcc2b5972a6a48febc',publicSource='41eaae218266f994867aa947437d132e7a9634ee';
@@ -55,36 +55,38 @@ export function candidateBindings(a,b,x,y,staged=true){
  const comparison=staged?b:{...b,resources:{...b.resources,script_runtime:{...rt(b),migration_tag:'v1'}}};
  need(fingerprint(comparison)===fp,'standard_bindings_changed');return fp;
 }
-// Pin one currently listed terminal failed run before staging. Both authorized
-// catalogs must agree. No private run identifiers are stored or printed.
+// Resolve the exact, previously verified workflow via the existing protected
+// read-only CircleCI acceptance credential. Never enumerate recent runs.
 const scope={project_id:'znect-build',connection_id:'circleci-main'};
+const WORKFLOW='64e8a11e-f128-408b-8f11-ac6fd15133dc',JOB='b0e1d811-9b3e-49b9-b919-06a27c57e510';
+const RUN_HASH='4b2531ffd3e6a041e68a5f7ce0509cabc5d33a60f3d845ec3deca83eba4b53e8';
+const hashId=x=>createHash('sha256').update(x.toLowerCase()).digest('hex');
 const reportPath=p=>typeof p==='string'&&p.startsWith('/api/v1/runs/')&&uuid.test(p.slice(13));
-export function selectRun(w,m){
- const valid=x=>x?.project?.id===scope.project_id&&x.project.provider==='circleci'&&Array.isArray(x.runs)&&x.runs.length<=30&&x.runs.every(r=>uuid.test(r?.id??'')&&r.projectId===scope.project_id)&&new Set(x.runs.map(r=>r.id)).size===x.runs.length;
- need(valid(w)&&valid(m),'run_catalog_invalid');
- const ended=x=>x.status==='failed'&&x.providerPhase==='ended'&&typeof x.createdAt==='string'&&Number.isFinite(Date.parse(x.createdAt));
- const common=w.runs.filter(x=>ended(x)&&m.runs.some(y=>y.id===x.id&&ended(y)&&Date.parse(y.createdAt)===Date.parse(x.createdAt))).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)||a.id.localeCompare(b.id));
- need(common.length>0,'no_common_failed_terminal_run');return common[0].id;
+export function resolveRun(w,workflow=WORKFLOW,hash=RUN_HASH){
+ need(w?.id===workflow&&uuid.test(w.pipeline_id??'')&&hashId(w.pipeline_id)===hash,'provider_workflow_identity');
+ return w.pipeline_id;
+}
+async function selectTarget(token,fetcher=fetch){
+ need(typeof token==='string'&&token.length>0&&token.length<=4096&&!/[\r\n]/.test(token),'provider_credential_unavailable');
+ const r=await fetcher('https://circleci.com/api/v2/workflow/'+WORKFLOW,{method:'GET',headers:{'Circle-Token':token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
+ if(!r.ok){await r.body?.cancel();throw Error('provider_workflow_http_'+r.status);}
+ return resolveRun(await bounded(r,262144));
 }
 function inventoryFailure(v){
  const e=v?.workflows_error;
  const reasons=['missing_cursor','empty_cursor','invalid_cursor','repeated_cursor','cursor_limit','invalid_items'];
  return e?.code==='diagnostics_legacy_workflows_pagination'&&reasons.includes(e.reason)?'workflow_inventory_'+e.reason:v?.network_budget?.limit_reached===true?'report_budget_reached':v?.diagnostics_summary?.jobs_unavailable===true?'report_jobs_unavailable':'workflow_inventory_incomplete';
 }
-export function verifyInventory(v,id){
+export function verifyInventory(v,id,{workflow=WORKFLOW,job=JOB}={}){
  need(v?.project?.id===scope.project_id&&v.project.provider==='circleci'&&v.connection?.id===scope.connection_id&&v.connection.provider==='circleci'&&v.run?.id===id&&v.run.projectId===scope.project_id&&v.run.providerPhase==='ended'&&v.run.status==='failed','report_identity');
  const d=v.diagnostics_summary,ws=v.workflows;
  need(v.response_truncated!==true&&(v.workflows_status===undefined||v.workflows_status==='available')&&Array.isArray(ws)&&ws.length>0&&ws.length<=10&&d?.incomplete===false&&d.workflows_total===ws.length&&d.workflows_inspected===ws.length&&d.workflows_truncated===false&&d.jobs_truncated===false&&d.jobs_unavailable===false&&v.network_budget?.limit_reached===false,inventoryFailure(v));
- const seen=new Set(),jobs=new Set(),keys=[];
+ const seen=new Set(),jobs=new Set(),keys=[];let known=false;
  for(const r of ws){const w=r?.workflow;need(uuid.test(w?.id??'')&&w.runId===id&&!seen.has(w.id)&&r.jobs_status==='available'&&Array.isArray(r.jobs)&&r.jobs_total===r.jobs.length&&r.jobs.length<=40&&r.jobs_truncated===false,'workflow_identity');seen.add(w.id);
-  for(const j of r.jobs){need(uuid.test(j?.id??'')&&j.projectId===scope.project_id&&j.runId===id&&j.workflowId===w.id&&!jobs.has(j.id),'job_identity');jobs.add(j.id);}
+  for(const j of r.jobs){need(uuid.test(j?.id??'')&&j.projectId===scope.project_id&&j.runId===id&&j.workflowId===w.id&&!jobs.has(j.id),'job_identity');jobs.add(j.id);if(w.id===workflow&&j.id===job)known=true;}
   keys.push([w.id,r.jobs.map(j=>j.id).sort()]);
  }
- need(jobs.size>0,'report_jobs_empty');return {keys:keys.sort((a,b)=>a[0].localeCompare(b[0])),workflows:seen.size,jobs:jobs.size};
-}
-async function selectTarget(c){
- const qs=new URLSearchParams(scope).toString();
- return selectRun(await c.call('/api/v1/runs?'+qs+'&limit=30',c.web),await c.rpc('list_recent_runs',{...scope,limit:30}));
+ need(jobs.size>0,'report_jobs_empty');need(known,'known_job_missing');return {keys:keys.sort((a,b)=>a[0].localeCompare(b[0])),workflows:seen.size,jobs:jobs.size};
 }
 async function checkReportWith(c,id){
  need(uuid.test(id??''),'target_not_pinned');const qs=new URLSearchParams(scope).toString();
@@ -169,19 +171,20 @@ async function selfTest(){
  const entries=['/api/v1/bridge','/mcp','/internal/relay-policy-status',testPath].map(ev);
  assert.equal(eventMatch({events:{events:entries}},t,t,match),true);assert.equal(eventMatch({events:{events:entries.slice(0,3)}},t,t,match),false);
  const fixture={project:{id:scope.project_id,provider:'circleci'},connection:{id:scope.connection_id,provider:'circleci'},run:{id:a,projectId:scope.project_id,providerPhase:'ended',status:'failed'},workflows:[{workflow:{id:b,runId:a},jobs:[{id:c,projectId:scope.project_id,runId:a,workflowId:b}],jobs_total:1,jobs_status:'available',jobs_truncated:false}],diagnostics_summary:{incomplete:false,workflows_total:1,workflows_inspected:1,workflows_truncated:false,jobs_truncated:false,jobs_unavailable:false},network_budget:{limit_reached:false}};
- assert.equal(verifyInventory(fixture,a).jobs,1);
- assert.throws(()=>verifyInventory({...fixture,diagnostics_summary:{...fixture.diagnostics_summary,incomplete:true}},a),/workflow_inventory_incomplete/);
- assert.throws(()=>verifyInventory({...fixture,workflows_error:{code:'diagnostics_legacy_workflows_pagination',reason:'missing_cursor'},diagnostics_summary:{...fixture.diagnostics_summary,incomplete:true}},a),/workflow_inventory_missing_cursor/);
- assert.throws(()=>verifyInventory({...fixture,workflows:[{...fixture.workflows[0],jobs:[],jobs_total:0}]},a),/report_jobs_empty/);
- const row=(id,createdAt,status='failed')=>({id,projectId:scope.project_id,providerPhase:'ended',status,createdAt});
- const earlier=row(a,'2026-12-09T01:00:00Z'),later=row(b,'2026-12-09T02:00:00Z'),success=row(c,'2026-12-09T03:00:00Z','success');
- const catalog=runs=>({project:fixture.project,runs});
- assert.equal(selectRun(catalog([earlier,later,success]),catalog([success,later,earlier])),b);
- assert.equal(selectRun(catalog([earlier,later]),catalog([earlier])),a);
- assert.throws(()=>selectRun(catalog([later]),catalog([earlier])),/no_common_failed_terminal_run/);
- assert.throws(()=>selectRun(catalog([later,later]),catalog([later])),/run_catalog_invalid/);
- assert.throws(()=>selectRun(catalog([later]),catalog([{...later,projectId:'foreign'}])),/run_catalog_invalid/);
- assert.throws(()=>selectRun(catalog([later]),catalog([{...later,createdAt:earlier.createdAt}])),/no_common_failed_terminal_run/);
+ const opts={workflow:b,job:c};
+ assert.equal(verifyInventory(fixture,a,opts).jobs,1);
+ assert.throws(()=>verifyInventory({...fixture,diagnostics_summary:{...fixture.diagnostics_summary,incomplete:true}},a,opts),/workflow_inventory_incomplete/);
+ assert.throws(()=>verifyInventory({...fixture,workflows_error:{code:'diagnostics_legacy_workflows_pagination',reason:'missing_cursor'},diagnostics_summary:{...fixture.diagnostics_summary,incomplete:true}},a,opts),/workflow_inventory_missing_cursor/);
+ assert.throws(()=>verifyInventory({...fixture,workflows:[{...fixture.workflows[0],jobs:[],jobs_total:0}]},a,opts),/report_jobs_empty/);
+ assert.throws(()=>verifyInventory(fixture,a,{workflow:b,job:a}),/known_job_missing/);
+ assert.equal(resolveRun({id:b,pipeline_id:a},b,hashId(a)),a);
+ assert.throws(()=>resolveRun({id:c,pipeline_id:a},b,hashId(a)),/provider_workflow_identity/);
+ assert.throws(()=>resolveRun({id:b,pipeline_id:c},b,hashId(a)),/provider_workflow_identity/);
+ assert.throws(()=>resolveRun({id:b,pipeline_id:'invalid'},b,hashId(a)),/provider_workflow_identity/);
+ let calls=0;
+ await assert.rejects(selectTarget('fixture-token',async(url,options)=>{calls++;assert.equal(url,'https://circleci.com/api/v2/workflow/'+WORKFLOW);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.headers['Circle-Token'],'fixture-token');return new Response('denied',{status:403});}),/provider_workflow_http_403/);
+ assert.equal(calls,1);
+ await assert.rejects(selectTarget('',async()=>{throw Error('unexpected_request');}),/provider_credential_unavailable/);
  const binding=[...secretNames.map(name=>({name,type:'secret_text'})),{name:'EVENT_STORE',type:'durable_object_namespace',class_name:'BuildEventStore',namespace_id:'a'.repeat(32)},{name:'MCP_RATE_LIMITER',type:'ratelimit',namespace_id:'2026111101',simple:{limit:60,period:60}}];
  const rt={compatibility_date:'2026-11-11',compatibility_flags:['nodejs_compat']};
  const oa={id:old,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},nb={id:next,resources:{bindings:binding,script_runtime:{...rt,migration_tag:'v1'}}},ox={id:old,...rt,migration_tag:'v1',bindings:binding},ny={id:next,...rt,migration_tag:'v1',bindings:binding};
@@ -223,7 +226,7 @@ async function main(){
  const publicCheck=async()=>{const p=await inspectHosted(credentials);need(p.deployment_id===publicDeployment&&p.active_version_id===publicVersion,'public_allocation_changed');const c=client(publicOrigin,web,mcp),h=await c.call('/health');need(h.status==='ok'&&h.configured_source_sha===publicSource,'public_health_changed');const w=c.select(await c.call('/api/v1/projects',web)),m=c.select(await c.rpc('list_projects',{}));need(w.project_id==='znect-build'&&w.connection_id==='circleci-main'&&canon(w)===canon(m),'public_scope_changed');};
  const pause=()=>new Promise(r=>setTimeout(r,7000));
  let pinnedRun=null;
- const prepareReport=async()=>{need(pinnedRun===null,'target_already_pinned');pinnedRun=await selectTarget(client(origin,web,mcp));};
+ const prepareReport=async()=>{need(pinnedRun===null,'target_already_pinned');pinnedRun=await selectTarget(process.env.CIRCLECI_ACCEPTANCE_TOKEN);};
  const observe=async(from,to)=>{
   const filter=(key,value)=>({key,value,type:'string',operation:'eq'});
   const body={queryId:'native-owner-diagnostics-preview',timeframe:{from,to:to+1000},dry:true,limit:50,view:'events',parameters:{filters:[filter('$workers.scriptName',name),filter('$workers.scriptVersion.id',next),filter('$workers.eventType','fetch')],filterCombination:'and'}};
