@@ -43,8 +43,8 @@ describe("unified source distribution",()=>{
       expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
-      expect(manifest.direct_clients).toEqual({runtime:"Node.js 22+",access:"independent_authorized_web",logs:"scripts/observed-log-client.mjs",artifacts:"scripts/artifact-client.mjs",hosted_verified:false});
-      const clientPaths=["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"];
+      expect(manifest.direct_clients).toEqual({runtime:"Node.js 22+",access:"independent_authorized_web",logs:"scripts/observed-log-client.mjs",artifacts:"scripts/artifact-client.mjs",reports:"scripts/run-report-client.mjs",hosted_verified:false});
+      const clientPaths=["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","scripts/observed-run-report.mjs","scripts/run-report-client.mjs","documentation/FULL_RUN_REPORT.md","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"];
       for(const path of clientPaths){
         expect(readFileSync(join(dest,path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
         expect(readFileSync(join(dest,"standard",path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
