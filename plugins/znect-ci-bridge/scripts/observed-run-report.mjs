@@ -107,3 +107,48 @@ export async function collectObservedRun({scope:scopeBase,selected,read,active,k
  need(large?clean(report):!forbidden.some(k=>JSON.stringify(report).includes(k)),"sealed_content_rejected");
  return report;
 }
+
+// Independently verify the downloaded report's internal scope, inventory and
+// digests. This is consistency/integrity evidence, not proof the provider
+// exposed every original step/log or binary artifact.
+export function verifyExportedRunReport(report,{origin,projectId,connectionId,runId,token,maxSourceBytes=32*1024*1024}){
+ const bad="report_content_integrity";
+ const r=report,s=r?.report_scope,v=r?.coverage;
+ need(rec(r)&&r.schema_version===1&&r.kind==="circleci_observed_report"&&r.report_transport==="authorized_web_report_v1"&&r.status==="observed_collection_complete"&&r.stop_reason===null&&r.project_id===projectId&&r.connection_id===connectionId&&r.run_id===runId&&["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(r.run_status),bad);
+ need(rec(s)&&Object.keys(s).sort().join(",")==="bridge_origin,connection_id,observed_jobs,project_id,provider,run_id,schema_version"&&s.schema_version===1&&s.bridge_origin===origin&&s.provider==="circleci"&&s.project_id===projectId&&s.connection_id===connectionId&&s.run_id===runId,bad);
+ need(r.workflow_inventory_verified===true&&["source_execution_verified","step_inventory_verified","provider_full_log_verified","artifact_contents_verified","acceptance_verified","execution_authorized","core_write_authorized","independent_revision_verified"].every(k=>r[k]===false)&&r.requested_source_sha===null&&r.requested_recipe_sha===null,bad);
+ need(integer(r.provider_requests,1,40)&&integer(r.provider_source_bytes,0,Math.min(maxSourceBytes,32*1024*1024))&&(r.observed_revision===null||typeof r.observed_revision==="string"&&/^[a-f0-9]{7,40}$/.test(r.observed_revision))&&(r.observed_branch===null||typeof r.observed_branch==="string"),bad);
+ need(Array.isArray(s.observed_jobs)&&Array.isArray(r.jobs)&&integer(r.jobs.length,1,40)&&s.observed_jobs.length===r.jobs.length&&rec(v)&&integer(v.attempted_bridge_requests,1,40)&&v.jobs_observed===r.jobs.length&&v.jobs_read===r.jobs.length,bad);
+ const jobIds=new Set(),workflowIds=new Set();let actions=0,streams=0,normalized=0;
+ const text=x=>{need(typeof x==="string"&&x.isWellFormed(),bad);normalized+=Buffer.byteLength(x);need(normalized<=25*1024*1024,bad);return x;};
+ for(let i=0;i<r.jobs.length;i++){
+  const j=r.jobs[i],pin=s.observed_jobs[i];
+  need(rec(j)&&rec(pin)&&Object.keys(pin).sort().join(",")==="job_id,workflow_id"&&uuid(j.id)&&uuid(j.workflowId)&&pin.job_id===j.id&&pin.workflow_id===j.workflowId&&!jobIds.has(j.id)&&(i===0||s.observed_jobs[i-1].job_id.localeCompare(j.id)<0)&&typeof j.status==="string"&&j.steps_observed===true&&Array.isArray(j.actions)&&j.actions.length>0,bad);
+  jobIds.add(j.id);workflowIds.add(j.workflowId);need(workflowIds.size<=10,bad);
+  const coords=new Set();
+  for(const a of j.actions){
+   need(rec(a)&&integer(a.execution,0,10000)&&integer(a.step,0,100000)&&++actions<=100&&Array.isArray(a.streams)&&a.streams.length===2,bad);
+   const coord=JSON.stringify([a.execution,a.step]);need(!coords.has(coord),bad);coords.add(coord);
+   for(const [k,l] of a.streams.entries()){
+    need(rec(l)&&l.stream===["stdout","stderr"][k]&&l.coverage==="provider_response_eof"&&l.pages===1&&hex(l.snapshot,64)&&hex(l.sha256,64),bad);
+    const value=text(l.text),key=JSON.stringify([projectId,connectionId,j.id,a.step,a.execution,l.stream]);
+    need(l.observed_utf16_units===value.length&&shaText(value)===l.sha256&&updateText(createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(key)+"\0"),value).update("\0"+"0").digest("hex")===l.snapshot,bad);streams++;
+   }
+  }
+  const t=j.tests;need(rec(t)&&t.format==="jsonl"&&t.truncated===false&&hex(t.sha256,64)&&shaText(text(t.text))===t.sha256,bad);
+  const a=j.artifacts;need(rec(a)&&a.contents_read===false&&a.inventory_verified===true&&Array.isArray(a.entries)&&integer(a.observed_count,0,1000)&&a.observed_count===a.entries.length&&hex(a.catalog_snapshot,64),bad);
+  const ids=new Set(),paths=new Set(),safe=[];
+  for(const e of a.entries){
+   need(rec(e)&&e.job_id===j.id&&e.workflow_id===j.workflowId&&e.run_id===runId&&typeof e.id==="string"&&e.id.length>0&&e.id.length<=1024&&!ids.has(e.id)&&typeof e.path==="string"&&e.path.length>0&&e.path.length<=512&&!e.path.includes("\\")&&!e.path.includes("://")&&!/[\x00-\x1f\x7f]/.test(e.id+e.path)&&e.path.split("/").every(x=>x&&x!=="."&&x!=="..")&&(e.size===null||integer(e.size,0,Number.MAX_SAFE_INTEGER))&&(e.execution===null||integer(e.execution,0,10000)),bad);
+   const path=JSON.stringify([e.path,e.execution]);need(!paths.has(path),bad);paths.add(path);ids.add(e.id);
+   safe.push({id:text(e.id),path:text(e.path),...(e.size===null?{}:{size:e.size}),...(e.execution===null?{}:{execution:e.execution})});
+  }
+  const sorted=[...safe].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:(a.execution??-1)-(b.execution??-1)||(a.id<b.id?-1:a.id>b.id?1:0));
+  need(canonical(safe)===canonical(sorted)&&sha(JSON.stringify(["artifact-catalog-v2",projectId,connectionId,j.id,true,safe.length,false,safe.map(e=>[e,(e.size===undefined||e.size<=3000000000)&&(e.execution!==undefined||safe.filter(b=>b.path===e.path).length===1)])]))===a.catalog_snapshot,bad);
+ }
+ need(v.actions_observed===actions&&v.streams_read===streams,bad);
+ // Reject token echo even if JSON escaped the credential in the wire bytes.
+ const clean=x=>typeof x==="string"?!x.includes(token):Array.isArray(x)?x.every(clean):rec(x)?Object.entries(x).every(([k,y])=>clean(k)&&clean(y)):true;
+ need(typeof token==="string"&&token.length>0&&clean(r),"credential_echo");
+ return r;
+}
