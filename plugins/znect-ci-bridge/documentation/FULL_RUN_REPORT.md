@@ -24,8 +24,14 @@ A complete observed collection is not provider-original coverage, independent so
 
 ## Remaining acceptance
 
-- Validate the new single-lease ordinary Web transport with real isolated public sessions, resource/egress measurements, quota/revocation and lease exhaustion. Host-wide capability has no new user key. Do not enable before real security/resource validation. Runs above the current provider/size budget need a scoped resumable multi-part report contract (not automatic partial publication).
+- Validate the new single-lease ordinary Web transport with real isolated public sessions, resource/egress measurements, quota/revocation and lease exhaustion. Host-wide capability has no new user key. Do not enable before real security/resource validation. Runs above the current provider/size budget need a scoped resumable multi-part report contract (not automatic partial publication). The current CircleCI test JSONL endpoint is still bounded to 40,000 characters, provider workflow enumeration is bounded, and missing/empty step inventories are refused rather than silently omitted. These are explicit remaining coverage limits for unusual/large runs.
 - Web UI action and direct receiver are implemented; validate on actual browsers/Android and document independent MCP handoff without returning giant JSON through the model tool. Preserve existing summary/diagnostic export as explicitly bounded modes.
 - Add equivalent GitHub Actions run collection, with combined job log semantics and exact repository/run/attempt binding, not fabricated stdout/stderr. Binary artifact contents remain separate authorized transfer.
 - Actual two distinct user sessions and two distinct projects, foreign project/run/job rejection, revoked access, successful+failed runs, 20 MiB real or controlled provider fixture, and actual client delivery. Do not confuse engineering synthetic coverage with live acceptance.
 - Znect internal automatic receipt routing continues to require independently verified recipe/source attribution, explicit private destination and scoped owner authorization. Generalizing ordinary read does not authorize an arbitrary inbox request to obtain private reports.
+
+## Engineering checkpoints (10 December 2026)
+
+- AI-R19 direct per-stream candidate 193c734: [48532331113](https://github.com/Znect-god/znect-all-plugins/actions/runs/48532331113), all four jobs SUCCESS.
+- AI-R20 one-lease Web server candidate e1619ad: [48547382059](https://github.com/Znect-god/znect-all-plugins/actions/runs/48547382059), all four jobs SUCCESS. Standard 594/594 Vitest, 152/152 relay, 11/11 repair. Actual handler received a synthetic 20 MiB body, 24 streams across 2 jobs, one lease/reservation, exact SHA-256, redaction and denial checks. No production provider or deployment.
+- Subsequent receiver/browser and security hardening are separate revisions. Final exact-source gate is mandatory before staging.
