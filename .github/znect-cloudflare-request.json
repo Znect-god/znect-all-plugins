@@ -1,4 +1,11 @@
 {
-  "operation": "hold",
-  "reason": "Inactive owner upload 48526670998 completed successfully; request retired."
+  "operation": "native_workflow_pagination_upload",
+  "request_id": "native-owner-full-report-upload-20261210-05",
+  "source_sha": "67a2965885edb5604065209c2aeda8cfc8790c31",
+  "baseline_version": "6132df59-c4b5-4e2b-8aef-253569e1039d",
+  "baseline_deployment": "6fcf576b-5c32-46b0-b461-beec0a27a5da",
+  "baseline_source": "2f99d447da96204eefb2bda9eb4903f9b1b2203f",
+  "prior_version": "5110c811-df3f-4e7f-bb8b-6abc9b89c1c7",
+  "engineering_run": 48549031361,
+  "prepared_sha": "94d3254c96137c2c8f2c78ca16025523fd92f694"
 }
