@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_pro_encrypted_read",
-  "request_id": "native-owner-pro-encrypted-session-20261210-01"
+  "operation": "hold",
+  "reason": "AI-R21 one-time encrypted owner Pro report 48570038024 received and verified in actual assistant runtime; recipient request retired; previous control sources restored."
 }
