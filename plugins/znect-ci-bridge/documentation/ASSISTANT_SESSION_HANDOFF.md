@@ -1,3 +1,13 @@
+## 10.12.2026 — AI-R19: universal user-scoped full reports (IN PROGRESS)
+
+Owner decision: full observed reports are a normal product capability for every authorized connection, not owner recipe exceptions. The private automatic Znect relay remains separately authorized; no cross-user destination or privilege expansion.
+
+Candidate `193c7344bfb36a9f318246301e3d317463ae3726`: shared observed-run collector, direct CircleCI exact-run client, one-pass Web log export with the existing durable byte/concurrency lease, Standard/Public opt-in capability and verified package inclusion. Existing owner grant and independent revision validation retained. [Contract and instructions](FULL_RUN_REPORT.md).
+
+Evidence: [48530403102](https://github.com/Znect-god/znect-all-plugins/actions/runs/48530403102) Standard 588/588, relay 147/147 and repair 11/11; MCP PASS, Combined package fixture failed and was corrected. Subsequent export fixtures initially omitted required project-scoped run enumeration; corrected in 8e0d140. [48532177312](https://github.com/Znect-god/znect-all-plugins/actions/runs/48532177312) Standard Vitest 591/591 (includes real Worker handler with 20 MiB synthetic provider body), direct exact 20 MiB client and all new isolation cases except one budget assertion PASS. Budget refusal returned the shared collector's sealed_report_budget; corrected expected code in 193c734. [Final engineering rerun 48532331113](https://github.com/Znect-god/znect-all-plugins/actions/runs/48532331113) pending at checkpoint; inspect terminal results before declaring gate PASS.
+
+OPEN: report-level rather than per-stream admission (current 20 starts/day can refuse long runs), actual isolated public sessions and live provider acceptance, Web report action, MCP/AI handoff, GitHub Actions equivalent, real large report and Pro exact-source receipt. No new deployment, public activation, provider dispatch, credentials, permissions or branches. Prior inactive owner candidate is not this revision. Do not equate synthetic 20 MiB success with live provider coverage.
+
 ## 10.12.2026 — universal reports for all authorized connections (owner decision)
 
 Owner requires complete reports as a normal product capability for every authorized project and every user, not an exception tied to a Znect recipe. Ordinary Web connection authorization must be sufficient for read-only collection of the user's own exact run. Preserve private scheduled publishing, independent product attribution and recipient consent as separate authority; no wildcard owner grants, cross-user access, credential sharing or publication into Znect Build for unrelated users.
