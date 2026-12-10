@@ -37,6 +37,7 @@ interface Env extends SetupEnv {
   ARTIFACT_QUOTA_KEY?:string;
   artifactAdmission?:ArtifactTransferAdmission;
   logExportAdmission?:ArtifactTransferAdmission;
+  redactionOnlySecrets?:readonly string[];
   MCP_PEER_ORIGIN?: string;
   EVENT_STORE: DurableObjectNamespace;
   API_RATE_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -270,7 +271,7 @@ async function fetchStandard(request:Request,env:Env,_ctx:ExecutionContext,gate?
       };
       const admit=createArtifactAdmission(namespace,secret,ownerToken,verify,undefined,typeof _ctx.waitUntil==="function"?task=>_ctx.waitUntil(task):undefined);
       const transfer:ArtifactTransferAdmission=signal=>admit(AbortSignal.any([signal,originalRequest.signal]));
-      env={...env,...(artifactEnabled?{artifactAdmission:transfer}:{}),...(logEnabled?{logExportAdmission:transfer,redactionOnlySecrets:[secret]}:{})};
+      env={...env,...(artifactEnabled?{artifactAdmission:transfer}:{}),...(logEnabled?{logExportAdmission:transfer,redactionOnlySecrets:[...(env.redactionOnlySecrets??[]),secret]}:{})};
     }
     if(gate&&(!native||!await nativeArtifactGate(gate,env,secret!)))return json({error:"native_artifact_scope_changed"},403);
     const url = new URL(request.url);
