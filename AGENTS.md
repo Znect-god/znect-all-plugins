@@ -1,5 +1,12 @@
 # Znect All Plugins — единый вход для ИИ
 
+## 10.12.2026 — актуальное решение владельца: структура веток CI Bridge
+
+Только для CI Bridge: `ci-bridge-2.0` — единственная рабочая ветка и источник развёртывания; `ci-bridge-experimental` — единственная резервная ветка экспериментов над 2.0 (синхронизировать с рабочей перед началом эксперимента, не развёртывать в production, после проверок интегрировать результаты в 2.0); `main` — общий каталог, документация и архивы. Новых веток не создавать. Остальные проекты и их ветки не менять. Устаревшие `ci-bridge`, `ci-bridge-dev`, `deploy/cibridge-pilot-verified`, `work/cibridge-setup-wizard` предназначены к удалению после проверки внешних привязок; это не отключение облачного сервиса и не отмена release gates. Старый снимок experimental сохраняется в архиве. 3.0 остаётся только backlog. Решение заменяет прежнюю очередь удаления experimental от 07.12.
+
+Аудит 10.12: четыре удаляемых refs совпадают с архивными деревьями; 6 уникальных коммитов dev уже сохранены прямым родителем main-коммита a3d7694268773f5c0f7ad65d84adc51f22407da5. Нет открытых PR и активных GitHub Actions на момент проверки. Build registry указывает ci-bridge-2.0; доступные активные GitHub workflows не требуют прежних веток. Внешние Cloudflare/GitHub environment branch policies полностью не проверены (connector не предоставил environments); удаление refs через имеющийся GitHub connector недоступно. Не считать удаление выполненным до фактической проверки списка веток.
+
+
 ## Обязательный регламент Znect — разработка → Build → администратор (01.12.2026)
 
 [Действующий общий регламент](https://github.com/Znect-god/znect-all-information/blob/main/development/STAGE_ACCEPTANCE.md) имеет приоритет над прежними указаниями о приёмке каждого этапа. Сначала полностью реализовать все согласованные этапы текущей разработки и подготовить тесты; сохранять прогресс в рабочей ветке. Не запускать полную сборку, эмулятор и комплексные тесты после каждого этапа. Затем самостоятельно провести единую инженерную приёмку в виртуальной среде Znect Build / CircleCI, получать доказательства через Cibridge, исправлять выявленные ошибки, оптимизировать и повторять необходимые проверки до подтверждённого качества. Только после этого передать продукт владельцу для заключительного администраторского тестирования; выпуск — после его одобрения и обязательных release gates. Локальная минимальная проверка допустима при конкретном блокере; не считать реализацию принятой без доказательств. Старые записи сохраняют исторические результаты, но не определяют новый порядок. Правило внутреннее для Znect; не меняет чужие процессы, авторизацию, объём версии или ветки. Документ сам не запускает CI.
@@ -9,7 +16,7 @@ Main — общий каталог, не исходник продукта. Вы
 
 | Продукт | Рабочая ветка | Эксперименты |
 |---|---|---|
-| Cibridge 2.0 | [ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge/) · [START_HERE](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/documentation/START_HERE.md) | Нет: одна ветка |
+| Cibridge 2.0 | [ci-bridge-2.0](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-2.0/plugins/znect-ci-bridge/) · [START_HERE](https://github.com/Znect-god/znect-all-plugins/blob/ci-bridge-2.0/plugins/znect-ci-bridge/documentation/START_HERE.md) | [ci-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/ci-bridge-experimental) — только эксперименты 2.0 |
 | File Bridge 0.1.0 | [file-bridge](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge/plugins/znect-file-bridge) · [ROADMAP](https://github.com/Znect-god/znect-all-plugins/blob/file-bridge/plugins/znect-file-bridge/ROADMAP.md) | [file-bridge-experimental](https://github.com/Znect-god/znect-all-plugins/tree/file-bridge-experimental) |
 | Screen Bridge | [feature/znect-screen-bridge-foundation](https://github.com/Znect-god/znect-all-plugins/tree/feature/znect-screen-bridge-foundation/plugins/znect-screen-bridge) — концепция | Пока не выделена |
 
