@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_full_report_do_trial",
-  "request_id": "native-owner-ai-r21-pro-do-trial-20261210-01"
+  "operation": "hold",
+  "reason": "AI-R21 actual Pro hosted trial 48565525916 successful, complete observed report verified, previous owner allocation restored, request retired."
 }
