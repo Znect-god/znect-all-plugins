@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
-import { handleReadOnlyRequest } from "../src/read-api";
+import { handleReadOnlyRequest, createScopedRelayReadContext } from "../src/read-api";
+import { NetworkBudget } from "../src/network-budget";
 
 const TEST_REGISTRY = JSON.stringify({ version: 1, projects: [{ id: "znect-forge", name: "Znect Forge", repositories: [{ fullName: "Znect-god/znect-forge" }], components: [], connections: [{ id: "forge-circleci", provider: "circleci", projectSlug: "gh/Znect-god/znect-forge" }] }] });
 const env = {
@@ -854,4 +855,39 @@ describe("internal scheduled relay successful test observations",()=>{
   expect(normal.status).toBe(200);expect(await normal.json()).not.toHaveProperty("successful_test_observations");
   expect(mock.mock.calls.map(([input])=>new URL(String(input)).pathname).includes("/api/v3/jobs/"+jobId+"/tests")).toBe(false);
  });
+});
+
+
+describe("request-local sealed relay identity reuse",()=>{
+  it("counts exact inventory and both streams in one bounded budget without repeated project or job lookups",async()=>{
+    const projectId="123e4567-e89b-42d3-a456-426614174000";
+    const seen:string[]=[];
+    const mock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const url=new URL(String(input));seen.push(url.pathname);expect(init?.method).toBe("GET");
+      if(url.pathname==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
+      if(url.pathname==="/api/v3/runs")return Response.json({data:[{id:runId,references:{project:{id:projectId}}}],page:{next:null}});
+      if(url.pathname==="/api/v3/runs/"+runId)return Response.json({data:{id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}}});
+      if(url.pathname==="/api/v3/workflows")return Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"fixture"}}],page:{next:null}});
+      if(url.pathname==="/api/v3/jobs")return Response.json({data:[{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"tests",outcome:"failed"}}],page:{next:null}});
+      if(url.pathname==="/api/v3/jobs/"+jobId)return Response.json({data:{id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"tests",outcome:"failed"}}});
+      if(url.pathname==="/api/v3/jobs/"+jobId+"/stdout"||url.pathname==="/api/v3/jobs/"+jobId+"/stderr")return new Response("fixture");
+      throw Error("unexpected fetch");
+    });vi.stubGlobal("fetch",mock);
+    const budget=new NetworkBudget(),local=createScopedRelayReadContext(env,"znect-forge","forge-circleci",budget);
+    const call=(path:string,b=budget,origin="https://internal.invalid",connection="forge-circleci")=>handleReadOnlyRequest(new Request(origin+path+(path.includes("?")?"&":"?")+"project_id=znect-forge&connection_id="+connection),env,undefined,b,false,false,local);
+    const run=await call("/api/v1/runs/"+runId);expect(run.status).toBe(200);expect((await run.json() as any).network_budget.requests_used).toBe(5);
+    expect((await call("/api/v1/jobs/"+jobId)).status).toBe(200);
+    for(const stream of ["stdout","stderr"]){const res=await call("/api/v1/jobs/"+jobId+"/logs?step_num=1&execution=0&stream="+stream);expect(res.status).toBe(200);expect((await res.json() as any).output).toBe("fixture");}
+    expect(seen.filter(x=>x==="/api/v3/projects")).toHaveLength(1);
+    expect(seen.filter(x=>x==="/api/v3/jobs/"+jobId)).toHaveLength(1);
+    expect(budget.snapshot().requests_used).toBe(8);
+    const count=seen.length;
+    expect((await call("/api/v1/jobs/"+jobId,new NetworkBudget())).status).toBe(404);
+    expect((await call("/api/v1/jobs/"+jobId,budget,"https://external.invalid")).status).toBe(404);
+    expect((await call("/api/v1/jobs/"+jobId,budget,"https://internal.invalid","foreign")).status).toBe(404);
+    expect(seen).toHaveLength(count);
+    // A separate ordinary request must resolve ownership independently again.
+    const separate=await handleReadOnlyRequest(new Request("https://bridge.example/api/v1/jobs/"+jobId+"?project_id=znect-forge&connection_id=forge-circleci"),env);
+    expect(separate.status).toBe(200);expect(seen.filter(x=>x==="/api/v3/projects")).toHaveLength(2);expect(seen.filter(x=>x==="/api/v3/jobs/"+jobId)).toHaveLength(2);
+  });
 });
