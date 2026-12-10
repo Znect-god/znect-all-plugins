@@ -35,7 +35,7 @@ async function fetchPublic(request:Request,env:Env,ctx:ExecutionContext,gate?:Na
    MCP_ACCESS_TOKEN:config.MCP_ACCESS_TOKEN??"",ZNECT_PROJECT_REGISTRY:config.ZNECT_PROJECT_REGISTRY,DIRECT_CATALOG_COMPLETE:config.DIRECT_CATALOG_COMPLETE,
    ...(config.ZNECT_GITHUB_ACTIONS_ENABLED==="true"&&env.PUBLIC_GITHUB_ACTIONS_ENABLED==="true"?{ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:config.ZNECT_GITHUB_ACTIONS_CREDENTIALS,...(artifactAdmission&&env.PUBLIC_ARTIFACT_DOWNLOADS==="true"&&env.PUBLIC_GITHUB_ACTIONS_BINARY_DOWNLOADS==="true"?{ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true"}:{})}:{}),
    CIRCLECI_WEBHOOK_SECRET:"",EVENT_STORE:undefined as unknown as DurableObjectNamespace,
-   MCP_DELEGATED_OAUTH:delegation?.expectedRevision?true:undefined,redactionOnlySecrets:delegation?.redactionOnlySecrets,
+   MCP_DELEGATED_OAUTH:delegation?.expectedRevision?true:undefined,redactionOnlySecrets:logExportAdmission?[...(delegation?.redactionOnlySecrets??[]),env.PUBLIC_SESSION_KEY,...[/^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")??"")?.[1]].filter((s):s is string=>!!s)]:delegation?.redactionOnlySecrets,
    onBoundedOAuthLog:delegation?.expectedRevision?delegation.onBoundedOAuthLog:undefined,
    onMaterializedOAuthLog:delegation?.expectedRevision?delegation.onMaterializedOAuthLog:undefined,
    MCP_RATE_LIMITER:env.PUBLIC_READ_LIMITER,artifactAdmission:artifactAdmission?signal=>artifactAdmission(AbortSignal.any([signal,request.signal])):undefined,
