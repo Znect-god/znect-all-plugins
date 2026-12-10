@@ -1,4 +1,16 @@
 {
-  "operation": "native_workflow_pagination_promote",
-  "request_id": "native-owner-workflow-pagination-promote-20261210-01"
+  "operation": "hold",
+  "retired_request_id": "native-owner-workflow-pagination-promote-20261210-01",
+  "retired_receipt_run": 48477662637,
+  "active_owner": {
+    "id": "cea8d97e-1b28-44ea-a51b-c2c26a499794",
+    "versions": [
+      {
+        "version_id": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
+        "percentage": 100
+      }
+    ]
+  },
+  "inactive_candidate": "0a1f3360-62b6-4eb4-ae04-1390be450c91",
+  "reason": "Verified rollback; old target absent in recent catalog; choose and pin a common authorized terminal failed run before any deployment write."
 }

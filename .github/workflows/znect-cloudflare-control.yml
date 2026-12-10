@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_workflow_pagination_promote:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-promote] Verify and promote owner pagination repair 20261210-01'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.event.head_commit.message == '[native-workflow-pagination-promote] Verify and promote owner pagination repair 20261210-02'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     environment: znect-cloudflare
