@@ -26,7 +26,7 @@ function guard(){
  // The only allowed post-gate plugin edits are these three exact checkpoint blobs.
  const docs={
   "plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md":"b9a71859daee2aaf4ca6a0224b4af11b529e1d6d",
-  "plugins/znect-ci-bridge/documentation/IMPLEMENTATION_ROADMAP.md":"b30a5b3ddd0c5a5c6488a67f9f312239",
+  "plugins/znect-ci-bridge/documentation/IMPLEMENTATION_ROADMAP.md":"b24e7834b30a5b3ddd0c5a5c6488a67f9f312239",
   "plugins/znect-ci-bridge/documentation/AUTONOMOUS_AI_REPORT_HISTORY.md":"89c76a9ffccfb1f63a373bf5e6df09839dc161f1"
  };
  const modified=git(["diff","--name-only",G.source_sha,head,"--","plugins/znect-ci-bridge"]).split("\n").filter(Boolean);
