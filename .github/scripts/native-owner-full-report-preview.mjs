@@ -1,6 +1,7 @@
 // Read-only exact hosted preview; never allocates traffic, replays a sealed
 // grant, dispatches provider jobs, exports credentials or publishes CI logs.
 import {readFileSync} from "node:fs";
+import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {cloud,client,versionOrigin} from "../../plugins/znect-ci-bridge/deploy/public/legacy-update.mjs";
@@ -11,9 +12,9 @@ import {verifyConfiguredRevision} from "../../plugins/znect-ci-bridge/scripts/co
 import {readAuthorizedRunExport} from "../../plugins/znect-ci-bridge/scripts/observed-log-client.mjs";
 import {verifyExportedRunReport} from "../../plugins/znect-ci-bridge/scripts/observed-run-report.mjs";
 import {deriveSealedEvidence,canonicalEvidence} from "../../plugins/znect-ci-bridge/scripts/sealed-report-evidence.mjs";
-const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-01";
+const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json",marker="native-owner-full-report-preview-20261210-02";
 const old="6132df59-c4b5-4e2b-8aef-253569e1039d",deployment="6fcf576b-5c32-46b0-b461-beec0a27a5da",next="c5cb7f6f-1db7-47ed-8823-529684b089ac",oldSource="2f99d447da96204eefb2bda9eb4903f9b1b2203f",source="67a2965885edb5604065209c2aeda8cfc8790c31";
-const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=versionOrigin(next);
+const worker="znect-ci-bridge",origin="https://znect-ci-bridge.znect699.workers.dev",preview=origin;
 const runId="93910297-a58e-4cbe-aebe-1bcc39b172a6",recipe="12367e251c03fedf19dfc64c7e14241cdc587425",projectId="znect-build",connectionId="circleci-main";
 const expectedEvidence="f89740e69bbe20ee53e449201104514ad1f8aa68549eb064e42a4660ebeb88a9";
 const expectedModule="f016600f610d65b5215d4499eb0dbf5076b030a0150bef2c900b02a36889efa8";
@@ -35,8 +36,51 @@ function bindingProof(v,enabled){
  need(safe.length===11&&safe.some(x=>x.name==="ZNECT_RELAY_SEALED_GRANT"&&x.type==="plain_text"&&Date.parse(JSON.parse(x.text).expires_at)<=Date.now())&&!safe.some(x=>x.name==="ZNECT_OWNER_ARTIFACT_DOWNLOADS"),"unexpected_authority");
  return hash(canonicalEvidence(safe));
 }
+const rows=[{version_id:old,percentage:100}],staged=[...rows,{version_id:next,percentage:0}];
+const uuid=/^[a-f0-9-]{36}$/i;
+const same=(a,b)=>Array.isArray(a)&&a.length===b.length&&new Set(a.map(x=>x.version_id)).size===a.length&&a.every(x=>b.some(y=>x.version_id===y.version_id&&x.percentage===y.percentage));
+async function withZeroTraffic({get,verifyOld,checkBaseline,probe,guard,pause,receipt}){
+ let owned=deployment,allocation=rows,uncertain=false;
+ const read=async()=>{const d=(await get("/deployments?per_page=1")).deployments?.[0];need(uuid.test(d?.id??"")&&Array.isArray(d.versions),"allocation_invalid");return d;};
+ const requireState=async()=>{const d=await read();need(d.id===owned&&same(d.versions,allocation),"allocation_changed");};
+ const move=async(target)=>{
+  await requireState();const prior={id:owned,rows:allocation};uncertain=true;
+  const r=await get("/deployments",{strategy:"percentage",versions:target});
+  need(uuid.test(r?.id??"")&&r.id!==prior.id,"deployment_receipt_unknown");
+  receipt.cloud_writes++;owned=r.id;allocation=target;uncertain=false;
+  for(let i=0;i<5;i++){const d=await read();if(d.id===owned&&same(d.versions,allocation))return;need(d.id===prior.id&&same(d.versions,prior.rows),"allocation_changed");if(i<4)await pause();}
+  throw Error("allocation_not_converged");
+ };
+ try{
+  guard();await requireState();await verifyOld();await checkBaseline();await requireState();
+  await move(staged);receipt.stage_deployment=owned;await requireState();
+  await probe();await requireState();await checkBaseline();receipt.attribution_method="controlled_version_differential";receipt.preview_verified=true;
+ }catch(e){receipt.failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"operation_failed";receipt.complete=false;}
+ finally{
+  if(uncertain)receipt.manual_inspection_required=true;
+  else if(receipt.cloud_writes>0){try{
+    await requireState();await verifyOld();await requireState();await move(rows);await pause();await requireState();await checkBaseline();
+    receipt.rollback_verified=true;receipt.restored_deployment=owned;
+   }catch(e){receipt.rollback_failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"rollback_failed";receipt.manual_inspection_required=true;}
+  }
+ }
+ receipt.complete=receipt.preview_verified===true&&receipt.report_verified===true&&receipt.rollback_verified===true&&!receipt.failure&&!receipt.manual_inspection_required;
+}
+async function selfTest(){
+ const cases=["ok","probe_failure","unknown_write","external_change","baseline_failure"];
+ for(const mode of cases){
+  let state={id:deployment,versions:rows},writes=0,probes=0;const receipt={cloud_writes:0};
+  await withZeroTraffic({receipt,get:async(p,b)=>{if(!b)return {deployments:[state]};writes++;if(mode==="unknown_write")throw Error("write_unknown");state={id:writes===1?"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",versions:b.versions};return {id:state.id};},verifyOld:async()=>{},checkBaseline:async()=>{if(mode==="baseline_failure")throw Error("baseline_failed");},guard:()=>{},pause:async()=>{},probe:async()=>{probes++;if(mode==="probe_failure")throw Error("probe_failed");if(mode==="external_change")state={id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",versions:rows};receipt.report_verified=true;}});
+  if(mode==="ok"){assert.equal(receipt.complete,true);assert.equal(writes,2);assert.equal(receipt.rollback_verified,true);assert.deepEqual(state.versions,rows);}
+  else if(mode==="probe_failure"){assert.equal(receipt.complete,false);assert.equal(writes,2);assert.equal(receipt.rollback_verified,true);}
+  else if(mode==="unknown_write"||mode==="external_change"){assert.equal(receipt.complete,false);assert.equal(writes,1);assert.equal(receipt.manual_inspection_required,true);}
+  else{assert.equal(writes,0);assert.equal(probes,0);assert.equal(receipt.complete,false);}
+ }
+ console.log("NATIVE_FULL_REPORT_STAGE_FIXTURES 5/5 PASS");
+}
 async function main(){
- guard();
+ if(process.argv[2]==="--self-test")return selfTest();
+ need(process.argv.length===2,"argument_denied");guard();
  const receipt={source,version:next,active_version:old,cloud_writes:0,provider_dispatches:0,activated:false,new_provider_run:false,report_verified:false,private_publication:false,raw_report_exported:false};
  let stage="metadata";
  try{
@@ -59,13 +103,16 @@ async function main(){
   const policy=derive(process.env.ZNECT_CIBRIDGE_POLICY_CANDIDATE),route=policy.routes.find(r=>r.id==="central-main"),pin=route?.recipe_bindings?.[0];
   need(route?.project_id===projectId&&route.connection_id===connectionId&&route.recipe_bindings.length===1&&pin.recipe_sha===recipe&&pin.product.id==="znect-build","policy_scope");
   stage="baseline";
-  const oldClient=client(origin,web,mcp),oldInfo=await oldClient.call("/api/v1/bridge",web);
-  need(oldInfo.product_version==="2.0.0"&&oldInfo.client_authentication==="verified_for_this_request"&&!oldInfo.full_run_export,"baseline_capability");
+  const oldClient=client(origin,web,mcp);
+  const checkBaseline=async()=>{const info=await oldClient.call("/api/v1/bridge",web);need(info.product_version==="2.0.0"&&info.client_authentication==="verified_for_this_request"&&!info.full_run_export,"baseline_capability");};
+  const verifyOld=async()=>{const v=await beta(old);need(v.annotations?.["workers/tag"]===oldSource&&bindingProof(v,false)===bindingProof(a,false),"old_metadata_drift");};
+  stage="zero_traffic_preview";
+  await withZeroTraffic({get,verifyOld,checkBaseline,guard,pause:()=>new Promise(r=>setTimeout(r,5000)),receipt,probe:async()=>{
   stage="preview";
-  const c=client(preview,web,mcp),info=await c.call("/api/v1/bridge",web);
+  const c=client(preview,web,mcp,next),info=await c.call("/api/v1/bridge",web);
   need(info.product_version==="2.0.0"&&info.client_authentication==="verified_for_this_request"&&info.full_run_export?.format==="observed-run-export-v1"&&info.full_run_export.one_lease_per_report===true&&!info.artifact_download,"preview_capability");
   const mc=await c.rpc("get_bridge_info",{});need(mc.product_version==="2.0.0"&&mc.active_mode==="mcp"&&!mc.full_run_export,"mcp_capability");
-  const compare=await bounded(await fetch(preview+"/internal/relay-policy-status",{method:"GET",headers:{Authorization:"Bearer "+web,Accept:"application/json","x-znect-expected-policy-sha256":sealedPolicyDigest(policy)},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}));
+  const compare=await bounded(await fetch(preview+"/internal/relay-policy-status",{method:"GET",headers:{Authorization:"Bearer "+web,Accept:"application/json","x-znect-expected-policy-sha256":sealedPolicyDigest(policy),"Cloudflare-Workers-Version-Overrides":worker+"=\""+next+"\""},redirect:"error",cache:"no-store",signal:AbortSignal.timeout(20000)}));
   need(compare.policy_matches===true,"policy_digest_mismatch");
   const qs=new URLSearchParams({project_id:projectId,connection_id:connectionId}),reportPath="/api/v1/runs/"+runId+"/report-export?"+qs;
   await c.call(reportPath,mcp,undefined,[401]);await c.call(reportPath,null,undefined,[401]);
@@ -79,7 +126,7 @@ async function main(){
   receipt.independent_revision_verified=true;
   stage="report";
   const scope={provider:"circleci",projectId,connectionId,runId};
-  const wire=await readAuthorizedRunExport({origin:preview,scope,token:web,signal:AbortSignal.timeout(150000)});
+  const wire=await readAuthorizedRunExport({origin:preview,scope,token:web,signal:AbortSignal.timeout(150000),fetcher:(url,options)=>{need(url===origin+reportPath&&options.method==="GET"&&options.redirect==="error","report_path_denied");return fetch(url,{...options,headers:{...options.headers,"Cloudflare-Workers-Version-Overrides":worker+"=\""+next+"\""}});}});
   const report=verifyExportedRunReport(wire.value,{origin:preview,projectId,connectionId,runId,token:web});
   const logs=report.jobs.flatMap(j=>j.actions.flatMap(a=>a.streams)),logBytes=logs.reduce((n,x)=>n+Buffer.byteLength(x.text),0);
   need(report.run_status==="failed"&&report.coverage.jobs_read===1&&report.coverage.actions_observed===4&&logs.length===8&&logBytes===21647,"historical_coverage_mismatch");
@@ -89,9 +136,10 @@ async function main(){
   const historyScope={schema_version:1,bridge_origin:origin,provider:"circleci",project_id:projectId,connection_id:connectionId,request_id:"sealed-owner-multipart-20261210-01",route_id:route.id,target:pin.target,product_id:pin.product.id,source_repository:pin.product.repository,source_ref:pin.product.source_ref,source_path:pin.product.source_path??null,source_sha:pin.source_sha,recipe_repository:route.recipe_repository,recipe_branch:"main",recipe_sha:recipe,run_id:runId,observed_jobs:report.report_scope.observed_jobs};
   const evidence=deriveSealedEvidence({...report,report_scope:historyScope});
   need(evidence.sha256===expectedEvidence,"historical_semantic_digest_mismatch");
-  stage="final_baseline";
-  await active();guard();
-  Object.assign(receipt,{report_verified:true,report_bytes:wire.bytes,report_sha256:wire.sha256,semantic_sha256:evidence.sha256,jobs:1,actions:4,streams:8,log_bytes:logBytes,artifact_entries:report.jobs.reduce((n,j)=>n+j.artifacts.observed_count,0),provider_requests:report.provider_requests,provider_full_log_verified:false,preview_only:true,complete:true});
+  Object.assign(receipt,{report_verified:true,report_bytes:wire.bytes,report_sha256:wire.sha256,semantic_sha256:evidence.sha256,jobs:1,actions:4,streams:8,log_bytes:logBytes,artifact_entries:report.jobs.reduce((n,j)=>n+j.artifacts.observed_count,0),provider_requests:report.provider_requests,provider_full_log_verified:false,preview_only:true});
+  stage="restore";
+  }});
+  if(!receipt.complete)receipt.failure_stage=stage;
  }catch(e){receipt.failure_stage=stage;receipt.failure=/^[a-z0-9_]{1,100}$/.test(e?.message??"")?e.message:"operation_failed";receipt.complete=false;}
  console.log("NATIVE_FULL_REPORT_PREVIEW "+JSON.stringify(receipt));if(!receipt.complete)process.exitCode=1;
 }
