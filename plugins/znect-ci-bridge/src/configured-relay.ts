@@ -9,6 +9,8 @@ export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?:string;
   ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?:string;
   ZNECT_RELAY_POLICY?:string;
+  // Separate operator-only, exact request recipient grant. Never from the inbox.
+  ZNECT_RELAY_SEALED_GRANT?:string;
 }
 function routeConnection(registry:ReturnType<typeof loadProjectRegistry>,route:ConfiguredRoute){
       const project=findProject(registry,route.project_id);
@@ -110,6 +112,9 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       validateRoute:route=>{getConnection(route);},
       readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
       resolveRevision,
+      sealedGrantRaw:readConfigText(env,"ZNECT_RELAY_SEALED_GRANT"),
+      knownSecrets:[env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].filter((x):x is string=>typeof x==="string"&&x.length>0),
+      readFullReport:(route,path,params)=>internal(path+(Object.keys(params).length?"?"+new URLSearchParams(params).toString():""),route,524288),
       readDiagnostic:(route,run)=>internal("/api/v1/diagnostics/"+run.id+(route.mode==="observed"?"?mode=observed":""),route,524288)});
     const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal"]);
     console.log("configured-private-relay:",allowed.has(result.status)?result.status:"unknown_status");
