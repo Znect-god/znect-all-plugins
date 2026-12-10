@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_quota_compat_inspect",
-  "request_id": "native-owner-quota-compat-inspect-20261210-02"
+  "operation": "hold",
+  "reason": "Read-only inspection 48557143084 confirmed original owner deployment 35febd20-641d-4e8a-86d6-190c1383da29 unchanged at 100%; compatibility stage HTTP 400 unresolved."
 }
