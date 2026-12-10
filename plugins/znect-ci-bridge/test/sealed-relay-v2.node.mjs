@@ -1,5 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {spawnSync} from "node:child_process";
 import {createHash,generateKeyPairSync,privateDecrypt,createDecipheriv,constants} from "node:crypto";
 import {parseSealedGrant,collectSealedReport,selectSealedGrant,sealedPolicyDigest,sessionReportRequestId,validateSealedSessionPolicy} from "../scripts/sealed-relay.mjs";
 import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay,prepareSessionRelayRequest} from "../scripts/configured-relay.mjs";
@@ -140,11 +145,12 @@ test("session request rejects expired grant, forged ID, wrong recipient session 
 });
 test("session relay publishes only explicitly selected run and refuses compact collision before provider access",async()=>{
  const x=sessionFixture(),q=await x.prepare(),f=x.f;f.q=q;f.ctx=parseRelayRequest(JSON.stringify(q),x.policy,f.now);
- const g=gitMock(f),ghCalls=[];let prepared=0,compactCollision=false;
+ const g=gitMock(f),ghCalls=[];let prepared=0,compactCollision=false,existingManifest=null;
  const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;ghCalls.push([path,o.method]);assert.equal(o.redirect,"manual");
   if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
   if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
   if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(q);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:f.q.recipe_sha,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});}
+  if(existingManifest&&path.startsWith("/contents/"+g.root+"/manifest.json?"))return Response.json({type:"file",path:g.root+"/manifest.json",encoding:"base64",sha:gitSha(existingManifest),size:existingManifest.length,content:existingManifest.toString("base64")});
   if(path.startsWith("/contents/"))return new Response(null,{status:compactCollision&&path.includes(q.request_id+".json?")?200:404});
   return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
  };
@@ -152,4 +158,19 @@ test("session relay publishes only explicitly selected run and refuses compact c
  await assert.rejects(invoke(undefined),/sealed_session_scope_rejected/);assert.equal(prepared,0);
  compactCollision=true;await assert.rejects(invoke(JSON.stringify(x.g)),/sealed_session_request_collision/);assert.equal(prepared,0);assert.equal(f.metadata.length,0);
  compactCollision=false;const result=await invoke(JSON.stringify(x.g));assert.equal(result.status,"published");assert.equal(g.patches,1);assert.equal(f.whole.length,4);assert.equal(prepared,1);
+ existingManifest=[...g.blobs.values()].find(b=>{try{return JSON.parse(b.toString("utf8")).header?.kind==="cibridge_sealed_report_multipart";}catch{return false;}});
+ assert.ok(existingManifest);const callsBefore=f.metadata.length;
+ const repeat=await invoke(JSON.stringify(x.g));assert.equal(repeat.status,"already_exists");assert.equal(g.patches,1);assert.equal(prepared,1);assert.equal(f.metadata.length,callsBefore);
+});
+
+test("existing CLI prepares session request from trusted receipt without recipient key or manual product labels",()=>{
+ const x=sessionFixture(),now=Date.now(),g={...x.g,not_before:new Date(now-60000).toISOString(),expires_at:new Date(now+20*60*1000).toISOString()},r=x.receipt();
+ r.run.createdAt=new Date(now-120000).toISOString();
+ const dir=mkdtempSync(join(tmpdir(),"znect-session-request-")),save=(name,v)=>{const path=join(dir,name);writeFileSync(path,JSON.stringify(v),{mode:0o600});return path;};
+ try{
+  const args=[fileURLToPath(new URL("../scripts/prepare-relay-request.mjs",import.meta.url)),"--session",save("policy.json",x.policy),save("session.json",g),save("selection.json",{route_id:x.route.id,recipe_sha:x.f.q.recipe_sha,run_id:x.f.q.run_id}),save("receipt.json",r)];
+  const p=spawnSync(process.execPath,args,{encoding:"utf8",timeout:10000});assert.equal(p.status,0,p.stderr);const q=JSON.parse(p.stdout);
+  assert.equal(q.request_id,sessionReportRequestId(g.session_id,x.route.id,x.f.q.recipe_sha,x.f.q.run_id));assert.equal(q.not_before,r.run.createdAt);assert.equal(q.expires_at,g.expires_at);assert.equal(q.product_id,x.f.q.product_id);assert.equal(q.source_sha,x.f.q.source_sha);assert.equal(q.sealed_session_id,g.session_id);assert.ok(!p.stdout.includes(g.recipient_spki));assert.ok(!p.stdout.includes(g.recipient_sha256));
+  const bad={...g,policy_sha256:"0".repeat(64)};writeFileSync(args[3],JSON.stringify(bad));const deny=spawnSync(process.execPath,args,{encoding:"utf8",timeout:10000});assert.notEqual(deny.status,0);assert.equal(deny.stdout,"");
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
