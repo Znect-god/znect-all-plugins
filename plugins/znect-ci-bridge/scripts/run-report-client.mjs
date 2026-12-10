@@ -64,5 +64,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   if(Buffer.byteLength(data)>64*MiB)deny("report_serialization_limit");
   sink.write(data);sink.commit();
   console.log(JSON.stringify({status:report.status,coverage:report.coverage,transport_requests:report.transport_requests,provider_full_log_verified:false,artifact_contents_verified:false}));
- }catch(e){sink?.abort();const code=e instanceof ObservedLogError?e.code:typeof e?.message==="string"&&/^sealed_[a-z_]+$/.test(e.message)?e.message:"report_collection_failed";console.error(JSON.stringify({error:code}));process.exitCode=1;}
+ }catch(e){sink?.abort();const code=e instanceof ObservedLogError?e.code:typeof e?.message==="string"&&/^sealed_[a-z_]+$/.test(e.message)?e.message:"report_collection_failed";console.error(JSON.stringify({error:code,retry_after:e instanceof ObservedLogError?e.retryAfter:null}));process.exitCode=1;}
 }
