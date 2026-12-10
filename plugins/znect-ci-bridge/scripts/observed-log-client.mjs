@@ -140,6 +140,31 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
  }catch(e){if(e instanceof ObservedLogError)throw e;deny("client_collection_failed");}
  finally{if(!committed){try{sink?.abort?.();}catch{}}}
 }
+// Read one exact-run export over the authenticated Web transport. A declared
+// byte count and SHA-256 are checked before JSON parsing; no range/owner fallback.
+export async function readAuthorizedRunExport({origin,scope,token,signal,fetcher=globalThis.fetch}){
+ if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
+ let u;try{u=new URL(origin);}catch{deny("invalid_origin");}
+ if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash||!signal||typeof fetcher!=="function")deny("invalid_origin");
+ if(!record(scope)||scope.provider!=="circleci"||!ID.test(scope.projectId??"")||!ID.test(scope.connectionId??"")||typeof scope.runId!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(scope.runId))deny("invalid_scope");
+ const url=u.origin+"/api/v1/runs/"+scope.runId+"/report-export?"+new URLSearchParams({project_id:scope.projectId,connection_id:scope.connectionId});
+ if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+ let r;live(signal);
+ try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/octet-stream"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal}),signal,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
+ try{live(signal);}catch(e){discard(r);throw e;}
+ if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
+ if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,8}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");if(r.status===404)deny("full_report_export_unavailable");if(r.status===413)deny("report_capacity_exceeded");deny("bridge_response_unavailable");}
+ const header=k=>r.headers.get("x-znect-report-"+k),bytesRaw=header("bytes"),bytes=Number(bytesRaw),expected=header("sha256");
+ if(!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")??"")||!r.body||header("format")!=="observed-run-export-v1"||header("project")!==scope.projectId||header("connection")!==scope.connectionId||header("run")!==scope.runId||!HEX.test(expected??"")||!bytesRaw||!/^[1-9]\d*$/.test(bytesRaw)||!int(bytes,1,64*MiB)||r.headers.has("content-range")||(r.headers.get("content-encoding")&&!/^identity$/i.test(r.headers.get("content-encoding")))){discard(r);deny("report_response_identity");}
+ const buffer=new Uint8Array(bytes),digest=createHash("sha256"),reader=r.body.getReader();let used=0,ended=false;
+ try{
+  for(;;){live(signal);const x=await wait(reader.read(),signal);if(x.done){ended=true;break;}if(!(x.value instanceof Uint8Array)||x.value.byteLength>bytes-used)deny("response_limit");buffer.set(x.value,used);used+=x.value.byteLength;digest.update(x.value);}
+  live(signal);if(used!==bytes||digest.digest("hex")!==expected)deny("report_integrity_failed");
+  let raw,value;try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer);value=JSON.parse(raw);}catch{deny("invalid_response_json");}
+  if(raw.includes(token))deny("credential_echo");
+  live(signal);return {value,bytes,sha256:expected};
+ }finally{if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
+}
 // One-pass normalized log export. Existing Web authorization, exact run and
 // workflow membership, bounded response, no provider redirect or prefix fallback.
 export async function collectWholeObservedLog({origin,scope,runId,workflowId,token,sink,fetcher=globalThis.fetch,signal,deadlineMs=120000}){
