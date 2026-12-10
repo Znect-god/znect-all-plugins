@@ -8,10 +8,10 @@ import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {verifyChecks,githubReader} from "../../plugins/znect-ci-bridge/deploy/public/build.mjs";
 import {parseSealedGrant} from "../../plugins/znect-ci-bridge/scripts/sealed-relay.mjs";
-const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-session-candidate-upload-20261210-04","source_sha":"688786ce45b621f93b647ca6561c1faaa91473e9","baseline_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","baseline_deployment":"6fcf576b-5c32-46b0-b461-beec0a27a5da","baseline_source":"2f99d447da96204eefb2bda9eb4903f9b1b2203f","prior_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","engineering_run":48523330140});
-const ARTIFACT=Object.freeze({"run":48525928955,"id":16393694487,"source":"8bf97e7126b14d1840303c9d77745fab6bb1625e","module_sha256":"2e7ce27bccd457ad28513b028603cd7be32c08f92ef1025a63f65481c32daa4c","module_bytes":2511682,"zip_digest":"sha256:03c4f6697c75a365e82b13a00e6bd775e0901e1f979e1339e10233b2ea2ff3bf"});
+const G=Object.freeze({"operation":"native_workflow_pagination_upload","request_id":"native-owner-full-report-upload-20261210-05","source_sha":"67a2965885edb5604065209c2aeda8cfc8790c31","baseline_version":"6132df59-c4b5-4e2b-8aef-253569e1039d","baseline_deployment":"6fcf576b-5c32-46b0-b461-beec0a27a5da","baseline_source":"2f99d447da96204eefb2bda9eb4903f9b1b2203f","prior_version":"5110c811-df3f-4e7f-bb8b-6abc9b89c1c7","engineering_run":48549031361});
+const ARTIFACT=Object.freeze({"run":48551076179,"id":16408350851,"source":"2cdf26dbf029474e19bf2850da53100c333dc66b","module_sha256":"f016600f610d65b5215d4499eb0dbf5076b030a0150bef2c900b02a36889efa8","module_bytes":2543627,"zip_digest":"sha256:bbd081e2dc954767534f453e97f97c9dd37cd61f5f7657c6e4596602dacd7b44"});
 const worker="znect-ci-bridge",repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",req=".github/znect-cloudflare-request.json",root=resolve("plugins/znect-ci-bridge");
-const old=G.baseline_version,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
+const flag="ZNECT_OWNER_FULL_LOG_EXPORTS",old=G.baseline_version,uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,sha=/^[a-f0-9]{40}$/;
 const need=(x,c)=>{if(!x)throw Error(c);};
 const safe=e=>/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed_inspect";
 const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
@@ -23,7 +23,14 @@ function guard(){
  need(process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REF==="refs/heads/"+branch&&process.env.GITHUB_EVENT_NAME==="push"&&process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.GITHUB_SHA===head&&Date.now()/1000-Number(git(["log","-1","--format=%ct"]))<=3600&&Date.now()/1000-Number(git(["log","-1","--format=%ct"]))>=-30,"context");
  need(git(["ls-remote","https://github.com/"+repo+".git","refs/heads/"+branch])===head+"\trefs/heads/"+branch&&git(["rev-parse","HEAD^"])===q.prepared_sha&&git(["diff","--name-only",head+"^",head])===req&&git(["status","--porcelain","--untracked-files=no"])==="","stale_request");
  git(["merge-base","--is-ancestor",G.source_sha,head]);
- need(git(["diff","--name-only",G.source_sha,head,"--","plugins/znect-ci-bridge"])==="","accepted_source_changed");
+ // The only allowed post-gate plugin edits are these three exact checkpoint blobs.
+ const docs={
+  "plugins/znect-ci-bridge/documentation/ASSISTANT_SESSION_HANDOFF.md":"b9a71859daee2aaf4ca6a0224b4af11b529e1d6d",
+  "plugins/znect-ci-bridge/documentation/IMPLEMENTATION_ROADMAP.md":"b30a5b3ddd0c5a5c6488a67f9f312239",
+  "plugins/znect-ci-bridge/documentation/AUTONOMOUS_AI_REPORT_HISTORY.md":"89c76a9ffccfb1f63a373bf5e6df09839dc161f1"
+ };
+ const modified=git(["diff","--name-only",G.source_sha,head,"--","plugins/znect-ci-bridge"]).split("\n").filter(Boolean);
+ need(modified.length===Object.keys(docs).length&&modified.every(p=>Object.hasOwn(docs,p)&&git(["rev-parse",head+":"+p])===docs[p]),"accepted_source_changed");
  return head;
 }
 const secrets=["CIRCLECI_TOKEN","MCP_ACCESS_TOKEN","WEB_ACCESS_TOKEN","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_PRIVATE_RELAY_PILOT","ZNECT_PROJECT_REGISTRY","ZNECT_RELAY_POLICY"],grantName="ZNECT_RELAY_SEALED_GRANT",keep=[...secrets,"EVENT_STORE","MCP_RATE_LIMITER",grantName];
@@ -37,14 +44,15 @@ function expiredGrant(row){
  const g=parseSealedGrant(row.text);
  need(g?.schema_version===2&&g.request_id==="sealed-owner-multipart-20261210-01"&&g.route_id==="central-main"&&g.run_id==="93910297-a58e-4cbe-aebe-1bcc39b172a6"&&g.destination_repository==="Znect-god/znect-build"&&g.destination_branch==="ci-reports"&&g.bridge_origin==="https://znect-ci-bridge.znect699.workers.dev"&&g.expires_at==="2026-12-10T10:00:00.000Z"&&Date.now()>=Date.parse(g.expires_at),"existing_grant_changed");
 }
-function bindingProof(v){
- const b=rows(v),m=new Map(b.map(x=>[x.name,x]));need(b.map(x=>x.name).sort().join(",")===[...keep].sort().join(","),"binding_inventory");
+function bindingProof(v,enabled=false){
+ const b=rows(v),m=new Map(b.map(x=>[x.name,x]));need(b.map(x=>x.name).sort().join(",")===[...keep,...(enabled?[flag]:[])].sort().join(","),"binding_inventory");
+ if(enabled)need(m.get(flag)?.type==="plain_text"&&m.get(flag)?.text==="true","report_flag_changed");
  for(const n of secrets)need(m.get(n)?.type==="secret_text","secret_binding");
  expiredGrant(m.get(grantName));
  const d=m.get("EVENT_STORE"),r=m.get("MCP_RATE_LIMITER");
  need(d?.type==="durable_object_namespace"&&d.class_name==="BuildEventStore"&&/^[a-f0-9]{32}$/i.test(d.namespace_id||"")&&(!d.script_name||d.script_name===worker)&&!d.environment&&!d.dispatch_namespace,"namespace_drift");
  need(r?.type==="ratelimit"&&String(r.namespace_id)==="2026111101"&&r.simple?.limit===60&&r.simple?.period===60&&!r.simple.mitigation_timeout,"limiter_drift");
- return hash(b);
+ return hash(b.filter(x=>x.name!==flag));
 }
 function runtime(v,isOld){
  need(/^2026-11-11(?:T00:00:00(?:\.000)?Z)?$/.test(v.compatibility_date||"")&&Array.isArray(v.compatibility_flags)&&v.compatibility_flags.length===1&&v.compatibility_flags[0]==="nodejs_compat","runtime_drift");
@@ -56,13 +64,13 @@ function runtime(v,isOld){
 function payload(v,code){
  need(v.id===old&&v.annotations?.["workers/tag"]===G.baseline_source,"baseline_identity");bindingProof(v);
  const rt=runtime(v,true);need(Buffer.isBuffer(code)&&code.length>100000&&code.length<=12*1024*1024,"module_size");
- const result={...rt,main_module:"index.js",bindings:keep.map(name=>({name,type:"inherit",old_name:name,version_id:old})),annotations:{"workers/tag":G.source_sha,"workers/message":G.request_id},modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:code.toString("base64")}]};
+ const result={...rt,main_module:"index.js",bindings:[...keep.map(name=>({name,type:"inherit",old_name:name,version_id:old})),{name:flag,type:"plain_text",text:"true"}],annotations:{"workers/tag":G.source_sha,"workers/message":G.request_id},modules:[{name:"index.js",content_type:"application/javascript+module",content_base64:code.toString("base64")}]};
  for(const k of ["limits","placement","cache_options","usage_model","tail_consumers"])if(v[k]!==undefined&&v[k]!==null)result[k]=v[k];
- need(result.bindings.every(x=>x.type==="inherit"&&x.version_id===old)&&!("migrations" in result)&&!("exports" in result),"unsafe_payload");return result;
+ need(result.bindings.filter(x=>x.name!==flag).every(x=>x.type==="inherit"&&x.version_id===old)&&result.bindings.filter(x=>x.name===flag).length===1&&!("migrations" in result)&&!("exports" in result),"unsafe_payload");return result;
 }
 function confirm(a,b,id,code){
  need(uuid.test(id)&&id!==old&&id!==G.prior_version&&b.id===id&&b.annotations?.["workers/tag"]===G.source_sha&&b.annotations?.["workers/message"]===G.request_id,"uploaded_identity");
- runtime(b,false);need(bindingProof(a)===bindingProof(b),"bindings_changed");
+ runtime(b,false);need(bindingProof(a)===bindingProof(b,true),"bindings_changed");
  for(const k of ["limits","placement","cache_options","usage_model","tail_consumers"])need(hash(a[k]??null)===hash(b[k]??null),"runtime_settings_changed");
  need(b.main_module==="index.js"&&Array.isArray(b.modules)&&b.modules.length===1,"module_inventory");
  const m=b.modules[0];need(m.name==="index.js"&&m.content_type==="application/javascript+module"&&typeof m.content_base64==="string"&&Buffer.from(m.content_base64,"base64").equals(code),"module_changed");
@@ -72,9 +80,9 @@ function allocation(list){const d=list?.deployments?.[0];need(d?.id===G.baseline
 function selfTest(){
  const publicBytes=Buffer.from("synthetic-public-recipient-fixture"),g={schema_version:2,request_id:"sealed-owner-multipart-20261210-01",route_id:"central-main",run_id:"93910297-a58e-4cbe-aebe-1bcc39b172a6",product_id:"fixture",recipe_sha:"a".repeat(40),source_sha:"b".repeat(40),destination_repository:"Znect-god/znect-build",destination_branch:"ci-reports",bridge_origin:"https://znect-ci-bridge.znect699.workers.dev",expires_at:"2026-12-10T10:00:00.000Z",recipient_spki:publicBytes.toString("base64"),recipient_sha256:hash(publicBytes)};
  const a={id:old,annotations:{"workers/tag":G.baseline_source},compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1",bindings:[...secrets.map(name=>({name,type:"secret_text",text:"never_include_secret"})),{name:grantName,type:"plain_text",text:JSON.stringify(g)},{name:"EVENT_STORE",type:"durable_object_namespace",class_name:"BuildEventStore",namespace_id:"a".repeat(32)},{name:"MCP_RATE_LIMITER",type:"ratelimit",namespace_id:"2026111101",simple:{limit:60,period:60}}],exports:{BuildEventStore:{type:"durable-object",storage:"sqlite",state:"created"}}};
- const code=Buffer.alloc(100001,65),p=payload(a,code),id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",b={...a,id,annotations:p.annotations,main_module:"index.js",modules:p.modules,migration_tag:null,exports:{...a.exports,default:{type:"worker"},ZnectNativeReadV2:{type:"worker"}}};
+ const code=Buffer.alloc(100001,65),p=payload(a,code),id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",b={...a,id,annotations:p.annotations,bindings:[...a.bindings,{name:flag,type:"plain_text",text:"true"}],main_module:"index.js",modules:p.modules,migration_tag:null,exports:{...a.exports,default:{type:"worker"},ZnectNativeReadV2:{type:"worker"}}};
  let n=0;const check=f=>{f();n++;};
- check(()=>assert.equal(p.bindings.length,11));check(()=>assert(p.bindings.every(x=>x.type==="inherit"&&x.version_id===old)&&!JSON.stringify(p).includes("never_include_secret")&&!p.migrations&&!p.exports));check(()=>assert.equal(confirm(a,b,id,code),true));
+ check(()=>assert.equal(p.bindings.length,12));check(()=>assert(p.bindings.filter(x=>x.name!==flag).every(x=>x.type==="inherit"&&x.version_id===old)&&!JSON.stringify(p).includes("never_include_secret")&&!p.migrations&&!p.exports));check(()=>assert.equal(confirm(a,b,id,code),true));
  check(()=>assert.equal(confirm(a,{...b,exports:a.exports},id,code),false));
  check(()=>assert.throws(()=>confirm(a,{...b,exports:{...b.exports,Unexpected:{type:"worker"}}},id,code),/entrypoint_change/));
  check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.map(x=>x.name==="EVENT_STORE"?{...x,namespace_id:"b".repeat(32)}:x)},id,code),/bindings_changed/));
@@ -88,6 +96,9 @@ function selfTest(){
  check(()=>assert.throws(()=>payload({...a,bindings:a.bindings.filter(x=>x.name!==grantName)},code),/binding_inventory/));
  check(()=>assert.throws(()=>payload({...a,bindings:a.bindings.map(x=>x.name===grantName?{...x,text:JSON.stringify({...g,expires_at:"2026-12-11T10:00:00.000Z"})}:x)},code),/existing_grant_changed/));
  check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.map(x=>x.name===grantName?{...x,text:JSON.stringify({...g,product_id:"changed"})}:x)},id,code),/bindings_changed/));
+ check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.filter(x=>x.name!==flag)},id,code),/binding_inventory/));
+ check(()=>assert.throws(()=>confirm(a,{...b,bindings:b.bindings.map(x=>x.name===flag?{...x,text:"false"}:x)},id,code),/report_flag_changed/));
+ check(()=>assert.throws(()=>payload({...a,bindings:[...a.bindings,{name:flag,type:"plain_text",text:"true"}]},code),/binding_inventory/));
  console.log("NATIVE_OWNER_UPLOAD_FIXTURES "+n+"/"+n+" PASS");
 }
 const dir=()=>{need(typeof process.env.RUNNER_TEMP==="string"&&process.env.RUNNER_TEMP.startsWith("/"),"runner_temp");return join(process.env.RUNNER_TEMP,"cibridge-native-owner-relay-diagnostics");};
@@ -96,8 +107,8 @@ function prepare(){
  const entries=readdirSync(input,{withFileTypes:true});
  need(entries.length===2&&entries.every(x=>x.isFile()&&["index.js","manifest.json"].includes(x.name)),"artifact_inventory");
  const code=readFileSync(join(input,"index.js")),m=JSON.parse(readFileSync(join(input,"manifest.json"),"utf8"));
- need(code.length===ARTIFACT.module_bytes&&hash(code)===ARTIFACT.module_sha256&&m.source_sha===G.source_sha&&m.engineering_run===G.engineering_run&&m.module_sha256===ARTIFACT.module_sha256&&m.module_bytes===ARTIFACT.module_bytes&&m.native_entry_blob==="0a66175b1b9edccf11b9d2ada26557afce76ece5"&&m.lock_blob==="46be5d17752d8de8b5ea8bd2956902a8b7f976c2"&&m.deployment_authorized===false&&m.live_verified===false&&m.cloud_writes===0,"artifact_identity");
- need(code.includes("/api/v3/runs/search")&&code.includes("ZnectNativeReadV2")&&code.includes("owner-artifact-quota-v1")&&code.includes("ZNECT_OWNER_ARTIFACT_DOWNLOADS"),"module_shape");
+ need(code.length===ARTIFACT.module_bytes&&hash(code)===ARTIFACT.module_sha256&&m.source_sha===G.source_sha&&m.engineering_run===G.engineering_run&&m.module_sha256===ARTIFACT.module_sha256&&m.module_bytes===ARTIFACT.module_bytes&&m.native_entry_blob==="b29f2af75b743dfe4de483b0f82f5c47443174db"&&m.lock_blob==="46be5d17752d8de8b5ea8bd2956902a8b7f976c2"&&m.deployment_authorized===false&&m.live_verified===false&&m.cloud_writes===0,"artifact_identity");
+ need(code.includes("/api/v3/runs/search")&&code.includes("ZnectNativeReadV2")&&code.includes("owner-artifact-quota-v1")&&code.includes("ZNECT_OWNER_ARTIFACT_DOWNLOADS")&&code.includes("ZNECT_OWNER_FULL_LOG_EXPORTS")&&code.includes("observed-run-export-v1"),"module_shape");
  mkdirSync(d,{mode:0o700});writeFileSync(join(d,"index.js"),code,{flag:"wx",mode:0o600});writeFileSync(join(d,"manifest.json"),JSON.stringify({head,source:G.source_sha,sha256:hash(code),bytes:code.length}),{flag:"wx",mode:0o600});
  console.log("NATIVE_OWNER_BUNDLE "+JSON.stringify({source:G.source_sha,bytes:code.length,sha256:hash(code),artifact_id:ARTIFACT.id,old_code_used:false}));
 }
@@ -146,11 +157,11 @@ async function upload(){
   const get=githubReader(process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
   need(await verifyChecks(G.source_sha,get)===G.engineering_run,"engineering_run_changed");
   const arun=await artifactRead("runs/"+ARTIFACT.run,process.env.ZNECT_GITHUB_CI_READ_TOKEN||""),arts=await artifactRead("runs/"+ARTIFACT.run+"/artifacts?per_page=100",process.env.ZNECT_GITHUB_CI_READ_TOKEN||"");
-  need(arun.head_sha===ARTIFACT.source&&arun.head_branch===branch&&arun.status==="completed"&&arun.conclusion==="success"&&arun.head_repository?.full_name===repo&&Array.isArray(arts.artifacts)&&arts.artifacts.filter(x=>x.id===ARTIFACT.id&&x.expired===false&&x.digest===ARTIFACT.zip_digest&&x.name==="cibridge-native-owner-offline-688786c").length===1,"artifact_provenance");
+  need(arun.head_sha===ARTIFACT.source&&arun.head_branch===branch&&arun.status==="completed"&&arun.conclusion==="success"&&arun.head_repository?.full_name===repo&&Array.isArray(arts.artifacts)&&arts.artifacts.filter(x=>x.id===ARTIFACT.id&&x.expired===false&&x.digest===ARTIFACT.zip_digest&&x.name==="cibridge-native-owner-offline-67a2965").length===1,"artifact_provenance");
   const a=await baseline(G.prior_version),body=payload(a,code);guard();need(bindingProof(await baseline(G.prior_version))===bindingProof(a),"baseline_drift");guard();
   const created=await call(version+"?deploy=false",body);need(uuid.test(created.id||"")&&created.id!==old&&created.id!==G.prior_version,"uploaded_identity");uploaded=created.id;result.uploaded_version=uploaded;
   await new Promise(r=>setTimeout(r,3000));const b=await call(version+"/"+uploaded+"?include=modules");result.named_export_metadata_observed=confirm(a,b,uploaded,code);need(bindingProof(await baseline(uploaded))===bindingProof(a),"baseline_drift");
-  result.bindings_preserved=true;result.module_verified=true;result.complete=true;result.named_rpc_hosted_verified=false;
+  result.bindings_preserved=true;result.inactive_report_flag_enabled=true;result.module_verified=true;result.complete=true;result.named_rpc_hosted_verified=false;
  }catch(e){result.failure=safe(e);result.manual_inspection_required=wrote;}
  console.log("NATIVE_OWNER_UPLOAD "+JSON.stringify(result));if(!result.complete)process.exitCode=1;
 }
