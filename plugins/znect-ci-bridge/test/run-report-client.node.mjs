@@ -56,7 +56,7 @@ for(const [mode,pattern] of [["denied","access_denied"],["foreign-run","run_iden
  if(mode==="oversized")assert.equal(f.calls.filter(x=>x.endsWith("/logs")).length,1);
 });
 test("request budget and aborted session fail without publication",async()=>{
- const f=fixture();await assert.rejects(f.collect({maxRequests:2}),/report_request_budget/);assert.equal(f.calls.length,2);
+ const f=fixture();await assert.rejects(f.collect({maxRequests:2}),/sealed_report_budget/);assert.equal(f.calls.length,2);
  const controller=new AbortController();controller.abort();const b=fixture();await assert.rejects(b.collect({signal:controller.signal}),/cancelled_or_deadline/);assert.equal(b.calls.length,0);
 });
 
