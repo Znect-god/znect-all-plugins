@@ -1,6 +1,1 @@
-{
-  "operation": "native_owner_sealed_trial",
-  "request_id": "native-owner-multipart-trial-20261210-01",
-  "prepared_sha": "9ae1d3cfa1185988e038ac915d8dfe8f061c23ee",
-  "recipient_spki": "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyChTtff9ZPWGUI+9hZFbhg+rHT7h2940Ans34hLucpkHw4r1ikm9nzgpciBIqZL8nGZHOtLyIo9GTsJXRhmWvvAcBP7L5lpZGhE6TJq30TqwpTzOOAd3nLKLbrNzwZYBJQM0Hmw7TXIOIOYYDpR5zwiHSkhbeCTa4t3iKgHnKmmdX7XYriHCTygpXpa00hz6bKJ/mWiYLXWc51QFLrTBNNlDK4qg2z8KCDNfV/+k6eUNw1vEYYNJO9QcOkGdUs1niV/FFQRRaWkUbhtfhwvMM6dRcK4aax9cTx7NurKT+c2RBKILRqozlLA2eczB8Kkqvt/CCN8vadqbdHyLDKqSASvOAqPhYvKNv3J9EgUowaZqxP4LQgkf/h/+1BuOiKkMulTKSrtJWP0jIP04yvX9eIn7ct7pqXdYd2tHFC+PoyX8RpbSX0IhVNBzmGLGHb8SrFhBXUAQwJPfWHr0oWjmDu6u4Pqhu3R2yzo2uc5a8G8CL14guKM/bD8ByhwsPCNvAgMBAAE="
-}
+{"operation":"hold","reason":"exact_multipart_owner_report_delivered_and_verified"}
