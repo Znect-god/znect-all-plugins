@@ -10,6 +10,29 @@ concurrency:
   group: znect-cloudflare-public-candidate
   cancel-in-progress: false
 jobs:
+  native_owner_sealed_observe:
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-observe] Inspect exact encrypted report delivery 20261210-01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: znect-cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check .github/scripts/native-owner-sealed-observe.mjs
+      - name: Observe exact sealed delivery without modifying live state
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          LEGACY_WEB_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_WEB_ACCEPTANCE_TOKEN }}
+          LEGACY_MCP_ACCEPTANCE_TOKEN: ${{ secrets.LEGACY_MCP_ACCEPTANCE_TOKEN }}
+          ZNECT_CIBRIDGE_POLICY_CANDIDATE: ${{ secrets.ZNECT_CIBRIDGE_POLICY_CANDIDATE }}
+        run: node .github/scripts/native-owner-sealed-observe.mjs
 
   native_owner_sealed_trial:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify owner encrypted report transport 20261210-01'
@@ -385,7 +408,7 @@ jobs:
         run: node plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs
 
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-upload]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-promote]') && !contains(github.event.head_commit.message, '[native-owner-sealed-trial]')
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-upload]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-promote]') && !contains(github.event.head_commit.message, '[native-owner-sealed-trial]') && !contains(github.event.head_commit.message, '[native-owner-sealed-observe]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare
