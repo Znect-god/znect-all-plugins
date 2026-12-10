@@ -35,7 +35,7 @@ jobs:
         run: node .github/scripts/native-owner-sealed-observe.mjs
 
   native_owner_sealed_trial:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify scoped collection correction 20261210-03'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-sealed-trial] Verify existing scoped candidate attribution 20261210-04'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: znect-cloudflare
