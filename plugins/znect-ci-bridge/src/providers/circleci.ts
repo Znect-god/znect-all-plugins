@@ -446,7 +446,7 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
 
   async listArtifactInventory(scope:CiProjectScope,jobId:string){
     const job=await this.getJob(scope,jobId),project=await this.project(scope);
-    const inventory=await listCircleCiArtifactInventory(this.token,jobId,this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
+    const inventory=await listCircleCiArtifactInventory(this.token,jobId,this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined,true);
     const items=inventory.items.map(a=>mapArtifact(a,jobId));
     if(items.some(a=>a===undefined))throw Error("Invalid artifact inventory metadata.");
     return {items:items as CiArtifact[],paginationVerified:inventory.paginationVerified};
