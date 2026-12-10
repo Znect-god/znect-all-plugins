@@ -108,3 +108,48 @@ it("refuses a v2 projection whose final privacy check changes normalized output 
   const r=await worker.fetch(new Request("https://bridge.example/api/v1/jobs/"+jobId+"/logs?project_id=fixture&connection_id=fixture-circleci&step_num=1&view=range&log_version=2",{headers:{authorization:"Bearer web-test-token"}}),env2,ctx);
   expect(r.status).toBe(413);expect(await r.json()).toEqual({error:"Streaming projection cannot preserve safe coordinates."});
 });
+
+describe("whole-log Web export",()=>{
+ const runId="123e4567-e89b-42d3-a456-426614174001",url="https://bridge.example/api/v1/jobs/"+jobId+"/log-export?project_id=fixture&connection_id=fixture-circleci&run_id="+runId+"&workflow_id="+workflowId+"&step_num=1&execution=0&stream=stdout";
+ function provider(text:string,foreign=false){
+  return vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   expect(init?.method).toBe("GET");const u=new URL(String(input)),path=u.pathname;
+   if(path==="/api/v3/projects")return Response.json({data:[{id:projectId,attributes:{slug:"gh/example/fixture"}}]});
+   if(path==="/api/v3/runs/"+runId)return Response.json({data:{id:runId,references:{project:{id:projectId}},attributes:{phase:"ended",current_outcome:"failed"}}});
+   if(path==="/api/v3/workflows")return Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"build"}}],page:{next:null}});
+   const job={id:jobId,references:{project:{id:projectId},workflow:{id:workflowId}},attributes:{name:"build",phase:"completed",outcome:"failed"}};
+   if(path==="/api/v3/jobs")return Response.json({data:foreign?[]:[job],page:{next:null}});
+   if(path==="/api/v3/jobs/"+jobId)return Response.json({data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"build",num:1,phase:"completed",type:"run",outcome:"failed"}]]}}});
+   if(path==="/api/v3/jobs/"+jobId+"/stdout")return new Response(text);
+   throw Error("unexpected provider call");
+  });
+ }
+ function access(){
+  const reserve=vi.fn(async(_bytes:number)=>{}),release=vi.fn(async()=>{}),check=vi.fn(async()=>true);
+  const admission=vi.fn(async(signal:AbortSignal)=>({signal,reserve,release,check}));
+  const request=(suffix="",token="web-test-token",enabled=true)=>worker.fetch(new Request(url+suffix,{headers:{authorization:"Bearer "+token}}),{...env,...(enabled?{logExportAdmission:admission}:{})},ctx);
+  return {reserve,release,check,admission,request};
+ }
+ it("delivers a single normalized provider response with exact scope and shared lease, including 20 MiB",async()=>{
+  const size=20*1024*1024,pattern="progress 0123456789\n",tail="😀\n",n=size-new TextEncoder().encode(tail).length;
+  const raw=pattern.repeat(Math.ceil(n/pattern.length)).slice(0,n)+tail;
+  const mock=provider(raw);vi.stubGlobal("fetch",mock);const a=access(),r=await a.request();
+  expect(r.status).toBe(200);expect(r.headers.get("x-znect-log-format")).toBe("observed-log-export-v1");expect(r.headers.get("x-znect-log-run")).toBe(runId);
+  expect(r.headers.get("x-znect-log-bytes")).toBe(String(size));expect(await r.text()).toBe(raw);
+  expect(a.reserve).toHaveBeenCalledWith(size);expect(a.release).toHaveBeenCalledTimes(1);
+  expect(mock.mock.calls.filter(([u])=>new URL(String(u)).pathname.endsWith("/stdout"))).toHaveLength(1);
+ },60000);
+ it("blocks missing authorization, disabled capability and foreign run inventory before reading logs",async()=>{
+  const mock=provider("private",true);vi.stubGlobal("fetch",mock);const a=access();
+  expect((await a.request("","bridge-test-token")).status).toBe(401);
+  expect((await a.request("","web-test-token",false)).status).toBe(404);
+  expect((await a.request("&run_id="+runId)).status).toBe(400);expect(mock).not.toHaveBeenCalled();
+  expect((await a.request()).status).toBe(404);expect(a.release).toHaveBeenCalledTimes(1);
+  expect(mock.mock.calls.some(([u])=>new URL(String(u)).pathname.endsWith("/stdout"))).toBe(false);
+ });
+ it("redacts known credentials and refuses a revoked or unreservable export",async()=>{
+  const mock=provider("start circle-test-token\n");vi.stubGlobal("fetch",mock);const a=access(),r=await a.request();
+  expect(r.status).toBe(200);expect(await r.text()).toBe("start [REDACTED]\n");
+  const b=access();b.check.mockResolvedValue(false);expect((await b.request()).status).toBe(401);expect(b.reserve).not.toHaveBeenCalled();expect(b.release).toHaveBeenCalledTimes(1);
+ });
+});
