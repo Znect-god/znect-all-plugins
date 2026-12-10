@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "Immediate DO compatibility trial 48557736193 succeeded: actual full report and semantic digest verified; original owner 100% restored at af44f596-ca12-414a-b9aa-bbcd15bffdef."
+  "operation": "native_owner_full_report_activate",
+  "request_id": "native-owner-full-report-activate-20261210-01"
 }
