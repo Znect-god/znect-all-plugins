@@ -1,16 +1,11 @@
 {
-  "operation": "hold",
-  "retired_request_id": "native-owner-workflow-pagination-promote-20261210-03",
-  "retired_receipt_run": 48482553107,
-  "active_owner": {
-    "id": "9212317f-3da4-40e1-9402-39dbd1ab0eb7",
-    "versions": [
-      {
-        "version_id": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
-        "percentage": 100
-      }
-    ]
-  },
-  "inactive_candidate": "0a1f3360-62b6-4eb4-ae04-1390be450c91",
-  "reason": "Verified complete workflow/job inventory in both clients; no version attribution, verified rollback. Strict diagnostic singleton recovery requires independent v2 proof. No replay."
+  "operation": "native_workflow_pagination_upload",
+  "request_id": "native-owner-strict-report-upload-20261210-01",
+  "source_sha": "ca2e52347479935db55c75f93d4a76f70b2e5bb7",
+  "baseline_version": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
+  "baseline_deployment": "9212317f-3da4-40e1-9402-39dbd1ab0eb7",
+  "baseline_source": "cefe6dcfb415f72a2e8897909917331d15a4b9ec",
+  "prior_version": "0a1f3360-62b6-4eb4-ae04-1390be450c91",
+  "engineering_run": 48484356314,
+  "prepared_sha": "e7844b0b587b1340d90e74f66e9357135a25682a"
 }
