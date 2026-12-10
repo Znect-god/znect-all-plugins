@@ -135,7 +135,7 @@ export function artifactTransferRoute(request:Request):boolean{
 }
 export function fullLogTransferRoute(request:Request):boolean{
  const path=new URL(request.url).pathname;
- return request.method==="GET"&&(path==="/api/v1/bridge"||/^\/api\/v1\/jobs\/[^/]+\/log-export$/.test(path));
+ return request.method==="GET"&&(path==="/api/v1/bridge"||/^\/api\/v1\/jobs\/[^/]+\/log-export$/.test(path)||/^\/api\/v1\/runs\/[^/]+\/report-export$/.test(path));
 }
 // The caller must first authenticate and choose a trusted deployment secret.
 export function createArtifactAdmission(namespace:DurableObjectNamespace,secret:string,providerToken:string,verify:()=>Promise<boolean>,expires?:number,keepCleanup?:(task:Promise<void>)=>void,quotaObjectName:"global-daily-v1"|"owner-artifact-quota-v1"="global-daily-v1"):ArtifactTransferAdmission{
