@@ -5,6 +5,8 @@ import {Buffer} from "node:buffer";
 import {deriveSealedEvidence} from "./sealed-report-evidence.mjs";
 const MAX=384*1024,MAX_ENVELOPE=540*1024;
 const sha=x=>createHash("sha256").update(x).digest("hex");
+const updateText=(h,s)=>{for(let i=0;i<s.length;){let end=Math.min(i+32768,s.length);if(end<s.length&&s.charCodeAt(end)>=0xdc00&&s.charCodeAt(end)<=0xdfff)end--;h.update(s.slice(i,end));i=end;}return h;};
+const shaText=s=>updateText(createHash("sha256"),s).digest("hex");
 const enc=x=>Buffer.from(x,"utf8");
 const rec=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const exact=(x,keys)=>rec(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
@@ -42,7 +44,7 @@ export function admitSealedGrant(g,ctx){
 }
 export const headerFor=(g,ctx)=>({schema_version:1,kind:"cibridge_sealed_report",algorithm:"RSA-OAEP-3072+AES-256-GCM",request_id:g.request_id,route_id:g.route_id,run_id:g.run_id,product_id:g.product_id,recipe_sha:g.recipe_sha,source_sha:g.source_sha,project_id:ctx.route.project_id,connection_id:ctx.route.connection_id,destination_repository:g.destination_repository,destination_branch:g.destination_branch,recipient_sha256:g.recipient_sha256,expires_at:g.expires_at});
 export async function sealReport(g,ctx,payload){
- need(admitSealedGrant(g,ctx)===g);
+ need(g.schema_version===1&&admitSealedGrant(g,ctx)===g);
  const h=headerFor(g,ctx),plain=enc(JSON.stringify(payload));
  need(plain.length>0&&plain.length<=MAX,"sealed_report_size_limit");
  const key=await crypto.subtle.importKey("spki",b64(g.recipient_spki,1024),{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
@@ -96,7 +98,7 @@ export async function collectSealedReport(g,ctx,selected,read,active,knownSecret
     for(const stream of ["stdout","stderr"]){
      if(large){
       let l;
-      if(evidenceOnly)l=await scoped(j,"logs",{view:"scan",log_version:"2",step_num:String(a.stepNumber),execution:String(e.execution),stream,max_chars:"256"});
+      if(evidenceOnly){l=await scoped(j,"logs",{view:"scan",log_version:"2",step_num:String(a.stepNumber),execution:String(e.execution),stream,max_chars:"256"});need(l.view==="scan","sealed_log_incomplete");}
       else{
        need(active()&&++calls<=40,"sealed_report_budget");
        l=await readWholeLog(j,a.stepNumber,e.execution,stream);
@@ -106,8 +108,8 @@ export async function collectSealedReport(g,ctx,selected,read,active,knownSecret
       const entry={stream,snapshot:l.snapshot,observed_utf16_units:l.observed_utf16_units,coverage:"provider_response_eof"};
       if(!evidenceOnly){
        const value=text(l.text),key=JSON.stringify([projectId,connectionId,j.job_id,a.stepNumber,e.execution,stream]);
-       need(value.length===l.observed_utf16_units&&sha("cibridge-log-v2\0"+JSON.stringify(key)+"\0"+value+"\0"+"0")===l.snapshot,"sealed_log_integrity");
-       Object.assign(entry,{pages:1,sha256:sha(value),text:value});
+       need(value.length===l.observed_utf16_units&&updateText(createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(key)+"\0"),value).update("\0"+"0").digest("hex")===l.snapshot,"sealed_log_integrity");
+       Object.assign(entry,{pages:1,sha256:shaText(value),text:value});
       }
       action.streams.push(entry);streams++;continue;
      }
