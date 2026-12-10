@@ -11,6 +11,6 @@ export function runConfiguredRelay(options:{enabled:boolean;policyRaw?:string;no
 
 export class ConfiguredDiagnosticUnavailable extends Error {readonly code:string;constructor(code:string)}
 
-export interface OwnerArtifactReportAuthorization {request:ConfiguredRequest & {request_id:string;run_id:string;recipe_branch:string;not_before:string;expires_at:string;sealed_session_id:string};route:ConfiguredRoute;end:number}
+export interface OwnerArtifactReportAuthorization {request:ConfiguredRequest & {request_id:string;run_id:string;recipe_branch:string;not_before:string;expires_at:string;sealed_session_id:string};route:ConfiguredRoute;end:number;manifest_sha256:string}
 export function ownerArtifactSessionAvailable(policyRaw:string|undefined,grantRaw:string|undefined,origin:string,now:number):boolean;
 export function readActiveOwnerArtifactReport(options:{policyRaw?:string;grantRaw?:string;origin:string;now:number;githubToken:string;signal:AbortSignal;fetchImpl?:typeof fetch}):Promise<OwnerArtifactReportAuthorization>;
