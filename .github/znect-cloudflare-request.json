@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_full_report_preview",
-  "request_id": "native-owner-full-report-preview-20261210-02"
+  "operation": "hold",
+  "reason": "Zero-traffic candidate probe returned report HTTP 404; old 100% allocation restored and verified at 64ab1424-cf1b-4244-8303-482982e2ec14."
 }
