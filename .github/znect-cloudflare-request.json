@@ -1,16 +1,4 @@
 {
-  "operation": "hold",
-  "retired_request_id": "native-owner-workflow-pagination-promote-20261210-02",
-  "retired_receipt_run": 48481352065,
-  "active_owner": {
-    "id": "cea8d97e-1b28-44ea-a51b-c2c26a499794",
-    "versions": [
-      {
-        "version_id": "ea905d2b-6bf5-4be6-a9cc-085f66432a27",
-        "percentage": 100
-      }
-    ]
-  },
-  "inactive_candidate": "0a1f3360-62b6-4eb4-ae04-1390be450c91",
-  "reason": "Preflight no common failed terminal run; no cloud writes. Exact previously verified workflow resolves target by direct authorized GET with original run hash."
+  "operation": "native_workflow_pagination_promote",
+  "request_id": "native-owner-workflow-pagination-promote-20261210-03"
 }
