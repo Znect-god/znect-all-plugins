@@ -549,9 +549,10 @@ describe("rate limiting during partial workflow recovery",()=>{
 
 describe("explicit observed failure diagnostics",()=>{
   it.each([
-    {serial:true,throttle:null},{serial:false,throttle:null},
-    ...["detail","stdout","stderr","tests","artifacts"].map(throttle=>({serial:true,throttle}))
-  ])("returns verified observed evidence or safe throttle (serial=$serial throttle=$throttle)",async({serial,throttle})=>{
+    {serial:true,throttle:null,complete:false},{serial:false,throttle:null,complete:false},
+    {serial:true,throttle:null,complete:true},{serial:false,throttle:null,complete:true},
+    ...["detail","stdout","stderr","tests","artifacts"].map(throttle=>({serial:true,throttle,complete:false}))
+  ])("returns verified failure evidence or safe throttle (serial=$serial complete=$complete throttle=$throttle)",async({serial,throttle,complete})=>{
     const providerProject="123e4567-e89b-42d3-a456-426614174000";
     const foreignWorkflow="123e4567-e89b-42d3-a456-426614174099";
     const run={id:runId,references:{project:{id:providerProject}},attributes:{phase:"ended",current_outcome:"failed"}};
@@ -565,7 +566,7 @@ describe("explicit observed failure diagnostics",()=>{
       if(p==="/api/v3/projects")return Response.json({data:[{id:providerProject,attributes:{slug:"gh/Znect-god/znect-forge"}}]});
       if(p==="/api/v3/runs")return Response.json({data:[run],page:{next:null}});
       if(p==="/api/v3/runs/"+runId)return Response.json({data:run});
-      if(p==="/api/v3/workflows")return Response.json({data:[{id:workflowId},{id:foreignWorkflow}],page:{}});
+      if(p==="/api/v3/workflows")return complete?Response.json({data:[{id:workflowId,references:{run:{id:runId}},attributes:{name:"build",outcome:"failed"}}],page:{next:null}}):Response.json({data:[{id:workflowId},{id:foreignWorkflow}],page:{}});
       if(p==="/api/v2/pipeline/"+runId+"/workflow")return Response.json({items:[]});
       if(p==="/api/v3/workflows/"+workflowId)return Response.json({data:{id:workflowId,references:{run:{id:runId}},attributes:{name:"build",outcome:"failed"}}});
       if(p==="/api/v3/workflows/"+foreignWorkflow)return Response.json({data:{id:foreignWorkflow,references:{run:{id:foreignWorkflow}}}});
@@ -584,7 +585,7 @@ describe("explicit observed failure diagnostics",()=>{
     });
     vi.stubGlobal("fetch",mock);
     const call=(query:string)=>worker.fetch(new Request("https://bridge.example/api/v1/diagnostics/"+runId+"?project_id=znect-forge"+query,{headers:{authorization:"Bearer web-test-token"}}),env,ctx);
-    const response=await call("&mode=observed");
+    const response=await call(complete?"":"&mode=observed");
     if(throttle){
       expect(response.status).toBe(429);
       expect(response.headers.get("Retry-After")).toBe("17");
@@ -597,9 +598,16 @@ describe("explicit observed failure diagnostics",()=>{
     }
     expect(response.status).toBe(200);
     const body=await response.json() as any;
-    expect(body).toMatchObject({diagnostics_mode:"observed",read_only:true,data_trust:"untrusted_ci_output",workflows_status:"partial",provenance:{status:"unavailable",reason:"workflow_collection_incomplete"},diagnostics_summary:{workflows_total:null,workflows_observed:1,workflows_truncated:null,jobs_truncated:null,incomplete:true}});
+    if(complete){
+      expect(body.diagnostics_mode).toBeUndefined();
+      expect(body.workflows_status).toBeUndefined();
+      expect(body.diagnostics_summary).toMatchObject({workflows_total:1,workflows_inspected:1,workflows_truncated:false,jobs_truncated:false,failed_jobs_inspected:serial?1:0,report_data_incomplete:!serial,incomplete:!serial});
+      expect(body.workflows[0]).toMatchObject({workflow:{id:workflowId,runId},jobs_total:1,jobs_inspected:1,jobs_truncated:false,failed_jobs_total:1});
+    }else{
+      expect(body).toMatchObject({diagnostics_mode:"observed",read_only:true,data_trust:"untrusted_ci_output",workflows_status:"partial",provenance:{status:"unavailable",reason:"workflow_collection_incomplete"},diagnostics_summary:{workflows_total:null,workflows_observed:1,workflows_truncated:null,jobs_truncated:null,incomplete:true}});
+      expect(body.workflows[0]).toMatchObject({workflow:{id:workflowId,runId},jobs_status:"partial",jobs_total:null,failed_jobs_total:null,failed_jobs_observed:1});
+    }
     expect(body.workflows).toHaveLength(1);
-    expect(body.workflows[0]).toMatchObject({workflow:{id:workflowId,runId},jobs_status:"partial",jobs_total:null,failed_jobs_total:null,failed_jobs_observed:1});
     const report=body.workflows[0].failed_jobs[0];
     if(serial){
       expect(report).toMatchObject({job_detail_status:"available",failed_step_logs:[{step_num:7,execution:0,stdout:"synthetic build failure [REDACTED]",stderr:"exit 1"}]});
@@ -610,8 +618,10 @@ describe("explicit observed failure diagnostics",()=>{
     }
     expect(mock.mock.calls.some(([input])=>new URL(String(input)).searchParams.get("filter[workflow_id]")===foreignWorkflow)).toBe(false);
     mock.mockClear();
-    expect((await call("")).status).toBe(502);
-    expect(mock.mock.calls.some(([input])=>new URL(String(input)).pathname.endsWith("/"+workflowId))).toBe(false);
+    if(!complete){
+      expect((await call("")).status).toBe(502);
+      expect(mock.mock.calls.some(([input])=>new URL(String(input)).pathname.endsWith("/"+workflowId))).toBe(false);
+    }
     mock.mockClear();
     for(const mode of ["&mode=unsafe","&mode=observed&mode=observed"]){
       expect((await call(mode)).status).toBe(400);

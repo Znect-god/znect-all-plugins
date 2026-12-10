@@ -889,7 +889,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         return json({error:"Invalid compact diagnostic checkpoint."},400);
       const previousCheckpoint=checkpoints[0];
       const analysisExcerpts: DiagnosticLogExcerpt[]=[];
-      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,interactive,sharedBudget);
+      // A missing singleton index is not evidence of parallelism. Permit the existing
+      // independent v2 verification in strict reports as well as observed reports.
+      // This does not opt into partial workflow inventories or change the report scope.
+      const { project, connection, scope, adapter, budget } = getCircleCiAdapter(env, projectId, url.searchParams.get("connection_id") ?? undefined,internalTarget?.workflowId,internalTarget?.singleExecutionJobId,true,sharedBudget);
       const checkpointScope=compactReport?compactCheckpointScope(project.id,connection.id,adapter.provider,connection.projectSlug!,runId,interactive):"";
       if(previousCheckpoint!==undefined&&previousCheckpoint.split(".")[1]!==checkpointScope)
         return json({error:"Compact diagnostic checkpoint scope mismatch."},409);

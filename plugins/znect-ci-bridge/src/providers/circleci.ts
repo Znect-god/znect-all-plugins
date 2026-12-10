@@ -394,8 +394,8 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
       const verifiedSingleExecution=jobId===this.singleExecutionJobId&&!!this.targetedWorkflowId&&workflowId===this.targetedWorkflowId;
       try{return mapJob(job,scope.projectId,workflowId,undefined,verifiedSingleExecution);}
       catch(error){
-        // Only granular interactive reads may recover an omitted singleton index.
-        // Never reinterpret explicit contradictory indices or alter strict relay diagnostics.
+        // Authorized diagnostic reads may recover an omitted singleton index only
+        // with independent exact v2 proof. Explicit or contradictory indices are never reinterpreted.
         const attrs=attributes(job),rows=attrs.parallel_executions;
         if(!this.recoverLegacyExecution||!(error instanceof ExecutionIndexShapeError)||!workflowId||attrs.parallelism!==undefined||!Array.isArray(rows)||rows.length!==1)throw error;
         const row=rows[0];
