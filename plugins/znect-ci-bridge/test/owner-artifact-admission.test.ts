@@ -60,7 +60,7 @@ describe("direct owner artifact admission",()=>{
  it("capability requires explicit host opt-in, active session, origin and correct Web bearer; delegated MCP is not enabled",async()=>{
   const f=fixture(),info=f.request("/api/v1/bridge");
   expect((await f.attach(info)).ownerArtifactAdmission).toBe(true);
-  for(const [req,env] of [[info,{ZNECT_OWNER_ARTIFACT_DOWNLOADS:"false"}],[f.request("/api/v1/bridge",mcp),{}],[f.request("/api/v1/bridge",web,"https://legacy-bridge.internal"),{}],[f.request("/mcp"),{}],[info,{ZNECT_RELAY_SEALED_GRANT:undefined}]] as const)expect((await f.attach(req,env)).ownerArtifactAdmission).toBeUndefined();
+  for(const [req,env] of [[info,{ZNECT_OWNER_ARTIFACT_DOWNLOADS:"false"}],[f.request("/api/v1/bridge",mcp),{}],[f.request("/api/v1/bridge",web,"https://legacy-bridge.internal"),{}],[f.request("/mcp"),{}],[info,{ZNECT_RELAY_SEALED_GRANT:undefined}],[info,{MCP_ACCESS_TOKEN:web}],[info,{CIRCLECI_TOKEN:web}]] as const)expect((await f.attach(req,env)).ownerArtifactAdmission).toBeUndefined();
   f.advance(600001);expect((await f.attach(info)).ownerArtifactAdmission).toBeUndefined();
   expect(f.fetcher).not.toHaveBeenCalled();expect(f.quotaCalls).toEqual([]);
  });
@@ -85,6 +85,15 @@ describe("direct owner artifact admission",()=>{
   await expect(bad.artifactAdmission!(new AbortController().signal)).rejects.toMatchObject({status:401});expect(f.adapter.getRun).not.toHaveBeenCalled();
   const env=await f.attach(),lease=await env.artifactAdmission!(new AbortController().signal);
   f.mode("inbox");f.advance(6000);expect(await lease.check()).toBe(false);await expect(lease.reserve(1)).rejects.toMatchObject({status:401});await lease.release();
+ });
+ it("rechecks the inbox after provider proof and immediately before reservation, even within cache window",async()=>{
+  const f=fixture(),original=f.adapter.listJobs.getMockImplementation()!;
+  f.adapter.listJobs.mockImplementationOnce(async(...args)=>{const rows=await original(...args);f.mode("inbox");return rows;});
+  let env=await f.attach();await expect(env.artifactAdmission!(new AbortController().signal)).rejects.toMatchObject({status:401});
+  expect(f.quotaCalls).toEqual(["/artifact-acquire","/artifact-release"]);
+  f.mode("ok");env=await f.attach();const lease=await env.artifactAdmission!(new AbortController().signal);
+  f.mode("inbox");await expect(lease.reserve(1)).rejects.toMatchObject({status:401});await lease.release();
+  expect(f.quotaCalls.filter(x=>x==="/artifact-reserve")).toHaveLength(0);
  });
  it("enforces existing one-concurrent-transfer quota before a second provider read",async()=>{
   const f=fixture(),env=await f.attach(),first=await env.artifactAdmission!(new AbortController().signal);
