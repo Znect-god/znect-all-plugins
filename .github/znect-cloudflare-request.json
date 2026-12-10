@@ -1,4 +1,4 @@
 {
-  "operation": "hold",
-  "reason": "Owner full report activation 48558605310 succeeded; active c5cb7f6f-1db7-47ed-8823-529684b089ac at 100%, deployment 2a17a191-8b1d-41bd-84f8-b03e25988b31, live report verified. One-shot request retired."
+  "operation": "native_owner_pro_report_read",
+  "request_id": "native-owner-pro-report-read-20261210-01"
 }
