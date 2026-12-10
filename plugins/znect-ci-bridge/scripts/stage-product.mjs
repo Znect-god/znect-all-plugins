@@ -48,7 +48,7 @@ try{
   for(const name of ["LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","plugin.json","SUPPORT.md"])cpSync(join(root,name),join(canonical,name));
   stageTechnologyDocs(root,canonical);
   mkdirSync(join(canonical,"scripts"));
-  for(const script of ["verify-product.mjs","check-edition-lock.mjs","stage-cloudflare-template.mjs","stage-technology-docs.mjs","observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs","repair-contribution.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
+  for(const script of ["verify-product.mjs","check-edition-lock.mjs","stage-cloudflare-template.mjs","stage-technology-docs.mjs","observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs","report-json.mjs","repair-contribution.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
   const manifest={format_version:1,product_id:plugin.id,product_version:version,source_sha:sourceSha,status:"source_candidate_not_released",release_target:version,
     modes:{standard:{path:"standard",runtime:"Cloudflare Worker",requires_mcp:false,commands:["npm ci","npm run check","npm run dry-run"]},
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
