@@ -2,6 +2,7 @@ import {enablePrivateSecurityStatus} from "./ui-preferences";
 import {attachPrivateGithubPanel} from "./github-actions-ui";
 import {githubActionsMcpConfigured,registerGithubActionsTools} from "./github-actions-mcp";
 import { handleReadOnlyRequest } from "./read-api";
+import {fullRunExport,isFullRunExport,fullRunExportInfo} from "./full-run-export";
 import { BRIDGE_VERSION, bridgeInfo, artifactDownloadInfo } from "./bridge-info";
 import { NetworkBudget } from "./network-budget";
 import { runPrivatePilotScheduled } from "./private-pilot";
@@ -634,7 +635,8 @@ async function handleReadOnlyApi(request: Request, env: Env): Promise<Response> 
 
   if(new URL(request.url).pathname==="/api/v1/bridge")return json({...bridgeInfo("standard","worker-rest",true),...(env.artifactAdmission?{
     artifact_download:artifactDownloadInfo(ARTIFACT_TRANSFER_MAX_BYTES,env.ownerArtifactAdmission!==true)
-  }:{}),...(env.logExportAdmission?{full_log_export:{format:"observed-log-export-v1",provider:"circleci",max_bytes:25*1024*1024,requires_web:true}}:{})});
+  }:{}),...(env.logExportAdmission?{full_log_export:{format:"observed-log-export-v1",provider:"circleci",max_bytes:25*1024*1024,requires_web:true},full_run_export:fullRunExportInfo()}:{})});
+  if(isFullRunExport(request))return fullRunExport(request,env);
   return handleReadOnlyRequest(request, {
     ...env,
     readEvents: env.EVENT_STORE ? (projectId, after, limit) =>
