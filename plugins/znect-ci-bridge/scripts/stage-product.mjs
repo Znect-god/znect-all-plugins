@@ -42,17 +42,17 @@ try{
     execFileSync(process.execPath,[join(root,"scripts/stage-edition.mjs"),mode,join(canonical,mode)],{stdio:"inherit"});
   }
   mkdirSync(join(canonical,"documentation"));
-  const docs=["AUTONOMOUS_CIRCLECI_FOR_AI.md","PROJECT_REGISTRY.md","RELEASE_AUDIT.md","UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md","CONFIGURED_RELAY.md","REPOSITORY_TOPOLOGY.md","SETUP_WIZARD.md","SETUP_WIZARD.html","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md","PUBLIC_SESSIONS.md","RELEASE_1_0_0.md","RELEASE_2_0_0.md","BRANCH_POLICY.md","E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","SHARED_REPAIR_CONTRIBUTION.md"];
+  const docs=["AUTONOMOUS_CIRCLECI_FOR_AI.md","PROJECT_REGISTRY.md","RELEASE_AUDIT.md","UNIFIED_PRODUCT_ARCHITECTURE.md","DUAL_EDITION_SETUP.md","STANDARD_RUNTIME_ACCEPTANCE.md","MCP_REMOTE_ACCEPTANCE.md","FORGE_HANDOFF_CONTRACT.md","IMPLEMENTATION_ROADMAP.md","UI_ACCEPTANCE.md","RELEASE_ACCEPTANCE_MATRIX.md","START_HERE.md","RECOVERY_AND_ROLLBACK.md","PRIVATE_REPORT_RELAY.md","CONFIGURED_RELAY.md","REPOSITORY_TOPOLOGY.md","SETUP_WIZARD.md","SETUP_WIZARD.html","CLOUDFLARE_TEMPLATE.md","SAVED_CONNECTIONS.md","PUBLIC_SESSIONS.md","RELEASE_1_0_0.md","RELEASE_2_0_0.md","BRANCH_POLICY.md","E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","FULL_RUN_REPORT.md","SHARED_REPAIR_CONTRIBUTION.md"];
   for(const doc of docs)cpSync(join(root,"documentation",doc),join(canonical,"documentation",doc));
   cpSync(join(root,"README_FOR_AI.md"),join(canonical,"README_FOR_AI.md"));
   for(const name of ["LICENSE.md","THIRD_PARTY_NOTICES.md","COPYRIGHT.md","AUTHORS.md","PROVENANCE.md","IP_RECORD.json","plugin.json","SUPPORT.md"])cpSync(join(root,name),join(canonical,name));
   stageTechnologyDocs(root,canonical);
   mkdirSync(join(canonical,"scripts"));
-  for(const script of ["verify-product.mjs","check-edition-lock.mjs","stage-cloudflare-template.mjs","stage-technology-docs.mjs","observed-log-client.mjs","artifact-client.mjs","repair-contribution.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
+  for(const script of ["verify-product.mjs","check-edition-lock.mjs","stage-cloudflare-template.mjs","stage-technology-docs.mjs","observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs","repair-contribution.mjs"])cpSync(join(root,"scripts",script),join(canonical,"scripts",script));
   const manifest={format_version:1,product_id:plugin.id,product_version:version,source_sha:sourceSha,status:"source_candidate_not_released",release_target:version,
     modes:{standard:{path:"standard",runtime:"Cloudflare Worker",requires_mcp:false,commands:["npm ci","npm run check","npm run dry-run"]},
       mcp:{path:"mcp",runtime:"Node.js",requires_worker:false,commands:["npm ci","npm run check"],optional_commands:["npm run stdio","npm run http","npm run https"]}},
-    direct_clients:{runtime:"Node.js 22+",access:"independent_authorized_web",logs:"scripts/observed-log-client.mjs",artifacts:"scripts/artifact-client.mjs",hosted_verified:false},
+    direct_clients:{runtime:"Node.js 22+",access:"independent_authorized_web",logs:"scripts/observed-log-client.mjs",artifacts:"scripts/artifact-client.mjs",reports:"scripts/run-report-client.mjs",hosted_verified:false},
     repair_contribution:{client:"scripts/repair-contribution.mjs",guide:"documentation/SHARED_REPAIR_CONTRIBUTION.md",default_enabled:false,hosted_verified:false},
     simultaneous_supported:true,live_verified:false,contains_credentials:false};
   writeFileSync(join(canonical,"PRODUCT.json"),JSON.stringify(manifest,null,2)+"\n");
