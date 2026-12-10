@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_pro_catalog_inspect",
-  "request_id": "native-owner-pro-catalog-inspect-20261210-04"
+  "operation": "hold",
+  "reason": "Exact Pro catalog inspection 48561567484 succeeded: v3 one unpaged item, v2 one exact matching path/execution with explicit null terminal cursor. No mutations."
 }
