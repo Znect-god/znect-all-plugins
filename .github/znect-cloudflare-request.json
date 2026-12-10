@@ -1,4 +1,4 @@
 {
-  "operation": "native_owner_pro_report_read",
-  "request_id": "native-owner-pro-report-read-20261210-02"
+  "operation": "hold",
+  "reason": "Exact Pro identity verified; full report HTTP 502 report_collection_incomplete. No production writes or publication; diagnose scoped metadata and logs before new export attempt."
 }
