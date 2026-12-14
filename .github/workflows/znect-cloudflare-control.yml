@@ -10,36 +10,6 @@ concurrency:
   group: znect-cloudflare-public-candidate
   cancel-in-progress: false
 jobs:
-  native_vector_historical_identity:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-vector-historical-identity] Verify exact historical job-number subcomponent 20261214-02'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    environment: znect-cloudflare
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Verify exact candidate and compile read-only witness without credentials
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git diff --name-only HEAD^ HEAD)" = .github/znect-cloudflare-request.json
-          test "$(git rev-parse HEAD^:.github/znect-cloudflare-request.json)" = ab11832c3b566e445af5deef188e74bf6b0887ec
-          test "$(git hash-object .github/scripts/native-vector-identity-live.ts)" = fd1c8b045cb08e390353d273becb1e39e63c6ee3
-          test -z "$(git diff --name-only 1abc5662c26b470da2ce2f3e95e15884fe1d7634 HEAD -- plugins/znect-ci-bridge/src plugins/znect-ci-bridge/package.json plugins/znect-ci-bridge/package-lock.json)"
-          (cd plugins/znect-ci-bridge && npm ci)
-          plugins/znect-ci-bridge/node_modules/.bin/esbuild .github/scripts/native-vector-identity-live.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/vector-identity-live.mjs"
-          node --check "$RUNNER_TEMP/vector-identity-live.mjs"
-      - name: Observe one existing terminal provider identity with current acceptance credential
-        env:
-          CIRCLECI_ACCEPTANCE_TOKEN: ${{ secrets.CIRCLECI_ACCEPTANCE_TOKEN }}
-        run: node "$RUNNER_TEMP/vector-identity-live.mjs"
-
   native_owner_session_preflight:
     if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-owner-session-preflight] Activate verified AI-R29 owner quota candidate 20261210-01'
     runs-on: ubuntu-latest
@@ -443,7 +413,7 @@ jobs:
         run: node plugins/znect-ci-bridge/deploy/public/staging-metrics-schema.mjs
 
   control:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-upload]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-promote]') && !contains(github.event.head_commit.message, '[native-owner-sealed-trial]') && !contains(github.event.head_commit.message, '[native-owner-sealed-observe]') && !contains(github.event.head_commit.message, '[native-owner-session-preflight]') && !contains(github.event.head_commit.message, '[native-vector-historical-identity]')
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && !contains(github.event.head_commit.message, '[cibridge-web-read]') && !contains(github.event.head_commit.message, '[cibridge-web-staging]') && !contains(github.event.head_commit.message, '[cibridge-staging-update]') && !contains(github.event.head_commit.message, '[cibridge-staging-activate]') && !contains(github.event.head_commit.message, '[cibridge-binary-preview]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics]') && !contains(github.event.head_commit.message, '[cibridge-staging-auth]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry]') && !contains(github.event.head_commit.message, '[cibridge-staging-expiry-finish]') && !contains(github.event.head_commit.message, '[cibridge-staging-observability]') && !contains(github.event.head_commit.message, '[cibridge-staging-route-delivery]') && !contains(github.event.head_commit.message, '[cibridge-staging-metrics-schema]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-upload]') && !contains(github.event.head_commit.message, '[native-workflow-pagination-promote]') && !contains(github.event.head_commit.message, '[native-owner-sealed-trial]') && !contains(github.event.head_commit.message, '[native-owner-sealed-observe]') && !contains(github.event.head_commit.message, '[native-owner-session-preflight]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: znect-cloudflare
