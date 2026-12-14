@@ -18,7 +18,7 @@ export async function observeVectorProvider(env:ReadApiEnv,input:Pin){
  need(record(input)&&Object.keys(input).length===KEYS.length&&KEYS.every(k=>Object.hasOwn(input,k))&&
    typeof input.recipe_sha==="string"&&/^[a-f0-9]{40}$/.test(input.recipe_sha)&&
    typeof input.request_id==="string"&&/^vector-cpu-clock-[0-9]{8}-[0-9]{6}$/.test(input.request_id)&&
-   [input.pipeline_id,input.workflow_id,input.job_id].every(isCircleCiUuid)&&
+   [input.pipeline_id,input.workflow_id,input.job_id].every(v=>typeof v==="string"&&isCircleCiUuid(v))&&
    utc(input.not_before)&&utc(input.expires_at),"pin");
  const pin=Object.freeze({...input});
  const start=Date.parse(pin.not_before),end=Date.parse(pin.expires_at);
@@ -54,7 +54,8 @@ export async function observeVectorProvider(env:ReadApiEnv,input:Pin){
      if(r.status===429){const e=new CircleCiRateLimitError(retryAfterSeconds(r.headers.get("retry-after")));budget.markRateLimit(e);throw e;}
      need(r.status===200,"pipeline metadata unavailable");
      const body=await readBoundedJson<unknown>(r,65536,budget);
-     need(record(body),"pipeline metadata shape");check();fresh();return body;
+     if(!record(body))throw Error("Vector provider observation: pipeline metadata shape");
+     check();fresh();return body;
    }finally{if(!r.bodyUsed)await discardResponseBody(r);}
  };
  const pipeline=await read(false);
