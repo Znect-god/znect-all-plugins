@@ -12,11 +12,12 @@ const vectorFixture=()=>({
  values:{"pipeline.id":runId,"pipeline.git.repo_owner":"Znect-god","pipeline.git.repo_name":"znect-build",
  "pipeline.git.branch":"main","pipeline.git.revision":sha,"pipeline.git.commit.subject":"Vector fixture command",
  "pipeline.git.tag":"","pipeline.config.repository.name":"Znect-god/znect-build","pipeline.config.ref":"refs/heads/main",
- "pipeline.config.sha":sha,"pipeline.config.file_path":".circleci/config.yml","pipeline.event.name":"push"}
+ "pipeline.config.sha":sha,"pipeline.config.file_path":".circleci/config.yml","pipeline.event.name":"push","pipeline.event.github.after":sha,"pipeline.event.github.ref":"refs/heads/main",
+ "pipeline.event.github.repository.name":"znect-build","pipeline.event.github.repository.owner.login":"Znect-god"}
 });
 test("Vector checkout resolves absent v3 metadata only from independently pinned values",()=>{
  const f=vectorFixture(),v=reconcileVectorCheckout(f);
- assert.deepEqual(v,{pipeline_id:runId,branch:"main",revision:sha,subject:f.pin.subject,checkout_verified:true,config_verified:true,push_observed:true,claim_eligible:false});
+ assert.deepEqual(v,{pipeline_id:runId,branch:"main",revision:sha,subject:f.pin.subject,checkout_verified:true,config_verified:true,push_observed:true,trigger_verified:true,claim_eligible:false});
  assert(Object.isFrozen(v));assert.equal(f.run.branch,undefined);
 });
 test("Vector checkout confirms abbreviated SHA and named project without changing generic verifier",()=>{
@@ -26,7 +27,7 @@ test("Vector checkout confirms abbreviated SHA and named project without changin
 });
 test("Vector checkout does not promote absent config or push provenance",()=>{
  const f=vectorFixture();delete f.values["pipeline.config.sha"];delete f.values["pipeline.event.name"];
- const v=reconcileVectorCheckout(f);assert.equal(v.checkout_verified,true);assert.equal(v.config_verified,false);assert.equal(v.push_observed,false);assert.equal(v.claim_eligible,false);
+ const v=reconcileVectorCheckout(f);assert.equal(v.checkout_verified,true);assert.equal(v.config_verified,false);assert.equal(v.push_observed,false);assert.equal(v.trigger_verified,false);assert.equal(v.claim_eligible,false);
 });
 for(const [name,mutate] of [
  ["wrong connection",f=>f.scope.connectionId="other"],
@@ -52,7 +53,13 @@ for(const [name,mutate] of [
  ["foreign config branch",f=>f.values["pipeline.config.ref"]="refs/heads/other"],
  ["different config SHA",f=>f.values["pipeline.config.sha"]=source],
  ["different config path",f=>f.values["pipeline.config.file_path"]=".circleci/other.yml"],
- ["non-push event",f=>f.values["pipeline.event.name"]="api"]
+ ["non-push event",f=>f.values["pipeline.event.name"]="api"],
+ ["different push SHA",f=>f.values["pipeline.event.github.after"]=source],
+ ["different push ref",f=>f.values["pipeline.event.github.ref"]="refs/heads/other"],
+ ["foreign push repo",f=>f.values["pipeline.event.github.repository.name"]="znect-pro"],
+ ["foreign push owner",f=>f.values["pipeline.event.github.repository.owner.login"]="other"]
 ])test("Vector checkout refuses "+name,()=>{
  const f=vectorFixture();mutate(f);assert.throws(()=>reconcileVectorCheckout(f));
 });
+
+test("Vector checkout does not infer a missing push field from checkout",()=>{const f=vectorFixture();delete f.values["pipeline.event.github.after"];const v=reconcileVectorCheckout(f);assert.equal(v.push_observed,true);assert.equal(v.trigger_verified,false);assert.equal(v.claim_eligible,false);});
