@@ -46,7 +46,15 @@ export function reconcileVectorCheckout({scope,projectSlug,pin,run,pipeline,valu
  const configVerified=checks.every(([key,check])=>!missing(values[key])&&check(values[key]));
  const event=values["pipeline.event.name"];
  if(!missing(event))require(event==="push","event_conflict");
+ const triggerChecks=[
+   ["pipeline.event.github.after",x=>x===revision],
+   ["pipeline.event.github.ref",x=>x==="refs/heads/main"],
+   ["pipeline.event.github.repository.name",x=>typeof x==="string"&&x.toLowerCase()==="znect-build"],
+   ["pipeline.event.github.repository.owner.login",x=>typeof x==="string"&&x.toLowerCase()==="znect-god"]
+ ];
+ for(const [key,check] of triggerChecks)if(!missing(values[key]))require(check(values[key]),"trigger_conflict");
+ const triggerVerified=event==="push"&&triggerChecks.every(([key,check])=>!missing(values[key])&&check(values[key]));
  return Object.freeze({pipeline_id:pin.pipelineId,branch,revision,subject:title,
    checkout_verified:true,config_verified:configVerified,push_observed:event==="push",
-   claim_eligible:false});
+   trigger_verified:triggerVerified,claim_eligible:false});
 }
