@@ -1,0 +1,1 @@
+export function reconcileVectorCheckout(input:{scope:unknown;projectSlug:unknown;pin:unknown;run:unknown;pipeline:unknown;values:unknown}): Readonly<{pipeline_id:string;branch:string;revision:string;subject:string;checkout_verified:true;config_verified:boolean;push_observed:boolean;trigger_verified:boolean;claim_eligible:false}>;
