@@ -64,8 +64,10 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
-      - name: Verify engineering-only Vector checkout reconciliation (offline)
-        run: node --test test/vector-checkout-reconciliation.node.mjs
+      - name: Verify engineering-only Vector checkout and provider observation (offline)
+        run: |
+          node --test test/vector-checkout-reconciliation.node.mjs
+          ./node_modules/.bin/tsc --project tsconfig.vector-observer.json
 
       - name: TypeScript and Vitest checks
         run: npm run check
