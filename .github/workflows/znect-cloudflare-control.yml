@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native_vector_historical_identity:
-    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-vector-historical-identity] Verify exact prior CircleCI job metadata 20261214-01'
+    if: github.repository == 'Znect-god/znect-all-plugins' && github.ref == 'refs/heads/ci-bridge-2.0' && github.event.created == false && vars.ZNECT_CIBRIDGE_CONTROL_BRANCH == 'ci-bridge-2.0' && github.run_attempt == 1 && github.actor == 'Znect-god' && github.event.head_commit.message == '[native-vector-historical-identity] Verify exact historical job-number subcomponent 20261214-02'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: znect-cloudflare
@@ -30,7 +30,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git diff --name-only HEAD^ HEAD)" = .github/znect-cloudflare-request.json
           test "$(git rev-parse HEAD^:.github/znect-cloudflare-request.json)" = ab11832c3b566e445af5deef188e74bf6b0887ec
-          test "$(git hash-object .github/scripts/native-vector-identity-live.ts)" = 4b8d2234225a73cd79e1724cbcd323d3d705de33
+          test "$(git hash-object .github/scripts/native-vector-identity-live.ts)" = fd1c8b045cb08e390353d273becb1e39e63c6ee3
           test -z "$(git diff --name-only 1abc5662c26b470da2ce2f3e95e15884fe1d7634 HEAD -- plugins/znect-ci-bridge/src plugins/znect-ci-bridge/package.json plugins/znect-ci-bridge/package-lock.json)"
           (cd plugins/znect-ci-bridge && npm ci)
           plugins/znect-ci-bridge/node_modules/.bin/esbuild .github/scripts/native-vector-identity-live.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/vector-identity-live.mjs"

@@ -1,12 +1,12 @@
 // One-shot read-only historical provider witness. No dispatch, Cloudflare
 // writes, fresh grant, or token lookup other than the existing acceptance input.
-import {CircleCiReadOnlyAdapter} from "../../plugins/znect-ci-bridge/src/providers/circleci";
+import {resolveCircleCiProject,getCircleCiRun,assertCircleCiRunOwnership,getCircleCiWorkflowForRun,getCircleCiJob,assertCircleCiJobOwnership,getVerifiedCircleCiJobNumber} from "../../plugins/znect-ci-bridge/src/circleci-v3";
 import {NetworkBudget} from "../../plugins/znect-ci-bridge/src/network-budget";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 
 const repo="Znect-god/znect-all-plugins",branch="ci-bridge-2.0",path=".github/znect-cloudflare-request.json";
-const source="1abc5662c26b470da2ce2f3e95e15884fe1d7634",request_id="vector-historical-identity-20261214-01";
+const source="1abc5662c26b470da2ce2f3e95e15884fe1d7634",request_id="vector-historical-number-20261214-02";
 const scope={projectId:"znect-build",connectionId:"circleci-main"};
 const pin={run:"281b629b-005d-4fbb-a632-39f4911adb12",workflow:"932bfb8e-6e98-4b78-8612-d25bd976f080",job:"025bd1ae-69e6-4aac-9155-8b4e0126d185",
  recipe:"704b50b2dc04cab94d23b4411fbb018999ed307b",slug:"gh/Znect-god/znect-build",workflowName:"pro-product-one-shot",jobName:"pro-product-acceptance"};
@@ -23,17 +23,21 @@ async function main(){
  const head=guard(),token=process.env.CIRCLECI_ACCEPTANCE_TOKEN;
  need(typeof token==="string"&&token.length>0,"existing_provider_credential_unavailable");
  const budget=new NetworkBudget();
- let stage="candidate_adapter";
+ let stage="project";
  try{
-  // Exercise the exact candidate TypeScript adapter against the existing
-  // authorized provider account, not the current deployed Worker.
-  const adapter=new CircleCiReadOnlyAdapter(token!,pin.slug,scope.projectId,scope.connectionId,budget);
-  const i=await adapter.getVerifiedJobIdentity(scope,pin.run,pin.workflow,pin.job);
-  stage="identity";
-  const identity=i.pipeline_id===pin.run&&i.workflow_id===pin.workflow&&i.job_id===pin.job&&i.number_source==="v2_uuid_and_project_job"&&Number.isSafeInteger(i.build_number)&&i.build_number>0;
-  const revision=i.revision===pin.recipe&&i.branch==="main";
-  const jobNames=i.workflow_name===pin.workflowName&&i.job_name===pin.jobName;
-  const terminal=i.run_phase==="ended"&&i.job_phase==="ended"&&["success","succeeded"].includes(i.job_status);
+  // Exact historical subcomponent witness ONLY. Production full adapter and
+  // its 400-run ownership collection bound remain unchanged.
+  const project=await resolveCircleCiProject(token!,pin.slug,budget);
+  stage="exact_run";const run=await getCircleCiRun(token!,pin.run,budget);assertCircleCiRunOwnership(run,project.id);
+  stage="exact_workflow";const workflow=await getCircleCiWorkflowForRun(token!,pin.workflow,pin.run,budget);
+  stage="exact_job";const job=await getCircleCiJob(token!,pin.job,budget);assertCircleCiJobOwnership(job,project.id,pin.workflow);
+  stage="candidate_number";const buildNumber=await getVerifiedCircleCiJobNumber(token!,pin.job,{projectId:project.id,projectSlug:pin.slug,workflowId:pin.workflow},budget);
+  const event=run.references?.event as any,vcs=event?.attributes?.vcs;
+  const identity=run.id===pin.run&&workflow.id===pin.workflow&&job.id===pin.job&&Number.isSafeInteger(buildNumber)&&buildNumber>0;
+  const revision=vcs?.revision===pin.recipe&&vcs?.branch==="main";
+  const jobNames=workflow.attributes?.name===pin.workflowName&&job.attributes?.name===pin.jobName;
+  const jobStatus=job.attributes?.outcome??job.attributes?.current_outcome??job.attributes?.status??job.attributes?.phase;
+  const terminal=run.attributes?.phase==="ended"&&job.attributes?.phase==="ended"&&["success","succeeded"].includes(String(jobStatus));
   // Independently corroborate the number via the existing v2 workflow/job
   // endpoint used during prior acceptance of this exact historical run.
   stage="independent_workflow_number";
@@ -43,10 +47,10 @@ async function main(){
   for await(const b of response.body as any){size+=b.length;need(size<=262144,"provider_response_limit");budget.consumeBytes(b.length);chunks.push(b);}
   const row=JSON.parse(Buffer.concat(chunks).toString("utf8"));
   const match=Array.isArray(row.items)?row.items.filter((x:any)=>x.id===pin.job):[];
-  const independent=match.length===1&&match[0].job_number===i.build_number&&match[0].name===pin.jobName&&match[0].status==="success";
+  const independent=match.length===1&&match[0].job_number===buildNumber&&match[0].name===pin.jobName&&match[0].status==="success";
   const b=budget.snapshot(),complete=identity&&revision&&jobNames&&terminal&&independent&&!b.limit_reached&&!b.upstream_rate_limited;
   need(guard()===head,"context_changed");
-  console.log("VECTOR_HISTORICAL_IDENTITY "+JSON.stringify({candidate_source:source,identity_match:identity,revision_match:revision,names_match:jobNames,terminal_match:terminal,independent_number_match:independent,build_number:identity&&independent?i.build_number:null,requests:b.requests_used,provider_dispatches:0,cloud_writes:0,claim_eligible:false,live_worker_verified:false,complete}));
+  console.log("VECTOR_HISTORICAL_IDENTITY "+JSON.stringify({candidate_source:source,full_adapter_verified:false,subcomponent_only:true,identity_match:identity,revision_match:revision,names_match:jobNames,terminal_match:terminal,independent_number_match:independent,build_number:identity&&independent?buildNumber:null,requests:b.requests_used,provider_dispatches:0,cloud_writes:0,claim_eligible:false,live_worker_verified:false,complete}));
   if(!complete)process.exitCode=1;
  }catch(e){const b=budget.snapshot();console.log("VECTOR_HISTORICAL_IDENTITY_BLOCKED "+JSON.stringify({stage,requests:b.requests_used,rate_limited:b.upstream_rate_limited,limit_reached:b.limit_reached,provider_dispatches:0,cloud_writes:0,complete:false}));process.exitCode=1;}
 }
