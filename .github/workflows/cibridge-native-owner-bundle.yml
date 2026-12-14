@@ -14,7 +14,7 @@ jobs:
       - name: Checkout exact engineering source (release gate remains separate)
         uses: actions/checkout@v4
         with:
-          ref: 1639385177bab7f007c345d800d55148b468f387
+          ref: 1abc5662c26b470da2ce2f3e95e15884fe1d7634
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -23,11 +23,11 @@ jobs:
         working-directory: plugins/znect-ci-bridge
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "1639385177bab7f007c345d800d55148b468f387"
+          test "$(git rev-parse HEAD)" = "1abc5662c26b470da2ce2f3e95e15884fe1d7634"
           test "$(git hash-object src/native-owner-worker.ts)" = "b29f2af75b743dfe4de483b0f82f5c47443174db"
-          test "$(git hash-object src/read-api.ts)" = "2cb0c3940293e7c3d9f82f0c121577583c72be9f"
-          test "$(git hash-object src/circleci-v3.ts)" = "a0ac945776e8d3e4285ca111890f0cb039b8a19e"
-          test "$(git hash-object src/providers/circleci.ts)" = "eebefe1f417d6b6ec46466fcd8c169716eab52ef"
+          test "$(git hash-object src/read-api.ts)" = "7cd231b3765ae14745f6f1fade043d797cd274bf"
+          test "$(git hash-object src/circleci-v3.ts)" = "9f8617ac7ee89f492e40a4bce01186870d0b763a"
+          test "$(git hash-object src/providers/circleci.ts)" = "a719c2f4f15efd6b514069faba95964e8f95f486"
           test "$(git hash-object package-lock.json)" = "46be5d17752d8de8b5ea8bd2956902a8b7f976c2"
           test "$(git hash-object scripts/configured-relay.mjs)" = "863072bd4fd232fa13b74ff13ac00bd03cef3c76"
           test "$(git hash-object scripts/sealed-relay.mjs)" = "6f7541d354d29ea9b8aeb92b2572a3cb6a645062"
@@ -79,10 +79,10 @@ jobs:
           assert(js.length===1&&entries.every(x=>x.isFile()&&(/\.(?:js|map)$/.test(x.name)||x.name==="README.md")));
           const code=readFileSync(join(dir,js[0].name));
           assert(code.length>100000&&code.length<=12*1024*1024);
-          for(const marker of ["ZnectNativeReadV2","readNativeV2","failure_stage=","diagnostics_legacy_workflows_missing_cursor","job_detail_unavailable","/api/v3/runs/search","total_count","is_truncated","cibridge_sealed_report","RSA-OAEP-3072+AES-256-GCM","cibridge_sealed_report_multipart","sealed_multipart_tree_drift","owner-artifact-quota-v1","owner_artifact_scope_denied","ZNECT_OWNER_ARTIFACT_DOWNLOADS","ZNECT_OWNER_FULL_LOG_EXPORTS","observed-run-export-v1","report-export"])assert(code.includes(marker),"required bundle marker absent");
+          for(const marker of ["ZnectNativeReadV2","readNativeV2","failure_stage=","diagnostics_legacy_workflows_missing_cursor","job_detail_unavailable","/api/v3/runs/search","total_count","is_truncated","cibridge_sealed_report","RSA-OAEP-3072+AES-256-GCM","cibridge_sealed_report_multipart","sealed_multipart_tree_drift","owner-artifact-quota-v1","owner_artifact_scope_denied","ZNECT_OWNER_ARTIFACT_DOWNLOADS","ZNECT_OWNER_FULL_LOG_EXPORTS","observed-run-export-v1","report-export","identity_version","v2_uuid_and_project_job","invalid_job_identity_request"])assert(code.includes(marker),"required bundle marker absent");
           mkdirSync(out,{mode:0o700});
           writeFileSync(join(out,"index.js"),code,{mode:0o600,flag:"wx"});
-          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"1639385177bab7f007c345d800d55148b468f387",engineering_run:48615768220,
+          const manifest={schema_version:1,kind:"native_owner_offline_bundle",product_version:"2.0.0",source_sha:"1abc5662c26b470da2ce2f3e95e15884fe1d7634",engineering_run:49360772397,
             native_entry_blob:"b29f2af75b743dfe4de483b0f82f5c47443174db",lock_blob:execFileSync("git",["hash-object","package-lock.json"],{encoding:"utf8"}).trim(),
             module:"index.js",module_bytes:code.length,module_sha256:createHash("sha256").update(code).digest("hex"),
             compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],deployment_authorized:false,live_verified:false,cloud_writes:0};
@@ -93,7 +93,7 @@ jobs:
       - name: Retain verified module and metadata only
         uses: actions/upload-artifact@v4
         with:
-          name: cibridge-native-owner-offline-1639385
+          name: cibridge-native-owner-offline-1abc566
           path: ${{ runner.temp }}/cibridge-owner-candidate
           if-no-files-found: error
           retention-days: 14
