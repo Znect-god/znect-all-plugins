@@ -11,6 +11,7 @@ import {
   getCircleCiRunForProject,
   getCircleCiWorkflowForRun,
   verifyLegacySingleExecution,
+  getVerifiedCircleCiJobNumber,
   listCircleCiJobArtifacts,
   listCircleCiArtifactInventory,
   listCircleCiJobs,
@@ -379,6 +380,26 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
       for (const job of jobs) assertCircleCiJobOwnership(job, project.id, workflowId);
       return jobs.map((job) => mapJob(job, scope.projectId, workflowId, runId));
     });
+  }
+
+  /** Explicit metadata-only read. All four provider identities are checked
+   * before the v2 cross-check; ordinary detail/log reads incur no extra calls. */
+  async getVerifiedJobIdentity(scope:CiProjectScope,runId:string,workflowId:string,jobId:string){
+    this.assertScope(scope);
+    if(![runId,workflowId,jobId].every(isCircleCiUuid))throw Error("Invalid CircleCI identity.");
+    const project=await this.project(scope);
+    const run=await getCircleCiRunForProject(this.token,runId,project.id,this.budget);
+    const workflow=await getCircleCiWorkflowForRun(this.token,workflowId,runId,this.budget);
+    const observedAt=new Date().toISOString().replace(/\.\d{3}Z$/,"Z");
+    const job=await getCircleCiJob(this.token,jobId,this.budget);
+    assertCircleCiJobOwnership(job,project.id,workflowId);
+    const number=await getVerifiedCircleCiJobNumber(this.token,jobId,{projectId:project.id,projectSlug:this.projectSlug,workflowId},this.budget);
+    const observed=mapRun(run,scope.projectId),attrs=attributes(job);
+    return {schema_version:1,provider:"circleci",pipeline_id:run.id,workflow_id:workflow.id,job_id:job.id,
+      build_number:number,number_source:"v2_uuid_and_project_job",branch:observed.branch??null,
+      revision:observed.commitSha??null,subject:observed.commitMessage??null,workflow_name:text(attributes(workflow).name)??null,
+      job_name:text(attrs.name)??null,job_status:statusOf(job),job_phase:text(attrs.phase)??null,
+      run_phase:observed.providerPhase??null,observed_at:observedAt};
   }
 
   async getJob(scope: CiProjectScope, jobId: string): Promise<CiJob> {

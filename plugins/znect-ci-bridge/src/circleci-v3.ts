@@ -804,6 +804,39 @@ export async function getCircleCiJobTests(
 // V2 compatibility is only permitted for a v3-verified job and project.
 // A 404 is not proof of an empty collection; independently read the v2 list.
 type ArtifactScope={projectId:string;projectSlug:string;workflowId:string};
+/** Exact provider-side UUID -> job number corroboration, reused by artifact
+ * fallback and explicit identity reads. Never infer from pipeline number. */
+async function legacyJobNumber(jobId:string,scope:ArtifactScope,get:(path:string)=>Promise<Record<string,unknown>>):Promise<number>{
+  assertUuid(jobId,"job ID");
+  const slug=scope.projectSlug.split("/").map(encodeURIComponent).join("/");
+  const exact=await get("jobs/"+jobId);
+  const number=exact.job_number;
+  if(exact.id!==jobId||exact.project_id!==scope.projectId||typeof number!=="number"||!Number.isSafeInteger(number)||number<1)throw Error("CircleCI legacy artifact job identity mismatch.");
+  const detail=await get("project/"+slug+"/job/"+number);
+  const project=detail.project as Record<string,unknown>|undefined,workflow=detail.latest_workflow as Record<string,unknown>|undefined;
+  if(detail.number!==number||typeof project?.slug!=="string"||!sameCircleCiProjectSlug(project.slug,scope.projectSlug)||workflow?.id!==scope.workflowId)throw Error("CircleCI legacy artifact job scope mismatch.");
+  return number;
+}
+
+/** Read-only, fixed v2 endpoints with the same scope and network budget as the
+ * existing artifact recovery. Caller verifies v3 run/workflow/job ownership. */
+export async function getVerifiedCircleCiJobNumber(token:string,jobId:string,scope:ArtifactScope,budget?:NetworkBudget):Promise<number>{
+  assertUuid(jobId,"job ID");assertUuid(scope.projectId,"project ID");assertUuid(scope.workflowId,"workflow ID");
+  if(!isCircleCiProjectSlug(scope.projectSlug))throw Error("Invalid CircleCI project slug.");
+  const get=async(path:string):Promise<Record<string,unknown>>=>{
+    const r=await fetchWithSafeErrors("https://circleci.com/api/v2/"+path,{method:"GET",headers:{"Circle-Token":token,Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)},"CircleCI API",budget);
+    if(!r.ok){
+      const status=r.status,retry=retryAfterSeconds(r.headers.get("retry-after"));await discardResponseBody(r);
+      if(status===429){const e=new CircleCiRateLimitError(retry);budget?.markRateLimit(e);throw e;}
+      throw new CircleCiV3HttpError(status,"CircleCI job identity lookup unavailable.");
+    }
+    const result=await readBoundedJson<unknown>(r,MAX_JSON_BYTES,budget);
+    if(!result||typeof result!=="object"||Array.isArray(result))throw Error("Invalid CircleCI job identity response.");
+    return result as Record<string,unknown>;
+  };
+  return legacyJobNumber(jobId,scope,get);
+}
+
 async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactScope,budget?:NetworkBudget,extended=false):Promise<CircleCiArtifact[]>{
   assertUuid(scope.projectId,"project ID");assertUuid(scope.workflowId,"workflow ID");
   if(!isCircleCiProjectSlug(scope.projectSlug))throw Error("Invalid CircleCI project slug.");
@@ -821,12 +854,7 @@ async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactSc
     if(!result||typeof result!=="object"||Array.isArray(result))throw Error("Invalid CircleCI legacy artifact response.");
     return result as Record<string,unknown>;
   }
-  const exact=await get("jobs/"+jobId);
-  const number=exact.job_number;
-  if(exact.id!==jobId||exact.project_id!==scope.projectId||typeof number!=="number"||!Number.isSafeInteger(number)||number<1)throw Error("CircleCI legacy artifact job identity mismatch.");
-  const detail=await get("project/"+slug+"/job/"+number);
-  const project=detail.project as Record<string,unknown>|undefined,workflow=detail.latest_workflow as Record<string,unknown>|undefined;
-  if(detail.number!==number||typeof project?.slug!=="string"||!sameCircleCiProjectSlug(project.slug,scope.projectSlug)||workflow?.id!==scope.workflowId)throw Error("CircleCI legacy artifact job scope mismatch.");
+  const number=await legacyJobNumber(jobId,scope,get);
   const rows:CircleCiArtifact[]=[],seen=new Set<string>(),cursors=new Set<string>();let cursor:string|undefined;
   for(let page=0;page<(extended?MAX_ARTIFACT_PAGES:4);page++){
     const result=await get("project/"+slug+"/"+number+"/artifacts",cursor);

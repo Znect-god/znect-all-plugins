@@ -835,6 +835,25 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
     if ((segments.length === 5 || segments.length === 6) && segments[1] === "api" && segments[2] === "v1" && segments[3] === "jobs") {
       const jobId = segments[4];
       const operation = segments[5] ?? "details";
+      // Explicit metadata-only identity observation on the existing authenticated
+      // read route. Reject duplicates, arbitrary fields and noninteractive contexts.
+      if(url.searchParams.has("identity_version")){
+        const p=url.searchParams,fields=["identity_version","project_id","connection_id","run_id","workflow_id"];
+        const projectId=p.get("project_id"),connectionId=p.get("connection_id"),runId=p.get("run_id"),workflowId=p.get("workflow_id");
+        if(operation!=="details"||internalTarget||comparisonProjection||relayContext||
+           p.get("identity_version")!=="1"||!projectId||!connectionId||!runId||!workflowId||
+           ![jobId,runId,workflowId].every(isCircleCiUuid)||
+           fields.some(k=>p.getAll(k).length!==1)||[...p.keys()].some(k=>!fields.includes(k))||
+           request.headers.has("range"))return json({error:"invalid_job_identity_request"},400);
+        jobOperation=true;
+        const {scope,adapter,budget}=getCircleCiAdapter(env,projectId,connectionId,undefined,undefined,false,sharedBudget);
+        const identity=await adapter.getVerifiedJobIdentity(scope,runId,workflowId,jobId);
+        const payload={project_id:scope.projectId,connection_id:scope.connectionId,read_only:true,
+          data_trust:"untrusted_ci_output",job_id:jobId,identity,network_budget:budget.snapshot()};
+        const serialized=JSON.stringify(payload);
+        if(serialized!==JSON.stringify(redactJsonData(payload,env)))return json({error:"job_identity_safe_projection_failed"},413);
+        return boundedJson(serialized,16000);
+      }
       const downloadInfo=url.searchParams.get("download_info");
       let catalog:ReturnType<typeof parseArtifactCatalogOptions>;
       try{catalog=parseArtifactCatalogOptions(url.searchParams,operation);}catch(e){if(e instanceof ArtifactCatalogError)return json({error:e.code},e.status);throw e;}
