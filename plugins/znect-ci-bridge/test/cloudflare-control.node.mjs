@@ -196,3 +196,10 @@ test("staging creation uses a separate temporary token and fails closed without 
  for(const name of expected)assert.equal(jobs.get(name).split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,2,name);
  assert.equal(workflow.split("secrets.CLOUDFLARE_STAGING_API_TOKEN").length,expected.length+1);
 });
+
+test("HOLD is inert, strict and cannot create an upload grant",()=>{
+ const value={operation:"hold",reason:"One-shot request retired."};
+ assert.deepEqual(parseRequest(value),value);
+ assert.throws(()=>makeGrant({},value));
+ for(const bad of [{operation:"hold"},{...value,request_id:"old"},{...value,source_sha:sha},{...value,reason:""},{...value,reason:" "},{...value,reason:42},{...value,reason:"x".repeat(1025)},{...value,reason:"a\nb"}])assert.throws(()=>parseRequest(bad));
+});

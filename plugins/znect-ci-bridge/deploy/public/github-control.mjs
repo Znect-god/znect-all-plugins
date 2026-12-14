@@ -18,8 +18,11 @@ const requestPath=".github/znect-cloudflare-request.json";
 const shaPattern=/^[a-f0-9]{40}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export function parseRequest(value){
- if(!value||typeof value!=="object"||Array.isArray(value)||!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
+ if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Invalid control request");
  const keys=Object.keys(value).sort().join(",");
+ // HOLD is an inert slot, not a deployment authorization.
+ if(value.operation==="hold"&&keys==="operation,reason"&&typeof value.reason==="string"&&value.reason.trim().length>0&&value.reason.length<=1024&&!/[\x00-\x1f\x7f]/.test(value.reason))return value;
+ if(!(/^[a-zA-Z0-9_-]{1,64}$/).test(value.request_id||""))throw Error("Invalid control request");
  if(value.operation==="inspect"&&keys==="operation,request_id")return value;
  if(isStagingCreate(value))return value;
  if(value.operation==="oauth_staging_preflight"&&keys==="operation,request_id"&&value.request_id===stagingRequestId)return value;
@@ -69,6 +72,7 @@ function current(){
 async function main(){
  const head=current();
  const request=parseRequest(JSON.parse(readFileSync(join(top,requestPath),"utf8")));
+ if(request.operation==="hold"){console.log(JSON.stringify({operation:"hold",cloud_writes:0,provider_dispatches:0}));return;}
  if(["cron_http_audit","cron_live_trial","cron_trial_preflight","relay_eligibility","original_upload","original_preview","original_receipts","public_preview","public_storage","original_policy_upload","original_policy_refresh","original_policy_refresh_preview","original_policy_preview","original_policy_inspect","original_policy_restore"].includes(request.operation))throw Error("Use isolated original Worker controller");
  const credentials={account:process.env.CLOUDFLARE_ACCOUNT_ID,token:process.env.CLOUDFLARE_API_TOKEN};
  if(request.operation==="oauth_staging_preflight"){
