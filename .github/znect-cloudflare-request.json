@@ -1,4 +1,7 @@
 {
-  "operation": "hold",
-  "reason": "AI-R29 activation 48618490514 SUCCESS; owner active version 4ba07f07-b6a2-4496-912a-10d70649c584 at 100%, deployment e9cf9b4f-e7c4-4d95-afe0-4634d5f011ba; exact current Pro report HTTP 200. One-shot request retired."
+  "operation": "native_vector_historical_identity",
+  "request_id": "vector-historical-number-20261214-02",
+  "source_sha": "1abc5662c26b470da2ce2f3e95e15884fe1d7634",
+  "prepared_sha": "278fa9cd23405ce70844497e493299e7b92370b9",
+  "expires_at": "2026-12-14T19:31:00Z"
 }
