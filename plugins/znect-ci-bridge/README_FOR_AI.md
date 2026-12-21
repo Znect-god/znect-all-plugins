@@ -1,26 +1,5 @@
 # Cibridge 2.0 — complete instructions for AI (English)
 
-## 0. Znect owner agents — получение отчёта без прямого MCP (GitHub Relay)
-
-Для внутренних проектов Znect при отсутствии прямого авторизованного Web/MCP транспорта сначала проверь существующий приватный Relay. Это отдельный разрешённый маршрут владельца, не публичная функция и не автоматический откат на 1.0. Не требуется новый ключ или новая сборка CircleCI.
-
-**Первое действие:** через авторизованный GitHub connector, прямым чтением файла (fetch_file, не поиском), открой repository_full_name=`Znect-god/znect-build`, ref=`main`, path=`docs/REPORT_ACCESS.md`. Затем прочитай:
-- [Workflow](https://github.com/Znect-god/znect-build/blob/main/.github/workflows/private-report-handoff.yml)
-- [Request](https://github.com/Znect-god/znect-build/blob/main/.github/znect-report-download-request.json)
-- [Reader](https://github.com/Znect-god/znect-build/blob/main/scripts/private-web-report.mjs)
-- [Exact scope validator](https://github.com/Znect-god/znect-build/blob/main/scripts/report-scope.mjs)
-- [Verified historical JSON example](https://github.com/Znect-god/znect-build/blob/2444c4d15de53d87347bfad2277e69ecc2e578a3/.github/znect-report-download-request.json) — read with ref=2444c4d15de53d87347bfad2277e69ecc2e578a3; never replay old IDs or expiry.
-
-Порядок:
-1. Установи точный recipe SHA, workflow UUID, job UUID, terminal status из независимых CI receipts/commit statuses. Не путай source SHA с recipe SHA.
-2. Если run ID неизвестен, используй discover_exact_terminal_runs согласно текущему reader: request_id формата ai-r27-discovery-..., expires_at не более 30 минут вперёд, reviewed_pins с recipe_sha, workflow_id, job_id, status. Точное сообщение коммита: `ci: discover exact private terminal runs`. Прочитай фактический вывод ZNECT_PRIVATE_EXACT_DISCOVERY в GitHub Actions. Не выдумывай идентификаторы.
-3. Сформируй read_web_report с descriptor.request, descriptor.route, descriptor.providerRun по действующему валидатору и историческому образцу. Подтверди точную привязку продукта, source/recipe, полную inventory и terminal status. При отсутствии допустимого scope (включая synthetic preflight) остановись с конкретной причиной; не подменяй target или grant.
-4. Измени только .github/znect-report-download-request.json в main приватного Znect Build, с актуальным SHA файла и точным сообщением `ci: read exact private Web report`. Срок действия запроса не более 30 минут. Стандартный export; явный transport=whole только по поддерживаемому контракту. Существующий workflow использует ZNECT_WEB_TOKEN из GitHub Secrets, значение не читать, не запрашивать и не публиковать.
-5. Найди exact GitHub Actions run по SHA запроса, проверь terminal result, скачай приватный artifact znect-report-<request_id>, прочитай report.json, проверь scope, целостность и полноту логов. Артефакт хранится один день. Успех fixtures не равен успеху live read. После завершения верни request в hold по текущему контракту.
-6. При 429 соблюдай Retry-After, не запускай параллельные запросы и не обходи лимиты. Не запускай CircleCI для получения существующего отчёта. Если нет connector read/write, Actions logs или artifact download, укажи точную отсутствующую возможность. Тариф ИИ сам по себе не подтверждает наличие или отсутствие этих возможностей.
-
-Реальное доказательство маршрута: [успешный private report run 48583191329](https://github.com/Znect-god/znect-build/actions/runs/48583191329), подробные receipts в REPORT_ACCESS.md. Исторический успех не гарантирует текущую доступность, актуальность токена или допустимость любого job. Для внешних пользователей остаются их собственные Web/MCP и ручной экспорт; доступ к приватному Znect Build не требуется и не предоставляется этой инструкцией.
-
 ## 1. Role, authority and resume
 Cibridge (Znect CI Bridge) is a standalone read-only diagnostics bridge for anyone using their own authorized CircleCI projects or configured GitHub Actions connections. It is not a CI executor, an AI service, general GitHub repository access or a grant of permissions. No author-owned build infrastructure, memory service, repository, account, project ID or specific AI subscription is required. The public hosted service, if chosen by the user, is only a bridge; their CI remains their own. Follow the user's existing workflow, authorization and budget. Version 2.0 documentation does not prove that the connected deployment is 2.0: check actual identity and capabilities.
 
