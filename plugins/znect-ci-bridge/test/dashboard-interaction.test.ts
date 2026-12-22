@@ -97,7 +97,8 @@ describe("emitted dashboard interaction",()=>{
       throw Error("Unexpected path "+path);
     };
     const document={documentElement:root,getElementById:get,createElement:(tag:string)=>new Node(tag),querySelectorAll:()=>[],body:new Node()};
-    const context={window:win,document,navigator:{language:"en"},fetch:fetcher,URL,URLSearchParams,TextEncoder,TextDecoder,Uint8Array,Blob,AbortController,AbortSignal,setTimeout,clearTimeout,location:{protocol:"https:",origin:"https://bridge.example",pathname:"/"},crypto:globalThis.crypto};
+    const copiedForTextChat:string[]=[];
+    const context={window:win,document,navigator:{language:"en",clipboard:{writeText:async(value:string)=>{copiedForTextChat.push(value);}}},fetch:fetcher,URL,URLSearchParams,TextEncoder,TextDecoder,Uint8Array,Blob,AbortController,AbortSignal,setTimeout,clearTimeout,location:{protocol:"https:",origin:"https://bridge.example",pathname:"/"},crypto:globalThis.crypto};
     const scripts=Array.from(DASHBOARD_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g),match=>match[1]);
     expect(scripts.length).toBe(2);
     for(const script of scripts)runInNewContext(script,context);
@@ -149,8 +150,15 @@ describe("emitted dashboard interaction",()=>{
     expect(new URL(calls.at(-1)!.path,"https://bridge.example").pathname).toBe("/api/v1/comparison");
     expect(get("export-panel").hidden).toBe(false);
     expect(JSON.parse(get("export-preview").textContent)).toMatchObject({comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,resolution_verified:false});
+    // Ordinary text-only AI needs only the already reviewed JSON; no network, MCP, file upload or credential in clipboard.
+    const copyStart=calls.length,reviewedText=get("export-preview").textContent;
+    await get("export-copy").click();
+    expect(copiedForTextChat).toEqual([reviewedText]);expect(calls.length).toBe(copyStart);
+    expect(copiedForTextChat[0]).not.toContain("web-test-token");
+    expect(get("export-meta").textContent).toContain("Nothing has been sent to an AI.");
     get("analysis-baseline").value="";get("analysis-baseline").handlers.change();
     expect(get("export-panel").hidden).toBe(true);expect(get("export-preview").textContent).toBe("");expect(get("analysis-compare").disabled).toBe(true);
+    await get("export-copy").click();expect(copiedForTextChat).toEqual([reviewedText]);
     const workflow=get("details").children[1],line=workflow.children[1];
     line.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("job-panel").hidden).toBe(false);

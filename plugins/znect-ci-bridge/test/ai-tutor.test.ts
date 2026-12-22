@@ -112,3 +112,12 @@ it("checks existing authorized provider tools before new infrastructure",()=>{
  expect(AI_TUTOR_PROMPTS.en.indexOf("Transport selection: check existing native provider tools first")).toBeLessThan(AI_TUTOR_PROMPTS.en.indexOf("INITIAL SETUP ONLY"));
  expect(AI_TUTOR_PROMPTS.ru.indexOf("Выбор транспорта: сначала проверь")).toBeLessThan(AI_TUTOR_PROMPTS.ru.indexOf("ТОЛЬКО ДЛЯ ПЕРВИЧНОЙ НАСТРОЙКИ"));
 });
+
+
+it("explains ordinary ChatGPT Free manual Web handoff without MCP or private URL access in both languages",()=>{
+ for(const prompt of Object.values(AI_TUTOR_PROMPTS)){
+  for(const marker of ["ChatGPT Free","Copy reviewed JSON","Save reviewed JSON","GitHub Actions","https://help.openai.com/en/articles/9275245-chatgpt-free-tier-faq","https://help.openai.com/en/articles/8555545-uploading-files-audio-and-videos-to-chatgpt"])expect(prompt).toContain(marker);
+ }
+ expect(AI_TUTOR_PROMPTS.en).toContain("without network tools or a supported authorized input channel it requires user copy/upload");
+ expect(AI_TUTOR_PROMPTS.ru).toContain("без сетевого инструмента или совместимого разрешённого канала требуется копирование/вложение пользователем");
+});
