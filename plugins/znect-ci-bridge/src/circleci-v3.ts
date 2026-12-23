@@ -1,7 +1,7 @@
 import { CircleCiRateLimitError, STREAM_LOG_MAX_BYTES, type NetworkBudget } from "./network-budget";
 import {createHash} from "node:crypto";
 import { isCircleCiProjectSlug, sameCircleCiProjectSlug } from "./registry";
-import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS, ArtifactResumeError, type ArtifactResume } from "./security";
+import { allowedArtifactUrl, discardResponseBody, fetchAllowedArtifact, fetchWithSafeErrors, readBoundedJson, readBoundedText, readBoundedTextWithCount, StructuredEvidenceReadError, consumeBoundedBytes, retryAfterSeconds, boundedArtifactStream, validBinaryArtifactPath, ARTIFACT_TRANSFER_MAX_BYTES, ARTIFACT_TRANSFER_MAX_MS, ArtifactResumeError, type ArtifactResume } from "./security";
 
 const CIRCLECI_V3_API = "https://circleci.com/api/v3";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -148,12 +148,12 @@ async function openCircleCiTextResponse(token:string,path:string,signal:AbortSig
   return response;
 }
 export async function circleV3GetText(
-  token:string,path:string,maxBytes=MAX_TEXT_BYTES,budget?:NetworkBudget
+  token:string,path:string,maxBytes=MAX_TEXT_BYTES,budget?:NetworkBudget,requireValidUtf8=false
 ):Promise<{text:string;truncated:boolean}> {
   if(!Number.isSafeInteger(maxBytes)||maxBytes<0)throw Error("maxBytes must be a non-negative safe integer.");
   const response=await openCircleCiTextResponse(token,path,AbortSignal.timeout(FETCH_TIMEOUT_MS),budget);
   if(response.status===204)return {text:"",truncated:false};
-  return readBoundedText(response, maxBytes, budget);
+  return readBoundedText(response, maxBytes, budget, requireValidUtf8);
 }
 
 /** A v2 project record has the canonical slug and VCS metadata absent from
@@ -805,7 +805,7 @@ export async function getCircleCiJobTests(
   budget?: NetworkBudget
 ): Promise<{ text: string; truncated: boolean }> {
   assertUuid(jobId, "job ID");
-  return circleV3GetText(token, `/api/v3/jobs/${jobId}/tests`, maxBytes, budget);
+  return circleV3GetText(token, `/api/v3/jobs/${jobId}/tests`, maxBytes, budget, true);
 }
 
 // V2 compatibility is only permitted for a v3-verified job and project.
@@ -1027,22 +1027,32 @@ export async function getCircleCiJobArtifact(
   maxBytes = MAX_TEXT_BYTES,
   execution?: number,
   budget?: NetworkBudget,
-  scope?:ArtifactScope
-): Promise<{ path: string; text: string; truncated: boolean; execution?: number }> {
+  scope?:ArtifactScope,
+  includeSourceByteCount = false
+): Promise<{ path: string; text: string; truncated: boolean; execution?: number; sourceBytesRead?: number }> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new Error("maxBytes must be a non-negative safe integer.");
   }
-  const {selectedExecution,url}=await selectCircleCiJobArtifact(token,jobId,artifactPath,execution,budget,scope);
+  const {selected,selectedExecution,url}=await selectCircleCiJobArtifact(token,jobId,artifactPath,execution,budget,scope);
   const response = await fetchAllowedArtifact(url, 3, budget,{token,jobId});
   if (!response.ok) {
     await discardResponseBody(response);
     throw new Error(`CircleCI artifact download failed (HTTP ${response.status}).`);
   }
-  const bounded = await readBoundedText(response, maxBytes, budget);
+  // Only test-report XML is interpreted as structured UTF-8 evidence;
+  // generic text artifacts retain their existing lossy display behavior.
+  const isTestReport = /(?:junit|test-results).*\.xml$/i.test(artifactPath);
+  const { text, truncated, sourceBytesRead } = await readBoundedTextWithCount(response, maxBytes, budget, isTestReport);
+  const listedSize = selected.attributes?.size;
+  if (isTestReport && typeof listedSize === "number" &&
+      (truncated ? sourceBytesRead > listedSize : sourceBytesRead !== listedSize)) {
+    throw new StructuredEvidenceReadError("size", sourceBytesRead);
+  }
   return {
     path: artifactPath,
     ...(typeof selectedExecution === "number" ? { execution: selectedExecution } : {}),
-    ...bounded
+    text, truncated,
+    ...(includeSourceByteCount ? { sourceBytesRead } : {})
   };
 }
 

@@ -6,6 +6,7 @@ import {closeSync,fsyncSync,linkSync,mkdtempSync,openSync,rmSync,writeFileSync} 
 import {dirname,join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {readFileSync} from "node:fs";
+import {parseUniqueJson} from "./report-json.mjs";
 
 const MiB=1024*1024,SOURCE_CAP=25*MiB,UNIT_CAP=32*MiB;
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
@@ -65,7 +66,7 @@ function parseCredentialSafeJson(raw,token){
  // The raw wire may spell a credential using JSON Unicode escapes. Reject
  // decoded values AND member names before returning any parsed metadata.
  if(raw.includes(token))deny("credential_echo");
- try{return JSON.parse(raw,(key,value)=>{if(key.includes(token)||typeof value==="string"&&value.includes(token))deny("credential_echo");return value;});}
+ try{return parseUniqueJson(raw,(key,value)=>{if(key.includes(token)||typeof value==="string"&&value.includes(token))deny("credential_echo");return value;});}
  catch(e){if(e instanceof ObservedLogError)throw e;deny("invalid_response_json");}
 }
 async function readJson(r,cap,signal,token,check=()=>live(signal)){

@@ -1321,12 +1321,22 @@ function decodeRunComparison(d,p,c,baseline,current){
  }
  var m=d.job_comparison;
  if(!m||m.attempt_identity_verified!==false||m.execution_equivalence_verified!==false||m.duration_unit!=="ms"||m.test_counts_are_observed_records_not_suite_totals!==true||!Array.isArray(m.pairs)||m.pairs.length>200||typeof m.incomplete!=="boolean"||(d.branch_relation!=="same"&&m.pairs.length))throw Error("Analysis unavailable or invalid.");
- var pairs=[];
+ var pairs=[],oldJobs=new Set(),newJobs=new Set();
+ var testCounts=x=>x&&["total","passed","failed","skipped","unknown"].every(k=>analysisNatural(x[k])&&x[k]<=10000)&&
+  x.total>0&&x.total===x.passed+x.failed+x.skipped+x.unknown;
  for(var x of m.pairs){
   if(!x||typeof x.workflow_name!=="string"||x.workflow_name.length>256||typeof x.job_name!=="string"||x.job_name.length>256||!validJobId(x.baseline_job_id)||!validJobId(x.current_job_id)||!(x.delta_duration_ms===null||Number.isSafeInteger(x.delta_duration_ms)))throw Error("Analysis unavailable or invalid.");
+  var oldId=x.baseline_job_id.toLowerCase(),newId=x.current_job_id.toLowerCase();
+  if(oldJobs.has(oldId)||newJobs.has(newId))throw Error("Analysis unavailable or invalid.");
+  oldJobs.add(oldId);newJobs.add(newId);
   if(![x.baseline_duration_ms,x.current_duration_ms].every(n=>n===null||analysisNatural(n))||x.delta_duration_ms!==(x.baseline_duration_ms===null||x.current_duration_ms===null?null:x.current_duration_ms-x.baseline_duration_ms))throw Error("Analysis unavailable or invalid.");
-  var delta=x.observed_test_records===null?null:x.observed_test_records?.delta_failed;
-  if(delta!==null&&!Number.isSafeInteger(delta))throw Error("Analysis unavailable or invalid.");
+  var observations=x.observed_test_records,delta=null;
+  if(observations!==null){
+   if(!observations||!testCounts(observations.baseline)||!testCounts(observations.current)||
+      observations.delta_failed!==observations.current.failed-observations.baseline.failed||
+      observations.delta_total!==observations.current.total-observations.baseline.total)throw Error("Analysis unavailable or invalid.");
+   delta=observations.delta_failed;
+  }
   pairs.push({workflow:x.workflow_name,job:x.job_name,duration:x.delta_duration_ms,beforeDuration:x.baseline_duration_ms,afterDuration:x.current_duration_ms,failed:delta});
  }
  return {findings:findings,pairs:pairs,incomplete:d.incomplete||d.diagnostics_incomplete||m.incomplete||!d.compatible,branch:d.branch_relation};

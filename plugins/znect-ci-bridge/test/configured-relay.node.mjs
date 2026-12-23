@@ -610,3 +610,88 @@ test("compact diagnoses never classify an unfinished clipped line",()=>{
  const eof=classify("error TS2322: private-name","available");
  assert.deepEqual(eof.workflows[0].failed_jobs[0].error_codes,["typescript_compile_error"]);
 });
+
+test("complete configured diagnostics recognize physical lines with CR, LF and CRLF",()=>{
+ const expected=["node_missing","project_test_failed","lint_failed"];
+ for(const [first,second] of [["\r","\r"],["\r","\n"],["\r\n","\r"],["\n","\n"],["\r\n","\r\n"]]){
+  const data={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:false}};
+  const item=data.workflows[0].failed_jobs[0];
+  item.failed_step_logs=[{
+   stdout:"ZNECT_DIAG_NODE_MISSING"+first+"ZNECT_DIAG_PROJECT_TEST_FAILED"+second+"lint found errors",
+   stdout_status:"available",stderr:"",stderr_status:"available"
+  }];
+  item.failed_step_logs_status="available";
+  const report=buildConfiguredReport(context(),run,data);
+  assert.equal(report.diagnostics_status,"available");
+  assert.deepEqual(report.workflows[0].failed_jobs[0].error_codes,expected,JSON.stringify([first,second]));
+  assert.equal(report.raw_logs_included,false);
+ }
+});
+
+for(const [label,logs,status,codes] of [
+ ["unavailable stderr",[{stdout:"ZNECT_DIAG_NODE_MISSING",stdout_status:"available",stderr:"ZNECT_DIAG_PROJECT_TEST_FAILED",stderr_status:"unavailable"}],"partial",["node_missing"]],
+ ["both unavailable",[{stdout:"ZNECT_DIAG_NODE_MISSING",stdout_status:"unavailable",stderr:"",stderr_status:"unavailable"}],"unavailable",[]],
+ ["missing available body",[{stdout_status:"available",stderr:"ZNECT_DIAG_NODE_MISSING",stderr_status:"available"}],"partial",["node_missing"]],
+ ["unrecognized stream status",[{stdout:"ZNECT_DIAG_NODE_MISSING",stdout_status:"available",stderr:"ZNECT_DIAG_PROJECT_TEST_FAILED",stderr_status:"new-status"}],"partial",["node_missing"]],
+ ["missing second explicit status",[{stdout:"ZNECT_DIAG_NODE_MISSING",stdout_status:"available",stderr:"ZNECT_DIAG_PROJECT_TEST_FAILED"}],"partial",["node_missing"]],
+ ["partial explicit status",[{stdout:"ZNECT_DIAG_NODE_MISSING\n",stdout_status:"partial",stderr:"",stderr_status:"available"}],"partial",["node_missing"]],
+ ["empty log inventory",[],"unavailable",[]],
+ ["missing log inventory",undefined,"unavailable",[]]
+]){
+ test("configured report honors explicit incomplete stream evidence: "+label,()=>{
+  const data={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:false}},item=data.workflows[0].failed_jobs[0];
+  item.failed_step_logs=logs;item.failed_step_logs_status="available";
+  const report=buildConfiguredReport(context(),run,data),result=report.workflows[0].failed_jobs[0];
+  assert.equal(report.diagnostics_status,"partial");
+  assert.equal(report.diagnostics_partial,true);
+  assert.equal(result.logs_status,status);
+  assert.equal(result.logs_inspected,status==="partial");
+  assert.deepEqual(result.error_codes,codes);
+  assert.ok(!JSON.stringify(report).includes("ZNECT_DIAG_PROJECT_TEST_FAILED"));
+ });
+}
+test("configured report retains historical fully unannotated log fallback",()=>{
+ const legacy={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:false}};
+ legacy.workflows[0].failed_jobs[0].failed_step_logs=[{stdout:"ZNECT_DIAG_NODE_MISSING"}];
+ const historical=buildConfiguredReport(context(),run,legacy);
+ assert.equal(historical.diagnostics_status,"available");
+ assert.deepEqual(historical.workflows[0].failed_jobs[0].error_codes,["node_missing"]);
+});
+
+{
+ const classify=(steps,logs)=>{
+  const data={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:false}},item=data.workflows[0].failed_jobs[0];
+  item.failed_steps=steps.map(([execution,stepNumber])=>({execution,actions:[{stepNumber,exitCode:1}]}));
+  item.failed_step_logs=logs;item.failed_step_logs_status="available";
+  const report=buildConfiguredReport(context(),run,data);
+  return [report,report.workflows[0].failed_jobs[0]];
+ };
+ const log=(execution,step_num,code)=>({execution,step_num,stdout:code,stdout_status:"available",stderr:"",stderr_status:"available"});
+ const a=log(0,2,"ZNECT_DIAG_NODE_MISSING"),b=log(1,2,"ZNECT_DIAG_PROJECT_TEST_FAILED");
+ for(const [label,steps,logs,wantStatus,wantCodes] of [
+  ["foreign coordinate",[[0,2]],[b],"unavailable",[]],
+  ["mixed valid and foreign",[[0,2]],[a,b],"partial",["node_missing"]],
+  ["duplicated coordinate",[[0,2]],[a,log(0,2,"ZNECT_DIAG_PROJECT_TEST_FAILED")],"unavailable",[]],
+  ["missing second failed action",[[0,2],[1,2]],[a],"partial",["node_missing"]],
+  ["missing explicit row coordinate",[[0,2],[1,2]],[a,{stdout:"ZNECT_DIAG_PROJECT_TEST_FAILED",stdout_status:"available",stderr:"",stderr_status:"available"}],"partial",["node_missing"]],
+  ["malformed coordinate",[[0,2]],[log("0",2,"ZNECT_DIAG_PROJECT_TEST_FAILED")],"unavailable",[]],
+  ["both matching parallel actions",[[0,2],[1,2]],[a,b],"available",["node_missing","project_test_failed"]]
+ ])test("configured diagnostics bind modern log rows to the observed failed-action coordinates: "+label,()=>{
+  const [report,item]=classify(steps,logs);
+  assert.equal(report.diagnostics_status,wantStatus==="available"?"available":"partial",label);
+  assert.equal(item.logs_status,wantStatus,label);
+  assert.equal(item.logs_inspected,wantStatus!=="unavailable",label);
+  assert.deepEqual(item.error_codes,wantCodes,label);
+  assert.equal(report.raw_logs_included,false);
+ });
+}
+
+test("historical coordinate-free rows cannot assert more failed-action coverage than observed",()=>{
+ const data={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:false}},item=data.workflows[0].failed_jobs[0];
+ item.failed_steps.push({execution:1,actions:[{stepNumber:2,exitCode:1}]});
+ item.failed_step_logs=[{stdout:"ZNECT_DIAG_NODE_MISSING"}];
+ const report=buildConfiguredReport(context(),run,data);
+ assert.equal(report.diagnostics_status,"partial");
+ assert.equal(report.workflows[0].failed_jobs[0].logs_status,"partial");
+ assert.deepEqual(report.workflows[0].failed_jobs[0].error_codes,["node_missing"]);
+});

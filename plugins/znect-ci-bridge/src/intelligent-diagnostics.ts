@@ -6,7 +6,7 @@ type Rule = { id: string; category: DiagnosticCategory; pattern: RegExp; confide
 const RULES: readonly Rule[] = [
   { id: "dependency-resolution", category: "dependency", pattern: /\b(?:could not resolve (?:all |the )?(?:dependencies|artifacts)|cannot find module|module not found|ERESOLVE|no matching version found)\b/i, confidence: "high", advice: "Review declared dependencies, lockfile and repository availability." },
   { id: "config-invalid", category: "configuration", pattern: /\b(?:invalid configuration|error parsing (?:config|ya?ml)|yaml syntax error|configuration file not found|config validation failed)\b/i, confidence: "high", advice: "Validate the configuration and required inputs against the selected CI schema." },
-  { id: "compiler-error", category: "compilation", pattern: /\b(?:fatal error:|compilation (?:failed|error)|cannot find symbol|error TS\d{4}:|undefined reference to|unresolved reference:)/i, confidence: "moderate", advice: "Inspect the first compiler diagnostic and its referenced source location." },
+  { id: "compiler-error", category: "compilation", pattern: /\b(?:fatal error:|compilation (?:failed|error)|cannot find symbol|error TS\d{4,5}:|undefined reference to|unresolved reference:)/i, confidence: "moderate", advice: "Inspect the first compiler diagnostic and its referenced source location." },
   { id: "test-failure", category: "test", pattern: /\b(?:AssertionError|assertion failed|test suite failed|[1-9]\d* tests? failed|[1-9]\d* failed tests?)\b|\bFAILURES!!!/i, confidence: "moderate", advice: "Review the failing test and its structured report; distinguish test failure from setup failure." },
   { id: "network-failure", category: "network", pattern: /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|could not resolve host|connection timed out|TLS handshake failed)\b/i, confidence: "moderate", advice: "Check provider connectivity, DNS, TLS and service availability within the authorized environment." },
   { id: "resource-exhaustion", category: "resource", pattern: /\b(?:out of memory|no space left on device|ENOSPC|OOMKilled|heap limit allocation failed|memory limit exceeded)\b/i, confidence: "high", advice: "Inspect runner resource measurements, disk usage and configured memory limits." },
@@ -38,7 +38,7 @@ type CausalHypothesis = { candidate_fingerprint: string; potential_secondary_fin
 // The matched text is constrained by the enumerated rule vocabulary. Normalize
 // variable counts, retain only allowlisted TypeScript and HTTP codes.
 function signatureFor(rule: Rule, match: string): string {
-  const compilerCode = /^error TS(\d{4}):$/i.exec(match);
+  const compilerCode = /^error TS(\d{4,5}):$/i.exec(match);
   if (rule.id === "compiler-error" && compilerCode) return "ts" + compilerCode[1];
   const httpStatus=/^HTTP (401|403)$/i.exec(match);
   if(rule.id==="access-denied" && httpStatus)return "http"+httpStatus[1];
@@ -52,6 +52,42 @@ function validSource(s: LogExcerpt,combined:boolean): boolean {
     Number.isSafeInteger(s.stepNumber) && s.stepNumber >= 0 &&
     (s.execution === undefined || (Number.isSafeInteger(s.execution) && s.execution >= 0)) &&
     (s.stream === "stdout" || s.stream === "stderr") && typeof s.text === "string";
+}
+// Strip terminal command payload for rule matching only. Keep the original
+// physical excerpt line number as the evidence coordinate. Unlike the full
+// normalized log transport, OSC can span physical lines here without merging
+// their coordinates. Unknown or malformed commands make the remaining source
+// uncertain rather than exposing their payload as diagnostic findings.
+function visibleDiagnosticLine(raw:string,initial:"plain"|"osc"):{
+  text:string;next:"plain"|"osc";
+}|null {
+  let state:"plain"|"escape"|"csi"|"osc"|"osc_escape"=initial;
+  let visible="";
+  for(let i=0;i<raw.length;i++){
+    const ch=raw[i];
+    if(state==="plain"){
+      if(ch==="\x1b")state="escape";
+      else if(ch==="\x9b")state="csi";
+      else if(ch==="\x9d")state="osc";
+      else if(["\x90","\x98","\x9e","\x9f"].includes(ch))return null;
+      else if(ch!=="\x9c")visible+=ch;
+    }else if(state==="escape"){
+      if(ch==="[")state="csi";
+      else if(ch==="]")state="osc";
+      else return null;
+    }else if(state==="csi"){
+      const code=ch.charCodeAt(0);
+      if(code>=0x40&&code<=0x7e)state="plain";
+      else if(code<0x20||code>0x3f)return null;
+    }else if(state==="osc"){
+      if(ch==="\x07"||ch==="\x9c")state="plain";
+      else if(ch==="\x1b")state="osc_escape";
+    }else{
+      if(ch!=="\\")return null;
+      state="plain";
+    }
+  }
+  return state==="plain"||state==="osc"?{text:visible,next:state}:null;
 }
 export function analyzeDiagnosticExcerpts(excerpts: readonly DiagnosticLogExcerpt[], inputIncomplete: boolean) {return analyzeExcerpts(excerpts,inputIncomplete,false);}
 export function analyzeGithubCombinedExcerpts(excerpts:readonly GithubCombinedLogExcerpt[],inputIncomplete:boolean){return analyzeExcerpts(excerpts,inputIncomplete,true);}
@@ -83,12 +119,18 @@ function analyzeExcerpts(excerpts:readonly LogExcerpt[],inputIncomplete:boolean,
     const clippedSuffix = (source.truncated || source.text.length > MAX_CHARS) && !endedLine;
     if (lines.length > MAX_LINES) incomplete = true;
     let matched = false;
+    let terminal:"plain"|"osc"="plain";
     const firstEvidence = new Map<string,{category: DiagnosticCategory;evidence: Evidence}>();
     for (let i = 0; i < Math.min(lines.length, MAX_LINES); i++) {
       // Do not classify a line whose suffix is missing because the source was clipped.
       if (clippedSuffix && i === lines.length - 1) { incomplete = true; continue; }
+      // Even if an overlong line is excluded from matching, observe its
+      // terminal state to avoid treating a later command continuation as text.
+      const display=visibleDiagnosticLine(lines[i],terminal);
+      if(!display){incomplete=true;break;}
+      terminal=display.next;
       if (lines[i].length > MAX_LINE_CHARS) { incomplete = true; continue; }
-      const line = lines[i].replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+      const line=display.text;
       linesInspected++;
       for (const rule of RULES) {
         const match = rule.pattern.exec(line);
@@ -117,6 +159,7 @@ function analyzeExcerpts(excerpts:readonly LogExcerpt[],inputIncomplete:boolean,
         finding.evidence.push(evidence);
       }
     }
+    if(terminal!=="plain")incomplete=true;
     if (!matched) unmatchedSources++;
     // Chronology is comparable only within one excerpt, not across stdout/stderr
     // or jobs. A preceding environment/dependency error may explain a later

@@ -273,6 +273,18 @@ describe("run analysis transport projection",()=>{
     expect(compare(withPair(pair)).pairs[0]).toMatchObject({beforeDuration:1000,afterDuration:2000,duration:1000});
     expect(compare(withPair({...pair,baseline_duration_ms:null,delta_duration_ms:null})).pairs[0]).toMatchObject({beforeDuration:null,afterDuration:2000,duration:null});
     for(const bad of [{...pair,baseline_duration_ms:-1},{...pair,current_duration_ms:2.5},{...pair,delta_duration_ms:999},{...pair,baseline_duration_ms:null}])expect(()=>compare(withPair(bad))).toThrow();
+    const oldCounts={total:6,passed:4,failed:2,skipped:0,unknown:0},newCounts={total:7,passed:6,failed:1,skipped:0,unknown:0};
+    const observed={baseline:oldCounts,current:newCounts,delta_failed:-1,delta_total:1};
+    expect(compare(withPair({...pair,observed_test_records:observed})).pairs[0].failed).toBe(-1);
+    for(const bad of [
+      {...observed,delta_failed:99},
+      {...observed,delta_total:99},
+      {...observed,current:{...newCounts,total:999}},
+      {...observed,baseline:{...oldCounts,passed:-1,failed:7}},
+      {...observed,current:{total:0,passed:0,failed:0,skipped:0,unknown:0},delta_failed:-2,delta_total:-6},
+      {...observed,baseline:{...oldCounts,unknown:0.5}}
+    ])expect(()=>compare(withPair({...pair,observed_test_records:bad}))).toThrow("invalid");
+    expect(()=>compare({...c,job_comparison:{...c.job_comparison,pairs:[pair,{...pair,job_name:"Different display name"}]}})).toThrow("invalid");
     expect(compare(c).findings[0].status).toBe("current_unknown");
     expect(compare(c).incomplete).toBe(true);
     expect(compare(c).findings[0].baselineEvidence[0]).toMatchObject({run_id:jobId,step_num:2,stream:"stderr"});

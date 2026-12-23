@@ -65,6 +65,9 @@ export interface CiJob {
   startedAt?: string;
   completedAt?: string;
   steps?: CiJobStep[];
+  /** A known empty execution or contradiction with declared parallelism.
+   * Absence does not independently certify original provider step inventory. */
+  stepsInventoryIncomplete?: true;
 }
 
 export interface CiLogOutput {
@@ -105,6 +108,8 @@ export interface CiArtifactContent {
   content: string;
   truncated: boolean;
   execution?: number;
+  /** Raw observed bytes, not the re-encoded display string length. */
+  sourceBytesRead?: number;
 }
 
 /**

@@ -20,11 +20,15 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
     if(!record(run)||typeof run.id!=="string"||!uuid.test(run.id)||run.projectId!==projectId||seen.has(run.id))throw new Error("Invalid or duplicate run identity.");
     seen.add(run.id);
   }
+  var status=function(s){return ["success","succeeded","failed","failure","running","created","pending","queued","started","canceled","cancelled","on_hold","not_run"].includes(s)?s:"unknown";};
   var failed=items.filter(function(run){return run.status==="failed"||run.status==="failure";});
   var notRunCount=items.filter(function(run){return run.status==="not_run";}).length;
+  // An ended phase, missing status or unknown provider value cannot prove a
+  // run is not failed. Do not fetch a guessed diagnostic, or claim completeness.
+  var unclassifiedStatusCount=items.filter(function(run){return status(run.status)==="unknown";}).length;
   var diagnostics=[];
   var stopped=false;
-  var partial=false;
+  var partial=unclassifiedStatusCount>0;
   if(profile!=="summary"){
     for(var run of failed.slice(0,3)){
       check();
@@ -39,7 +43,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
         // observations, but do not claim a coherent failed-run export.
         var observedStatus=data.run?.status;
         var statusRelation=["failed","failure"].includes(observedStatus)?"consistent":
-          ["success","succeeded","running","created","pending","queued","started","canceled","cancelled","on_hold","not_run"].includes(observedStatus)?"changed":"unverified";
+          status(observedStatus)!=="unknown"?"changed":"unverified";
         diagnostics.push({run_id:run.id,report:data,...(statusRelation==="consistent"?{}:{run_status_relation:statusRelation})});
         if(statusRelation!=="consistent"||data.response_truncated===true||data.diagnostics_summary?.incomplete!==false||data.network_budget?.limit_reached===true)partial=true;
         if(profile==="intelligent"&&(data.intelligent_diagnostics?.analysis_version!==1||
@@ -59,23 +63,24 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
     bearer_token_included:false,test_summary_count_scope:"observed_records"};
   if(profile==="summary"){
     // Allowlist only identity and known status fields, omit commit text, raw logs, artifacts and events.
-    var status=function(s){return ["success","succeeded","failed","failure","running","created","pending","canceled","cancelled","on_hold","not_run","unknown"].includes(s)?s:"unknown";};
     var safeRuns=items.map(function(r){return {id:r.id,projectId:projectId,status:status(r.status),
       ...(typeof r.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)?{commitSha:r.commitSha}:{}),
       ...(typeof r.createdAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(r.createdAt)?{createdAt:r.createdAt}:{})};});
     report={service:"znect-ci-bridge",report_version:1,data_trust:"untrusted_ci_output",provider:"circleci",permissions:"read-only",
-      project:{id:projectId},connection:{id:connectionId},runs:{items:safeRuns,returned:safeRuns.length,failed_count:failed.length,not_run_count:notRunCount},
-      completeness:{runs_limited:report.completeness.runs_limited!==false,events_available:false,events_omitted:true,diagnostics_omitted:true,diagnostics_scope:"none",not_run_diagnostics_omitted:notRunCount,export_complete:false}};
+      project:{id:projectId},connection:{id:connectionId},runs:{items:safeRuns,returned:safeRuns.length,failed_count:failed.length,not_run_count:notRunCount,unclassified_status_count:unclassifiedStatusCount},
+      completeness:{runs_limited:report.completeness.runs_limited!==false,events_available:false,events_omitted:true,diagnostics_omitted:true,diagnostics_scope:"none",not_run_diagnostics_omitted:notRunCount,unclassified_status_count:unclassifiedStatusCount,export_complete:false}};
   }else{
     report.diagnostics=diagnostics;
     // This profile deliberately fetches failed-run diagnostics only. A
     // not_run pipeline is not a failed executed job; disclose the omission
     // without reclassifying the requested observed scope as incomplete.
     report.runs.not_run_count=notRunCount;
+    report.runs.unclassified_status_count=unclassifiedStatusCount;
+    report.completeness.unclassified_status_count=unclassifiedStatusCount;
     report.completeness.diagnostics_scope="failed_runs_only";
     report.completeness.not_run_diagnostics_omitted=notRunCount;
     var returned=diagnostics.filter(function(item){return !!item.report;}).length;
-    report.completeness.diagnostics_included=returned===failed.length;
+    report.completeness.diagnostics_included=returned===failed.length&&unclassifiedStatusCount===0;
     report.completeness.diagnostics_returned=returned;
     report.completeness.diagnostics_limited=failed.length>3;
     report.completeness.diagnostics_partial=partial;
@@ -128,6 +133,12 @@ function prepareCompactPreview(data,project,connection,run,previous){
     if(same){if(!previous||Object.prototype.hasOwnProperty.call(data,key)||!previous[key])fail();full[key]=previous[key];}
     else if(!data[key]||typeof data[key]!=="object"||Array.isArray(data[key]))fail();
   }
+  // A delta's unchanged sections are still evidence from its reconstructed
+  // report. Never preview/save a complete receipt contradicted by that evidence
+  // or an explicitly exhausted current request budget.
+  if(data.completeness.incomplete===false&&
+     (full.diagnostics_summary.incomplete!==false||full.intelligent_diagnostics.coverage?.incomplete!==false||
+      data.network_budget?.limit_reached===true||data.network_budget?.upstream_rate_limited===true))fail();
   var serialized=JSON.stringify(data,null,2),bytes=new TextEncoder().encode(serialized).length;
   if(bytes>600000)fail();
   return {serialized:serialized,bytes:bytes,complete:!data.completeness.incomplete,profile:data.delivery==="delta"?"delta":"compact",checkpoint:data.checkpoint,baseline:previous?.checkpoint||null,unchanged:unchanged.length,full:full};
@@ -164,14 +175,24 @@ async function verifiedFullRunBlob(response,scope,current,signal){
   var reader,ended=false;
   try{
     check();
-    var h=k=>response.headers.get("x-znect-report-"+k),sizeText=h("bytes"),size=Number(sizeText),digest=h("sha256");
+    var h=k=>response.headers.get("x-znect-report-"+k),sizeText=h("bytes"),size=Number(sizeText),digest=h("sha256"),length=response.headers.get("content-length");
     if(response.status!==200||response.redirected||!response.body||!/^application\/octet-stream(?:\s*;|$)/i.test(response.headers.get("content-type")||"")||
       h("format")!=="observed-run-export-v1"||h("project")!==scope.project||h("connection")!==scope.connection||h("run")!==scope.run||
       !/^[1-9]\d*$/.test(sizeText||"")||!Number.isSafeInteger(size)||size>64*1024*1024||!/[a-f0-9]{64}/.test(digest||"")||digest.length!==64||
-      response.headers.has("content-range")||(response.headers.get("content-encoding")&&!/^identity$/i.test(response.headers.get("content-encoding"))))fail();
+      response.headers.has("content-range")||(response.headers.get("content-encoding")&&!/^identity$/i.test(response.headers.get("content-encoding")))||
+      (length!==null&&(!/^(?:0|[1-9]\d*)$/.test(length)||Number(length)!==size)))fail();
     var bytes=new Uint8Array(size),offset=0;
     reader=response.body.getReader();
-    for(;;){check();var part=await reader.read();check();if(part.done){ended=true;break;}if(!(part.value instanceof Uint8Array)||part.value.length>size-offset)fail();bytes.set(part.value,offset);offset+=part.value.length;}
+    // A stalled body reader must not retain an export after the owner has
+    // cancelled or the request deadline has expired, even if the body ignores
+    // its original fetch signal. Do not await best-effort cleanup.
+    var readNext=()=>new Promise((resolve,reject)=>{
+      var stop=()=>{signal.removeEventListener("abort",stop);reject(Error("Full report cancelled."));};
+      if(signal.aborted){stop();return;}
+      signal.addEventListener("abort",stop,{once:true});
+      reader.read().then(part=>{signal.removeEventListener("abort",stop);resolve(part);},error=>{signal.removeEventListener("abort",stop);reject(error);});
+    });
+    for(;;){check();var part=await readNext();check();if(part.done){ended=true;break;}if(!(part.value instanceof Uint8Array)||part.value.length>size-offset)fail();bytes.set(part.value,offset);offset+=part.value.length;}
     if(offset!==size)fail();
     var hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
     check();if(hash!==digest)fail();

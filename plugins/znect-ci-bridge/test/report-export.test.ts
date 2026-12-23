@@ -118,6 +118,25 @@ describe("reviewed report preview metadata and compact delivery",()=>{
    expect(result).toMatchObject({profile:"delta",baseline:full.checkpoint,unchanged:1});
    expect(snapshot.full.intelligent_diagnostics.findings).toEqual([]);
  });
+ it("does not export an allegedly complete compact receipt with incomplete reconstructed evidence",()=>{
+   const base=compactFixture(),valid={...base,diagnostics_summary:{incomplete:false},intelligent_diagnostics:{findings:[],coverage:{incomplete:false}},completeness:{...base.completeness,incomplete:false},network_budget:{limit_reached:false,upstream_rate_limited:false}};
+   expect(compact(valid,"forge","circle",id).complete).toBe(true);
+   for(const patch of [
+     {diagnostics_summary:{incomplete:true}},
+     {diagnostics_summary:{}},
+     {intelligent_diagnostics:{findings:[],coverage:{incomplete:true}}},
+     {intelligent_diagnostics:{findings:[]}},
+     {network_budget:{limit_reached:true}},
+     {network_budget:{upstream_rate_limited:true}}
+   ])expect(()=>compact({...valid,...patch},"forge","circle",id)).toThrow("invalid");
+   const partial={...valid,diagnostics_summary:{incomplete:true},completeness:{...valid.completeness,incomplete:true}};
+   const prior=compact(partial,"forge","circle",id).full;
+   const {diagnostics_summary,...deltaBase}=valid;
+   const delta={...deltaBase,delivery:"delta",checkpoint:"v1."+hash("a")+"."+hash("b")+"."+hash("d"),unchanged_sections:["diagnostics_summary"]};
+   expect(()=>compact(delta,"forge","circle",id,prior)).toThrow("invalid");
+   const goodPrior=compact(valid,"forge","circle",id).full;
+   expect(compact(delta,"forge","circle",id,goodPrior).complete).toBe(true);
+ });
  it("rejects foreign scopes, missing baseline, contradictory hashes and ambiguous sections",()=>{
    const full=compactFixture(),snapshot=compact(full,"forge","circle",id).full;
    const {diagnostics_summary,...deltaBase}=full;
@@ -181,6 +200,30 @@ describe("verified exact-run browser file handoff",()=>{
   const f=await fixture(),blob=await receive(f.response,scope,()=>true,new AbortController().signal);
   expect(blob.size).toBe(f.bytes.length);expect(new Uint8Array(await blob.arrayBuffer())).toEqual(f.bytes);
   for(const mode of ["foreign","digest","short","overflow"]){const x=await fixture(mode);await expect(receive(x.response,scope,()=>true,new AbortController().signal)).rejects.toThrow("verification failed");}
+ });
+ it("requires any supplied HTTP Content-Length to agree with the exact report receipt before allocation/read",async()=>{
+  for(const mode of ["smaller","larger","duplicate","leading-zero"]){
+   const f=await fixture(),headers=new Headers(f.response.headers);let pulls=0,cancels=0;
+   const size=f.bytes.length;headers.set("content-length",mode==="smaller"?String(size-1):mode==="larger"?String(size+1):mode==="duplicate"?size+", "+size:"0"+size);
+   const response=new Response(new ReadableStream({pull(c){pulls++;c.enqueue(f.bytes);c.close();},cancel(){cancels++;}},{highWaterMark:0}),{headers});
+   await expect(receive(response,scope,()=>true,new AbortController().signal)).rejects.toThrow("verification failed");
+   expect(pulls).toBe(0);expect(cancels).toBe(1);
+  }
+  const f=await fixture(),headers=new Headers(f.response.headers);headers.set("content-length",String(f.bytes.length));
+  const blob=await receive(new Response(f.bytes,{headers}),scope,()=>true,new AbortController().signal);
+  expect(new Uint8Array(await blob.arrayBuffer())).toEqual(f.bytes);
+ });
+ it("cancels a stalled report body even when its transport never observes the signal",async()=>{
+  const f=await fixture();let pulls=0,cancels=0,readStarted:()=>void=()=>{};
+  const ready=new Promise<void>(resolve=>{readStarted=resolve;});
+  const response=new Response(new ReadableStream({pull(){pulls++;readStarted();return new Promise<void>(()=>{});},cancel(){cancels++;}},{highWaterMark:0}),{headers:f.response.headers});
+  const stop=new AbortController(),operation=receive(response,scope,()=>true,stop.signal);
+  await ready;stop.abort();
+  let timer:ReturnType<typeof setTimeout>;
+  const deadline=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("stalled report read did not cancel")),40);});
+  try{await expect(Promise.race([operation,deadline])).rejects.toThrow("Full report cancelled.");}
+  finally{clearTimeout(timer!);}
+  expect(pulls).toBe(1);expect(cancels).toBe(1);expect(response.body?.locked).toBe(false);
  });
  it("refuses stale scope and cancelled session",async()=>{
   const f=await fixture();await expect(receive(f.response,scope,()=>false,new AbortController().signal)).rejects.toThrow("cancelled");
@@ -272,5 +315,52 @@ describe("reviewed diagnostic run status observations",()=>{
   const result=await prepare(read,"forge","circle","diagnostic",()=>true);
   expect(result.complete).toBe(true);
   expect(read).toHaveBeenCalledTimes(3);
+ });
+});
+
+describe("reviewed exports with unclassified run outcomes",()=>{
+ it.each(["unknown","ended",undefined,"provider_new_outcome"])(
+  "does not claim complete failed-run diagnostics when a list outcome is unclassified: %s",async(status)=>{
+   const initial=base();
+   const rawRun={...initial.runs.items[0],status};
+   const read=vi.fn(async(path:string)=>path.includes("/report?")?
+    {...initial,runs:{...initial.runs,items:[rawRun,initial.runs.items[1]]}}:detail(id2));
+   const result=await prepare(read,"forge","circle","diagnostic",()=>true),report=JSON.parse(result.serialized);
+   expect(read).toHaveBeenCalledTimes(2);
+   expect(read.mock.calls[1][0]).toContain(id2);
+   expect(report.diagnostics.map((item:any)=>item.run_id)).toEqual([id2]);
+   expect(result.complete).toBe(false);
+   expect(report.runs.unclassified_status_count).toBe(1);
+   expect(report.completeness).toMatchObject({
+    unclassified_status_count:1,diagnostics_included:false,diagnostics_returned:1,
+    diagnostics_partial:true,export_complete:false
+   });
+  });
+ it("does not fetch an arbitrary diagnostic for unknown outcomes even under an intelligent profile",async()=>{
+  const initial=base();initial.runs.items[0].status="ended";initial.runs.items[1].status="unknown";
+  const read=vi.fn(async()=>initial);
+  const result=await prepare(read,"forge","circle","intelligent",()=>true),report=JSON.parse(result.serialized);
+  expect(read).toHaveBeenCalledTimes(1);expect(result.diagnostics).toBe(0);
+  expect(result.complete).toBe(false);
+  expect(report.completeness).toMatchObject({unclassified_status_count:2,diagnostics_included:false,diagnostics_partial:true,export_complete:false});
+ });
+ it("preserves recognized active states without reclassifying them as unknown or failed",async()=>{
+  const initial=base();initial.runs.items[0].status="queued";initial.runs.items[1].status="started";
+  const read=vi.fn(async()=>initial);
+  const summary=await prepare(read,"forge","circle","summary",()=>true);
+  expect(JSON.parse(summary.serialized).runs.items.map((run:any)=>run.status)).toEqual(["queued","started"]);
+  expect(JSON.parse(summary.serialized).runs).toMatchObject({
+   unclassified_status_count:0,failed_count:0,items:[{status:"queued"},{status:"started"}]
+  });
+  const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+  expect(result.complete).toBe(true);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(result.serialized).completeness).toMatchObject({unclassified_status_count:0,diagnostics_included:true,diagnostics_partial:false});
+ });
+ it("summary represents unknown outcomes as unknown and discloses their count",async()=>{
+  const initial=base();initial.runs.items[0].status="ended";initial.runs.items[1].status="not_run";
+  const result=await prepare(async()=>initial,"forge","circle","summary",()=>true),report=JSON.parse(result.serialized);
+  expect(report.runs).toMatchObject({unclassified_status_count:1,not_run_count:1,failed_count:0,items:[{status:"unknown"},{status:"not_run"}]});
+  expect(report.completeness).toMatchObject({unclassified_status_count:1,diagnostics_omitted:true,export_complete:false});
  });
 });

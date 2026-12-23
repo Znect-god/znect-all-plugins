@@ -224,6 +224,18 @@ describe("readBoundedJson", () => {
     await expect(readBoundedJson(new Response('{"ok":true}'), 64)).resolves.toEqual({ ok: true });
   });
 
+  it.each([
+    '{"status":"failed","status":"success"}',
+    '{"data":{"id":"foreign","i\\u0064":"expected"}}',
+    '{"data":[{"result":{"status":"failed","status":"success"}}]}'
+  ])("rejects ambiguous repeated provider metadata members without exposing contents: %s", async(raw)=>{
+    await expect(readBoundedJson(new Response(raw),1024)).rejects.toThrow("CircleCI API returned invalid JSON.");
+  });
+  it("preserves separate nested object fields and escaped text",async()=>{
+    const expected={data:[{id:"first"},{id:"second"}],message:'{ "a": [] }'};
+    await expect(readBoundedJson(new Response(JSON.stringify(expected)),1024)).resolves.toEqual(expected);
+  });
+
   it("rejects oversized and malformed JSON without exposing response contents", async () => {
     await expect(readBoundedJson(new Response('"123456789"'), 4)).rejects.toThrow(
       "CircleCI API response exceeded the configured size limit."
@@ -579,4 +591,44 @@ describe("bounded ordinary response body and cleanup deadline", () => {
     await expect(readBoundedText(response, 20, b)).rejects.toThrow(/^Provider response could not be read safely\.$/);
     expect(response.body?.locked).toBe(false);
   });
+});
+
+describe("bounded structured UTF-8 evidence", () => {
+  const withByte = (prefix: string, byte: number, suffix: string) => new Response(Uint8Array.from([
+    ...new TextEncoder().encode(prefix), byte, ...new TextEncoder().encode(suffix)
+  ]));
+  it("rejects malformed UTF-8 inside otherwise parseable JSON string data", async () => {
+    await expect(readBoundedJson(withByte('{"name":"a', 0xFF, 'b"}'), 128))
+      .rejects.toThrow("CircleCI API returned invalid JSON.");
+  });
+  it("preserves an actual encoded replacement codepoint rather than treating it as malformed bytes", async () => {
+    await expect(readBoundedJson(new Response('{"name":"a\uFFFDb"}'),128)).resolves.toEqual({name:"a\uFFFDb"});
+  });
+  it("does not fabricate a replacement character for a truncated multibyte tail in structured text",async()=>{
+    await expect(readBoundedText(new Response("abcé"),4,undefined,true)).resolves.toEqual({text:"abc",truncated:true});
+  });
+  it("rejects an invalid byte in the observed structured prefix, even if the body is truncated",async()=>{
+    await expect(readBoundedText(withByte('a',0xFF,'rest'),3,undefined,true))
+      .rejects.toThrow("Provider response contains invalid UTF-8.");
+  });
+  it("keeps lossy text display for arbitrary provider logs unchanged",async()=>{
+    await expect(readBoundedText(withByte('a',0xFF,'b'),128)).resolves.toEqual({text:"a\uFFFDb",truncated:false});
+  });
+});
+
+it("reports the exact consumed byte count after a structured provider stream fails",async()=>{
+ let pulls=0;
+ const response=new Response(new ReadableStream<Uint8Array>({
+  pull(c){if(pulls++===0)c.enqueue(new Uint8Array(300));else c.error(Error("synthetic private transport detail"));}
+ },{highWaterMark:0}));
+ const b=new NetworkBudget({requests:5,bytes:1024,ms:1000});
+ try{
+  await readBoundedText(response,1000,b,true);
+  expect.fail("expected the provider read failure");
+ }catch(error){
+  expect(error).toMatchObject({message:"Provider response could not be read safely.",kind:"transport",sourceBytesRead:300});
+  expect(String(error)).not.toContain("synthetic private transport detail");
+ }
+ expect(b.snapshot()).toMatchObject({buffered_bytes:300});
+ expect(response.body?.locked).toBe(false);
 });

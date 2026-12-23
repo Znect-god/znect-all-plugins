@@ -4,11 +4,22 @@
 // provider requests or execution permissions. The owner wrapper remains separate.
 import {createHash} from "node:crypto";
 import {Buffer} from "node:buffer";
+import {blankJsonlLine,parseStructuredJsonlRecord} from "./report-json.mjs";
 const MAX=384*1024;
 const sha=x=>createHash("sha256").update(x).digest("hex");
 const updateText=(h,s)=>{for(let i=0;i<s.length;){let end=Math.min(i+32768,s.length);if(end<s.length&&s.charCodeAt(end)>=0xdc00&&s.charCodeAt(end)<=0xdfff)end--;h.update(s.slice(i,end));i=end;}return h;};
 const shaText=s=>updateText(createHash("sha256"),s).digest("hex");
 const rec=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+// The scoped tests endpoint is bounded to 40,000 UTF-16 units. A matching
+// digest cannot establish the JSONL format of its observed records.
+const validObservedTestJsonl=value=>{
+ if(typeof value!=="string"||value.length>40000||!value.isWellFormed())return false;
+ for(const raw of value.split(/\r?\n/)){
+  if(blankJsonlLine(raw))continue;
+  try{if(!rec(parseStructuredJsonlRecord(raw)))return false;}catch{return false;}
+ }
+ return true;
+};
 // A correct digest alone cannot establish that the text is normalized.
 const rawLogControls=s=>/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(s);
 // Match the safe artifact catalog projection: metadata is not authority to
@@ -57,6 +68,9 @@ export async function collectObservedRun({scope:scopeBase,selected,read,active,k
  for(const j of jobs){
   const detail=await scoped(j,""),v=detail.job;
   need(v?.id===j.job_id&&v.projectId===projectId&&v.workflowId===j.workflow_id&&(v.runId===undefined||v.runId===runId)&&Array.isArray(v.steps)&&v.steps.length>0&&typeof v.status==="string","sealed_job_identity");
+  // An explicitly incomplete parallel execution inventory cannot support
+  // a complete report, even though its populated rows expose usable logs.
+  need(v.stepsInventoryIncomplete===undefined||v.stepsInventoryIncomplete===false,"sealed_step_inventory");
   const listedStatus=listedStatuses.get(j.job_id),detailStatus=jobStatusGroup(v.status);
   // A known changed outcome means the list/detail observations are not one
   // coherent snapshot. Stop before retrieving or committing its evidence.
@@ -105,7 +119,7 @@ export async function collectObservedRun({scope:scopeBase,selected,read,active,k
     item.actions.push(action);
    }
   }
-  const tests=await scoped(j,"tests",{max_chars:"40000"});need(tests.format==="jsonl"&&tests.truncated===false,"sealed_tests_incomplete");item.tests={format:tests.format,truncated:false,text:text(tests.results),sha256:sha(tests.results)};
+  const tests=await scoped(j,"tests",{max_chars:"40000"});need(tests.format==="jsonl"&&tests.truncated===false&&validObservedTestJsonl(tests.results),"sealed_tests_incomplete");item.tests={format:tests.format,truncated:false,text:text(tests.results),sha256:sha(tests.results)};
   const entries=[],ids=new Set(),paths=new Set();let offset=0,snapshot=null,total=null,catalogDone=false;
   for(let page=0;page<25;page++){
    const v=await scoped(j,"artifacts",{catalog_version:"2",catalog_limit:"40",catalog_offset:String(offset),...(snapshot?{catalog_snapshot:snapshot}:{})}),c=v.artifact_catalog;
@@ -163,7 +177,7 @@ export function verifyExportedRunReport(report,{origin,projectId,connectionId,ru
     need(!rawLogControls(value)&&l.observed_utf16_units===value.length&&shaText(value)===l.sha256&&updateText(createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(key)+"\0"),value).update("\0"+"0").digest("hex")===l.snapshot,bad);streams++;logicalRequests++; // One complete observed stream.
    }
   }
-  const t=j.tests;need(shape(t,["format","truncated","text","sha256"])&&t.format==="jsonl"&&t.truncated===false&&hex(t.sha256,64)&&shaText(text(t.text))===t.sha256,bad);
+  const t=j.tests;need(shape(t,["format","truncated","text","sha256"])&&t.format==="jsonl"&&t.truncated===false&&validObservedTestJsonl(t.text)&&hex(t.sha256,64)&&shaText(text(t.text))===t.sha256,bad);
   const a=j.artifacts;need(shape(a,["observed_count","entries","catalog_snapshot","contents_read","inventory_verified"])&&a.contents_read===false&&a.inventory_verified===true&&Array.isArray(a.entries)&&integer(a.observed_count,0,1000)&&a.observed_count===a.entries.length&&hex(a.catalog_snapshot,64),bad);
   const ids=new Set(),paths=new Set(),safe=[];
   // The v2 catalog is a deterministic slice of the verified sorted inventory:

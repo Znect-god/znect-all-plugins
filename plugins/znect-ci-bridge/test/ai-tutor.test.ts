@@ -1,6 +1,8 @@
 import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
 import {runInNewContext} from "node:vm";
+import {dirname,isAbsolute,join,relative,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
 import {AI_TUTOR_PANEL,AI_TUTOR_PROMPTS,AI_TUTOR_SCRIPT} from "../src/ai-tutor";
 import {publicLanding,publicDashboard} from "../src/public-ui";
 import {setupHtml,manageHtml} from "../src/setup-ui";
@@ -165,4 +167,51 @@ it("shows automatic-first guidance in actual Web, MCP and public onboarding with
  expect(visible(publicDashboard("web"))).toContain("Manual fallback — send a reviewed report yourself");
  expect(visible(publicDashboard("mcp"))).toContain("Optional — let a compatible AI read CI data");
  expect(visible(publicLanding())).toContain("This public page does not verify external ChatGPT OAuth authorization.");
+});
+
+describe("independent edition shared structured-evidence decoder staging",()=>{
+  // Execute the actual copy plan against a bounded recording filesystem. No
+  // dependency installation, package publication, or provider call is made.
+  const source=readFileSync(new URL("../scripts/stage-edition.mjs",import.meta.url),"utf8")
+    .replace(/^import .*$/gm,"").replaceAll("import.meta.url",JSON.stringify("file:///fixture-source/scripts/stage-edition.mjs"));
+  function plan(edition:string){
+    const copies:string[][]=[];
+    runInNewContext(source,{
+      cpSync:(a:string,b:string)=>copies.push([a,b]),existsSync:()=>false,mkdirSync:()=>{},
+      readFileSync:()=>"",realpathSync:(x:string)=>x,writeFileSync:()=>{},stageTechnologyDocs:()=>{},
+      dirname,isAbsolute,join,relative,resolve,fileURLToPath,URL,
+      process:{argv:["node","stage-edition.mjs",edition,"/fixture-output/"+edition]},console:{log:()=>{}}
+    });
+    return copies;
+  }
+  it.each(["standard","mcp"])("stages both shared decoder source and declaration exactly once: %s",edition=>{
+    const copies=plan(edition);
+    for(const file of ["report-json.mjs","report-json.d.mts"]){
+      expect(copies.filter(([src,dest])=>src==="/fixture-source/scripts/"+file&&dest==="/fixture-output/"+edition+"/scripts/"+file)).toHaveLength(1);
+    }
+    expect(copies.some(([src])=>src==="/fixture-source/scripts/observed-log-client.mjs")).toBe(edition==="standard");
+  });
+  it("verifies shared decoder equality independently from the Standard-only direct client layout",()=>{
+    const verifier=readFileSync(new URL("../scripts/verify-product.mjs",import.meta.url),"utf8");
+    const start=verifier.indexOf("const clients="),end=verifier.indexOf('for(const path of ["scripts/repair-contribution.mjs"',start);
+    expect(start).toBeGreaterThan(-1);expect(end).toBeGreaterThan(start);
+    const section=verifier.slice(start,end);
+    const files=new Set<string>();
+    for(const p of ["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","scripts/observed-run-report.mjs","scripts/run-report-client.mjs","documentation/FULL_RUN_REPORT.md","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md","scripts/report-json.mjs"]){
+      files.add(p);files.add("standard/"+p);
+    }
+    files.add("standard/scripts/report-json.d.mts");
+    files.add("mcp/scripts/report-json.mjs");files.add("mcp/scripts/report-json.d.mts");
+    const check=(inventory:Set<string>,different?:string)=>runInNewContext(section,{
+      files:inventory,root:"/fixture-product",join,
+      hash:(p:string)=>p===different?"b":"a",fail:(message:string)=>{throw Error(message);}
+    });
+    expect(()=>check(files)).not.toThrow();
+    for(const p of ["mcp/scripts/report-json.mjs","mcp/scripts/report-json.d.mts","standard/scripts/report-json.d.mts"]){
+      const missing=new Set(files);missing.delete(p);expect(()=>check(missing)).toThrow("layout mismatch");
+      expect(()=>check(files,"/fixture-product/"+p)).toThrow("edition mismatch");
+    }
+    const mixed=new Set(files);mixed.add("mcp/scripts/run-report-client.mjs");
+    expect(()=>check(mixed)).toThrow("Direct client layout mismatch");
+  });
 });

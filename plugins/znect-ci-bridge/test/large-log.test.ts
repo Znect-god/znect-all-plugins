@@ -64,6 +64,21 @@ describe("E3 internal v2 streaming normalization and projection",()=>{
     const body=JSON.stringify(a);for(const v of ["private-fixture-key","private-material","opaque-credential","folded-secret","Authorization: secret"])expect(body).not.toContain(v);
     expect(a.output).toContain("😀 [REDACTED]");
   });
+  it("removes C1 CSI/OSC commands, not just their control markers, across byte boundaries",()=>{
+    const raw="\u009d2;warning: hidden title\u009c\u009b31merror: actual\u009b0m\n\u009d8;;https://fixture.invalid\x1b\\link\u009d8;;\x07\n";
+    const expected="error: actual\nlink\n";
+    for(const chunk of [1,2,7,65536]){
+      const scanned=project(raw,"scan",chunk);
+      expect(scanned).toMatchObject({output:expected,observed_lines:2,observed_utf16_units:expected.length,diagnostic_matches:{error:{count:1,last_line:1}}});
+      expect(scanned.diagnostic_matches).not.toHaveProperty("warning");
+      const range=project(raw,"range",chunk),whole=createRelayWholeLogProjection(scope,env);
+      for(let i=0,bytes=enc.encode(raw);i<bytes.length;i+=chunk)whole.accept(bytes.subarray(i,i+chunk));
+      expect(range.output).toBe(expected);expect(whole.finish(false)).toMatchObject({text:expected,snapshot:range.snapshot});
+    }
+  });
+  it.each(["\u0090","\u0098","\u009e","\u009f"])("does not produce evidence from unsupported C1 command strings: %j",control=>{
+    expect(()=>project("visible\n"+control+"warning: hidden payload\u009c\n","scan",1)).toThrow("Unsupported terminal sequence");
+  });
   it("supports range continuation across surrogate boundaries and verifies snapshot/scope",()=>{
     const raw="x".repeat(255)+"😀\nsecond\nthird\n";
     const a=project(raw,"range",3,{maxChars:256});

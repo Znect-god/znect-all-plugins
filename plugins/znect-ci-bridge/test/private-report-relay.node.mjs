@@ -365,3 +365,48 @@ test("metadata-only diagnostic receipt preserves fixed changed-job-outcome reaso
  assert.equal(report.diagnostics_partial,true);assert.equal(item.status,"failed");assert.equal(item.job_detail_status,"job_outcome_changed");
  assert.deepEqual(item.failed_steps,[]);assert.deepEqual(item.error_signatures,[]);assert.equal(item.tests,null);
 });
+
+test("private relay retains coherent observed test counts and propagates incomplete summaries",()=>{
+ const base={count_scope:"observed_records",status:"available",total:3,passed:1,failed:1,skipped:0,unknown:1,incomplete:false};
+ for(const [summary,expectedPartial] of [
+  [base,false],
+  [{...base,status:"partial",incomplete:true},true],
+  [{...base,total:0,passed:0,failed:0,unknown:0,status:"empty"},false],
+  [{...base,total:0,passed:0,failed:0,unknown:0,status:"unavailable",incomplete:true},true]
+ ]){
+  const data=fixture();
+  data.workflows[0].failed_jobs[0].test_summary={...summary,raw_test_names:["private fixture data"]};
+  const report=buildPrivateReport(request,data);
+  assert.deepEqual(report.workflows[0].failed_jobs[0].tests,summary);
+  assert.equal(report.diagnostics_partial,expectedPartial);
+  assert.ok(!JSON.stringify(report).includes("private fixture data"));
+ }
+});
+
+test("private relay drops malformed explicit counts without losing verified job identity",()=>{
+ const base={count_scope:"observed_records",status:"available",total:3,passed:1,failed:1,skipped:0,unknown:1,incomplete:false};
+ const unusable=[
+  null,[],{...base,count_scope:"all_tests"},
+  {...base,total:4},{...base,total:-1},{...base,passed:1.5},
+  {...base,passed:"1"},{...base,unknown:undefined},{...base,unknown:1000001,total:1000003},
+  {...base,incomplete:undefined},{...base,incomplete:"false"},
+  {...base,status:"partial"},{...base,status:"unavailable"},{...base,status:"empty"},
+  {...base,status:"other"},{...base,incomplete:true},
+  {...base,total:0,passed:0,failed:0,unknown:0},
+  {...base,total:0,passed:0,failed:0,unknown:0,status:"partial",incomplete:true}
+ ];
+ for(const summary of unusable){
+  const data=fixture();data.workflows[0].failed_jobs[0].test_summary=summary;
+  const report=buildPrivateReport(request,data),item=report.workflows[0].failed_jobs[0];
+  assert.equal(item.tests,null,JSON.stringify(summary));
+  assert.equal(report.diagnostics_partial,true,JSON.stringify(summary));
+  assert.equal(item.id,job);assert.equal(item.status,"failed");
+  assert.equal(item.failed_steps[0].stage,"assemble_apk");
+ }
+});
+
+test("private relay keeps absent legacy test summary distinct from explicit malformed summary",()=>{
+ const report=buildPrivateReport(request,fixture());
+ assert.equal(report.workflows[0].failed_jobs[0].tests,null);
+ assert.equal(report.diagnostics_partial,false);
+});

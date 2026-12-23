@@ -38,6 +38,22 @@ export function parseCiBridgeManifest(raw: string): Record<string, unknown> {
   }
   let value: unknown;
   try { value = JSON.parse(raw); } catch { throw new Error("manifest_json_invalid"); }
+  // JSON.parse silently keeps the last occurrence of a member. The exact
+  // manifest must instead have one unambiguous value per decoded member name.
+  // Syntax is already validated above; scan string tokens and object boundaries
+  // without recursion, including escaped aliases of the same key.
+  const objectKeys: Set<string>[] = [];
+  for (const token of raw.matchAll(/"(?:[^"\\]|\\.)*"|[{}]/gs)) {
+    const text = token[0];
+    if (text === "{") objectKeys.push(new Set());
+    else if (text === "}") objectKeys.pop();
+    else if (/^[ \t\r\n]*:/.test(raw.slice(token.index! + text.length))) {
+      const keys = objectKeys[objectKeys.length - 1];
+      const key: string = JSON.parse(text);
+      if (keys.has(key)) throw new Error("manifest_duplicate_key");
+      keys.add(key);
+    }
+  }
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("manifest_shape_invalid");
   const m = value as Record<string, unknown>;
   const allowed = new Set([

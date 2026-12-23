@@ -862,3 +862,53 @@ describe("explicit jobs collection pagination contradiction",()=>{
   expect(fetchMock.mock.calls[0][0]).not.toContain("page%5B");
  });
 });
+
+describe("structured test report byte integrity",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ const malformed=(prefix:string,suffix:string)=>new Response(Uint8Array.from([
+  ...new TextEncoder().encode(prefix),0xFF,...new TextEncoder().encode(suffix)
+ ]));
+ it("rejects corrupted JSONL rather than manufacturing a new valid testcase name",async()=>{
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(malformed('{"name":"case-','","result":"success"}\n')));
+  await expect(getCircleCiJobTests("fixture",JOB_ID,1024)).rejects.toThrow("Provider response contains invalid UTF-8.");
+ });
+ it("retains complete JSONL records without manufacturing an invalid clipped final name",async()=>{
+  const prefix='{"name":"good","result":"success"}\n{"name":"';
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(new Response(prefix+'é","result":"success"}\n')));
+  await expect(getCircleCiJobTests("fixture",JOB_ID,new TextEncoder().encode(prefix).byteLength+1))
+    .resolves.toEqual({text:prefix,truncated:true});
+ });
+ it.each(["reports/junit.xml","test-results/suite.xml"])("refuses a corrupted structured JUnit artifact %s",async(path)=>{
+  const fetchMock=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:"fixture",attributes:{path,url:"https://s3.amazonaws.com/fixture/artifact"}}]}))
+    .mockResolvedValueOnce(malformed('<testsuite><testcase name="case-','"/></testsuite>'));
+  vi.stubGlobal("fetch",fetchMock);
+  await expect(getCircleCiJobArtifact("fixture",JOB_ID,path,1024)).rejects.toThrow("Provider response contains invalid UTF-8.");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+ });
+ it("keeps existing non-report text artifact display behavior",async()=>{
+  const path="reports/output.txt",fetchMock=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:"fixture",attributes:{path,url:"https://s3.amazonaws.com/fixture/artifact"}}]}))
+    .mockResolvedValueOnce(malformed("log-","-line"));
+  vi.stubGlobal("fetch",fetchMock);
+  await expect(getCircleCiJobArtifact("fixture",JOB_ID,path,1024)).resolves.toMatchObject({text:"log-\uFFFD-line",truncated:false});
+ });
+});
+
+describe("structured report exact artifact byte evidence",()=>{
+ afterEach(()=>vi.unstubAllGlobals());
+ const xml='<testsuite><testcase name="case-é"/></testsuite>',path="junit/results.xml";
+ const body=new TextEncoder().encode("\uFEFF"+xml);
+ const fixture=(size:number)=>vi.fn().mockResolvedValueOnce(Response.json({data:[{id:"fixture",attributes:{path,size,url:"https://s3.amazonaws.com/fixture/artifact"}}]}))
+   .mockResolvedValueOnce(new Response(body));
+ it.each([body.byteLength-1,body.byteLength+1])("rejects a complete JUnit body that disagrees with re-listed byte size %i",async(size)=>{
+  const fetchMock=fixture(size);vi.stubGlobal("fetch",fetchMock);
+  await expect(getCircleCiJobArtifact("fixture",JOB_ID,path,1024)).rejects.toThrow("Structured report byte count did not match the listed artifact.");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+ });
+ it("provides raw source byte count to the internal diagnostic adapter without changing the existing default return shape",async()=>{
+  vi.stubGlobal("fetch",fixture(body.byteLength));
+  await expect(getCircleCiJobArtifact("fixture",JOB_ID,path,1024,undefined,undefined,undefined,true))
+    .resolves.toEqual({path,text:xml,truncated:false,sourceBytesRead:body.byteLength});
+  vi.stubGlobal("fetch",fixture(body.byteLength));
+  await expect(getCircleCiJobArtifact("fixture",JOB_ID,path,1024)).resolves.toEqual({path,text:xml,truncated:false});
+ });
+});

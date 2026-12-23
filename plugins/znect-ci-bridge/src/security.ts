@@ -1,6 +1,7 @@
 import { CircleCiRateLimitError, DEFAULT_NETWORK_LIMITS, type NetworkBudget } from "./network-budget";
 import { githubActionsSecretValues } from "./github-actions-config.mjs";
 import { createHash } from "node:crypto";
+import { parseUniqueJson } from "../scripts/report-json.mjs";
 /** Normalize network failures so runtime internals and request details never reach callers. */
 export async function fetchWithSafeErrors(
   url: string,
@@ -293,19 +294,40 @@ export async function consumeBoundedBytes(
   }
 }
 
+export class StructuredEvidenceReadError extends Error {
+  constructor(readonly kind: "encoding" | "size" | "transport", readonly sourceBytesRead: number) {
+    super(kind === "encoding" ? "Provider response contains invalid UTF-8."
+      : kind === "size" ? "Structured report byte count did not match the listed artifact."
+      : "Provider response could not be read safely.");
+  }
+}
+
 export async function readBoundedText(
   response: Response,
   maxBytes: number,
-  budget?: NetworkBudget
+  budget?: NetworkBudget,
+  requireValidUtf8 = false
 ): Promise<{ text: string; truncated: boolean }> {
+  const { text, truncated } = await readBoundedTextWithCount(response, maxBytes, budget, requireValidUtf8);
+  return { text, truncated };
+}
+
+// The source byte count is deliberately internal evidence, separate from the
+// decoded text length (which can omit a UTF-8 BOM or clipped codepoint).
+export async function readBoundedTextWithCount(
+  response: Response,
+  maxBytes: number,
+  budget?: NetworkBudget,
+  requireValidUtf8 = false
+): Promise<{ text: string; truncated: boolean; sourceBytesRead: number }> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new Error("maxBytes must be a non-negative safe integer.");
   }
-  if (!response.body) return { text: "", truncated: false };
+  if (!response.body) return { text: "", truncated: false, sourceBytesRead: 0 };
   if (maxBytes === 0 || budget?.bytesRemaining() === 0) {
     if (maxBytes > 0) budget?.markByteLimit();
     await discardResponseBody(response);
-    return { text: "", truncated: true };
+    return { text: "", truncated: true, sourceBytesRead: 0 };
   }
 
   const reader = response.body.getReader();
@@ -346,7 +368,10 @@ export async function readBoundedText(
       total += value.byteLength;
     }
   } catch {
-    // A provider exception can include raw content or credentials.
+    // A provider exception can include raw content or credentials. The
+    // consumed byte count, not the exception or partial text, is safe for the
+    // structured report collector's independent aggregate budget.
+    if (requireValidUtf8) throw new StructuredEvidenceReadError("transport", total);
     throw Error("Provider response could not be read safely.");
   } finally {
     if (!ended) { try { void reader.cancel().catch(() => {}); } catch { /* best effort */ } }
@@ -359,7 +384,15 @@ export async function readBoundedText(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { text: new TextDecoder().decode(bytes), truncated };
+  if (!requireValidUtf8) return { text: new TextDecoder().decode(bytes), truncated, sourceBytesRead: total };
+  try {
+    // A clipped UTF-8 sequence at the exact byte cap is an unobserved suffix,
+    // not malformed upstream evidence. Invalid observed bytes must never be
+    // replaced with a new character inside a structured record identity.
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: truncated }), truncated, sourceBytesRead: total };
+  } catch {
+    throw new StructuredEvidenceReadError("encoding", total);
+  }
 }
 
 export function limitText(
@@ -443,12 +476,18 @@ export async function readBoundedJson<T>(
   maxBytes: number,
   budget?: NetworkBudget
 ): Promise<T> {
-  const bounded = await readBoundedText(response, maxBytes, budget);
+  let bounded: Awaited<ReturnType<typeof readBoundedText>>;
+  try {
+    bounded = await readBoundedText(response, maxBytes, budget, true);
+  } catch (error) {
+    if (error instanceof StructuredEvidenceReadError && error.kind === "encoding") throw new Error("CircleCI API returned invalid JSON.");
+    throw error;
+  }
   if (bounded.truncated) {
     throw new Error("CircleCI API response exceeded the configured size limit.");
   }
   try {
-    return JSON.parse(bounded.text) as T;
+    return parseUniqueJson(bounded.text) as T;
   } catch {
     throw new Error("CircleCI API returned invalid JSON.");
   }

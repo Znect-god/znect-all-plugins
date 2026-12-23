@@ -1034,6 +1034,11 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       let comparisonUniqueNames=true;
       let comparisonTestReads=0;
       let comparisonInventoryConflict=false;
+      let unclassifiedJobsObserved=0;
+      let unclassifiedActionsObserved=0;
+      const failureOutcomes=new Set(["failed","failure"]);
+      const nonFailureOutcomes=new Set(["success","succeeded","passed","running","started","created","queued","pending",
+        "canceled","cancelled","on_hold","not_run","skipped"]);
 
       for (const workflow of workflows.slice(0, 5)) {
         if(comparisonProjection){const n=workflow.name;if(!n||comparisonNames.has(n))comparisonUniqueNames=false;else comparisonNames.add(n);}
@@ -1056,7 +1061,12 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         const jobsTruncated = jobs.length > inspectedJobs.length;
         if (jobsTruncated) { jobLimitReached = true; }
         if(comparisonProjection||relaySample)for(const job of inspectedJobs)comparisonJobs.push(jobMetric(workflow,job));
-        const failedJobs = inspectedJobs.filter((job) => job.status === "failed" || job.status === "failure");
+        const failedJobs = inspectedJobs.filter((job) => failureOutcomes.has(job.status));
+        // Missing outcomes can fall back to a generic provider phase such as
+        // "completed". This is an observed job, but not proof it did not fail.
+        const unclassifiedJobs=inspectedJobs.filter(job=>!failureOutcomes.has(job.status)&&!nonFailureOutcomes.has(job.status)).length;
+        unclassifiedJobsObserved+=unclassifiedJobs;
+        if(unclassifiedJobs>0)reportDataIncomplete=true;
         const reports: Array<Record<string, unknown>> = [];
         for (const job of failedJobs) {
           if (failedJobAttempts >= 3) { failedJobLimitReached = true; break; }
@@ -1073,8 +1083,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             // outcome means its observations changed; do not attach logs or
             // tests to the former failure. Generic phases remain observable
             // but are not enough to certify the later failed outcome.
-            if (["success","succeeded","passed","running","started","created","queued","pending",
-              "canceled","cancelled","on_hold","not_run","skipped"].includes(details.status)) {
+            if (nonFailureOutcomes.has(details.status)) {
               if(comparisonProjection||relaySample)comparisonInventoryConflict=true;
               throw new Error("CircleCI job outcome changed after list observation.");
             }
@@ -1103,11 +1112,20 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             const actions = step.actions.filter(isSignificantFailedAction);
             return actions.length ? [{ name: step.name, execution: step.execution, actions }] : [];
           });
+          // A significant action whose only status is a generic phase may
+          // have failed. Keep known failed-action logs without claiming that
+          // the observed subset exhausts the possible failed actions.
+          const unclassifiedSignificantActions=(details.steps??[]).reduce((n,step)=>n+step.actions.filter(action=>
+            action.isInsignificant!==true&&!isSignificantFailedAction(action)&&
+            !nonFailureOutcomes.has(action.status??"")&&!nonFailureOutcomes.has(action.outcome??"")
+          ).length,0);
+          unclassifiedActionsObserved+=unclassifiedSignificantActions;
           const failedStepLogs: Array<Record<string, unknown>> = [];
-          // The provider omits steps when no execution actions were observed.
-          // Preserve other evidence, but do not claim log coverage or a known
-          // absence of significant failed actions for this failed job.
-          let failedStepLogsIncomplete = !(details.steps ?? []).some((step) => step.actions.length > 0);
+          // Empty or contradictory parallel execution observations are not
+          // exhaustive step evidence, even when another execution has actions.
+          // Preserve the known logs without inferring the missing ones.
+          let failedStepLogsIncomplete = details.stepsInventoryIncomplete===true||
+            unclassifiedSignificantActions>0||!(details.steps ?? []).some((step) => step.actions.length > 0);
           if (failedStepLogsIncomplete) reportDataIncomplete = true;
           for (const step of details.steps ?? []) {
             for (const action of step.actions) {
@@ -1204,6 +1222,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             job_detail_status: "available",
             ...(jobStatusUnverified?{job_status_relation:"unverified"}:{}),
             failed_steps: failedSteps,
+            unclassified_significant_actions_observed:unclassifiedSignificantActions,
             failed_step_logs: failedStepLogs,
             failed_step_logs_status: failedStepLogsStatus({
               failedActionsCount: failedSteps.reduce((count, step) => count + step.actions.length, 0),
@@ -1228,8 +1247,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           jobs_inspected: inspectedJobs.length,
           jobs_truncated: recovered?null:jobsTruncated,
           ...(recovered?{jobs_status:"partial",jobs_observed:recovered.jobs_observed}:{}),
-          failed_jobs_total: recovered||jobsTruncated ? null : failedJobs.length,
+          failed_jobs_total: recovered||jobsTruncated||unclassifiedJobs>0 ? null : failedJobs.length,
           failed_jobs_observed: failedJobs.length,
+          unclassified_jobs_observed: unclassifiedJobs,
           failed_jobs: reports
         });
       }
@@ -1284,7 +1304,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",
           reads_attempted:comparisonTestReads,
           records:comparisonInventoryConflict?[]:comparisonJobs.filter(m=>m.tests!==null&&["success","succeeded","passed"].includes(m.status)).map(m=>({workflow_id:m.workflow_id,job_id:m.job_id,counts:m.tests})),
-          inventory_incomplete:comparisonInventoryConflict||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached
+          inventory_incomplete:comparisonInventoryConflict||unclassifiedJobsObserved>0||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached
         }}:{}),
         ...(internalTarget ? {diagnostics_scope:"targeted_workflow",targeted_workflow_id:internalTarget.workflowId,
           ...(internalTarget.diagnosticProtocol?{diagnostic_protocol:internalTarget.diagnosticProtocol}:{}),
@@ -1303,7 +1323,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           reportArtifactLimitReached,
           logActionsInspected,
           logActionLimitReached
-        }),...(observed!==undefined?{workflows_total:null,workflows_observed:observed.length,workflows_truncated:null,jobs_truncated:null,incomplete:true}: {})},
+        }),unclassified_jobs_observed:unclassifiedJobsObserved,unclassified_significant_actions_observed:unclassifiedActionsObserved,...(observed!==undefined?{workflows_total:null,workflows_observed:observed.length,workflows_truncated:null,jobs_truncated:null,incomplete:true}: {})},
         limits: { max_workflows: 5, max_jobs_per_workflow: 40, max_failed_jobs_per_run: 3, max_failed_actions_with_logs_per_run: 3, max_report_artifacts_per_job: MAX_REPORT_ARTIFACTS_PER_JOB, max_report_bytes_per_job: MAX_REPORT_BYTES_PER_JOB }
       };
       if (!analysisEnabled) return boundedJson(redactedBoundedJson(payload, env, 120_000), 120_000);
@@ -1340,7 +1360,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
       }
       if(comparisonProjection){
         const metrics:ComparisonMetrics={jobs:comparisonJobs,workflow_names_unique:comparisonUniqueNames,
-          inventory_incomplete:comparisonInventoryConflict||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached,
+          inventory_incomplete:comparisonInventoryConflict||unclassifiedJobsObserved>0||observed!==undefined||workflows.length>5||workflowsInspected!==workflows.length||jobLimitReached,
           test_source:"circleci_jsonl_only"};
         // Internal projection avoids transporting raw logs or truncating evidence
         // solely because the original full diagnostic report is large.

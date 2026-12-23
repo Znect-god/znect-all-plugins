@@ -1,4 +1,5 @@
 import type { CiArtifact, CiArtifactContent, CiProjectScope, ReadOnlyCiProviderAdapter } from "./providers/contract";
+import { StructuredEvidenceReadError } from "./security";
 
 export const MAX_REPORT_ARTIFACTS_PER_JOB = 4;
 export const MAX_REPORT_BYTES_PER_JOB = 500_000;
@@ -79,7 +80,19 @@ export async function collectJobReportArtifacts(
       const report: CiArtifactContent = await adapter.getArtifact(
         scope, jobId, artifact.path, remainingBytes, artifact.execution
       );
-      const actualBytes = new TextEncoder().encode(report.content).byteLength;
+      const decodedBytes = new TextEncoder().encode(report.content).byteLength;
+      const observedBytes = report.sourceBytesRead;
+      if (observedBytes !== undefined && (!Number.isSafeInteger(observedBytes) || observedBytes < decodedBytes)) {
+        artifacts.push({
+          path: artifact.path,
+          ...(typeof artifact.size === "number" ? { size: artifact.size } : {}),
+          ...(typeof artifact.execution === "number" ? { execution: artifact.execution } : {}),
+          error: "Retrieved report returned an invalid source byte count."
+        });
+        incomplete = true;
+        break;
+      }
+      const actualBytes = observedBytes ?? decodedBytes;
       if (actualBytes > remainingBytes) {
         // The returned body already consumed the remaining budget. Stop
         // subsequent reads if the adapter violates its per-download contract.
@@ -108,6 +121,20 @@ export async function collectJobReportArtifacts(
         incomplete = true;
         continue;
       }
+      // Compare the initial inventory too; the subsequent scoped artifact
+      // selection may observe a changed provider listing at the same path.
+      // Re-encoding decoded text cannot establish exact source byte identity.
+      if (typeof artifact.size === "number" && (observedBytes === undefined ||
+          (report.truncated ? actualBytes > artifact.size : actualBytes !== artifact.size))) {
+        artifacts.push({
+          path: artifact.path,
+          size: artifact.size,
+          ...(typeof artifact.execution === "number" ? { execution: artifact.execution } : {}),
+          error: "Retrieved report byte count did not match the listed artifact."
+        });
+        incomplete = true;
+        continue;
+      }
       artifacts.push({
         path: artifact.path,
         ...(typeof artifact.size === "number" ? { size: artifact.size } : {}),
@@ -115,14 +142,26 @@ export async function collectJobReportArtifacts(
         content: report.content
       });
       if (report.truncated) incomplete = true;
-    } catch {
+    } catch (error) {
+      // Structured decoding and re-listed size failures can occur only after
+      // consuming provider bytes. Debit that observed count before collecting
+      // independent evidence. Never disclose upstream content or raw errors.
+      const observed = error instanceof StructuredEvidenceReadError ? error.sourceBytesRead : 0;
+      const invalidCount = !Number.isSafeInteger(observed) || observed < 0;
+      if (!invalidCount) remainingBytes -= observed;
       artifacts.push({
         path: artifact.path,
         ...(typeof artifact.size === "number" ? { size: artifact.size } : {}),
         ...(typeof artifact.execution === "number" ? { execution: artifact.execution } : {}),
-        error: "Unable to retrieve this report artifact."
+        error: error instanceof StructuredEvidenceReadError && error.kind === "size"
+          ? "Retrieved report byte count did not match the listed artifact."
+          : "Unable to retrieve this report artifact."
       });
       incomplete = true;
+      if (invalidCount || remainingBytes < 0) {
+        if (remainingBytes < 0) limitReached = true;
+        break;
+      }
     }
   }
 

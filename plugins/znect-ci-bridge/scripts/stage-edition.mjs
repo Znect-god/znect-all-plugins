@@ -22,6 +22,9 @@ function copy(source, target=source) {
 }
 mkdirSync(dest);
 for (const file of common) copy("src/"+file);
+// The bounded provider and structured test decoders are shared source
+// dependencies, not a Standard-only direct client.
+for(const name of ["report-json.mjs","report-json.d.mts"])copy("scripts/"+name);
 copy("editions/"+edition+"/package.json","package.json");
 copy("LICENSE.md");
 stageTechnologyDocs(root,dest);
@@ -39,7 +42,7 @@ writeFileSync(join(dest,"README.md"),"# Cibridge "+edition+" — independent pac
 const lock = "editions/"+edition+"/package-lock.json";
 if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
 if (edition === "standard") {
-  for(const name of ["observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs","observed-run-report.d.mts","report-json.mjs","report-json.d.mts"])copy("scripts/"+name);
+  for(const name of ["observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs","observed-run-report.d.mts"])copy("scripts/"+name);
   for(const name of ["E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","FULL_RUN_REPORT.md"])copy("documentation/"+name);
   for (const file of ["standard.ts","full-run-export.ts","artifact-admission.ts","oauth-do-storage.ts","native-artifact.ts","events.ts","ui.ts","github-actions-ui.ts","report-export.ts","repair-review-ui.ts","job-diagnostics-ui.ts","managed-setup.ts","setup-ui.ts","connection-files.ts","browser-session.ts","browser-session-ui.ts","project-discovery.ts"]) copy("src/"+file);
   copy("wrangler.standard.toml","wrangler.toml");

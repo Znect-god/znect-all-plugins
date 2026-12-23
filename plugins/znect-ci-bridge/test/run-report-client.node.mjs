@@ -8,6 +8,23 @@ const hash=x=>createHash("sha256").update(x).digest("hex");
 const uid=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const runId=uid(1),workflow=uid(2),jobs=[uid(3),uid(4)],origin="https://bridge.example.invalid";
 const terminal={id:runId,branch:"main",commitSha:"a".repeat(12),providerPhase:"ended",status:"failed"};
+// The tests endpoint requests 40,000 UTF-16 units. Each nonblank JSONL
+// line is a structured object, not arbitrary provider text or a partial row.
+const testJsonlFixture=mode=>{
+ if(mode==="test-jsonl-malformed")return '{"name":"fixture"';
+ if(mode==="test-jsonl-nonobject")return '["fixture"]\n';
+ if(mode==="test-jsonl-duplicate-result")return '{"name":"fixture","result":"failure","result":"success"}\n';
+ if(mode==="test-jsonl-escaped-name")return '{"name":"fixture","n\\u0061me":"other","result":"success"}\n';
+ if(mode==="test-jsonl-lone-surrogate")return '{"name":"\\ud800","result":"success"}\n';
+ if(mode==="test-jsonl-invalid-space")return '\u00a0{"name":"fixture","result":"success"}\n';
+ if(mode==="test-jsonl-empty")return "";
+ if(mode==="test-jsonl-crlf")return '{"name":"first"}\r\n\r\n{"name":"second"}';
+ if(mode==="test-jsonl-oversized"||mode==="test-jsonl-boundary"){
+  const n=mode==="test-jsonl-oversized"?40001:40000,empty=JSON.stringify({name:"fixture",message:""});
+  return JSON.stringify({name:"fixture",message:"x".repeat(n-empty.length)});
+ }
+ return '{"name":"fixture"}\n';
+};
 function fixture({projectId="project-one",connectionId="connection-one",mode="ok",large=false}={}){
  const token="fixture-user-token-"+projectId,scope={provider:"circleci",projectId,connectionId,runId},calls=[];
  const tail="😀\n",pattern="progress 0123456789\n",n=20*1024*1024-Buffer.byteLength(tail),big=large?pattern.repeat(Math.ceil(n/pattern.length)).slice(0,n)+tail:null;
@@ -34,7 +51,7 @@ function fixture({projectId="project-one",connectionId="connection-one",mode="ok
    if(offset>0)assert.equal(q.get("snapshot"),snapshot);
    return Response.json({...base(mode==="foreign-log"?uid(9):job),step_num:0,execution:0,stream,log_view_version:2,view:"range",coordinate_space:"normalized_redacted_utf16",normalization:"streamed_terminal_controls_removed_crlf_to_lf_credentials_redacted_partial_final_line_omitted",stateless_refetch:true,provider_full_log_verified:false,snapshot,source_truncated:prefix,coverage:prefix?"bounded_provider_prefix":"provider_response_eof",source_byte_cap:25*1024*1024,source_bytes_read:Buffer.byteLength(huge?output:v),observed_utf16_units:units,observed_lines:mode==="bad-lines"?99:v?((v.match(/\n/g)??[]).length+(v.endsWith("\n")?0:1)):0,max_line_units:65536,effective_max_chars:30000,output,offset,end_offset:end,observed_end_reached:end===units,next_offset:end===units?null:end,truncated:prefix||offset>0||end<units});
   }
-  if(op==="tests")return Response.json({...base(job),format:"jsonl",results:'{"name":"fixture"}\n',truncated:mode==="tests"});
+  if(op==="tests")return Response.json({...base(job),format:"jsonl",results:testJsonlFixture(mode),truncated:mode==="tests"});
   assert.equal(op,"artifacts");const paged=["catalog-paged","catalog-short-page"].includes(mode),all=job===jobs[1]?(paged?Array.from({length:41},(_,i)=>({id:"item-"+String(i).padStart(2,"0"),path:"reports/result-"+String(i).padStart(2,"0")+".txt",size:5,execution:0})):[{id:mode==="catalog-url-id"?"https://provider.invalid/private": "item",path:mode==="catalog-secret-path"?"reports/private_key.txt":"reports/result.txt",size:5,execution:0}]):[];
   const offset=Number(q.get("catalog_offset")),limit=mode==="catalog-short-page"&&job===jobs[1]&&offset===0?1:40,artifacts=all.slice(offset,offset+limit),end=offset+artifacts.length;
   const snapshot=mode==="catalog"?"0".repeat(64):hash(JSON.stringify(["artifact-catalog-v2",projectId,connectionId,job,true,all.length,false,all.map(a=>[a,true])]));
@@ -88,6 +105,9 @@ async function reportFixture({large=false,mode="ok"}={}){
   const j=report.jobs[1],e=j.artifacts.entries[0];if(mode==="catalog-url-id")e.id="https://provider.invalid/private";else e.path="reports/private_key.txt";
   const row={id:e.id,path:e.path,size:e.size,execution:e.execution};j.artifacts.catalog_snapshot=hash(JSON.stringify(["artifact-catalog-v2",f.scope.projectId,f.scope.connectionId,j.id,true,1,false,[[row,true]]]));
  }
+ if(mode.startsWith("test-jsonl-")){
+  const t=report.jobs[0].tests;t.text=testJsonlFixture(mode);t.sha256=hash(t.text);
+ }
  if(mode==="claim")report.provider_full_log_verified=true;
  if(mode==="under-count")report.coverage.attempted_bridge_requests=1;
  if(mode==="over-count")report.coverage.attempted_bridge_requests++;
@@ -107,7 +127,8 @@ async function reportFixture({large=false,mode="ok"}={}){
  if(mode==="extra-tests")report.jobs[0].tests.unverified_tests="not hashed";
  if(mode==="extra-catalog")report.jobs[1].artifacts.unverified_artifact_contents=true;
  if(mode==="extra-artifact")report.jobs[1].artifacts.entries[0].unverified_download="https://other.invalid/private";
- const raw=Buffer.from(JSON.stringify(report)),bytes=raw.length,digest=hash(raw);
+ const serialized=JSON.stringify(report);
+ const raw=Buffer.from(mode==="wire-duplicate-status"?serialized.replace('"status":"observed_collection_complete"','"status":"incomplete","sta\\u0074us":"observed_collection_complete"'):serialized),bytes=raw.length,digest=hash(raw);
  const fetcher=async(url,o)=>{
   calls.push(url);assert.equal(new URL(url).pathname,"/api/v1/runs/"+runId+"/report-export");assert.equal(o.headers.Authorization,"Bearer "+f.token);assert.equal(o.redirect,"error");
   const fields={format:"observed-run-export-v1",project:f.scope.projectId,connection:f.scope.connectionId,run:mode==="header"?uid(9):runId,sha256:mode==="digest"?"0".repeat(64):digest,bytes:String(bytes)};
@@ -333,4 +354,36 @@ test("strict collection preserves equivalent and unknown legacy job-status obser
   assert.equal(report.status,"observed_collection_complete");
   assert.deepEqual(report.jobs.map(j=>j.status),["failed","success"]);
  }
+});
+
+for(const mode of ["test-jsonl-malformed","test-jsonl-nonobject","test-jsonl-oversized","test-jsonl-duplicate-result","test-jsonl-escaped-name","test-jsonl-lone-surrogate","test-jsonl-invalid-space"]){
+ test("exact observed test JSONL rejects invalid or over-limit provider record: "+mode,async()=>{
+  for(const transport of ["whole","range"]){
+   const f=fixture({mode});
+   await assert.rejects(f.collect({transport}),/sealed_tests_incomplete/);
+   assert.equal(f.calls.filter(x=>x.endsWith("/tests")).length,1);
+   assert.equal(f.calls.filter(x=>x.endsWith("/artifacts")).length,0);
+  }
+  await assert.rejects(legacyPrivate(mode),/sealed_tests_incomplete/);
+ });
+ test("exact observed test JSONL refuses a malformed or over-limit report despite valid wire and test hashes: "+mode,async()=>{
+  const x=await reportFixture({mode});
+  await assert.rejects(x.collect(),/report_content_integrity/);assert.equal(x.calls.length,1);
+ });
+}
+for(const mode of ["test-jsonl-empty","test-jsonl-crlf","test-jsonl-boundary"])test("exact observed test JSONL retains valid empty, CRLF or max-length content: "+mode,async()=>{
+ const x=fixture({mode}),want=testJsonlFixture(mode);
+ if(mode==="test-jsonl-boundary")assert.equal(want.length,40000);
+ for(const transport of ["whole","range"]){
+  const r=await x.collect({transport});assert.equal(r.jobs[0].tests.text,want);assert.equal(r.jobs[0].tests.sha256,hash(want));
+ }
+ const y=await reportFixture({mode}),r=await y.collect();
+ assert.equal(r.jobs[0].tests.text,want);assert.equal(r.jobs[0].tests.sha256,hash(want));assert.equal(y.calls.length,1);
+});
+
+
+test("rejects repeated decoded status members in a correctly length-bound and hashed wire report",async()=>{
+ const x=await reportFixture({mode:"wire-duplicate-status"});
+ await assert.rejects(x.collect(),{code:"invalid_response_json"});
+ assert.equal(x.calls.length,1);
 });

@@ -41,9 +41,12 @@ function validateRequest(r) {
       typeof r.source_sha !== "string" || !SHA.test(r.source_sha) || (r.workflow_id!==undefined&&!id(r.workflow_id)) || (r.diagnostic_attempt!==undefined&&(!r.workflow_id||!Number.isInteger(r.diagnostic_attempt)||r.diagnostic_attempt<2||r.diagnostic_attempt>9)) || (r.single_execution_job_id!==undefined&&(!id(r.single_execution_job_id)||!r.workflow_id||!r.diagnostic_attempt||r.required_diagnostic_protocol!==DIAGNOSTIC_PROTOCOL))) throw new Error("Invalid Forge relay request.");
 }
 function testCounts(t) {
-  if (!record(t) || t.count_scope !== "observed_records") return null;
+  if (!record(t) || t.count_scope !== "observed_records" || typeof t.incomplete !== "boolean") return null;
   const counts = Object.fromEntries(["total","passed","failed","skipped","unknown"].map(k=>[k,count(t[k])]));
-  return {...counts,count_scope:"observed_records",status:sourceState(t.status),incomplete:t.incomplete !== false};
+  if (Object.values(counts).some(n=>n===null) || counts.total!==counts.passed+counts.failed+counts.skipped+counts.unknown) return null;
+  const expectedStatus=counts.total===0?(t.incomplete?"unavailable":"empty"):(t.incomplete?"partial":"available");
+  if(t.status!==expectedStatus)return null;
+  return {...counts,count_scope:"observed_records",status:expectedStatus,incomplete:t.incomplete};
 }
 // Never forward arbitrary log lines. Extract bounded, typed compiler/build signatures.
 // Only relative project paths under app/src and fixed failure/task labels are emitted.
@@ -195,8 +198,12 @@ export function buildPrivateReport(request, data) {
       // Only a fixed sequence of field/type labels may leave the Worker.
       const executionSchema=detailStatus==="job_execution_index"&&typeof j.job_execution_schema==="string"&&
         j.job_execution_schema.length<=640&&/^index=(absent|null|array|object|string|integer|number|boolean|other);execution=(absent|null|array|object|string|integer|number|boolean|other);num=(absent|null|array|object|string|integer|number|boolean|other);number=(absent|null|array|object|string|integer|number|boolean|other);node_index=(absent|null|array|object|string|integer|number|boolean|other);execution_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_execution_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_run_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_index=(absent|null|array|object|string|integer|number|boolean|other);run_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_run=(absent|null|array|object|string|integer|number|boolean|other);position=(absent|null|array|object|string|integer|number|boolean|other);id=(absent|null|array|object|string|integer|number|boolean|other);steps=(absent|null|array|object|string|integer|number|boolean|other);actions=(absent|null|array|object|string|integer|number|boolean|other);parallelism=(absent|null|array|object|string|integer|number|boolean|other);job_parallelism=(absent|null|array|object|string|integer|number|boolean|other)$/.test(j.job_execution_schema)?j.job_execution_schema:null;
+      const tests=testCounts(j.test_summary);
+      // A malformed explicit summary cannot be presented as complete evidence.
+      // Preserve the legacy omission of test_summary, and propagate actual partial observations.
+      if(j.test_summary!==undefined&&(!tests||tests.incomplete))partial=true;
       jobs.push({id:jobId,status:state(j.job?.status),job_detail_status:detailStatus,
-        ...(executionSchema?{job_execution_schema:executionSchema}:{}),tests:testCounts(j.test_summary),
+        ...(executionSchema?{job_execution_schema:executionSchema}:{}),tests,
         failed_steps:steps.slice(0,40),error_signatures:signatures.findings,error_signatures_inspected:signatures.inspected,
         error_signatures_limited:signatures.limited,logs_status:sourceState(j.failed_step_logs_status),
         test_results_status:sourceState(j.test_results_status),artifacts_status:sourceState(j.report_artifacts_status)});

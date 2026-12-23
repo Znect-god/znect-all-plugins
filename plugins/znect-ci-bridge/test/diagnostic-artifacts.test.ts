@@ -5,6 +5,7 @@ import {
   MAX_REPORT_BYTES_PER_JOB
 } from "../src/diagnostic-artifacts";
 import type { CiArtifact, CiArtifactContent, CiProjectScope } from "../src/providers/contract";
+import { readBoundedTextWithCount, StructuredEvidenceReadError } from "../src/security";
 
 const scope: CiProjectScope = { projectId: "znect-forge", connectionId: "forge-circleci" };
 const report = (path: string, execution?: number, size?: number): CiArtifact => ({
@@ -269,4 +270,78 @@ describe("observed report coordinate ambiguity",()=>{
   expect(source.getArtifact.mock.calls.map(call=>call[2])).toEqual(["junit/valid-0.xml","junit/valid-1.xml","junit/valid-2.xml"]);
   expect(result).toMatchObject({incomplete:true,limitReached:true});
  });
+});
+
+describe("exact structured artifact byte evidence",()=>{
+  const xml='<testsuite><testcase name="a"/></testsuite>';
+  const bytes=new TextEncoder().encode(xml).byteLength;
+  it.each([bytes-1,bytes+1])("does not accept a syntactically valid but differently-sized report (listed %i)",async(size)=>{
+    const source=adapter([report("junit/changed.xml",0,size),report("junit/stable.xml",1)],
+      async(path,_max,e)=>({...content(path,xml,e),sourceBytesRead:bytes}));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(result).toMatchObject({incomplete:true,artifacts:[
+      {path:"junit/changed.xml",error:"Retrieved report byte count did not match the listed artifact."},
+      {path:"junit/stable.xml",content:xml}
+    ]});
+    expect(result.artifacts[0].content).toBeUndefined();
+    expect(source.getArtifact.mock.calls.map(x=>x[3])).toEqual([500000,500000-bytes]);
+  });
+  it("uses observed raw bytes (including a stripped BOM) for identity and aggregate budget",async()=>{
+    const source=adapter([report("junit/with-bom.xml",0,bytes+3),report("junit/next.xml",1,bytes)],
+      async(path,_max,e)=>({...content(path,xml,e),sourceBytesRead:bytes+(path.includes("bom")?3:0)}));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(result).toMatchObject({incomplete:false,artifacts:[{content:xml},{content:xml}]});
+    expect(source.getArtifact.mock.calls.map(x=>x[3])).toEqual([500000,500000-bytes-3]);
+  });
+  it("does not infer exact source size by re-encoding a decoded string",async()=>{
+    const source=adapter([report("junit/unknown-raw-size.xml",0,bytes)],async(path,_max,e)=>content(path,xml,e));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(result).toMatchObject({incomplete:true,artifacts:[{error:"Retrieved report byte count did not match the listed artifact."}]});
+    expect(result.artifacts[0].content).toBeUndefined();
+  });
+  it("rejects impossible raw byte counts without consuming further uncertain evidence",async()=>{
+    const source=adapter([report("junit/bad-count.xml"),report("junit/next.xml")],
+      async(path)=>({...content(path,xml),sourceBytesRead:bytes-1}));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(result).toMatchObject({incomplete:true,artifacts:[{error:"Retrieved report returned an invalid source byte count."}]});
+    expect(source.getArtifact).toHaveBeenCalledTimes(1);
+  });
+  it("retains a bounded incomplete prefix when a larger listed artifact was not fully observed",async()=>{
+    const source=adapter([report("junit/prefix.xml",0,bytes+1)],
+      async(path,_max,e)=>({...content(path,xml,e,true),sourceBytesRead:bytes}));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(result).toMatchObject({incomplete:true,artifacts:[{content:xml}]});
+  });
+});
+
+it.each(["encoding","size"] as const)("accounts for consumed bytes before a structured %s failure",async(kind)=>{
+ const source=adapter([report("junit/bad.xml"),report("junit/other.xml")],async(path)=>{
+  if(path.includes("bad"))throw new StructuredEvidenceReadError(kind,300_000);
+  return {...content(path,"<testsuite/>"),sourceBytesRead:12};
+ });
+ const result=await collectJobReportArtifacts(source,scope,"job-1");
+ expect(source.getArtifact.mock.calls.map(x=>x[3])).toEqual([500000,200000]);
+ expect(result.artifacts[0].content).toBeUndefined();
+ expect(result.artifacts[1].content).toBe("<testsuite/>");
+ expect(result.incomplete).toBe(true);
+});
+
+it("debits partial body reads when a real bounded structured stream fails before EOF",async()=>{
+ const source=adapter([report("junit/bad-stream.xml"),report("junit/other.xml")],async(path,maxBytes)=>{
+  if(path.includes("bad-stream")){
+   let pulls=0;
+   const response=new Response(new ReadableStream<Uint8Array>({
+    pull(c){if(pulls++===0)c.enqueue(new Uint8Array(300_000));else c.error(Error("synthetic transport detail"));}
+   },{highWaterMark:0}));
+   const value=await readBoundedTextWithCount(response,maxBytes,undefined,true);
+   return {...content(path,value.text,undefined,value.truncated),sourceBytesRead:value.sourceBytesRead};
+  }
+  return {...content(path,"<testsuite/>"),sourceBytesRead:12};
+ });
+ const result=await collectJobReportArtifacts(source,scope,"job-1");
+ expect(source.getArtifact.mock.calls.map(x=>x[3])).toEqual([500000,200000]);
+ expect(result.artifacts[0].error).toBe("Unable to retrieve this report artifact.");
+ expect(result.artifacts[1].content).toBe("<testsuite/>");
+ expect(JSON.stringify(result)).not.toContain("synthetic transport detail");
+ expect(result.incomplete).toBe(true);
 });

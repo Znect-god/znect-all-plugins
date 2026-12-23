@@ -218,21 +218,43 @@ const PATTERNS=[
 const num=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000?x:null;
 const status=x=>["success","succeeded","failed","failure","canceled","cancelled","not_run","running","queued","unknown"].includes(x)?x:"unknown";
 const sourceStatus=x=>["available","partial","unavailable","empty","none_found","not_applicable"].includes(x)?x:"unavailable";
-function logCodes(logs){
- const codes=new Set();let inspected=false,limited=false;
- for(const entry of Array.isArray(logs)?logs.slice(0,3):[]){
+function logCodes(logs,steps){
+ const codes=new Set();let inspected=false,limited=false,sourceIncomplete=!Array.isArray(logs)||logs.length===0;
+ const rows=Array.isArray(logs)?logs.slice(0,3):[];
+ const coordinate=(execution,step)=>num(execution)===null||num(step)===null?null:JSON.stringify([execution,step]);
+ const coordinates=new Set(steps.map(s=>coordinate(s.execution,s.step)).filter(k=>k!==null));
+ // Current diagnostics attach both coordinates. Preserve wholly historical
+ // coordinate-free rows, but never mix their unbound evidence into a modern
+ // inventory or derive error codes from unrelated/duplicate failed actions.
+ const modern=rows.some(row=>rec(row)&&(Object.hasOwn(row,"step_num")||Object.hasOwn(row,"execution")));
+ let usable=rows;
+ if(modern){
+  const counts=new Map();
+  for(const row of rows){const key=coordinate(row?.execution,row?.step_num);counts.set(key,(counts.get(key)??0)+1);}
+  usable=rows.filter(row=>{
+   const key=coordinate(row?.execution,row?.step_num);
+   return key!==null&&coordinates.has(key)&&counts.get(key)===1;
+  });
+  if(usable.length!==rows.length||usable.length!==steps.length||coordinates.size!==steps.length)sourceIncomplete=true;
+ }else if(rows.length!==steps.length)sourceIncomplete=true;
+ for(const entry of usable){
+  const annotated=rec(entry)&&(Object.hasOwn(entry,"stdout_status")||Object.hasOwn(entry,"stderr_status"));
   for(const key of ["stdout","stderr"]){
    const raw=entry?.[key],source=entry?.[key+"_status"];
-   if(typeof raw!=="string")continue;
-   // Explicit retrieval evidence wins over text. Older reports without the
-   // status field retain the conservative placeholder/empty-text fallback.
-   if(source===undefined){if(!raw||raw==="Unable to retrieve this output stream.")continue;}
-   else if(source!=="available"&&source!=="partial")continue;
+   // Modern rows describe both streams explicitly. A missing, unsupported or
+   // unavailable stream cannot be treated as available just because the
+   // aggregate envelope says so. Entirely unannotated legacy rows are kept.
+   if(annotated){
+    if(source!=="available"&&source!=="partial"||typeof raw!=="string"){sourceIncomplete=true;continue;}
+    if(source==="partial")sourceIncomplete=true;
+   }else if(typeof raw!=="string"||!raw||raw==="Unable to retrieve this output stream.")continue;
    inspected=true;if(source==="partial"||raw.length>12000)limited=true;
    const marker="\n[TRUNCATED: output budget reached]";
    const content=source==="partial"&&raw.endsWith(marker)?raw.slice(0,-marker.length):raw;
    const clipped=content.slice(0,12000),cut=source==="partial"||content.length>clipped.length;
-   const lines=clipped.split(cut?/\r\n|\n|\r/:/\r?\n/);
+   // Match the physical line normalization used by the streaming log view.
+   // Bare CR can delimit complete provider output, not just clipped prefixes.
+   const lines=clipped.split(/\r\n|\n|\r/);
    // A partial last physical line is not a complete diagnostic signature.
    if(cut&&!/[\r\n]$/.test(clipped))lines.pop();
    for(const line of lines){
@@ -243,7 +265,7 @@ function logCodes(logs){
   }
  }
  if(Array.isArray(logs)&&logs.length>3)limited=true;
- return {codes:[...codes],inspected,limited};
+ return {codes:[...codes],inspected,limited,sourceIncomplete};
 }
 // Only the trusted runtime may signal transport unavailability. Never downgrade an
 // identity/malformed-envelope failure into an apparently valid diagnostic report.
@@ -313,11 +335,14 @@ export function buildConfiguredReport(ctx,run,data){
     for(const action of step.actions.slice(0,20))steps.push({execution:num(step.execution),step:num(action?.stepNumber),exit_code:Number.isInteger(action?.exitCode)&&Math.abs(action.exitCode)<=255?action.exitCode:null});
    }
    if((item.failed_steps?.length??0)>40||steps.length>40||!Array.isArray(item.failed_steps)||steps.some(s=>s.execution===null||s.step===null))partial=true;
-   const logs=logCodes(item.failed_step_logs);
-   if(!logs.inspected||logs.limited||item.diagnostics_status==="unavailable"||item.failed_step_logs_status!=="available")partial=true;
+   const logs=logCodes(item.failed_step_logs,steps);
+   if(!logs.inspected||logs.limited||logs.sourceIncomplete||item.diagnostics_status==="unavailable"||item.failed_step_logs_status!=="available")partial=true;
+   const declaredLogsStatus=sourceStatus(item.failed_step_logs_status);
+   const logsStatus=logs.sourceIncomplete&&["available","partial"].includes(declaredLogsStatus)?
+    (logs.inspected?"partial":"unavailable"):declaredLogsStatus;
    const t=item.test_summary;
    if(t?.count_scope==="observed_records"&&t.incomplete!==false)partial=true;
-   jobs.push({id:j.id,status:status(j.status),failed_steps:steps.slice(0,40),error_codes:logs.codes,logs_inspected:logs.inspected,logs_status:sourceStatus(item.failed_step_logs_status),
+   jobs.push({id:j.id,status:status(j.status),failed_steps:steps.slice(0,40),error_codes:logs.codes,logs_inspected:logs.inspected,logs_status:logsStatus,
     tests:t?.count_scope==="observed_records"?{total:num(t.total),passed:num(t.passed),failed:num(t.failed),skipped:num(t.skipped),unknown:num(t.unknown),incomplete:t.incomplete!==false}:null});
   }
   workflows.push({id:w.workflow.id,status:status(w.workflow.status),jobs_observed:num(w.jobs_inspected),failed_jobs:jobs});

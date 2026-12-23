@@ -360,3 +360,20 @@ describe("provenance artifact inventory observation",()=>{
   });
  });
 });
+
+describe("CI Bridge provenance manifest member identity", () => {
+  const valid = JSON.stringify(manifest);
+  it.each([
+    ["repeated root key", valid.replace("{", '{"source_sha":"'+"c".repeat(40)+'",')],
+    ["identical repeated key", valid.replace("{", '{"schema_version":1,')],
+    ["escaped alias of root key", valid.replace("{", '{"source\\u005fsha":"'+"c".repeat(40)+'",')],
+    ["repeated nested CircleCI key", valid.replace('"circleci":{', '"circleci":{"job_id":"123e4567-e89b-42d3-a456-426614174099",')],
+    ["escaped alias of nested key", valid.replace('"circleci":{', '"circleci":{"job\\u005fid":"123e4567-e89b-42d3-a456-426614174099",')]
+  ])("rejects %s even when native JSON parsing keeps the later valid value", (_label, raw) => {
+    expect(() => parseCiBridgeManifest(raw)).toThrow("manifest_duplicate_key");
+  });
+  it("accepts unique escaped member names and legal formatting", () => {
+    const raw = JSON.stringify(manifest, null, 2).replace('"source_sha"', '"source\\u005fsha"').replace('"job_id"', '"job\\u005fid"');
+    expect(parseCiBridgeManifest(raw)).toMatchObject({source_sha:manifest.source_sha,circleci:manifest.circleci});
+  });
+});

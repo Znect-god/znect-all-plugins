@@ -135,9 +135,9 @@ export function executionIndexSchema(error:unknown):string|undefined {
   return error instanceof ExecutionIndexShapeError?error.schema:undefined;
 }
 
-function mapJobSteps(attrs: Record<string, unknown>, verifiedSingleExecution = false): CiJobStep[] {
+function mapJobSteps(attrs: Record<string, unknown>, verifiedSingleExecution = false): {steps:CiJobStep[];incomplete:boolean} {
   const raw = attrs.parallel_executions;
-  if (raw === undefined || raw === null) return [];
+  if (raw === undefined || raw === null) return {steps:[],incomplete:false};
   // Canonical shape: array of step arrays. Also accept explicit execution
   // objects or a numeric-keyed execution map only when the identity is unambiguous.
   // A singleton wrapper may omit its index only when single execution has
@@ -228,12 +228,19 @@ function mapJobSteps(attrs: Record<string, unknown>, verifiedSingleExecution = f
       result.push({ execution: executionIndex, ...(executionName ? { name: executionName } : {}), actions });
     }
   }
-  return result;
+  // An explicitly empty execution is not known to have no failed steps.
+  // Nor does a subset or conflicting index prove coverage when the provider
+  // discloses a positive parallelism count. Keep the populated observations.
+  const parallelism=attrs.parallelism;
+  const declared=typeof parallelism==="number"&&Number.isSafeInteger(parallelism)&&parallelism>0;
+  const incomplete=result.length!==executions.length||
+    (declared&&(executions.length!==parallelism||executions.some(e=>e.index>=parallelism)));
+  return {steps:result,incomplete};
 }
 
 function mapJob(resource: V3Resource, projectId: string, workflowId?: string, runId?: string, verifiedSingleExecution=false): CiJob {
   const attrs = attributes(resource);
-  const steps = mapJobSteps(attrs,verifiedSingleExecution);
+  const {steps,incomplete}=mapJobSteps(attrs,verifiedSingleExecution);
   const startedAt = iso(attrs.started_at);
   const completedAt = iso(attrs.ended_at);
   return {
@@ -245,7 +252,8 @@ function mapJob(resource: V3Resource, projectId: string, workflowId?: string, ru
     ...(text(attrs.name) ? { name: text(attrs.name) } : {}),
     ...(startedAt ? { startedAt } : {}),
     ...(completedAt ? { completedAt } : {}),
-    ...(steps.length ? { steps } : {})
+    ...(steps.length ? { steps } : {}),
+    ...(incomplete ? { stepsInventoryIncomplete: true } : {})
   };
 }
 
@@ -494,12 +502,13 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   ): Promise<CiArtifactContent> {
     const job=await this.getJob(scope, jobId);
     const project=await this.project(scope);
-    const result = await getCircleCiJobArtifact(this.token, jobId, path, maxBytes, execution, this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
+    const result = await getCircleCiJobArtifact(this.token, jobId, path, maxBytes, execution, this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined,true);
     return {
       path: result.path,
       content: result.text,
       truncated: result.truncated,
-      ...(typeof result.execution === "number" ? { execution: result.execution } : {})
+      ...(typeof result.execution === "number" ? { execution: result.execution } : {}),
+      ...(typeof result.sourceBytesRead === "number" ? { sourceBytesRead: result.sourceBytesRead } : {})
     };
   }
 }

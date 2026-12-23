@@ -274,7 +274,8 @@ describe("CircleCI read-only provider adapter", () => {
       path: "reports/junit.xml",
       content: "<testsuite name=\"worker-one\"/>",
       truncated: false,
-      execution: 1
+      execution: 1,
+      sourceBytesRead: new TextEncoder().encode("<testsuite name=\"worker-one\"/>").byteLength
     });
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });

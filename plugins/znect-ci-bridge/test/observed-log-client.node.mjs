@@ -109,3 +109,14 @@ test("raw terminal controls on a later page discard the prior private staging",a
   assert.equal(s.state().published,null);assert.equal(s.state().staged,"");assert.equal(s.state().aborts,1);
  }
 });
+
+test("range metadata with ambiguous duplicate execution never stages or publishes output",async()=>{
+ const f=fixture(),s=sink();
+ const fetcher=async(...args)=>{
+  const response=await f.fetcher(...args),raw=await response.text();
+  return new Response(raw.replace('"execution":0','"execution":1,"execu\\u0074ion":0'),{headers:{"content-type":"application/json"}});
+ };
+ await assert.rejects(run({fetcher},s),{code:"invalid_response_json"});
+ assert.deepEqual(s.state(),{staged:"",published:null,aborts:1});
+ assert.equal(f.calls(),1);
+});

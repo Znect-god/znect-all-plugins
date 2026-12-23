@@ -250,6 +250,14 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
         append(text.slice(i,m.index));i=m.index+1;
         const ch=m[0];
         if(ch==="\x1b"){terminal="escape";continue;}
+        // UTF-8 logs can contain the single-codepoint C1 equivalents of
+        // ESC [ (CSI) and ESC ] (OSC). Removing just their introducer would
+        // turn command payload such as a window title into visible evidence.
+        if(ch==="\x9b"){terminal="csi";continue;}
+        if(ch==="\x9d"){terminal="osc";continue;}
+        // Other C1 command strings are unsupported, just like their ESC
+        // forms. Do not retain their payload as ordinary log lines.
+        if(["\x90","\x98","\x9e","\x9f"].includes(ch))fail("Unsupported terminal sequence in streaming log.");
         if(ch==="\r"||ch==="\n"){
           if(ch==="\n"&&afterCR){afterCR=false;continue;}
           emitLine(lineBuffer,true);lineBuffer="";afterCR=ch==="\r";continue;
@@ -263,7 +271,7 @@ export function createStreamLogProjection(options:LargeLogOptions,scopeKey:strin
         if(code>=0x40&&code<=0x7e)terminal="plain";
         else if(code<0x20||code>0x3f)fail("Malformed terminal sequence in streaming log.");
       }else if(terminal==="osc"){
-        const ch=text[i++];if(ch==="\x07")terminal="plain";else if(ch==="\x1b")terminal="osc_escape";
+        const ch=text[i++];if(ch==="\x07"||ch==="\x9c")terminal="plain";else if(ch==="\x1b")terminal="osc_escape";
       }else{
         if(text[i++]!=="\\")fail("Malformed terminal sequence in streaming log.");
         terminal="plain";

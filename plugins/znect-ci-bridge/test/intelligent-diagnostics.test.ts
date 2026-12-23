@@ -161,3 +161,54 @@ describe("physical diagnostic line coverage",()=>{
     expect(report.findings).toEqual([]);
   });
 });
+
+describe("five-digit TypeScript compiler diagnostic signatures",()=>{
+ it("preserves real five-digit diagnostic codes and their distinct evidence coordinates",()=>{
+  const text=[
+   "src/view.ts(10,8): error TS18048: private-name is possibly undefined.",
+   "src/view.tsx(3,4): error TS17004: Cannot use JSX unless the flag is provided.",
+   "src/view.ts(2,1): error TS2322: private-detail",
+   "src/view.ts(11,8): error TS18048: another private value"
+  ].join("\n");
+  const report=analyzeDiagnosticExcerpts([log(text)],false);
+  expect(report.findings.map(f=>[f.signature,f.occurrences,f.evidence.map(e=>e.line_start)])).toEqual([
+   ["ts17004",1,[2]],["ts18048",2,[1,4]],["ts2322",1,[3]]
+  ]);
+  expect(report.coverage.incomplete).toBe(false);
+  expect(JSON.stringify(report)).not.toContain("private-name");
+  expect(JSON.stringify(report)).not.toContain("private-detail");
+ });
+ it("does not mistake malformed three-digit or six-digit markers for compiler evidence",()=>{
+  const report=analyzeDiagnosticExcerpts([log("error TS180: fixture\nerror TS180480: fixture\nTS18048: fixture")],false);
+  expect(report.findings).toEqual([]);
+ });
+});
+
+describe("terminal command payload is not diagnostic rule evidence",()=>{
+  it.each([
+    ["\x1b]", "\x07", "\x1b[", "\x1b[0m"],
+    ["\u009d", "\u009c", "\u009b", "\u009b0m"]
+  ])("excludes title payload while preserving raw excerpt physical line references", (osc,st,csi,reset)=>{
+    const text=osc+"2;permission denied\nERESOLVE"+st+"\n"+csi+"31merror TS2322: actual"+reset+"\n";
+    const report=analyzeDiagnosticExcerpts([log(text)],false);
+    expect(report.coverage).toMatchObject({incomplete:false,lines_inspected:3});
+    expect(report.findings.map(f=>[f.category,f.signature,f.evidence[0].line_start])).toEqual([["compilation","ts2322",3]]);
+    expect(report.causal_hypotheses).toEqual([]);
+  });
+  it("tracks terminal state through an overlong line excluded from matching",()=>{
+    const report=analyzeDiagnosticExcerpts([log("\x1b]2;"+"x".repeat(2100)+"\nERESOLVE\x07\nAssertionError")],false);
+    expect(report.coverage).toMatchObject({incomplete:true,lines_inspected:2});
+    expect(report.findings.map(f=>[f.category,f.evidence[0].line_start])).toEqual([["test",3]]);
+  });
+  it("does not claim complete analysis for unsupported terminal strings or unfinished OSC",()=>{
+    for(const text of [
+      "ERESOLVE\n\x1bPpermission denied\nAssertionError\x1b\\",
+      "ERESOLVE\n\u0090permission denied\nAssertionError\u009c",
+      "ERESOLVE\n\x1b]permission denied\nAssertionError"
+    ]){
+      const report=analyzeDiagnosticExcerpts([log(text)],false);
+      expect(report.coverage.incomplete).toBe(true);
+      expect(report.findings.map(f=>f.category)).toEqual(["dependency"]);
+    }
+  });
+});
