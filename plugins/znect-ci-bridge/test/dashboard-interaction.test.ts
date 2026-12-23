@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { DASHBOARD_HTML } from "../src/ui";
-import { PROJECT_CENTER_HELPER, RUN_ANALYSIS_HELPER } from "../src/ui-preferences";
+import { PROJECT_CENTER_HELPER, RUN_ANALYSIS_HELPER, UI_TRANSLATIONS } from "../src/ui-preferences";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
 // Execute the actual emitted browser scripts using a minimal DOM adapter.
 // This covers event/state logic, not browser rendering, accessibility or device acceptance.
@@ -31,7 +31,7 @@ describe("emitted dashboard interaction",()=>{
     const win={matchMedia:()=>media,setTimeout:(fn:()=>void)=>{fn();return 0;},showSaveFilePicker:async(options:{suggestedName:string})=>{pickerNames.push(options.suggestedName);return {createWritable:async()=>({write:async(chunk:Uint8Array)=>{saved.push(...chunk);},close:async()=>{committed++;},abort:async()=>{}})};}};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
-    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false;
+    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false,largeJobSteps=false;
     let releaseCenter:((value:Response)=>void)|undefined;
     let analysisHold=false,releaseAnalysis:((value:Response)=>void)|undefined;
     let analysisSignal:AbortSignal|undefined;
@@ -53,6 +53,7 @@ describe("emitted dashboard interaction",()=>{
       if(url.pathname==="/api/v1/bridge")return Response.json({service:"znect-ci-bridge",client_authentication:"verified_for_this_request",full_run_export:{format:"observed-run-export-v1",one_lease_per_report:true},artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,requires_explicit_project_connection_and_path:true,credentials_in_url:false}});
       if(url.pathname==="/api/v1/runs/"+runId+"/report-export"){
         expect(url.searchParams.get("project_id")).toBe("forge");expect(url.searchParams.get("connection_id")).toBe("circle");
+        // The browser validates scoped transport integrity, not JSON semantics.
         const bytes=new TextEncoder().encode('{"fixture":"private CI log"}'),digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
         return new Response(bytes,{headers:{"content-type":"application/octet-stream","x-znect-report-format":"observed-run-export-v1","x-znect-report-project":"forge","x-znect-report-connection":"circle","x-znect-report-run":runId,"x-znect-report-sha256":digest,"x-znect-report-bytes":String(bytes.length)}});
       }
@@ -87,8 +88,9 @@ describe("emitted dashboard interaction",()=>{
         return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"},{id:baselineId,status:"success",commitMessage:"baseline"}]:[]});
       }
       if(url.pathname==="/api/v1/event-correlations")return Response.json({correlations:[]});
+      if(url.pathname==="/api/v1/report")return Response.json({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id:runId,projectId:"forge",status:"not_run"},{id:baselineId,projectId:"forge",status:"success"}]},events:{available:true,items:[]},completeness:{runs_limited:false,events_limited:false,events_available:true}});
       if(url.pathname==="/api/v1/runs/"+runId)return Response.json(partialRun?{run:{id:runId,status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{reason:"missing_cursor"},pipeline_errors:{status:"config_error_observed",error_count:1},diagnostics_summary:{incomplete:true}}:{run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
-      if(url.pathname==="/api/v1/jobs/"+jobId)return Response.json({...scope,job:{id:jobId,steps:[{name:"Tests",execution:2,actions:[{stepNumber:3}]}]}});
+      if(url.pathname==="/api/v1/jobs/"+jobId)return Response.json({...scope,job:{id:jobId,steps:largeJobSteps?[{name:"Tests",execution:2,actions:Array.from({length:201},(_,i)=>({stepNumber:i,name:i===200?"Late failure":"Step "+i,status:i===200?"failed":"success"}))}]:[{name:"Tests",execution:2,actions:[{stepNumber:3}]}]},...(largeJobSteps?{network_budget:{limit_reached:true}}:{})});
       if(url.pathname==="/api/v1/jobs/"+jobId+"/logs"){
         const body=Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"<script>untrusted()</script>",truncated:false});
         if(holdLog)return new Promise<Response>(resolve=>{release=resolve;});
@@ -133,7 +135,7 @@ describe("emitted dashboard interaction",()=>{
     expect(get("full-run-report").hidden).toBe(false);
     const reportStart=calls.length,pendingReport=get("full-run-save").click();get("full-run-save").click();await pendingReport;
     expect(calls.slice(reportStart).map(x=>new URL(x.path,"https://bridge.example").pathname)).toEqual(["/api/v1/bridge","/api/v1/runs/"+runId+"/report-export"]);
-    expect(get("full-run-status").textContent).toContain("Verified report passed to browser downloads");
+    expect(get("full-run-status").textContent).toBe("Report bytes verified. Browser download requested; completion is not confirmed. Review report identity and coverage before sharing.");
     expect(get("raw").textContent).not.toContain("private CI log");
     expect(get("analysis-compare").disabled).toBe(true);
     analysisHold=true;const analysisStart=calls.length;
@@ -150,6 +152,8 @@ describe("emitted dashboard interaction",()=>{
     expect(new URL(calls.at(-1)!.path,"https://bridge.example").pathname).toBe("/api/v1/comparison");
     expect(get("export-panel").hidden).toBe(false);
     expect(JSON.parse(get("export-preview").textContent)).toMatchObject({comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,resolution_verified:false});
+    expect(get("analysis-results").children.map(node=>node.textContent)).toContain("No comparable job pairs were observed.");
+    expect(UI_TRANSLATIONS["No comparable job pairs were observed."]).toBe("Сопоставимых пар заданий не наблюдалось.");
     // Ordinary text-only AI needs only the already reviewed JSON; no network, MCP, file upload or credential in clipboard.
     const copyStart=calls.length,reviewedText=get("export-preview").textContent;
     await get("export-copy").click();
@@ -159,10 +163,27 @@ describe("emitted dashboard interaction",()=>{
     get("analysis-baseline").value="";get("analysis-baseline").handlers.change();
     expect(get("export-panel").hidden).toBe(true);expect(get("export-preview").textContent).toBe("");expect(get("analysis-compare").disabled).toBe(true);
     await get("export-copy").click();expect(copiedForTextChat).toEqual([reviewedText]);
+    const reportReads=calls.length;get("export-profile").value="diagnostic";get("export-report").click();await settle();
+    expect(calls.slice(reportReads).map(x=>new URL(x.path,"https://bridge.example").pathname)).toEqual(["/api/v1/report"]);
+    expect(get("export-meta").textContent).toContain("Not-run pipelines (diagnostics omitted): 1");
+    expect(UI_TRANSLATIONS["Not-run pipelines (diagnostics omitted)"]).toBe("Пайплайны не запустились (диагностика не включена)");
+    expect(get("export-meta").textContent).toContain("Complete for the observed report scope.");
+    expect(JSON.parse(get("export-preview").textContent).completeness.not_run_diagnostics_omitted).toBe(1);
+    get("export-cancel").click();expect(get("export-panel").hidden).toBe(true);
     const workflow=get("details").children[1],line=workflow.children[1];
     line.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("job-panel").hidden).toBe(false);
     expect(get("job-read-log").disabled).toBe(false);
+    expect(get("job-step-coverage").hidden).toBe(false);
+    expect(get("job-step-coverage").textContent).toBe("Displayed log steps / observed: 1 / 1");
+    const detailsCount=calls.length;largeJobSteps=true;get("job-details").click();await settle();
+    expect(calls.length).toBe(detailsCount+1);expect(get("job-step").children).toHaveLength(200);
+    expect(get("job-step").children[0].textContent).toContain("Late failure");
+    expect(get("job-step-coverage").textContent).toBe("Displayed log steps / observed: 200 / 201 · Other observed steps not shown: 1");
+    expect(get("job-status").textContent).toBe("Partial response — some data may be missing.");
+    largeJobSteps=false;get("job-details").click();await settle();
+    expect(calls.length).toBe(detailsCount+2);expect(get("job-step-coverage").textContent).toBe("Displayed log steps / observed: 1 / 1");
+    expect(get("job-status").textContent).toBe("Job data loaded.");
     get("job-read-log").click();await settle();
     expect(get("job-output").textContent).toBe("<script>untrusted()</script>");
     const path=calls.at(-1)!.path;
@@ -181,6 +202,7 @@ describe("emitted dashboard interaction",()=>{
     expect(calls.slice(scopeStart).map(call=>new URL(call.path,"https://bridge.example").pathname)).toEqual(["/api/v1/runs"]);
     expect(calls.at(-1)!.path).toContain("connection_id=other-ci");
     expect(get("job-panel").hidden).toBe(true);
+    expect(get("job-step-coverage").hidden).toBe(true);expect(get("job-step-coverage").textContent).toBe("");
     expect(get("run-analysis").hidden).toBe(true);
     release!(Response.json({...scope,step_num:3,execution:2,stream:"stdout",output:"stale private log",truncated:false}));await settle();
     expect(get("job-output").textContent).toBe("");expect(get("job-panel").hidden).toBe(true);

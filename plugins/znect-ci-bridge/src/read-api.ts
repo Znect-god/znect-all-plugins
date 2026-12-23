@@ -301,6 +301,7 @@ function classifyJobDetailFailure(error:unknown):string {
     case "CircleCI job does not include a valid workflow ownership reference.":
     case "CircleCI job contains an invalid workflow ownership reference.":
     case "CircleCI job does not belong to the selected run workflow.":return "job_workflow_ownership";
+    case "CircleCI job outcome changed after list observation.":return "job_outcome_changed";
     case "CircleCI API v3 returned malformed job step data.":return "job_step_shape";
     case "CircleCI API v3 returned malformed job parallel-execution data.":return "job_execution_shape";
     case "CircleCI API v3 malformed job execution: index.":return "job_execution_index";
@@ -1068,6 +1069,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
               if(comparisonProjection)comparisonInventoryConflict=true;
               throw new Error("CI job does not belong to the selected run workflow.");
             }
+            // The list selected a failed job. A later explicit nonfailure
+            // outcome means its observations changed; do not attach logs or
+            // tests to the former failure. Generic phases remain observable
+            // but are not enough to certify the later failed outcome.
+            if (["success","succeeded","passed","running","started","created","queued","pending",
+              "canceled","cancelled","on_hold","not_run","skipped"].includes(details.status)) {
+              if(comparisonProjection||relaySample)comparisonInventoryConflict=true;
+              throw new Error("CircleCI job outcome changed after list observation.");
+            }
             // The detail API supplies a workflow reference, not a run reference.
             // Bind only after the adapter verified the job and the scoped workflow.
             details = { ...details, runId: run.id };
@@ -1081,15 +1091,27 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             continue;
           }
           failedJobsInspected++;
+          const jobStatusUnverified = details.status !== "failed" && details.status !== "failure";
+          if (jobStatusUnverified) {
+            reportDataIncomplete = true;
+            if(comparisonProjection||relaySample)comparisonInventoryConflict=true;
+          }
+          const isSignificantFailedAction = (action: {status?: string; outcome?: string; isInsignificant?: boolean}) =>
+            action.isInsignificant !== true &&
+            (["failed", "failure"].includes(action.status ?? "") || ["failed", "failure"].includes(action.outcome ?? ""));
           const failedSteps = (details.steps ?? []).flatMap((step) => {
-            const actions = step.actions.filter((action) => (action.status === "failed" || action.outcome === "failed") && action.isInsignificant !== true);
+            const actions = step.actions.filter(isSignificantFailedAction);
             return actions.length ? [{ name: step.name, execution: step.execution, actions }] : [];
           });
           const failedStepLogs: Array<Record<string, unknown>> = [];
-          let failedStepLogsIncomplete = false;
+          // The provider omits steps when no execution actions were observed.
+          // Preserve other evidence, but do not claim log coverage or a known
+          // absence of significant failed actions for this failed job.
+          let failedStepLogsIncomplete = !(details.steps ?? []).some((step) => step.actions.length > 0);
+          if (failedStepLogsIncomplete) reportDataIncomplete = true;
           for (const step of details.steps ?? []) {
             for (const action of step.actions) {
-              if ((action.status !== "failed" && action.outcome !== "failed") || action.isInsignificant === true) continue;
+              if (!isSignificantFailedAction(action)) continue;
               if (logActionsInspected >= 3) {
                 logActionLimitReached = true;
                 failedStepLogsIncomplete = true;
@@ -1102,6 +1124,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
               }
               logActionsInspected++;
               const output: Record<string, string> = {};
+              const streamStatus: Record<"stdout" | "stderr", "available" | "partial" | "unavailable"> = {
+                stdout: "unavailable", stderr: "unavailable"
+              };
               for (const stream of ["stdout", "stderr"] as const) {
                 try {
                   const result = await adapter.getJobLogs(scope, job.id, {
@@ -1109,6 +1134,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
                   });
                   const limitedOutput = limitText(redactKnownSecrets(result.text, env), 12_000, result.truncated);
                   output[stream] = limitedOutput.text;
+                  streamStatus[stream] = limitedOutput.truncated ? "partial" : "available";
                   if (analysisEnabled) {
                     const marker="\n[TRUNCATED: output budget reached]";
                     const text=limitedOutput.truncated && limitedOutput.text.endsWith(marker)
@@ -1126,7 +1152,8 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
                   failedStepLogsIncomplete = true;
                 }
               }
-              failedStepLogs.push({ step_num: action.stepNumber, execution: step.execution, action_name: action.name, ...output });
+              failedStepLogs.push({ step_num: action.stepNumber, execution: step.execution, action_name: action.name, ...output,
+                stdout_status: streamStatus.stdout, stderr_status: streamStatus.stderr });
             }
             if (logActionLimitReached) break;
           }
@@ -1167,7 +1194,7 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             junitArtifacts: reportArtifacts
           });
           if (testSummary.incomplete) reportDataIncomplete = true;
-          if(comparisonProjection){
+          if(comparisonProjection&&!jobStatusUnverified){
             const metric=comparisonJobs.find(m=>m.workflow_id===workflow.id&&m.job_id===job.id);
             if(metric)metric.tests=observedTestCounts(normalizeJobTestResults({jsonl:testResultsContent,
               jsonlTruncated:testResultsState==="partial",jsonlUnavailable:testResultsError!==undefined}));
@@ -1175,14 +1202,15 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
           reports.push({
             job: details,
             job_detail_status: "available",
+            ...(jobStatusUnverified?{job_status_relation:"unverified"}:{}),
             failed_steps: failedSteps,
             failed_step_logs: failedStepLogs,
             failed_step_logs_status: failedStepLogsStatus({
               failedActionsCount: failedSteps.reduce((count, step) => count + step.actions.length, 0),
               logsCount: failedStepLogs.length,
               successfulLogsCount: failedStepLogs.filter((entry) =>
-                (typeof entry.stdout === "string" && entry.stdout !== "Unable to retrieve this output stream.") ||
-                (typeof entry.stderr === "string" && entry.stderr !== "Unable to retrieve this output stream.")
+                entry.stdout_status === "available" || entry.stdout_status === "partial" ||
+                entry.stderr_status === "available" || entry.stderr_status === "partial"
               ).length,
               incomplete: failedStepLogsIncomplete
             }),
@@ -1211,9 +1239,9 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
         // shared aggregate budget; no retries or artifact expansion.
         const seenSampleJobs=new Set<string>();
         const duplicateJobIds=new Set(comparisonJobs.map(m=>m.job_id)).size!==comparisonJobs.length;
-        if(relaySample&&duplicateJobIds)comparisonInventoryConflict=true;
+        if(duplicateJobIds)comparisonInventoryConflict=true;
         for(const metric of comparisonJobs){
-          if(relaySample&&(duplicateJobIds||seenSampleJobs.has(metric.job_id)))continue;
+          if(duplicateJobIds||seenSampleJobs.has(metric.job_id))continue;
           seenSampleJobs.add(metric.job_id);
           const state=budget.snapshot();
           if(comparisonTestReads>=3||state.limit_reached||state.requests_used>=state.max_requests-3)break;
@@ -1225,7 +1253,10 @@ export async function handleReadOnlyRequest(request: Request, env: ReadApiEnv, i
             // A contradictory identity cannot establish a comparable inventory.
             const detail=await adapter.getJob(scope,metric.job_id);
             if(detail.id!==metric.job_id||detail.projectId!==project.id||
-              detail.workflowId!==metric.workflow_id||(detail.runId!==undefined&&detail.runId!==run.id)){
+              detail.workflowId!==metric.workflow_id||(detail.runId!==undefined&&detail.runId!==run.id)||
+              !["success","succeeded","passed"].includes(detail.status)){
+              // The selected list row was successful, but a later unknown or
+              // changed outcome cannot establish a successful test sample.
               comparisonInventoryConflict=true;
               continue;
             }

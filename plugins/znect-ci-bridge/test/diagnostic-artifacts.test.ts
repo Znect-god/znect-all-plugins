@@ -24,6 +24,7 @@ function adapter(
 ) {
   return {
     listArtifacts: vi.fn(async () => artifacts),
+    listObservedArtifacts: vi.fn(async () => ({items:artifacts,paginationVerified:true})),
     getArtifact: vi.fn(async (_scope: CiProjectScope, _jobId: string, path: string, maxBytes: number, execution?: number) =>
       retrieve(path, maxBytes, execution))
   };
@@ -185,4 +186,87 @@ describe("bounded diagnostic JUnit artifact collection", () => {
     await expect(collectJobReportArtifacts(source, scope, "job-1")).rejects.toThrow("list failed");
     expect(source.getArtifact).not.toHaveBeenCalled();
   });
+});
+
+describe("aggregate byte accounting for rejected report artifacts",()=>{
+  it("counts returned body bytes even when artifact identity does not match",async()=>{
+    const source=adapter([report("junit/bad.xml"),report("junit/good.xml")],
+      async(path,maxBytes)=>path.includes("bad")?content("junit/other.xml","x".repeat(300_000)):
+        content(path,"x".repeat(Math.min(maxBytes,250_000)),undefined,maxBytes<250_000));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(source.getArtifact.mock.calls.map(call=>call[3])).toEqual([500_000,200_000]);
+    expect(result.artifacts[0].error).toBe("Retrieved report identity did not match the listed artifact.");
+    expect(result.artifacts[0].content).toBeUndefined();
+    expect(result.artifacts[1].content?.length).toBe(200_000);
+    expect(result.incomplete).toBe(true);
+  });
+  it("stops subsequent artifact reads after an adapter returns more than the remaining budget",async()=>{
+    const source=adapter([report("junit/oversized.xml"),report("junit/next.xml")],
+      async(path,maxBytes)=>content(path,"x".repeat(path.includes("oversized")?maxBytes+1:1)));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(source.getArtifact).toHaveBeenCalledTimes(1);
+    expect(result.artifacts).toHaveLength(1);
+    expect(result.artifacts[0].error).toBe("Retrieved report exceeded the remaining byte budget.");
+    expect(result.artifacts[0].content).toBeUndefined();
+    expect(result).toMatchObject({incomplete:true,limitReached:true});
+  });
+  it("preserves aggregate cap and valid contents for matching bounded artifacts",async()=>{
+    const source=adapter([report("junit/first.xml"),report("junit/second.xml")],
+      async(path)=>content(path,"x".repeat(path.includes("first")?10:20)));
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(source.getArtifact.mock.calls.map(call=>call[3])).toEqual([500_000,499_990]);
+    expect(result.artifacts).toHaveLength(2);expect(result.incomplete).toBe(false);
+  });
+});
+
+describe("explicit observed artifact inventory coverage",()=>{
+  it.each([true,false])("retains observed reports without claiming terminal pagination=%s",async(paginationVerified)=>{
+    const source=adapter([report("junit/report.xml")],async(path)=>content(path,"<testsuite/>"));
+    source.listObservedArtifacts.mockResolvedValueOnce({items:[report("junit/report.xml")],paginationVerified});
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(source.listObservedArtifacts).toHaveBeenCalledTimes(1);
+    expect(source.listArtifacts).not.toHaveBeenCalled();
+    expect(source.getArtifact).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({incomplete:!paginationVerified,limitReached:false,artifacts:[{content:"<testsuite/>"}]});
+  });
+  it("legacy unannotated empty artifact listing cannot prove no report artifacts",async()=>{
+    const source={listArtifacts:vi.fn(async()=>[] as CiArtifact[]),getArtifact:vi.fn()};
+    const result=await collectJobReportArtifacts(source,scope,"job-1");
+    expect(source.listArtifacts).toHaveBeenCalledTimes(1);expect(source.getArtifact).not.toHaveBeenCalled();
+    expect(result).toMatchObject({artifacts:[],incomplete:true,limitReached:false});
+  });
+});
+
+describe("observed report coordinate ambiguity",()=>{
+ it("does not fetch or count the same ambiguous path and execution twice",async()=>{
+  const duplicate=[report("junit/repeated.xml",0,10),report("junit/repeated.xml",0,20)];
+  const source=adapter([...duplicate,report("junit/independent.xml",1)],async(path,_,execution)=>content(path,"<testsuite/>",execution));
+  const result=await collectJobReportArtifacts(source,scope,"job-1");
+  expect(source.getArtifact.mock.calls.map(call=>[call[2],call[4]])).toEqual([["junit/independent.xml",1]]);
+  expect(result).toMatchObject({incomplete:true,limitReached:false,artifacts:[
+   {path:"junit/repeated.xml",execution:0,error:"Report artifact coordinates are ambiguous in the observed inventory."},
+   {path:"junit/independent.xml",execution:1,content:"<testsuite/>"}
+  ]});
+  expect(result.artifacts[0].size).toBeUndefined();
+ });
+ it("does not request unqualified duplicate paths while keeping distinct known execution coordinates",async()=>{
+  const path="junit/shared.xml";
+  const source=adapter([report(path),report(path,0),report(path,1)],async(p,_,execution)=>content(p,"<testsuite/>",execution));
+  const result=await collectJobReportArtifacts(source,scope,"job-1");
+  expect(source.getArtifact.mock.calls.map(call=>call[4])).toEqual([0,1]);
+  expect(result.artifacts).toMatchObject([
+   {path,error:"Report artifact coordinates are ambiguous in the observed inventory."},
+   {path,execution:0,content:"<testsuite/>"},{path,execution:1,content:"<testsuite/>"}
+  ]);
+  expect(result.incomplete).toBe(true);
+ });
+ it("bounds distinct report coordinates rather than wasting all slots on repeated rows",async()=>{
+  const rows=Array.from({length:6},()=>report("junit/repeated.xml",0));
+  rows.push(...Array.from({length:5},(_,i)=>report("junit/valid-"+i+".xml",i)));
+  const source=adapter(rows,async(path,_,execution)=>content(path,"<testsuite/>",execution));
+  const result=await collectJobReportArtifacts(source,scope,"job-1");
+  expect(result.artifacts).toHaveLength(MAX_REPORT_ARTIFACTS_PER_JOB);
+  expect(source.getArtifact.mock.calls.map(call=>call[2])).toEqual(["junit/valid-0.xml","junit/valid-1.xml","junit/valid-2.xml"]);
+  expect(result).toMatchObject({incomplete:true,limitReached:true});
+ });
 });

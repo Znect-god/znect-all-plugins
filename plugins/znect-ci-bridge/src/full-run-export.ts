@@ -33,12 +33,14 @@ export async function fullRunExport(request:Request,env:ReadApiEnv):Promise<Resp
   let c:ReturnType<typeof createScopedRelayReadContext>;
   try{c=createScopedRelayReadContext(env,projectId,connectionId,reportBudget);}catch{return fail("scope_not_found",404);}
   lease=await env.logExportAdmission(request.signal);
-  const started=Date.now(),active=()=>!request.signal.aborted&&!lease!.signal.aborted&&Date.now()-started<MAX_MS&&!reportBudget.snapshot().limit_reached;
-  let lastAuthorization=0;
+  // Elapsed processing and authorization-refresh intervals must not inherit
+  // wall-clock rollback. The first lease check remains unconditional.
+  const started=performance.now(),active=()=>!request.signal.aborted&&!lease!.signal.aborted&&performance.now()-started<MAX_MS&&!reportBudget.snapshot().limit_reached;
+  let lastAuthorization:number|undefined;
   const authorize=async(force=false)=>{
    if(request.signal.aborted||lease!.signal.aborted)throw new ArtifactTransferError(401);
    if(!active())throw Error("sealed_report_budget");
-   if(force||Date.now()-lastAuthorization>=5000){if(!await lease!.check())throw new ArtifactTransferError(401);lastAuthorization=Date.now();}
+   if(force||lastAuthorization===undefined||performance.now()-lastAuthorization>=5000){if(!await lease!.check())throw new ArtifactTransferError(401);lastAuthorization=performance.now();}
    if(request.signal.aborted||lease!.signal.aborted)throw new ArtifactTransferError(401);
    if(!active())throw Error("sealed_report_budget");
   };

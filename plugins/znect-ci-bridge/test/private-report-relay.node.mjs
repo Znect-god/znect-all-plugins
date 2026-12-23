@@ -302,3 +302,66 @@ test("job-specific control receipt refuses absent or conflicting job hint",async
   assert.deepEqual(calls,["GET","GET"]);
  }
 });
+
+test("private signature inspection follows stream status and preserves legacy fallback",()=>{
+ const placeholder="Unable to retrieve this output stream.";
+ const report=(logs,status,incomplete)=>{
+  const data=fixture();data.diagnostics_summary={incomplete};
+  const job=data.workflows[0].failed_jobs[0];job.failed_step_logs=logs;job.failed_step_logs_status=status;
+  return buildPrivateReport(request,data);
+ };
+ for(const stdout of [placeholder,""]){
+  const actual=report([{stdout,stdout_status:"available",stderr:"",stderr_status:"available"}],"available",false);
+  const j=actual.workflows[0].failed_jobs[0];
+  assert.equal(j.error_signatures_inspected,true);
+  assert.equal(j.error_signatures_limited,false);
+  assert.deepEqual(j.error_signatures,[]);
+  assert.equal(actual.diagnostics_partial,false);
+  assert.ok(!JSON.stringify(actual).includes(placeholder));
+ }
+ const skipped=report([{stdout:"unresolved reference private-symbol",stdout_status:"unavailable",stderr:"",stderr_status:"available"}],"partial",true);
+ const skippedJob=skipped.workflows[0].failed_jobs[0];
+ assert.equal(skippedJob.error_signatures_inspected,true);
+ assert.deepEqual(skippedJob.error_signatures,[]);
+ const observed=report([{stdout:"unresolved reference private-symbol\n",stdout_status:"partial",stderr:"",stderr_status:"available"}],"partial",true);
+ const observedJob=observed.workflows[0].failed_jobs[0];
+ assert.equal(observedJob.error_signatures_limited,true);
+ assert.deepEqual(observedJob.error_signatures,[{kind:"unresolved_reference"}]);
+ assert.ok(!JSON.stringify(observed).includes("private-symbol"));
+ const legacy=report([{stdout:placeholder,stderr:""}],"unavailable",true);
+ assert.equal(legacy.workflows[0].failed_jobs[0].error_signatures_inspected,false);
+});
+
+test("private signature summaries omit incomplete clipped suffixes and keep prior complete lines",()=>{
+ const marker="\n[TRUNCATED: output budget reached]";
+ const classify=(raw,status)=>{
+  const data=fixture();data.diagnostics_summary={incomplete:status==="partial"};
+  const j=data.workflows[0].failed_jobs[0];
+  j.failed_step_logs=[{stdout:raw,stdout_status:status,stderr:"",stderr_status:"available"}];
+  j.failed_step_logs_status=status;
+  return buildPrivateReport(request,data);
+ };
+ for(const [text,status] of [
+  ["unresolved reference known\nsyntax error "+marker,"partial"],
+  ["unresolved reference known\nsyntax error ","partial"],
+  ["unresolved reference known\rsyntax error "+marker,"partial"],
+  ["unresolved reference known\n"+"\n".repeat(11961)+"syntax error "+"a".repeat(50),"available"]
+ ]){
+  const report=classify(text,status),j=report.workflows[0].failed_jobs[0];
+  assert.equal(report.diagnostics_partial,true);
+  assert.equal(j.error_signatures_limited,true);
+  assert.deepEqual(j.error_signatures,[{kind:"unresolved_reference"}]);
+ }
+ const complete=classify("unresolved reference known\nsyntax error known\n"+marker,"partial");
+ assert.deepEqual(complete.workflows[0].failed_jobs[0].error_signatures,[{kind:"unresolved_reference"},{kind:"syntax_error"}]);
+ const eof=classify("syntax error known","available");
+ assert.deepEqual(eof.workflows[0].failed_jobs[0].error_signatures,[{kind:"syntax_error"}]);
+});
+
+test("metadata-only diagnostic receipt preserves fixed changed-job-outcome reason without invented evidence",()=>{
+ const data=fixture(),w=data.workflows[0],jobSummary=w.failed_jobs[0].job;
+ w.failed_jobs=[{job:jobSummary,diagnostics_status:"unavailable",job_detail_status:"job_outcome_changed"}];
+ const report=buildPrivateReport(request,data),item=report.workflows[0].failed_jobs[0];
+ assert.equal(report.diagnostics_partial,true);assert.equal(item.status,"failed");assert.equal(item.job_detail_status,"job_outcome_changed");
+ assert.deepEqual(item.failed_steps,[]);assert.deepEqual(item.error_signatures,[]);assert.equal(item.tests,null);
+});

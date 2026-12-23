@@ -678,3 +678,36 @@ describe("E3 scoped binary artifact adapter",()=>{
   vi.stubGlobal("fetch",ambiguous);await expect(adapter().openArtifactStream(scope,JOB_ID,path,undefined,signal)).rejects.toThrow("ambiguous");expect(ambiguous).toHaveBeenCalledTimes(3);
  });
 });
+
+describe("bounded one-page artifact observation coverage",()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  it.each([
+    {page:undefined,verified:false},
+    {page:{next:"cursor-2"},verified:false},
+    {page:{next:null},verified:true}
+  ])("returns existing first-page metadata with explicit pagination=$page",async({page,verified})=>{
+    const f=vi.fn().mockResolvedValueOnce(projectResponse())
+      .mockResolvedValueOnce(response({data:{id:JOB_ID,references:{project:{id:PROJECT_ID},workflow:{id:WORKFLOW_ID}},attributes:{name:"build",outcome:"failed"}}}))
+      .mockResolvedValueOnce(response({data:[{id:"report",attributes:{path:"junit/report.xml",execution:0}}],...(page===undefined?{}:{page})}));
+    vi.stubGlobal("fetch",f);
+    const adapter=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
+    const result=await adapter.listObservedArtifacts(scope,JOB_ID);
+    expect(result).toMatchObject({paginationVerified:verified,items:[{id:"report",path:"junit/report.xml",execution:0}]});
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(f.mock.calls.filter(call=>String(call[0]).includes("/artifacts"))).toHaveLength(1);
+  });
+  it("does not claim complete observation after dropping an unprojectable row or finding duplicate exact path/execution",async()=>{
+    for(const rows of [
+      [{id:"missing-path",attributes:{}}],
+      [{id:"first",attributes:{path:"junit/report.xml",execution:0}},{id:"second",attributes:{path:"junit/report.xml",execution:0}}]
+    ]){
+      const f=vi.fn().mockResolvedValueOnce(projectResponse())
+        .mockResolvedValueOnce(response({data:{id:JOB_ID,references:{project:{id:PROJECT_ID},workflow:{id:WORKFLOW_ID}},attributes:{name:"build",outcome:"failed"}}}))
+        .mockResolvedValueOnce(response({data:rows,page:{next:null}}));
+      vi.stubGlobal("fetch",f);
+      const adapter=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
+      expect((await adapter.listObservedArtifacts(scope,JOB_ID)).paginationVerified).toBe(false);
+      expect(f).toHaveBeenCalledTimes(3);
+    }
+  });
+});

@@ -94,3 +94,54 @@ describe("verified opt-in job identity",()=>{
   expect(f).not.toHaveBeenCalled();
  });
 });
+
+describe("failed-step stream availability is independent of literal log contents",()=>{
+ const placeholder="Unable to retrieve this output stream.";
+ it.each([
+  {mode:"literal",stdout:placeholder,stderr:placeholder,stdoutStatus:"available",stderrStatus:"available",aggregate:"available",incomplete:false},
+  {mode:"one-unavailable",stdout:null,stderr:placeholder,stdoutStatus:"unavailable",stderrStatus:"available",aggregate:"partial",incomplete:true},
+  {mode:"both-unavailable",stdout:null,stderr:null,stdoutStatus:"unavailable",stderrStatus:"unavailable",aggregate:"unavailable",incomplete:true},
+  {mode:"clipped",stdout:"a".repeat(12001),stderr:"",stdoutStatus:"partial",stderrStatus:"available",aggregate:"partial",incomplete:true},
+  {mode:"empty",stdout:"",stderr:"",stdoutStatus:"available",stderrStatus:"available",aggregate:"available",incomplete:false}
+ ])("tracks actual source outcomes ($mode) without extra reads",async({stdout,stderr,stdoutStatus,stderrStatus,aggregate,incomplete})=>{
+  const row={id:run,references:{project:{id:project}},attributes:{phase:"ended",current_outcome:"failed"}};
+  const failedJob={id:job,references:{project:{id:project},workflow:{id:workflow}},attributes:{name:"build",outcome:"failed"}};
+  const f=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(input)),p=u.pathname;
+   expect(u.origin).toBe("https://circleci.com");
+   expect(init?.method).toBe("GET");
+   if(p==="/api/v3/projects")return Response.json({data:[{id:project,attributes:{slug}}]});
+   if(p==="/api/v3/runs")return Response.json({data:[row],page:{next:null}});
+   if(p==="/api/v3/runs/"+run)return Response.json({data:row});
+   if(p==="/api/v3/workflows")return Response.json({data:[{id:workflow,references:{run:{id:run}},attributes:{name:"build",outcome:"failed"}}],page:{next:null}});
+   if(p==="/api/v3/jobs")return Response.json({data:[failedJob]});
+   if(p==="/api/v3/jobs/"+job)return Response.json({data:{...failedJob,attributes:{...failedJob.attributes,parallel_executions:[{steps:[{name:"Build APK",num:7,phase:"completed",type:"run",outcome:"failed",exit_code:1}]}]}}});
+   if(p==="/api/v2/workflow/"+workflow+"/job")return Response.json({items:[{id:job,job_number:123,project_slug:slug}]});
+   if(p==="/api/v2/project/"+slug+"/job/123")return Response.json({number:123,project:{slug},latest_workflow:{id:workflow},parallelism:1,parallel_runs:[{index:0}]});
+   if(p==="/api/v3/jobs/"+job+"/stdout"||p==="/api/v3/jobs/"+job+"/stderr"){
+    expect(u.searchParams.get("filter[step_num]")).toBe("7");
+    expect(u.searchParams.get("filter[execution]")).toBe("0");
+    const text=p.endsWith("/stdout")?stdout:stderr;
+    return text===null?new Response("synthetic upstream unavailable",{status:503}):new Response(text);
+   }
+   if(p==="/api/v3/jobs/"+job+"/tests")return new Response('{"name":"synthetic test","result":"failure"}\n');
+   if(p==="/api/v3/jobs/"+job+"/artifacts")return Response.json({data:[],page:{next:null}});
+   throw Error("Unexpected provider request");
+  });
+  vi.stubGlobal("fetch",f);
+  const r=await handleReadOnlyRequest(new Request("https://internal.invalid/api/v1/diagnostics/"+run+"?project_id="+scope.projectId+"&connection_id="+scope.connectionId),env);
+  expect(r.status).toBe(200);
+  const body=await r.json() as any, result=body.workflows[0].failed_jobs[0];
+  expect(result.failed_step_logs_status).toBe(aggregate);
+  expect(result.failed_step_logs).toHaveLength(1);
+  const logs=result.failed_step_logs[0];
+  expect(logs).toMatchObject({stdout_status:stdoutStatus,stderr_status:stderrStatus,stderr:stderr??placeholder});
+  if(stdoutStatus==="partial")expect(logs.stdout).toMatch(/\[TRUNCATED: output budget reached\]$/);
+  else expect(logs.stdout).toBe(stdout??placeholder);
+  expect(body.diagnostics_summary.incomplete).toBe(incomplete);
+  const paths=f.mock.calls.map(([url])=>new URL(String(url)).pathname);
+  expect(paths.filter(p=>p.endsWith("/stdout"))).toHaveLength(1);
+  expect(paths.filter(p=>p.endsWith("/stderr"))).toHaveLength(1);
+  expect(JSON.stringify(body)).not.toContain("synthetic upstream unavailable");
+ });
+});

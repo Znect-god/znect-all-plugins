@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NetworkBudget } from "../src/network-budget";
 import { circleV3Get } from "../src/circleci-v3";
 import { fetchAllowedArtifact, readBoundedText } from "../src/security";
+import { fullRunExport } from "../src/full-run-export";
+import { createScopedRelayReadContext, handleReadOnlyRequest, type ReadApiEnv } from "../src/read-api";
+vi.mock("../src/read-api",()=>({createScopedRelayReadContext:vi.fn(),handleReadOnlyRequest:vi.fn()}));
 afterEach(()=>vi.unstubAllGlobals());
 describe("shared per-operation network budget",()=>{
   it("stops an entire operation after an upstream rate limit without retrying",async()=>{
@@ -66,5 +69,43 @@ describe("comparison phase budgets",()=>{
     await expect(circleV3Get("token","/api/v3/runs",other.forkHalf())).rejects.toThrow("Retry after 17 seconds");
     expect(mock).toHaveBeenCalledTimes(1);
     expect(other.snapshot()).toMatchObject({upstream_rate_limited:true,retry_after_seconds:17});
+  });
+});
+
+describe("monotonic report and provider deadlines",()=>{
+  it("does not extend the shared provider deadline after wall-clock rollback",()=>{
+    let wall=100000,monotonic=10;
+    const w=vi.spyOn(Date,"now").mockImplementation(()=>wall),m=vi.spyOn(performance,"now").mockImplementation(()=>monotonic);
+    try{
+      const budget=new NetworkBudget({requests:5,bytes:1000,ms:20});
+      budget.begin();wall-=50000;monotonic=31;
+      expect(budget.snapshot().reason).toBe("deadline");expect(()=>budget.begin()).toThrow("deadline");
+      expect(budget.snapshot().requests_used).toBe(1);
+    }finally{w.mockRestore();m.mockRestore();}
+  });
+  it("never reopens an operation after a nonfinite or backwards injected clock",()=>{
+    for(const bad of [NaN,99]){
+      let clock=100;const b=new NetworkBudget({requests:10,bytes:100,ms:100},()=>clock);b.begin();clock=bad;
+      expect(b.snapshot().reason).toBe("deadline");expect(()=>b.begin()).toThrow("deadline");
+      clock=101;expect(()=>b.begin()).toThrow("deadline");expect(b.snapshot().requests_used).toBe(1);
+    }
+  });
+  it("supports fractional monotonic timestamps without invalid platform timeout arguments",()=>{
+    let clock=0.25;const b=new NetworkBudget({requests:5,bytes:1000,ms:20},()=>clock);clock=1.1;
+    expect(b.begin()).toBeInstanceOf(AbortSignal);expect(b.bodySignal()).toBeInstanceOf(AbortSignal);expect(b.snapshot().requests_used).toBe(1);
+  });
+  it("refreshes revoked private report lease on monotonic elapsed time despite wall-clock rollback",async()=>{
+    let wall=100000,monotonic=0;
+    const w=vi.spyOn(Date,"now").mockImplementation(()=>wall),m=vi.spyOn(performance,"now").mockImplementation(()=>monotonic);
+    try{
+      const runId="00000000-0000-4000-8000-000000000001";
+      vi.mocked(createScopedRelayReadContext).mockReturnValue({scope:{},adapter:{getRun:async()=>{wall-=50000;monotonic=6000;return {id:runId,projectId:"project-one",providerPhase:"ended",status:"failed",branch:"main",commitSha:"a".repeat(40)};}}} as unknown as ReturnType<typeof createScopedRelayReadContext>);
+      const check=vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false),release=vi.fn().mockResolvedValue(undefined);
+      const req=new Request("https://bridge.example/api/v1/runs/"+runId+"/report-export?project_id=project-one&connection_id=connection-one");
+      const env={logExportAdmission:async()=>({signal:new AbortController().signal,check,reserve:async()=>{},release})} as unknown as ReadApiEnv;
+      const response=await fullRunExport(req,env);
+      expect(response.status).toBe(401);expect(check).toHaveBeenCalledTimes(2);
+      expect(handleReadOnlyRequest).not.toHaveBeenCalled();expect(release).toHaveBeenCalledTimes(1);
+    }finally{w.mockRestore();m.mockRestore();}
   });
 });

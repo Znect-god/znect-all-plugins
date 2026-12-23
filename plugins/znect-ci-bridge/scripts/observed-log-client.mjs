@@ -13,10 +13,20 @@ const HEX=/^[a-f0-9]{64}$/;
 const NORMALIZATION="streamed_terminal_controls_removed_crlf_to_lf_credentials_redacted_partial_final_line_omitted";
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+// These uncompressed binary exports bind the same byte count in their own
+// receipt and HTTP Content-Length when supplied. Chunked delivery may omit it.
+const contentLengthMatches=(r,bytes)=>{const s=r.headers.get("content-length");return s===null||/^(?:0|[1-9]\d*)$/.test(s)&&Number(s)===bytes;};
+// The v2 presenter removes C0/C1 terminal controls, except LF and tab.
+const rawLogControls=s=>/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(s);
 export class ObservedLogError extends Error{
  constructor(code,retryAfter=null){super(code);this.name="ObservedLogError";this.code=code;this.retryAfter=retryAfter;}
 }
 const deny=(code,retryAfter=null)=>{throw new ObservedLogError(code,retryAfter);};
+// URL parsing lowercases the hostname; exact token checks on the canonical
+// URL alone miss a mixed-case credential accidentally embedded in that host.
+function guardCredentialTarget(origin,url,token){
+ if((typeof origin==="string"&&origin.includes(token))||new URL(url).hostname.includes(token.toLowerCase())||url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+}
 function target(origin,scope){
  let u;try{u=new URL(origin);}catch{deny("invalid_origin");}
  if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash)deny("invalid_origin");
@@ -38,6 +48,10 @@ function target(origin,scope){
  return {origin:u.origin,path,q,scopeKey,runId};
 }
 function live(signal){if(signal.aborted)deny("cancelled_or_deadline");}
+function deadlineGuard(signal,deadlineAt){
+ if(deadlineAt!==undefined&&(!Number.isFinite(deadlineAt)||deadlineAt<0))deny("invalid_client_options");
+ return ()=>{live(signal);if(deadlineAt!==undefined&&performance.now()>=deadlineAt)deny("cancelled_or_deadline");};
+}
 function wait(operation,signal,onLate=()=>{}){
  return new Promise((ok,no)=>{
   let done=false;
@@ -47,35 +61,50 @@ function wait(operation,signal,onLate=()=>{}){
  });
 }
 const discard=r=>{try{void r.body?.cancel().catch(()=>{});}catch{}};
-async function readJson(r,cap,signal,token){
+function parseCredentialSafeJson(raw,token){
+ // The raw wire may spell a credential using JSON Unicode escapes. Reject
+ // decoded values AND member names before returning any parsed metadata.
+ if(raw.includes(token))deny("credential_echo");
+ try{return JSON.parse(raw,(key,value)=>{if(key.includes(token)||typeof value==="string"&&value.includes(token))deny("credential_echo");return value;});}
+ catch(e){if(e instanceof ObservedLogError)throw e;deny("invalid_response_json");}
+}
+async function readJson(r,cap,signal,token,check=()=>live(signal)){
  if(!/^application\/json(?:\s*;|$)/i.test(r.headers.get("content-type")??"")||!r.body){discard(r);deny("invalid_response_type");}
  const reader=r.body.getReader(),buffer=new Uint8Array(cap);let used=0,ended=false;
  try{
-  for(;;){live(signal);const x=await wait(reader.read(),signal);if(x.done){ended=true;break;}
+  for(;;){check();const x=await wait(reader.read(),signal);check();if(x.done){ended=true;break;}
    if(!(x.value instanceof Uint8Array)||x.value.byteLength>cap-used)deny("response_limit");
    buffer.set(x.value,used);used+=x.value.byteLength;
   }
-  live(signal);let raw,value;
-  try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,used));value=JSON.parse(raw);}catch{deny("invalid_response_json");}
-  if(raw.includes(token))deny("credential_echo");
+  check();let raw;
+  try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,used));}catch{deny("invalid_response_json");}
+  const value=parseCredentialSafeJson(raw,token);check();
   return {value,bytes:used};
  }finally{if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
 }
 // Read bounded metadata from an existing authenticated Web API route. The
 // caller supplies the same exact HTTPS origin; no provider URL is followed.
-export async function readAuthorizedBridgeJson({origin,path,params,token,signal,fetcher=globalThis.fetch,cap=524288}){
+export async function readAuthorizedBridgeJson({origin,path,params,token,signal,fetcher=globalThis.fetch,cap=524288,deadlineAt}){
  if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
  let u;try{u=new URL(origin);}catch{deny("invalid_origin");}
  if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash||!int(cap,1,524288)||!signal||typeof fetcher!=="function")deny("invalid_origin");
- if(typeof path!=="string"||!/^\/api\/v1\/(?:runs|jobs)\/[a-f0-9-]{36}(?:\/(?:tests|artifacts))?$/.test(path)||!(params instanceof URLSearchParams))deny("invalid_scope");
+ const route=typeof path==="string"?/^\/api\/v1\/(runs|jobs)\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(tests|artifacts))?$/.exec(path):null;
+ if(!route||route[1]==="runs"&&route[3]!==undefined||!(params instanceof URLSearchParams))deny("invalid_scope");
+ const baseKeys=["project_id","connection_id"],op=route[3],allowed=new Set([...baseKeys,...(op==="tests"?["max_chars"]:op==="artifacts"?["catalog_version","catalog_limit","catalog_offset","catalog_snapshot"]:[])]);
+ if(baseKeys.some(k=>params.getAll(k).length!==1||!ID.test(params.get(k)??""))||[...params.keys()].some(k=>!allowed.has(k)||params.getAll(k).length!==1))deny("invalid_scope");
+ const boundedParam=(k,min,max)=>!params.has(k)||/^(?:0|[1-9]\d*)$/.test(params.get(k))&&int(Number(params.get(k)),min,max);
+ if(op==="tests"&&!boundedParam("max_chars",1,40000))deny("invalid_scope");
+ if(op==="artifacts"&&[...params.keys()].some(k=>k.startsWith("catalog_"))){
+  if(params.get("catalog_version")!=="2"||!boundedParam("catalog_limit",1,40)||!boundedParam("catalog_offset",0,1000)||params.has("catalog_snapshot")&&!HEX.test(params.get("catalog_snapshot"))||Number(params.get("catalog_offset")??0)>0&&!params.has("catalog_snapshot"))deny("invalid_scope");
+ }
  const url=u.origin+path+"?"+params.toString();
- if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
- live(signal);let r;
+ guardCredentialTarget(origin,url,token);
+ const check=deadlineGuard(signal,deadlineAt);check();let r;
  try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal}),signal,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
- try{live(signal);}catch(e){discard(r);throw e;}
+ try{check();}catch(e){discard(r);throw e;}
  if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
  if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===409)deny("snapshot_changed");if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,5}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");deny("bridge_response_unavailable");}
- return (await readJson(r,cap,signal,token)).value;
+ return (await readJson(r,cap,signal,token,check)).value;
 }
 function pageShape(v,scope,t,offset,maxChars,prior){
  if(!record(v)||v.project_id!==scope.projectId||v.connection_id!==scope.connectionId||v.read_only!==true||v.data_trust!=="untrusted_ci_output")deny("scope_mismatch");
@@ -107,18 +136,18 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
  const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]);
  const check=()=>{live(stop);if(performance.now()>=deadline)deny("cancelled_or_deadline");};
  const digest=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(t.scopeKey)+"\0");
- let offset=0,pages=0,sourceBytes=0,responseBytes=0,prior=null,tail="";
+ let offset=0,pages=0,sourceBytes=0,responseBytes=0,prior=null,tail="",lineBreaks=0,last="";
   for(;;){
    check();if(pages>=maxPages||maxSourceBytes-sourceBytes<SOURCE_CAP)deny("client_budget_exhausted");
    const q=new URLSearchParams(t.q);q.set("max_chars",String(maxChars));q.set("offset",String(offset));if(prior)q.set("snapshot",prior.snapshot);
    const url=t.origin+t.path+"?"+q.toString();
-   if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+   guardCredentialTarget(origin,url,token);
    let r;
    try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:stop}),stop,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
    try{check();}catch(e){discard(r);throw e;}pages++;
    if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
    if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===409)deny("snapshot_changed");if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,5}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");deny("bridge_response_unavailable");}
-   const {value,bytes}=await readJson(r,scope.provider==="circleci"?85000:120000,stop,token);responseBytes+=bytes;
+   const {value,bytes}=await readJson(r,scope.provider==="circleci"?85000:120000,stop,token,check);responseBytes+=bytes;
    const page=pageShape(value,scope,t,offset,maxChars,prior);sourceBytes+=page.source_bytes_read;
    if(!prior){prior={snapshot:page.snapshot,total:page.observed_utf16_units,lines:page.observed_lines,prefix:page.source_truncated};if(prior.prefix&&!allowPrefix)deny("bounded_prefix_requires_opt_in");}
    const cross=tail+page.output;if(cross.includes(token))deny("credential_echo");tail=cross.slice(-(token.length-1));
@@ -127,10 +156,13 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
    // sequence of valid pages can commit. Do not spend provider reads on it.
    const minimumRemainingPages=Math.ceil((page.observed_utf16_units-page.end_offset)/maxChars);
    if(minimumRemainingPages>maxPages-pages)deny("client_budget_exhausted");
+   if(rawLogControls(page.output))deny("invalid_view");
+   for(let i=0;i<page.output.length;i++)if(page.output.charCodeAt(i)===10)lineBreaks++;
+   if(page.output.length)last=page.output.slice(-1);
    digest.update(page.output);check();sink.write(page.output);offset=page.end_offset;
    if(page.observed_end_reached){
-    const actual=digest.update("\0"+(prior.prefix?"1":"0")).digest("hex");
-    if(actual!==prior.snapshot)deny("snapshot_integrity_failed");
+    const actual=digest.update("\0"+(prior.prefix?"1":"0")).digest("hex"),actualLines=offset===0?0:lineBreaks+(last==="\n"?0:1);
+    if(actual!==prior.snapshot||actualLines!==prior.lines)deny("snapshot_integrity_failed");
     check();
     const receipt=Object.freeze({format:"cibridge-observed-log-v2",pages,source_bytes_read_sum:sourceBytes,response_bytes:responseBytes,observed_utf16_units:offset,observed_lines:prior.lines,snapshot:actual,coverage:prior.prefix?"bounded_provider_prefix":"provider_response_eof",provider_full_log_verified:false,complete_observed_view:true,data_trust:"untrusted_ci_output"});
     // Synchronous atomic publish is the commit point; do not race a write with cancellation.
@@ -142,27 +174,29 @@ export async function collectObservedLog({origin,scope,token,sink,fetcher=global
 }
 // Read one exact-run export over the authenticated Web transport. A declared
 // byte count and SHA-256 are checked before JSON parsing; no range/owner fallback.
-export async function readAuthorizedRunExport({origin,scope,token,signal,fetcher=globalThis.fetch}){
+export async function readAuthorizedRunExport({origin,scope,token,signal,fetcher=globalThis.fetch,deadlineAt}){
  if(typeof token!=="string"||token.length<16||token.length>512||/[\s\x00-\x1f\x7f]/.test(token))deny("invalid_web_credential");
  let u;try{u=new URL(origin);}catch{deny("invalid_origin");}
  if(u.protocol!=="https:"||u.username||u.password||u.pathname!=="/"||u.search||u.hash||!signal||typeof fetcher!=="function")deny("invalid_origin");
- if(!record(scope)||scope.provider!=="circleci"||!ID.test(scope.projectId??"")||!ID.test(scope.connectionId??"")||typeof scope.runId!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(scope.runId))deny("invalid_scope");
+ const keys=["provider","projectId","connectionId","runId"];
+ if(!record(scope)||Object.keys(scope).length!==keys.length||!keys.every(k=>Object.hasOwn(scope,k)))deny("invalid_scope");
+ scope=Object.freeze({...scope});
+ if(scope.provider!=="circleci"||typeof scope.projectId!=="string"||!ID.test(scope.projectId)||typeof scope.connectionId!=="string"||!ID.test(scope.connectionId)||typeof scope.runId!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(scope.runId))deny("invalid_scope");
  const url=u.origin+"/api/v1/runs/"+scope.runId+"/report-export?"+new URLSearchParams({project_id:scope.projectId,connection_id:scope.connectionId});
- if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
- let r;live(signal);
+ guardCredentialTarget(origin,url,token);
+ const check=deadlineGuard(signal,deadlineAt);let r;check();
  try{r=await wait(fetcher(url,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/octet-stream"},redirect:"error",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal}),signal,discard);}catch(e){if(e instanceof ObservedLogError)throw e;deny("network_or_tls_failure");}
- try{live(signal);}catch(e){discard(r);throw e;}
+ try{check();}catch(e){discard(r);throw e;}
  if(r.redirected||(r.url&&r.url!==url)){discard(r);deny("unexpected_response_origin");}
- if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,8}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");if(r.status===404)deny("full_report_export_unavailable");if(r.status===413)deny("report_capacity_exceeded");deny("bridge_response_unavailable");}
+ if(r.status!==200){const retry=r.headers.get("retry-after");discard(r);if(r.status===429)deny("rate_limited",retry!==null&&/^\d{1,8}$/.test(retry)?Number(retry):null);if(r.status===401||r.status===403)deny("access_denied");if(r.status===404)deny("full_report_export_unavailable");if(r.status===409)deny("report_state_conflict");if(r.status===413)deny("report_capacity_exceeded");if(r.status===502)deny("report_collection_unavailable");deny("bridge_response_unavailable");}
  const header=k=>r.headers.get("x-znect-report-"+k),bytesRaw=header("bytes"),bytes=Number(bytesRaw),expected=header("sha256");
- if(!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")??"")||!r.body||header("format")!=="observed-run-export-v1"||header("project")!==scope.projectId||header("connection")!==scope.connectionId||header("run")!==scope.runId||!HEX.test(expected??"")||!bytesRaw||!/^[1-9]\d*$/.test(bytesRaw)||!int(bytes,1,64*MiB)||r.headers.has("content-range")||(r.headers.get("content-encoding")&&!/^identity$/i.test(r.headers.get("content-encoding")))){discard(r);deny("report_response_identity");}
+ if(!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")??"")||!r.body||header("format")!=="observed-run-export-v1"||header("project")!==scope.projectId||header("connection")!==scope.connectionId||header("run")!==scope.runId||!HEX.test(expected??"")||!bytesRaw||!/^[1-9]\d*$/.test(bytesRaw)||!int(bytes,1,64*MiB)||!contentLengthMatches(r,bytes)||r.headers.has("content-range")||(r.headers.get("content-encoding")&&!/^identity$/i.test(r.headers.get("content-encoding")))){discard(r);deny("report_response_identity");}
  const buffer=new Uint8Array(bytes),digest=createHash("sha256"),reader=r.body.getReader();let used=0,ended=false;
  try{
-  for(;;){live(signal);const x=await wait(reader.read(),signal);if(x.done){ended=true;break;}if(!(x.value instanceof Uint8Array)||x.value.byteLength>bytes-used)deny("response_limit");buffer.set(x.value,used);used+=x.value.byteLength;digest.update(x.value);}
-  live(signal);if(used!==bytes||digest.digest("hex")!==expected)deny("report_integrity_failed");
-  let raw,value;try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer);value=JSON.parse(raw);}catch{deny("invalid_response_json");}
-  if(raw.includes(token))deny("credential_echo");
-  live(signal);return {value,bytes,sha256:expected};
+  for(;;){check();const x=await wait(reader.read(),signal);check();if(x.done){ended=true;break;}if(!(x.value instanceof Uint8Array)||x.value.byteLength>bytes-used)deny("response_limit");buffer.set(x.value,used);used+=x.value.byteLength;digest.update(x.value);}
+  check();if(used!==bytes||digest.digest("hex")!==expected)deny("report_integrity_failed");
+  let raw;try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer);}catch{deny("invalid_response_json");}
+  const value=parseCredentialSafeJson(raw,token);check();return {value,bytes,sha256:expected};
  }finally{if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
 }
 // One-pass normalized log export. Existing Web authorization, exact run and
@@ -177,7 +211,7 @@ export async function collectWholeObservedLog({origin,scope,runId,workflowId,tok
   scope=Object.freeze({...scope});const t=target(origin,scope),q=new URLSearchParams(t.q);
   q.delete("view");q.delete("log_version");q.set("run_id",runId);q.set("workflow_id",workflowId);
   const url=t.origin+t.path.replace(/\/logs$/,"/log-export")+"?"+q.toString();
-  if(url.includes(token)||decodeURIComponent(url).includes(token))deny("credential_in_target");
+  guardCredentialTarget(origin,url,token);
   const stop=AbortSignal.any([AbortSignal.timeout(deadlineMs),...(signal?[signal]:[])]),deadline=performance.now()+deadlineMs;
   const check=()=>{live(stop);if(performance.now()>=deadline)deny("cancelled_or_deadline");};
   let r;check();
@@ -189,12 +223,13 @@ export async function collectWholeObservedLog({origin,scope,runId,workflowId,tok
   if(!/^application\/octet-stream(?:\s*;|$)/i.test(r.headers.get("content-type")??"")||!r.body||Object.entries(expect).some(([k,v])=>header(k)!==v)||!HEX.test(header("snapshot")??"")){discard(r);deny("scope_mismatch");}
   const number=(k,max)=>{const s=header(k);if(s===null||!/^(?:0|[1-9]\d*)$/.test(s)||!int(Number(s),0,max)){discard(r);deny("invalid_view");}return Number(s);};
   const bytes=number("bytes",SOURCE_CAP),units=number("units",UNIT_CAP),lines=number("lines",UNIT_CAP+1),sourceBytes=number("source-bytes",SOURCE_CAP);
-  if(r.headers.get("content-range")!==null||r.headers.get("content-encoding")&&!/^identity$/i.test(r.headers.get("content-encoding"))){discard(r);deny("invalid_view");}
+  if(!contentLengthMatches(r,bytes)||r.headers.get("content-range")!==null||r.headers.get("content-encoding")&&!/^identity$/i.test(r.headers.get("content-encoding"))){discard(r);deny("invalid_view");}
   const digest=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(t.scopeKey)+"\0"),decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
   let received=0,observed=0,tail="",lineBreaks=0,last="";
   const accept=s=>{
    if(!s)return;
    if(!s.isWellFormed()||(tail+s).includes(token))deny("credential_echo");
+   if(rawLogControls(s))deny("invalid_view");
    tail=(tail+s).slice(-(token.length-1));observed+=s.length;if(observed>units)deny("invalid_coordinates");
    for(let i=0;i<s.length;i++)if(s.charCodeAt(i)===10)lineBreaks++;
    last=s.slice(-1);digest.update(s);check();sink.write(s);

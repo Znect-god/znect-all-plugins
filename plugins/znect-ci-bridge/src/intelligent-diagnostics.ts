@@ -75,13 +75,18 @@ function analyzeExcerpts(excerpts:readonly LogExcerpt[],inputIncomplete:boolean,
     inspected++;
     if (source.truncated || source.text.length > MAX_CHARS) incomplete = true;
     const clipped = source.text.slice(0, MAX_CHARS);
-    const lines = clipped.split(/\r\n|\n|\r/);
+    const endedLine = /[\r\n]$/.test(clipped);
+    const lines = clipped ? clipped.split(/\r\n|\n|\r/) : [];
+    // A terminal line separator completes the preceding physical line;
+    // split() otherwise invents an extra empty line and false cap overflow.
+    if (endedLine) lines.pop();
+    const clippedSuffix = (source.truncated || source.text.length > MAX_CHARS) && !endedLine;
     if (lines.length > MAX_LINES) incomplete = true;
     let matched = false;
     const firstEvidence = new Map<string,{category: DiagnosticCategory;evidence: Evidence}>();
     for (let i = 0; i < Math.min(lines.length, MAX_LINES); i++) {
       // Do not classify a line whose suffix is missing because the source was clipped.
-      if ((source.truncated || source.text.length > MAX_CHARS) && i === lines.length - 1) { incomplete = true; continue; }
+      if (clippedSuffix && i === lines.length - 1) { incomplete = true; continue; }
       if (lines[i].length > MAX_LINE_CHARS) { incomplete = true; continue; }
       const line = lines[i].replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
       linesInspected++;

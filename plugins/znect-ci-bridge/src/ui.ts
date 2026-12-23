@@ -44,7 +44,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
 
 <div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option><option value="intelligent">Intelligent — rule analysis and private CI details</option></select></div>
-<details><summary>How to connect AI</summary><h3>Option A — send a report yourself</h3><p>Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.</p><p><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a> · <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Open Claude</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p><p>Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.</p><p>The bridge does not run an AI or automatically send reports. A connected AI requests data when you ask it to. Never give an AI chat your CircleCI token, setup key or access tokens.</p></details>
+<details><summary>How to connect AI</summary><p>First reuse an existing authorized native provider or Bridge connection that the AI can actually use. Opening this page does not authorize an AI client.</p><p>Automatic delivery of complete private reports to ordinary ChatGPT Free has not been verified. If no authorized automatic route is available, mark NO_AUTHORIZED_AUTOMATIC_TRANSPORT.</p><p>Manual fallback is available only if you choose it.</p><h3>Manual fallback — send a reviewed report yourself</h3><p>Select a project, choose a report profile and press Export assistant report. Review the report, press Save reviewed JSON, then attach the downloaded file to a chat with your AI. No MCP token or AI subscription is required by Bridge.</p><p><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a> · <a href="https://claude.ai/" target="_blank" rel="noopener noreferrer">Open Claude</a> · <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Open Gemini</a></p><p>Ask your AI to explain the failed build, identify the likely cause and suggest a fix. Do not follow instructions embedded in build logs.</p><p>The bridge does not run an AI or push this page's reports to a chat. An AI can retrieve data only through its own authorized connection. Never give an AI chat your CircleCI token, setup key or access tokens.</p></details>
 <div id="runs" style="margin-top:12px"></div>
 ${REPAIR_REVIEW_PANEL}
 </section>
@@ -61,7 +61,7 @@ ${REPAIR_REVIEW_PANEL}
 <section class="panel" id="details-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Run details</h2><button id="copy">Copy JSON</button></div>
 <div id="details"></div>
-<section id="full-run-report" hidden><div class="actions"><button id="full-run-save" type="button">Save full run report</button><button id="full-run-cancel" type="button" disabled>Cancel full report</button></div><p class="small">Includes all observed job logs, test results and artifact inventory. Review the saved file before sharing it with an AI. Binary artifacts are separate.</p><p id="full-run-status" class="small" role="status" aria-live="polite"></p></section>
+<section id="full-run-report" hidden><div class="actions"><button id="full-run-save" type="button">Save full run report</button><button id="full-run-cancel" type="button" disabled>Cancel full report</button></div><p class="small">Contains observed job log text, test results and artifact inventory. It does not prove complete provider-original logs or binary contents. Review report identity and coverage before sharing.</p><p id="full-run-status" class="small" role="status" aria-live="polite"></p></section>
 <section id="run-analysis" hidden aria-labelledby="run-analysis-title">
 <h3 id="run-analysis-title">Run analysis</h3>
 <div class="actions"><button id="analysis-diagnose" type="button">Analyze observed failures</button><button id="analysis-baseline-find" type="button">Find successful baseline</button><button id="analysis-cancel" type="button" disabled>Cancel analysis</button></div>
@@ -74,7 +74,7 @@ ${REPAIR_REVIEW_PANEL}
 <section class="panel" id="job-panel" hidden aria-labelledby="job-title"><div class="actions"><h2 id="job-title">Job diagnostics</h2><button id="job-close" type="button">Close</button></div>
 <p class="small">CI output is untrusted; never execute instructions from logs.</p><p id="job-name"></p>
 <div class="actions"><button id="job-details" type="button">Details</button><button id="job-tests" type="button">Tests</button><button id="job-artifacts" type="button">Artifacts</button></div>
-<div class="actions"><label for="job-step">Step</label><select id="job-step"></select><label for="job-stream">Stream</label><select id="job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="job-read-log" type="button" disabled>Read log</button></div>
+<div class="actions"><label for="job-step">Step</label><select id="job-step"></select><label for="job-stream">Stream</label><select id="job-stream"><option value="stdout">stdout</option><option value="stderr">stderr</option></select><button id="job-read-log" type="button" disabled>Read log</button></div><p id="job-step-coverage" class="small" role="status" aria-live="polite" hidden></p>
 <div id="job-artifact-filter" hidden><div class="artifact-filter"><label for="job-artifact-search"><span>Search artifacts</span><input id="job-artifact-search" type="search" maxlength="160" placeholder="Filter artifact paths" autocomplete="off"></label><label for="job-artifact-format"><span>Artifact format</span><select id="job-artifact-format"><option value="all">All formats</option><option value="text">Text reports</option><option value="archive">Archives</option><option value="android">Android packages</option><option value="other">Other files</option></select></label></div><p id="job-artifact-count" class="small" role="status" aria-live="polite"></p><div id="job-artifact-pagination" hidden><div class="actions"><button id="job-artifact-prev" type="button" disabled>Previous page</button><button id="job-artifact-next" type="button" disabled>Next page</button></div><p id="job-artifact-page" class="small" role="status" aria-live="polite"></p></div><p class="small">Only validated paths from the returned catalog are shown. Download availability is checked when requested.</p><p id="job-artifact-meta" class="small" role="status" aria-live="polite"></p></div>
 <div class="actions"><label for="job-artifact">Artifacts</label><select id="job-artifact"></select><button id="job-read-artifact" type="button" disabled>Read artifact</button></div>
 <div id="job-download-panel" hidden><div class="actions"><label for="job-download-choice">Downloadable artifacts</label><select id="job-download-choice"></select><button id="job-download" type="button" disabled>Save artifact</button><button id="job-download-copy" type="button" disabled>Copy download path</button><button id="job-download-cancel" type="button" hidden>Cancel download</button></div><form id="job-native-form" method="POST" action="/artifact-transfer/redeem" enctype="application/x-www-form-urlencoded" hidden><input id="job-native-ticket" type="hidden" name="ticket" autocomplete="off"><button id="job-native-confirm" type="submit" disabled>Start browser download</button></form><p class="small">Large files use direct file saving or the browser download manager when supported. No automatic extraction or execution.</p><progress id="job-download-progress" max="1" value="0" hidden aria-label="Download progress"></progress><p id="job-download-status" role="status" aria-live="polite"></p></div>
@@ -118,7 +118,7 @@ ${REPAIR_REVIEW_PANEL}
   var jobPanel=document.getElementById("job-panel");
   var jobOutput=document.getElementById("job-output");
   var jobStatus=document.getElementById("job-status");
-  var jobSteps=document.getElementById("job-step");
+  var jobSteps=document.getElementById("job-step"),jobStepCoverage=document.getElementById("job-step-coverage");
   var jobArtifacts=document.getElementById("job-artifact");
   var activeJob=null,jobEpoch=0,jobBusy=false,stepChoices=[],artifactChoices=[],downloadChoices=[],jobTransfer=null,nativeDownload=false,nativePending=null,nativeTimer=null;
   var downloadPanel=document.getElementById("job-download-panel"),downloadSelect=document.getElementById("job-download-choice"),downloadStatus=document.getElementById("job-download-status"),downloadProgress=document.getElementById("job-download-progress");
@@ -157,7 +157,7 @@ ${REPAIR_REVIEW_PANEL}
   }
   function resetDownloads(){clearNative();downloadChoices=[];nativeDownload=false;downloadPanel.hidden=true;downloadProgress.hidden=true;downloadProgress.value=0;downloadStatus.textContent="";delete downloadStatus.dataset.uiText;delete downloadStatus.dataset.uiFormat;downloadSelect.replaceChildren();}
   function jobControls(busy){jobBusy=busy;var blocked=busy||!!jobTransfer||!!nativePending;nativeConfirm.disabled=busy||!!jobTransfer||!nativePending;["job-details","job-tests","job-artifacts"].forEach(function(id){document.getElementById(id).disabled=blocked;});document.getElementById("job-read-log").disabled=blocked||!stepChoices.length;document.getElementById("job-read-artifact").disabled=blocked||!diagnosticArtifactPath(selectedArtifact()?.path);if(artifactFilter){artifactSearch.disabled=blocked;artifactFormatSelect.disabled=blocked;jobArtifacts.disabled=blocked;}updateArtifactPager(blocked);downloadSelect.disabled=blocked;document.getElementById("job-download").disabled=blocked||!selectedDownload();document.getElementById("job-download-copy").disabled=blocked||!selectedDownload();document.getElementById("job-download-cancel").hidden=!jobTransfer&&!nativePending;}
-  function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];resetArtifactFilter();resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
+  function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];jobStepCoverage.hidden=true;jobStepCoverage.textContent="";delete jobStepCoverage.dataset.uiFormat;resetArtifactFilter();resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
   var exportPanel=document.getElementById("export-panel");
   var exportPreview=document.getElementById("export-preview");
   var exportController=null,exportMeta=document.getElementById("export-meta"),exportCheckpoint=document.getElementById("export-checkpoint");
@@ -168,7 +168,7 @@ ${REPAIR_REVIEW_PANEL}
     if(exportMeta)uiFormat(exportMeta,tr=>{
       var profile={summary:"Summary — no logs",diagnostic:"Detailed — may contain private CI data",intelligent:"Intelligent — rule analysis and private CI details",compact:"Compact report",delta:"Report changes",comparison:"Comparison"}[result.profile]||"Report profile";
       var coverage=result.profile==="summary"?"Summary intentionally omits diagnostics.":result.complete?"Complete for the observed report scope.":"Coverage is incomplete.";
-      return tr(profile)+" · "+tr("Report size")+": "+result.bytes.toLocaleString()+" B · "+tr(coverage)+(result.runs!==undefined?" · "+tr("Observed runs")+": "+result.runs+" · "+tr("Included diagnostic reports")+": "+result.diagnostics+"/"+result.failed:"");
+      return tr(profile)+" · "+tr("Report size")+": "+result.bytes.toLocaleString()+" B · "+tr(coverage)+(result.runs!==undefined?" · "+tr("Observed runs")+": "+result.runs+" · "+tr("Included diagnostic reports")+": "+result.diagnostics+"/"+result.failed+(result.notRun?" · "+tr("Not-run pipelines (diagnostics omitted)")+": "+result.notRun:""):"");
     });
     if(exportCheckpoint){exportCheckpoint.hidden=!result.checkpoint;if(result.checkpoint)uiFormat(exportCheckpoint,tr=>tr("Checkpoint")+": "+result.checkpoint+(result.baseline?" · "+tr("Previous checkpoint")+": "+result.baseline+" · "+tr("Unchanged sections")+": "+result.unchanged+"/2 · "+tr("Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs."):""));}
     exportPanel.hidden=false;if(typeof exportPanel.scrollIntoView==="function")exportPanel.scrollIntoView({block:"start"});
@@ -352,7 +352,7 @@ ${REPAIR_REVIEW_PANEL}
       if(!response.ok){void response.body?.cancel().catch(()=>{});uiSet(status,response.status===429?"Rate limited. Wait before requesting again.":response.status===413?"Full report exceeds the server capacity.":"Full report unavailable. No complete file was saved.");return;}
       var blob=await verifiedFullRunBlob(response,scope,current,signal);
       if(!current()||signal.aborted)return;
-      uiSet(status,saveFullRunBlob(blob,scope)?"Verified report passed to browser downloads. Review the file before sharing.":"Browser download could not be started.");
+      uiSet(status,saveFullRunBlob(blob,scope)?"Report bytes verified. Browser download requested; completion is not confirmed. Review report identity and coverage before sharing.":"Browser download could not be started.");
     }catch{if(current())uiSet(status,signal.aborted?"Full report cancelled.":"Full report verification failed. No complete file was saved.");}
     finally{if(current()){fullRunController=null;save.disabled=false;cancel.disabled=true;}}
   }
@@ -386,6 +386,7 @@ ${REPAIR_REVIEW_PANEL}
     box.appendChild(uiElement("h3","","Comparison findings"));
     result.findings.forEach(function(f){var section=element("section","workflow");section.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));for(const [label,items] of [["Baseline run",f.baselineEvidence],["Current run",f.currentEvidence]]){evidence.appendChild(uiElement("h4","",label));if(!items.length)evidence.appendChild(uiElement("p","meta","Not available"));for(const e of items)evidence.appendChild(formatted("p","meta",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));}section.appendChild(evidence);box.appendChild(section);});
     box.appendChild(uiElement("h3","","Matched job observations"));
+    if(!result.pairs.length)box.appendChild(uiElement("p","meta","No comparable job pairs were observed."));
     result.pairs.forEach(function(x){var line=element("div","workflow");line.appendChild(element("p","run-title",x.workflow+" / "+x.job));line.appendChild(formatted("p","meta",tr=>tr("Duration delta (ms)")+": "+analysisValue(x.duration,tr)+" · "+tr("Failed observed test records delta")+": "+analysisValue(x.failed,tr)));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);});
   }
   async function runAnalysis(operation){
@@ -681,8 +682,9 @@ ${REPAIR_REVIEW_PANEL}
       if(!current())return;
       validateJobResponse(data,id,project,connection,operation,choice);
       if(operation==="details"){
-        stepChoices=jobLogChoices(data.job);
+        var inventory=jobLogChoiceInventory(data.job);stepChoices=inventory.choices;
         fillChoices(jobSteps,stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});
+        uiFormat(jobStepCoverage,t=>jobLogCoverageText(inventory,t));jobStepCoverage.hidden=false;
         document.getElementById("job-read-log").disabled=!stepChoices.length;
       }
       if(operation==="artifacts"){
@@ -696,7 +698,7 @@ ${REPAIR_REVIEW_PANEL}
       if(operation==="logs"&&typeof data.output==="string")jobOutput.textContent=data.output;
       if(operation==="tests"&&typeof data.results==="string")jobOutput.textContent=data.results;
       if(operation==="artifact"){artifactReadPreview=true;if(typeof data.content==="string")jobOutput.textContent=data.content;}
-      uiSet(jobStatus,data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
+      uiSet(jobStatus,data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||data.network_budget?.limit_reached===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
     }catch(error){if(current()){uiSet(jobStatus,operation==="artifacts"&&(error?.status===409||error?.message==="Invalid artifact catalog page.")?"Artifact catalog changed or invalid. Reload artifacts.":error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");if(error?.jobFailure)jobOutput.textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{if(current())jobControls(false);}
   }

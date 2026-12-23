@@ -846,3 +846,19 @@ describe("internal opaque artifact transfer",()=>{
     expect(stuckCancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("explicit jobs collection pagination contradiction",()=>{
+ it.each([{next:"more-jobs"},{next:""}, {next:17}, {}, null])("refuses an explicit incomplete or malformed page: %j",async page=>{
+  const fetchMock=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:JOB_ID}],page}));
+  vi.stubGlobal("fetch",fetchMock);
+  await expect(listCircleCiJobs("token",WORKFLOW_ID)).rejects.toThrow("jobs pagination");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+ });
+ it.each([undefined,{next:null}])("preserves the unpaginated and explicit terminal jobs forms: %j",async page=>{
+  const fetchMock=vi.fn().mockResolvedValueOnce(Response.json({data:[{id:JOB_ID}],...(page===undefined?{}:{page})}));
+  vi.stubGlobal("fetch",fetchMock);
+  await expect(listCircleCiJobs("token",WORKFLOW_ID)).resolves.toHaveLength(1);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).not.toContain("page%5B");
+ });
+});

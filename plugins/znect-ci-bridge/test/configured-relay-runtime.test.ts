@@ -1,4 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
+import {createHash} from "node:crypto";
 import {runConfiguredRelayScheduled,summarizeConfiguredRelay,compareConfiguredRelayPolicy} from "../src/configured-relay";
 import {runPrivatePilotScheduled} from "../src/private-pilot";
 import {handleReadOnlyRequest} from "../src/read-api";
@@ -13,7 +14,9 @@ const q={version:1,request_id:"ocean-check-001",route_id:route.id,target:"linux-
 const run={id:runId,projectId:route.project_id,branch:"main",commitSha:sha,createdAt:"2026-01-02T11:30:00.000Z",status:"failed",providerPhase:"ended"};
 const path="ci-reports/v2/ocean-app/ocean-check-001.json",inbox="ci-reports/relay-request-v2.json";
 const meta=()=>Response.json({full_name:policy.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
-const file=()=>{const raw=JSON.stringify(q);return Response.json({type:"file",path:inbox,encoding:"base64",sha,size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")});};
+const gitBlobSha=(raw:string)=>createHash("sha1").update("blob "+Buffer.byteLength(raw)+"\0").update(raw).digest("hex");
+const shiftResponse=async(q:Response[],init?:RequestInit)=>{const r=q.shift()!;if(r.status!==201||init?.method!=="PUT")return r;const d=await r.json() as {content?:Record<string,unknown>;commit?:unknown};const b=Buffer.from(JSON.parse(String(init.body)).content,"base64"),object=createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");return Response.json({...d,content:{...d.content,sha:object}},{status:201});};
+const file=()=>{const raw=JSON.stringify(q);return Response.json({type:"file",path:inbox,encoding:"base64",sha:gitBlobSha(raw),size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")});};
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();mocked.mockReset();});
 describe("configured relay scheduled integration",()=>{
  it("disabled, invalid policy and credential conflict never enter provider or legacy fallback",async()=>{
@@ -30,8 +33,8 @@ describe("configured relay scheduled integration",()=>{
   expect(network).toHaveBeenCalledTimes(3);expect(mocked).not.toHaveBeenCalled();
  });
  it("uses configured project and connection, scoped provider credential, and immutable partial report",async()=>{
-  const queue=[meta(),Response.json({name:"reports"}),file(),new Response(null,{status:404}),Response.json({id:runId,project_slug:"gh/ExampleOrg/Ocean",vcs:{branch:"main",revision:sha}}),Response.json({content:{path},commit:{sha}},{status:201})];
-  const network=vi.fn(async(_url:unknown,_init?:RequestInit)=>queue.shift()!);vi.stubGlobal("fetch",network);
+  const queue=[meta(),Response.json({name:"reports"}),file(),new Response(null,{status:404}),Response.json({id:runId,project_slug:"gh/ExampleOrg/Ocean",vcs:{branch:"main",revision:sha}}),meta(),Response.json({content:{path},commit:{sha}},{status:201})];
+  const network=vi.fn(async(_url:unknown,_init?:RequestInit)=>shiftResponse(queue,_init));vi.stubGlobal("fetch",network);
   mocked.mockResolvedValueOnce(Response.json({project:{id:route.project_id,provider:"circleci"},runs:[run]}));
   mocked.mockResolvedValueOnce(Response.json({code:"diagnostics_legacy_workflows_pagination",detail:"DO-NOT-EXPORT"},{status:502}));
   await runConfiguredRelayScheduled(env,now);
@@ -41,10 +44,10 @@ describe("configured relay scheduled integration",()=>{
   expect(shared!.snapshot().requests_used).toBe(1);
   for(const [req] of mocked.mock.calls){const url=new URL(req.url);expect(req.method).toBe("GET");expect(url.searchParams.get("project_id")).toBe(route.project_id);expect(url.searchParams.get("connection_id")).toBe(route.connection_id);}
   expect(new URL(mocked.mock.calls[1][0].url).searchParams.get("mode")).toBe("observed");
-  expect(network).toHaveBeenCalledTimes(6);
+  expect(network).toHaveBeenCalledTimes(7);
   const calls=network.mock.calls;
   for(const [url,init] of calls){const headers=new Headers(init?.headers);if(String(url).startsWith("https://circleci.com/")){expect(init?.method).toBe("GET");expect(headers.get("Circle-Token")).toBe(env.CIRCLECI_TOKEN);expect(headers.has("Authorization")).toBe(false);}else{expect(headers.get("Authorization")).toBe("Bearer "+env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN);expect(headers.has("Circle-Token")).toBe(false);}}
-  const payload=JSON.parse(String(calls[5][1]?.body)),report=JSON.parse(Buffer.from(payload.content,"base64").toString("utf8"));
+  const payload=JSON.parse(String(calls[6][1]?.body)),report=JSON.parse(Buffer.from(payload.content,"base64").toString("utf8"));
   expect(payload.sha).toBeUndefined();expect(payload.branch).toBe("reports");
   expect(report).toMatchObject({run_id:runId,diagnostics_status:"unavailable",diagnostics_error:"diagnostics_legacy_workflows_pagination",diagnostics_partial:true,workflows:[]});
   expect(JSON.stringify(report)).not.toContain("DO-NOT-EXPORT");
@@ -68,8 +71,8 @@ describe("repository topology independence",()=>{
    const selected=routes[i],branch=branches[i],id=runIds[i],requestId=selected.id+"-request-001";
    const req={...q,request_id:requestId,route_id:selected.id,recipe_branch:branch,run_id:id};
    const raw=JSON.stringify(req),targetPath="ci-reports/v2/"+selected.id+"/"+requestId+".json";
-   const queue=[meta(),Response.json({name:"reports"}),Response.json({type:"file",path:inbox,encoding:"base64",sha,size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")}),new Response(null,{status:404}),Response.json({id,project_slug:"gh/"+selected.recipe_repository,vcs:{branch,revision:sha}}),Response.json({content:{path:targetPath},commit:{sha}},{status:201})];
-   const network=vi.fn(async(_url:unknown,_init?:RequestInit)=>queue.shift()!);vi.stubGlobal("fetch",network);
+   const queue=[meta(),Response.json({name:"reports"}),Response.json({type:"file",path:inbox,encoding:"base64",sha:gitBlobSha(raw),size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")}),new Response(null,{status:404}),Response.json({id,project_slug:"gh/"+selected.recipe_repository,vcs:{branch,revision:sha}}),meta(),Response.json({content:{path:targetPath},commit:{sha}},{status:201})];
+   const network=vi.fn(async(_url:unknown,_init?:RequestInit)=>shiftResponse(queue,_init));vi.stubGlobal("fetch",network);
    mocked.mockClear();
    const selectedRun={...run,id,projectId:selected.project_id,branch};
    const unrelated={...selectedRun,id:runIds[(i+1)%3],branch:branches[(i+1)%3]};
@@ -80,16 +83,16 @@ describe("repository topology independence",()=>{
    for(const [request] of mocked.mock.calls){
     const u=new URL(request.url);expect(u.searchParams.get("project_id")).toBe(selected.project_id);expect(u.searchParams.get("connection_id")).toBe(selected.connection_id);
    }
-   expect(network).toHaveBeenCalledTimes(6);
+   expect(network).toHaveBeenCalledTimes(7);
    expect(String(network.mock.calls[4][0])).toBe("https://circleci.com/api/v2/pipeline/"+id);
-   const report=JSON.parse(Buffer.from(JSON.parse(String(network.mock.calls[5][1]?.body)).content,"base64").toString("utf8"));
+   const report=JSON.parse(Buffer.from(JSON.parse(String(network.mock.calls[6][1]?.body)).content,"base64").toString("utf8"));
    expect(report).toMatchObject({route_id:selected.id,project_id:selected.project_id,recipe_repository:selected.recipe_repository,recipe_branch:branch,run_id:id});
-   expect(String(network.mock.calls[5][0])).toContain("/contents/"+targetPath);
+   expect(String(network.mock.calls[6][0])).toContain("/contents/"+targetPath);
    expect(queue).toHaveLength(0);
   }
   // An operator request cannot redirect the beta route to alpha's branch.
   const forged={...q,route_id:beta.id,recipe_branch:branches[0]},raw=JSON.stringify(forged);
-  const queue=[meta(),Response.json({name:"reports"}),Response.json({type:"file",path:inbox,encoding:"base64",sha,size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")})];
+  const queue=[meta(),Response.json({name:"reports"}),Response.json({type:"file",path:inbox,encoding:"base64",sha:gitBlobSha(raw),size:Buffer.byteLength(raw),content:Buffer.from(raw).toString("base64")})];
   const network=vi.fn(async()=>queue.shift()!);vi.stubGlobal("fetch",network);mocked.mockClear();
   await expect(runConfiguredRelayScheduled(cfg,now)).rejects.toThrow("Configured private relay failed.");
   expect(mocked).not.toHaveBeenCalled();expect(network).toHaveBeenCalledTimes(3);

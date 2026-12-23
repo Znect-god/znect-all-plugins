@@ -12,7 +12,7 @@ import {
   getCircleCiWorkflowForRun,
   verifyLegacySingleExecution,
   getVerifiedCircleCiJobNumber,
-  listCircleCiJobArtifacts,
+  listCircleCiObservedArtifactPage,
   listCircleCiArtifactInventory,
   listCircleCiJobs,
   listCircleCiRuns,
@@ -458,11 +458,15 @@ export class CircleCiReadOnlyAdapter implements ReadOnlyCiProviderAdapter {
   }
 
   async listArtifacts(scope: CiProjectScope, jobId: string): Promise<CiArtifact[]> {
-    const job=await this.getJob(scope, jobId);
-    const project=await this.project(scope);
-    const artifacts = await listCircleCiJobArtifacts(this.token, jobId, this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
-    return artifacts.map((artifact) => mapArtifact(artifact, jobId))
-      .filter((artifact): artifact is CiArtifact => artifact !== undefined);
+    return (await this.listObservedArtifacts(scope,jobId)).items;
+  }
+
+  async listObservedArtifacts(scope:CiProjectScope,jobId:string){
+    const job=await this.getJob(scope,jobId),project=await this.project(scope);
+    const observation=await listCircleCiObservedArtifactPage(this.token,jobId,this.budget,job.workflowId?{projectId:project.id,projectSlug:this.projectSlug,workflowId:job.workflowId}:undefined);
+    const items=observation.items.map(a=>mapArtifact(a,jobId)).filter((a):a is CiArtifact=>a!==undefined);
+    const distinct=new Set(items.map(a=>JSON.stringify([a.path,a.execution??null]))).size===items.length;
+    return {items,paginationVerified:observation.paginationVerified&&items.length===observation.items.length&&distinct};
   }
 
   async listArtifactInventory(scope:CiProjectScope,jobId:string){

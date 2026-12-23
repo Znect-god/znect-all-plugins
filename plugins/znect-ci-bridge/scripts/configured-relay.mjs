@@ -1,4 +1,5 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
+import {createHash} from "node:crypto";
 import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
 import {parseSealedGrant,selectSealedGrant,sessionReportRequestId,validateSealedSessionPolicy,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
 import {publishMultipart,validateMultipartEnvelope} from "./sealed-relay-v2.mjs";
@@ -199,7 +200,7 @@ const JOB_DETAIL_CODES=new Set(["job_provider_rate_limit","job_detail_identity",
  "job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape",
  "job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries",
  "job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth",
- "job_provider_budget","job_detail_unavailable"]);
+ "job_provider_budget","job_detail_unavailable","job_outcome_changed"]);
 const PATTERNS=[
  [/\b(?:EAI_AGAIN|ENOTFOUND)\b|could not resolve host/i,"dns_failed"],
  [/\b(?:ECONNRESET|ETIMEDOUT|ECONNREFUSED)\b/i,"network_failed"],
@@ -221,9 +222,20 @@ function logCodes(logs){
  const codes=new Set();let inspected=false,limited=false;
  for(const entry of Array.isArray(logs)?logs.slice(0,3):[]){
   for(const key of ["stdout","stderr"]){
-   const raw=entry?.[key];if(typeof raw!=="string"||!raw||raw==="Unable to retrieve this output stream.")continue;
-   inspected=true;if(raw.length>12000)limited=true;
-   for(const line of raw.slice(0,12000).split(/\r?\n/)){
+   const raw=entry?.[key],source=entry?.[key+"_status"];
+   if(typeof raw!=="string")continue;
+   // Explicit retrieval evidence wins over text. Older reports without the
+   // status field retain the conservative placeholder/empty-text fallback.
+   if(source===undefined){if(!raw||raw==="Unable to retrieve this output stream.")continue;}
+   else if(source!=="available"&&source!=="partial")continue;
+   inspected=true;if(source==="partial"||raw.length>12000)limited=true;
+   const marker="\n[TRUNCATED: output budget reached]";
+   const content=source==="partial"&&raw.endsWith(marker)?raw.slice(0,-marker.length):raw;
+   const clipped=content.slice(0,12000),cut=source==="partial"||content.length>clipped.length;
+   const lines=clipped.split(cut?/\r\n|\n|\r/:/\r?\n/);
+   // A partial last physical line is not a complete diagnostic signature.
+   if(cut&&!/[\r\n]$/.test(clipped))lines.pop();
+   for(const line of lines){
     if(line.length>1500){limited=true;continue;}
     const code=FIXED_CODES.get(line.trim())??PATTERNS.find(([re])=>re.test(line))?.[1];
     if(code)codes.add(code);
@@ -253,7 +265,7 @@ function reportIdentity(ctx,run){
 }
 export function buildConfiguredReport(ctx,run,data){
  const {request:q,route:r}=ctx;
- if(!scopeOK(data,r)||data.connection?.id!==r.connection_id||data.data_trust!=="untrusted_ci_output"||
+ if(!scopeOK(data,r)||data.connection?.id!==r.connection_id||(data.connection?.provider!==undefined&&data.connection.provider!=="circleci")||data.data_trust!=="untrusted_ci_output"||
     data.run?.id!==run.id||data.run?.projectId!==r.project_id||!corroborates(data.run.commitSha,q.recipe_sha)||
     (data.run.branch!==undefined&&data.run.branch!==q.recipe_branch)||data.run.providerPhase!=="ended"||data.run.status!==run.status||
     run.commitSha!==q.recipe_sha||run.branch!==q.recipe_branch||run.providerPhase!=="ended"||!TERMINAL.has(run.status)||
@@ -274,12 +286,12 @@ export function buildConfiguredReport(ctx,run,data){
   return {...reportIdentity(ctx,run),diagnostics_status:"unavailable",diagnostics_partial:true,
     diagnostics_error:"diagnostics_legacy_workflows_missing_cursor",workflows:[]};
  }
- let partial=data.diagnostics_summary?.incomplete!==false||data.diagnostics_mode==="observed";
+ let partial=data.diagnostics_summary?.incomplete!==false||data.diagnostics_mode==="observed"||data.workflows_status==="partial"||data.network_budget?.limit_reached===true;
  const wids=new Set(),jids=new Set(),workflows=[];
  for(const w of data.workflows){
   if(!matches(UUID,w?.workflow?.id)||w.workflow.runId!==run.id||wids.has(w.workflow.id)||!Array.isArray(w.failed_jobs)||w.failed_jobs.length>3)throw Error("Configured relay workflow identity mismatch.");
   wids.add(w.workflow.id);const jobs=[];
-  if(w.jobs_status==="partial"||w.jobs_status==="unavailable"||w.jobs_truncated!==false||w.failed_jobs_observed!==w.failed_jobs.length)partial=true;
+  if(w.jobs_status==="partial"||w.jobs_status==="unavailable"||w.jobs_truncated!==false||w.failed_jobs_observed!==w.failed_jobs.length||num(w.jobs_inspected)===null)partial=true;
   for(const item of w.failed_jobs){
    const j=item?.job;
    if(!matches(UUID,j?.id)||jids.has(j.id)||j.projectId!==r.project_id||j.runId!==run.id||j.workflowId!==w.workflow.id)throw Error("Configured relay job identity mismatch.");
@@ -300,20 +312,23 @@ export function buildConfiguredReport(ctx,run,data){
     if(step.actions.length>20)partial=true;
     for(const action of step.actions.slice(0,20))steps.push({execution:num(step.execution),step:num(action?.stepNumber),exit_code:Number.isInteger(action?.exitCode)&&Math.abs(action.exitCode)<=255?action.exitCode:null});
    }
-   if((item.failed_steps?.length??0)>40||steps.length>40||!Array.isArray(item.failed_steps))partial=true;
+   if((item.failed_steps?.length??0)>40||steps.length>40||!Array.isArray(item.failed_steps)||steps.some(s=>s.execution===null||s.step===null))partial=true;
    const logs=logCodes(item.failed_step_logs);
    if(!logs.inspected||logs.limited||item.diagnostics_status==="unavailable"||item.failed_step_logs_status!=="available")partial=true;
    const t=item.test_summary;
+   if(t?.count_scope==="observed_records"&&t.incomplete!==false)partial=true;
    jobs.push({id:j.id,status:status(j.status),failed_steps:steps.slice(0,40),error_codes:logs.codes,logs_inspected:logs.inspected,logs_status:sourceStatus(item.failed_step_logs_status),
     tests:t?.count_scope==="observed_records"?{total:num(t.total),passed:num(t.passed),failed:num(t.failed),skipped:num(t.skipped),unknown:num(t.unknown),incomplete:t.incomplete!==false}:null});
   }
   workflows.push({id:w.workflow.id,status:status(w.workflow.status),jobs_observed:num(w.jobs_inspected),failed_jobs:jobs});
  }
- if(["failed","failure"].includes(run.status)&&jids.size===0)partial=true;
+ if((["failed","failure"].includes(run.status)&&jids.size===0)||(["success","succeeded"].includes(run.status)&&workflows.length===0))partial=true;
  const observations=data.successful_test_observations;
+ if(observations?.inventory_incomplete===true)partial=true;
  const summary={...reportIdentity(ctx,run),diagnostics_status:partial?"partial":"available",diagnostics_partial:partial,workflows,
    ...(observations===undefined?{}:{successful_test_observations:observations})};
  if(!validSuccessfulObservations(summary))throw Error("Configured relay successful test observations invalid.");
+ if(!validStoredDiagnostic(summary))throw Error("Configured relay generated report invalid.");
  return summary;
 }
 async function bounded(response,max){
@@ -326,13 +341,19 @@ async function bounded(response,max){
 }
 async function discard(response){try{await response.body?.cancel();}catch{}}
 function encode(s){let binary="";const b=bytes(s);for(let i=0;i<b.length;i+=4096)binary+=String.fromCharCode(...b.subarray(i,i+4096));return btoa(binary);}
+const gitBlobSha=b=>createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");
 async function readFile(response,path,max){
  const f=await bounded(response,max*2+8192);
  if(!rec(f)||f.type!=="file"||f.path!==path||f.encoding!=="base64"||!matches(SHA,f.sha)||!Number.isSafeInteger(f.size)||f.size<1||f.size>max||typeof f.content!=="string")throw Error("Configured relay invalid file.");
  const s=f.content.replace(/[\r\n]/g,"");
  if(s.length!==4*Math.ceil(f.size/3)||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s))throw Error("Configured relay invalid file.");
- const b=atob(s);if(b.length!==f.size)throw Error("Configured relay invalid file.");
- return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(b,c=>c.charCodeAt(0)));
+ const b=atob(s);if(b.length!==f.size||btoa(b)!==s)throw Error("Configured relay invalid file.");
+ const raw=Uint8Array.from(b,c=>c.charCodeAt(0));
+ // The contents response claims a Git blob object ID. Independently validate
+ // its bytes before using an inbox selection or immutable report receipt. This
+ // is object consistency, not a signature or proof of the author/branch.
+ if(gitBlobSha(raw)!==f.sha)throw Error("Configured relay invalid file.");
+ return new TextDecoder("utf-8",{fatal:true}).decode(raw);
 }
 // Validate the full bounded metadata schema before treating an immutable inbox
 // file as delivered. Never echo untrusted extra fields or claim source provenance.
@@ -347,11 +368,13 @@ function validSuccessfulObservations(d){
     o.source!=="circleci_jsonl_only"||o.count_scope!=="observed_records"||o.coverage!=="sampled_jobs_only"||
     !Number.isInteger(o.reads_attempted)||o.reads_attempted<0||o.reads_attempted>3||
     typeof o.inventory_incomplete!=="boolean"||!Array.isArray(o.records)||o.records.length>o.reads_attempted)return false;
- const seen=new Set(),workflows=new Map(d.workflows.map(w=>[w.id,w]));
+ const seen=new Set(),workflows=new Map(d.workflows.map(w=>[w.id,w])),failed=new Set(d.workflows.flatMap(w=>w.failed_jobs.map(j=>j.id))),sampledByWorkflow=new Map();
  for(const r of o.records){
   if(!exact(r,["workflow_id","job_id","counts"])||!matches(UUID,r.workflow_id)||!matches(UUID,r.job_id)||seen.has(r.job_id)||!workflows.has(r.workflow_id))return false;
   const w=workflows.get(r.workflow_id);
-  if(w.failed_jobs.some(j=>j.id===r.job_id))return false;
+  if(failed.has(r.job_id))return false;
+  const sampled=(sampledByWorkflow.get(r.workflow_id)??0)+1;sampledByWorkflow.set(r.workflow_id,sampled);
+  if(w.jobs_observed!==null&&w.failed_jobs.length+sampled>w.jobs_observed)return false;
   seen.add(r.job_id);const c=r.counts;
   if(!exact(c,["total","passed","failed","skipped","unknown"])||!["total","passed","failed","skipped","unknown"].every(k=>Number.isSafeInteger(c[k])&&c[k]>=0&&c[k]<=10000)||c.total===0||c.total!==c.passed+c.failed+c.skipped+c.unknown)return false;
  }
@@ -365,23 +388,37 @@ function validStoredDiagnostic(d){
     !Array.isArray(d.workflows)||d.workflows.length>5)return false;
  if(d.diagnostics_status==="unavailable")return d.workflows.length===0&&DIAGNOSTIC_ERRORS.has(d.diagnostics_error)&&!Object.hasOwn(d,"successful_test_observations");
  if(Object.hasOwn(d,"diagnostics_error"))return false;
+ if(!d.diagnostics_partial&&d.successful_test_observations?.inventory_incomplete===true)return false;
  const wids=new Set(),jids=new Set();
  for(const w of d.workflows){
   if(!exact(w,["id","status","jobs_observed","failed_jobs"])||!matches(UUID,w.id)||wids.has(w.id)||!safeStatus(w.status)||!safeNum(w.jobs_observed)||!Array.isArray(w.failed_jobs)||w.failed_jobs.length>3)return false;
   wids.add(w.id);
+  if(w.jobs_observed===null?!d.diagnostics_partial:w.failed_jobs.length>w.jobs_observed)return false;
   for(const j of w.failed_jobs){
    if(!exact(j,["id","status","failed_steps","error_codes","logs_inspected","logs_status","tests"])||!matches(UUID,j.id)||jids.has(j.id)||!safeStatus(j.status)||!Array.isArray(j.failed_steps)||j.failed_steps.length>40||
       !Array.isArray(j.error_codes)||j.error_codes.length>SAFE_CODES.size||new Set(j.error_codes).size!==j.error_codes.length||j.error_codes.some(c=>!SAFE_CODES.has(c))||typeof j.logs_inspected!=="boolean"||!safeSourceStatus(j.logs_status))return false;
    jids.add(j.id);
-   if(j.error_codes.some(code=>JOB_DETAIL_CODES.has(code))&&
+   const detailFailure=j.error_codes.some(code=>JOB_DETAIL_CODES.has(code));
+   // Fixed detail errors are not log evidence. Any ordinary log-derived code
+   // requires inspected content; a complete receipt must not contradict its
+   // own source status or hide missing observations.
+   if((!d.diagnostics_partial&&(!j.logs_inspected||j.logs_status!=="available"))||
+      (["unavailable","not_applicable","empty","none_found"].includes(j.logs_status)&&j.logs_inspected)||
+      (!j.logs_inspected&&!detailFailure&&j.error_codes.length>0))return false;
+   if(detailFailure&&
       (!d.diagnostics_partial||j.error_codes.length!==1||j.failed_steps.length!==0||
        j.logs_inspected!==false||j.logs_status!=="unavailable"||j.tests!==null))return false;
-   for(const step of j.failed_steps)if(!exact(step,["execution","step","exit_code"])||!safeNum(step.execution)||!safeNum(step.step)||!(step.exit_code===null||Number.isInteger(step.exit_code)&&Math.abs(step.exit_code)<=255))return false;
+   const coordinates=new Set();
+   for(const step of j.failed_steps){
+    if(!exact(step,["execution","step","exit_code"])||!safeNum(step.execution)||!safeNum(step.step)||!(step.exit_code===null||Number.isInteger(step.exit_code)&&Math.abs(step.exit_code)<=255))return false;
+    if(step.execution===null||step.step===null){if(!d.diagnostics_partial)return false;continue;}
+    const coordinate=step.execution+":"+step.step;if(coordinates.has(coordinate))return false;coordinates.add(coordinate);
+   }
    const t=j.tests;
-   if(t!==null&&(!exact(t,["total","passed","failed","skipped","unknown","incomplete"])||!["total","passed","failed","skipped","unknown"].every(k=>safeNum(t[k]))||typeof t.incomplete!=="boolean"))return false;
+   if(t!==null&&(!exact(t,["total","passed","failed","skipped","unknown","incomplete"])||!["total","passed","failed","skipped","unknown"].every(k=>t[k]!==null&&safeNum(t[k]))||typeof t.incomplete!=="boolean"||t.total!==t.passed+t.failed+t.skipped+t.unknown||t.incomplete&&!d.diagnostics_partial))return false;
   }
  }
- if(["failed","failure"].includes(d.status)&&jids.size===0&&!d.diagnostics_partial)return false;
+ if(!d.diagnostics_partial&&((["failed","failure"].includes(d.status)&&jids.size===0)||(["success","succeeded"].includes(d.status)&&d.workflows.length===0)))return false;
  return validSuccessfulObservations(d);
 }
 function existingMatches(d,ctx){
@@ -454,13 +491,17 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
   const response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/vnd.github+json","User-Agent":"CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(path==="/git/blobs"&&method==="POST"?30000:15000)});
   if(response.status>=300&&response.status<400){await discard(response);throw Error("Configured relay redirect refused.");}return response;
  };};
- const checkedDestination=async(destination)=>{
- const {repository,branch:ref}=destination,call=makeCall(destination);
- onStage("destination_repository");
+ const checkPrivateRepository=async(destination,call,stage)=>{
+ const {repository,branch:ref}=destination;
+ onStage(stage);
  const meta=await call("");
  if(!meta.ok){await discard(meta);throw Error("Configured relay destination unavailable.");}
  const d=await bounded(meta,65536);
  if(typeof d.full_name!=="string"||d.full_name.toLowerCase()!==repository.toLowerCase()||d.private!==true||d.visibility!=="private"||d.archived!==false||!branch(d.default_branch)||d.default_branch===ref)throw Error("Configured relay destination refused.");
+ };
+ const checkedDestination=async(destination)=>{
+ const {branch:ref}=destination,call=makeCall(destination);
+ await checkPrivateRepository(destination,call,"destination_repository");
  onStage("destination_branch");
  const b=await call("/branches/"+encodeURIComponent(ref));
  if(!b.ok){await discard(b);throw Error("Configured relay branch unavailable.");}
@@ -545,19 +586,24 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
   if(large){
    const remainingRequests=()=>{const n=providerRequests();if(!Number.isSafeInteger(n)||n<0||n>40)throw Error("sealed_multipart_budget");return 48-githubRequests-n;};
    onStage("report_write");
-   const published=await publishMultipart({g:sealed,ctx,payload,call,active:()=>active(ctx),remainingRequests});
+   const published=await publishMultipart({g:sealed,ctx,payload,call,active:()=>active(ctx),remainingRequests,
+    verifyDestination:async()=>{await checkPrivateRepository(ctx.destination,call,"destination_revalidate");onStage("report_write");}});
    onStage("publication_receipt");
    return {...published,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
   }
   const envelope=await sealReport(sealed,ctx,payload);
   checkSealedEnvelope(sealed,ctx,envelope);
   if(!active(ctx))return expired;
+  await checkPrivateRepository(ctx.destination,call,"destination_revalidate");
+  if(!active(ctx))return expired;
+  const raw=JSON.stringify(envelope)+"\n";
+  const expectedBlob=gitBlobSha(bytes(raw));
   onStage("report_write");
-  const created=await call("/contents/"+sealedPath,"PUT",{branch:ref,message:"ci: store encrypted private diagnostic [skip ci]",content:encode(JSON.stringify(envelope)+"\n")});
+  const created=await call("/contents/"+sealedPath,"PUT",{branch:ref,message:"ci: store encrypted private diagnostic [skip ci]",content:encode(raw)});
   if(created.status!==201){await discard(created);throw Error("sealed_report_creation_unconfirmed");}
   onStage("publication_receipt");
   const receipt=await bounded(created,65536);
-  if(receipt.content?.path!==sealedPath||!matches(SHA,receipt.commit?.sha))throw Error("sealed_report_creation_ambiguous");
+  if(receipt.content?.path!==sealedPath||receipt.content?.sha!==expectedBlob||!matches(SHA,receipt.commit?.sha))throw Error("sealed_report_creation_ambiguous");
   return {status:"published",path:sealedPath,commit_sha:receipt.commit.sha,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
  }
  let diagnostic,report;
@@ -572,14 +618,18 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(!report)report=buildConfiguredReport(ctx,selection.run,diagnostic);
  if(!existingMatches(report,ctx))throw Error("Configured relay generated report invalid.");
  const raw=JSON.stringify(report)+"\n";if(bytes(raw).length>65536)throw Error("Configured relay report limit.");
- const publication={branch:ref,message:"ci: store private diagnostic [skip ci]",content:encode(raw)};
- // This is a local dispatch gate, not a guarantee of remote commit time.
+ const publication={branch:ref,message:"ci: store private diagnostic [skip ci]",content:encode(raw)},expectedBlob=gitBlobSha(bytes(raw));
+ // Revalidate the selected repository immediately before dispatch. This
+ // narrows the privacy/default-branch drift window, but is not an atomic
+ // guarantee of remote commit time or a substitute for repository access policy.
+ if(!active(ctx))return expired;
+ await checkPrivateRepository(ctx.destination,call,"destination_revalidate");
  if(!active(ctx))return expired;
  onStage("report_write");
  const created=await call("/contents/"+path,"PUT",publication);
  if(created.status!==201){await discard(created);throw Error("Configured relay report creation unconfirmed.");}
  onStage("publication_receipt");
  const receipt=await bounded(created,65536);
- if(receipt.content?.path!==path||!matches(SHA,receipt.commit?.sha))throw Error("Configured relay report creation ambiguous.");
+ if(receipt.content?.path!==path||receipt.content?.sha!==expectedBlob||!matches(SHA,receipt.commit?.sha))throw Error("Configured relay report creation ambiguous.");
  return {status:"published",path,commit_sha:receipt.commit.sha,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
 }

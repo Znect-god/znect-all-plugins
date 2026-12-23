@@ -105,7 +105,13 @@ export async function inspectCiBridgeProvenance(
     if (candidates.length === 0) return { status: "missing", reason: "validation_job_not_found" };
     if (candidates.length !== 1) return { status: "invalid", reason: "duplicate_validation_jobs" };
     const candidate = { workflow, jobId: candidates[0].id };
-    const listed = await adapter.listArtifacts(scope, candidate.jobId);
+    // Provenance asserts a unique manifest/SHA pair. An unannotated or
+    // incomplete observed page cannot establish uniqueness or absence.
+    // Reuse the existing observation and its coverage, without extra pages.
+    if (!adapter.listObservedArtifacts) return { status: "unavailable", reason: "artifact_inventory_unverified" };
+    const observation = await adapter.listObservedArtifacts(scope, candidate.jobId);
+    if (observation.paginationVerified !== true) return { status: "unavailable", reason: "artifact_inventory_unverified" };
+    const listed = observation.items;
     const manifests = listed.filter((item) => item.path === MANIFEST_PATH);
     const sourceShaFiles = listed.filter((item) => item.path === SOURCE_SHA_PATH);
     if (manifests.length !== 1 || sourceShaFiles.length !== 1) {
@@ -124,6 +130,10 @@ export async function inspectCiBridgeProvenance(
     }
     if (manifestArtifact.path !== MANIFEST_PATH || sourceShaArtifact.path !== SOURCE_SHA_PATH) {
       return { status: "invalid", reason: "artifact_path_mismatch" };
+    }
+    if ((manifests[0].execution !== undefined && manifestArtifact.execution !== manifests[0].execution) ||
+        (sourceShaFiles[0].execution !== undefined && sourceShaArtifact.execution !== sourceShaFiles[0].execution)) {
+      return { status: "invalid", reason: "artifact_execution_mismatch" };
     }
     let manifest: Record<string, unknown>;
     try { manifest = parseCiBridgeManifest(manifestArtifact.content); }

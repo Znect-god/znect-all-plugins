@@ -9,6 +9,15 @@ const browserDecoder=()=>{
  if(idStart<0||idEnd<=idStart||start<0||end<=start)throw Error("missing emitted browser decoder");
  return runInNewContext(GITHUB_ACTIONS_UI_SCRIPT.slice(idStart,idEnd)+GITHUB_ACTIONS_UI_SCRIPT.slice(start,end)+"\n({diagnosticView,comparisonView});",{scope});
 };
+const renderComparisonSummary=(view:any,baseline:string,selected:string)=>{
+ const start=GITHUB_ACTIONS_UI_SCRIPT.indexOf("function analysisLine("),end=GITHUB_ACTIONS_UI_SCRIPT.indexOf("function currentReviewedReport(",start);
+ if(start<0||end<=start)throw Error("missing emitted renderer");
+ class Node{children:Node[]=[];textContent="";className="";hidden=false;append(node:Node){this.children.push(node);}replaceChildren(){this.children=[];}}
+ const nodes:Record<string,Node>={},get=(id:string)=>nodes[id]??=new Node();
+ const render=runInNewContext(GITHUB_ACTIONS_UI_SCRIPT.slice(start,end)+"\nshowAnalysis;",{document:{createElement:()=>new Node()},window:{},get,scope,TextEncoder,resultOf:()=>{},reviewedReport:null});
+ render({fixture:"already decoded comparison"},view,"comparison",selected,baseline);
+ return get("analysis-summary").children.map(node=>node.textContent);
+};
 const scope={project_id:"forge",connection_id:"github-ci"},token="github_pat_fixture_read_only",registry=JSON.stringify({version:1,projects:[{id:"forge",name:"Forge",repositories:[{fullName:"Example/Forge"}],connections:[{id:"github-ci",provider:"github-actions",repository:"Example/Forge",repositoryId:123}]}]});
 const env={CIRCLECI_TOKEN:"",ZNECT_PROJECT_REGISTRY:registry,ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:JSON.stringify({version:1,connections:[{projectId:"forge",connectionId:"github-ci",token}]})};
 describe("GitHub combined-job diagnostics and comparison",()=>{
@@ -59,6 +68,47 @@ describe("GitHub combined-job diagnostics and comparison",()=>{
    expect(()=>decoder.comparisonView(wrongAttempt,"gha-run:100:1","gha-run:100:2")).toThrow("Invalid GitHub response.");
    expect(()=>decoder.comparisonView({...comparison,resolution_verified:true},"gha-run:100:1","gha-run:100:2")).toThrow("Invalid GitHub response.");
 
+  }finally{vi.unstubAllGlobals();}
+ });
+});
+
+describe("GitHub observed job matching requires a real unique pair",()=>{
+ it.each([
+  {mode:"empty",baseline:[],current:[],expected:0},
+  {mode:"disjoint",baseline:["Build"],current:["Test"],expected:0},
+  {mode:"ambiguous",baseline:["Build","Build"],current:["Build"],expected:0},
+  {mode:"matched",baseline:["Build"],current:["Build"],expected:1}
+ ])("labels matching only when actual observed pairs exist ($mode)",async({baseline,current,expected})=>{
+  const calls:string[]=[];
+  vi.stubGlobal("fetch",async(raw:RequestInfo|URL,init?:RequestInit)=>{
+   const u=new URL(String(raw));calls.push(u.pathname);
+   expect(u.origin).toBe("https://api.github.com");
+   expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+token);
+   const match=/\/attempts\/([12])(\/jobs)?$/.exec(u.pathname);
+   if(match){
+    const attempt=Number(match[1]);
+    if(match[2]){
+     const names=attempt===1?baseline:current;
+     return Response.json({total_count:names.length,jobs:names.map((name,i)=>({id:200+attempt*10+i,run_id:100,run_attempt:attempt,status:"completed",conclusion:"success",name,started_at:"2026-01-01T00:00:00Z",completed_at:"2026-01-01T00:00:02Z",steps:[]}))});
+    }
+    return Response.json({id:100,run_attempt:attempt,workflow_id:5,repository:{id:123,full_name:"Example/Forge"},status:"completed",conclusion:"success",head_branch:"main"});
+   }
+   if(u.pathname==="/repos/example/forge"||u.pathname==="/repos/Example/Forge")return Response.json({id:123,full_name:"Example/Forge"});
+   throw Error("Unexpected synthetic provider request");
+  });
+  const query={...scope,baseline_run_id:"gha-run:100:1",current_run_id:"gha-run:100:2"};
+  try{
+   const r=await handleReadOnlyRequest(new Request("https://bridge.example/api/v1/github-actions/comparison?"+new URLSearchParams(query)),env);
+   expect(r.status).toBe(200);
+   const report=(await r.json()).result;
+   expect(report.job_comparison.pairs).toHaveLength(expected);
+   expect(report.job_comparison.comparison_status).toBe(expected?"name_matched_observations":"insufficient_or_incompatible_inventory");
+   const view=browserDecoder().comparisonView(report,query.baseline_run_id,query.current_run_id);
+   expect(renderComparisonSummary(view,query.baseline_run_id,query.current_run_id).includes("No comparable job pairs were observed.")).toBe(expected===0);
+   expect(report.job_comparison.incomplete).toBe(true);
+   expect(report.resolution_verified).toBe(false);
+   expect(calls).toHaveLength(6);
+   expect(calls.some(p=>p.endsWith("/logs"))).toBe(false);
   }finally{vi.unstubAllGlobals();}
  });
 });

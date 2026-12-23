@@ -581,7 +581,9 @@ describe("explicit observed failure diagnostics",()=>{
         return new Response(p.endsWith("/stdout")?"synthetic build failure circle-test-token":"exit 1");
       }
       if(p==="/api/v3/jobs/"+jobId+"/tests")return new Response('{"name":"synthetic test","result":"failure"}\n');
-      if(p==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:[]});
+      // This fixture asserts complete diagnostics in its strict serial case;
+      // an explicitly terminal empty artifact page supplies that evidence.
+      if(p==="/api/v3/jobs/"+jobId+"/artifacts")return Response.json({data:[],page:{next:null}});
       throw Error("unexpected request");
     });
     vi.stubGlobal("fetch",mock);

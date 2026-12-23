@@ -61,16 +61,16 @@ test("expired grant and overflow prevent publication",async()=>{
  await assert.rejects(sealReport(grant,ctx,{text:"x".repeat(384*1024)}),/sealed_report_size_limit/);
 });
 const inbox="ci-reports/relay-request-v2.json",path="ci-reports/v2/"+q.route_id+"/"+q.request_id+".sealed.json";
-const file=(path,value)=>{const s=JSON.stringify(value);return Response.json({type:"file",path,encoding:"base64",sha:recipe,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});};
+const file=(path,value)=>{const s=JSON.stringify(value);return Response.json({type:"file",path,encoding:"base64",sha:createHash("sha1").update("blob "+Buffer.byteLength(s)+"\0").update(s).digest("hex"),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});};
 function relay(mode="ok",prior=null){
- const f=fixture(mode),calls=[],writes=[];
+ const f=fixture(mode),calls=[],writes=[];let metaReads=0;
  const get=async(url,o)=>{
   calls.push([url,o.method]);assert.ok(url.startsWith("https://api.github.com/repos/"+repo));assert.equal(o.redirect,"manual");
   const p=new URL(url).pathname.split("/repos/"+repo)[1];
-  if(p==="")return Response.json({full_name:repo,private:true,visibility:"private",archived:false,default_branch:"main"});
+  if(p===""){const drift=++metaReads===2&&mode==="public_after";return Response.json({full_name:repo,private:!drift,visibility:drift?"public":"private",archived:false,default_branch:"main"});}
   if(p==="/branches/"+branch)return Response.json({name:branch});
   if(p==="/contents/"+inbox)return file(inbox,q);
-  if(p==="/contents/"+path&&o.method==="PUT"){writes.push(JSON.parse(o.body));return Response.json({content:{path},commit:{sha:recipe}},{status:201});}
+  if(p==="/contents/"+path&&o.method==="PUT"){const body=JSON.parse(o.body),b=Buffer.from(body.content,"base64"),object=createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");writes.push(body);return Response.json({content:{path,...(mode==="missing_receipt"?{}:{sha:mode==="wrong_receipt"?"0".repeat(40):object})},commit:{sha:recipe}},{status:201});}
   if(p==="/contents/"+path&&prior)return file(path,prior);
   return new Response(null,{status:404});
  };
@@ -87,3 +87,12 @@ test("wrong job response fails before any repository write",async()=>{const f=re
 test("sealed exact run outside recent list is selected once and independently revision checked",async()=>{const f=relay();assert.equal((await f.run()).status,"published");assert.equal(f.reads.filter(([p])=>p==="/api/v1/runs/"+runId).length,1);});
 for(const mode of ["wrong_run","wrong_connection"])test("sealed direct lookup rejects "+mode,async()=>{const f=relay(mode);await assert.rejects(f.run(),/sealed_run_identity/);assert.equal(f.writes.length,0);});
 test("sealed exact lookup preserves creation window",async()=>{const f=relay("old_run");assert.equal((await f.run()).status,"awaiting_run");assert.equal(f.writes.length,0);});
+
+test("sealed direct relay refuses changed privacy after encrypted report collection",async()=>{
+ const f=relay("public_after");await assert.rejects(f.run(),/destination refused/);
+ assert.equal(f.writes.length,0);assert.ok(f.reads.length>0);
+});
+
+test("legacy sealed relay refuses ambiguous receipt with missing or wrong encrypted Git object ID",async()=>{
+ for(const mode of ["missing_receipt","wrong_receipt"]){const f=relay(mode);await assert.rejects(f.run(),/creation_ambiguous/);assert.equal(f.writes.length,1);}
+});

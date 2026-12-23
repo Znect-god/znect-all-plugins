@@ -126,6 +126,8 @@ export interface ReadOnlyCiProviderAdapter extends CiScopedRunReader {
   }): Promise<CiLogOutput>;
   getTestReport(scope: CiProjectScope, jobId: string, maxBytes: number): Promise<CiTestReport>;
   listArtifacts(scope: CiProjectScope, jobId: string): Promise<CiArtifact[]>;
+  /** Existing bounded artifact observation with explicit terminal pagination evidence; not the full catalog. */
+  listObservedArtifacts?(scope:CiProjectScope,jobId:string):Promise<{items:CiArtifact[];paginationVerified:boolean}>;
   getArtifact(scope: CiProjectScope, jobId: string, path: string, maxBytes: number, execution?: number): Promise<CiArtifactContent>;
   /** Internal transfer primitive; exposing it requires transport admission and authorization. */
   openArtifactStream?(scope:CiProjectScope,jobId:string,path:string,execution:number|undefined,signal:AbortSignal,resume?:{offset:number;validator:string}):Promise<CiArtifactStream>;

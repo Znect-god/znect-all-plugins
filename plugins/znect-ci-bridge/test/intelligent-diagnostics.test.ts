@@ -134,3 +134,30 @@ describe("stateless compact report checkpoint",()=>{
     expect(()=>compactDiagnosticDelivery(scope,{},{},"forged")).toThrow("Incompatible");
   });
 });
+
+describe("physical diagnostic line coverage",()=>{
+  it("counts empty streams, CRLF and terminal line separators without phantom lines",()=>{
+    for(const [text,lines] of [["",0],["\n",1],["a\r\nb\r",2],["a\n\n",2],["a\nb",2]] as const){
+      const report=analyzeDiagnosticExcerpts([log(text)],false);
+      expect(report.coverage).toMatchObject({lines_inspected:lines,incomplete:false});
+    }
+  });
+  it("fully inspects exactly 2000 newline-terminated physical lines",()=>{
+    const report=analyzeDiagnosticExcerpts([log("x\n".repeat(1999)+"ERESOLVE\n")],false);
+    expect(report.coverage).toMatchObject({lines_inspected:2000,incomplete:false});
+    expect(report.findings[0].evidence[0].line_start).toBe(2000);
+  });
+  it("retains a complete line at a truncated boundary but never classifies an actual clipped suffix",()=>{
+    const complete=analyzeDiagnosticExcerpts([log("ERESOLVE\n",{truncated:true})],false);
+    expect(complete.coverage).toMatchObject({lines_inspected:1,incomplete:true});
+    expect(complete.findings[0].evidence[0].line_start).toBe(1);
+    const partial=analyzeDiagnosticExcerpts([log("first\nERESOLVE",{truncated:true})],false);
+    expect(partial.coverage).toMatchObject({lines_inspected:1,incomplete:true});
+    expect(partial.findings).toEqual([]);
+  });
+  it("keeps an actual 2001-line overflow explicitly incomplete",()=>{
+    const report=analyzeDiagnosticExcerpts([log("x\n".repeat(2000)+"ERESOLVE\n")],false);
+    expect(report.coverage).toMatchObject({lines_inspected:2000,incomplete:true});
+    expect(report.findings).toEqual([]);
+  });
+});

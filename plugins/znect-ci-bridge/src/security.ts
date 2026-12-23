@@ -669,7 +669,8 @@ export async function boundedArtifactStream(response:Response,expectedSize:numbe
  */
 export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:ArtifactTransferLease,filename:string):Response{
   const reader=transfer.body.getReader();
-  let finished=false,lastCheck=Date.now(),sinceCheck=0;
+  // Reauthorization cadence is elapsed time, not wall-clock/session time.
+  let finished=false,lastCheck=performance.now(),sinceCheck=0;
   let controller:ReadableStreamDefaultController<Uint8Array>;
   const cleanup=async(cancel:boolean)=>{
     if(finished)return;finished=true;lease.signal.removeEventListener("abort",abort);
@@ -684,23 +685,24 @@ export function artifactDownloadResponse(transfer:ArtifactByteStream,lease:Artif
     async pull(c){
       if(finished)return;
       try{
-        if(Date.now()-lastCheck>=30_000||sinceCheck>=64*1024*1024){
+        if(performance.now()-lastCheck>=30_000||sinceCheck>=64*1024*1024){
           if(!await lease.check()){fail("Artifact authorization expired or revoked.");return;}
-          lastCheck=Date.now();sinceCheck=0;
+          lastCheck=performance.now();sinceCheck=0;
         }
         if(finished)return;
         const r=await reader.read();
         if(finished)return;
         if(lease.signal.aborted){abort();return;}
-        if(r.done){await cleanup(false);c.close();return;}
-        // A provider read may have been pending across the authorization
-        // interval. Recheck before releasing late bytes, not just before read.
-        if(Date.now()-lastCheck>=30_000||sinceCheck+r.value.byteLength>64*1024*1024){
+        // A source read can cross the authorization interval even when it
+        // returns EOF. Recheck before releasing late bytes OR confirming a
+        // complete transfer, without checking again on a fast EOF.
+        if(performance.now()-lastCheck>=30_000||!r.done&&sinceCheck+r.value.byteLength>64*1024*1024){
           if(!await lease.check()){fail("Artifact authorization expired or revoked.");return;}
-          lastCheck=Date.now();sinceCheck=0;
+          lastCheck=performance.now();sinceCheck=0;
         }
         if(finished)return;
         if(lease.signal.aborted){abort();return;}
+        if(r.done){await cleanup(false);c.close();return;}
         sinceCheck+=r.value.byteLength;c.enqueue(r.value);
       }catch{fail("Artifact transfer interrupted.");}
     },

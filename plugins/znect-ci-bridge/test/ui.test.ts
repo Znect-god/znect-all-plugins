@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DASHBOARD_HTML } from "../src/ui";
+import { UI_TRANSLATIONS } from "../src/ui-preferences";
 
 describe("browser dashboard security", () => {
   it("never calls a truncated diagnostic export complete",()=>{
@@ -82,4 +83,13 @@ it("explains missing provider cursor without claiming a zero workflow count",()=
  expect(DASHBOARD_HTML).toContain('if(reason==="missing_cursor")');
  expect(DASHBOARD_HTML).toContain("CircleCI returned a list without the information needed to check whether more workflows exist. The bridge cannot confirm the total. Open this run in CircleCI to compare; retry later if needed.");
  expect(DASHBOARD_HTML).toContain("diagnostics_legacy_workflows_pagination: ");
+});
+
+it("describes byte-transfer verification and browser handoff without claiming provider or file completeness",()=>{
+ const intro="Contains observed job log text, test results and artifact inventory. It does not prove complete provider-original logs or binary contents. Review report identity and coverage before sharing.",status="Report bytes verified. Browser download requested; completion is not confirmed. Review report identity and coverage before sharing.";
+ expect(DASHBOARD_HTML).toContain(intro);
+ expect(DASHBOARD_HTML).toContain(status);
+ expect(DASHBOARD_HTML).not.toContain("Verified report passed to browser downloads. Review the file before sharing.");
+ expect(UI_TRANSLATIONS[intro]).toBe("Содержит наблюдаемый текст журналов заданий, результаты тестов и каталог артефактов. Это не доказательство полноты исходных журналов провайдера или содержимого бинарных файлов. Проверьте идентичность и охват отчёта перед передачей.");
+ expect(UI_TRANSLATIONS[status]).toBe("Байты отчёта проверены. Загрузка браузером запрошена; завершение не подтверждено. Проверьте идентичность и охват отчёта перед передачей.");
 });

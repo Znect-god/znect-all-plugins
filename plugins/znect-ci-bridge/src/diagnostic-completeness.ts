@@ -66,7 +66,8 @@ export function failedStepLogsStatus(input: {
   successfulLogsCount: number;
   incomplete: boolean;
 }): FailedStepLogsStatus {
-  if (input.failedActionsCount === 0) return "not_applicable";
+  // Missing step evidence cannot establish that no failed action ran.
+  if (input.failedActionsCount === 0) return input.incomplete ? "unavailable" : "not_applicable";
   if (input.logsCount === 0 || input.successfulLogsCount === 0) return "unavailable";
   if (input.incomplete || input.logsCount < input.failedActionsCount || input.successfulLogsCount < input.logsCount) return "partial";
   return "available";

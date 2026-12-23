@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { inspectCiBridgeProvenance, parseCiBridgeManifest } from "../src/provenance";
 
 const manifest = {
@@ -32,6 +32,15 @@ const manifest = {
   },
   generated_at: "2026-11-18T10:00:00.000Z"
 };
+
+// Existing complete provenance fixtures simulate terminal artifact pagination.
+// Keep their raw list method too so the pre-change baseline can be tested.
+function withCoveredArtifacts<T extends object>(adapter: T) {
+  const legacy = adapter as {listArtifacts?: () => Promise<unknown[]>};
+  return legacy.listArtifacts ? {
+    ...adapter, listObservedArtifacts: async () => ({items: await legacy.listArtifacts!(), paginationVerified: true})
+  } : adapter;
+}
 
 describe("CI Bridge provenance manifest schema", () => {
   it("accepts the exact successful manifest emitted by Znect Build", () => {
@@ -111,7 +120,7 @@ describe("CI Bridge provenance manifest schema", () => {
     const scope = { projectId: "znect-build", connectionId: "build-circleci" };
     const run = { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha };
     const workflows = [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation", status: "success" }];
-    await expect(inspectCiBridgeProvenance(adapter as never, scope, run, workflows))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never, scope, run, workflows))
       .resolves.toMatchObject({ status: "validated", source_sha: manifest.source_sha, job_id: jobId });
 
     const mismatchAdapter = {
@@ -122,7 +131,7 @@ describe("CI Bridge provenance manifest schema", () => {
         truncated: false
       })
     };
-    await expect(inspectCiBridgeProvenance(mismatchAdapter as never, scope, run, workflows))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(mismatchAdapter) as never, scope, run, workflows))
       .resolves.toMatchObject({ status: "invalid", reason: "circleci_identity_or_sha_mismatch" });
   });
 
@@ -137,7 +146,7 @@ describe("CI Bridge provenance manifest schema", () => {
         { id: "sha", path: "resolved-source-sha.txt" }
       ]
     };
-    await expect(inspectCiBridgeProvenance(adapter as never, { projectId: "znect-build", connectionId: "build-circleci" },
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never, { projectId: "znect-build", connectionId: "build-circleci" },
       { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha },
       [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation" }]))
       .resolves.toMatchObject({ status: "invalid", reason: "manifest_or_source_sha_artifact_missing_or_duplicate" });
@@ -155,7 +164,7 @@ describe("CI Bridge provenance manifest schema", () => {
   it("marks incomplete job scans unavailable instead of trusting a partial result", async () => {
     const jobs = Array.from({ length: 41 }, (_, i) => ({ id: `job-${i}`, name: "unrelated" }));
     const adapter = { listJobs: async () => jobs };
-    const result = await inspectCiBridgeProvenance(adapter as never,
+    const result = await inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never,
       { projectId: "znect-build", connectionId: "build-circleci" },
       { id: manifest.circleci.pipeline_id, projectId: "znect-build", status: "success" },
       [{ id: manifest.circleci.workflow_id, runId: manifest.circleci.pipeline_id, name: "ci-bridge-exact-sha-validation" }]);
@@ -179,7 +188,7 @@ describe("CI Bridge provenance manifest schema", () => {
         truncated: false
       })
     };
-    const result = await inspectCiBridgeProvenance(adapter as never,
+    const result = await inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never,
       { projectId: "znect-build", connectionId: "build-circleci" },
       { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha },
       [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation" }]);
@@ -202,7 +211,7 @@ describe("CI Bridge provenance manifest schema", () => {
         truncated: false
       })
     };
-    const result = await inspectCiBridgeProvenance(adapter as never,
+    const result = await inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never,
       { projectId: "znect-build", connectionId: "build-circleci" },
       { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha },
       [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation" }]);
@@ -228,11 +237,11 @@ describe("CI Bridge provenance manifest schema", () => {
     const scope = { projectId: "znect-build", connectionId: "build-circleci" };
     const workflow = { id: workflowId, runId, name: "ci-bridge-exact-sha-validation" };
     const baseRun = { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha };
-    await expect(inspectCiBridgeProvenance(adapter as never, scope, { ...baseRun, id: "123e4567-e89b-42d3-a456-426614174010" }, [workflow]))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never, scope, { ...baseRun, id: "123e4567-e89b-42d3-a456-426614174010" }, [workflow]))
       .resolves.toMatchObject({ status: "invalid", reason: "workflow_identity_mismatch" });
-    await expect(inspectCiBridgeProvenance(adapter as never, scope, baseRun, [{ ...workflow, id: "123e4567-e89b-42d3-a456-426614174011" }]))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never, scope, baseRun, [{ ...workflow, id: "123e4567-e89b-42d3-a456-426614174011" }]))
       .resolves.toMatchObject({ status: "invalid", reason: "circleci_identity_or_sha_mismatch" });
-    await expect(inspectCiBridgeProvenance(adapter as never, scope, { ...baseRun, commitSha: "c".repeat(40) }, [workflow]))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never, scope, { ...baseRun, commitSha: "c".repeat(40) }, [workflow]))
       .resolves.toMatchObject({ status: "invalid", reason: "circleci_identity_or_sha_mismatch" });
   });
 
@@ -251,12 +260,12 @@ describe("CI Bridge provenance manifest schema", () => {
     const run = { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha };
     const workflows = [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation" }];
     const missing = { ...base, listArtifacts: async () => [{ id: "sha", path: "resolved-source-sha.txt", size: 41 }] };
-    await expect(inspectCiBridgeProvenance(missing as never, scope, run, workflows))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(missing) as never, scope, run, workflows))
       .resolves.toMatchObject({ status: "invalid", reason: "manifest_or_source_sha_artifact_missing_or_duplicate" });
     const truncated = { ...base, getArtifact: async (_scope: unknown, _job: string, artifactPath: string) => ({
       path: artifactPath, content: "", truncated: artifactPath === "ci-bridge-validation-manifest.json"
     }) };
-    await expect(inspectCiBridgeProvenance(truncated as never, scope, run, workflows))
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(truncated) as never, scope, run, workflows))
       .resolves.toMatchObject({ status: "invalid", reason: "artifact_truncated" });
   });
 
@@ -277,7 +286,7 @@ describe("CI Bridge provenance manifest schema", () => {
         truncated: false
       })
     };
-    await expect(inspectCiBridgeProvenance(adapter as never,
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never,
       { projectId: "znect-build", connectionId: "build-circleci" },
       { id: runId, projectId: "znect-build", status: "failed", commitSha: manifest.recipe_sha },
       [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation" }]))
@@ -300,10 +309,54 @@ describe("CI Bridge provenance manifest schema", () => {
         truncated: false
       })
     };
-    await expect(inspectCiBridgeProvenance(adapter as never,
+    await expect(inspectCiBridgeProvenance(withCoveredArtifacts(adapter) as never,
       { projectId: "znect-build", connectionId: "build-circleci" },
       { id: runId, projectId: "znect-build", status: "success", commitSha: manifest.recipe_sha },
       [{ id: workflowId, runId, name: "ci-bridge-exact-sha-validation" }]))
       .resolves.toMatchObject({ status: "invalid", reason: "job_outcome_mismatch" });
   });
+});
+
+describe("provenance artifact inventory observation",()=>{
+ const run={id:manifest.circleci.pipeline_id,projectId:"znect-build",status:"success",commitSha:manifest.recipe_sha};
+ const scope={projectId:"znect-build",connectionId:"build-circleci"};
+ const workflow={id:manifest.circleci.workflow_id,runId:run.id,name:"ci-bridge-exact-sha-validation"};
+ const rows=[
+  {id:"manifest",path:"ci-bridge-validation-manifest.json",size:900,execution:0},
+  {id:"sha",path:"resolved-source-sha.txt",size:41,execution:0}
+ ];
+ function fixture(items:typeof rows,paginationVerified?:boolean,execution=0){
+  const read=vi.fn(async(_scope:unknown,_job:string,artifactPath:string)=>({
+   path:artifactPath,execution,truncated:false,content:artifactPath==="ci-bridge-validation-manifest.json"?JSON.stringify(manifest):manifest.source_sha+"\n"
+  }));
+  const raw=vi.fn(async()=>items);
+  const observed=vi.fn(async()=>({items,paginationVerified}));
+  const adapter={
+   listJobs:async()=>[{id:manifest.circleci.job_id,projectId:scope.projectId,workflowId:workflow.id,name:"validate-ci-bridge-source",status:"success"}],
+   listArtifacts:raw,getArtifact:read,...(paginationVerified===undefined?{}:{listObservedArtifacts:observed})
+  };
+  return {read,raw,observed,adapter};
+ }
+ it.each([undefined,false])("does not claim uniqueness or absence from unknown terminal artifact coverage: %s",async verified=>{
+  for(const sample of [rows,rows.slice(0,1),[]]){
+   const f=fixture(sample,verified);
+   expect(await inspectCiBridgeProvenance(f.adapter as never,scope,run,[workflow])).toMatchObject({
+    status:"unavailable",reason:"artifact_inventory_unverified"
+   });
+   expect(f.read).not.toHaveBeenCalled();
+   expect(f.raw).not.toHaveBeenCalled();
+  }
+ });
+ it("preserves exact provenance with terminal pagination and matching known execution",async()=>{
+  const f=fixture(rows,true);
+  expect(await inspectCiBridgeProvenance(f.adapter as never,scope,run,[workflow])).toMatchObject({status:"validated",source_sha:manifest.source_sha});
+  expect(f.observed).toHaveBeenCalledTimes(1);expect(f.raw).not.toHaveBeenCalled();
+  expect(f.read).toHaveBeenCalledTimes(2);
+ });
+ it("refuses a response whose execution differs from a pinned observed artifact",async()=>{
+  const f=fixture(rows,true,1);
+  expect(await inspectCiBridgeProvenance(f.adapter as never,scope,run,[workflow])).toMatchObject({
+   status:"invalid",reason:"artifact_execution_mismatch"
+  });
+ });
 });

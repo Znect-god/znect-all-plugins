@@ -60,7 +60,9 @@ export async function sealMultipart(g,ctx,payload,measured,putPart,active){
 // All network operations are bound to an already verified private destination.
 // Git blobs/trees are unreachable until a non-forced fast-forward publishes
 // the whole report. If any part fails, no manifest or partial report is visible.
-export async function publishMultipart({g,ctx,payload,call,active,remainingRequests}){
+export async function publishMultipart({g,ctx,payload,call,active,remainingRequests,verifyDestination}){
+ need(typeof verifyDestination==="function","sealed_multipart_destination_check");
+ const verifyPrivate=async()=>{need(active()&&remainingRequests()>0,"sealed_multipart_budget");await verifyDestination();need(active(),"sealed_multipart_budget");};
  const measured=measureMultipart(payload),ref=ctx.destination.branch;
  const root="ci-reports/v2/"+ctx.route.id+"/"+ctx.request.request_id+".sealed-v2";
  const refPath="/git/ref/heads/"+encodeURIComponent(ref),writeRef="/git/refs/heads/"+encodeURIComponent(ref);
@@ -80,8 +82,10 @@ export async function publishMultipart({g,ctx,payload,call,active,remainingReque
  for(const a of ancestors)need(before.get(a)?.type==="tree"&&before.get(a)?.mode==="040000","sealed_multipart_parent");
  for(const p of before.keys())need(p!==root&&!p.startsWith(root+"/"),"sealed_multipart_exists");
  // parts + manifest blob + tree creation + tree verification + commit +
- // final lease check + ref update + ref verification. Never raise budget.
- need(remainingRequests()>=measured.parts+7,"sealed_multipart_budget");
+ // final lease check + ref update + ref verification + two private repository
+ // revalidations (before object writes and final ref publication). Never raise budget.
+ need(remainingRequests()>=measured.parts+9,"sealed_multipart_budget");
+ await verifyPrivate();
  const added=[];
  const blob=async(path,b,expected=gitSha(b))=>{
   const result=await json("/git/blobs","POST",{encoding:"base64",content:b.toString("base64")},201,65536);
@@ -100,6 +104,9 @@ export async function publishMultipart({g,ctx,payload,call,active,remainingReque
  const created=await json("/git/commits","POST",{message:"ci: store encrypted private multipart report [skip ci]",tree:newTree.sha,parents:[base]},201,65536);
  need(hex(created.sha,40)&&created.tree?.sha===newTree.sha&&created.parents?.length===1&&created.parents[0].sha===base,"sealed_multipart_commit");
  const lease=await json(refPath);need(lease.ref===branch.ref&&lease.object?.sha===base,"sealed_multipart_lease");
+ // The immutable encrypted object writes are not publication. Recheck the
+ // configured private destination again before the only branch ref mutation.
+ await verifyPrivate();
  const updated=await json(writeRef,"PATCH",{sha:created.sha,force:false},200,65536);
  need(updated.ref===branch.ref&&updated.object?.sha===created.sha,"sealed_multipart_publication_unconfirmed");
  const confirmed=await json(refPath);need(confirmed.ref===branch.ref&&confirmed.object?.sha===created.sha,"sealed_multipart_publication_unconfirmed");

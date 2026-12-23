@@ -38,7 +38,7 @@ function jobFailureSummary(data){
  }
  return result;
 }
-function jobLogChoices(job){
+function jobLogChoiceInventory(job){
  var choices=[],seen=new Set();
  for(var step of Array.isArray(job?.steps)?job.steps:[]){
    for(var action of Array.isArray(step?.actions)?step.actions:[]){
@@ -51,7 +51,13 @@ function jobLogChoices(job){
  }
  // Stable ordering: preserve provider order within failure/non-failure groups.
  // Apply the display cap only afterwards so late failed steps remain visible.
- return choices.sort(function(a,b){return Number(!!b.failed)-Number(!!a.failed);}).slice(0,200);
+ var observed=choices.length,displayed=choices.sort(function(a,b){return Number(!!b.failed)-Number(!!a.failed);}).slice(0,200);
+ return {choices:displayed,observed:observed,omitted:observed-displayed.length};
+}
+function jobLogChoices(job){return jobLogChoiceInventory(job).choices;}
+function jobLogCoverageText(inventory,t){
+ return t("Displayed log steps / observed")+": "+inventory.choices.length+" / "+inventory.observed+
+  (inventory.omitted?" · "+t("Other observed steps not shown")+": "+inventory.omitted:"");
 }
 function jobLogChoiceLabel(item,translate){
  var tr=typeof translate==="function"?translate:function(text){return text;};

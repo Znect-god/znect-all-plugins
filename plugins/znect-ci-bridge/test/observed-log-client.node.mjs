@@ -91,3 +91,21 @@ for(const scope of [cc,gh])for(const status of [200,429])test(scope.provider+" d
  await assert.rejects(run({fetcher},s,scope,{deadlineMs:120000}),{code:"cancelled_or_deadline"});
  assert.equal(calls,1);assert.equal(cancelled,1);assert.deepEqual(s.state(),{staged:"",published:null,aborts:1});
 });
+
+test("range line totals are recomputed across page boundaries for CircleCI and GitHub",async()=>{
+ const body="x".repeat(255)+"\n😀\nlast";
+ for(const scope of [cc,gh]){
+  const good=fixture(scope,body),published=sink(),r=await run(good,published,scope);
+  assert.equal(good.calls(),2);assert.equal(r.observed_lines,3);assert.equal(published.state().published,body);
+  const bad=fixture(scope,body,{mutate:v=>scope.provider==="circleci"?{...v,observed_lines:v.observed_lines+1}:{...v,result:{...v.result,observed_lines:v.result.observed_lines+1}}}),staged=sink();
+  await assert.rejects(run(bad,staged,scope),{code:"snapshot_integrity_failed"});
+  assert.equal(bad.calls(),2);assert.equal(staged.state().published,null);assert.equal(staged.state().staged,"");assert.equal(staged.state().aborts,1);
+ }
+});
+test("raw terminal controls on a later page discard the prior private staging",async()=>{
+ for(const scope of [cc,gh]){
+  const f=fixture(scope,"x".repeat(256)+"\u001b[31mERROR\rhidden\n"),s=sink();
+  await assert.rejects(run(f,s,scope),{code:"invalid_view"});assert.equal(f.calls(),2);
+  assert.equal(s.state().published,null);assert.equal(s.state().staged,"");assert.equal(s.state().aborts,1);
+ }
+});

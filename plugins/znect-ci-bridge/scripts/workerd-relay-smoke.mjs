@@ -81,7 +81,7 @@ async function outboundService(request){
 }
 const headers={"content-type":"application/json"};
 const result=(statusCode,data)=>({statusCode,data:typeof data==="string"?data:JSON.stringify(data),responseOptions:{headers}});
-const file=(path,data)=>{const s=JSON.stringify(data);return {type:"file",path,encoding:"base64",sha:"c".repeat(40),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")};};
+const file=(path,data,raw=false)=>{const s=raw?data:JSON.stringify(data);return {type:"file",path,encoding:"base64",sha:createHash("sha1").update("blob "+Buffer.byteLength(s)+"\0").update(s).digest("hex"),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")};};
 const query=(path,params)=>path+"?"+new URLSearchParams(params);
 let selected=0,providerCalls=0,puts=0,secondaryChecks=0;
 const written=new Map();
@@ -95,7 +95,7 @@ getGh(secondaryRoot+"/branches/"+secondary.branch,()=>result(200,{name:secondary
 for(const f of fixtures){
  const path="ci-reports/v2/"+f.r.id+"/"+f.request.request_id+".json";
  const outputRoot=f.r.destination_id?secondaryRoot:root,outputRef=f.r.destination_id?secondary.branch:ref;
- getGh(outputRoot+"/contents/"+path+"?ref="+outputRef,()=>written.has(path)?result(200,file(path,written.get(path))):result(404,""));
+ getGh(outputRoot+"/contents/"+path+"?ref="+outputRef,()=>written.has(path)?result(200,file(path,written.get(path),true)):result(404,""));
  gh.intercept({method:"PUT",path:outputRoot+"/contents/"+path,headers:{authorization:"Bearer "+publisher}}).reply(options=>{
    const body=JSON.parse(String(options.body)),report=JSON.parse(Buffer.from(body.content,"base64").toString("utf8"));
    assert.equal(body.branch,outputRef);assert.equal(report.report_destination_id,f.r.destination_id);assert.equal(body.sha,undefined);assert.equal(written.has(path),false);
@@ -107,8 +107,8 @@ for(const f of fixtures){
    }else{
      assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"rate_limited");assert.equal(report.diagnostics_partial,true);assert.deepEqual(report.workflows,[]);
    }
-   written.set(path,report);puts++;
-   return result(201,{content:{path},commit:{sha:"d".repeat(40)}});
+   const raw=Buffer.from(body.content,"base64");written.set(path,raw.toString("utf8"));puts++;
+   return result(201,{content:{path,sha:createHash("sha1").update("blob "+raw.length+"\0").update(raw).digest("hex")},commit:{sha:"d".repeat(40)}});
  }).persist();
  const getCi=(path,value,code=200,extra={})=>ci.intercept({method:"GET",path,headers:{authorization:"Bearer "+circle}}).reply(()=>{
    providerCalls++;const out=result(code,typeof value==="function"?value():value);return {...out,responseOptions:{headers:{...headers,...extra}}};
@@ -165,7 +165,7 @@ try{
    assert.equal((await worker.scheduled({cron:"* * * * *"})).outcome,"ok");
    assert.equal(providerCalls,count,"Duplicate request must not read provider again");assert.equal(puts,before+1);
  }
- assert.equal(written.size,2);assert.equal(secondaryChecks,2);
+ assert.equal(written.size,2);assert.equal(secondaryChecks,3);
  assert.deepEqual(unexpected,[],"All outbound requests must match the isolated fixture allowlist");
  console.log(JSON.stringify({edition,workerd:true,registered_projects:200,exercised_projects:2,report_repositories_exercised:2,unused_repository_calls:0,private_reports:written.size,duplicate_writes:0,auth_denial:true,write_denial:true,
    classified_failed_job:true,rate_limit_report:true,provider_fixture_calls:providerCalls,external_network:false,live_verified:false}));

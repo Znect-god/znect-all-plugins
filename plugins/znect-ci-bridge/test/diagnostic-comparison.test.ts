@@ -108,3 +108,38 @@ it("does not select a successful baseline on a redacted or invalid branch",()=>{
     expect(summarizeRunHistory(rows(branch),"current",10,"app")).toMatchObject({baseline_candidate:null,baseline_status:"current_metadata_missing"});
   expect(summarizeRunHistory(rows("main"),"current",10,"app").baseline_candidate?.run_id).toBe("baseline");
 });
+
+describe("job comparison with no matched observations",()=>{
+ const metrics=(jobs:ReturnType<typeof jobMetric>[])=>({jobs,inventory_incomplete:false,workflow_names_unique:true,test_source:"circleci_jsonl_only" as const});
+ const build=(id:string,name:string)=>jobMetric({id:"wf-"+id,runId:id,name:"build"},
+   {id:"job-"+id,projectId:"app",name,status:"success",startedAt:"2026-12-01T10:00:00Z",completedAt:"2026-12-01T10:00:10Z"});
+ const compare=(left:ReturnType<typeof jobMetric>[],right:ReturnType<typeof jobMetric>[])=>compareDiagnosticSnapshots(
+   {...snapshot("old",""),branch:"main",metrics:metrics(left)},
+   {...snapshot("new",""),branch:"main",metrics:metrics(right)});
+ it("does not claim complete matches when both verified inventories are empty",()=>{
+   const r=compare([],[]);
+   expect(r.job_comparison).toMatchObject({
+     comparison_status:"insufficient_or_incompatible_inventory",incomplete:true,
+     baseline_jobs_observed:0,current_jobs_observed:0,pairs:[]
+   });
+   expect(r.incomplete).toBe(true);
+ });
+ it("does not claim name-matched observations when names are disjoint or wholly ambiguous",()=>{
+   for(const [a,b] of [
+     [[build("old","compile")],[build("new","test")]],
+     [[build("old","compile"),{...build("old","compile"),job_id:"retry"}],[build("new","compile")]]
+   ]){
+     expect(compare(a,b).job_comparison).toMatchObject({
+       comparison_status:"insufficient_or_incompatible_inventory",incomplete:true,pairs:[]
+     });
+   }
+ });
+ it("keeps a genuine matched pair, with unmatched jobs still incomplete",()=>{
+   const a=build("old","compile"),b=build("new","compile");
+   a.tests={total:1,passed:1,failed:0,skipped:0,unknown:0};b.tests=a.tests;
+   expect(compare([a],[b]).job_comparison).toMatchObject({comparison_status:"name_matched_observations",incomplete:false});
+   const r=compare([a,{...a,job_id:"old-extra",job_name:"test"}],[b]).job_comparison;
+   expect(r).toMatchObject({comparison_status:"name_matched_observations",incomplete:true});
+   expect(r.pairs).toHaveLength(1);
+ });
+});

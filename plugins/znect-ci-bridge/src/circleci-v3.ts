@@ -699,6 +699,13 @@ export async function listCircleCiJobs(
   }
   for (const job of result.data) assertUuid(job.id, "job ID");
   assertUniqueResourceIds(result.data, "job", new Set());
+  // This existing endpoint uses the unpaginated jobs contract. An explicitly
+  // supplied nonterminal or malformed envelope contradicts that contract;
+  // never turn its first page into a complete inventory. Do not retry or
+  // invent a pagination protocol for this endpoint.
+  if (Object.hasOwn(result, "page") && readNextCursor(result, "jobs") !== null) {
+    throw new Error("CircleCI API v3 jobs pagination indicates an incomplete collection.");
+  }
   return result.data;
 }
 
@@ -873,19 +880,21 @@ async function listLegacyJobArtifacts(token:string,jobId:string,scope:ArtifactSc
   throw Error("CircleCI legacy artifact pagination limit.");
 }
 
-/** List artifact metadata for one job; presigned URLs are kept internal. */
-export async function listCircleCiJobArtifacts(
+/** Existing bounded artifact page with an explicit observation completeness flag.
+ * Presigned URLs remain internal; no continuation or new fallback is requested. */
+export async function listCircleCiObservedArtifactPage(
   token: string,
   jobId: string,
   budget?: NetworkBudget,
   scope?:ArtifactScope
-): Promise<CircleCiArtifact[]> {
+): Promise<CircleCiArtifactInventory> {
   assertUuid(jobId, "job ID");
   let result:V3Collection<CircleCiArtifact["attributes"]>;
   try{result=await circleV3Get<V3Collection<CircleCiArtifact["attributes"]>>(token,`/api/v3/jobs/${jobId}/artifacts`,budget);}
   catch(error){
     if(!(error instanceof CircleCiV3HttpError)||error.status!==404||!scope)throw error;
-    return listLegacyJobArtifacts(token,jobId,scope,budget);
+    // The existing successful v2 fallback already exhausts verified pagination.
+    return {items:await listLegacyJobArtifacts(token,jobId,scope,budget),paginationVerified:true};
   }
   if (!Array.isArray(result.data)) {
     throw new Error("CircleCI API v3 returned an invalid artifacts collection.");
@@ -893,9 +902,15 @@ export async function listCircleCiJobArtifacts(
   if (result.data.length > MAX_ARTIFACTS) {
     throw new Error("CircleCI job returned more than 100 artifacts; refusing an unbounded response.");
   }
-  return result.data;
+  const paginationVerified=Boolean(result.page&&typeof result.page==="object"&&!Array.isArray(result.page)&&
+    Object.hasOwn(result.page,"next")&&result.page.next===null);
+  return {items:result.data,paginationVerified};
 }
 
+/** Legacy one-page API preserves the exact return values and read cost. */
+export async function listCircleCiJobArtifacts(token:string,jobId:string,budget?:NetworkBudget,scope?:ArtifactScope):Promise<CircleCiArtifact[]> {
+  return (await listCircleCiObservedArtifactPage(token,jobId,budget,scope)).items;
+}
 
 // Opt-in inventory. The original <=100-item API remains unchanged.
 // Missing v3 pagination metadata alone is never completeness proof.

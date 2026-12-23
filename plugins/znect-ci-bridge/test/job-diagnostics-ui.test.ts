@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
 import { runInNewContext } from "node:vm";
 import { JOB_DIAGNOSTICS_HELPERS } from "../src/job-diagnostics-ui";
-const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobArtifactChoices,jobArtifactInventory,sameArtifact,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink,hasArtifactCatalogV2,artifactCatalogArgs,validateArtifactCatalogPage,artifactCatalogLabel});",{URLSearchParams});
+const helpers=runInNewContext(JOB_DIAGNOSTICS_HELPERS+"\n({jobDiagnosticPath,validateJobResponse,jobLogChoices,jobLogChoiceInventory:typeof jobLogChoiceInventory==='function'?jobLogChoiceInventory:undefined,jobLogCoverageText:typeof jobLogCoverageText==='function'?jobLogCoverageText:undefined,jobArtifactChoices,jobArtifactInventory,sameArtifact,artifactFormat,filterArtifactChoices,artifactSelection,renderFilteredArtifacts,jobFailureSummary,jobLogChoiceLabel,hasArtifactDownload,artifactDownloadChoices,artifactDownloadPath,artifactResponseLength,streamArtifactToSink,hasArtifactCatalogV2,artifactCatalogArgs,validateArtifactCatalogPage,artifactCatalogLabel});",{URLSearchParams});
 const id="123e4567-e89b-42d3-a456-426614174001";
 describe("scoped job diagnostics UI",()=>{
  it("constructs fixed relative reads with validated step and execution",()=>{
@@ -45,6 +45,14 @@ describe("scoped job diagnostics UI",()=>{
   expect(choices).toHaveLength(200);
   expect(choices[0]).toMatchObject({step:219,execution:0,failed:true});
   expect(choices.some((item:any)=>item.label==="Not verified")).toBe(false);
+ });
+ it("reports picker coverage independently of provider completeness and preserves the 200-step cap",()=>{
+  const actions=Array.from({length:220},(_,stepNumber)=>({stepNumber,name:"Step "+stepNumber,status:stepNumber===219?"failed":"success"}));
+  const inventory=helpers.jobLogChoiceInventory({steps:[{actions:[{stepNumber:3}]},{execution:0,actions:[...actions,{stepNumber:0},{stepNumber:-1}]}]});
+  expect(inventory.observed).toBe(220);expect(inventory.omitted).toBe(20);
+  expect(inventory.choices).toHaveLength(200);expect(inventory.choices[0]).toMatchObject({step:219,execution:0,failed:true});
+  expect(helpers.jobLogCoverageText(inventory,(s:string)=>s)).toBe("Displayed log steps / observed: 200 / 220 · Other observed steps not shown: 20");
+  expect(helpers.jobLogCoverageText(helpers.jobLogChoiceInventory({steps:[]}),(s:string)=>s)).toBe("Displayed log steps / observed: 0 / 0");
  });
  it("exposes only fixed job diagnostic error codes and allowlisted shape metadata",()=>{
   const keys=["index","execution","num","number","node_index","execution_index","parallel_execution_index","parallel_run_index","parallel_index","run_index","parallel_run","position","id","steps","actions","parallelism","job_parallelism"];

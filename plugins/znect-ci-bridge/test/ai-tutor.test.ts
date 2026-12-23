@@ -3,6 +3,9 @@ import {describe,expect,it} from "vitest";
 import {runInNewContext} from "node:vm";
 import {AI_TUTOR_PANEL,AI_TUTOR_PROMPTS,AI_TUTOR_SCRIPT} from "../src/ai-tutor";
 import {publicLanding,publicDashboard} from "../src/public-ui";
+import {setupHtml,manageHtml} from "../src/setup-ui";
+import {DASHBOARD_HTML} from "../src/ui";
+import {hybridMcpLanding} from "../src/mcp-panel";
 import {UI_TRANSLATIONS} from "../src/ui-preferences";
 function fixture(lang="ru",fail=false){
  const ids=["ai-tutor-copy","ai-tutor-show","ai-tutor-text","ai-tutor-status","ui-language"];
@@ -120,4 +123,46 @@ it("explains ordinary ChatGPT Free manual Web handoff without MCP or private URL
  }
  expect(AI_TUTOR_PROMPTS.en).toContain("without network tools or a supported authorized input channel it requires user copy/upload");
  expect(AI_TUTOR_PROMPTS.ru).toContain("без сетевого инструмента или совместимого разрешённого канала требуется копирование/вложение пользователем");
+});
+
+it("prioritizes an already authorized unattended report route on Free and fails closed when absent",()=>{
+ const en=AI_TUTOR_PROMPTS.en,ru=AI_TUTOR_PROMPTS.ru;
+ for (const prompt of [en,ru]) for(const marker of ["AUTOMATIC_FIRST","NO_AUTHORIZED_AUTOMATIC_TRANSPORT","run-report-client.mjs","CONFIGURED_RELAY.md","raw_logs_included","diagnostics_partial","ci-reports/v2/<route_id>/<request_id>.json","Authorization: Bearer","Retry-After"])expect(prompt).toContain(marker);
+ expect(en.indexOf("AUTOMATIC_FIRST")).toBeLessThan(en.indexOf("If the user explicitly chooses manual fallback"));
+ expect(ru.indexOf("AUTOMATIC_FIRST")).toBeLessThan(ru.indexOf("Если пользователь явно выбрал ручной резервный путь"));
+ expect(en).not.toContain("Use this route first when the chat lacks an authenticated browser/HTTP client");
+ expect(ru).not.toContain("в том числе в ChatGPT Free, сначала используй этот маршрут");
+});
+
+it("applies automatic-first consistently outside the dedicated Free section and explains partial stream evidence",()=>{
+ const en=AI_TUTOR_PROMPTS.en,ru=AI_TUTOR_PROMPTS.ru;
+ expect(en).toContain("Use reviewed JSON handoff only if the user explicitly chooses manual fallback");
+ expect(en).not.toContain("If neither automatic channel is available, use reviewed JSON handoff");
+ expect(en).toContain("A working Web page, a manual attachment, a source fixture or a paid-account test alone does not establish automatic Free-account acceptance");
+ expect(ru).toContain("Используй проверенный JSON только при явном выборе пользователем ручного резервного варианта");
+ expect(ru).not.toContain("Если автоматического канала нет, предложи проверенный JSON");
+ expect(ru).toContain("ручное вложение, имитационные тесты или проверка на платном аккаунте не доказывают приёмку автоматической доставки Free");
+ for(const prompt of [en,ru]) for(const marker of ["stdout_status","stderr_status","NO_AUTHORIZED_AUTOMATIC_TRANSPORT"]) expect(prompt).toContain(marker);
+});
+
+it("shows automatic-first guidance in actual Web, MCP and public onboarding without claiming Free acceptance",()=>{
+ const visible=(html:string)=>html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,"");
+ const first="First reuse an existing authorized native provider or Bridge connection that the AI can actually use. Opening this page does not authorize an AI client.";
+ const gate="Automatic delivery of complete private reports to ordinary ChatGPT Free has not been verified. If no authorized automatic route is available, mark NO_AUTHORIZED_AUTOMATIC_TRANSPORT.";
+ const manual="Manual fallback is available only if you choose it.";
+ for(const render of [publicLanding(),publicDashboard("web"),publicDashboard("mcp"),DASHBOARD_HTML,hybridMcpLanding(false),setupHtml(false),setupHtml(true),manageHtml(false),manageHtml(true)]){
+  const html=visible(render);
+  for(const key of [first,gate,manual]){
+   expect(html).toContain('data-ui-text="'+key+'"');
+   expect(UI_TRANSLATIONS[key]).toBeTruthy();
+  }
+  expect(html.indexOf(first)).toBeLessThan(html.indexOf(manual));
+  expect(html).not.toContain("Until then, use the JSON report.");
+  expect(html).not.toContain("Use the reviewed JSON report instead.");
+  expect(html).not.toContain("Use Standard for manual reports, or MCP for compatible direct connections.");
+ }
+ expect(UI_TRANSLATIONS[gate]).toContain("NO_AUTHORIZED_AUTOMATIC_TRANSPORT");
+ expect(visible(publicDashboard("web"))).toContain("Manual fallback — send a reviewed report yourself");
+ expect(visible(publicDashboard("mcp"))).toContain("Optional — let a compatible AI read CI data");
+ expect(visible(publicLanding())).toContain("This public page does not verify external ChatGPT OAuth authorization.");
 });

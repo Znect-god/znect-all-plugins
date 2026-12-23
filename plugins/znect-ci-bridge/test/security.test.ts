@@ -476,21 +476,29 @@ describe("full binary transfer integrity fence",()=>{
 
 describe("streamed artifact authorization after delayed reads",()=>{
  const fixture=(allowed:boolean)=>{
-  let now=1000,controller!:ReadableStreamDefaultController<Uint8Array>,entered!:()=>void;
+  let now=1000,wall=100000,controller!:ReadableStreamDefaultController<Uint8Array>,entered!:()=>void;
   const start=new Promise<void>(resolve=>{entered=resolve;});
-  const time=vi.spyOn(Date,"now").mockImplementation(()=>now);
+  const time=vi.spyOn(performance,"now").mockImplementation(()=>now),wallTime=vi.spyOn(Date,"now").mockImplementation(()=>wall);
   const ac=new AbortController(),cancel=vi.fn(),release=vi.fn(async()=>{}),check=vi.fn(async()=>allowed);
   const body=new ReadableStream<Uint8Array>({start(c){controller=c;},pull(){entered();},cancel},{highWaterMark:0});
   const response=artifactDownloadResponse({size:1,body},{signal:ac.signal,reserve:async()=>{},check,release},"demo.apk");
-  return {start,time,controller,ac,cancel,release,check,reader:response.body!.getReader(),advance:(n:number)=>{now+=n;}};
+  return {start,controller,ac,cancel,release,check,reader:response.body!.getReader(),advance:(n:number)=>{now+=n;},rollbackWall:()=>{wall-=50000;},restore:()=>{time.mockRestore();wallTime.mockRestore();}};
  };
  it("withholds late bytes after a persisted grant was revoked while awaiting the provider",async()=>{
   const f=fixture(false);
   try{
    const pending=f.reader.read();const denied=expect(pending).rejects.toThrow("Artifact authorization expired or revoked.");
-   await f.start;f.advance(31_000);f.controller.enqueue(new Uint8Array([42]));
+   await f.start;f.advance(31_000);f.rollbackWall();f.controller.enqueue(new Uint8Array([42]));
    await denied;expect(f.check).toHaveBeenCalledOnce();expect(f.release).toHaveBeenCalledOnce();expect(f.cancel).toHaveBeenCalledOnce();
-  }finally{f.time.mockRestore();}
+  }finally{f.restore();}
+ });
+ it("does not confirm late EOF after authorization was revoked during wall-clock rollback",async()=>{
+  const f=fixture(false);
+  try{
+   const pending=f.reader.read(),denied=expect(pending).rejects.toThrow("Artifact authorization expired or revoked.");
+   await f.start;f.advance(31_000);f.rollbackWall();f.controller.close();
+   await denied;expect(f.check).toHaveBeenCalledOnce();expect(f.release).toHaveBeenCalledOnce();
+  }finally{f.restore();}
  });
  it("delivers a late chunk only after a fresh successful check, without extra checks on fast reads",async()=>{
   for(const [delay,checks] of [[31_000,1],[1000,0]]){
@@ -499,7 +507,7 @@ describe("streamed artifact authorization after delayed reads",()=>{
     const pending=f.reader.read();await f.start;f.advance(delay);f.controller.enqueue(new Uint8Array([42]));f.controller.close();
     expect((await pending).value).toEqual(new Uint8Array([42]));expect(f.check).toHaveBeenCalledTimes(checks);
     expect((await f.reader.read()).done).toBe(true);expect(f.release).toHaveBeenCalledOnce();
-   }finally{f.time.mockRestore();}
+   }finally{f.restore();}
   }
  });
  it("cancels a pending source read and releases the lease exactly once",async()=>{
@@ -507,7 +515,7 @@ describe("streamed artifact authorization after delayed reads",()=>{
   try{
    const pending=f.reader.read(),denied=expect(pending).rejects.toThrow("Artifact transfer cancelled.");
    await f.start;f.ac.abort();await denied;expect(f.cancel).toHaveBeenCalledOnce();expect(f.release).toHaveBeenCalledOnce();
-  }finally{f.time.mockRestore();}
+  }finally{f.restore();}
  });
  it("rechecks before a chunk would cross the byte interval",async()=>{
   const chunk=new Uint8Array(32*1024*1024+1),ac=new AbortController();

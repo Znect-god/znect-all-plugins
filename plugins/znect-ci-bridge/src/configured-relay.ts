@@ -68,8 +68,9 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     const registryRaw=readConfigText(env,"ZNECT_PROJECT_REGISTRY");
     const registry=loadProjectRegistry(registryRaw);
     const getConnection=(route:ConfiguredRoute)=>routeConnection(registry,route);
-    // One provider budget per scheduled request: 40 external CI reads total,
-    // reserving up to seven GitHub reads/writes for inbox and selected sink.
+    // One shared provider budget per scheduled request: at most 40 CI reads.
+    // The multipart relay separately enforces a combined 48-request ceiling,
+    // including private destination revalidation and publication.
     let providerBudget=new NetworkBudget();
     const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
       CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:registryRaw,ZNECT_BUILD_GITHUB_TOKEN:token};
@@ -145,7 +146,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     console.error("configured-private-relay: failure_stage="+failureStage);
     // Fixed local enum only; do not print arbitrary exception strings.
     const code=error instanceof Error?error.message:"";
-    const safeCodes=new Set(["sealed_session_rejected","sealed_session_scope_rejected","sealed_session_request_collision","sealed_session_run_time_mismatch","sealed_report_budget","sealed_report_incomplete","sealed_run_identity","sealed_inventory_incomplete","sealed_job_identity","sealed_step_inventory","sealed_log_incomplete","sealed_log_coordinates","sealed_log_integrity","sealed_tests_incomplete","sealed_catalog_incomplete","sealed_catalog_changed","sealed_catalog_row","sealed_catalog_integrity","sealed_content_rejected","sealed_report_size_limit","sealed_multipart_budget","sealed_multipart_size_limit","sealed_multipart_tree","sealed_multipart_tree_drift","sealed_multipart_lease","sealed_multipart_publication_unconfirmed","sealed_read_http_401","sealed_read_http_403","sealed_read_http_404","sealed_read_http_409","sealed_read_http_413","sealed_read_http_429","sealed_read_http_502","sealed_read_http_503"]);
+    const safeCodes=new Set(["sealed_session_rejected","sealed_session_scope_rejected","sealed_session_request_collision","sealed_session_run_time_mismatch","sealed_report_budget","sealed_report_incomplete","sealed_run_identity","sealed_inventory_incomplete","sealed_job_identity","sealed_step_inventory","sealed_log_incomplete","sealed_log_coordinates","sealed_log_integrity","sealed_tests_incomplete","sealed_catalog_incomplete","sealed_catalog_changed","sealed_catalog_row","sealed_catalog_integrity","sealed_content_rejected","sealed_report_size_limit","sealed_multipart_budget","sealed_multipart_size_limit","sealed_multipart_tree","sealed_multipart_tree_drift","sealed_multipart_lease","sealed_multipart_publication_unconfirmed","sealed_report_creation_ambiguous","sealed_report_creation_unconfirmed","sealed_read_http_401","sealed_read_http_403","sealed_read_http_404","sealed_read_http_409","sealed_read_http_413","sealed_read_http_429","sealed_read_http_502","sealed_read_http_503"]);
     if(safeCodes.has(code))console.error("configured-private-relay: failure_code="+code);
     throw Error("Configured private relay failed.");
   }

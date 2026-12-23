@@ -92,7 +92,7 @@ test("large owner relay uses exact request and atomically publishes all encrypte
  const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;ghCalls.push([path,o.method]);assert.equal(o.redirect,"manual");
   if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
   if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
-  if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(f.q);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:f.q.recipe_sha,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});}
+  if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(f.q);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:gitSha(Buffer.from(s)),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});}
   if(path.startsWith("/contents/"))return new Response(null,{status:404});
   return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
  };
@@ -101,7 +101,7 @@ test("large owner relay uses exact request and atomically publishes all encrypte
 });
 for(const mode of ["blob","tree","race","budget"])test("multipart transaction fails closed on "+mode,async()=>{
  const f=largeFixture({large:false}),p=await f.collect(),g=gitMock(f,mode);
- await assert.rejects(publishMultipart({g:f.grant,ctx:f.ctx,payload:p,call:g.call,active:()=>true,remainingRequests:()=>mode==="budget"?Math.max(0,5-g.calls.length):48-g.calls.length}),/sealed_multipart_/);
+ await assert.rejects(publishMultipart({g:f.grant,ctx:f.ctx,payload:p,call:g.call,active:()=>true,verifyDestination:async()=>{},remainingRequests:()=>mode==="budget"?Math.max(0,5-g.calls.length):48-g.calls.length}),/sealed_multipart_/);
  assert.equal(g.patches,0);assert.equal(g.head,"c".repeat(40));
 });
 
@@ -149,7 +149,7 @@ test("session relay publishes only explicitly selected run and refuses compact c
  const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;ghCalls.push([path,o.method]);assert.equal(o.redirect,"manual");
   if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
   if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
-  if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(q);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:f.q.recipe_sha,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});}
+  if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(q);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:gitSha(Buffer.from(s)),size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});}
   if(existingManifest&&path.startsWith("/contents/"+g.root+"/manifest.json?"))return Response.json({type:"file",path:g.root+"/manifest.json",encoding:"base64",sha:gitSha(existingManifest),size:existingManifest.length,content:existingManifest.toString("base64")});
   if(path.startsWith("/contents/"))return new Response(null,{status:compactCollision&&path.includes(q.request_id+".json?")?200:404});
   return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
@@ -181,7 +181,7 @@ test("owner binary authorization requires active session and the exact private p
  const payload=await collectSealedReport(grant,ctx,f.selected,f.read,()=>true,[],{readWholeLog:f.readWholeLog});
  const envelope=await sealMultipart(grant,ctx,payload,measureMultipart(payload),async()=>{},()=>true);
  const manifest="ci-reports/v2/"+q.route_id+"/"+q.request_id+".sealed-v2/manifest.json",inbox="ci-reports/relay-request-v2.json",calls=[];
- const file=(path,value)=>{const b=Buffer.from(JSON.stringify(value)+"\n");return Response.json({type:"file",path,encoding:"base64",sha:gitSha(b),size:b.length,content:b.toString("base64")});};
+ const file=(path,value)=>{const b=Buffer.from(JSON.stringify(value)+"\n");return Response.json({type:"file",path,encoding:"base64",sha:((mode==="inbox-digest"&&path===inbox)||(mode==="manifest-digest"&&path===manifest))?"0".repeat(40):gitSha(b),size:b.length,content:b.toString("base64")});};
  let mode="ok";
  const fetchImpl=async(url,o)=>{
   const u=new URL(url),base="/repos/"+ctx.destination.repository;assert.equal(u.origin,"https://api.github.com");assert.ok(u.pathname.startsWith(base));assert.equal(o.method,"GET");assert.equal(o.redirect,"manual");calls.push(u.pathname);
@@ -199,8 +199,23 @@ test("owner binary authorization requires active session and the exact private p
  assert.equal(ownerArtifactSessionAvailable(opts.policyRaw,opts.grantRaw,opts.origin,opts.now),true);
  assert.equal(ownerArtifactSessionAvailable(opts.policyRaw,JSON.stringify(f.grant),opts.origin,opts.now),false);
  const a=await readActiveOwnerArtifactReport(opts);assert.deepEqual(a.request,q);assert.equal(a.manifest_sha256,envelope.manifest_sha256);assert.equal(calls.length,4);
- for(const wrong of ["public","branch","inbox","missing","redirect","header"]){mode=wrong;await assert.rejects(readActiveOwnerArtifactReport(opts));}
+ for(const wrong of ["public","branch","inbox","missing","redirect","header","inbox-digest","manifest-digest"]){mode=wrong;await assert.rejects(readActiveOwnerArtifactReport(opts));}
  const before=calls.length;
  for(const patch of [{origin:"https://other.invalid"},{now:Date.parse(x.g.expires_at)},{grantRaw:JSON.stringify(f.grant)},{policyRaw:JSON.stringify(f.policy)},{signal:AbortSignal.abort()}])await assert.rejects(readActiveOwnerArtifactReport({...opts,...patch}));
  assert.equal(calls.length,before);
+});
+
+test("multipart private destination is revalidated before writing objects and before publishing the branch ref",async()=>{
+ for(const driftAt of [2,3]){
+  const f=largeFixture({large:false}),g=gitMock(f);let metaReads=0;
+  const fetchImpl=async(url,o)=>{const u=new URL(url),p=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;
+   if(p===""){const changed=++metaReads===driftAt;return Response.json({full_name:f.ctx.destination.repository,private:!changed,visibility:changed?"public":"private",archived:false,default_branch:"main"});}
+   if(p==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
+   if(p.startsWith("/contents/ci-reports/relay-request-v2.json?")){const s=JSON.stringify(f.q),b=Buffer.from(s);return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:gitSha(b),size:b.length,content:b.toString("base64")});}
+   if(p.startsWith("/contents/"))return new Response(null,{status:404});
+   return g.call(p,o.method,o.body?JSON.parse(o.body):undefined);
+  };
+  await assert.rejects(runConfiguredRelay({enabled:true,policyRaw:JSON.stringify(f.policy),now:f.now,githubToken:"synthetic-publisher-credential",fetchImpl,validateRoute:()=>{},readRuns:async()=>{throw Error("rolling catalog denied");},resolveRevision:async()=>f.q.recipe_sha,readDiagnostic:async()=>{throw Error("compact path denied");},sealedGrantRaw:JSON.stringify(f.grant),readFullReport:(_r,p,params)=>f.read(p,params),prepareLargeReport:()=>{},providerRequests:()=>12,readWholeLog:(_r,...args)=>f.readWholeLog(...args)}),/destination refused/);
+  assert.equal(metaReads,driftAt);assert.equal(g.patches,0);assert.equal(g.head,"c".repeat(40));assert.equal(g.blobs.size,driftAt===2?0:2);
+ }
 });

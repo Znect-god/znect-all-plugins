@@ -24,7 +24,8 @@ export async function collectCircleCiRunReport({origin,scope,token,fetcher=globa
   return fetcher(url,{...options,signal:AbortSignal.any([stop,options.signal])});
  };
  if(transport==="report"){
-  const receipt=await readAuthorizedRunExport({origin,scope,token,signal:stop,fetcher:budgetFetch});
+  const receipt=await readAuthorizedRunExport({origin,scope,token,signal:stop,fetcher:budgetFetch,deadlineAt:end});
+  if(!active())deny("cancelled_or_deadline");
   let report;
   try{report=verifyExportedRunReport(receipt.value,{origin:new URL(origin).origin,projectId:scope.projectId,connectionId:scope.connectionId,runId:scope.runId,token,maxSourceBytes});}
   catch(e){deny(e?.message==="credential_echo"?"credential_echo":"report_content_integrity");}
@@ -34,7 +35,7 @@ export async function collectCircleCiRunReport({origin,scope,token,fetcher=globa
  const read=async(path,params={})=>{
   const q=new URLSearchParams({project_id:scope.projectId,connection_id:scope.connectionId});
   for(const [k,v] of Object.entries(params)){if(q.has(k))deny("scope_mismatch");q.set(k,v);}
-  return readAuthorizedBridgeJson({origin,path,params:q,token,signal:stop,fetcher:budgetFetch});
+  return readAuthorizedBridgeJson({origin,path,params:q,token,signal:stop,fetcher:budgetFetch,deadlineAt:end});
  };
  const runPath="/api/v1/runs/"+scope.runId,first=await read(runPath);
  const selected=first?.run;
@@ -53,10 +54,10 @@ export async function collectCircleCiRunReport({origin,scope,token,fetcher=globa
   const args={origin,scope:{provider:"circleci",projectId:scope.projectId,connectionId:scope.connectionId,jobId:j.job_id,step,execution,stream},token,sink,fetcher:budgetFetch,signal:stop,deadlineMs:Math.max(1,Math.floor(end-performance.now()))};
   if(transport==="whole")await collectWholeObservedLog({...args,runId:scope.runId,workflowId:j.workflow_id});
   else await collectObservedLog({...args,maxPages,maxSourceBytes:maxSourceBytes-sourceBytes,allowPrefix:false});
-  if(!receipt||receipt.coverage!=="provider_response_eof"||receipt.complete_observed_view!==true)deny("log_incomplete");
+  if(!receipt||receipt.coverage!=="provider_response_eof"||receipt.complete_observed_view!==true||!int(receipt.pages,1,128)||transport==="whole"&&receipt.pages!==1)deny("log_incomplete");
   sourceBytes+=receipt.source_bytes_read_sum;
   const text=parts.join("");parts=[];
-  return {job_id:j.job_id,project_id:scope.projectId,connection_id:scope.connectionId,step_num:step,execution,stream,read_only:true,data_trust:"untrusted_ci_output",log_view_version:2,coordinate_space:"normalized_redacted_utf16",coverage:receipt.coverage,source_truncated:false,provider_full_log_verified:false,snapshot:receipt.snapshot,observed_utf16_units:receipt.observed_utf16_units,observed_end_reached:true,text};
+  return {job_id:j.job_id,project_id:scope.projectId,connection_id:scope.connectionId,step_num:step,execution,stream,read_only:true,data_trust:"untrusted_ci_output",log_view_version:2,coordinate_space:"normalized_redacted_utf16",coverage:receipt.coverage,source_truncated:false,provider_full_log_verified:false,snapshot:receipt.snapshot,observed_utf16_units:receipt.observed_utf16_units,observed_end_reached:true,pages_observed:receipt.pages,text};
  };
  const report=await collectObservedRun({scope:{schema_version:1,bridge_origin:new URL(origin).origin,provider:"circleci",project_id:scope.projectId,connection_id:scope.connectionId,run_id:scope.runId},selected,read:scopedRead,active,knownSecrets:[token],readWholeLog,large:true,limits:{jobs:40,actions:100,requests:maxRequests}});
  if(!active())deny("cancelled_or_deadline");

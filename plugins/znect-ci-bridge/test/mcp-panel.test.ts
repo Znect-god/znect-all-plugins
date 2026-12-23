@@ -27,12 +27,12 @@ describe("browser MCP console",()=>{
     const runId="123e4567-e89b-42d3-a456-426614174001",baselineId="123e4567-e89b-42d3-a456-426614174004";
     const jobId="123e4567-e89b-42d3-a456-426614174002",workflowId="123e4567-e89b-42d3-a456-426614174003";
     get("mcp-job-stream").value="stderr";
-    let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,badCompact=false,release:((response:Response)=>void)|undefined;
+    let hold=false,partial=false,fail=false,wrongJob=false,providerDown=false,badCompact=false,largeJobSteps=false,release:((response:Response)=>void)|undefined;
     const fetcher=vi.fn(async(path:string,init:RequestInit)=>{
       const body=JSON.parse(String(init.body));calls.push({path,headers:new Headers(init.headers),body,credentials:init.credentials});
       const name=body.params.name;
       if(providerDown&&name==="list_recent_runs")return Response.json({jsonrpc:"2.0",id:body.id,result:{isError:true,content:[{type:"text",text:JSON.stringify({error:"private unexpected text",provider_error:"circleci_upstream_error",upstream_http:500,retryable:true})}]}});
-      const job={id:jobId,projectId:"forge",workflowId,runId,name:"unit tests",steps:[{name:"Tests",execution:2,actions:[{stepNumber:7}]}]};
+      const job={id:jobId,projectId:"forge",workflowId,runId,name:"unit tests",steps:largeJobSteps?[{name:"Tests",execution:2,actions:Array.from({length:201},(_,i)=>({stepNumber:i,name:i===200?"Late failure":"Step "+i,status:i===200?"failed":"success"}))}]:[{name:"Tests",execution:2,actions:[{stepNumber:7}]}]};
       const jobScope={job_id:wrongJob?runId:jobId,project_id:"forge",connection_id:"circle",read_only:true,data_trust:"untrusted_ci_output"};
       const args=body.params.arguments;
       const h=(x:string)=>x.repeat(64),checkpoint="v1."+h("a")+"."+h("b")+"."+h("c");
@@ -42,7 +42,7 @@ describe("browser MCP console",()=>{
         name==="list_recent_runs"?{project:{id:"forge",provider:"circleci"},runs:[{id:runId,projectId:"forge",status:"failed"},{id:baselineId,projectId:"forge",status:"success"}]}:
         name==="get_run_history"?{history_version:1,source:"circleci_verified_run_window",project_id:"forge",connection_id:"circle",provider:"circleci",read_only:true,history_complete:false,requested_limit:5,observed_runs:1,runs:[{run_id:runId,status:"failed",phase:"ended",created_at:"2026-01-01T00:00:00Z"}]}:
         name==="compare_runs"?{comparison_version:1,baseline_run_id:baselineId,current_run_id:runId,scope:{project_id:"forge",connection_id:"circle",provider:"circleci"},read_only:true,data_trust:"untrusted_ci_output",resolution_verified:false,incomplete:true,compatible:true,diagnostics_incomplete:true,branch_relation:"same",findings:[],job_comparison:{attempt_identity_verified:false,execution_equivalence_verified:false,duration_unit:"ms",test_counts_are_observed_records_not_suite_totals:true,incomplete:true,pairs:[]}}:
-        name==="get_job_details"?{...jobScope,job}:
+        name==="get_job_details"?{...jobScope,job,...(largeJobSteps?{network_budget:{upstream_rate_limited:true}}:{})}:
         name==="get_job_logs"?{...jobScope,step_num:7,execution:2,stream:"stderr",output:"test failure",truncated:false}:
         name==="get_job_test_results"?{...jobScope,results:"test report"}:
         name==="list_job_artifacts"?{...jobScope,artifacts:[{path:"report.txt",execution:2,size:14},{path:"secrets.json"},{path:"app.apk",execution:0,size:2048},{path:"archive.zip"},{path:"../unsafe.log"}],artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",requires_separately_verified_web_access:true,availability:"not_checked",raw_binary_in_mcp:false,candidates:[{artifact_path:"app.apk",execution:0,size_bytes:2048}]}}:
@@ -99,6 +99,16 @@ describe("browser MCP console",()=>{
     get("mcp-job-list").children[0].children[1].click();await settle();
     expect(get("mcp-job-panel").hidden).toBe(false);
     expect(calls.at(-1)!.body.params.name).toBe("get_job_details");
+    expect(get("mcp-job-step-coverage").hidden).toBe(false);
+    expect(get("mcp-job-step-coverage").textContent).toBe("Displayed log steps / observed: 1 / 1");
+    const detailsCount=calls.length;largeJobSteps=true;get("mcp-job-details").click();await settle();
+    expect(calls.length).toBe(detailsCount+1);expect(get("mcp-job-step").children).toHaveLength(200);
+    expect(get("mcp-job-step").children[0].textContent).toContain("Late failure");
+    expect(get("mcp-job-step-coverage").textContent).toBe("Displayed log steps / observed: 200 / 201 · Other observed steps not shown: 1");
+    expect(get("mcp-job-status").textContent).toBe("Partial response — some data may be missing.");
+    largeJobSteps=false;get("mcp-job-details").click();await settle();
+    expect(calls.length).toBe(detailsCount+2);expect(get("mcp-job-step-coverage").textContent).toBe("Displayed log steps / observed: 1 / 1");
+    expect(get("mcp-job-status").textContent).toBe("Job data loaded.");
     get("mcp-job-read-log").click();await settle();
     expect(calls.at(-1)!.body.params.arguments).toEqual({project_id:"forge",connection_id:"circle",job_id:jobId,step_num:7,execution:2,stream:"stderr",max_chars:30000});
     expect(get("mcp-job-output").textContent).toBe("test failure");
@@ -136,6 +146,7 @@ describe("browser MCP console",()=>{
     expect(get("mcp-job-output").textContent).toBe("");
     expect(get("mcp-job-status").textContent).toBe("Invalid MCP response.");
     wrongJob=false;get("mcp-job-close").click();expect(get("mcp-job-panel").hidden).toBe(true);
+    expect(get("mcp-job-step-coverage").hidden).toBe(true);expect(get("mcp-job-step-coverage").textContent).toBe("");
     partial=true;get("mcp-diagnose").click();await settle();expect(calls.at(-1)!.body.params.name).toBe("diagnose_run");expect(calls.at(-1)!.body.params.arguments.mode).toBe("observed");
     expect(get("mcp-details-status").textContent).toBe("Run details loaded partially.");
     expect(get("mcp-copy-json").disabled).toBe(false);
@@ -160,6 +171,7 @@ describe("browser MCP console",()=>{
     expect(get("mcp-compare").disabled).toBe(false);get("mcp-compare").click();await settle();
     expect(calls.at(-1)!.body.params).toMatchObject({name:"compare_runs",arguments:{project_id:"forge",connection_id:"circle",baseline_run_id:baselineId,current_run_id:runId}});
     expect(get("mcp-analysis").hidden).toBe(false);expect(JSON.parse(get("mcp-output").textContent)).toMatchObject({resolution_verified:false,incomplete:true});
+    expect(get("mcp-analysis-results").children.map(node=>node.textContent)).toContain("No comparable job pairs were observed.");
     get("mcp-baseline").value=runId;get("mcp-baseline").handlers.change();
     expect(get("mcp-output").textContent).toBe("");expect(get("mcp-compare").disabled).toBe(true);expect(get("mcp-copy-json").disabled).toBe(true);
     // Even when the browser ignores scrollIntoView, the coordinate fallback aligns the panel.

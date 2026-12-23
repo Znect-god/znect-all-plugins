@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {parseRelayPolicy,parseRelayRequest,verifyConfiguredRevision,selectConfiguredRun,buildConfiguredReport,runConfiguredRelay,ConfiguredDiagnosticUnavailable} from "../scripts/configured-relay.mjs";
 const now=Date.parse("2026-01-02T12:00:00.000Z"),sha="a".repeat(40),source="b".repeat(40),runId="123e4567-e89b-42d3-a456-426614174001",wf="123e4567-e89b-42d3-a456-426614174002",job="123e4567-e89b-42d3-a456-426614174003";
 // Intentionally unrelated third-party repository and project IDs.
@@ -66,7 +67,10 @@ test("reject diagnostic ownership and identity mismatch",()=>{
   const d=diag();change(d);assert.throws(()=>buildConfiguredReport(context(),run,d));
  }
 });
-const file=(path,data)=>{const s=JSON.stringify(data);return Response.json({type:"file",path,encoding:"base64",sha,size:Buffer.byteLength(s),content:Buffer.from(s).toString("base64")});};
+const file=(path,data,claimedSha)=>{const s=JSON.stringify(data),b=Buffer.from(s),blob=createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");return Response.json({type:"file",path,encoding:"base64",sha:claimedSha??blob,size:b.length,content:b.toString("base64")});};
+// GitHub Contents confirmation binds the actual submitted bytes. Preserve any
+// explicitly supplied sha in a negative fixture instead of fabricating a match.
+const shiftResponse=async(q,o)=>{const r=q.shift();if(r?.status!==201||o.method!=="PUT")return r;const d=await r.json();if(Object.hasOwn(d.content??{},"sha"))return Response.json(d,{status:201});const b=Buffer.from(JSON.parse(o.body).content,"base64"),sha=createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");return Response.json({...d,content:{...d.content,sha}},{status:201});};
 const inbox="ci-reports/relay-request-v2.json",path="ci-reports/v2/ocean-app/ocean-check-001.json";
 const meta=()=>Response.json({full_name:policy.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
 const branch=()=>Response.json({name:"reports"});
@@ -79,12 +83,12 @@ test("disabled has no I/O; public destination and default branch denied",async()
  }
 });
 test("create-only private publication for unrelated project, no raw logs and no CI mutation",async()=>{
- const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- const result=await runConfiguredRelay({...common,fetchImpl:async(url,o)=>{calls.push({url,o});return queue.shift();}});
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,fetchImpl:async(url,o)=>{calls.push({url,o});return shiftResponse(queue,o);}});
  assert.equal(result.status,"published");assert.equal(result.path,path);
- assert.deepEqual(calls.map(c=>c.o.method),["GET","GET","GET","GET","PUT"]);
+ assert.deepEqual(calls.map(c=>c.o.method),["GET","GET","GET","GET","GET","PUT"]);
  assert.ok(calls.every(c=>c.url.startsWith("https://api.github.com/repos/ExampleOrg/PrivateReports")));
- const body=JSON.parse(calls[4].o.body);assert.equal(body.branch,"reports");assert.equal(body.sha,undefined);
+ const body=JSON.parse(calls[5].o.body);assert.equal(body.branch,"reports");assert.equal(body.sha,undefined);
  assert.ok(!Buffer.from(body.content,"base64").toString().includes("DO-NOT-EXPORT"));
 });
 test("duplicate is verified before provider reading; mismatch blocks overwrite",async()=>{
@@ -101,10 +105,10 @@ test("unregistered route never reads CI; redirect never forwards credentials",as
 });
 
 test("verified terminal run can report diagnostic transport failure without pretending logs were read",async()=>{
- const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- const result=await runConfiguredRelay({...common,readDiagnostic:async()=>{throw new ConfiguredDiagnosticUnavailable("rate_limited")},fetchImpl:async(url,o)=>{calls.push(o);return queue.shift();}});
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,readDiagnostic:async()=>{throw new ConfiguredDiagnosticUnavailable("rate_limited")},fetchImpl:async(url,o)=>{calls.push(o);return shiftResponse(queue,o);}});
  assert.equal(result.status,"published");
- const report=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+ const report=JSON.parse(Buffer.from(JSON.parse(calls[5].body).content,"base64").toString());
  assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"rate_limited");
  assert.equal(report.diagnostics_partial,true);assert.equal(report.raw_logs_included,false);assert.equal(report.source_sha_verified,false);
  assert.deepEqual(report.workflows,[]);assert.equal(report.run_id,runId);assert.equal(report.status,"failed");
@@ -115,7 +119,7 @@ test("verified terminal run can report diagnostic transport failure without pret
 test("malformed or mismatched diagnostics fail closed and never publish a transport-error substitute",async()=>{
  for(const readDiagnostic of [async()=>{throw Error("malformed")},async()=>({...diag(),connection:{id:"other"}})]){
   const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404})],calls=[];
-  await assert.rejects(runConfiguredRelay({...common,readDiagnostic,fetchImpl:async(url,o)=>{calls.push(o.method);return q.shift();}}));
+  await assert.rejects(runConfiguredRelay({...common,readDiagnostic,fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(q,o);}}));
   assert.deepEqual(calls,["GET","GET","GET","GET"]);
  }
 });
@@ -140,10 +144,10 @@ const multiContext=()=>parseRelayRequest(JSON.stringify(request),parseRelayPolic
 const extraMeta=()=>Response.json({full_name:extraDestination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
 const extraBranch=()=>Response.json({name:extraDestination.branch});
 test("shared private repository or multiple report repositories are selected only by trusted route policy",async()=>{
- const q=[meta(),branch(),file(inbox,request),extraMeta(),extraBranch(),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- const result=await runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),fetchImpl:async(url,o)=>{calls.push({url,o});return q.shift();}});
+ const q=[meta(),branch(),file(inbox,request),extraMeta(),extraBranch(),new Response(null,{status:404}),extraMeta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),fetchImpl:async(url,o)=>{calls.push({url,o});return shiftResponse(q,o);}});
  assert.equal(result.destination_id,extraDestination.id);assert.equal(result.status,"published");
- assert.deepEqual(calls.map(c=>c.o.method),["GET","GET","GET","GET","GET","GET","PUT"]);
+ assert.deepEqual(calls.map(c=>c.o.method),["GET","GET","GET","GET","GET","GET","GET","PUT"]);
  assert.ok(calls.slice(0,3).every(c=>c.url.startsWith("https://api.github.com/repos/"+policy.destination.repository)));
  assert.ok(calls.slice(3).every(c=>c.url.startsWith("https://api.github.com/repos/"+extraDestination.repository)));
  assert.ok(!calls.some(c=>c.url.includes(otherDestination.repository)));
@@ -156,7 +160,7 @@ test("shared private repository or multiple report repositories are selected onl
 test("only a selected private destination is verified; public or redirected sinks fail before provider access",async()=>{
  for(const bad of [Response.json({full_name:extraDestination.repository,private:false,visibility:"public",archived:false,default_branch:"main"}),new Response(null,{status:302,headers:{Location:"https://example.invalid"}})]){
   const q=[meta(),branch(),file(inbox,request),bad],calls=[];
-  await assert.rejects(runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async(url,o)=>{calls.push(o.method);return q.shift();}}));
+  await assert.rejects(runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(q,o);}}));
   assert.deepEqual(calls,["GET","GET","GET","GET"]);
  }
 });
@@ -205,9 +209,9 @@ test("configured relay rejects expiry at each asynchronous stage before publicat
  for(const stage of ["inbox","route","prior","runs","revision","diagnostics","unavailable"]){
   let tick=100;const calls=[];let reads=0,revisions=0,diagnostics=0;
   const expire=()=>{tick+=10;};
-  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})];
+  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})];
   const result=await runConfiguredRelay({...common,now:nearEnd,monotonicNow:()=>tick,
-   fetchImpl:async(url,o)=>{calls.push(o.method);if(stage==="inbox"&&calls.length===3||stage==="prior"&&calls.length===4)expire();return queue.shift();},
+   fetchImpl:async(url,o)=>{calls.push(o.method);if(stage==="inbox"&&calls.length===3||stage==="prior"&&calls.length===4)expire();return shiftResponse(queue,o);},
    validateRoute:()=>{if(stage==="route")expire();},
    readRuns:async()=>{reads++;if(stage==="runs")expire();return runs([run]);},
    resolveRevision:async()=>{revisions++;if(stage==="revision")expire();return sha;},
@@ -222,33 +226,33 @@ test("configured relay refuses a second revision lookup after expiry",async()=>{
  let tick=0,revisions=0;const calls=[];
  const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404})];
  const result=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
-  fetchImpl:async(url,o)=>{calls.push(o.method);return q.shift();},readRuns:async()=>runs([run,{...run,id:wf}]),
+  fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(q,o);},readRuns:async()=>runs([run,{...run,id:wf}]),
   resolveRevision:async()=>{revisions++;tick=10;return sha;},readDiagnostic:async()=>{throw Error("unexpected diagnosis");}});
  assert.deepEqual(result,{status:"outside_window"});assert.equal(revisions,1);assert.deepEqual(calls,["GET","GET","GET","GET"]);
 });
 test("configured relay allows dispatch before expiry and does not misreport a confirmed late receipt",async()=>{
- let tick=0;const calls=[];const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})];
+ let tick=0;const calls=[];const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})];
  const result=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
-  readDiagnostic:async()=>{tick=9;return diag();},fetchImpl:async(url,o)=>{calls.push(o.method);if(o.method==="PUT")tick=20;return q.shift();}});
+  readDiagnostic:async()=>{tick=9;return diag();},fetchImpl:async(url,o)=>{calls.push(o.method);if(o.method==="PUT")tick=20;return shiftResponse(q,o);}});
  assert.equal(result.status,"published");assert.equal(result.commit_sha,sha);assert.equal(calls.at(-1),"PUT");
 });
 test("configured relay fails closed on nonfinite or backwards elapsed clock",async()=>{
  for(const bad of [NaN,99]){
   let tick=100;const calls=[];const q=[meta(),branch(),file(inbox,request)];
-  await assert.rejects(runConfiguredRelay({...common,monotonicNow:()=>tick,fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===3)tick=bad;return q.shift();}}),/clock invalid/);
+  await assert.rejects(runConfiguredRelay({...common,monotonicNow:()=>tick,fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===3)tick=bad;return shiftResponse(q,o);}}),/clock invalid/);
   assert.deepEqual(calls,["GET","GET","GET"]);
  }
 });
 test("configured relay expiry while inspecting a second sink prevents further reads",async()=>{
  let tick=0;const calls=[];const q=[meta(),branch(),file(inbox,request),extraMeta(),extraBranch()];
  const result=await runConfiguredRelay({...common,policyRaw:JSON.stringify(multiPolicy),now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
-  fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===5)tick=10;return q.shift();},readRuns:async()=>{throw Error("unexpected provider read");}});
+  fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===5)tick=10;return shiftResponse(q,o);},readRuns:async()=>{throw Error("unexpected provider read");}});
  assert.deepEqual(result,{status:"outside_window"});assert.deepEqual(calls,["GET","GET","GET","GET","GET"]);
 });
 test("configured relay expiry during existing receipt verification starts no provider reads or writes",async()=>{
  let tick=0;const calls=[];const report=buildConfiguredReport(context(),run,diag());const q=[meta(),branch(),file(inbox,request),file(path,report)];
  const result=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,
-  fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===4)tick=10;return q.shift();},readRuns:async()=>{throw Error("unexpected provider read");}});
+  fetchImpl:async(url,o)=>{calls.push(o.method);if(calls.length===4)tick=10;return shiftResponse(q,o);},readRuns:async()=>{throw Error("unexpected provider read");}});
  assert.deepEqual(result,{status:"outside_window"});assert.deepEqual(calls,["GET","GET","GET","GET"]);
 });
 
@@ -267,15 +271,15 @@ test("stored report is a bounded metadata envelope, never a successful delivery 
  ];
  for(const mutate of mutations){
   const report=structuredClone(good);mutate(report);const queue=[meta(),branch(),file(inbox,request),file(path,report)],calls=[];
-  await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async(url,o)=>{calls.push(o.method);return queue.shift();}}),/existing report mismatch/);
+  await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read")},fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(queue,o);}}),/existing report mismatch/);
   assert.deepEqual(calls,["GET","GET","GET","GET"]);
  }
 });
 test("terminal successful report stays metadata-only and never implies executed source or detailed acceptance",async()=>{
  const successful={...run,status:"success"};
  const detail={...diag(),run:successful,diagnostics_summary:{incomplete:false},diagnostics_mode:"strict",workflows:[{workflow:{id:wf,runId,status:"success"},jobs_inspected:1,jobs_truncated:false,failed_jobs_observed:0,failed_jobs:[]}]};
- const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- const result=await runConfiguredRelay({...common,readRuns:async()=>runs([successful]),readDiagnostic:async()=>detail,fetchImpl:async(url,o)=>{calls.push(o);return queue.shift();}});
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const result=await runConfiguredRelay({...common,readRuns:async()=>runs([successful]),readDiagnostic:async()=>detail,fetchImpl:async(url,o)=>{calls.push(o);return shiftResponse(queue,o);}});
  assert.equal(result.status,"published");const report=JSON.parse(Buffer.from(JSON.parse(calls.at(-1).body).content,"base64").toString());
  assert.equal(report.status,"success");assert.equal(report.source_sha_verified,false);assert.equal(report.provenance_verified,false);assert.equal(report.raw_logs_included,false);assert.equal(report.diagnostics_status,"available");
  assert.deepEqual(report.workflows,[{id:wf,status:"success",jobs_observed:1,failed_jobs:[]}]);
@@ -289,8 +293,8 @@ test("successful relay preserves bounded observed test counts without implying s
  successful_test_observations:{source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",reads_attempted:1,records:[{workflow_id:wf,job_id:job,counts:{total:3,passed:2,failed:0,skipped:1,unknown:0}}],inventory_incomplete:false}};
  const report=buildConfiguredReport(context(),successful,detail);
  assert.deepEqual(report.successful_test_observations,detail.successful_test_observations);
- const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- assert.equal((await runConfiguredRelay({...common,readRuns:async()=>runs([successful]),readDiagnostic:async()=>detail,fetchImpl:async(url,o)=>{calls.push(o);return queue.shift();}})).status,"published");
+ const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ assert.equal((await runConfiguredRelay({...common,readRuns:async()=>runs([successful]),readDiagnostic:async()=>detail,fetchImpl:async(url,o)=>{calls.push(o);return shiftResponse(queue,o);}})).status,"published");
  assert.deepEqual(JSON.parse(Buffer.from(JSON.parse(calls.at(-1).body).content,"base64").toString()).successful_test_observations,detail.successful_test_observations);
  const absent=structuredClone(detail);absent.successful_test_observations.records=[];
  assert.deepEqual(buildConfiguredReport(context(),successful,absent).successful_test_observations.records,[]);
@@ -323,23 +327,24 @@ test("scheduled failure phases remain fixed and do not expose error content",asy
   ["provider_revision",{resolveRevision:fail},newReport()],
   ["provider_diagnostic",{readDiagnostic:fail},newReport()],
   ["report_validate",{readDiagnostic:async()=>({...diag(),connection:{id:"foreign"}})},newReport()],
-  ["report_write",{},[...newReport(),new Response(null,{status:403})]],
-  ["publication_receipt",{},[...newReport(),Response.json({content:{path:"foreign"}},{status:201})]]
+  ["destination_revalidate",{},[...newReport(),new Response(null,{status:403})]],
+  ["report_write",{},[...newReport(),meta(),new Response(null,{status:403})]],
+  ["publication_receipt",{},[...newReport(),meta(),Response.json({content:{path:"foreign"}},{status:201})]]
  ];
  for(const [expected,patch,queue] of cases){
   const stages=[],calls=[];
-  await assert.rejects(runConfiguredRelay({...common,...patch,onStage:s=>stages.push(s),fetchImpl:async(_url,o)=>{calls.push(o.method);assert.ok(queue.length,"unexpected I/O");return queue.shift();}}),undefined,expected);
+  await assert.rejects(runConfiguredRelay({...common,...patch,onStage:s=>stages.push(s),fetchImpl:async(_url,o)=>{calls.push(o.method);assert.ok(queue.length,"unexpected I/O");return shiftResponse(queue,o);}}),undefined,expected);
   assert.equal(stages.at(-1),expected,expected);
   assert.ok(!JSON.stringify(stages).includes(canary));
   assert.equal(calls.filter(x=>x==="PUT").length,["report_write","publication_receipt"].includes(expected)?1:0,expected);
  }
 });
 test("stage observer preserves successful publication and disabled mode",async()=>{
- const stages=[],queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- const outcome=await runConfiguredRelay({...common,onStage:s=>stages.push(s),fetchImpl:async(_url,o)=>{calls.push(o.method);return queue.shift();}});
+ const stages=[],queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ const outcome=await runConfiguredRelay({...common,onStage:s=>stages.push(s),fetchImpl:async(_url,o)=>{calls.push(o.method);return shiftResponse(queue,o);}});
  assert.equal(outcome.status,"published");
- assert.deepEqual(stages,["clock","policy","credentials","destination_repository","destination_branch","inbox_read","inbox_validate","route_registry","report_read","provider_catalog","provider_revision","provider_diagnostic","report_validate","report_write","publication_receipt"]);
- assert.deepEqual(calls,["GET","GET","GET","GET","PUT"]);
+ assert.deepEqual(stages,["clock","policy","credentials","destination_repository","destination_branch","inbox_read","inbox_validate","route_registry","report_read","provider_catalog","provider_revision","provider_diagnostic","report_validate","destination_revalidate","report_write","publication_receipt"]);
+ assert.deepEqual(calls,["GET","GET","GET","GET","GET","PUT"]);
  assert.deepEqual(await runConfiguredRelay({...common,enabled:false,onStage:()=>{throw Error("unexpected stage")},fetchImpl:()=>{throw Error("unexpected I/O")}}),{status:"disabled"});
 });
 
@@ -347,10 +352,10 @@ test("stage observer preserves successful publication and disabled mode",async()
 test("exact pagination categories survive publication and immutable report readback",async()=>{
  for(const reason of ["invalid_items","missing_cursor","empty_cursor","invalid_cursor","cursor_limit","repeated_cursor","pagination"]){
   const code="diagnostics_legacy_workflows_"+reason;
-  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
-  const result=await runConfiguredRelay({...common,readDiagnostic:async()=>{throw new ConfiguredDiagnosticUnavailable(code)},fetchImpl:async(_url,o)=>{calls.push(o);return queue.shift();}});
+  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+  const result=await runConfiguredRelay({...common,readDiagnostic:async()=>{throw new ConfiguredDiagnosticUnavailable(code)},fetchImpl:async(_url,o)=>{calls.push(o);return shiftResponse(queue,o);}});
   assert.equal(result.status,"published",code);
-  const report=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+  const report=JSON.parse(Buffer.from(JSON.parse(calls[5].body).content,"base64").toString());
   assert.equal(report.diagnostics_error,code);assert.equal(report.diagnostics_partial,true);assert.equal(report.diagnostics_status,"unavailable");
   assert.deepEqual(report.workflows,[]);assert.equal(report.raw_logs_included,false);
   const prior=[meta(),branch(),file(inbox,request),file(path,report)];
@@ -362,9 +367,9 @@ test("exact pagination categories survive publication and immutable report readb
 
 test("empty explicitly observed recovery preserves unavailable diagnostic cause",async()=>{
  const data={...diag(),workflows_status:"unavailable",workflows_error:{code:"diagnostics_legacy_workflows_pagination",reason:"missing_cursor"},workflows:[]};
- const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
- assert.equal((await runConfiguredRelay({...common,readDiagnostic:async()=>data,fetchImpl:async(_url,o)=>{calls.push(o);return q.shift();}})).status,"published");
- const report=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+ const q=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ assert.equal((await runConfiguredRelay({...common,readDiagnostic:async()=>data,fetchImpl:async(_url,o)=>{calls.push(o);return shiftResponse(q,o);}})).status,"published");
+ const report=JSON.parse(Buffer.from(JSON.parse(calls[5].body).content,"base64").toString());
  assert.equal(report.diagnostics_status,"unavailable");assert.equal(report.diagnostics_error,"diagnostics_legacy_workflows_missing_cursor");assert.equal(report.diagnostics_partial,true);assert.deepEqual(report.workflows,[]);
  const prior=[meta(),branch(),file(inbox,request),file(path,report)];
  assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
@@ -386,7 +391,7 @@ test("empty observed successful run can retain no-observation failure without fa
 
 
 test("verified job summary retains fixed detail failure without inventing log evidence",async()=>{
- const reasons=["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable"];
+ const reasons=["job_provider_rate_limit","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_budget","job_detail_unavailable","job_outcome_changed"];
  for(const reason of [...reasons,"DO-NOT-EXPORT",undefined]){
   const data=diag(),w=data.workflows[0],j=w.failed_jobs[0].job;
   w.failed_jobs=[{job:j,diagnostics_status:"unavailable",job_detail_status:reason}];
@@ -396,9 +401,9 @@ test("verified job summary retains fixed detail failure without inventing log ev
   assert.equal(report.diagnostics_partial,true);
   assert.deepEqual(report.workflows[0].failed_jobs[0],{id:job,status:"failed",failed_steps:[],error_codes:[reasons.includes(reason)?reason:"job_detail_unavailable"],logs_inspected:false,logs_status:"unavailable",tests:null});
   assert.ok(!JSON.stringify(report).includes("DO-NOT-EXPORT"));
-  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
-  assert.equal((await runConfiguredRelay({...common,readDiagnostic:async()=>data,fetchImpl:async(_url,o)=>{calls.push(o);return queue.shift();}})).status,"published");
-  const actual=JSON.parse(Buffer.from(JSON.parse(calls[4].body).content,"base64").toString());
+  const queue=[meta(),branch(),file(inbox,request),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+  assert.equal((await runConfiguredRelay({...common,readDiagnostic:async()=>data,fetchImpl:async(_url,o)=>{calls.push(o);return shiftResponse(queue,o);}})).status,"published");
+  const actual=JSON.parse(Buffer.from(JSON.parse(calls[5].body).content,"base64").toString());
   assert.deepEqual(actual,report);
   const prior=[meta(),branch(),file(inbox,request),file(path,actual)];
   assert.equal((await runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()})).status,"already_exists");
@@ -430,4 +435,178 @@ test("stored fixed detail codes reject inconsistent log evidence and false compl
   const prior=[meta(),branch(),file(inbox,request),file(path,bad)];
   await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected retry")},fetchImpl:async()=>prior.shift()}),/existing report mismatch/);
  }
+});
+
+test("configured private relay rejects a self-claimed mismatched inbox blob before eligibility or provider reads",async()=>{
+ const responses=[meta(),branch(),file(inbox,request,"0".repeat(40)),new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ let validations=0,reads=0;
+ await assert.rejects(runConfiguredRelay({...common,validateRoute:()=>{validations++;},readRuns:async()=>{reads++;return runs([run]);},fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(responses,o);}}),/Configured relay invalid file/);
+ assert.deepEqual(calls,["GET","GET","GET"]);assert.equal(validations,0);assert.equal(reads,0);
+});
+test("configured private relay rejects a self-claimed mismatched immutable receipt instead of already_exists",async()=>{
+ const report=buildConfiguredReport(context(),run,diag()),responses=[meta(),branch(),file(inbox,request),file(path,report,"0".repeat(40))],calls=[];
+ await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read");},fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(responses,o);}}),/Configured relay invalid file/);
+ assert.deepEqual(calls,["GET","GET","GET","GET"]);
+});
+
+test("configured private relay rejects noncanonical base64 padding bits even when decoded bytes and Git blob hash match",async()=>{
+ let raw=JSON.stringify(request);while(Buffer.byteLength(raw)%3!==1)raw+=" ";
+ const b=Buffer.from(raw),canonical=b.toString("base64"),abc="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",i=canonical.length-3;
+ const encoded=canonical.slice(0,i)+abc[abc.indexOf(canonical[i])+1]+canonical.slice(i+1);
+ assert.notEqual(encoded,canonical);assert.deepEqual(Buffer.from(encoded,"base64"),b);
+ const f=Response.json({type:"file",path:inbox,encoding:"base64",sha:createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex"),size:b.length,content:encoded});
+ const responses=[meta(),branch(),f,new Response(null,{status:404}),meta(),Response.json({content:{path},commit:{sha}},{status:201})],calls=[];
+ await assert.rejects(runConfiguredRelay({...common,fetchImpl:async(url,o)=>{calls.push(o.method);return shiftResponse(responses,o);}}),/Configured relay invalid file/);
+ assert.equal(calls.length,3);
+});
+
+test("compact private report revalidates the selected destination after diagnostic collection and refuses drift",async()=>{
+ const initial={full_name:policy.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"};
+ for(const mutation of [{private:false,visibility:"public"},{archived:true},{default_branch:policy.destination.branch},{full_name:"Different/Repository"}]){
+  const calls=[];let metaReads=0,diagnosticReads=0;
+  const fetchImpl=async(url,o)=>{const u=new URL(url),p=u.pathname.split("/repos/"+policy.destination.repository)[1];calls.push(o.method);
+   if(p==="")return Response.json({...initial,...(++metaReads===2?mutation:{})});
+   if(p==="/branches/"+policy.destination.branch)return branch();
+   if(p==="/contents/"+inbox)return file(inbox,request);
+   if(p==="/contents/"+path&&o.method==="PUT")return Response.json({content:{path},commit:{sha}},{status:201});
+   return new Response(null,{status:404});
+  };
+  await assert.rejects(runConfiguredRelay({...common,readDiagnostic:async()=>{diagnosticReads++;return diag();},fetchImpl}),/destination refused/);
+  assert.equal(diagnosticReads,1);assert.equal(metaReads,2);assert.ok(!calls.includes("PUT"));
+ }
+});
+test("private report respects expiry during last destination revalidation, without sending the report",async()=>{
+ let tick=0,metaReads=0,puts=0;
+ const r=await runConfiguredRelay({...common,now:Date.parse(request.expires_at)-10,monotonicNow:()=>tick,fetchImpl:async(url,o)=>{
+  const u=new URL(url),p=u.pathname.split("/repos/"+policy.destination.repository)[1];
+  if(p===""){if(++metaReads===2)tick=10;return meta();}
+  if(p==="/branches/"+policy.destination.branch)return branch();
+  if(p==="/contents/"+inbox)return file(inbox,request);
+  if(p==="/contents/"+path&&o.method==="PUT"){puts++;return Response.json({content:{path},commit:{sha}},{status:201});}
+  return new Response(null,{status:404});
+ }});
+ assert.deepEqual(r,{status:"outside_window"});assert.equal(metaReads,2);assert.equal(puts,0);
+});
+
+test("compact report cannot imply complete observations when an explicit budget, workflow or test inventory is incomplete",()=>{
+ const successful={...run,status:"success"};
+ const clean={...diag(),run:successful,diagnostics_summary:{incomplete:false},diagnostics_mode:"strict",workflows:[{workflow:{id:wf,runId,status:"success"},jobs_inspected:1,jobs_truncated:false,failed_jobs_observed:0,failed_jobs:[]}]};
+ assert.equal(buildConfiguredReport(context(),successful,clean).diagnostics_status,"available");
+ for(const patch of [{network_budget:{limit_reached:true}},{workflows_status:"partial"},{workflows:[]},{successful_test_observations:{source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",reads_attempted:0,records:[],inventory_incomplete:true}}]){
+  const actual=buildConfiguredReport(context(),successful,{...clean,...patch});
+  assert.equal(actual.diagnostics_status,"partial");
+ }
+ const failed={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:false}};
+ failed.workflows[0].failed_jobs[0].test_summary={count_scope:"observed_records",total:2,passed:1,failed:1,skipped:0,unknown:0,incomplete:true};
+ assert.equal(buildConfiguredReport(context(),run,failed).diagnostics_status,"partial");
+});
+test("compact generated receipt rejects impossible counts, contradictory log evidence and duplicate failed-step coordinates",()=>{
+ const bad=[
+  d=>d.workflows[0].jobs_inspected=0,
+  d=>d.workflows[0].failed_jobs[0].test_summary={count_scope:"observed_records",total:8,passed:1,failed:1,skipped:0,unknown:0,incomplete:false},
+  d=>d.workflows[0].failed_jobs[0].test_summary={count_scope:"observed_records",total:3,passed:1,failed:1,unknown:0,incomplete:false},
+  d=>d.workflows[0].failed_jobs[0].failed_step_logs_status="unavailable",
+  d=>d.workflows[0].failed_jobs[0].failed_step_logs_status="not_applicable",
+  d=>d.workflows[0].failed_jobs[0].failed_steps[0].actions.push(d.workflows[0].failed_jobs[0].failed_steps[0].actions[0]),
+  d=>d.connection.provider="github"
+ ];
+ for(const mutate of bad){const d=diag();mutate(d);assert.throws(()=>buildConfiguredReport(context(),run,d),/invalid|identity mismatch/);}
+});
+test("stored compact receipt cannot hide incomplete or contradictory workflow, log or test evidence",async()=>{
+ const good=buildConfiguredReport(context(),run,diag());
+ const bad=[
+  d=>{d.diagnostics_status="available";d.diagnostics_partial=false;d.workflows[0].failed_jobs[0].logs_status="partial";},
+  d=>{d.diagnostics_status="available";d.diagnostics_partial=false;d.workflows[0].failed_jobs[0].logs_inspected=false;},
+  d=>d.workflows[0].jobs_observed=0,
+  d=>d.workflows[0].failed_jobs[0].logs_status="unavailable",
+  d=>d.workflows[0].failed_jobs[0].logs_status="none_found",
+  d=>d.workflows[0].failed_jobs[0].logs_inspected=false,
+  d=>d.workflows[0].failed_jobs[0].tests={total:10,passed:1,failed:1,skipped:0,unknown:0,incomplete:false},
+  d=>d.workflows[0].failed_jobs[0].failed_steps.push(d.workflows[0].failed_jobs[0].failed_steps[0])
+ ];
+ for(const mutate of bad){
+  const report=structuredClone(good);mutate(report);const q=[meta(),branch(),file(inbox,request),file(path,report)];
+  await assert.rejects(runConfiguredRelay({...common,readRuns:()=>{throw Error("unexpected provider read");},fetchImpl:async()=>q.shift()}),/existing report mismatch/);
+ }
+});
+test("successful sample cannot attribute a failed job to another workflow or exceed the inspected inventory",()=>{
+ const successful={...run,status:"success"},wf2="123e4567-e89b-42d3-a456-426614174004";
+ const failed=diag().workflows[0];
+ const d={...diag(),run:successful,diagnostics_summary:{incomplete:true},diagnostics_mode:"observed",workflows:[failed,{workflow:{id:wf2,runId,status:"success"},jobs_inspected:1,jobs_truncated:false,failed_jobs_observed:0,failed_jobs:[]}],
+  successful_test_observations:{source:"circleci_jsonl_only",count_scope:"observed_records",coverage:"sampled_jobs_only",reads_attempted:1,records:[{workflow_id:wf2,job_id:job,counts:{total:1,passed:1,failed:0,skipped:0,unknown:0}}],inventory_incomplete:false}};
+ assert.throws(()=>buildConfiguredReport(context(),successful,d),/observations invalid/);
+ d.successful_test_observations.records[0].job_id="123e4567-e89b-42d3-a456-426614174005";d.workflows[1].jobs_inspected=0;
+ assert.throws(()=>buildConfiguredReport(context(),successful,d),/observations invalid/);
+});
+
+test("compact private publication refuses receipt with missing or wrong Git content object ID",async()=>{
+ for(const observed of [undefined,"0".repeat(40)]){
+  let put=0;
+  const fetchImpl=async(url,o)=>{const u=new URL(url),p=u.pathname.split("/repos/"+policy.destination.repository)[1];
+   if(p==="")return meta();
+   if(p==="/branches/"+policy.destination.branch)return branch();
+   if(p==="/contents/"+inbox)return file(inbox,request);
+   if(p==="/contents/"+path&&o.method==="PUT"){
+    put++;const raw=Buffer.from(JSON.parse(o.body).content,"base64"),correct=createHash("sha1").update("blob "+raw.length+"\0").update(raw).digest("hex");
+    assert.notEqual(observed,correct);return Response.json({content:{path,...(observed===undefined?{}:{sha:observed})},commit:{sha}},{status:201});
+   }
+   return new Response(null,{status:404});
+  };
+  await assert.rejects(runConfiguredRelay({...common,fetchImpl}),/creation ambiguous/);
+  assert.equal(put,1); // The write was dispatched; do not claim remote rejection or retry.
+ }
+});
+
+test("stream availability comes from explicit status, never a placeholder-text collision",()=>{
+ const placeholder="Unable to retrieve this output stream.";
+ const statuses=(logs,status,incomplete)=>{
+  const data={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete}};
+  const j=data.workflows[0].failed_jobs[0];
+  j.failed_step_logs=logs;j.failed_step_logs_status=status;
+  return buildConfiguredReport(context(),run,data);
+ };
+ for(const stdout of [placeholder,""]){
+  const report=statuses([{stdout,stdout_status:"available",stderr:"",stderr_status:"available"}],"available",false);
+  assert.equal(report.diagnostics_status,"available");
+  assert.equal(report.workflows[0].failed_jobs[0].logs_inspected,true);
+  assert.deepEqual(report.workflows[0].failed_jobs[0].error_codes,[]);
+  assert.ok(!JSON.stringify(report).includes(placeholder));
+ }
+ const unavailable=statuses([{stdout:"error TS2322: private-name",stdout_status:"unavailable",stderr:"",stderr_status:"available"}],"partial",true);
+ assert.equal(unavailable.diagnostics_status,"partial");
+ assert.equal(unavailable.workflows[0].failed_jobs[0].logs_inspected,true);
+ assert.deepEqual(unavailable.workflows[0].failed_jobs[0].error_codes,[]);
+ const partial=statuses([{stdout:"error TS2322: private-name\n",stdout_status:"partial",stderr:"",stderr_status:"available"}],"partial",true);
+ assert.equal(partial.diagnostics_status,"partial");
+ assert.deepEqual(partial.workflows[0].failed_jobs[0].error_codes,["typescript_compile_error"]);
+ assert.ok(!JSON.stringify(partial).includes("private-name"));
+ const legacy=statuses([{stdout:placeholder,stderr:""}],"unavailable",true);
+ assert.equal(legacy.workflows[0].failed_jobs[0].logs_inspected,false);
+ assert.deepEqual(legacy.workflows[0].failed_jobs[0].error_codes,[]);
+});
+
+test("compact diagnoses never classify an unfinished clipped line",()=>{
+ const marker="\n[TRUNCATED: output budget reached]";
+ const classify=(raw,status)=>{
+  const data={...diag(),diagnostics_mode:"strict",diagnostics_summary:{incomplete:status==="partial"}};
+  const j=data.workflows[0].failed_jobs[0];
+  j.failed_step_logs=[{stdout:raw,stdout_status:status,stderr:"",stderr_status:"available"}];
+  j.failed_step_logs_status=status;
+  return buildConfiguredReport(context(),run,data);
+ };
+ for(const [text,status] of [
+  ["REPOSITORY_HTTP_404\nerror TS2322: "+marker,"partial"],
+  ["REPOSITORY_HTTP_404\nerror TS2322: ","partial"],
+  ["REPOSITORY_HTTP_404\rerror TS2322: "+marker,"partial"],
+  // Local cap cuts an error prefix after a complete first line.
+  ["REPOSITORY_HTTP_404\n"+"\n".repeat(11967)+"error TS2322: "+"a".repeat(50),"available"]
+ ]){
+  const report=classify(text,status);
+  assert.equal(report.diagnostics_partial,true);
+  assert.deepEqual(report.workflows[0].failed_jobs[0].error_codes,["repository_inaccessible"]);
+ }
+ const complete=classify("REPOSITORY_HTTP_404\nerror TS2322: private-name\n"+marker,"partial");
+ assert.deepEqual(complete.workflows[0].failed_jobs[0].error_codes,["repository_inaccessible","typescript_compile_error"]);
+ const eof=classify("error TS2322: private-name","available");
+ assert.deepEqual(eof.workflows[0].failed_jobs[0].error_codes,["typescript_compile_error"]);
 });

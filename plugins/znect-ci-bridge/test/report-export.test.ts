@@ -1,10 +1,10 @@
 import { describe,it,expect,vi } from "vitest";
 import { runInNewContext } from "node:vm";
 import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER, FULL_RUN_REPORT_HELPER } from "../src/report-export";
-const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean;bytes:number;runs:number;failed:number;diagnostics:number;diagnosticsOmitted:boolean}>;
+const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean;bytes:number;runs:number;failed:number;diagnostics:number;diagnosticsOmitted:boolean;notRun:number}>;
 const id="123e4567-e89b-42d3-a456-426614174001",id2="123e4567-e89b-42d3-a456-426614174002";
 const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}]},completeness:{runs_limited:false,events_limited:false}});
-const detail=(runId:string)=>({project:{id:"forge"},connection:{id:"circle"},run:{id:runId,projectId:"forge"},diagnostics_summary:{incomplete:false}});
+const detail=(runId:string)=>({project:{id:"forge"},connection:{id:"circle"},run:{id:runId,projectId:"forge",status:"failed"},diagnostics_summary:{incomplete:false}});
 describe("reviewed handoff export",()=>{
   it("summary contains only allowlisted metadata and never fetches diagnostics",async()=>{
     const read=vi.fn(async()=>base());
@@ -185,5 +185,92 @@ describe("verified exact-run browser file handoff",()=>{
  it("refuses stale scope and cancelled session",async()=>{
   const f=await fixture();await expect(receive(f.response,scope,()=>false,new AbortController().signal)).rejects.toThrow("cancelled");
   const x=await fixture(),stop=new AbortController();stop.abort();await expect(receive(x.response,scope,()=>true,stop.signal)).rejects.toThrow("cancelled");
+ });
+});
+
+describe("explicit not-run scope disclosure in reviewed reports",()=>{
+ const mixed=(status:string)=>{
+   const report=base();
+   report.runs.items[0].status="not_run";
+   report.runs.items[1].status=status;
+   return report;
+ };
+ it.each(["diagnostic","intelligent"])("discloses not_run omission while preserving complete failed-only %s scope",async(profile)=>{
+   const read=vi.fn(async()=>mixed("success"));
+   const result=await prepare(read,"forge","circle",profile,()=>true),report=JSON.parse(result.serialized);
+   expect(read).toHaveBeenCalledTimes(1);expect(result.diagnostics).toBe(0);
+   expect(result.complete).toBe(true);expect(result.notRun).toBe(1);
+   expect(report.runs.not_run_count).toBe(1);
+   expect(report.completeness).toMatchObject({
+     diagnostics_scope:"failed_runs_only",not_run_diagnostics_omitted:1,diagnostics_partial:false,export_complete:true
+   });
+ });
+ it("keeps failed count and read cost distinct from not_run",async()=>{
+   const read=vi.fn(async(path:string)=>path.includes("/report?")?mixed("failed"):detail(id2));
+   const result=await prepare(read,"forge","circle","diagnostic",()=>true),report=JSON.parse(result.serialized);
+   expect(read).toHaveBeenCalledTimes(2);expect(read.mock.calls[1][0]).toContain(id2);
+   expect(result).toMatchObject({failed:1,notRun:1,diagnostics:1,complete:true});
+   expect(report.runs.not_run_count).toBe(1);
+   expect(report.completeness).toMatchObject({diagnostics_scope:"failed_runs_only",not_run_diagnostics_omitted:1});
+ });
+ it("summary explicitly omits diagnostics and safely counts not_run",async()=>{
+   const read=vi.fn(async()=>mixed("failed"));
+   const result=await prepare(read,"forge","circle","summary",()=>true),report=JSON.parse(result.serialized);
+   expect(read).toHaveBeenCalledTimes(1);expect(result.complete).toBe(false);expect(result.notRun).toBe(1);
+   expect(report.runs).toMatchObject({failed_count:1,not_run_count:1});
+   expect(report.completeness).toMatchObject({diagnostics_scope:"none",not_run_diagnostics_omitted:1,diagnostics_omitted:true});
+ });
+});
+
+describe("explicit observed report incompleteness wins over contradictory aggregate flags",()=>{
+ it("marks a diagnostic with an exhausted budget partial despite summary completeness",async()=>{
+  const read=vi.fn(async(path:string)=>path.includes("/report?")?base():{...detail(path.includes(id)?id:id2),network_budget:{limit_reached:true}});
+  const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(result.complete).toBe(false);
+  expect(JSON.parse(result.serialized).completeness).toMatchObject({diagnostics_included:true,diagnostics_partial:true,export_complete:false});
+ });
+ it.each([
+  {completeness:{...base().completeness,events_available:false}},
+  {network_budget:{limit_reached:true}},
+  {network_budget:{upstream_rate_limited:true}}
+ ])("does not imply a complete scope when explicit base observations disagree: %j",async(patch)=>{
+  const report={...base(),...patch};
+  const read=vi.fn(async(path:string)=>path.includes("/report?")?report:detail(path.includes(id)?id:id2));
+  const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(result.complete).toBe(false);expect(JSON.parse(result.serialized).completeness.export_complete).toBe(false);
+ });
+});
+
+describe("reviewed diagnostic run status observations",()=>{
+ it.each(["success","running","not_run","cancelled","unknown",undefined])(
+ "preserves both run observations but does not mark a changed or unverified failure snapshot complete: %s",async(status)=>{
+  const read=vi.fn(async(path:string)=>{
+   if(path.includes("/report?"))return base();
+   const item=detail(path.includes(id)?id:id2);
+   if(item.run.id===id)return {...item,run:{...item.run,status}};
+   return item;
+  });
+  const result=await prepare(read,"forge","circle","diagnostic",()=>true),report=JSON.parse(result.serialized);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(report.runs.items[0].status).toBe("failed");
+  expect(report.diagnostics[0]).toMatchObject({
+   run_id:id,run_status_relation:status===undefined||status==="unknown"?"unverified":"changed",
+   report:{run:{id,projectId:"forge",...(status===undefined?{}:{status})}}
+  });
+  expect(report.diagnostics[1]).toMatchObject({run_id:id2,report:{run:{status:"failed"}}});
+  expect(result.complete).toBe(false);
+  expect(report.completeness).toMatchObject({diagnostics_included:true,diagnostics_partial:true,export_complete:false});
+ });
+ it("treats equivalent failed/failure provider outcomes as consistent",async()=>{
+  const read=vi.fn(async(path:string)=>{
+   if(path.includes("/report?"))return base();
+   const item=detail(path.includes(id)?id:id2);
+   return {...item,run:{...item.run,status:"failure"}};
+  });
+  const result=await prepare(read,"forge","circle","diagnostic",()=>true);
+  expect(result.complete).toBe(true);
+  expect(read).toHaveBeenCalledTimes(3);
  });
 });

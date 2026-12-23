@@ -21,6 +21,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
     seen.add(run.id);
   }
   var failed=items.filter(function(run){return run.status==="failed"||run.status==="failure";});
+  var notRunCount=items.filter(function(run){return run.status==="not_run";}).length;
   var diagnostics=[];
   var stopped=false;
   var partial=false;
@@ -33,8 +34,14 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
         check();
         if(!record(data)||data.project?.id!==projectId||data.connection?.id!==connectionId||
            data.run?.id!==run.id||data.run?.projectId!==projectId)throw new Error("Diagnostic identity mismatch.");
-        diagnostics.push({run_id:run.id,report:data});
-        if(data.response_truncated===true||data.diagnostics_summary?.incomplete!==false)partial=true;
+        // The provider outcome can change between the list and subsequent
+        // diagnostic observation (for example during reruns). Preserve both
+        // observations, but do not claim a coherent failed-run export.
+        var observedStatus=data.run?.status;
+        var statusRelation=["failed","failure"].includes(observedStatus)?"consistent":
+          ["success","succeeded","running","created","pending","queued","started","canceled","cancelled","on_hold","not_run"].includes(observedStatus)?"changed":"unverified";
+        diagnostics.push({run_id:run.id,report:data,...(statusRelation==="consistent"?{}:{run_status_relation:statusRelation})});
+        if(statusRelation!=="consistent"||data.response_truncated===true||data.diagnostics_summary?.incomplete!==false||data.network_budget?.limit_reached===true)partial=true;
         if(profile==="intelligent"&&(data.intelligent_diagnostics?.analysis_version!==1||
            data.intelligent_diagnostics?.status!=="available"||data.intelligent_diagnostics?.coverage?.incomplete!==false))partial=true;
         if(data.network_budget?.upstream_rate_limited===true){stopped=true;partial=true;}
@@ -46,7 +53,8 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
     }
   }
   var complete=report.response_truncated!==true&&report.completeness.runs_limited===false&&
-    report.completeness.events_limited===false&&report.events?.available===true;
+    report.completeness.events_limited===false&&report.events?.available===true&&report.completeness.events_available!==false&&
+    report.network_budget?.limit_reached!==true&&report.network_budget?.upstream_rate_limited!==true;
   var handoff={mode:"user_reviewed_json_attachment",automatic_api_access:false,mcp_required:false,
     bearer_token_included:false,test_summary_count_scope:"observed_records"};
   if(profile==="summary"){
@@ -56,10 +64,16 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
       ...(typeof r.commitSha==="string"&&/^[a-f0-9]{40}$/i.test(r.commitSha)?{commitSha:r.commitSha}:{}),
       ...(typeof r.createdAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(r.createdAt)?{createdAt:r.createdAt}:{})};});
     report={service:"znect-ci-bridge",report_version:1,data_trust:"untrusted_ci_output",provider:"circleci",permissions:"read-only",
-      project:{id:projectId},connection:{id:connectionId},runs:{items:safeRuns,returned:safeRuns.length,failed_count:failed.length},
-      completeness:{runs_limited:report.completeness.runs_limited!==false,events_available:false,events_omitted:true,diagnostics_omitted:true,export_complete:false}};
+      project:{id:projectId},connection:{id:connectionId},runs:{items:safeRuns,returned:safeRuns.length,failed_count:failed.length,not_run_count:notRunCount},
+      completeness:{runs_limited:report.completeness.runs_limited!==false,events_available:false,events_omitted:true,diagnostics_omitted:true,diagnostics_scope:"none",not_run_diagnostics_omitted:notRunCount,export_complete:false}};
   }else{
     report.diagnostics=diagnostics;
+    // This profile deliberately fetches failed-run diagnostics only. A
+    // not_run pipeline is not a failed executed job; disclose the omission
+    // without reclassifying the requested observed scope as incomplete.
+    report.runs.not_run_count=notRunCount;
+    report.completeness.diagnostics_scope="failed_runs_only";
+    report.completeness.not_run_diagnostics_omitted=notRunCount;
     var returned=diagnostics.filter(function(item){return !!item.report;}).length;
     report.completeness.diagnostics_included=returned===failed.length;
     report.completeness.diagnostics_returned=returned;
@@ -92,7 +106,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
   }
   if(encoder.encode(serialized).length>600000)throw new Error("The combined assistant report exceeds the 600 KB export limit. Choose the summary profile.");
   check();
-  return {serialized:serialized,complete:report.completeness.export_complete===true,profile:profile,bytes:encoder.encode(serialized).length,runs:items.length,failed:failed.length,diagnostics:profile==="summary"?0:report.completeness.diagnostics_returned,diagnosticsOmitted:profile==="summary"};
+  return {serialized:serialized,complete:report.completeness.export_complete===true,profile:profile,bytes:encoder.encode(serialized).length,runs:items.length,failed:failed.length,notRun:notRunCount,diagnostics:profile==="summary"?0:report.completeness.diagnostics_returned,diagnosticsOmitted:profile==="summary"};
 }
 // Compact snapshots are scoped to a single run. Delta is a comparison hint,
 // not an immutable log snapshot. Never combine unrelated sections or scopes.

@@ -94,11 +94,20 @@ function errorSignatures(logs) {
   ];
   for(const entry of logs.slice(0,3)){
     for(const stream of ["stdout","stderr"]){
-      const raw=entry?.[stream];
-      if(typeof raw!=="string"||raw.length===0||raw==="Unable to retrieve this output stream.")continue;
+      const raw=entry?.[stream],source=entry?.[stream+"_status"];
+      if(typeof raw!=="string")continue;
+      // Explicit retrieval evidence wins over text; remain conservative for
+      // legacy reports without a stream status. Never inspect unavailable logs.
+      if(source===undefined){if(!raw||raw==="Unable to retrieve this output stream.")continue;}
+      else if(source!=="available"&&source!=="partial")continue;
       inspected++;
-      if(raw.length>12000)limited=true;
-      const lines=raw.slice(0,12000).split(/\r?\n/);
+      if(source==="partial"||raw.length>12000)limited=true;
+      const marker="\n[TRUNCATED: output budget reached]";
+      const content=source==="partial"&&raw.endsWith(marker)?raw.slice(0,-marker.length):raw;
+      const clipped=content.slice(0,12000),cut=source==="partial"||content.length>clipped.length;
+      const lines=clipped.split(cut?/\r\n|\n|\r/:/\r?\n/);
+      // Do not infer signatures from an unfinished physical line.
+      if(cut&&!/[\r\n]$/.test(clipped))lines.pop();
       for(const line of lines){
         if(line.length>1500){limited=true;continue;}
         if(STAGES.get(entry?.action_name)==="fetch_source"){
@@ -182,7 +191,7 @@ export function buildPrivateReport(request, data) {
       if(steps.length>40)partial=true;
       const signatures=errorSignatures(j.failed_step_logs);
       if(signatures.limited)partial=true;
-      const detailStatus=["available","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_rate_limit","job_provider_budget","job_detail_unavailable"].includes(j.job_detail_status)?j.job_detail_status:"unknown";
+      const detailStatus=["available","job_detail_identity","job_project_ownership","job_workflow_ownership","job_step_shape","job_execution_shape","job_execution_index","job_execution_steps","job_execution_limit","job_execution_array_entries","job_execution_object_keys","job_execution_outer_type","job_provider_not_found","job_provider_auth","job_provider_rate_limit","job_provider_budget","job_detail_unavailable","job_outcome_changed"].includes(j.job_detail_status)?j.job_detail_status:"unknown";
       // Only a fixed sequence of field/type labels may leave the Worker.
       const executionSchema=detailStatus==="job_execution_index"&&typeof j.job_execution_schema==="string"&&
         j.job_execution_schema.length<=640&&/^index=(absent|null|array|object|string|integer|number|boolean|other);execution=(absent|null|array|object|string|integer|number|boolean|other);num=(absent|null|array|object|string|integer|number|boolean|other);number=(absent|null|array|object|string|integer|number|boolean|other);node_index=(absent|null|array|object|string|integer|number|boolean|other);execution_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_execution_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_run_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_index=(absent|null|array|object|string|integer|number|boolean|other);run_index=(absent|null|array|object|string|integer|number|boolean|other);parallel_run=(absent|null|array|object|string|integer|number|boolean|other);position=(absent|null|array|object|string|integer|number|boolean|other);id=(absent|null|array|object|string|integer|number|boolean|other);steps=(absent|null|array|object|string|integer|number|boolean|other);actions=(absent|null|array|object|string|integer|number|boolean|other);parallelism=(absent|null|array|object|string|integer|number|boolean|other);job_parallelism=(absent|null|array|object|string|integer|number|boolean|other)$/.test(j.job_execution_schema)?j.job_execution_schema:null;

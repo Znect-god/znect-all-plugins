@@ -183,14 +183,17 @@ function pairMetrics(a:ComparisonSnapshot,b:ComparisonSnapshot) {
       baseline_duration_ms:x.duration_ms,current_duration_ms:y.duration_ms,delta_duration_ms:duration,
       observed_test_records:counts});
   }
+  // Eligible inventory is not itself a match. Empty, disjoint or wholly
+  // ambiguous job sets contribute no duration/test comparison evidence.
+  const matched=pairs.length>0;
   return {matching:"same_branch_unique_workflow_and_job_names_only",attempt_identity_verified:false,
     execution_equivalence_verified:false,duration_unit:"ms",test_source:"circleci_jsonl_only",
     test_counts_are_observed_records_not_suite_totals:true,
-    comparison_status:canMatch?"name_matched_observations":"insufficient_or_incompatible_inventory",
+    comparison_status:matched?"name_matched_observations":"insufficient_or_incompatible_inventory",
     baseline_jobs_observed:left?.jobs.length??null,current_jobs_observed:right?.jobs.length??null,
     pairs,unmatched_or_ambiguous_baseline:left?left.jobs.length-pairs.length:null,
     unmatched_or_ambiguous_current:right?right.jobs.length-pairs.length:null,
-    incomplete:!canMatch||pairs.length!==(left?.jobs.length??-1)||pairs.length!==(right?.jobs.length??-1)||
+    incomplete:!matched||pairs.length!==(left?.jobs.length??-1)||pairs.length!==(right?.jobs.length??-1)||
       pairs.some(p=>p.delta_duration_ms===null||p.observed_test_records===null)};
 }
 // Sample only: listRuns has verified provider ownership but no historical total.

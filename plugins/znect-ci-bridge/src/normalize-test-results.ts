@@ -53,6 +53,7 @@ interface ParsedTests {
   tests: NormalizedTestCase[];
   malformed: number;
   truncated: boolean;
+  declaredCountsIncomplete?: boolean;
 }
 
 function normalizeStatus(value: unknown): NormalizedTestStatus {
@@ -107,7 +108,10 @@ function parseJsonl(content: string | undefined, alreadyTruncated: boolean): Par
     try {
       value = JSON.parse(line);
     } catch {
-      malformed++;
+      // A clipped final fragment is not evidence that the upstream JSONL
+      // record was malformed. Keep the known truncation flag and count only
+      // malformed complete lines, while preserving valid parsed EOF records.
+      if (!(truncated && index === lines.length - 1)) malformed++;
       continue;
     }
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -148,20 +152,27 @@ function parseJsonl(content: string | undefined, alreadyTruncated: boolean): Par
   return { tests, malformed, truncated };
 }
 
+// JUnit XML uses the XML 1.0 character set. In Unicode mode the surrogate
+// range catches only isolated UTF-16 halves, not valid supplementary pairs.
+const INVALID_XML_CHAR = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u;
+
 function decodeXmlEntities(value: string): string {
-  return value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, token: string) => {
+  // Tokenize source references in one pass. XML entity names and the numeric
+  // hexadecimal prefix are case-sensitive; the hex digits themselves are not.
+  // A decoded ampersand remains literal text, never a second entity.
+  return value.replace(/&(?:(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);)?/g, (_entity, token: string | undefined) => {
+    if (token === undefined) throw new Error("Unsupported or incomplete XML entity reference.");
     const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-    if (token[0] !== "#") return named[token.toLowerCase()];
-    const codePoint = token[1].toLowerCase() === "x"
+    if (token[0] !== "#") return named[token];
+    const codePoint = token[1] === "x"
       ? Number.parseInt(token.slice(2), 16)
       : Number.parseInt(token.slice(1), 10);
-    if (!Number.isInteger(codePoint) || codePoint < 1 || codePoint > 0x10ffff ||
-        (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+    if (!Number.isInteger(codePoint) || codePoint < 1 || codePoint > 0x10ffff) {
       throw new Error("Invalid XML character reference.");
     }
-    return String.fromCodePoint(codePoint);
-  }).replace(/&[^;\s]+;/g, () => {
-    throw new Error("Unsupported XML entity reference.");
+    const decoded = String.fromCodePoint(codePoint);
+    if (INVALID_XML_CHAR.test(decoded)) throw new Error("Invalid XML character reference.");
+    return decoded;
   });
 }
 
@@ -184,8 +195,10 @@ function parseXmlAttributes(source: string): Record<string, string> {
   const attributes: Record<string, string> = {};
   let index = 0;
   while (index < source.length) {
+    const beforeSpace = index;
     while (/\s/.test(source[index] ?? "")) index++;
     if (index >= source.length) break;
+    if (index === beforeSpace) throw new Error("Missing XML attribute separator.");
     const nameMatch = /^[A-Za-z_][A-Za-z0-9_.:-]*/.exec(source.slice(index));
     if (!nameMatch) throw new Error("Invalid XML attribute name.");
     const name = nameMatch[0];
@@ -200,7 +213,9 @@ function parseXmlAttributes(source: string): Record<string, string> {
     const end = source.indexOf(quote, index);
     if (end < 0) throw new Error("Unterminated XML attribute.");
     if (Object.prototype.hasOwnProperty.call(attributes, name)) throw new Error("Duplicate XML attribute.");
-    attributes[name] = decodeXmlEntities(source.slice(index, end));
+    const rawValue = source.slice(index, end);
+    if (rawValue.includes("<")) throw new Error("Unescaped less-than sign in XML attribute.");
+    attributes[name] = decodeXmlEntities(rawValue);
     index = end + 1;
   }
   return attributes;
@@ -216,8 +231,23 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
   let rootSeen = false;
   let rootClosed = false;
   let current: { name: string; classname: string; file: string; status: NormalizedTestStatus } | null = null;
+  type SuiteObservation = { name: string; start: number; direct: number; declared: number | null | undefined };
+  const suiteObservations: SuiteObservation[] = [];
+  let declaredCountsIncomplete = false;
+  const observeSuiteEnd = (suite: SuiteObservation) => {
+    const descendants = tests.length - suite.start;
+    // Some reports declare only a testsuite's direct cases, others include
+    // nested suites; a testsuites envelope is an aggregate. Never use these
+    // declarations to create observed test records or infer test outcomes.
+    if (suite.declared !== undefined &&
+        (suite.declared === null || (suite.declared !== descendants &&
+          (suite.name === "testsuites" || suite.declared !== suite.direct)))) {
+      declaredCountsIncomplete = true;
+    }
+  };
 
   try {
+    if (INVALID_XML_CHAR.test(content)) throw new Error("Invalid XML character.");
     while (index < content.length) {
       const open = content.indexOf("<", index);
       if (open < 0) {
@@ -226,8 +256,15 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
         }
         break;
       }
-      if (stack.length === 0 && content.slice(index, open).trim()) {
+      const characterData = content.slice(index, open);
+      if (stack.length === 0 && characterData.trim()) {
         throw new Error("Non-whitespace content outside the XML root element.");
+      }
+      if (stack.length > 0) {
+        // Character data, unlike comments or CDATA, may not contain malformed
+        // entity references or an unescaped CDATA closing delimiter.
+        if (characterData.includes("]]>")) throw new Error("Invalid XML character data.");
+        if (characterData.includes("&")) decodeXmlEntities(characterData);
       }
       index = open;
       if (content.startsWith("<!--", index)) {
@@ -273,7 +310,13 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
             source: "junit_xml"
           });
           current = null;
+          suiteObservations[suiteObservations.length - 1].direct++;
           if (tests.length > MAX_TEST_CASES) throw new Error("JUnit testcase limit exceeded.");
+        }
+        if (name === "testsuite" || name === "testsuites") {
+          const suite = suiteObservations.pop();
+          if (!suite || suite.name !== name) throw new Error("Mismatched JUnit suite inventory.");
+          observeSuiteEnd(suite);
         }
         if (stack.length === 0) rootClosed = true;
         continue;
@@ -294,8 +337,24 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
         throw new Error("Multiple XML root elements.");
       }
 
+      const parent = stack[stack.length - 1];
+      // Only suite inventory participates in test counts. XML-shaped output
+      // or extension metadata cannot introduce additional tests or outcomes.
+      if ((name === "testsuite" || name === "testsuites") && parent !== undefined &&
+          parent !== "testsuite" && parent !== "testsuites") {
+        throw new Error("JUnit suite is outside the suite inventory.");
+      }
+      if (name === "testsuite" || name === "testsuites") {
+        const rawCount = attrs.tests?.trim();
+        const value = Number(rawCount);
+        const declared = rawCount === undefined ? undefined :
+          /^\d+$/.test(rawCount) && Number.isSafeInteger(value) ? value : null;
+        const suite = { name, start: tests.length, direct: 0, declared };
+        if (selfClosing) observeSuiteEnd(suite);
+        else suiteObservations.push(suite);
+      }
       if (name === "testcase") {
-        if (current) throw new Error("Nested JUnit testcases are invalid.");
+        if (current || parent !== "testsuite") throw new Error("JUnit testcase is outside a testsuite.");
         const testName = attrs.name;
         if (!testName || testName.length > 1024) throw new Error("JUnit testcase has no valid name.");
         if ((attrs.classname?.length ?? 0) > 1024 || (attrs.file?.length ?? 0) > 2048) {
@@ -307,9 +366,9 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
           file: attrs.file ?? "",
           status: "passed"
         };
-      } else if (current && (name === "failure" || name === "error")) {
+      } else if (current && parent === "testcase" && (name === "failure" || name === "error")) {
         current.status = "failed";
-      } else if (current && name === "skipped" && current.status !== "failed") {
+      } else if (current && parent === "testcase" && name === "skipped" && current.status !== "failed") {
         current.status = "skipped";
       }
 
@@ -323,15 +382,16 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
           source: "junit_xml"
         });
         current = null;
+        suiteObservations[suiteObservations.length - 1].direct++;
         if (tests.length > MAX_TEST_CASES) throw new Error("JUnit testcase limit exceeded.");
       }
       if (selfClosing && stack.length === 0) rootClosed = true;
     }
-    if (!rootSeen || !rootClosed || stack.length !== 0 || current) {
+    if (!rootSeen || !rootClosed || stack.length !== 0 || suiteObservations.length !== 0 || current) {
       throw new Error("Incomplete JUnit XML document.");
     }
     if (tests.length > MAX_TEST_CASES) throw new Error("JUnit testcase limit exceeded.");
-    return { tests, malformed, truncated: false };
+    return { tests, malformed, truncated: false, declaredCountsIncomplete };
   } catch {
     malformed = 1;
     return { tests: [], malformed, truncated: false };
@@ -343,11 +403,15 @@ function reconcileTests(jsonl: NormalizedTestCase[], junit: NormalizedTestCase[]
   const junitByIdentity = new Map<string, NormalizedTestCase[]>();
   for (const test of jsonl) {
     const key = testIdentity(test);
-    jsonByIdentity.set(key, [...(jsonByIdentity.get(key) ?? []), test]);
+    const group = jsonByIdentity.get(key);
+    if (group) group.push(test);
+    else jsonByIdentity.set(key, [test]);
   }
   for (const test of junit) {
     const key = testIdentity(test);
-    junitByIdentity.set(key, [...(junitByIdentity.get(key) ?? []), test]);
+    const group = junitByIdentity.get(key);
+    if (group) group.push(test);
+    else junitByIdentity.set(key, [test]);
   }
 
   const removed = new Set<NormalizedTestCase>();
@@ -418,6 +482,7 @@ export function normalizeJobTestResults(input: NormalizeJobTestResultsInput): No
     malformedJunitReports += parsed.malformed;
     if (parsed.malformed || parsed.truncated) incomplete = true;
     else junitAvailable = true;
+    if (parsed.declaredCountsIncomplete) incomplete = true;
     junitTests.push(...parsed.tests);
     if (junitTests.length > MAX_TEST_CASES) {
       junitTests.length = MAX_TEST_CASES;
