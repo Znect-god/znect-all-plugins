@@ -120,3 +120,45 @@ test("range metadata with ambiguous duplicate execution never stages or publishe
  assert.deepEqual(s.state(),{staged:"",published:null,aborts:1});
  assert.equal(f.calls(),1);
 });
+
+test("CircleCI range accepts an exact valid 30,000-unit localized log exceeding 85,000 wire bytes",async()=>{
+ const body="界".repeat(30000),f=fixture(cc,body),s=sink();
+ const r=await run(f,s,cc,{maxChars:30000,maxPages:1});
+ assert.equal(r.pages,1);assert.equal(r.observed_utf16_units,30000);
+ assert.ok(r.response_bytes>85000);assert.equal(f.calls(),1);
+ assert.equal(s.state().published,body);
+});
+test("CircleCI range keeps the server's 85,000 decoded-unit envelope bound",async()=>{
+ for(const size of [85000,85001]){
+  const body="界".repeat(1000),f=fixture(cc,body),s=sink();
+  const fetcher=async(...args)=>{
+   const response=await f.fetcher(...args),data=await response.json();
+   data.fixture_padding="";
+   const len=JSON.stringify(data).length;
+   data.fixture_padding="界".repeat(size-len);
+   const raw=JSON.stringify(data);
+   assert.equal(raw.length,size);assert.ok(Buffer.byteLength(raw)>85000&&Buffer.byteLength(raw)<=255000);
+   return new Response(raw,{headers:{"content-type":"application/json"}});
+  };
+  if(size===85000){
+   const r=await run({fetcher},s,cc,{maxChars:30000,maxPages:1});
+   assert.equal(r.pages,1);assert.equal(s.state().published,body);
+  }else{
+   await assert.rejects(run({fetcher},s,cc,{maxChars:30000,maxPages:1}),{code:"response_limit"});
+   assert.deepEqual(s.state(),{staged:"",published:null,aborts:1});
+  }
+  assert.equal(f.calls(),1);
+ }
+});
+test("GitHub Actions range still uses its unchanged 120,000 UTF-8 byte limit",async()=>{
+ const f=fixture(gh,"界".repeat(30000)),s=sink(),r=await run(f,s,gh,{maxChars:30000,maxPages:1});
+ assert.ok(r.response_bytes>85000&&r.response_bytes<=120000);
+ const over=fixture(gh,"ok"),out=sink();
+ const fetcher=async(...args)=>{
+  const response=await over.fetcher(...args),data=await response.json();data.fixture_padding="";
+  data.fixture_padding="x".repeat(120001-Buffer.byteLength(JSON.stringify(data)));
+  return new Response(JSON.stringify(data),{headers:{"content-type":"application/json"}});
+ };
+ await assert.rejects(run({fetcher},out,gh,{maxChars:30000,maxPages:1}),{code:"response_limit"});
+ assert.deepEqual(out.state(),{staged:"",published:null,aborts:1});
+});

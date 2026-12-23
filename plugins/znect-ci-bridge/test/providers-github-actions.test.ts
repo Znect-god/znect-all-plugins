@@ -39,6 +39,22 @@ describe("GitHub Actions scoped metadata",()=>{
   await expect(fixture({"/actions/runs":{total_count:2,workflow_runs:[run]}}).reader.listRuns(scope)).rejects.toThrow();
   await expect(fixture({"/actions/runs":{total_count:2,workflow_runs:[run,run]}}).reader.listRuns(scope)).rejects.toThrow();
  });
+ it.each([
+  ["conflicting run outcome",'"conclusion":"failure"','"conclusion":"failure","conclusion":"success"'],
+  ["escaped contradictory phase",'"status":"completed"','"status":"queued","stat\\u0075s":"completed"'],
+  ["repeated identical outcome",'"conclusion":"failure"','"conclusion":"failure","conclusion":"failure"']
+ ])("rejects ambiguous raw GitHub run evidence: %s",async(_name,from,to)=>{
+  const raw=JSON.stringify(run).replace(from,to);expect(raw).not.toBe(JSON.stringify(run));
+  const f=fixture({"/actions/runs/100/attempts/2":new Response(raw,{headers:{"content-type":"application/json"}})});
+  await expect(f.reader.getRun(scope,githubActionsRunId(100,2))).rejects.toMatchObject({code:"invalid_provider_response"});
+  expect(f.calls).toHaveLength(2);
+ });
+ it("rejects contradictory nested job-step result metadata without selecting one status",async()=>{
+  const raw=JSON.stringify({total_count:1,jobs:[job]}).replace('"number":1,"name":"Test","status":"completed","conclusion":"success"','"number":1,"name":"Test","status":"completed","conclusion":"failure","conclu\\u0073ion":"success"');
+  const f=fixture({"/actions/runs/100/attempts/2/jobs":new Response(raw,{headers:{"content-type":"application/json"}})});
+  await expect(f.reader.listJobs(scope,githubActionsRunId(100,2))).rejects.toMatchObject({code:"invalid_provider_response"});
+  expect(f.calls).toHaveLength(3);
+ });
  it("never follows metadata redirects and stops after throttling",async()=>{
   const redirect=fixture({"/actions/runs":new Response(null,{status:302,headers:{location:"https://evil.invalid"}})});
   await expect(redirect.reader.listRuns(scope)).rejects.toThrow("redirect_denied");

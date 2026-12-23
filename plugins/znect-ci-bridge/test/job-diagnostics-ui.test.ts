@@ -90,6 +90,36 @@ describe("browser opaque artifact transport",()=>{
   expect(()=>helpers.artifactResponseLength(new Response(null,{headers:{...headers,"content-length":"9000000","x-znect-artifact-size":"9000000"}}),{...choice,size:null},8*1024*1024)).toThrow();
   expect(()=>helpers.artifactResponseLength(new Response(body,{status:206,headers}),choice,8*1024*1024)).toThrow();
  });
+ it("cancels a stalled transport body promptly, without waiting for a chunk or publishing the sink",async()=>{
+  const stop=new AbortController(),state:string[]=[];let pullStarted!:()=>void,releasePull!:()=>void,controller!:ReadableStreamDefaultController<Uint8Array>;
+  const ready=new Promise<void>(resolve=>{pullStarted=resolve;}),pending=new Promise<void>(resolve=>{releasePull=resolve;});
+  const body=new ReadableStream<Uint8Array>({start(c){controller=c;},pull(){pullStarted();return pending;},cancel(){state.push("cancel");}},{highWaterMark:0});
+  const sink={write:async()=>{state.push("write");},close:async()=>{state.push("close");},abort:async()=>{state.push("abort");}};
+  const operation=helpers.streamArtifactToSink(new Response(body),4,stop.signal,sink,()=>state.push("progress"));
+  const settled=operation.then(()=>"published",(error:Error)=>error.message);
+  await ready;stop.abort();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+   const outcome=await Promise.race([settled,new Promise(resolve=>{timer=setTimeout(()=>resolve("stalled"),150);})]);
+   expect(outcome).toBe("Artifact download cancelled.");
+   expect(state).toEqual(["cancel","abort"]);
+  }finally{
+   clearTimeout(timer);try{controller.enqueue(new Uint8Array(4));controller.close();}catch{}releasePull();await settled;
+  }
+ });
+ it("cancels the response body and aborts staging even when cancellation preceded reader acquisition",async()=>{
+  const stop=new AbortController(),state:string[]=[];stop.abort();
+  const body=new ReadableStream<Uint8Array>({pull(){state.push("pull");},cancel(){state.push("cancel");}},{highWaterMark:0});
+  const sink={write:async()=>state.push("write"),close:async()=>state.push("close"),abort:async()=>state.push("abort")};
+  await expect(helpers.streamArtifactToSink(new Response(body),4,stop.signal,sink,()=>state.push("progress"))).rejects.toThrow("Artifact download cancelled.");
+  expect(state).toEqual(["cancel","abort"]);
+ });
+ it("does not report progress after cancellation during a staged write",async()=>{
+  const stop=new AbortController(),state:string[]=[];
+  const sink={write:async()=>{state.push("write");stop.abort();},close:async()=>{state.push("close");},abort:async()=>{state.push("abort");}};
+  await expect(helpers.streamArtifactToSink(new Response(new Uint8Array(4)),4,stop.signal,sink,()=>state.push("progress"))).rejects.toThrow("Artifact download cancelled.");
+  expect(state).toEqual(["write","abort"]);
+ });
  it("aborts the destination instead of committing on cancellation or excess bytes",async()=>{
   const state:string[]=[],ac=new AbortController();
   const sink={write:async()=>{ac.abort();},close:async()=>{state.push("close");},abort:async()=>{state.push("abort");}};

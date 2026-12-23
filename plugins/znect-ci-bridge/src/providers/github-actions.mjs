@@ -4,6 +4,7 @@
 import {NetworkBudget,STREAM_LOG_MAX_BYTES} from "../network-budget";
 import {observedInstantMillis} from "./contract";
 import {createHash} from "node:crypto";
+import {parseUniqueJson} from "../../scripts/report-json.mjs";
 import {isGithubActionsToken} from "../github-actions-config.mjs";
 import {MAX_GITHUB_REPORT_ARCHIVE_BYTES} from "../github-actions-zip.mjs";
 import {consumeBoundedBytes,retryAfterSeconds,boundedArtifactStream,ARTIFACT_TRANSFER_MAX_BYTES,ArtifactTransferError} from "../security";
@@ -75,7 +76,9 @@ async function boundedJson(response,budget,signal){
  try{
   const result=await consumeBoundedBytes(response,cap,budget,chunk=>{text+=decoder.decode(chunk,{stream:true});},signal);
   if(result.truncated)throw new GithubActionsReadError("response_limit");
-  text+=decoder.decode();return JSON.parse(text);
+  // Match CircleCI: a repeated decoded member must not silently overwrite
+  // a conflicting observed provider outcome, phase or nested step result.
+  text+=decoder.decode();return parseUniqueJson(text);
  }catch(e){if(e instanceof GithubActionsReadError)throw e;throw new GithubActionsReadError(signal.aborted?"cancelled":"invalid_provider_response");}
 }
 export class GithubActionsMetadataReader{
@@ -179,7 +182,7 @@ export class GithubActionsMetadataReader{
   const data=await this.#json("/actions/runs/"+n.runId+"/attempts/"+n.attempt+"/jobs?per_page="+perPage+"&page="+page),sample=pageShape(data,"jobs",perPage,page);
   return {run,items:unique(sample.rows.map(row=>this.#job(row,run))),observedTotal:sample.total,page,perPage,hasMore:sample.hasMore,inventoryComplete:false};
  }
- async consumeJobLog(scope,id,consume,maxBytes=STREAM_LOG_MAX_BYTES){
+ async consumeJobLog(scope,id,consume,maxBytes=STREAM_LOG_MAX_BYTES,requireFailedObservation=false){
   this.#scope(scope);
   if(typeof consume!=="function"||!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>STREAM_LOG_MAX_BYTES)throw new GithubActionsReadError("invalid_log_limit");
   const n=parseGithubActionsJobId(id),run=await this.getRun(scope,githubActionsRunId(n.runId,n.attempt));
@@ -187,6 +190,10 @@ export class GithubActionsMetadataReader{
   if(job.id!==id||job.native.jobId!==n.jobId)throw invalid();
   // GitHub job-level plain-text logs are not CircleCI stdout/stderr coordinates.
   if(job.providerPhase!=="ended")throw new GithubActionsReadError("log_job_not_completed");
+  // Failed-run diagnostics starts from a listed failure. Recheck that
+  // observation against the exact job detail before attributing its logs.
+  // An ordinary explicit job-log read still accepts any completed outcome.
+  if(requireFailedObservation&&job.status!=="failed")throw new GithubActionsReadError("log_job_outcome_changed");
   const response=await this.#downloadResponse("/actions/jobs/"+n.jobId+"/logs","log");
   let result;
   try{result=await consumeBoundedBytes(response,maxBytes,this.#budget,consume,this.#signal);}

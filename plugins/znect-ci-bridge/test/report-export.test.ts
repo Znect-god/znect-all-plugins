@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { REPORT_EXPORT_HELPERS, REVIEWED_JSON_SAVE_HELPER, FULL_RUN_REPORT_HELPER } from "../src/report-export";
 const prepare=runInNewContext(REPORT_EXPORT_HELPERS+"\nprepareAssistantExport;",{TextEncoder}) as (read:(path:string)=>Promise<any>,project:string,connection:string,profile:string,current:()=>boolean)=>Promise<{serialized:string;complete:boolean;bytes:number;runs:number;failed:number;diagnostics:number;diagnosticsOmitted:boolean;notRun:number}>;
 const id="123e4567-e89b-42d3-a456-426614174001",id2="123e4567-e89b-42d3-a456-426614174002";
-const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}]},completeness:{runs_limited:false,events_limited:false}});
+const base=()=>({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id,projectId:"forge",status:"failed",commitMessage:"private commit"},{id:id2,projectId:"forge",status:"failed"}],requested:10,get returned(){return this.items.length;},get failed_count(){return this.items.filter(r=>["failed","failure"].includes(r.status)).length;},diagnostics:[{run_id:id,endpoint:"https://attacker.example"}]},events:{available:true,items:[{secret:"private event"}],requested:20,returned:1,scanned:1},completeness:{runs_limited:false,events_available:true,events_limited:false}});
 const detail=(runId:string)=>({project:{id:"forge"},connection:{id:"circle"},run:{id:runId,projectId:"forge",status:"failed"},diagnostics_summary:{incomplete:false}});
 describe("reviewed handoff export",()=>{
   it("summary contains only allowlisted metadata and never fetches diagnostics",async()=>{
@@ -283,6 +283,44 @@ describe("explicit observed report incompleteness wins over contradictory aggreg
   const result=await prepare(read,"forge","circle","diagnostic",()=>true);
   expect(read).toHaveBeenCalledTimes(3);
   expect(result.complete).toBe(false);expect(JSON.parse(result.serialized).completeness.export_complete).toBe(false);
+ });
+});
+
+
+describe("reviewed export inventory count consistency",()=>{
+ const counts=()=>{const r=base();for(const run of r.runs.items)run.status="success";return r;};
+ const tenRuns=()=>Array.from({length:10},(_,i)=>({id:"123e4567-e89b-42d3-a456-"+String(i+1).padStart(12,"0"),projectId:"forge",status:"success"}));
+ const countCases: [string,(r:ReturnType<typeof counts>)=>any,"run"|"event"][]=[
+  ["run returned mismatch",r=>({...r,runs:{...r.runs,returned:3}}),"run"],
+  ["failed count mismatch",r=>({...r,runs:{...r.runs,failed_count:1}}),"run"],
+  ["wrong requested run limit",r=>({...r,runs:{...r.runs,requested:9}}),"run"],
+  ["missing run count",r=>({...r,runs:{...r.runs,returned:undefined}}),"run"],
+  ["false complete run limit",r=>({...r,runs:{...r.runs,items:tenRuns(),returned:10}}),"run"],
+  ["event returned mismatch",r=>({...r,events:{...r.events,returned:2}}),"event"],
+  ["event scans below returned",r=>({...r,events:{...r.events,scanned:0}}),"event"],
+  ["event scans above requested",r=>({...r,events:{...r.events,scanned:21}}),"event"],
+  ["wrong requested event limit",r=>({...r,events:{...r.events,requested:19}}),"event"],
+  ["false complete event limit",r=>({...r,events:{...r.events,scanned:20}}),"event"],
+  ["missing event rows",r=>({...r,events:{...r.events,items:undefined}}),"event"],
+  ["missing event availability claim",r=>({...r,completeness:{...r.completeness,events_available:undefined}}),"event"]
+ ];
+ for(const [name,mutate,group] of countCases)it("keeps contradictory observed counts but marks export incomplete: "+name,async()=>{
+  const report=mutate(counts()),result=await prepare(async()=>report,"forge","circle","diagnostic",()=>true),data=JSON.parse(result.serialized);
+  expect(result.complete).toBe(false);expect(data.completeness.export_complete).toBe(false);
+  expect(data.completeness.run_counts_consistent).toBe(group!=="run");expect(data.completeness.event_counts_consistent).toBe(group!=="event");
+  expect(data.runs.items).toHaveLength(report.runs.items.length);
+ });
+ it("accepts filtered provider events when returned is less than scanned",async()=>{
+  const r=counts(),result=await prepare(async()=>({...r,events:{...r.events,scanned:19}}),"forge","circle","diagnostic",()=>true),data=JSON.parse(result.serialized);
+  expect(result.complete).toBe(true);expect(data.completeness.run_counts_consistent).toBe(true);expect(data.completeness.event_counts_consistent).toBe(true);
+ });
+ it("retains consistent bounded observations as partial at exact requested limits",async()=>{
+  const r=counts(),result=await prepare(async()=>({...r,runs:{...r.runs,items:tenRuns(),returned:10},events:{...r.events,scanned:20},completeness:{...r.completeness,runs_limited:true,events_limited:true}}),"forge","circle","intelligent",()=>true),data=JSON.parse(result.serialized);
+  expect(result.complete).toBe(false);expect(data.completeness.run_counts_consistent).toBe(true);expect(data.completeness.event_counts_consistent).toBe(true);
+ });
+ it("summary recomputes visible counts and discloses inconsistent source counts",async()=>{
+  const r=counts(),result=await prepare(async()=>({...r,runs:{...r.runs,returned:999}}),"forge","circle","summary",()=>true),data=JSON.parse(result.serialized);
+  expect(data.runs.returned).toBe(2);expect(data.completeness.run_counts_consistent).toBe(false);expect(result.complete).toBe(false);
  });
 });
 

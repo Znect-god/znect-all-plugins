@@ -132,3 +132,55 @@ it("does not report a duration or duration delta for malformed GitHub Actions ob
   expect((await r.json()).result.job_comparison.pairs).toEqual([expect.objectContaining({baseline_duration_ms:null,current_duration_ms:5000,delta_duration_ms:null})]);
  }finally{vi.unstubAllGlobals();}
 });
+
+
+describe("GitHub Actions browser bounded response cancellation (emitted VM code)",()=>{
+ const start=GITHUB_ACTIONS_UI_SCRIPT.indexOf("async function bounded("),end=GITHUB_ACTIONS_UI_SCRIPT.indexOf("async function request(",start);
+ const bounded=runInNewContext(GITHUB_ACTIONS_UI_SCRIPT.slice(start,end)+"\nbounded;",{TextDecoder}) as (r:Response,s:AbortSignal)=>Promise<string>;
+ it("rejects immediately on timeout/disconnect when the transport body stalls",async()=>{
+  const stop=new AbortController();let cancel=0,controller!:ReadableStreamDefaultController<Uint8Array>,pullStarted!:()=>void,releasePull!:()=>void;
+  const ready=new Promise<void>(resolve=>{pullStarted=resolve;}),pending=new Promise<void>(resolve=>{releasePull=resolve;});
+  const body=new ReadableStream<Uint8Array>({start(c){controller=c;},pull(){pullStarted();return pending;},cancel(){cancel++;}},{highWaterMark:0});
+  const settled=bounded(new Response(body),stop.signal).then(result=>result,(error:Error)=>error.message);
+  await ready;stop.abort();let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+   const result=await Promise.race([settled,new Promise(resolve=>{timer=setTimeout(()=>resolve("stalled"),150);})]);
+   expect(result).toBe("GitHub request cancelled.");expect(cancel).toBe(1);
+  }finally{clearTimeout(timer);try{controller.enqueue(new TextEncoder().encode("late"));controller.close();}catch{}releasePull();await settled;}
+ });
+ it("discards a response before first body pull when timeout already expired and preserves valid UTF-8",async()=>{
+  const stop=new AbortController();stop.abort();let cancel=0,pulls=0;
+  const body=new ReadableStream<Uint8Array>({pull(c){pulls++;c.enqueue(new TextEncoder().encode("late"));c.close();},cancel(){cancel++;}},{highWaterMark:0});
+  await expect(bounded(new Response(body),stop.signal)).rejects.toThrow("GitHub request cancelled.");expect(pulls).toBe(0);expect(cancel).toBe(1);
+  expect(await bounded(new Response("Проверено 🌍"),new AbortController().signal)).toBe("Проверено 🌍");
+ });
+});
+
+describe("GitHub failed-job evidence remains coherent with the exact job detail",()=>{
+ it.each(["success","cancelled","unknown-outcome"])("does not classify a changed job as failed evidence: %s",async(conclusion)=>{
+  const calls:string[]=[];
+  const run={id:100,run_attempt:2,workflow_id:5,repository:{id:123,full_name:"Example/Forge"},status:"completed",conclusion:"failure",head_branch:"main"};
+  const job=(id:number,observed="failure")=>({id,run_id:100,run_attempt:2,status:"completed",conclusion:observed,name:"Job "+id,steps:[]});
+  vi.stubGlobal("fetch",async(raw:RequestInfo|URL)=>{
+   const u=new URL(String(raw));calls.push(u.pathname);
+   if(u.hostname==="productionresultssa1.blob.core.windows.net")return new Response(u.pathname.endsWith("/200")?"AssertionError\n":"ERESOLVE\n",{headers:{"content-type":"text/plain"}});
+   if(/\/attempts\/2\/jobs$/.test(u.pathname))return Response.json({total_count:2,jobs:[job(200),job(201)]});
+   if(/\/attempts\/2$/.test(u.pathname))return Response.json(run);
+   const selected=/\/actions\/jobs\/(200|201)(\/logs)?$/.exec(u.pathname);
+   if(selected){const id=Number(selected[1]);return selected[2]?new Response(null,{status:302,headers:{location:"https://productionresultssa1.blob.core.windows.net/log/"+id+"?sig=fixture"}}):Response.json(job(id,id===200?conclusion:"failure"));}
+   if(u.pathname==="/repos/Example/Forge")return Response.json({id:123,full_name:"Example/Forge"});
+   throw Error("Unexpected synthetic provider request");
+  });
+  try{
+   const response=await handleReadOnlyRequest(new Request("https://bridge.example/api/v1/github-actions/runs/gha-run:100:2/diagnostics?"+new URLSearchParams(scope)),env);
+   expect(response.status).toBe(200);
+   const report=(await response.json()).result;
+   expect(report).toMatchObject({failed_jobs_observed:2,failed_jobs_not_inspected:1,unavailable_job_ids:["gha-job:100:2:200"],incomplete:true,inspected_jobs:[{job_id:"gha-job:100:2:201"}]});
+   expect(report.inspected_jobs).toHaveLength(1);
+   expect(report.intelligent_diagnostics.findings).toHaveLength(1);
+   expect(report.intelligent_diagnostics.evidence).toEqual([expect.objectContaining({job_id:"gha-job:100:2:201"})]);
+   expect(calls.some(p=>p.endsWith("/200/logs"))).toBe(false);
+   expect(calls.some(p=>p.endsWith("/201/logs"))).toBe(true);
+  }finally{vi.unstubAllGlobals();}
+ });
+});

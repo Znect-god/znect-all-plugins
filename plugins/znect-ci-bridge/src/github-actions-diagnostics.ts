@@ -20,7 +20,7 @@ async function observe(config:GithubActionsConfig,scope:Scope,id:string,env:Secr
   if(signal.aborted||budget.snapshot().limit_reached)break;
   try{
    const projection=createStreamLogProjection({version:2,view:"tail",maxChars:12000},JSON.stringify(["github-actions-diagnostic",config.repositoryId,scope.projectId,scope.connectionId,id,job.id]),env);
-   const receipt=await reader.consumeJobLog(scope,job.id,chunk=>projection.accept(chunk),LOG_BYTES);
+   const receipt=await reader.consumeJobLog(scope,job.id,chunk=>projection.accept(chunk),LOG_BYTES,true);
    const view=projection.finish(receipt.truncated);
    if(view.view!=="tail"||typeof view.output!=="string"||view.output.length>12000)throw Error("invalid excerpt");
    let text=view.output;

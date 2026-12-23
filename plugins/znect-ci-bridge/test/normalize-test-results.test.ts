@@ -597,3 +597,28 @@ describe("exact JSONL record grammar and decoded Unicode",()=>{
     expect(normalizeJobTestResults({jsonl:raw})).toMatchObject({status:"available",total:1,passed:1,incomplete:false});
   });
 });
+
+describe("ignored JUnit lexical markup must still be well formed",()=>{
+ const report='<testsuite><testcase name="observed-pass"/></testsuite>';
+ it.each([
+  '<!--bad--body-->'+report,
+  '<testsuite><testcase name="observed-pass"/><!--bad---></testsuite>',
+  '<testsuite><!--bad--body--><testcase name="observed-pass"/></testsuite>',
+  '<??>'+report,
+  '<? report?>'+report,
+  '<?report! invalid?>'+report,
+  '<?XML version="1.0"?>'+report,
+  '<?xml nonsense?>'+report,
+  '<?xml encoding="UTF-8" version="1.0"?>'+report,
+  ' <?xml version="1.0"?>'+report,
+  '<?xml version="1.0"?><?xml version="1.0"?>'+report,
+  '<testsuite><testcase name="observed-pass"/><?xml version="1.0"?></testsuite>'
+ ])("does not count a pass from malformed comments or processing instructions: %s",(content)=>{
+  const summary=normalizeJobTestResults({jsonl:'{"name":"independent-failure","result":"failure"}',junitArtifacts:[{content}]});
+  expect(summary).toMatchObject({status:"partial",total:1,failed:1,passed:0,junit_records:0,malformed_junit_reports:1,incomplete:true});
+ });
+ it("keeps valid comment/PI contents out of test outcomes, including XML declarations and Unicode PI names",()=>{
+  const content='\uFEFF<?xml version = "1.0" encoding="UTF-8" standalone = \'yes\' ?><?report note?><testsuite><?résultat actual?><testcase name="observed-pass"><!--single-hyphen <failure/>--><?report <error/> ?></testcase></testsuite><!--end-->';
+  expect(normalizeJobTestResults({junitArtifacts:[{content}]})).toMatchObject({status:"available",total:1,passed:1,failed:0,malformed_junit_reports:0,incomplete:false});
+ });
+});

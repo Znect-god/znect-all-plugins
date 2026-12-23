@@ -112,21 +112,27 @@ async function pagedDescriptor(metadata,path,scope,route,pin){
    candidates.push(candidate);
   }
   if(c.next_offset===null){
-   if(pin){
-    if(rows.some(a=>Object.keys(a).some(k=>!["id","path","size","execution"].includes(k))))deny("artifact_catalog_pin_mismatch");
-    const sorted=[...rows].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:(a.execution??-1)-(b.execution??-1)||(a.id<b.id?-1:a.id>b.id?1:0));
-    if(sorted.some((a,i)=>a!==rows[i]))deny("artifact_catalog_pin_mismatch");
-    const safe=rows.map(a=>({id:a.id,path:a.path,...(a.size===undefined?{}:{size:a.size}),...(a.execution===undefined?{}:{execution:a.execution})})),counts=new Map(),exactCounts=new Map();
-    const coordinate=a=>JSON.stringify([a.path,a.execution??null]);
-    for(const a of safe){counts.set(a.path,(counts.get(a.path)??0)+1);const k=coordinate(a);exactCounts.set(k,(exactCounts.get(k)??0)+1);}
-    const eligible=a=>(a.size===undefined||a.size<=MAX)&&(a.execution===undefined?counts.get(a.path)===1:exactCounts.get(coordinate(a))===1);
-    const projection=safe.map(a=>[a,eligible(a)]);
-    const digest=descriptors=>createHash("sha256").update(JSON.stringify(["artifact-catalog-v2",scope.projectId,scope.connectionId,scope.jobId,true,safe.length,descriptors,projection])).digest("hex");
-    if(digest(true)!==prior.snapshot||digest(false)!==pin.snapshot)deny("artifact_catalog_pin_mismatch");
-    const expected=safe.filter(eligible).map(a=>[a.path,a.execution??null,a.size??null]);
-    const actual=candidates.map(a=>[a.artifact_path,a.execution,a.size_bytes]);
-    if(JSON.stringify(actual)!==JSON.stringify(expected))deny("artifact_catalog_pin_mismatch");
-   }
+   // Validate the catalog projection for ordinary downloads too. A stable
+   // snapshot across pages is not proof that it binds the observed inventory.
+   const integrityError=pin?"artifact_catalog_pin_mismatch":"artifact_catalog_integrity";
+   if(rows.some(a=>Object.keys(a).some(k=>!["id","path","size","execution"].includes(k))))deny(integrityError);
+   const sorted=[...rows].sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:(a.execution??-1)-(b.execution??-1)||(a.id<b.id?-1:a.id>b.id?1:0));
+   if(sorted.some((a,i)=>a!==rows[i]))deny(integrityError);
+   const safe=rows.map(a=>({id:a.id,path:a.path,...(a.size===undefined?{}:{size:a.size}),...(a.execution===undefined?{}:{execution:a.execution})})),counts=new Map(),exactCounts=new Map();
+   const coordinate=a=>JSON.stringify([a.path,a.execution??null]);
+   for(const a of safe){counts.set(a.path,(counts.get(a.path)??0)+1);const k=coordinate(a);exactCounts.set(k,(exactCounts.get(k)??0)+1);}
+   const visiblyEligible=a=>(a.size===undefined||a.size<=MAX)&&(a.execution===undefined?counts.get(a.path)===1:exactCounts.get(coordinate(a))===1);
+   const descriptor=a=>[a.path,a.execution??null,a.size??null];
+   const actual=candidates.map(a=>[a.artifact_path,a.execution,a.size_bytes]),present=new Set(actual.map(a=>JSON.stringify(a)));
+   // Excluded provider rows may make an otherwise unique visible row
+   // ineligible. We cannot infer hidden counts; verify exactly the visible
+   // eligibility flags supplied by the descriptors and the producer digest.
+   // With no exclusions, the entire descriptor projection is derivable.
+   const expected=safe.filter(a=>visiblyEligible(a)&&(prior.excluded_rows===0||present.has(JSON.stringify(descriptor(a))))).map(descriptor);
+   if(JSON.stringify(actual)!==JSON.stringify(expected))deny(integrityError);
+   const projection=safe.map(a=>[a,present.has(JSON.stringify(descriptor(a)))]);
+   const digest=descriptors=>createHash("sha256").update(JSON.stringify(["artifact-catalog-v2",scope.projectId,scope.connectionId,scope.jobId,true,prior.source_observed_rows,descriptors,projection])).digest("hex");
+   if(digest(true)!==prior.snapshot||pin&&digest(false)!==pin.snapshot)deny(integrityError);
    return exactDescriptor(rows,candidates,scope,pin);
   }
   offset=c.next_offset;

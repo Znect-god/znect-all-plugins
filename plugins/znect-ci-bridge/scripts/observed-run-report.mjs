@@ -44,7 +44,7 @@ const canonical=x=>Array.isArray(x)?"["+x.map(canonical).join(",")+"]":rec(x)?"{
 export async function collectObservedRun({scope:scopeBase,selected,read,active,knownSecrets=[],readWholeLog,evidenceOnly=false,large=false,expectedRevision,expectedBranch,limits={jobs:12,actions:12,requests:40}}){
  need(large?(evidenceOnly||typeof readWholeLog==="function"):(!evidenceOnly&&!readWholeLog),"sealed_report_transport_unavailable");
  const {project_id:projectId,connection_id:connectionId,run_id:runId}=scopeBase??{};
- need(scopeBase?.provider==="circleci"&&typeof projectId==="string"&&typeof connectionId==="string"&&uuid(runId)&&selected?.id===runId&&selected.providerPhase==="ended"&&(expectedRevision===undefined||hex(expectedRevision,40)&&selected.commitSha===expectedRevision)&&(expectedBranch===undefined||selected.branch===expectedBranch),"sealed_run_identity");
+ need(scopeBase?.provider==="circleci"&&typeof projectId==="string"&&typeof connectionId==="string"&&uuid(runId)&&selected?.id===runId&&selected.providerPhase==="ended"&&(selected.branch==null||typeof selected.branch==="string"&&selected.branch.isWellFormed())&&(expectedRevision===undefined||hex(expectedRevision,40)&&selected.commitSha===expectedRevision)&&(expectedBranch===undefined||selected.branch===expectedBranch),"sealed_run_identity");
  need(integer(limits.jobs,1,40)&&integer(limits.actions,1,100)&&integer(limits.requests,1,256),"sealed_report_budget");
  let calls=0,totalBytes=0;
  const readSafe=async(path,params={})=>{
@@ -67,7 +67,7 @@ export async function collectObservedRun({scope:scopeBase,selected,read,active,k
  let actions=0,streams=0;
  for(const j of jobs){
   const detail=await scoped(j,""),v=detail.job;
-  need(v?.id===j.job_id&&v.projectId===projectId&&v.workflowId===j.workflow_id&&(v.runId===undefined||v.runId===runId)&&Array.isArray(v.steps)&&v.steps.length>0&&typeof v.status==="string","sealed_job_identity");
+  need(v?.id===j.job_id&&v.projectId===projectId&&v.workflowId===j.workflow_id&&(v.runId===undefined||v.runId===runId)&&Array.isArray(v.steps)&&v.steps.length>0&&typeof v.status==="string"&&v.status.isWellFormed(),"sealed_job_identity");
   // An explicitly incomplete parallel execution inventory cannot support
   // a complete report, even though its populated rows expose usable logs.
   need(v.stepsInventoryIncomplete===undefined||v.stepsInventoryIncomplete===false,"sealed_step_inventory");
@@ -159,13 +159,13 @@ export function verifyExportedRunReport(report,{origin,projectId,connectionId,ru
  need(shape(r,["schema_version","kind","report_scope","project_id","connection_id","run_id","run_status","requested_recipe_sha","requested_source_sha","source_execution_verified","workflow_inventory_verified","step_inventory_verified","provider_full_log_verified","artifact_contents_verified","acceptance_verified","execution_authorized","core_write_authorized","status","stop_reason","jobs","coverage","report_transport","observed_revision","observed_branch","independent_revision_verified","provider_requests","provider_source_bytes"])&&r.schema_version===1&&r.kind==="circleci_observed_report"&&r.report_transport==="authorized_web_report_v1"&&r.status==="observed_collection_complete"&&r.stop_reason===null&&r.project_id===projectId&&r.connection_id===connectionId&&r.run_id===runId&&["success","succeeded","failed","failure","canceled","cancelled","not_run"].includes(r.run_status),bad);
  need(rec(s)&&Object.keys(s).sort().join(",")==="bridge_origin,connection_id,observed_jobs,project_id,provider,run_id,schema_version"&&s.schema_version===1&&s.bridge_origin===origin&&s.provider==="circleci"&&s.project_id===projectId&&s.connection_id===connectionId&&s.run_id===runId,bad);
  need(r.workflow_inventory_verified===true&&["source_execution_verified","step_inventory_verified","provider_full_log_verified","artifact_contents_verified","acceptance_verified","execution_authorized","core_write_authorized","independent_revision_verified"].every(k=>r[k]===false)&&r.requested_source_sha===null&&r.requested_recipe_sha===null,bad);
- need(integer(r.provider_requests,1,40)&&integer(r.provider_source_bytes,0,Math.min(maxSourceBytes,32*1024*1024))&&(r.observed_revision===null||typeof r.observed_revision==="string"&&/^[a-f0-9]{7,40}$/.test(r.observed_revision))&&(r.observed_branch===null||typeof r.observed_branch==="string"),bad);
+ need(integer(r.provider_requests,1,40)&&integer(r.provider_source_bytes,1,Math.min(maxSourceBytes,32*1024*1024))&&(r.observed_revision===null||typeof r.observed_revision==="string"&&/^[a-f0-9]{7,40}$/.test(r.observed_revision))&&(r.observed_branch===null||typeof r.observed_branch==="string"&&r.observed_branch.isWellFormed()),bad);
  need(Array.isArray(s.observed_jobs)&&Array.isArray(r.jobs)&&integer(r.jobs.length,1,40)&&s.observed_jobs.length===r.jobs.length&&shape(v,["jobs_observed","jobs_read","actions_observed","streams_read","attempted_bridge_requests"])&&integer(v.attempted_bridge_requests,1,40)&&v.jobs_observed===r.jobs.length&&v.jobs_read===r.jobs.length,bad);
  const jobIds=new Set(),workflowIds=new Set();let actions=0,streams=0,normalized=0,logicalRequests=1; // One run inventory.
  const text=x=>{need(typeof x==="string"&&x.isWellFormed(),bad);normalized+=Buffer.byteLength(x);need(normalized<=25*1024*1024,bad);return x;};
  for(let i=0;i<r.jobs.length;i++){
   const j=r.jobs[i],pin=s.observed_jobs[i];
-  need(shape(j,["id","workflowId","status","steps_observed","actions","tests","artifacts"])&&rec(pin)&&Object.keys(pin).sort().join(",")==="job_id,workflow_id"&&uuid(j.id)&&uuid(j.workflowId)&&pin.job_id===j.id&&pin.workflow_id===j.workflowId&&!jobIds.has(j.id)&&(i===0||s.observed_jobs[i-1].job_id.localeCompare(j.id)<0)&&typeof j.status==="string"&&j.steps_observed===true&&Array.isArray(j.actions)&&j.actions.length>0,bad);
+  need(shape(j,["id","workflowId","status","steps_observed","actions","tests","artifacts"])&&rec(pin)&&Object.keys(pin).sort().join(",")==="job_id,workflow_id"&&uuid(j.id)&&uuid(j.workflowId)&&pin.job_id===j.id&&pin.workflow_id===j.workflowId&&!jobIds.has(j.id)&&(i===0||s.observed_jobs[i-1].job_id.localeCompare(j.id)<0)&&typeof j.status==="string"&&j.status.isWellFormed()&&j.steps_observed===true&&Array.isArray(j.actions)&&j.actions.length>0,bad);
   jobIds.add(j.id);workflowIds.add(j.workflowId);need(workflowIds.size<=10,bad);logicalRequests+=2; // One detail + one test request.
   const coords=new Set();
   for(const a of j.actions){
@@ -192,6 +192,13 @@ export function verifyExportedRunReport(report,{origin,projectId,connectionId,ru
   need(canonical(safe)===canonical(sorted)&&sha(JSON.stringify(["artifact-catalog-v2",projectId,connectionId,j.id,true,safe.length,false,safe.map(e=>[e,(e.size===undefined||e.size<=3000000000)&&(e.execution!==undefined||safe.filter(b=>b.path===e.path).length===1)])]))===a.catalog_snapshot,bad);
  }
  need(v.actions_observed===actions&&v.streams_read===streams&&v.attempted_bridge_requests===logicalRequests,bad);
+ // The current one-pass CircleCI exporter has one shared adapter. Its
+ // logical run inventory requires at least project resolution, run lookup,
+ // workflow list and one job list per workflow. Every detail/tests/stream/
+ // catalog-page read requires at least one further provider request.
+ // Empty workflows, pagination, retries and compatibility corroboration
+ // may add requests: this is only an independently derivable lower bound.
+ need(r.provider_requests>=logicalRequests+2+workflowIds.size,bad);
  // Reject token echo even if JSON escaped the credential in the wire bytes.
  const clean=x=>typeof x==="string"?!x.includes(token):Array.isArray(x)?x.every(clean):rec(x)?Object.entries(x).every(([k,y])=>clean(k)&&clean(y)):true;
  need(typeof token==="string"&&token.length>0&&clean(r),"credential_echo");

@@ -138,23 +138,34 @@ test("Web credential accidentally used as URL scope or host is rejected before t
 
 test("forbidden credential-like artifact filenames remain denied before transport",async()=>{const f=fixture(cc),s=sink();await assert.rejects(run({...cc,artifactPath:"reports/"+token+".bin"},f,s,{expectedSha256:digest}),{code:"invalid_scope"});assert.equal(f.calls.length,0);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);});
 
-function pagedFixture({change=false,unverified=false,duplicate=false,wrongCandidate=false,throttle=false}={}){
- const calls=[],rows=Array.from({length:121},(_,i)=>({id:"row-"+i,path:i===120?cc.artifactPath:"build/file-"+i+".zip",execution:0,size:i===120?bytes.length:1}));
+function pagedFixture({change=false,unverified=false,duplicate=false,wrongCandidate=false,throttle=false,falseSnapshot=false,tamperRow=false,missingCandidate=false,unsorted=false,duplicateCandidate=false,excluded=false}={}){
+ const calls=[],rows=Array.from({length:121},(_,i)=>({id:"row-"+i,path:i===120?cc.artifactPath:"build/file-"+String(i).padStart(3,"0")+".zip",size:i===120?bytes.length:1,execution:0}));
+ if(unsorted)[rows[0],rows[1]]=[rows[1],rows[0]];
+ // Model the producer's projection exactly. The excluded case represents
+ // one hidden duplicate of the first row's path/execution, so that visible
+ // row is not a descriptor candidate; the ordinary target remains eligible.
+ const eligible=row=>!(excluded||missingCandidate)||row.id!=="row-0";
+ const sourceTotal=rows.length+(excluded?1:0);
+ const catalogDigest=descriptors=>createHash("sha256").update(JSON.stringify(["artifact-catalog-v2",cc.projectId,cc.connectionId,cc.jobId,!unverified,sourceTotal,descriptors,rows.map(row=>[row,!unverified&&eligible(row)])])).digest("hex");
+ const snapshot=falseSnapshot?"a".repeat(64):catalogDigest(true);
+ const pin={artifact_id:"row-120",size_bytes:bytes.length,snapshot:catalogDigest(false)};
  const cap={service:"znect-ci-bridge",product_version:"2.0.0",active_mode:"standard",client_authentication:"verified_for_this_request",permissions:"read-only",artifact_download:{format:"opaque-binary-v1",method:"GET",route:"/api/v1/jobs/{job_id}/artifact-download",max_bytes:3000000000,credentials_in_url:false},diagnostic_protocol:{artifact_catalog_versions:[1,2],artifact_catalog_v2:{max_observed_rows:1000,max_page_rows:40,stateless_refetch:true,snapshot_required_for_continuation:true}}};
  const json=x=>Response.json(x);
- return {calls,fetcher:async(url,init)=>{
+ return {calls,pin,fetcher:async(url,init)=>{
   const u=new URL(url);assert.equal(u.origin,origin);assert.equal(init.method,"GET");assert.equal(init.headers.Authorization,"Bearer "+token);calls.push(u.pathname);
   if(u.pathname==="/api/v1/bridge")return json(cap);
   const base="/api/v1/jobs/"+cc.jobId;
   if(u.pathname===base+"/artifact-download")return new Response(bytes,{headers:{"content-type":"application/octet-stream","content-length":String(bytes.length),"x-znect-artifact-size":String(bytes.length)}});
   assert.equal(u.pathname,base+"/artifacts");assert.equal(u.searchParams.get("catalog_version"),"2");assert.equal(u.searchParams.get("catalog_limit"),"40");
   assert.equal(u.searchParams.get("project_id"),cc.projectId);assert.equal(u.searchParams.get("connection_id"),cc.connectionId);assert.equal(u.searchParams.get("download_info"),"descriptor-v1");
-  const offset=Number(u.searchParams.get("catalog_offset"));assert.equal(u.searchParams.get("catalog_snapshot"),offset?"a".repeat(64):null);
+  const offset=Number(u.searchParams.get("catalog_offset"));assert.equal(u.searchParams.get("catalog_snapshot"),offset?snapshot:null);
   if(offset&&throttle)return new Response("private", {status:429,headers:{"retry-after":"17"}});
   const data=rows.slice(offset,offset+40),end=offset+data.length;
   if(duplicate&&offset===40)data[0]={...data[0],id:"row-0"};
-  const candidates=end===121?[{artifact_path:wrongCandidate?"build/other.zip":cc.artifactPath,execution:0,size_bytes:bytes.length}]:[];
-  return json({project_id:cc.projectId,connection_id:cc.connectionId,job_id:cc.jobId,read_only:true,data_trust:"untrusted_ci_output",artifacts:data,artifact_catalog:{format:"artifact-catalog-v2",snapshot:change&&offset?"b".repeat(64):"a".repeat(64),offset,end_offset:end,next_offset:end<121?end:null,page_limit:40,observed_total:121,source_observed_rows:121,excluded_rows:0,coverage:unverified?"provider_response_observed":"provider_pagination_end_observed",provider_pagination_verified:!unverified,provider_catalog_complete:false,stateless_refetch:true,selection_authority:false},artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",availability:"not_checked",catalog_completeness:"not_verified",requires_separately_verified_web_access:true,raw_binary_in_mcp:false,candidates}});
+  if(tamperRow&&offset===40)data[0]={...data[0],size:99};
+  const candidates=data.filter(row=>!unverified&&eligible(row)).map(row=>({artifact_path:wrongCandidate&&row.path===cc.artifactPath?"build/other.zip":row.path,execution:row.execution,size_bytes:row.size}));
+  if(duplicateCandidate&&offset===40)candidates[1]=candidates[0];
+  return json({project_id:cc.projectId,connection_id:cc.connectionId,job_id:cc.jobId,read_only:true,data_trust:"untrusted_ci_output",artifacts:data,artifact_catalog:{format:"artifact-catalog-v2",snapshot:change&&offset?"b".repeat(64):snapshot,offset,end_offset:end,next_offset:end<121?end:null,page_limit:40,observed_total:121,source_observed_rows:sourceTotal,excluded_rows:excluded?1:0,coverage:unverified?"provider_response_observed":"provider_pagination_end_observed",provider_pagination_verified:!unverified,provider_catalog_complete:false,stateless_refetch:true,selection_authority:false},artifact_transfer:{format:"descriptor-v1",method:"GET",route_template:"/api/v1/jobs/{job_id}/artifact-download",availability:"not_checked",catalog_completeness:"not_verified",requires_separately_verified_web_access:true,raw_binary_in_mcp:false,candidates}});
  }};
 }
 test("CLI negotiates catalog v2 and finds exact artifact on fourth page",async()=>{
@@ -167,9 +178,34 @@ for(const [name,opts,code,calls] of [
  ["duplicate resource across pages",{duplicate:true},"invalid_catalog_page",3],
  ["candidate not in its page",{wrongCandidate:true},"invalid_descriptor",5],
  ["throttled continuation",{throttle:true},"rate_limited",3],
+ ["stable but false snapshot",{falseSnapshot:true},"artifact_catalog_integrity",5],
+ ["non-target row tampered",{tamperRow:true},"artifact_catalog_integrity",5],
+ ["omitted eligible descriptor with recomputed digest",{missingCandidate:true},"artifact_catalog_integrity",5],
+ ["out-of-order rows with recomputed digest",{unsorted:true},"artifact_catalog_integrity",5],
+ ["duplicate non-target descriptor",{duplicateCandidate:true},"artifact_catalog_integrity",5],
 ])test("CLI paged catalog rejects "+name+" without publishing",async()=>{
  const f=pagedFixture(opts),s=sink();await assert.rejects(run(cc,f,s,{expectedSha256:digest}),{code});
  assert.equal(f.calls.length,calls);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);assert(!f.calls.some(p=>p.endsWith("/artifact-download")));
+});
+
+test("CLI checks both independent pinned snapshot domains and keeps excluded rows unverified",async()=>{
+ const good=pagedFixture(),s=sink();
+ const receipt=await run(cc,good,s,{expectedSha256:digest,expectedCircleCiCatalog:good.pin});
+ assert.equal(receipt.catalog_snapshot,good.pin.snapshot);assert.equal(receipt.artifact_id,"row-120");assert.deepEqual(s.state().published,bytes);
+ const mismatch=pagedFixture(),bad=sink();
+ await assert.rejects(run(cc,mismatch,bad,{expectedSha256:digest,expectedCircleCiCatalog:{...mismatch.pin,snapshot:"0".repeat(64)}}),{code:"artifact_catalog_pin_mismatch"});
+ assert.equal(mismatch.calls.length,5);assert.equal(bad.state().published,null);
+ const excluded=pagedFixture({excluded:true}),out=sink();
+ await assert.rejects(run(cc,excluded,out,{expectedSha256:digest,expectedCircleCiCatalog:excluded.pin}),{code:"artifact_catalog_pin_mismatch"});
+ assert.equal(excluded.calls.length,2);assert.equal(out.state().published,null);
+});
+
+test("CLI verifies the visible projection even when provider rows were excluded",async()=>{
+ const f=pagedFixture({excluded:true}),s=sink(),r=await run(cc,f,s,{expectedSha256:digest});
+ assert.equal(r.digest_verified,true);assert.deepEqual(s.state().published,bytes);assert.equal(f.calls.length,6);
+ const bad=pagedFixture({excluded:true,falseSnapshot:true}),out=sink();
+ await assert.rejects(run(cc,bad,out,{expectedSha256:digest}),{code:"artifact_catalog_integrity"});
+ assert.equal(bad.calls.length,5);assert.equal(out.state().published,null);assert.equal(out.state().aborts,1);
 });
 
 for(const [name,scope,alter] of [

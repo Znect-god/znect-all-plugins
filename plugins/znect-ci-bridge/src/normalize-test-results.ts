@@ -211,6 +211,13 @@ function findXmlTagEnd(source: string, start: number): number {
 const XML_SPACE = /[ \t\r\n]/;
 const NON_XML_SPACE = /[^ \t\r\n]/;
 
+// Processing instructions and the declaration may be ignored as JUnit
+// records, but malformed lexical markup invalidates the XML document.
+// XML 1.0 NameStartChar / NameChar are independent of JS identifier rules.
+const XML_PI_TARGET = /^[:A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}][:\-\.0-9A-Z_a-z\u00b7\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0300-\u036f\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u203f-\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}]*$/u;
+const XML_DECLARATION = /^xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:"1\.0"|'1\.0')(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(?:"[A-Za-z][A-Za-z0-9._-]*"|'[A-Za-z][A-Za-z0-9._-]*'))?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(?:"(?:yes|no)"|'(?:yes|no)'))?[ \t\r\n]*$/;
+
+
 function parseXmlAttributes(source: string): Record<string, string> {
   const attributes: Record<string, string> = {};
   let index = 0;
@@ -251,7 +258,8 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
   let tokens = 0;
   // A single leading Unicode BOM may precede the document, never other
   // non-XML-space separators between or after markup.
-  let index = content.startsWith("\uFEFF") ? 1 : 0;
+  const documentStart = content.startsWith("\uFEFF") ? 1 : 0;
+  let index = documentStart;
   let rootSeen = false;
   let rootClosed = false;
   type ObservedCase = { name: string; classname: string; file: string; status: NormalizedTestStatus; failureObserved: boolean; errorObserved: boolean };
@@ -320,6 +328,8 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
       if (content.startsWith("<!--", index)) {
         const end = content.indexOf("-->", index + 4);
         if (end < 0) throw new Error("Unterminated XML comment.");
+        const comment = content.slice(index + 4, end);
+        if (comment.includes("--") || comment.endsWith("-")) throw new Error("Malformed XML comment.");
         index = end + 3;
         continue;
       }
@@ -333,6 +343,13 @@ function parseJunitXml(content: string, execution?: number): ParsedTests {
       if (content.startsWith("<?", index)) {
         const end = content.indexOf("?>", index + 2);
         if (end < 0) throw new Error("Unterminated XML processing instruction.");
+        const instruction = content.slice(index + 2, end);
+        const target = instruction.split(XML_SPACE, 1)[0];
+        if (!XML_PI_TARGET.test(target)) throw new Error("Invalid XML processing instruction target.");
+        if (target.toLowerCase() === "xml" &&
+            (index !== documentStart || !XML_DECLARATION.test(instruction))) {
+          throw new Error("Malformed or misplaced XML declaration.");
+        }
         index = end + 2;
         continue;
       }

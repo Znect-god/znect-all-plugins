@@ -233,7 +233,10 @@ function mapJobSteps(attrs: Record<string, unknown>, verifiedSingleExecution = f
   // discloses a positive parallelism count. Keep the populated observations.
   const parallelism=attrs.parallelism;
   const declared=typeof parallelism==="number"&&Number.isSafeInteger(parallelism)&&parallelism>0;
-  const incomplete=result.length!==executions.length||
+  // An absent/null count is an unknown legacy observation; a non-null
+  // malformed declaration cannot be treated as if it was never supplied.
+  const invalidDeclaration=parallelism!==undefined&&parallelism!==null&&!declared;
+  const incomplete=result.length!==executions.length||invalidDeclaration||
     (declared&&(executions.length!==parallelism||executions.some(e=>e.index>=parallelism)));
   return {steps:result,incomplete};
 }

@@ -203,20 +203,30 @@ async function streamArtifactToSink(response,length,signal,sink,progress){
   if(signal.aborted)throw Error("Artifact download cancelled.");
   if(response.body){
    reader=response.body.getReader();
+   // A stalled body reader may not observe its fetch signal. Abort the
+   // pending read promptly, then let the existing staging cleanup run.
+   var readNext=()=>new Promise((resolve,reject)=>{
+    var stop=()=>{signal.removeEventListener("abort",stop);reject(Error("Artifact download cancelled."));};
+    if(signal.aborted){stop();return;}
+    signal.addEventListener("abort",stop,{once:true});
+    try{reader.read().then(part=>{signal.removeEventListener("abort",stop);resolve(part);},error=>{signal.removeEventListener("abort",stop);reject(error);});}
+    catch(error){signal.removeEventListener("abort",stop);reject(error);}
+   });
    for(;;){
     if(signal.aborted)throw Error("Artifact download cancelled.");
-    var chunk=await reader.read();
+    var chunk=await readNext();
     if(signal.aborted)throw Error("Artifact download cancelled.");
     if(chunk.done)break;
     if(!ArrayBuffer.isView(chunk.value)||chunk.value.BYTES_PER_ELEMENT!==1||chunk.value.byteLength>length-received)throw Error("Invalid binary response.");
     await sink.write(chunk.value);
+    if(signal.aborted)throw Error("Artifact download cancelled.");
     received+=chunk.value.byteLength;progress(received,length);
    }
   }
   if(signal.aborted||received!==length)throw Error("Incomplete artifact download.");
   await sink.close();committed=true;
  }finally{
-  if(!committed){try{void reader?.cancel().catch(()=>{});}catch{}try{await sink.abort();}catch{}}
+  if(!committed){try{void (reader?reader.cancel():response.body?.cancel())?.catch(()=>{});}catch{}try{await sink.abort();}catch{}}
   try{reader?.releaseLock();}catch{}
  }
 }

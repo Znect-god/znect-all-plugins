@@ -56,8 +56,22 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
       }
     }
   }
-  var complete=report.response_truncated!==true&&report.completeness.runs_limited===false&&
-    report.completeness.events_limited===false&&report.events?.available===true&&report.completeness.events_available!==false&&
+  // The endpoint has fixed request limits (10 runs, 20 scanned events).
+  // Reconcile returned/failed/scanned counts and limit flags with the actual
+  // rows; a partial or contradictory observation cannot become a complete
+  // export merely because its aggregate completeness flags were false.
+  var runCountsConsistent=report.runs.requested===10&&report.runs.returned===items.length&&
+    report.runs.failed_count===failed.length&&report.completeness.runs_limited===(items.length===10);
+  var events=report.events;
+  // Events are filtered by connection after scanning the project store.
+  // Therefore returned can be less than scanned, but never greater.
+  var eventCountsConsistent=record(events)&&typeof events.available==="boolean"&&events.requested===20&&
+    Array.isArray(events.items)&&events.returned===events.items.length&&Number.isSafeInteger(events.scanned)&&
+    events.scanned>=events.returned&&events.scanned<=20&&(events.available||events.scanned===0)&&
+    report.completeness.events_available===events.available&&
+    report.completeness.events_limited===(events.available&&events.scanned===20);
+  var complete=report.response_truncated!==true&&runCountsConsistent&&eventCountsConsistent&&report.completeness.runs_limited===false&&
+    report.completeness.events_limited===false&&events.available===true&&
     report.network_budget?.limit_reached!==true&&report.network_budget?.upstream_rate_limited!==true;
   var handoff={mode:"user_reviewed_json_attachment",automatic_api_access:false,mcp_required:false,
     bearer_token_included:false,test_summary_count_scope:"observed_records"};
@@ -68,7 +82,7 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
       ...(typeof r.createdAt==="string"&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(r.createdAt)?{createdAt:r.createdAt}:{})};});
     report={service:"znect-ci-bridge",report_version:1,data_trust:"untrusted_ci_output",provider:"circleci",permissions:"read-only",
       project:{id:projectId},connection:{id:connectionId},runs:{items:safeRuns,returned:safeRuns.length,failed_count:failed.length,not_run_count:notRunCount,unclassified_status_count:unclassifiedStatusCount},
-      completeness:{runs_limited:report.completeness.runs_limited!==false,events_available:false,events_omitted:true,diagnostics_omitted:true,diagnostics_scope:"none",not_run_diagnostics_omitted:notRunCount,unclassified_status_count:unclassifiedStatusCount,export_complete:false}};
+      completeness:{runs_limited:report.completeness.runs_limited!==false,run_counts_consistent:runCountsConsistent,events_available:false,events_omitted:true,diagnostics_omitted:true,diagnostics_scope:"none",not_run_diagnostics_omitted:notRunCount,unclassified_status_count:unclassifiedStatusCount,export_complete:false}};
   }else{
     report.diagnostics=diagnostics;
     // This profile deliberately fetches failed-run diagnostics only. A
@@ -77,6 +91,8 @@ async function prepareAssistantExport(read,projectId,connectionId,profile,isCurr
     report.runs.not_run_count=notRunCount;
     report.runs.unclassified_status_count=unclassifiedStatusCount;
     report.completeness.unclassified_status_count=unclassifiedStatusCount;
+    report.completeness.run_counts_consistent=runCountsConsistent;
+    report.completeness.event_counts_consistent=eventCountsConsistent;
     report.completeness.diagnostics_scope="failed_runs_only";
     report.completeness.not_run_diagnostics_omitted=notRunCount;
     var returned=diagnostics.filter(function(item){return !!item.report;}).length;

@@ -112,7 +112,27 @@ async function reportFixture({large=false,mode="ok"}={}){
  if(mode==="under-count")report.coverage.attempted_bridge_requests=1;
  if(mode==="over-count")report.coverage.attempted_bridge_requests++;
  if(mode==="source-budget")report.provider_source_bytes=31*1024*1024;
+ // The current exporter must make distinct provider calls for project,
+ // run and workflow inventory, and list jobs in each observed workflow.
+ // The logical Bridge request count already includes each job detail,
+ // tests, stream and artifact catalog page.
+ if(mode==="provider-under-count")report.provider_requests=report.coverage.attempted_bridge_requests+2;
+ if(mode==="provider-exact-floor")report.provider_requests=report.coverage.attempted_bridge_requests+3;
+ if(mode==="provider-zero-bytes")report.provider_source_bytes=0;
+ if(mode==="provider-workflow-under-count"||mode==="provider-workflow-floor"){
+  const newWorkflow=uid(20),job=report.jobs[1];
+  job.workflowId=newWorkflow;report.report_scope.observed_jobs[1].workflow_id=newWorkflow;
+  for(const entry of job.artifacts.entries)entry.workflow_id=newWorkflow;
+  report.provider_requests=report.coverage.attempted_bridge_requests+(mode==="provider-workflow-floor"?4:3);
+ }
  if(mode==="token")report.observed_branch=f.token;
+ // Valid UTF-8 bytes and a recomputed wire digest may still encode malformed
+ // Unicode through JSON escapes. The actual exporter rejects these strings.
+ if(mode==="branch-high-surrogate")report.observed_branch="feature/\ud800";
+ if(mode==="branch-low-surrogate")report.observed_branch="feature/\udfff";
+ if(mode==="job-status-high-surrogate")report.jobs[0].status="failed\ud800";
+ if(mode==="job-status-low-surrogate")report.jobs[0].status="failed\udfff";
+ if(mode==="metadata-unicode"){report.observed_branch="feature/時計-😀";report.jobs[0].status="unknown-😀";}
  if(mode==="raw-control"){
   const l=report.jobs[0].actions[0].streams[0],job=report.jobs[0],a=job.actions[0],key=JSON.stringify([f.scope.projectId,f.scope.connectionId,job.id,a.step,a.execution,l.stream]);
   l.text="log\u001b[31mERROR\rhidden\u0085\n";l.observed_utf16_units=l.text.length;l.sha256=hash(l.text);l.snapshot=hash("cibridge-log-v2\0"+JSON.stringify(key)+"\0"+l.text+"\0"+"0");
@@ -151,6 +171,14 @@ for(const [mode,pattern] of [["scope","report_content_integrity"],["stream","rep
 
 for(const mode of ["extra-report","extra-coverage","extra-job","extra-action","extra-stream","extra-tests","extra-catalog","extra-artifact"])test("single report rejects unvalidated members: "+mode,async()=>{
  const x=await reportFixture({mode});await assert.rejects(x.collect(),/report_content_integrity/);assert.equal(x.calls.length,1);
+});
+
+for(const mode of ["provider-under-count","provider-zero-bytes","provider-workflow-under-count"])test("single report rejects impossible provider accounting: "+mode,async()=>{
+ const x=await reportFixture({mode});await assert.rejects(x.collect(),/report_content_integrity/);assert.equal(x.calls.length,1);
+});
+for(const mode of ["provider-exact-floor","provider-workflow-floor"])test("single report allows conservative provider accounting lower bound: "+mode,async()=>{
+ const x=await reportFixture({mode}),r=await x.collect();
+ assert.equal(r.provider_requests,x.report.provider_requests);assert.equal(r.provider_source_bytes,x.report.provider_source_bytes);assert.equal(x.calls.length,1);
 });
 
 // Hostnames are case-folded by URL parsing. A mixed-case Web credential
@@ -386,4 +414,54 @@ test("rejects repeated decoded status members in a correctly length-bound and ha
  const x=await reportFixture({mode:"wire-duplicate-status"});
  await assert.rejects(x.collect(),{code:"invalid_response_json"});
  assert.equal(x.calls.length,1);
+});
+
+for(const mode of ["branch-high-surrogate","branch-low-surrogate","job-status-high-surrogate","job-status-low-surrogate"])test("single report rejects malformed UTF-16 metadata: "+mode,async()=>{
+ const x=await reportFixture({mode});await assert.rejects(x.collect(),/report_content_integrity/);assert.equal(x.calls.length,1);
+});
+test("single report preserves well-formed supplementary metadata and unknown job status",async()=>{
+ const x=await reportFixture({mode:"metadata-unicode"}),r=await x.collect();
+ assert.equal(r.observed_branch,"feature/時計-😀");assert.equal(r.jobs[0].status,"unknown-😀");assert.equal(x.calls.length,1);
+});
+
+function compatibleMetadataFixture(patchRun,patchJob){
+ const f=fixture();
+ const fetcher=async(url,options)=>{
+  const response=await f.fetcher(url,options),path=new URL(url).pathname;
+  if(path==="/api/v1/runs/"+runId&&patchRun){
+   const data=await response.json();patchRun(data.run);return Response.json(data);
+  }
+  if(path==="/api/v1/jobs/"+jobs[0]&&patchJob){
+   const data=await response.json();patchJob(data.job);return Response.json(data);
+  }
+  return response;
+ };
+ return {...f,collect:opts=>f.collect({...opts,fetcher})};
+}
+for(const [label,patchRun] of [
+ ["lone high surrogate",r=>r.branch="feature/\ud800"],
+ ["lone low surrogate",r=>r.branch="feature/\udfff"],
+ ["non-string branch",r=>r.branch={name:"main"}]
+])test("compatible authorized report rejects malformed observed branch before job reads: "+label,async()=>{
+ for(const transport of ["whole","range"]){
+  const f=compatibleMetadataFixture(patchRun);
+  await assert.rejects(f.collect({transport}),/sealed_run_identity/);
+  assert.deepEqual(f.calls,["/api/v1/runs/"+runId]);
+ }
+});
+for(const [label,badStatus] of [["lone high surrogate","failed\ud800"],["lone low surrogate","failed\udfff"]])
+ test("compatible authorized report rejects malformed job outcome before evidence reads: "+label,async()=>{
+  for(const transport of ["whole","range"]){
+   const f=compatibleMetadataFixture(null,j=>j.status=badStatus);
+   await assert.rejects(f.collect({transport}),/sealed_job_identity/);
+   assert.deepEqual(f.calls,["/api/v1/runs/"+runId,"/api/v1/jobs/"+jobs[0]]);
+  }
+ });
+test("compatible authorized report preserves supplementary observed metadata and missing branch",async()=>{
+ for(const transport of ["whole","range"]){
+  const f=compatibleMetadataFixture(r=>r.branch="feature/時計-😀",j=>j.status="unknown-😀"),r=await f.collect({transport});
+  assert.equal(r.observed_branch,"feature/時計-😀");assert.equal(r.jobs[0].status,"unknown-😀");
+  const noBranch=await compatibleMetadataFixture(r=>delete r.branch).collect({transport});
+  assert.equal(noBranch.observed_branch,null);
+ }
 });

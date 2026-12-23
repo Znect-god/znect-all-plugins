@@ -47,17 +47,26 @@ function clearAnalysis(){reviewedReport=null;if(get("analysis")){get("analysis")
 function clearRun(){clearAnalysis();clearNative();clearText();resetArtifactPage();run=null;get("baseline").replaceChildren();itemKind="";itemPage=1;itemMore=false;get("run-panel").hidden=true;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";}
 function disconnect(){abort();token="";verified=false;page=1;more=false;get("key").value="";get("pat").value="";get("scope").textContent="";get("retention").textContent="";get("runs").replaceChildren();get("browser").hidden=true;clearRun();controls();}
 const messages={401:"GitHub Bridge key invalid or expired.",404:"GitHub Actions connection unavailable.",422:"GitHub access or report could not be verified.",429:"Rate limited. Wait before requesting again."};
-async function bounded(response){
+async function bounded(response,signal){
+ if(signal.aborted){try{void response.body?.cancel().catch(()=>{});}catch{}throw Error("GitHub request cancelled.");}
  if(!response.body)throw Error("Invalid GitHub response.");
  const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});let text="",size=0;
- try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>400000)throw Error("Invalid GitHub response.");text+=decoder.decode(value,{stream:true});}return text+decoder.decode();}
- finally{try{void reader.cancel().catch(()=>{});}catch{}reader.releaseLock();}
+ const check=()=>{if(signal.aborted)throw Error("GitHub request cancelled.");};
+ const readNext=()=>new Promise((resolve,reject)=>{
+  const stop=()=>{signal.removeEventListener("abort",stop);reject(Error("GitHub request cancelled."));};
+  if(signal.aborted){stop();return;}
+  signal.addEventListener("abort",stop,{once:true});
+  try{reader.read().then(part=>{signal.removeEventListener("abort",stop);resolve(part);},error=>{signal.removeEventListener("abort",stop);reject(error);});}
+  catch(error){signal.removeEventListener("abort",stop);reject(error);}
+ });
+ try{for(;;){check();const {done,value}=await readNext();check();if(done)break;size+=value.byteLength;if(size>400000)throw Error("Invalid GitHub response.");text+=decoder.decode(value,{stream:true});}return text+decoder.decode();}
+ finally{try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
 }
 async function request(path,method,payload,key,signal,extra={}){
  const response=await fetch(path,{method,headers:{...(payload?{"content-type":"application/json"}:{}),...(key?{Authorization:"Bearer "+key}:{}),...extra},...(payload?{body:JSON.stringify(payload)}:{}),credentials:"omit",cache:"no-store",redirect:"error",referrerPolicy:path==="/artifact-transfer/ticket"?"same-origin":"no-referrer",signal});
  if(!response.ok){try{void response.body?.cancel().catch(()=>{});}catch{}throw Error(messages[response.status]||"GitHub request failed.");}
  if(response.status===204)return null;
- return {text:await bounded(response),type:response.headers.get("content-type")||""};
+ return {text:await bounded(response,signal),type:response.headers.get("content-type")||""};
 }
 async function read(path,tool,args,signal){
  if(privateMode){if(!context||!verified)throw Error("GitHub request failed.");return context.read(path,tool,args,signal);}

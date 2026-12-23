@@ -98,7 +98,7 @@ describe("failed job with missing step inventory",()=>{
  const providerProject="123e4567-e89b-42d3-a456-426614174000",runId="123e4567-e89b-42d3-a456-426614174001",workflowId="123e4567-e89b-42d3-a456-426614174002",jobId="123e4567-e89b-42d3-a456-426614174003";
  const scope={CIRCLECI_TOKEN:"fixture-provider-token",ZNECT_PROJECT_REGISTRY:JSON.stringify({version:1,projects:[{id:"fixture",name:"Fixture",repositories:[{fullName:"example/fixture"}],components:[],connections:[{id:"fixture-circleci",provider:"circleci",projectSlug:"gh/example/fixture"}]}]})};
  const endpoint="https://bridge.example/api/v1/diagnostics/"+runId+"?project_id=fixture&connection_id=fixture-circleci";
- const getFixture=(steps:unknown,detailOutcome:string|null="failed",parallelism?:number,testsBody?:Uint8Array,runBody?:string,stdoutBody?:string)=>{
+ const getFixture=(steps:unknown,detailOutcome:string|null="failed",parallelism?:unknown,testsBody?:Uint8Array,runBody?:string,stdoutBody?:string)=>{
   const run={id:runId,references:{project:{id:providerProject}},attributes:{phase:"ended",current_outcome:"failed"}};
   const job={id:jobId,references:{project:{id:providerProject},workflow:{id:workflowId}},attributes:{name:"build",phase:"completed",outcome:"failed"}};
   const seen:string[]=[];
@@ -144,6 +144,23 @@ describe("failed job with missing step inventory",()=>{
   expect(item.test_summary).toMatchObject({total:1,passed:1});
   expect(report.diagnostics_summary).toMatchObject({report_data_incomplete:true,incomplete:true});
   expect(seen.filter(p=>/\/(?:stdout|stderr)$/.test(p))).toHaveLength(2);
+ });
+ it.each([0,-1,1.5,"1",{},true])("preserves observed failed logs without certifying a malformed declared parallelism: %j",async(parallelism)=>{
+  const seen=getFixture([[failedAction]],"failed",parallelism);
+  const response=await handleReadOnlyRequest(new Request(endpoint),scope);expect(response.status).toBe(200);
+  const report=await response.json() as any,item=report.workflows[0].failed_jobs[0];
+  expect(item).toMatchObject({job:{stepsInventoryIncomplete:true},failed_step_logs_status:"partial",failed_step_logs:[{step_num:0,execution:0}]});
+  expect(report.diagnostics_summary).toMatchObject({report_data_incomplete:true,incomplete:true});
+  expect(seen.filter(p=>/\/(?:stdout|stderr)$/.test(p))).toHaveLength(2);
+ });
+ it.each([0,"1",-1,1.5])("withholds the full-run report when declared parallelism is malformed: %j",async(parallelism)=>{
+  const seen=getFixture([[failedAction]],"failed",parallelism);
+  const reserve=vi.fn(async()=>{}),release=vi.fn(async()=>{}),admission=vi.fn(async(signal:AbortSignal)=>({signal,reserve,release,check:async()=>true}));
+  const request=new Request("https://bridge.example/api/v1/runs/"+runId+"/report-export?project_id=fixture&connection_id=fixture-circleci");
+  const response=await fullRunExport(request,{...scope,logExportAdmission:admission});
+  expect(response.status).toBe(502);expect(response.headers.get("x-znect-report-sha256")).toBeNull();
+  expect(reserve).not.toHaveBeenCalled();expect(release).toHaveBeenCalledOnce();
+  expect(seen.some(p=>/\/(?:stdout|stderr|tests|artifacts)$/.test(p))).toBe(false);
  });
  it("accepts a fully observed declared parallel inventory without marking it incomplete",async()=>{
   const seen=getFixture([[failedAction],[successfulAction]],"failed",2);

@@ -44,6 +44,10 @@ const policy={version:1,destination:{repository:dest,branch:ref},report_destinat
 // Miniflare v5 uses outboundService, not the removed fetchMock API.
 const handlers=[],unexpected=[];
 let binaryFixtureActive=false,comparisonFixtureActive=false,artifactPagingFixtureActive=false,binaryStorageReads=0,directLogFixtureActive=false;
+let largeReportFixtureActive=false,largeReportReads=0;
+const largeReportBytes=20*1024*1024,largeReportLine="progress "+"x".repeat(118)+"\n",largeReportBlock=Buffer.from(largeReportLine.repeat(512));
+const largeReportSuccessJob=uuid(160);
+assert.equal(largeReportBlock.length,65536);
 const directLogText="a".repeat(255)+"😀\n"+Array.from({length:20},(_,i)=>"Строка "+i+" — тест\n").join("");
 const directLogWire="\u001b[32m"+directLogText.replaceAll("\n","\r\n")+"\u001b[0m";
 // Host-side wall clock is independent of the bundled Worker's expiry gate.
@@ -60,6 +64,10 @@ function fixturePool(origin){
 const gh=fixturePool("https://api.github.com"),ci=fixturePool("https://circleci.com");
 async function outboundService(request){
  const url=new URL(request.url),path=url.pathname+url.search;
+ if(largeReportFixtureActive&&request.method==="GET"&&url.origin==="https://circleci.com"&&url.pathname==="/api/v3/jobs/"+fixtures[0].job+"/stdout"&&url.searchParams.get("filter[step_num]")==="2"&&url.searchParams.get("filter[execution]")==="0"&&request.headers.get("authorization")==="Bearer "+circle){
+  providerCalls++;largeReportReads++;
+  let offset=0;return new FixtureResponse(new ReadableStream({pull(c){if(offset===largeReportBytes){c.close();return;}offset+=largeReportBlock.length;c.enqueue(new Uint8Array(largeReportBlock));}},{highWaterMark:0}),{headers:{"content-type":"text/plain","content-length":String(largeReportBytes)}});
+ }
  if(binaryFixtureActive&&request.method==="GET"&&url.origin==="https://circleci.com"&&url.pathname==="/api/v3/jobs/"+fixtures[0].job+"/artifacts"&&request.headers.get("authorization")==="Bearer "+circle){
   providerCalls++;return new FixtureResponse(JSON.stringify({data:[{attributes:{path:binaryFixturePath,size:binaryFixtureBytes.length,execution:0,url:"https://fixture.s3.amazonaws.com/fixture.bin?signature=private"}},{attributes:{path:"build/large-fixture.apk",size:largeFixtureSize,execution:0,url:"https://fixture.s3.amazonaws.com/large.apk"}}],page:{next:null}}),{headers:{"content-type":"application/json"}});
  }
@@ -129,8 +137,22 @@ for(const f of fixtures){
  if(f===fixtures[1]){getCi(workflowPath,{error:"fixture quota"},429,{"retry-after":"60"});continue;}
  getCi(workflowPath,{data:[{id:f.workflow,references:{run:{id:f.run}},attributes:{name:"verify",phase:"ended",current_outcome:"failed"}}],page:{next:null}});
  const job={id:f.job,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify",phase:"completed",outcome:"failed",started_at:"2026-01-01T00:00:00Z",ended_at:"2026-01-01T00:00:03Z"}};
- getCi(query("/api/v3/jobs",{"filter[workflow_id]":f.workflow}),{data:[job]});
- getCi("/api/v3/jobs/"+f.job,{data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1}]]}}});
+ const successJob={id:largeReportSuccessJob,references:{project:{id:f.project},workflow:{id:f.workflow}},attributes:{name:"verify-success",phase:"completed",outcome:"success",started_at:"2026-01-01T00:00:00Z",ended_at:"2026-01-01T00:00:01Z"}};
+ const extraSteps=Array.from({length:10},(_,i)=>({name:"Completed step "+(i+3),num:i+3,type:"run",phase:"completed",outcome:"success",exit_code:0}));
+ getCi(query("/api/v3/jobs",{"filter[workflow_id]":f.workflow}),()=>({data:largeReportFixtureActive&&f===fixtures[0]?[job,successJob]:[job]}));
+ getCi("/api/v3/jobs/"+f.job,()=>({data:{...job,attributes:{...job.attributes,parallel_executions:[[{name:"Verify source",num:2,type:"run",phase:"completed",outcome:"failed",exit_code:1},...(largeReportFixtureActive&&f===fixtures[0]?extraSteps:[])]]}}}));
+ if(f===fixtures[0]){
+  const largeOnly=value=>()=>{assert.equal(largeReportFixtureActive,true);return value;};
+  for(const step of extraSteps){
+   getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":String(step.num),"filter[execution]":"0"}),largeOnly("extra step "+step.num+"\n"));
+   getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":String(step.num),"filter[execution]":"0"}),largeOnly(""));
+  }
+  getCi("/api/v3/jobs/"+largeReportSuccessJob,largeOnly({data:{...successJob,attributes:{...successJob.attributes,parallel_executions:[[{name:"Verify success",num:0,type:"run",phase:"completed",outcome:"success",exit_code:0}]]}}}));
+  getCi(query("/api/v3/jobs/"+largeReportSuccessJob+"/stdout",{"filter[step_num]":"0","filter[execution]":"0"}),largeOnly("success output\n"));
+  getCi(query("/api/v3/jobs/"+largeReportSuccessJob+"/stderr",{"filter[step_num]":"0","filter[execution]":"0"}),largeOnly(""));
+  getCi("/api/v3/jobs/"+largeReportSuccessJob+"/tests",largeOnly('{"name":"native fixture","result":"success"}\n'));
+  getCi("/api/v3/jobs/"+largeReportSuccessJob+"/artifacts",largeOnly({data:[],page:{next:null}}));
+ }
  getCi(query("/api/v3/jobs/"+f.job+"/stdout",{"filter[step_num]":"2","filter[execution]":"0"}),()=>directLogFixtureActive?directLogWire:"REPOSITORY_HTTP_404\nAssertionError\nfixture-sensitive-value\n<img src=x onerror=window.fixtureExecuted=true>\n");
  getCi(query("/api/v3/jobs/"+f.job+"/stderr",{"filter[step_num]":"2","filter[execution]":"0"}),"fixture-sensitive-value");
  getCi("/api/v3/jobs/"+f.job+"/tests","");
@@ -247,6 +269,34 @@ try{
   assert.ok(providerCalls>callsBeforeThrottle);
   assert.equal(binaryStorageReads,storageBeforeReport);assert.deepEqual(unexpected,[]);
   console.log(JSON.stringify({e9_direct_run_report_workerd:true,edition,requests:report.transport_requests,provider_fixture_calls:successfulReportCalls,verified_streams:report.coverage.streams_read,artifact_metadata:report.jobs[0].artifacts.observed_count,artifact_contents_verified:false,provider_full_log_verified:false,auth_denial_without_provider_reads:true,throttle_without_partial_report:true,throttle_provider_fixture_calls:providerCalls-callsBeforeThrottle,artifact_binary_reads:0,external_network:false,hosted_free_client_verified:false}));
+  // Optional resource gate: actual local Workerd and shipping receiver,
+  // never a default CI cost or a hosted resource/live provider claim.
+  if(process.env.CIBRIDGE_NATIVE_LARGE_REPORT_ACCEPTANCE==="1"){
+   largeReportFixtureActive=true;largeReportReads=0;
+   const start=performance.now(),beforeLargeCalls=providerCalls,beforeLargeStorage=binaryStorageReads;
+   try{
+    const large=await collectCircleCiRunReport({...reportOptions,deadlineMs:120000});
+    const failed=large.jobs.find(x=>x.id===fixtures[0].job),successful=large.jobs.find(x=>x.id===largeReportSuccessJob);
+    assert.ok(failed&&successful);assert.equal(failed.status,"failed");assert.equal(successful.status,"success");
+    const stream=failed.actions[0].streams.find(x=>x.stream==="stdout");
+    assert.ok(stream);assert.equal(Buffer.byteLength(stream.text),largeReportBytes);assert.equal(stream.text.length,largeReportBytes);
+    const independent=createHash("sha256");for(let at=0;at<largeReportBytes;at+=largeReportBlock.length)independent.update(largeReportBlock);
+    assert.equal(createHash("sha256").update(stream.text).digest("hex"),independent.digest("hex"));
+    assert.equal(large.transport_requests,1);assert.equal(largeReportReads,1);assert.equal(large.provider_requests,providerCalls-beforeLargeCalls);
+    assert.equal(large.coverage.jobs_read,2);assert.equal(large.coverage.actions_observed,12);assert.equal(large.coverage.streams_read,24);
+    assert.equal(failed.actions.length,11);assert.equal(successful.actions.length,1);
+    for(const action of failed.actions.slice(1)){
+     assert.equal(action.streams.find(x=>x.stream==="stdout").text,"extra step "+action.step+"\n");
+     assert.equal(action.streams.find(x=>x.stream==="stderr").text,"");
+    }
+    assert.equal(successful.actions[0].streams.find(x=>x.stream==="stdout").text,"success output\n");
+    assert.equal(successful.actions[0].streams.find(x=>x.stream==="stderr").text,"");
+    assert.equal(successful.tests.text,'{"name":"native fixture","result":"success"}\n');
+    assert.equal(large.provider_full_log_verified,false);assert.equal(large.artifact_contents_verified,false);
+    assert.equal(binaryStorageReads,beforeLargeStorage);assert.deepEqual(unexpected,[]);
+    console.log(JSON.stringify({e9_native_large_run_report_workerd:true,edition,normalized_bytes:largeReportBytes,transport_requests:large.transport_requests,upstream_log_reads:largeReportReads,provider_fixture_calls:large.provider_requests,verified_jobs:large.coverage.jobs_read,observed_actions:large.coverage.actions_observed,verified_streams:large.coverage.streams_read,mixed_success_failure:true,independent_sha256_equal:true,elapsed_ms:Math.round(performance.now()-start),external_network:false,hosted_resource_verified:false,hosted_free_client_verified:false}));
+   }finally{largeReportFixtureActive=false;}
+  }
   // The actual independent clients must agree with the native Worker on
   // multi-page UTF-16 log coordinates and the separate observed artifact
   // catalog/digest domain. In-memory staged sinks mimic atomic publication.
@@ -344,12 +394,29 @@ try{
 const mixedToken="github_pat_fixture_mixed_read_only",mixedToken2="github_pat_fixture_second_read_only";
 const mixedRegistry={version:1,projects:[{...registry.projects[0],connections:[...registry.projects[0].connections,{id:"github-north",provider:"github-actions",repository:registry.projects[0].repositories[0].fullName,repositoryId:910}]},{id:"github-only",name:"GitHub only",repositories:[{fullName:"SampleOrg/GitOnly"}],connections:[{id:"github-only-ci",provider:"github-actions",repository:"SampleOrg/GitOnly",repositoryId:911}]}]};
 const mixedCredentials=JSON.stringify({version:1,connections:[{projectId:mixedRegistry.projects[0].id,connectionId:"github-north",token:mixedToken},{projectId:"github-only",connectionId:"github-only-ci",token:mixedToken2}]});
-let mixedReads=0,mixedLogReads=0,mixedRateLimited=false;
+let mixedReads=0,mixedLogReads=0,mixedRateLimited=false,mixedDirectLog=false,mixedDirectLogCount=0,mixedDirectLogDrift=false;
+const mixedDirectText="x".repeat(255)+"🌍\n"+"Проверено\n".repeat(35);
+const mixedDirectWire="\u001b[33m"+mixedDirectText.replaceAll("\n","\r\n")+"\u001b[0m";
 const mixedStorage="https://results-receiver.actions.githubusercontent.com";
+// Independently generated Python ZIP fixture: one JUnit report (1 pass,
+// 1 failure, 1 skipped) and build.log containing two exact text lines.
+const mixedZip=Buffer.from("UEsDBBQAAAAIAAAAIVw5TThtWwAAAKsAAAAWAAAAdGVzdC1yZXN1bHRzL2p1bml0LnhtbGXOSwqAMAwE0KuEXKCI29q7BI1Q/FCc9v42UgXpbkIek/isyCgxKz1p4pFplbiXS+swMGGLKeliOXgzs0DplEMnTgIo2HULa0D1rakC94rO2gGz7dDfuu+/cANQSwMEFAAAAAgAAAAhXKF8eKoiAAAAIAAAAAkAAABidWlsZC5sb2crSS0uUUjLrCgpLUrlujD/YsOFfRc2XdgKpLde2HthHxcAUEsBAhQDFAAAAAgAAAAhXDlNOG1bAAAAqwAAABYAAAAAAAAAAAAAAKSBAAAAAHRlc3QtcmVzdWx0cy9qdW5pdC54bWxQSwECFAMUAAAACAAAACFcoXx4qiIAAAAgAAAACQAAAAAAAAAAAAAApIGPAAAAYnVpbGQubG9nUEsFBgAAAAACAAIAewAAANgAAAAAAA==","base64"),mixedZipDigest="804deb4db680c5b690b5fd0c0a9f865ac65838ebffc8b6fdc22453a045c9febc";
+assert.equal(createHash("sha256").update(mixedZip).digest("hex"),mixedZipDigest);
+let mixedZipReads=0,mixedZipWrongDigest=false;
 const mixedOutbound=async request=>{
  const u=new URL(request.url),owner=request.headers.get("authorization")==="Bearer "+mixedToken?0:request.headers.get("authorization")==="Bearer "+mixedToken2?1:-1;
+ if(u.origin===mixedStorage&&request.method==="GET"&&u.pathname==="/fixture/artifact-950.zip"&&u.search==="?sig=fixture"&&!request.headers.has("authorization")&&!request.headers.has("cookie")){
+  mixedZipReads++;
+  const body=Buffer.from(mixedZip);if(mixedZipWrongDigest)body[60]^=1;
+  return new FixtureResponse(body,{headers:{"content-type":"application/zip","content-length":String(body.length)}});
+ }
  if(u.origin===mixedStorage&&request.method==="GET"&&/^[/]fixture[/](941|942)$/.test(u.pathname)&&u.search==="?sig=fixture"&&!request.headers.has("authorization")&&!request.headers.has("cookie")){
   mixedLogReads++;
+  if(mixedDirectLog&&u.pathname.endsWith("/942")){
+   mixedDirectLogCount++;
+   const wire=mixedDirectLogDrift&&mixedDirectLogCount>1?mixedDirectWire.replace("x","y"):mixedDirectWire;
+   return new FixtureResponse(wire,{headers:{"content-type":"text/plain"}});
+  }
   return new FixtureResponse(u.pathname.endsWith("/941")?"ERESOLVE\n":"AssertionError\n",{headers:{"content-type":"text/plain"}});
  }
  if(u.origin==="https://api.github.com"&&owner>=0&&request.method==="GET"){
@@ -367,6 +434,11 @@ const mixedOutbound=async request=>{
   }
   if(u.pathname===root+"/actions/runs/"+run.id+"/attempts/1")return response(runAt(1));
   if(owner===0){
+   const artifact={id:950,name:"fixture-reports",size_in_bytes:mixedZip.length,expired:false,expires_at:"2027-01-01T00:00:00Z",workflow_run:{id:run.id,repository_id:repo.id},digest:"sha256:"+mixedZipDigest};
+   if(u.pathname===root+"/actions/runs/"+run.id)return response(runAt(2));
+   if(u.pathname===root+"/actions/runs/"+run.id+"/artifacts")return response({total_count:1,artifacts:[artifact]});
+   if(u.pathname===root+"/actions/artifacts/950")return response(artifact);
+   if(u.pathname===root+"/actions/artifacts/950/zip")return new FixtureResponse(null,{status:302,headers:{location:mixedStorage+"/fixture/artifact-950.zip?sig=fixture"}});
    if(u.pathname===root+"/actions/runs/"+run.id+"/attempts/2")return response(runAt(2));
    for(const attempt of [1,2]){
     const job=jobAt(attempt);
@@ -379,7 +451,7 @@ const mixedOutbound=async request=>{
  return outboundService(request);
 };
 if(edition==="standard"||process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
- const mixed=new Miniflare(convertV4MiniflareOptions({...options,bindings:{CIRCLECI_TOKEN:circle,WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",ZNECT_PROJECT_REGISTRY:JSON.stringify(mixedRegistry),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:mixedCredentials},outboundService:mixedOutbound}));
+ const mixed=new Miniflare(convertV4MiniflareOptions({...options,bindings:{CIRCLECI_TOKEN:circle,WEB_ACCESS_TOKEN:web,MCP_ACCESS_TOKEN:"fixture-mcp-only",ZNECT_PROJECT_REGISTRY:JSON.stringify(mixedRegistry),ZNECT_GITHUB_ACTIONS_ENABLED:"true",ZNECT_GITHUB_ACTIONS_CREDENTIALS:mixedCredentials,...(edition==="standard"?{STANDARD_ARTIFACT_DOWNLOADS:"true",ZNECT_GITHUB_ACTIONS_BINARY_DOWNLOADS:"true",ARTIFACT_QUOTA_KEY:"5".repeat(64)}:{})},outboundService:mixedOutbound}));
  try{
   // Exercise actual standalone Web/REST reads independently of Chromium. This
   // is a local synthetic provider fixture, not a hosted Free-client proof.
@@ -421,6 +493,68 @@ if(edition==="standard"||process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
    }finally{mixedRateLimited=false;}
    assert.deepEqual(unexpected,[]);
    console.log(JSON.stringify({e5_mixed_provider_workerd_rest:true,edition,projects:2,exact_attempts:2,foreign_scope_denied_without_provider_reads:true,combined_logs:3,invalid_timestamps_unknown:true,valid_duration_ms:5000,rate_limit_honored:true,provider_fixture_calls:mixedReads-before,external_network:false,hosted_free_client_verified:false}));
+   // Shipping independent direct receiver against actual GitHub range REST.
+   // Verify the exact attempt and repository-bound digest, Unicode page
+   // boundaries and normalization. A changed upstream log must discard the
+   // private staging rather than publish a mixed observation.
+   const directScope={provider:"github-actions",projectId:project,connectionId:first.connection_id,repositoryId:910,jobId:"gha-job:920:2:942"};
+   const directSink=()=>{let staged="",published=null,commits=0,aborts=0;return {
+    write(text){staged+=text;},commit(){published=staged;commits++;},abort(){staged="";aborts++;},state(){return {staged,published,commits,aborts};}};};
+   const directOptions={origin:"https://mixed-fixture.test",scope:directScope,token:web,fetcher:(url,init)=>mixed.dispatchFetch(url,init),deadlineMs:30000,maxChars:256,maxPages:8};
+   mixedDirectLog=true;
+   try{
+    const good=directSink();mixedDirectLogCount=0;
+    const receipt=await collectObservedLog({...directOptions,sink:good});
+    const scopeKey=JSON.stringify(["github-actions",project,first.connection_id,910,directScope.jobId,"job_combined_log"]);
+    const independent=createHash("sha256").update("cibridge-log-v2\0"+JSON.stringify(scopeKey)+"\0").update(mixedDirectText).update("\0"+"0").digest("hex");
+    assert.equal(receipt.pages,3);assert.equal(mixedDirectLogCount,3);assert.equal(receipt.snapshot,independent);
+    assert.equal(receipt.observed_utf16_units,mixedDirectText.length);assert.equal(receipt.observed_lines,36);
+    assert.equal(receipt.source_bytes_read_sum,Buffer.byteLength(mixedDirectWire)*receipt.pages);
+    assert.equal(receipt.provider_full_log_verified,false);assert.equal(receipt.complete_observed_view,true);
+    assert.deepEqual(good.state(),{staged:mixedDirectText,published:mixedDirectText,commits:1,aborts:0});
+    const changed=directSink();mixedDirectLogCount=0;mixedDirectLogDrift=true;
+    await assert.rejects(collectObservedLog({...directOptions,sink:changed}),error=>error.code==="snapshot_changed");
+    assert.equal(mixedDirectLogCount,2);assert.deepEqual(changed.state(),{staged:"",published:null,commits:0,aborts:1});
+    const foreign=directSink();mixedDirectLogCount=0;mixedDirectLogDrift=false;
+    await assert.rejects(collectObservedLog({...directOptions,scope:{...directScope,repositoryId:911},sink:foreign}),error=>error.code==="snapshot_integrity_failed");
+    assert.equal(mixedDirectLogCount,3);assert.deepEqual(foreign.state(),{staged:"",published:null,commits:0,aborts:1});
+    assert.deepEqual(unexpected,[]);
+    console.log(JSON.stringify({e9_github_direct_log_workerd:true,edition,exact_attempt:2,normalized_utf16_units:receipt.observed_utf16_units,range_requests:receipt.pages,independent_digest_equal:true,log_drift_discarded:true,wrong_repository_digest_discarded:true,commit_count:1,external_network:false,hosted_free_client_verified:false}));
+   }finally{mixedDirectLog=false;mixedDirectLogDrift=false;}
+
+   // Run-level archives do not establish which exact attempt or job
+   // produced individual tests. Validate catalog, bounded JUnit/text views
+   // and the independent binary receiver without inventing attribution.
+   const artifactId="gha-artifact:920:950",beforeZip=mixedZipReads;
+   const archiveList=await read("runs/gha-run:920:2/artifacts",first);
+   assert.deepEqual(archiveList.items.map(x=>x.id),[artifactId]);
+   assert.equal(archiveList.items[0].attempt,null);assert.equal(archiveList.items[0].jobId,null);
+   assert.equal(archiveList.items[0].size,mixedZip.length);assert.equal(mixedZipReads,beforeZip);
+   const result=await read("artifacts/"+artifactId+"/test-summary",first);
+   assert.equal(result.archive_sha256_verified,true);assert.equal(result.archive_bytes,mixedZip.length);
+   assert.equal(result.artifact_scope,"run_only_attempt_unverified");assert.equal(result.attempt,null);assert.equal(result.job_id,null);
+   assert.equal(result.run_test_coverage_verified,false);assert.equal(result.inventory.entriesObserved,2);assert.equal(result.inventory.reportsInspected,1);
+   assert.equal(result.summary.total,3);assert.equal(result.summary.passed,1);assert.equal(result.summary.failed,1);assert.equal(result.summary.skipped,1);assert.equal(result.summary.incomplete,false);
+   const text=await read("artifacts/"+artifactId+"/text",first,{artifact_path:"build.log"});
+   assert.equal(text.output,"test fixture\nПроверено\n");assert.equal(text.archive_sha256_verified,true);assert.equal(text.attempt,null);assert.equal(text.job_id,null);
+   assert.equal(mixedZipReads,beforeZip+2);
+   const directArchiveSink=()=>{let parts=[],published=null,commits=0,aborts=0;return {
+    write(chunk){parts.push(Buffer.from(chunk));},commit(){published=Buffer.concat(parts);commits++;},abort(){parts=[];aborts++;},state(){return {staged:Buffer.concat(parts).length,published,commits,aborts};}};};
+   const archiveOptions={origin:directOptions.origin,scope:{provider:"github-actions",projectId:project,connectionId:first.connection_id,runId:920,artifactId:950},token:web,fetcher:directOptions.fetcher,deadlineMs:30000,maxBytes:1024};
+   const goodArchive=directArchiveSink(),receipt=await collectArtifact({...archiveOptions,sink:goodArchive,expectedSha256:mixedZipDigest});
+   assert.equal(receipt.sha256,mixedZipDigest);assert.equal(receipt.digest_verified,true);assert.equal(receipt.digest_source,"authorized_provider_descriptor");assert.equal(receipt.artifact_scope,"run_only_attempt_unverified");assert.equal(receipt.bytes,mixedZip.length);
+   assert.deepEqual(goodArchive.state(),{staged:mixedZip.length,published:mixedZip,commits:1,aborts:0});assert.equal(mixedZipReads,beforeZip+3);
+   const incompatible=directArchiveSink();await assert.rejects(collectArtifact({...archiveOptions,sink:incompatible,expectedSha256:"f".repeat(64)}),error=>error.code==="descriptor_digest_mismatch");
+   assert.deepEqual(incompatible.state(),{staged:0,published:null,commits:0,aborts:1});assert.equal(mixedZipReads,beforeZip+3);
+   const changedArchive=directArchiveSink();mixedZipWrongDigest=true;
+   try{
+    await assert.rejects(collectArtifact({...archiveOptions,sink:changedArchive}),error=>["artifact_stream_interrupted","artifact_size_mismatch","artifact_digest_mismatch"].includes(error.code));
+    assert.deepEqual(changedArchive.state(),{staged:0,published:null,commits:0,aborts:1});assert.equal(mixedZipReads,beforeZip+4);
+    const corruptSummary=await call("artifacts/"+artifactId+"/test-summary",first);assert.equal(corruptSummary.status,502);await corruptSummary.text();
+   }finally{mixedZipWrongDigest=false;}
+   assert.deepEqual(unexpected,[]);
+   console.log(JSON.stringify({e9_github_zip_direct_artifact_workerd:true,edition,archive_bytes:mixedZip.length,independent_digest_equal:true,test_records:3,passed:1,failed:1,skipped:1,text_exact:true,attempt_or_job_attributed:false,digest_mismatch_aborted:true,descriptor_mismatch_no_binary_read:true,successful_commit_count:1,external_network:false,hosted_free_client_verified:false}));
+
   }
   if(process.env.CIBRIDGE_BROWSER_ACCEPTANCE==="1"){
    const beforeBrowser=mixedReads;
