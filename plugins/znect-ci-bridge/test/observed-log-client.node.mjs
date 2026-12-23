@@ -162,3 +162,19 @@ test("GitHub Actions range still uses its unchanged 120,000 UTF-8 byte limit",as
  await assert.rejects(run({fetcher},out,gh,{maxChars:30000,maxPages:1}),{code:"response_limit"});
  assert.deepEqual(out.state(),{staged:"",published:null,aborts:1});
 });
+
+test("range EOF cannot be published with an explicitly exhausted provider budget",async()=>{
+ for(const scope of [cc,gh])for(const at of [1,2]){
+  const body="x".repeat(300),f=fixture(scope,body,{mutate:(v,n)=>n===at?{...v,network_budget:{limit_reached:true,reason:"bytes"}}:v}),s=sink();
+  let writes=0;const write=s.write;s.write=x=>{writes++;write(x);};
+  await assert.rejects(run(f,s,scope),{code:"invalid_view"});assert.equal(f.calls(),at);assert.equal(writes,at-1);assert.deepEqual(s.state(),{staged:"",published:null,aborts:1});
+ }
+});
+test("an explicitly bounded prefix may be collected after provider byte exhaustion only by opt-in",async()=>{
+ for(const scope of [cc,gh]){
+  const body="x".repeat(300),f=fixture(scope,body,{prefix:true,mutate:v=>({...v,network_budget:{limit_reached:true,reason:"bytes"}})}),s=sink();
+  const r=await run(f,s,scope,{allowPrefix:true});assert.equal(r.coverage,"bounded_provider_prefix");assert.equal(r.provider_full_log_verified,false);assert.equal(s.state().published,body);
+  const denied=fixture(scope,body,{prefix:true,mutate:v=>({...v,network_budget:{limit_reached:true,reason:"bytes"}})}),out=sink();
+  await assert.rejects(run(denied,out,scope),{code:"bounded_prefix_requires_opt_in"});assert.equal(denied.calls(),1);assert.equal(out.state().published,null);
+ }
+});

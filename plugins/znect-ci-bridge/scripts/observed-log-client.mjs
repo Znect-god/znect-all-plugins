@@ -118,6 +118,11 @@ function pageShape(v,scope,t,offset,maxChars,prior){
  if(r.log_view_version!==2||r.view!=="range"||r.coordinate_space!=="normalized_redacted_utf16"||r.normalization!==NORMALIZATION||r.stateless_refetch!==true||r.provider_full_log_verified!==false||
   !HEX.test(r.snapshot??"")||typeof r.source_truncated!=="boolean"||r.coverage!==(r.source_truncated?"bounded_provider_prefix":"provider_response_eof")||
   r.source_byte_cap!==SOURCE_CAP||!int(r.source_bytes_read,0,SOURCE_CAP)||!int(r.observed_utf16_units,0,UNIT_CAP)||!int(r.observed_lines,0,UNIT_CAP+1)||r.max_line_units!==65536||r.effective_max_chars!==maxChars)deny("invalid_view");
+ // The envelope can explicitly report exhausted provider collection even when
+ // the projected coordinates and digest claim EOF. Do not publish that as
+ // an EOF receipt (which the compatibility run report also consumes).
+ // A declared bounded prefix remains available only through caller opt-in.
+ if(v.network_budget?.limit_reached===true&&!r.source_truncated)deny("invalid_view");
  if(prior&&(r.snapshot!==prior.snapshot||r.observed_utf16_units!==prior.total||r.observed_lines!==prior.lines||r.source_truncated!==prior.prefix))deny("snapshot_changed");
  if(typeof r.output!=="string"||!r.output.isWellFormed()||r.output.length>maxChars||r.offset!==offset||r.end_offset!==offset+r.output.length||r.end_offset>r.observed_utf16_units)deny("invalid_coordinates");
  const end=r.end_offset===r.observed_utf16_units;

@@ -465,3 +465,16 @@ test("compatible authorized report preserves supplementary observed metadata and
   assert.equal(noBranch.observed_branch,null);
  }
 });
+
+test("compatible run reports refuse exhausted-budget EOF on either range page",async()=>{
+ for(const at of [1,2]){
+  const f=fixture({mode:"range-paged"});let n=0;
+  const fetcher=async(...args)=>{
+   const response=await f.fetcher(...args);
+   if(new URL(args[0]).pathname.endsWith("/logs")&&++n===at)return Response.json({...await response.json(),network_budget:{limit_reached:true,reason:"bytes"}});
+   return response;
+  };
+  await assert.rejects(f.collect({fetcher}),{code:"invalid_view"});
+  assert.equal(n,at);assert.equal(f.calls.length,2+at);assert(!f.calls.some(p=>p.endsWith("/tests")||p.endsWith("/artifacts")));
+ }
+});
