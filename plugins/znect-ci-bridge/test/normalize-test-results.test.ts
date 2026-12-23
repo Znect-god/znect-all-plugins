@@ -474,9 +474,15 @@ describe("contradictory JSONL outcome and identity aliases",()=>{
   const jsonl=JSON.stringify({name:"case",classname:"Alpha",className,result:"success"});
   expect(normalizeJobTestResults({jsonl})).toMatchObject({status:"unavailable",total:0,malformed_jsonl_records:1,incomplete:true});
  });
- it("continues accepting equivalent normalized aliases and legacy fallback fields",()=>{
+ it.each([["Suite", " Suite"], ["Suite ", "Suite"], ["Suite\t", "Suite"], ["Suite\u00a0", "Suite"]])("rejects class aliases which differ in exact decoded identity: %j vs %j",(classname,className)=>{
+  const jsonl=JSON.stringify({name:"case",classname,className,result:"success"});
+  const junitArtifacts=[{content:`<testsuite><testcase name="case" classname="${classname.replace(/\t/g,"&#9;")}"><failure/></testcase></testsuite>`}];
+  const summary=normalizeJobTestResults({jsonl,junitArtifacts});
+  expect(summary).toMatchObject({status:"partial",total:1,failed:1,passed:0,jsonl_records:0,junit_records:1,duplicate_reports_removed:0,malformed_jsonl_records:1,incomplete:true});
+ });
+ it("continues accepting exact identity aliases, normalized status aliases and legacy fallback fields",()=>{
   const jsonl=[
-   {name:"case1",classname:"Alpha",className:" Alpha ",result:" success ",status:"passed"},
+   {name:"case1",classname:" Alpha ",className:" Alpha ",result:" success ",status:"passed"},
    {name:"case2",className:"Beta",status:"error"},
    {name:"case3",classname:null,className:"Gamma",result:null,status:"skip"},
    {name:"case4",result:"future"}

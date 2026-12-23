@@ -119,3 +119,12 @@ describe("webhook event and CircleCI API run correlation", () => {
     expect(result.candidates[0].match_basis).toBe("commit+time");
   });
 });
+
+it("does not correlate a normalized-calendar rollover or a timezone-less timestamp",()=>{
+  const nearby={...event,happened_at:"2026-03-02T00:00:00Z"};
+  for(const completedAt of ["2026-02-30T00:00:00Z","2026-03-02T00:00:00","2026-03-02"]){
+    expect(correlateEventsWithRuns([nearby],[run({completedAt})])[0].status).toBe("unmatched");
+  }
+  expect(correlateEventsWithRuns([{...nearby,happened_at:"2026-02-30T00:00:00Z"}],[run({completedAt:"2026-03-02T00:00:00Z"})])[0].status).toBe("unmatched");
+  expect(correlateEventsWithRuns([nearby],[run({completedAt:"2026-03-02T03:00:00+03:00"})])[0]).toMatchObject({status:"candidate",candidates:[{time_delta_ms:0}]});
+});

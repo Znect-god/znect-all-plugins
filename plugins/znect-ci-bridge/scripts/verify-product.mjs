@@ -69,6 +69,11 @@ export function verifyProduct(directory,expectedSourceSha){
     if(!files.has(path)||!files.has("standard/"+path)||files.has("mcp/"+path))fail("Direct client layout mismatch: "+path);
     if(hash(join(root,path))!==hash(join(root,"standard",path)))fail("Direct client edition mismatch: "+path);
   }
+  // The independently installable Standard check includes all three direct
+  // Web client regression suites, not the engineering-only Worker harness.
+  for(const path of ["test/observed-log-client.node.mjs","test/artifact-client.node.mjs","test/run-report-client.node.mjs"]){
+    if(!files.has("standard/"+path)||files.has("mcp/"+path))fail("Direct client test layout mismatch: "+path);
+  }
   // The decoder belongs to both independent runtimes. Only the executable
   // direct Web clients remain Standard-only.
   for(const path of ["scripts/report-json.mjs","scripts/report-json.d.mts"]){
@@ -111,6 +116,17 @@ export function verifyProduct(directory,expectedSourceSha){
     for(const notice of ["LICENSE.md","THIRD_PARTY_NOTICES.md","AUTHORS.md","SUPPORT.md"])if(hash(join(root,mode,notice))!==hash(join(root,notice)))fail("Runtime license notice mismatch.");
     const pkg=json(mode+"/package.json"),lock=json(mode+"/package-lock.json");
     if(pkg.version!==product.product_version||lock.version!==pkg.version||lock.packages?.[""]?.version!==pkg.version||pkg.name!==lock.name||product.modes?.[mode]?.path!==mode)fail("Runtime version or layout mismatch.");
+    // A valid checksum inventory cannot establish that npm can install
+    // this independently staged manifest with its exact declared lock.
+    // Compare direct dependency maps without depending on JSON member order.
+    for(const field of ["dependencies","devDependencies","optionalDependencies","peerDependencies"]){
+      const declared=pkg[field]===undefined?{}:pkg[field];
+      const root=lock.packages?.[""];
+      const locked=root[field]===undefined?{}:root[field];
+      const valid=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&Object.values(value).every(spec=>typeof spec==="string"&&spec.length>0);
+      if(!valid(declared)||!valid(locked)||Object.keys(declared).length!==Object.keys(locked).length||
+        Object.keys(declared).some(name=>!Object.hasOwn(locked,name)||declared[name]!==locked[name]))fail("Runtime lock declaration mismatch: "+mode+"/"+field);
+    }
     const forbidden=mode==="standard"?/(?:^|\/)node_modules\/(?:@modelcontextprotocol\/[^/]+|agents)(?:\/|$)/:/(?:^|\/)node_modules\/(?:@cloudflare\/[^/]+|wrangler|workerd|miniflare|agents)(?:\/|$)/;
     if(lock.lockfileVersion!==3||Object.keys(lock.packages??{}).some(path=>forbidden.test(path)))fail("Runtime lock isolation mismatch.");
   }

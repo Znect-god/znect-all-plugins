@@ -2,6 +2,7 @@
 // storage URLs, archive extraction, or implicit fallback to CircleCI.
 // A caller must supply a trusted repository mapping and a separate credential.
 import {NetworkBudget,STREAM_LOG_MAX_BYTES} from "../network-budget";
+import {observedInstantMillis} from "./contract";
 import {createHash} from "node:crypto";
 import {isGithubActionsToken} from "../github-actions-config.mjs";
 import {MAX_GITHUB_REPORT_ARCHIVE_BYTES} from "../github-actions-zip.mjs";
@@ -13,7 +14,7 @@ const numeric=n=>typeof n==="number"&&Number.isSafeInteger(n)&&n>0;
 const record=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const slug=v=>typeof v==="string"&&v.length<=200&&/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(v)&&v.split("/").every(x=>x!=="."&&x!=="..");
 const label=v=>typeof v==="string"&&v.length>0&&v.length<=256&&!/[\u0000-\u001f\u007f]/.test(v)?v:undefined;
-const time=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():undefined;
+const time=v=>{const ms=observedInstantMillis(v);return ms===null?undefined:new Date(ms).toISOString();};
 const invalid=()=>new GithubActionsReadError("invalid_provider_response");
 export class GithubActionsReadError extends Error{
  constructor(code,httpStatus=null,retryAfterSeconds=null){super("GitHub Actions read: "+code);this.name="GithubActionsReadError";this.code=code;this.httpStatus=httpStatus;this.retryAfterSeconds=retryAfterSeconds;}

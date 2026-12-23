@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BuildEventStore, normalizeCircleCiWebhook, verifyCircleCiSignature } from "../src/events";
 
 const workflowPayload = {
@@ -415,5 +415,23 @@ describe("Durable event inbox storage contract", () => {
       events: [{ cursor: 4, id: "3888f21b-eaa7-38e3-8f3d-75a63bba8894" }],
       next_cursor: 4
     });
+  });
+});
+
+describe("raw webhook event timestamp evidence",()=>{
+  it.each(["2026-02-30T00:00:00Z","2026-03-02T00:00:00","2026-03-02","2026-03-02T00:00:00Z\n","2026-03-02T00:00:00\u0000Z"])("rejects malformed raw instant %j before producing a normalized observation",happened_at=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date("2026-03-03T00:00:00Z"));
+    try{
+      expect(()=>normalizeCircleCiWebhook({...workflowPayload,happened_at},"workflow-completed")).toThrow("Invalid CircleCI webhook timestamp.");
+    }finally{vi.useRealTimers();}
+  });
+  it("preserves valid explicit offsets and existing signed-event time window semantics",()=>{
+    vi.useFakeTimers();vi.setSystemTime(new Date("2026-03-03T00:00:00Z"));
+    try{
+      const payload=(happened_at:string)=>({...workflowPayload,happened_at});
+      expect(normalizeCircleCiWebhook(payload("2026-03-02T03:00:00.123+03:00"),"workflow-completed")?.happened_at).toBe("2026-03-02T00:00:00.123Z");
+      expect(normalizeCircleCiWebhook(payload("2026-01-01T00:00:00Z"),"workflow-completed")).toBeNull();
+      expect(()=>normalizeCircleCiWebhook(payload("2026-03-03T00:06:00Z"),"workflow-completed")).toThrow("in the future.");
+    }finally{vi.useRealTimers();}
   });
 });

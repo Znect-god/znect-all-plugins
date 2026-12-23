@@ -5,6 +5,23 @@
  * It deliberately contains no provider credentials or write methods.
  */
 export type CiProviderId = "circleci"|"github-actions";
+
+/** Parse an explicitly zoned provider instant without JavaScript's calendar
+ * rollover or local-time inference. Sub-millisecond precision is truncated
+ * to the existing millisecond contract, not invented as additional evidence. */
+export function observedInstantMillis(value:unknown):number|null {
+  if(typeof value!=="string"||value.length>64)return null;
+  const match=/^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:[Zz]|[+-](\d{2}):(\d{2}))$/.exec(value);
+  if(!match||match[0]!==value)return null;
+  const [year,month,day,hour,minute,second]=match.slice(1,7).map(Number);
+  const leap=year%4===0&&(year%100!==0||year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  if(month<1||month>12||day<1||day>days[month-1]||hour>23||minute>59||second>59||
+    (match[7]!==undefined&&(Number(match[7])>23||Number(match[8])>59)))return null;
+  const millis=Date.parse(value);
+  // Keep the UTC projection within the same four-digit-year wire format.
+  return Number.isFinite(millis)&&new Date(millis).toISOString().length===24?millis:null;
+}
 /** Common normalized identity and run/job page contract; provider-specific log and artifact semantics stay explicit. */
 export interface CiObservedPage<T>{items:T[];observedTotal:number;page:number;perPage:number;hasMore:boolean}
 export interface CiScopedRunReader {readonly provider:CiProviderId;getRun(scope:CiProjectScope,runId:string):Promise<CiRun>;}

@@ -1,6 +1,6 @@
 // Original Cibridge comparison kernel; no network or persistent storage.
 import type { analyzeDiagnosticExcerpts } from "./intelligent-diagnostics";
-import type { CiRun, CiJob, CiWorkflow } from "./providers/contract";
+import { observedInstantMillis as millis, type CiRun, type CiJob, type CiWorkflow } from "./providers/contract";
 import type { NormalizedTestSummary } from "./normalize-test-results";
 type Analysis = ReturnType<typeof analyzeDiagnosticExcerpts>;
 export interface ComparisonSnapshot {
@@ -38,8 +38,8 @@ export function compareDiagnosticSnapshots(baseline: ComparisonSnapshot, current
   const diagnostics_incomplete=!compatible||a?.coverage.incomplete!==false||b?.coverage.incomplete!==false;
   return { comparison_version: 1, baseline_run_id: baseline.runId, current_run_id: current.runId,
     scope: { project_id: baseline.projectId, connection_id: baseline.connectionId, provider: baseline.provider },
-    baseline: { status: baseline.runStatus ?? null, created_at: baseline.createdAt ?? null },
-    current: { status: current.runStatus ?? null, created_at: current.createdAt ?? null },
+    baseline: { status: baseline.runStatus ?? null, created_at: millis(baseline.createdAt)!==null?baseline.createdAt:null },
+    current: { status: current.runStatus ?? null, created_at: millis(current.createdAt)!==null?current.createdAt:null },
     branch_relation: name(baseline.branch)&&name(current.branch)?(baseline.branch===current.branch?"same":"different"):"unknown",
     attempt_identity: "not_available_in_run_model",
     comparison_basis: "observed_failed_step_rule_signatures_only",
@@ -69,7 +69,7 @@ export function snapshotFromDiagnostic(data: unknown, scope: Omit<ComparisonSnap
   return {projectId:scope.projectId,connectionId:scope.connectionId,provider:scope.provider,runId:scope.runId,analysis,
     runStatus:typeof run.status==="string"?run.status:undefined,
     branch:name(run.branch)??undefined,
-    createdAt:typeof run.createdAt==="string"?run.createdAt:undefined,
+    createdAt:typeof run.createdAt==="string"&&millis(run.createdAt)!==null?run.createdAt:undefined,
     metrics:d.response_truncated!==true?decodeMetrics(d.comparison_metrics,scope.runId):undefined,
     phaseBudget:decodeBudget(d.phase_budget)};
 }
@@ -77,10 +77,6 @@ export function snapshotFromDiagnostic(data: unknown, scope: Omit<ComparisonSnap
 type Counts = {total:number;passed:number;failed:number;skipped:number;unknown:number};
 type JobMetric = {run_id:string;workflow_id:string;workflow_name:string|null;job_id:string;job_name:string|null;status:string;duration_ms:number|null;tests:Counts|null};
 export type ComparisonMetrics = {jobs:JobMetric[];inventory_incomplete:boolean;workflow_names_unique:boolean;test_source:"circleci_jsonl_only"};
-function millis(value:unknown):number|null {
-  if(typeof value!=="string")return null;
-  const n=Date.parse(value);return Number.isFinite(n)?n:null;
-}
 function name(value:unknown):string|null {
   return typeof value==="string"&&value.length>0&&value.length<=256&&!value.includes("[REDACTED")&&!/[\u0000-\u001f\u007f]/.test(value)?value:null;
 }
@@ -219,5 +215,5 @@ export function summarizeRunHistory(runs:readonly CiRun[],currentId:string|undef
     observed_to:times.length?new Date(Math.max(...times)).toISOString():null,
     current_run_id:currentId??null,baseline_candidate:best&&!tied?{run_id:best.id,created_at:best.createdAt,selection:"most_recent_observed_earlier_success_same_branch"}:null,
     baseline_status:!currentId?"not_requested":!current?"current_not_in_window":!currentBranch||currentTime===null?"current_metadata_missing":tied?"ambiguous_timestamp":best?"candidate":"no_eligible_observed_success",
-    runs:sample.map(r=>({run_id:r.id,status:r.status,phase:r.providerPhase??null,branch:r.branch??null,created_at:r.createdAt??null}))};
+    runs:sample.map(r=>({run_id:r.id,status:r.status,phase:r.providerPhase??null,branch:r.branch??null,created_at:millis(r.createdAt)!==null?r.createdAt:null}))};
 }

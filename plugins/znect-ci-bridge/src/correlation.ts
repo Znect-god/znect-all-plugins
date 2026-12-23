@@ -1,4 +1,4 @@
-import type { CiRun } from "./providers/contract";
+import { observedInstantMillis, type CiRun } from "./providers/contract";
 
 export interface EventRunCorrelation {
   event: Record<string, unknown>;
@@ -34,7 +34,7 @@ export function correlateEventsWithRuns(
     if (!revision) {
       return { event, status: "unmatched", reason: "missing_revision", candidate_count: 0, candidates_truncated: false, candidates: [] };
     }
-    const happenedAt = typeof event.happened_at === "string" ? Date.parse(event.happened_at) : NaN;
+    const happenedAt = observedInstantMillis(event.happened_at) ?? NaN;
     if (!Number.isFinite(happenedAt)) {
       return { event, status: "unmatched", reason: "no_matching_run", candidate_count: 0, candidates_truncated: false, candidates: [] };
     }
@@ -43,9 +43,9 @@ export function correlateEventsWithRuns(
       if (!run.commitSha || run.commitSha.toLowerCase() !== revision) return [];
       const eventBranch = typeof event.branch === "string" ? event.branch : undefined;
       if (eventBranch && run.branch && eventBranch !== run.branch) return [];
-      const startedAt = typeof run.startedAt === "string" ? Date.parse(run.startedAt) : NaN;
-      const completedAt = typeof run.completedAt === "string" ? Date.parse(run.completedAt) : NaN;
-      const createdAt = typeof run.createdAt === "string" ? Date.parse(run.createdAt) : NaN;
+      const startedAt = observedInstantMillis(run.startedAt) ?? NaN;
+      const completedAt = observedInstantMillis(run.completedAt) ?? NaN;
+      const createdAt = observedInstantMillis(run.createdAt) ?? NaN;
       const validStart = Number.isFinite(startedAt) ? startedAt : NaN;
       const validEnd = Number.isFinite(completedAt) ? completedAt : NaN;
       const hasExecutionInterval = Number.isFinite(validStart) || Number.isFinite(validEnd);

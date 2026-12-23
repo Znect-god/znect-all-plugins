@@ -137,7 +137,7 @@ function parseJsonl(content: string | undefined, alreadyTruncated: boolean): Par
     // Aliases describe the same identity. Do not select one contradictory
     // spelling and later merge a different JUnit record under that identity.
     if (classAliases.some(v=>typeof v!=="string"||v.length>1024) ||
-        (typeof record.classname==="string"&&typeof record.className==="string"&&record.classname.trim()!==record.className.trim()) ||
+        (typeof record.classname==="string"&&typeof record.className==="string"&&record.classname!==record.className) ||
         (classnameValue !== undefined && typeof classnameValue !== "string") ||
         (fileValue !== undefined && typeof fileValue !== "string") ||
         (typeof fileValue === "string" && fileValue.length > 2048)) {

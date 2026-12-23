@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {privateFileSink} from "./observed-log-client.mjs";
+import {parseUniqueJson} from "./report-json.mjs";
 
 const MAX=3000000000, MiB=1024*1024;
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/, HEX=/^[a-f0-9]{64}$/;
@@ -47,8 +48,15 @@ async function readMetadata(response,signal,token){
  const reader=response.body.getReader(),buffer=new Uint8Array(120000);let used=0,ended=false;
  try{
   for(;;){const r=await wait(reader.read(),signal);if(r.done){ended=true;break;}if(!(r.value instanceof Uint8Array)||r.value.byteLength>buffer.length-used)deny("metadata_limit");buffer.set(r.value,used);used+=r.value.byteLength;}
-  let raw,data;try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,used));data=JSON.parse(raw);}catch{deny("invalid_metadata");}
-  if(raw.includes(token))deny("credential_echo");return data;
+  let raw;try{raw=new TextDecoder("utf-8",{fatal:true}).decode(buffer.subarray(0,used));}catch{deny("invalid_metadata");}
+  if(raw.includes(token))deny("credential_echo");
+  // Descriptor identity and capability fields must never use JSON.parse's
+  // last-value-wins policy. Check decoded member names and values too: an
+  // escaped synthetic credential is the same string, not a different value.
+  try{return parseUniqueJson(raw,(key,value)=>{
+   if(key.includes(token)||typeof value==="string"&&value.includes(token))deny("credential_echo");
+   return value;
+  });}catch(e){if(e instanceof ArtifactClientError)throw e;deny("invalid_metadata");}
  }finally{if(!ended)try{void reader.cancel().catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
 }
 const scopeMatches=(v,s)=>record(v)&&v.read_only===true&&v.data_trust==="untrusted_ci_output"&&v.project_id===s.projectId&&v.connection_id===s.connectionId;

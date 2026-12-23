@@ -6,10 +6,10 @@ import {NetworkBudget} from "./network-budget";
 import {createStreamLogProjection} from "./large-log";
 import {analyzeGithubCombinedExcerpts,compactDiagnosticAnalysis,type GithubCombinedLogExcerpt} from "./intelligent-diagnostics";
 import {compareDiagnosticSnapshots} from "./diagnostic-comparison";
+import {observedInstantMillis as time} from "./providers/contract";
 import type {SecretEnv} from "./security";
 const JOBS=20,FAILED=3,LOG_BYTES=1024*1024;
 type Scope={projectId:string;connectionId:string};
-const time=(x:unknown)=>typeof x==="string"&&Number.isFinite(Date.parse(x))?Date.parse(x):null;
 const duration=(j:GithubActionsJob)=>{const a=time(j.startedAt),b=time(j.completedAt);return a!==null&&b!==null&&b>=a?b-a:null;};
 const safeName=(x:unknown)=>typeof x==="string"&&x.length>0&&x.length<=256&&!x.includes("[REDACTED")&&!/[\x00-\x1f\x7f]/.test(x)?x:null;
 async function observe(config:GithubActionsConfig,scope:Scope,id:string,env:SecretEnv,budget:NetworkBudget,signal:AbortSignal){

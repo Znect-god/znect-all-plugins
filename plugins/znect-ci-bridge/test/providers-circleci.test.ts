@@ -712,3 +712,41 @@ describe("bounded one-page artifact observation coverage",()=>{
     }
   });
 });
+
+describe("provider timestamps are observed instants, not guessed civil times",()=>{
+  afterEach(()=>vi.unstubAllGlobals());
+  it.each([
+    ["2026-02-29T04:05:06Z",undefined], ["2026-02-30T00:00:00Z",undefined],
+    ["2026-12-01T10:00:00",undefined], ["2026-12-01",undefined], ["3",undefined],
+    ["2026-12-01T24:00:00Z",undefined], ["2026-12-01T10:00:00Z\n",undefined],
+    ["1900-02-29T00:00:00Z",undefined],["2000-02-29T00:00:00Z","2000-02-29T00:00:00.000Z"],
+    ["2026-04-31T12:00:00Z",undefined],["2026-13-01T10:00:00Z",undefined],["2026-01-00T10:00:00Z",undefined],
+    ["2026-12-01T10:60:00Z",undefined],["2026-12-01T10:00:60Z",undefined],["2026-12-01T10:00:00+24:00",undefined],
+    ["2026-12-01T10:00:00-03:60",undefined],["2026-12-01T10:00Z",undefined],
+    ["0000-01-01T00:00:00+00:01",undefined],["9999-12-31T23:59:59-00:01",undefined],
+    ["2024-02-29t10:00:00z","2024-02-29T10:00:00.000Z"],
+    ["2024-02-29T10:00:00.123456Z","2024-02-29T10:00:00.123Z"],
+    ["2026-12-01T15:00:00+05:00","2026-12-01T10:00:00.000Z"]
+  ])("maps created_at %s without calendar rollover or a local-time guess",async(created_at,expected)=>{
+    const fetchMock=vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(response({data:[{
+      id:RUN_ID,references:{project:{id:PROJECT_ID}},attributes:{phase:"ended",current_outcome:"failed",created_at}
+    }],page:{next:null}}));
+    vi.stubGlobal("fetch",fetchMock);
+    const adapter=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
+    const [run]=await adapter.listRuns(scope,1);
+    expect(run.createdAt).toBe(expected);
+    expect(run).toMatchObject({id:RUN_ID,projectId:"znect-forge",status:"failed"});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("keeps valid job completion but does not publish an invalid start as an observed timestamp",async()=>{
+    vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(projectResponse()).mockResolvedValueOnce(response({data:{
+      id:JOB_ID,references:{project:{id:PROJECT_ID},workflow:{id:WORKFLOW_ID}},attributes:{
+        name:"unit-tests",phase:"completed",outcome:"failed",started_at:"2026-02-30T10:00:00Z",ended_at:"2026-03-02T10:01:00Z"
+      }
+    }})));
+    const adapter=new CircleCiReadOnlyAdapter("token","gh/Znect-god/znect-forge","znect-forge","circleci-main");
+    const job=await adapter.getJob(scope,JOB_ID);
+    expect(job).not.toHaveProperty("startedAt");
+    expect(job.completedAt).toBe("2026-03-02T10:01:00.000Z");
+  });
+});

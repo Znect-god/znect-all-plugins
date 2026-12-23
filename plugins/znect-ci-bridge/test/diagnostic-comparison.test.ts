@@ -143,3 +143,28 @@ describe("job comparison with no matched observations",()=>{
    expect(r.pairs).toHaveLength(1);
  });
 });
+
+it("does not manufacture durations or history ordering from malformed timestamps",()=>{
+  const workflow={id:"wf",runId:"old",name:"build"};
+  const job={id:"job",projectId:"app",status:"success",name:"compile",startedAt:"2026-02-30T10:00:00Z",completedAt:"2026-03-02T10:00:10Z"};
+  expect(jobMetric(workflow,job).duration_ms).toBeNull();
+  expect(jobMetric(workflow,{...job,startedAt:"2026-03-02T15:00:00+05:00"}).duration_ms).toBe(10000);
+  expect(jobMetric(workflow,{...job,startedAt:"2026-03-02T10:00:00"}).duration_ms).toBeNull();
+  const run=(id:string,createdAt:string,status:string)=>({id,createdAt,status,branch:"main",projectId:"app",providerPhase:"ended" as const});
+  const rows=[run("current","2026-03-03T00:00:00Z","failed"),run("invalid","2026-02-30T00:00:00Z","success"),run("actual","2026-02-28T00:00:00Z","success")];
+  const history=summarizeRunHistory(rows,"current",10,"app");
+  expect(history).toMatchObject({baseline_candidate:{run_id:"actual"},timestamps_known:2});
+  expect(history.runs.find(r=>r.run_id==="invalid")?.created_at).toBeNull();
+  expect(summarizeRunHistory([run("current","2026-03-03","failed"),rows[2]],"current",10,"app")).toMatchObject({baseline_candidate:null,baseline_status:"current_metadata_missing"});
+});
+
+
+it("displays only validated observed timestamps in a comparison snapshot",()=>{
+  const response={project:{id:"app",provider:"circleci"},connection:{id:"ci",provider:"circleci"},
+    run:{id:"old",projectId:"app",status:"failed",createdAt:"2026-02-30T00:00:00Z"}};
+  const invalid=snapshotFromDiagnostic(response,{...scope,runId:"old"});
+  expect(invalid.createdAt).toBeUndefined();
+  const valid=snapshotFromDiagnostic({...response,run:{...response.run,createdAt:"2024-02-29T04:05:06.123+01:00"}},{...scope,runId:"old"});
+  expect(valid.createdAt).toBe("2024-02-29T04:05:06.123+01:00");
+  expect(compareDiagnosticSnapshots({...invalid,createdAt:"2026-12-01"},{...valid,runId:"new"}).baseline.created_at).toBeNull();
+});

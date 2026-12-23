@@ -1,5 +1,6 @@
 import {OwnerArtifactQuotaStore} from "./artifact-admission";
 import { isCircleCiProjectSlug, loadProjectRegistry, registeredCircleCiSlug } from "./registry";
+import { observedInstantMillis } from "./providers/contract";
 
 export interface BridgeEvent {
   id: string;
@@ -167,11 +168,13 @@ export function normalizeCircleCiWebhook(
 
   const id = safeString(root.id, 64);
   if (!id || !UUID_RE.test(id)) throw new Error("Invalid CircleCI webhook event ID.");
-  const happenedAt = safeString(root.happened_at, 64);
-  if (!happenedAt || !Number.isFinite(Date.parse(happenedAt))) {
+  // A timestamp is evidence, not a display label. Validate the original
+  // value before normalization; stripping controls or calendar rollover could
+  // otherwise manufacture a different instant and later a false correlation.
+  const happenedTime = observedInstantMillis(root.happened_at);
+  if (happenedTime === null) {
     throw new Error("Invalid CircleCI webhook timestamp.");
   }
-  const happenedTime = Date.parse(happenedAt);
   if (happenedTime > Date.now() + 5 * 60 * 1000) throw new Error("CircleCI webhook timestamp is in the future.");
   if (happenedTime < Date.now() - MAX_EVENT_AGE_MS) return null;
 

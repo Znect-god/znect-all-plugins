@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
 import {runInNewContext} from "node:vm";
-import {dirname,isAbsolute,join,relative,resolve} from "node:path";
+import {basename,dirname,isAbsolute,join,relative,resolve,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {AI_TUTOR_PANEL,AI_TUTOR_PROMPTS,AI_TUTOR_SCRIPT} from "../src/ai-tutor";
 import {publicLanding,publicDashboard} from "../src/public-ui";
@@ -177,9 +177,9 @@ describe("independent edition shared structured-evidence decoder staging",()=>{
   function plan(edition:string){
     const copies:string[][]=[];
     runInNewContext(source,{
-      cpSync:(a:string,b:string)=>copies.push([a,b]),existsSync:()=>false,mkdirSync:()=>{},
+      cpSync:(a:string,b:string)=>copies.push([a,b]),existsSync:(p:string)=>p.endsWith("/package-lock.json"),mkdirSync:()=>{},rmSync:()=>{},
       readFileSync:()=>"",realpathSync:(x:string)=>x,writeFileSync:()=>{},stageTechnologyDocs:()=>{},
-      dirname,isAbsolute,join,relative,resolve,fileURLToPath,URL,
+      basename,dirname,isAbsolute,join,relative,resolve,sep,fileURLToPath,URL,
       process:{argv:["node","stage-edition.mjs",edition,"/fixture-output/"+edition]},console:{log:()=>{}}
     });
     return copies;
@@ -190,6 +190,24 @@ describe("independent edition shared structured-evidence decoder staging",()=>{
       expect(copies.filter(([src,dest])=>src==="/fixture-source/scripts/"+file&&dest==="/fixture-output/"+edition+"/scripts/"+file)).toHaveLength(1);
     }
     expect(copies.some(([src])=>src==="/fixture-source/scripts/observed-log-client.mjs")).toBe(edition==="standard");
+  });
+  it("carries all dependency-free direct Web client regression suites only in Standard",()=>{
+    for(const mode of ["standard","mcp"]){
+      const copies=plan(mode);
+      for(const file of ["observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs"]){
+        expect(copies.filter(([src,dest])=>src==="/fixture-source/test/"+file&&dest==="/fixture-output/"+mode+"/test/"+file)).toHaveLength(mode==="standard"?1:0);
+      }
+    }
+  });
+  it("runs the direct Web client suites through the independent Standard check",()=>{
+    // The full repository engineering workflow separately invokes the
+    // observed-log and artifact clients after constructing its Public bundle.
+    const pkg=JSON.parse(readFileSync(new URL("../editions/standard/package.json",import.meta.url),"utf8"));
+    expect(pkg.scripts.check).toContain("npm run test:relay");
+    const args=pkg.scripts["test:relay"].split(/\s+/);
+    for(const file of ["observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs"]){
+      expect(args.filter((arg:string)=>arg==="test/"+file)).toHaveLength(1);
+    }
   });
   it("verifies shared decoder equality independently from the Standard-only direct client layout",()=>{
     const verifier=readFileSync(new URL("../scripts/verify-product.mjs",import.meta.url),"utf8");
@@ -202,6 +220,7 @@ describe("independent edition shared structured-evidence decoder staging",()=>{
     }
     files.add("standard/scripts/report-json.d.mts");
     files.add("mcp/scripts/report-json.mjs");files.add("mcp/scripts/report-json.d.mts");
+    for(const file of ["observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs"])files.add("standard/test/"+file);
     const check=(inventory:Set<string>,different?:string)=>runInNewContext(section,{
       files:inventory,root:"/fixture-product",join,
       hash:(p:string)=>p===different?"b":"a",fail:(message:string)=>{throw Error(message);}
@@ -211,7 +230,84 @@ describe("independent edition shared structured-evidence decoder staging",()=>{
       const missing=new Set(files);missing.delete(p);expect(()=>check(missing)).toThrow("layout mismatch");
       expect(()=>check(files,"/fixture-product/"+p)).toThrow("edition mismatch");
     }
+    for(const file of ["observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs"]){
+      const missingTest=new Set(files);missingTest.delete("standard/test/"+file);
+      expect(()=>check(missingTest)).toThrow("Direct client test layout mismatch");
+      const leakedTest=new Set(files);leakedTest.add("mcp/test/"+file);
+      expect(()=>check(leakedTest)).toThrow("Direct client test layout mismatch");
+    }
     const mixed=new Set(files);mixed.add("mcp/scripts/run-report-client.mjs");
     expect(()=>check(mixed)).toThrow("Direct client layout mismatch");
+  });
+});
+
+describe("independent edition lock declaration identity",()=>{
+  const verifier=readFileSync(new URL("../scripts/verify-product.mjs",import.meta.url),"utf8");
+  const marker='  for(const mode of ["standard","mcp"]){\n    for(const notice';
+  const start=verifier.indexOf(marker),end=verifier.indexOf('  for(const path of files)if(path.startsWith("standard/editions/mcp/")',start);
+  function check(change?:(mode:string,pkg:any,locked:any)=>void){
+    expect(start).toBeGreaterThan(-1);expect(end).toBeGreaterThan(start);
+    const documents:Record<string,unknown>={};
+    for(const mode of ["standard","mcp"]){
+      const pkg={name:"fixture-"+mode,version:"2.0.0",dependencies:{alpha:"1.0.0",beta:"2.0.0"},devDependencies:{vitest:"5.1.0"}};
+      const locked={version:pkg.version,dependencies:{beta:"2.0.0",alpha:"1.0.0"},devDependencies:{vitest:"5.1.0"},optionalDependencies:{}};
+      change?.(mode,pkg,locked);
+      documents[mode+"/package.json"]=pkg;
+      documents[mode+"/package-lock.json"]={name:pkg.name,version:pkg.version,lockfileVersion:3,packages:{"":locked}};
+    }
+    runInNewContext(verifier.slice(start,end),{
+      root:"/fixture",join,hash:()=>"a",json:(p:string)=>documents[p],
+      product:{product_version:"2.0.0",modes:{standard:{path:"standard"},mcp:{path:"mcp"}}},
+      fail:(message:string)=>{throw Error(message);}
+    });
+  }
+  it("accepts identical declarations independent of member order and absent empty maps",()=>expect(()=>check()).not.toThrow());
+  it.each(["standard","mcp"])("rejects stale pin, added or removed direct declarations in %s",edition=>{
+    const mutations=[(p:any,l:any)=>p.devDependencies.vitest="5.0.0",
+      (p:any,l:any)=>p.dependencies.gamma="3.0.0",
+      (p:any,l:any)=>delete p.dependencies.beta,
+      (p:any,l:any)=>l.optionalDependencies.gamma="3.0.0",
+      (p:any,l:any)=>p.peerDependencies={gamma:"3.0.0"},
+      (p:any,l:any)=>p.devDependencies=null,
+      (p:any,l:any)=>l.devDependencies={vitest:5.1},
+      (p:any,l:any)=>p.dependencies=[]];
+    for(const change of mutations)expect(()=>check((mode,pkg,locked)=>{if(mode===edition)change(pkg,locked);})).toThrow("Runtime lock declaration mismatch");
+  });
+});
+
+describe("standalone staging leaves only complete outside-source packages",()=>{
+  const source=readFileSync(new URL("../scripts/stage-edition.mjs",import.meta.url),"utf8")
+    .replace(/^import .*$/gm,"").replaceAll("import.meta.url",JSON.stringify("file:///fixture-source/scripts/stage-edition.mjs"));
+  function attempt({output="/fixture-output/standard",lock=true,failCopy=false}: {output?:string;lock?:boolean;failCopy?:boolean}={}){
+    const mkdirs:string[]=[],removed:string[]=[],copies:string[]=[];
+    let error="";
+    try{
+      runInNewContext(source,{
+        cpSync:(a:string,b:string)=>{copies.push(a);if(failCopy&&a.endsWith("/test/artifact-client.node.mjs"))throw Error("fixture copy failure");},
+        existsSync:(p:string)=>lock&&p==="/fixture-source/editions/standard/package-lock.json",
+        mkdirSync:(p:string)=>mkdirs.push(p),rmSync:(p:string)=>removed.push(p),
+        readFileSync:()=>"",realpathSync:(p:string)=>p,writeFileSync:()=>{},stageTechnologyDocs:()=>{},
+        basename,dirname,isAbsolute,join,relative,resolve,sep,fileURLToPath,URL,
+        process:{argv:["node","stage-edition.mjs","standard",output]},console:{log:()=>{}}
+      });
+    }catch(e){error=String(e);}
+    return {error,mkdirs,removed,copies};
+  }
+  it("rejects an internal directory whose name misleadingly begins with two dots",()=>{
+    const r=attempt({output:"/fixture-source/..candidate"});
+    expect(r.error).toContain("outside the source package");
+    expect(r.mkdirs).toEqual([]);expect(r.copies).toEqual([]);expect(r.removed).toEqual([]);
+  });
+  it("refuses a missing required package lock before touching the destination",()=>{
+    const r=attempt({lock:false});
+    expect(r.error).toContain("Missing required edition package lock");
+    expect(r.mkdirs).toEqual([]);expect(r.copies).toEqual([]);expect(r.removed).toEqual([]);
+  });
+  it("cleans only its newly created output directory after a late copy failure",()=>{
+    const r=attempt({failCopy:true});
+    expect(r.error).toContain("fixture copy failure");
+    expect(r.mkdirs[0]).toBe("/fixture-output/standard");
+    expect(r.copies.length).toBeGreaterThan(10);
+    expect(r.removed).toEqual(["/fixture-output/standard"]);
   });
 });

@@ -22,6 +22,7 @@ import {
   type CircleCiArtifact,
   type V3Resource
 } from "../circleci-v3";
+import { observedInstantMillis } from "./contract";
 import type {
   CiArtifact,
   CiArtifactContent,
@@ -59,9 +60,8 @@ function runStatusOf(resource: V3Resource): string {
 }
 
 function iso(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length === 0) return undefined;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  const millis = observedInstantMillis(value);
+  return millis === null ? undefined : new Date(millis).toISOString();
 }
 
 function workflowReference(resource: V3Resource): string | undefined {

@@ -112,3 +112,23 @@ describe("GitHub observed job matching requires a real unique pair",()=>{
   }finally{vi.unstubAllGlobals();}
  });
 });
+
+it("does not report a duration or duration delta for malformed GitHub Actions observations",async()=>{
+ vi.stubGlobal("fetch",async(raw:RequestInfo|URL)=>{
+  const u=new URL(String(raw));expect(u.origin).toBe("https://api.github.com");
+  const match=/\/attempts\/([12])(\/jobs)?$/.exec(u.pathname);
+  if(match){
+   const attempt=Number(match[1]);
+   if(match[2])return Response.json({total_count:1,jobs:[{id:200+attempt,run_id:100,run_attempt:attempt,status:"completed",conclusion:"success",name:"Build",started_at:attempt===1?"2026-02-30T00:00:00Z":"2026-03-02T05:00:00+05:00",completed_at:"2026-03-02T00:00:05Z",steps:[]}]});
+   return Response.json({id:100,run_attempt:attempt,workflow_id:5,repository:{id:123,full_name:"Example/Forge"},status:"completed",conclusion:"success",head_branch:"main"});
+  }
+  if(u.pathname==="/repos/example/forge"||u.pathname==="/repos/Example/Forge")return Response.json({id:123,full_name:"Example/Forge"});
+  throw Error("Unexpected synthetic provider request");
+ });
+ try{
+  const query={...scope,baseline_run_id:"gha-run:100:1",current_run_id:"gha-run:100:2"};
+  const r=await handleReadOnlyRequest(new Request("https://bridge.example/api/v1/github-actions/comparison?"+new URLSearchParams(query)),env);
+  expect(r.status).toBe(200);
+  expect((await r.json()).result.job_comparison.pairs).toEqual([expect.objectContaining({baseline_duration_ms:null,current_duration_ms:5000,delta_duration_ms:null})]);
+ }finally{vi.unstubAllGlobals();}
+});

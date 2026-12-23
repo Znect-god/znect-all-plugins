@@ -112,3 +112,18 @@ describe("native fetch receiver compatibility",()=>{
   }finally{vi.unstubAllGlobals();}
  });
 });
+
+it("does not turn malformed run, job, step or artifact dates into provider observations",async()=>{
+ const observed=fixture({
+  "/actions/runs":{total_count:1,workflow_runs:[{...run,created_at:"2026-02-29T00:00:00Z",run_started_at:"2024-02-29T10:00:00.123456Z"}]},
+  "/actions/runs/100/attempts/2/jobs":{total_count:1,jobs:[{...job,started_at:"2026-03-02T00:00:00",completed_at:"2026-03-02T05:00:10+05:00",steps:[{...job.steps[0],started_at:"3",completed_at:"2026-03-02T00:00:10Z"}]}]},
+  "/actions/runs/100/artifacts":{total_count:1,artifacts:[{...artifact,expires_at:"2026-04-31T12:00:00Z"}]}
+ });
+ const [r]=(await observed.reader.listRuns(scope,1)).items;
+ expect(r.createdAt).toBeUndefined();expect(r.startedAt).toBe("2024-02-29T10:00:00.123Z");
+ const [j]=(await observed.reader.listJobs(scope,r.id,1)).items;
+ expect(j.startedAt).toBeUndefined();expect(j.completedAt).toBe("2026-03-02T00:00:10.000Z");
+ expect(j.nativeSteps[0].startedAt).toBeUndefined();expect(j.nativeSteps[0].completedAt).toBe(j.completedAt);
+ expect((await observed.reader.listRunArtifacts(scope,r.id)).items[0].expiresAt).toBeUndefined();
+ expect(observed.calls).toHaveLength(6);
+});

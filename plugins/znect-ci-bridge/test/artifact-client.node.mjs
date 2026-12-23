@@ -62,8 +62,9 @@ test("real private file sink preserves binary bytes and no-clobber publication",
 // E9.5 integration gate: the engineering workflow builds this exact Public
 // bundle before invoking the native test suite. An explicitly supplied bundle
 // also enables local reproduction. Ordinary synthetic-only runs remain usable.
+const engineeringCheckout=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8")).name==="znect-ci-bridge";
 const workerBundle=process.env.ZNECT_ARTIFACT_WORKER_BUNDLE||
- (process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_TEMP?join(process.env.RUNNER_TEMP,"public-worker","public-worker.js"):null);
+ (engineeringCheckout&&process.env.GITHUB_ACTIONS==="true"&&process.env.RUNNER_TEMP?join(process.env.RUNNER_TEMP,"public-worker","public-worker.js"):null);
 test("actual isolated Public Worker: binary client scope, integrity and revocation",{skip:!workerBundle,timeout:180000},async()=>{
  const {execFileSync}=await import("node:child_process");
  const {writeFileSync}=await import("node:fs");
@@ -169,4 +170,35 @@ for(const [name,opts,code,calls] of [
 ])test("CLI paged catalog rejects "+name+" without publishing",async()=>{
  const f=pagedFixture(opts),s=sink();await assert.rejects(run(cc,f,s,{expectedSha256:digest}),{code});
  assert.equal(f.calls.length,calls);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);assert(!f.calls.some(p=>p.endsWith("/artifact-download")));
+});
+
+for(const [name,scope,alter] of [
+ ["duplicate capability",cc,raw=>raw.replace('{"service":','{"service":"different-service","service":')],
+ ["escaped duplicate descriptor",gh,raw=>raw.replace('"artifact_id":','"artifact_id":"gha-artifact:123:999","\\u0061rtifact_id":')]
+])test("rejects ambiguous raw artifact metadata: "+name,async()=>{
+ const f=fixture(scope),s=sink();
+ const fetcher=async(url,init)=>{
+  const response=await f.fetcher(url,init);
+  if(f.calls.length!==1)return response;
+  const raw=await response.text(),changed=alter(raw);assert.notEqual(changed,raw);
+  return new Response(changed,{headers:{"content-type":"application/json"}});
+ };
+ await assert.rejects(collectArtifact({origin,scope,token,sink:s,fetcher,expectedSha256:digest}),{code:"invalid_metadata"});
+ assert.equal(f.calls.length,1);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);
+});
+
+const escapedFixtureCredential="\\u0066"+token.slice(1);
+for(const [name,prefix] of [
+ ["value",'{"nested":{"observation":"'+escapedFixtureCredential+'"},'],
+ ["member name",'{"nested":{"'+escapedFixtureCredential+'":true},']
+])test("rejects synthetic escaped credential in artifact metadata "+name,async()=>{
+ const f=fixture(cc),s=sink();
+ const fetcher=async(url,init)=>{
+  const response=await f.fetcher(url,init);
+  if(f.calls.length!==1)return response;
+  const raw=prefix+(await response.text()).slice(1);assert(!raw.includes(token));
+  return new Response(raw,{headers:{"content-type":"application/json"}});
+ };
+ await assert.rejects(collectArtifact({origin,scope:cc,token,sink:s,fetcher,expectedSha256:digest}),{code:"credential_echo"});
+ assert.equal(f.calls.length,1);assert.equal(s.state().published,null);assert.equal(s.state().aborts,1);
 });

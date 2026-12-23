@@ -1,6 +1,6 @@
 // Prepare an isolated package outside the source checkout. No install, network or deploy here.
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {stageTechnologyDocs} from "./stage-technology-docs.mjs";
 const root = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
@@ -8,11 +8,13 @@ const [edition, output] = process.argv.slice(2);
 if (!["standard", "mcp"].includes(edition) || !output || !isAbsolute(output)) {
   throw new Error("Usage: node scripts/stage-edition.mjs standard|mcp /absolute/new-directory");
 }
-const dest = resolve(output);
+const supplied = resolve(output);
+const dest = join(realpathSync(dirname(supplied)), basename(supplied));
 if (existsSync(dest)) throw new Error("Destination must not exist.");
-const parent = realpathSync(dirname(dest));
-const relativeToSource = relative(root, join(parent, dest.split(/[\\/]/).pop()));
-if (!relativeToSource.startsWith("..") || isAbsolute(relativeToSource)) throw new Error("Destination must be outside the source package.");
+const relativeToSource = relative(root,dest);
+if (isAbsolute(relativeToSource) || (relativeToSource!==".." && !relativeToSource.startsWith(".."+sep))) throw new Error("Destination must be outside the source package.");
+const lock = "editions/"+edition+"/package-lock.json";
+if (!existsSync(join(root,lock))) throw new Error("Missing required edition package lock.");
 const common = ["artifact-catalog.ts","large-log.ts","native-digest.d.ts","bridge-info.ts","oauth-resource.ts","connection-panel.ts","ui-preferences.ts","network-budget.ts","circleci-v3.ts","correlation.ts","diagnostic-artifacts.ts","diagnostic-completeness.ts","intelligent-diagnostics.ts","diagnostic-comparison.ts","normalize-test-results.ts","provenance.ts","read-api.ts","registry.ts","security.ts","providers/contract.ts","providers/circleci.ts","providers/github-actions.mjs","providers/github-actions.d.mts","github-actions-config.mjs","github-actions-config.d.mts","github-actions-zip.mjs","github-actions-zip.d.mts","github-actions-diagnostics.ts"];
 const commonTests = ["artifact-catalog.test.ts","large-log.test.ts","bridge-info.test.ts","network-budget.test.ts","circleci-v3.test.ts","correlation.test.ts","diagnostic-artifacts.test.ts","diagnostic-completeness.test.ts","intelligent-diagnostics.test.ts","diagnostic-comparison.test.ts","normalize-test-results.test.ts","provenance.test.ts","providers-circleci.test.ts","providers-github-actions.test.ts","github-actions-config.test.ts","github-actions-zip.test.ts","github-actions-zip-fixture.ts","github-actions-diagnostics.test.ts","registry.test.ts","security.test.ts"];
 function copy(source, target=source) {
@@ -21,6 +23,7 @@ function copy(source, target=source) {
   cpSync(join(root,source),file);
 }
 mkdirSync(dest);
+try {
 for (const file of common) copy("src/"+file);
 // The bounded provider and structured test decoders are shared source
 // dependencies, not a Standard-only direct client.
@@ -39,8 +42,7 @@ copy("documentation/SHARED_REPAIR_CONTRIBUTION.md");
 for(const doc of ["DUAL_EDITION_SETUP.md","PROJECT_REGISTRY.md","RECOVERY_AND_ROLLBACK.md","ARTIFACT_CATALOG_V2.md"])copy("documentation/"+doc);
 for(const doc of edition==="mcp"?["MCP_REMOTE_ACCEPTANCE.md"]:["SETUP_WIZARD.md","SAVED_CONNECTIONS.md","STANDARD_RUNTIME_ACCEPTANCE.md","CONFIGURED_RELAY.md"])copy("documentation/"+doc);
 writeFileSync(join(dest,"README.md"),"# Cibridge "+edition+" — independent package\n\nRead README_FOR_AI.md for the complete universal AI instructions, then documentation/DUAL_EDITION_SETUP.md and documentation/PROJECT_REGISTRY.md. Use only your own authorized CircleCI projects. This package is an engineering candidate, not an installed or released service. Review LICENSE.md and THIRD_PARTY_NOTICES.md.\n");
-const lock = "editions/"+edition+"/package-lock.json";
-if (existsSync(join(root,lock))) copy(lock,"package-lock.json");
+copy(lock,"package-lock.json");
 if (edition === "standard") {
   for(const name of ["observed-log-client.mjs","artifact-client.mjs","observed-run-report.mjs","run-report-client.mjs","observed-run-report.d.mts"])copy("scripts/"+name);
   for(const name of ["E9_5_OBSERVED_LOG_CLIENT.md","E9_5_ARTIFACT_CLIENT.md","FULL_RUN_REPORT.md"])copy("documentation/"+name);
@@ -59,7 +61,7 @@ if (edition === "standard") {
   copy("src/private-pilot.ts");
   copy("src/configured-relay.ts");
   for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts","relay-product-identity.mjs","prepare-relay-request.mjs","sealed-relay.mjs","sealed-relay-v2.mjs","sealed-report-evidence.mjs"])copy("scripts/"+file);
-  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs","sealed-relay.node.mjs","sealed-relay-v2.node.mjs","run-report-client.node.mjs"])copy("test/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs","sealed-relay.node.mjs","sealed-relay-v2.node.mjs","observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
   copy("test/private-daily-transfer-policy.test.ts");
   copy("test/configured-relay-runtime.test.ts");
@@ -77,3 +79,9 @@ if (edition === "standard") {
   copy("test/mcp-oauth.node.ts");
 }
 console.log("Staged "+edition+" in "+dest);
+} catch(error) {
+  // Only this invocation's new canonical output directory was created above.
+  // Never leave an incomplete standalone package advertised at that path.
+  rmSync(dest,{recursive:true,force:true});
+  throw error;
+}
