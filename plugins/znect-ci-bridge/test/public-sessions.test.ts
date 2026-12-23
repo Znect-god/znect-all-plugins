@@ -1018,6 +1018,8 @@ describe("opt-in authenticated public binary download",()=>{
   expect(r.status).toBe(200);const reader=r.body!.getReader();expect((await reader.read()).done).toBe(false);
   expect((await f.call("/public/session","DELETE",a.webToken)).status).toBe(204);
   const now=Date.now();vi.spyOn(Date,"now").mockReturnValue(now+31_000);
+  // Reauthorization cadence uses elapsed monotonic time, not session wall time.
+  const elapsed=performance.now();vi.spyOn(performance,"now").mockReturnValue(elapsed+31_000);
   await expect(reader.read()).rejects.toThrow("Artifact authorization expired or revoked");
   expect((await f.call(route,"GET",a.webToken)).status).toBe(401);
  });
@@ -1228,6 +1230,8 @@ describe("public GitHub binary artifact admission",()=>{
   const reader=first.body!.getReader();expect((await reader.read()).value).toEqual(bytes.slice(0,16));
   expect((await f.call("/public/github-actions/session","DELETE",web)).status).toBe(204);
   const now=Date.now();vi.spyOn(Date,"now").mockReturnValue(now+31000);
+  // Advance the same monotonic reauthorization interval as the CircleCI stream.
+  const elapsed=performance.now();vi.spyOn(performance,"now").mockReturnValue(elapsed+31_000);
   await expect(reader.read()).rejects.toThrow();await reader.cancel().catch(()=>{});
   vi.restoreAllMocks();await vi.waitFor(()=>{expect(f.storageCancel).toHaveBeenCalledTimes(1);expect((f.counters.get("artifact-quota-v1") as {leases:unknown[]}).leases).toHaveLength(0);});expect((await f.call(route,"GET",web)).status).toBe(401);
   const second=await f.call(route,"GET",saved);expect(second.status).toBe(200);expect(new Uint8Array(await second.arrayBuffer())).toEqual(bytes);

@@ -98,7 +98,7 @@ describe("Browser API aggregate CircleCI assistant report", () => {
   it("returns a bounded CircleCI report with webhook correlation and redacted provider fields", async () => {
     const projectId = "123e4567-e89b-42d3-a456-426614174010";
     const eventId = "123e4567-e89b-42d3-a456-426614174011";
-    const happenedAt = "2026-11-18T08:00:00.000Z";
+    const happenedAt = new Date(Date.now() - 5 * 60_000).toISOString();
     const event = {
       cursor: 1,
       id: eventId,
@@ -129,7 +129,7 @@ describe("Browser API aggregate CircleCI assistant report", () => {
             branch: "main",
             subject: CIRCLE_TOKEN,
             created_at: happenedAt,
-            ended_at: "2026-11-18T08:05:00.000Z"
+            ended_at: new Date(Date.parse(happenedAt) + 5 * 60_000).toISOString()
           },
           references: {
             project: { id: projectId },
@@ -192,11 +192,12 @@ describe("Browser API aggregate CircleCI assistant report", () => {
 
   it("marks a full webhook event page as limited rather than complete", async () => {
     const projectId = "123e4567-e89b-42d3-a456-426614174010";
+    const happenedAt = new Date(Date.now() - 5 * 60_000).toISOString();
     const events = Array.from({ length: 20 }, (_, index) => ({
       cursor: 20 - index,
       id: "3888f21b-eaa7-38e3-8f3d-" + (20 - index).toString(16).padStart(12, "0"),
       type: "workflow-completed",
-      happened_at: "2026-11-18T08:00:00.000Z",
+      happened_at: happenedAt,
       project_slug: "gh/Znect-god/znect-forge"
     }));
     const namespace = {
