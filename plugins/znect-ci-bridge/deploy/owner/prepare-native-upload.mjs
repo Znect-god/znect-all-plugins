@@ -6,12 +6,13 @@
  * authorized native Versions upload controller after the actual module receipt.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync, accessSync, constants, mkdtempSync, mkdirSync, readdirSync, lstatSync, realpathSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, accessSync, constants, mkdtempSync, mkdirSync, readdirSync, lstatSync, realpathSync, existsSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { join, resolve, relative, sep, isAbsolute } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-const BASE="4deaa3310fe47f8667fd6389b9fb7ce45a8b04cb", PRIOR_ENGINEERING=51620805946;
+const BASE="15de2f29e61babd9afedc95c8722ac759212b01e", PRIOR_ENGINEERING=51620805946;
 const OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const REQUEST="native-owner-one-shot-20261224-01", WORKER="znect-ci-bridge";
 const ROOT_PREFIX="plugins/znect-ci-bridge/", PUBLIC_REPO="https://github.com/Znect-god/znect-all-plugins.git";
@@ -239,6 +240,31 @@ function readDiagnosticPaths(root,env){
  const paths=new Set((r.stdout||"").split("\0").map(x=>x.startsWith(ROOT_PREFIX)?x.slice(ROOT_PREFIX.length):x).filter(x=>/^(src|test|scripts)\/[A-Za-z0-9_./-]+\.(?:ts|mts|js|mjs|cts|cjs)$/.test(x)&&!x.includes("..")));
  ensure(paths.size>0,"native_owner_diagnostic_paths");return paths;
 }
+// Runtime-test staging deliberately rejects output inside the source checkout.
+// Keep the temporary private HOME/TMPDIR outside the entire verified Git tree;
+// the separate generated Wrangler config/bundle must retain its relative entry.
+const outsideCheckout=(root,path)=>{const r=relative(root,path);return r===".."||r.startsWith(".."+sep)||isAbsolute(r);};
+const samePrivateDirectory=(path,st)=>st.isDirectory()&&!st.isSymbolicLink()&&typeof process.getuid==="function"&&st.uid===process.getuid()&&(st.mode&0o077)===0&&realpathSync(path)===path;
+export function withNativeCheckScratch(repoRoot,tempBase,operation){
+ let root,base;
+ try{root=realpathSync(repoRoot);base=realpathSync(tempBase);}catch{throw Error("native_owner_scratch_base");}
+ ensure(outsideCheckout(root,base),"native_owner_scratch_inside_source");
+ const baseStat=lstatSync(tempBase);
+ ensure(baseStat.isDirectory()&&!baseStat.isSymbolicLink()&&base===resolve(tempBase),"native_owner_scratch_base_alias");
+ let scratch,initial;
+ try{scratch=mkdtempSync(join(base,"znect-native-owner-check-"));initial=lstatSync(scratch);}
+ catch{throw Error("native_owner_scratch_create");}
+ // The fresh mkdtemp path is exclusively ours; never delete an aliased or
+ // replaced path, including if a child unexpectedly changes the filesystem.
+ try{
+  ensure(outsideCheckout(root,scratch)&&samePrivateDirectory(scratch,initial),"native_owner_scratch_identity");
+  return operation(scratch);
+ }finally{
+  let current;try{current=lstatSync(scratch);}catch{throw Error("native_owner_scratch_cleanup_identity");}
+  ensure(samePrivateDirectory(scratch,current)&&current.dev===initial.dev&&current.ino===initial.ino,"native_owner_scratch_cleanup_identity");
+  try{rmSync(scratch,{recursive:true,force:false});}catch{throw Error("native_owner_scratch_cleanup");}
+ }
+}
 function main(args){
  ensure(args.length===1&&["--preflight","--build-only"].includes(args[0]),"native_owner_mode_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
@@ -259,7 +285,8 @@ function main(args){
  writeFileSync(config,JSON.stringify(makeBuildConfig(),null,2)+"\n",{flag:"wx",mode:0o600});
  // No provider/Cloudflare credentials are forwarded, and no production
  // process environment is inherited. This pinned command is dry-run only.
- const offlineEnv={PATH:process.env.PATH||"/usr/bin:/bin",HOME:stage,XDG_CONFIG_HOME:stage,LANG:"C.UTF-8",TMPDIR:stage,CI:"1",WRANGLER_SEND_METRICS:"false",CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false",CLOUDFLARE_INCLUDE_PROCESS_ENV:"false",npm_config_offline:"true"};
+ withNativeCheckScratch(resolve(root,"../.."),tmpdir(),scratch=>{
+ const offlineEnv={PATH:process.env.PATH||"/usr/bin:/bin",HOME:scratch,XDG_CONFIG_HOME:scratch,LANG:"C.UTF-8",TMPDIR:scratch,CI:"1",WRANGLER_SEND_METRICS:"false",CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false",CLOUDFLARE_INCLUDE_PROCESS_ENV:"false",npm_config_offline:"true"};
  const known=readDiagnosticPaths(root,process.env);
  const runCheck=(bin,args,timeout,env=offlineEnv)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
  // Reproduce npm run local binary discovery without its failing launcher.
@@ -278,6 +305,7 @@ function main(args){
  const receipt={...bundleReceipt(files,ctx),fullCheckPassed:true,guardCheckPassed:true};
  writeFileSync(join(stage,"receipt.json"),JSON.stringify({...receipt,cloudWrites:0,activationAuthorized:false},null,2)+"\n",{flag:"wx",mode:0o600});
  console.log("NATIVE_OWNER_BUILD_ONLY_RECEIPT "+JSON.stringify({...receipt,cloudWrites:0,activated:false}));
+ });
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{main(process.argv.slice(2));}catch(e){console.error("NATIVE_OWNER_BUILD_BLOCKED "+(/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed_inspect"));process.exitCode=1;}

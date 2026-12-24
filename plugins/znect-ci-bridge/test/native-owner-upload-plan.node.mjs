@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync,unlinkSync} from "node:fs";
-import {join} from "node:path";
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync,unlinkSync,lstatSync,existsSync,realpathSync} from "node:fs";
+import {join,relative,sep} from "node:path";
+import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 let sut;
 try { sut = await import("../deploy/owner/prepare-native-upload.mjs"); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }
 const need = (name) => { assert.equal(typeof sut?.[name], "function", "missing native owner guard " + name); return sut[name]; };
-const BASE="4deaa3310fe47f8667fd6389b9fb7ce45a8b04cb", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
+const BASE="15de2f29e61babd9afedc95c8722ac759212b01e", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const changes=["documentation/IMPLEMENTATION_ROADMAP.md","deploy/owner/prepare-native-upload.mjs","test/native-owner-upload-plan.node.mjs"];
 const context={ci:"1",branch:"ci-bridge-2.0",head:"a".repeat(40),buildSha:"a".repeat(40),expectedHead:"a".repeat(40),tree:"b".repeat(40),expectedTree:"b".repeat(40),parent:BASE,baseIsAncestor:true,trackedClean:true,changedPaths:changes};
 const bindings=[
@@ -132,4 +133,31 @@ test("pinned installed bin accepts lock-normalized and upstream leading-dot spel
   const pkg=join(root,"node_modules","vitest"),alias=join(root,"aliased-vitest");mkdirSync(alias);writeFileSync(join(alias,"package.json"),"{}");writeFileSync(join(alias,"vitest.mjs"),"// separate fixture\n");
   rmSync(pkg,{recursive:true});symlinkSync(alias,pkg,"dir");assert.throws(()=>f(root,"vitest",{name:"vitest",version:"5.1.0",bin:{vitest:"./vitest.mjs"}}),/package_path/);
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("native check scratch isolates actual child tmpdir from source staging and cleans it on success or failure",()=>{
+ const f=need("withNativeCheckScratch"),fixture=mkdtempSync(join(realpathSync(tmpdir()),"native-owner-temp-fixture-"));
+ try{
+  const repo=join(fixture,"repo"),pkg=join(repo,"plugins","znect-ci-bridge"),outside=join(fixture,"outside"),inside=join(pkg,"internal-stage");
+  mkdirSync(inside,{recursive:true});mkdirSync(outside);
+  const oldDestination=join(inside,"znect-product-fixture","product"),oldRelative=relative(pkg,oldDestination);
+  assert.ok(oldRelative!==""&&!oldRelative.startsWith(".."+sep)&&oldRelative!=="..","old internal TMPDIR violates stage-product outside-source guard");
+  assert.throws(()=>f(repo,inside,()=>assert.fail("nested source accepted")),/native_owner_scratch_inside_source/);
+  const alias=join(fixture,"inside-alias");symlinkSync(inside,alias,"dir");assert.throws(()=>f(repo,alias,()=>assert.fail("nested alias accepted")),/native_owner_scratch_inside_source/);
+  const externalAlias=join(fixture,"external-alias");symlinkSync(outside,externalAlias,"dir");assert.throws(()=>f(repo,externalAlias,()=>assert.fail("external alias accepted")),/native_owner_scratch_base_alias/);
+  let scratch;
+  const got=f(repo,outside,path=>{
+   scratch=path;const st=lstatSync(path);assert.equal(st.uid,process.getuid());assert.equal(st.mode&0o077,0);assert.equal(realpathSync(path),path);assert.ok(!st.isSymbolicLink());
+   const child=spawnSync(process.execPath,["-e","const fs=require('node:fs'),path=require('node:path'),os=require('node:os');const d=fs.mkdtempSync(path.join(os.tmpdir(),'znect-product-'));process.stdout.write(JSON.stringify({tmp:os.tmpdir(),dest:path.join(d,'product')}));"],{env:{PATH:process.env.PATH||"/usr/bin:/bin",TMPDIR:path},encoding:"utf8"});
+   assert.equal(child.status,0);const {tmp,dest}=JSON.parse(child.stdout);assert.equal(tmp,path);
+   const rel=relative(pkg,dest);assert.ok(rel===".."||rel.startsWith(".."+sep),"actual child staging destination must be outside source");
+   return "fixture_pass";
+  });
+  assert.equal(got,"fixture_pass");assert.equal(existsSync(scratch),false,"scratch cleaned after successful callback");
+  assert.throws(()=>f(repo,outside,path=>{scratch=path;writeFileSync(join(path,"fixture"),"temporary");throw Error("fixture_failure");}),/fixture_failure/);
+  assert.equal(existsSync(scratch),false,"scratch cleaned on callback failure");
+  const other=join(fixture,"other");mkdirSync(other);writeFileSync(join(other,"keep"),"keep");
+  assert.throws(()=>f(repo,outside,path=>{scratch=path;rmSync(path,{recursive:true});symlinkSync(other,path,"dir");}),/native_owner_scratch_cleanup_identity/);
+  assert.equal(existsSync(join(other,"keep")),true,"cleanup never follows a replaced directory alias");
+ }finally{rmSync(fixture,{recursive:true,force:true});}
 });
