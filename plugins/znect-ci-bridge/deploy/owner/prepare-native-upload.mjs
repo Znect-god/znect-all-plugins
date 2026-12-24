@@ -68,9 +68,10 @@ const ENROLLED_BLOBS=Object.freeze({
 const ensure=(ok,code)=>{if(!ok)throw Error(code);};
 const LEGACY_PROFILE=Object.freeze({base:BASE,baseTree:null,blobs:Object.freeze(BLOBS),priorEngineeringRun:PRIOR_ENGINEERING});
 const ENROLLED_PROFILE=Object.freeze({base:ENROLLED_BASE,baseTree:ENROLLED_BASE_TREE,blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
+const API_BUILD_PROFILE=Object.freeze({base:"85827b2acf4868ee9ad3311924de640a252d81cc",baseTree:"d76b5cba6cddb262cb6ef9456d8a581ff058806a",blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
 export function nativeBuildProfile(profile="legacy"){
- ensure(profile==="legacy"||profile==="enrolled","native_owner_build_profile");
- return profile==="legacy"?LEGACY_PROFILE:ENROLLED_PROFILE;
+ ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api","native_owner_build_profile");
+ return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:API_BUILD_PROFILE;
 }
 const sha40=/^[a-f0-9]{40}$/,sha64=/^[a-f0-9]{64}$/;
 const hash=(bytes)=>createHash("sha256").update(bytes).digest("hex");
@@ -192,7 +193,7 @@ export function pinnedEngineeringPlan(manifest,lock,profile="legacy"){
  const expected={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test "+RELAY_TESTS.join(" "),"test:repair":"node --test "+REPAIR_TESTS.join(" "),check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
  ensure(scripts&&Object.entries(expected).every(([name,script])=>scripts[name]===script&&!Object.hasOwn(scripts,"pre"+name)&&!Object.hasOwn(scripts,"post"+name)),"native_owner_engineering_scripts_drift");
  ensure(packages?.["node_modules/typescript"]?.version===PIN.typescript&&packages?.["node_modules/typescript"]?.bin?.tsc==="bin/tsc"&&packages?.["node_modules/vitest"]?.version===PIN.vitest&&packages?.["node_modules/vitest"]?.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
- return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile==="enrolled"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{})};
+ return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile!=="legacy"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{})};
 }
 // npm lockfile bin metadata omits the upstream leading "./". The exact
 // pinned upstream package manifests use it. Admit only those two literal
@@ -271,7 +272,7 @@ const diagnosticEmit=(kind,data)=>console.log("NATIVE_OWNER_DIAG_"+kind+" "+JSON
 // adds its concrete native suites under the same deadline; no phase is skipped.
 export function runEngineeringChecks(run,known,emit=diagnosticEmit,now=Date.now,profile="legacy"){
  nativeBuildProfile(profile);const deadline=now()+240000;
- for(const phase of ["typecheck","test","test:relay","test:repair",...(profile==="enrolled"?["test:enrollment"]:[])]){
+ for(const phase of ["typecheck","test","test:relay","test:repair",...(profile!=="legacy"?["test:enrollment"]:[])]){
   const remaining=deadline-now();
   if(remaining<=0){emit("FAILED",{phase,error:"ETIMEDOUT"});throw Error("native_owner_full_check_failed");}
   const start=now();let r;
@@ -304,14 +305,18 @@ export function withNativeCheckScratch(repoRoot,tempBase,operation){
  catch{throw Error("native_owner_scratch_create");}
  // The fresh mkdtemp path is exclusively ours; never delete an aliased or
  // replaced path, including if a child unexpectedly changes the filesystem.
+ let pending=false;
+ const clean=()=>{
+   let current;try{current=lstatSync(scratch);}catch{throw Error("native_owner_scratch_cleanup_identity");}
+   ensure(samePrivateDirectory(scratch,current)&&current.dev===initial.dev&&current.ino===initial.ino,"native_owner_scratch_cleanup_identity");
+   try{rmSync(scratch,{recursive:true,force:false});}catch{throw Error("native_owner_scratch_cleanup");}
+ };
  try{
-  ensure(outsideCheckout(root,scratch)&&samePrivateDirectory(scratch,initial),"native_owner_scratch_identity");
-  return operation(scratch);
- }finally{
-  let current;try{current=lstatSync(scratch);}catch{throw Error("native_owner_scratch_cleanup_identity");}
-  ensure(samePrivateDirectory(scratch,current)&&current.dev===initial.dev&&current.ino===initial.ino,"native_owner_scratch_cleanup_identity");
-  try{rmSync(scratch,{recursive:true,force:false});}catch{throw Error("native_owner_scratch_cleanup");}
- }
+   ensure(outsideCheckout(root,scratch)&&samePrivateDirectory(scratch,initial),"native_owner_scratch_identity");
+   const result=operation(scratch);
+   if(result&&typeof result.then==="function"){pending=true;return Promise.resolve(result).finally(clean);}
+   return result;
+ }finally{if(!pending)clean();}
 }
 
 // Accepted product source is immutable; only this operator controller, its
@@ -539,20 +544,230 @@ export function nativeUploadGuardEnvironment(env,mode){
  ensure(nativeInactiveReviewDigest({accountId:account,deploymentSeenAt:seen,reviewedAt,expiresAt,retryPolicy:UPLOAD_RETRY_POLICY,candidateHead:head,candidateTree:tree})===digest,"native_owner_upload_review_digest");
  return derived;
 }
-function main(args){
- ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled"].includes(args[0]),"native_owner_mode_denied");
- const profile=["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
+
+// Separate explicit control-plane exception: official Workers version API
+// can inherit exact bindings from the clean active version even when latest
+// is stale. Historical Wrangler upload authorization is never accepted here.
+const API_PROFILE="enrolled-api",API_REQUEST="native-owner-inactive-api-20261225-01";
+const API_ACTIVE="d852860f-fa9b-4c16-8173-206a8f3f7ce0",API_ACTIVE_SECOND="2026-12-24T20:31:21Z",API_ACTIVE_TAG=BASE;
+const API_LATEST_PREFIX="2a3c2004",API_LATEST_SECOND="2026-12-24T19:48:37Z",API_LATEST_MESSAGE="Add variable: ZNECT_RELAY_ONE_SHOT_SCOPE";
+const API_MODULE_RECEIPT=Object.freeze({buildId:"4389c54a-d819-4241-92d0-d7e61a9f9224",sourceSha:API_BUILD_PROFILE.base,sourceTree:API_BUILD_PROFILE.baseTree,
+ reviewedBase:ENROLLED_BASE,reviewedBaseTree:ENROLLED_BASE_TREE,buildProfile:"enrolled",moduleName:"native-owner-worker.js",moduleBytes:2668459,moduleSha256:"f01671a37bf366639ff4a33ea8488782f31f686bdd0146659d8a47fd4d2007c6",fullCheckPassed:true,guardCheckPassed:true,cloudWrites:0,activated:false});
+const apiMode="--upload-only-enrolled-api", apiEmit=(kind,data)=>console.log("NATIVE_OWNER_API_INACTIVE_"+kind+" "+JSON.stringify(data));
+const apiNeed=(ok,code)=>ensure(ok,"native_owner_api_"+code);
+const apiSecond=t=>Math.floor(providerDeploymentTime(t)/1000)*1000;
+const apiImmutableId=v=>accountPattern.test(v||"")||uuid.test(v||"");
+const apiRecord=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const apiNoRows=x=>x===undefined||x===null||(Array.isArray(x)&&x.length===0)||(apiRecord(x)&&Object.keys(x).length===0);
+export function apiInactiveWitness(v){
+ apiNeed(v&&accountPattern.test(v.accountId||"")&&sha40.test(v.candidateHead||"")&&sha40.test(v.candidateTree||""),"review_identity");
+ const reviewed=exactUtc(v.reviewedAt),expires=exactUtc(v.expiresAt);
+ apiNeed(Number.isFinite(reviewed)&&Number.isFinite(expires)&&reviewed>=exactUtcSecond(API_ACTIVE_SECOND)&&reviewed>=exactUtcSecond(API_LATEST_SECOND)&&expires>reviewed&&expires-reviewed<=900000,"review_window");
+ return {schema:1,requestId:API_REQUEST,operation:"inactive_version_upload_specific_active_predecessor",transport:"official_workers_api_json",accountId:v.accountId,worker:WORKER,
+  activeVersion:API_ACTIVE,activeSource:API_ACTIVE_TAG,activeDeploymentSecond:API_ACTIVE_SECOND,allocation:[{version_id:API_ACTIVE,percentage:100}],
+  latestPrefix:API_LATEST_PREFIX,latestCreatedSecond:API_LATEST_SECOND,latestMessage:API_LATEST_MESSAGE,inheritOnly:API_ACTIVE,bindings:sorted(EXPECTED_BINDINGS),
+  compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],normalWorkerUrl:"enabled",previewUrls:"disabled",cron:"* * * * *",noOtherBuildsOrOperator:true,
+  acceptedReceipt:API_MODULE_RECEIPT,deploy:false,onePost:true,noRetry:true,candidateHead:v.candidateHead,candidateTree:v.candidateTree,reviewedAt:v.reviewedAt,expiresAt:v.expiresAt};
+}
+const apiReviewDigest=v=>hash(Buffer.from(JSON.stringify(canon(apiInactiveWitness(v))),"utf8"));
+export function makeApiUploadCompact(v){
+ apiInactiveWitness(v);
+ const review=exactUtc(v.reviewedAt),expiry=exactUtc(v.expiresAt);
+ apiNeed(/^[1-9]\d{12}$/.test(String(review))&&/^[1-9]\d{12}$/.test(String(expiry)),"compact_time");
+ return ["A1",v.candidateHead,v.candidateTree,v.accountId,review,expiry,apiReviewDigest(v)].join(".");
+}
+export function apiUploadGuardEnvironment(env,mode){
+ apiNeed(mode===apiMode&&env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&!compactFields.some(k=>env[k]!==undefined),"compact_mode_or_mix");
+ const p=env.ZNECT_NATIVE_API_UPLOAD_COMPACT;
+ const m=typeof p==="string"&&p.length<=220&&/^A1\.([a-f0-9]{40})\.([a-f0-9]{40})\.([a-f0-9]{32})\.([1-9]\d{12})\.([1-9]\d{12})\.([a-f0-9]{64})$/.exec(p);
+ apiNeed(m,"compact_shape");const [,head,tree,account,review,expiry,digest]=m;
+ const v={accountId:account,candidateHead:head,candidateTree:tree,reviewedAt:new Date(Number(review)).toISOString(),expiresAt:new Date(Number(expiry)).toISOString()};
+ apiNeed(apiReviewDigest(v)===digest,"review_digest");
+ return {PATH:env.PATH,WORKERS_CI:env.WORKERS_CI,WORKERS_CI_BRANCH:env.WORKERS_CI_BRANCH,WORKERS_CI_COMMIT_SHA:env.WORKERS_CI_COMMIT_SHA,WORKERS_CI_BUILD_UUID:env.WORKERS_CI_BUILD_UUID,
+  ZNECT_NATIVE_OWNER_EXPECTED_HEAD:head,ZNECT_NATIVE_OWNER_EXPECTED_TREE:tree,apiScope:v,apiDigest:digest};
+}
+function verifyApiApproval(a,ctx,now){
+ checkBuildContext(ctx,API_PROFILE);
+ apiNeed(a&&a.requestId===API_REQUEST&&uuid.test(a.buildUuid||"")&&a.values?.candidateHead===ctx.head&&a.values?.candidateTree===ctx.tree&&sha64.test(a.digest||"")&&a.digest===apiReviewDigest(a.values),"approval");
+ const review=exactUtc(a.values.reviewedAt),expiry=exactUtc(a.values.expiresAt);
+ apiNeed(Number.isFinite(now)&&now>=review&&now-review<=600000&&now<expiry,"review_expired");return a;
+}
+export function readApiInactiveApproval(env,ctx,now=Date.now()){
+ apiNeed(env.WORKERS_CI==="1"&&env.WORKERS_CI_BRANCH===ctx.branch&&env.WORKERS_CI_COMMIT_SHA===ctx.head&&env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD===ctx.head&&env.ZNECT_NATIVE_OWNER_EXPECTED_TREE===ctx.tree,"context");
+ return verifyApiApproval({requestId:API_REQUEST,buildUuid:env.WORKERS_CI_BUILD_UUID,values:env.apiScope,digest:env.apiDigest},ctx,now);
+}
+export function requireApiArtifact(r,ctx){
+ checkBuildContext(ctx,API_PROFILE);
+ apiNeed(r?.sourceSha===ctx.head&&r.sourceTree===ctx.tree&&r.reviewedBase===API_MODULE_RECEIPT.sourceSha&&r.reviewedBaseTree===API_MODULE_RECEIPT.sourceTree&&r.buildProfile===API_PROFILE&&r.moduleName===API_MODULE_RECEIPT.moduleName&&r.moduleBytes===API_MODULE_RECEIPT.moduleBytes&&r.moduleSha256===API_MODULE_RECEIPT.moduleSha256,"module_mismatch");
+ return API_MODULE_RECEIPT;
+}
+function apiModuleBytes(b){return Buffer.isBuffer(b)&&b.length===API_MODULE_RECEIPT.moduleBytes&&hash(b)===API_MODULE_RECEIPT.moduleSha256;}
+function apiNormalizeBindings(rows,latest=false){
+ apiNeed(Array.isArray(rows)&&rows.length===EXPECTED_BINDINGS.length+(latest?1:0),"binding_shape");
+ const names=new Set(),mapped=[];
+ for(const b of rows){
+   apiNeed(apiRecord(b)&&typeof b.name==="string"&&!names.has(b.name),"binding_shape");names.add(b.name);
+   if(latest&&b.name==="ZNECT_RELAY_ONE_SHOT_SCOPE"){apiNeed(b.type==="plain_text","latest_scope_type");continue;}
+   if(b.type==="durable_object_namespace"){
+     apiNeed((b.script_name===undefined||b.script_name===WORKER)&&(b.environment===undefined||b.environment==="production")&&b.dispatch_namespace===undefined,"binding_do_scope");
+     mapped.push({name:b.name,type:b.type,className:b.class_name,namespaceId:b.namespace_id});
+   }else if(b.type==="ratelimit")mapped.push({name:b.name,type:b.type,namespaceId:b.namespace_id,limit:b.simple?.limit,period:b.simple?.period});
+   else{apiNeed(b.type==="secret_text"||b.type==="plain_text","binding_kind");mapped.push({name:b.name,type:b.type});}
+ }
+ apiNeed(same(sorted(mapped),sorted(EXPECTED_BINDINGS))&&(!latest||names.has("ZNECT_RELAY_ONE_SHOT_SCOPE")),"binding_drift");
+ return sorted(mapped);
+}
+function apiRuntime(v,latest=false){
+ apiNeed(apiRecord(v)&&uuid.test(v.id||"")&&Number.isSafeInteger(v.number)&&v.number>0&&Number.isFinite(providerDeploymentTime(v.created_on)),"version_identity");
+ apiNeed(same(v.urls,[])&&(v.compatibility_date==="2026-11-11"||v.compatibility_date==="2026-11-11T00:00:00Z")&&same(v.compatibility_flags,["nodejs_compat"])&&v.main_module===API_MODULE_RECEIPT.moduleName,"version_runtime");
+ apiNeed(apiNoRows(v.assets)&&apiNoRows(v.containers),"version_extra_resources");
+ apiNeed(apiNoRows(v.exports_reconciliation)||apiRecord(v.exports_reconciliation)&&Object.values(v.exports_reconciliation).every(apiNoRows),"version_lifecycle_drift");
+ const fields={compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"]};
+ if(v.limits!==undefined&&v.limits!==null){
+   apiNeed(apiRecord(v.limits)&&Object.entries(v.limits).every(([k,x])=>["cpu_ms","subrequests"].includes(k)&&Number.isSafeInteger(x)&&x>0),"version_limits");
+   if(Object.keys(v.limits).length)fields.limits={...v.limits};
+ }
+ if(v.placement!==undefined&&v.placement!==null){
+   apiNeed(apiNoRows(v.placement)||same(v.placement,{mode:"smart"}),"version_placement");
+   if(!apiNoRows(v.placement))fields.placement={mode:"smart"};
+ }
+ if(v.cache_options!==undefined&&v.cache_options!==null){
+   apiNeed(apiRecord(v.cache_options)&&Object.entries(v.cache_options).every(([k,x])=>["enabled","cross_version_cache"].includes(k)&&typeof x==="boolean"),"version_cache");
+   if(Object.keys(v.cache_options).length)fields.cache_options={enabled:v.cache_options.enabled===true,cross_version_cache:v.cache_options.cross_version_cache===true};
+ }
+ let exports=null;
+ if(!apiNoRows(v.exports)){
+   apiNeed(apiRecord(v.exports)&&Object.keys(v.exports).every(k=>["BuildEventStore","ZnectNativeReadV2","default"].includes(k)),"version_exports");
+   exports=Object.fromEntries(Object.entries(v.exports).map(([k,x])=>{
+     apiNeed(apiRecord(x)&&Object.keys(x).every(a=>["type","storage","state","cache"].includes(a))&&(x.state===undefined||x.state==="created")&&(k==="BuildEventStore"?x.type==="durable-object"&&x.storage==="sqlite":x.type==="worker"&&x.storage===undefined),"version_exports");
+     apiNeed(x.cache===undefined||same(x.cache,{enabled:false}),"version_export_cache");return [k,{type:x.type,...(x.storage?{storage:x.storage}:{}),state:x.state??"created"}];
+   }));
+ }
+ const migration=v.migration_tag??null;apiNeed(migration===null||typeof migration==="string"&&/^[A-Za-z0-9._-]{1,60}$/.test(migration),"version_migration");
+ return {id:v.id,number:v.number,time:providerDeploymentTime(v.created_on),tag:v.annotations?.["workers/tag"]??null,message:v.annotations?.["workers/message"]??null,bindings:apiNormalizeBindings(v.bindings,latest),fields,exports,migration};
+}
+function apiDeployment(result){
+ const ds=result?.deployments,seen=exactUtcSecond(API_ACTIVE_SECOND);
+ apiNeed(Array.isArray(ds)&&ds.length>0&&ds.length<=100,"deployment_shape");let prior=Infinity;const ids=new Set();
+ const rows=ds.map(d=>{const t=providerDeploymentTime(d?.created_on);apiNeed(uuid.test(d?.id||"")&&Number.isFinite(t)&&t<=prior&&!ids.has(d.id),"deployment_shape");prior=t;ids.add(d.id);return {id:d.id,time:t,strategy:d.strategy,versions:d.versions};});
+ const top=rows[0];apiNeed(rows.filter(d=>Math.floor(d.time/1000)*1000===seen).length===1&&Math.floor(top.time/1000)*1000===seen&&top.strategy==="percentage"&&same(top.versions,[{version_id:API_ACTIVE,percentage:100}]),"active_deployment_drift");
+ return {id:top.id,time:top.time};
+}
+function apiVersionRows(result){
+ const vs=result?.items;apiNeed(Array.isArray(vs)&&vs.length>0&&vs.length<=100,"versions_shape");let prior=Infinity;const ids=new Set(),numbers=new Set();
+ return vs.map(v=>{const time=providerDeploymentTime(v?.metadata?.created_on),number=v?.number;apiNeed(uuid.test(v?.id||"")&&Number.isFinite(time)&&Number.isSafeInteger(number)&&number>0&&number<prior&&!ids.has(v.id)&&!numbers.has(number),"versions_shape");prior=number;ids.add(v.id);numbers.add(number);return {id:v.id,time,number,source:v.metadata.source,tag:v.annotations?.["workers/tag"]??null,message:v.annotations?.["workers/message"]??null};});
+}
+async function apiSnapshot(read,post=false){
+ const w=await read("worker"),deployment=apiDeployment(await read("deployments")),s=await read("schedules");
+ apiNeed(w?.name===WORKER&&apiImmutableId(w.id)&&apiSecond(w.deployed_on)===exactUtcSecond(API_ACTIVE_SECOND)&&w.subdomain?.enabled===true&&w.subdomain?.previews_enabled===false,"worker_drift");
+ apiNeed(Array.isArray(s?.schedules)&&same(s.schedules.map(x=>x.cron),["* * * * *"]),"schedule_drift");
+ const versions=apiVersionRows(await read("versions")),active=apiRuntime(await read("active",w.id,API_ACTIVE)),latest=apiRuntime(await read("latest",w.id),!post);
+ const activeRow=versions.find(v=>v.id===API_ACTIVE),latestRow=versions[0];
+ apiNeed(active.id===API_ACTIVE&&active.tag===API_ACTIVE_TAG&&activeRow?.number===active.number&&activeRow.time===active.time&&latestRow.id===latest.id&&latestRow.number===latest.number&&latestRow.time===latest.time&&active.migration===latest.migration,"version_anchor_drift");
+ if(!post){
+   apiNeed(latest.id!==API_ACTIVE&&latest.id.startsWith(API_LATEST_PREFIX)&&Math.floor(latest.time/1000)*1000===exactUtcSecond(API_LATEST_SECOND)&&latest.message===API_LATEST_MESSAGE&&latestRow.source==="dash"&&versions.filter(v=>v.id.startsWith(API_LATEST_PREFIX)).length===1,"latest_anchor_drift");
+   apiNeed(!versions.some(v=>v.tag===API_MODULE_RECEIPT.sourceSha||typeof v.message==="string"&&v.message.startsWith(API_REQUEST)),"replay");
+ }
+ return {workerId:w.id,deployment,versions,active,latest};
+}
+const apiUploadMessage=a=>API_REQUEST+" controller="+a.values.candidateHead+" build="+a.buildUuid;
+export async function runApiInactiveUpload({ctx,approval,receipt,verifyArtifact,read,post,emit=apiEmit,now=Date.now}){
+ verifyApiApproval(approval,ctx,now());requireApiArtifact(receipt,ctx);
+ apiNeed(typeof verifyArtifact==="function"&&typeof read==="function"&&typeof post==="function","adapters");
+ apiNeed(verifyArtifact()===true,"module_mismatch");
+ const before=await apiSnapshot(read);
+ const plan={...before.active.fields,main_module:API_MODULE_RECEIPT.moduleName,bindings:before.active.bindings.map(b=>({name:b.name,type:"inherit",version_id:API_ACTIVE})),
+   annotations:{"workers/tag":API_MODULE_RECEIPT.sourceSha,"workers/message":apiUploadMessage(approval)}};
+ // Last bounded read-only check directly before the one explicitly authorized
+ // create; the clean predecessor is immutable and never inferred from latest.
+ const recheckDeployment=apiDeployment(await read("deployments")),recheckVersions=apiVersionRows(await read("versions"));
+ apiNeed(same(recheckDeployment,before.deployment)&&same(recheckVersions,before.versions)&&verifyArtifact()===true,"prewrite_drift");
+ verifyApiApproval(approval,ctx,now());
+ emit("ATTEMPT",{requestId:API_REQUEST,buildUuid:approval.buildUuid,sourceSha:API_MODULE_RECEIPT.sourceSha,controllerSha:ctx.head,moduleSha256:API_MODULE_RECEIPT.moduleSha256,previousVersion:API_ACTIVE,priorLatestVersion:before.latest.id,activationAuthorized:false});
+ let reported=null,observed=null,postFailureCode=null;
+ try{const r=await post(before.workerId,plan);if(uuid.test(r?.id||""))reported=r.id;}catch(e){postFailureCode=/^native_owner_api_[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"native_owner_api_post_unknown";/* unknown write result; never retry */}
+ try{
+   const after=await apiSnapshot(read,true),added=after.versions.filter(v=>!before.versions.some(x=>x.id===v.id));
+   if(added.length===1&&after.latest.id===added[0].id&&after.latest.tag===API_MODULE_RECEIPT.sourceSha&&after.latest.message===apiUploadMessage(approval))observed=added[0].id;
+   apiNeed(reported!==null&&reported===observed&&after.workerId===before.workerId&&same(after.deployment,before.deployment)&&same(after.active,before.active)&&same(after.versions.slice(1),before.versions.slice(0,after.versions.length-1)),"postflight_drift");
+   apiNeed(same(after.latest.fields,before.active.fields)&&same(after.latest.exports,before.active.exports)&&same(after.latest.bindings,before.active.bindings)&&after.latest.migration===before.active.migration,"postflight_runtime_drift");
+   const created=await read("created",before.workerId,reported),projection=apiRuntime(created);
+   apiNeed(created.verifiedOwnModule===true&&same(projection,after.latest)&&verifyArtifact()===true,"postflight_module_mismatch");
+ }catch{
+   emit("RECONCILE_REQUIRED",{requestId:API_REQUEST,buildUuid:approval.buildUuid,reportedVersion:reported,observedVersion:observed,postFailureCode,activationAuthorized:false,noRetry:true});
+   throw Error("native_owner_api_reconcile_required");
+ }
+ const result={requestId:API_REQUEST,buildUuid:approval.buildUuid,acceptedBuild:API_MODULE_RECEIPT.buildId,sourceSha:API_MODULE_RECEIPT.sourceSha,sourceTree:API_MODULE_RECEIPT.sourceTree,controllerSha:ctx.head,controllerTree:ctx.tree,versionId:reported,
+  previousVersion:API_ACTIVE,priorLatestVersion:before.latest.id,priorDeployment:before.deployment.id,priorDeploymentCreatedOn:new Date(before.deployment.time).toISOString(),
+  moduleSha256:API_MODULE_RECEIPT.moduleSha256,moduleBytes:API_MODULE_RECEIPT.moduleBytes,uploadInvocations:1,newDeployableVersionsObserved:1,bindingMetadataMatch:true,serverModuleDigestVerified:true,trafficChanged:false,activationAuthorized:false,browserPostflightRequired:true,sourceVersionInheritance:API_ACTIVE};
+ emit("RECEIPT",result);return result;
+}
+// All network targets generated by this exact controller. No arbitrary URL,
+// token source, method, redirect, automatic retry or deployment endpoint.
+export function createApiInactiveTransport({approval,authEnv,moduleBytes,fetchImpl=globalThis.fetch}){
+ const token=authEnv?.CLOUDFLARE_API_TOKEN,account=approval?.values?.accountId;
+ apiNeed(typeof token==="string"&&token.length>0&&!/[\r\n]/.test(token)&&accountPattern.test(account||"")&&authEnv.CLOUDFLARE_ACCOUNT_ID===account&&typeof fetchImpl==="function","build_auth_unavailable");
+ const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/",legacy="scripts/"+WORKER+"/";let writeUsed=false,verifiedWorkerId=null,verifiedActive=null,reportedVersion=null;
+ const request=async(stage,path,body,includeModules=false)=>{
+   const method=body===undefined?"GET":"POST";let response;
+   try{response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+token,Accept:"application/json",...(method==="POST"?{"Content-Type":"application/json"}:{})},...(method==="POST"?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(method==="POST"?120000:30000)});}catch{throw Error("native_owner_api_"+stage+"_transport");}
+   apiNeed(Number.isInteger(response?.status)&&response.status>=200&&response.status<300&&response.ok===true,stage+"_http_"+(Number.isInteger(response?.status)&&response.status>=100&&response.status<=599?response.status:"unknown"));
+   const limit=includeModules?6*1024*1024:1024*1024;let chunks=[],size=0;
+   try{
+    const reader=response.body?.getReader();apiNeed(reader,stage+"_body");
+    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error("bound");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
+   }catch{throw Error("native_owner_api_"+stage+"_response_bound");}
+   let j;try{j=JSON.parse(Buffer.concat(chunks).toString("utf8"),(k,v)=>["env","text","value","json","author_email","author_id","secret","token","password","key_base64","key_jwk","main_script_base64"].includes(k)||!includeModules&&["modules","content_base64","source_maps"].includes(k)?undefined:v);}catch{throw Error("native_owner_api_"+stage+"_response_json");}
+   apiNeed(j?.success===true&&Array.isArray(j.errors)&&j.errors.length===0&&apiRecord(j.result),stage+"_response");return j.result;
+ };
+ const workerPath=id=>{apiNeed(apiImmutableId(id)&&id===verifiedWorkerId,"worker_id");return "workers/"+id+"/versions";};
+ const read=async(role,id,versionId)=>{
+   if(role==="worker"){
+     const w=await request("worker","workers/"+WORKER);apiNeed(w?.name===WORKER&&apiImmutableId(w.id)&&(verifiedWorkerId===null||verifiedWorkerId===w.id),"worker_identity");verifiedWorkerId=w.id;
+     return {id:w.id,name:w.name,deployed_on:w.deployed_on,subdomain:{enabled:w.subdomain?.enabled,previews_enabled:w.subdomain?.previews_enabled}};
+   }
+   if(role==="deployments")return request("deployments",legacy+"deployments?page=1&per_page=100");
+   if(role==="schedules")return request("schedules",legacy+"schedules");
+   if(role==="versions")return request("versions",legacy+"versions?deployable=true");
+   if(role==="active"){apiNeed(versionId===API_ACTIVE,"active_route");const v=await request("active",workerPath(id)+"/"+API_ACTIVE);const a=apiRuntime(v);apiNeed(a.id===API_ACTIVE&&a.tag===API_ACTIVE_TAG&&(!verifiedActive||same(verifiedActive,a)),"active_identity");verifiedActive=a;return v;}
+   if(role==="latest")return request("latest",workerPath(id)+"/latest");
+   if(role==="created"){
+     apiNeed(uuid.test(versionId||"")&&versionId===reportedVersion&&versionId!==API_ACTIVE,"created_route");
+     const r=await request("created",workerPath(id)+"/"+versionId+"?include=modules",undefined,true),modules=r.modules;
+     apiNeed(r.id===versionId&&Array.isArray(modules)&&modules.length===1&&modules[0]?.name===API_MODULE_RECEIPT.moduleName&&modules[0].content_type==="application/javascript+module"&&typeof modules[0].content_base64==="string","created_module_shape");
+     const b=Buffer.from(modules[0].content_base64,"base64");apiNeed(b.toString("base64")===modules[0].content_base64&&apiModuleBytes(b),"created_module_mismatch");
+     const {modules:discard,...safe}=r;return {...safe,verifiedOwnModule:true};
+   }
+   throw Error("native_owner_api_read_route");
+ };
+ const post=async(id,plan)=>{
+   apiNeed(!writeUsed&&apiModuleBytes(moduleBytes),"module_mismatch");
+   const expectedBindings=sorted(EXPECTED_BINDINGS).map(b=>({name:b.name,type:"inherit",version_id:API_ACTIVE}));
+   apiNeed(apiRecord(plan)&&Object.keys(plan).every(k=>["main_module","compatibility_date","compatibility_flags","limits","placement","cache_options","bindings","annotations"].includes(k))&&plan.main_module===API_MODULE_RECEIPT.moduleName&&same(plan.bindings,expectedBindings)&&plan.annotations?.["workers/tag"]===API_MODULE_RECEIPT.sourceSha&&plan.annotations?.["workers/message"]===apiUploadMessage(approval)&&plan.compatibility_date==="2026-11-11"&&same(plan.compatibility_flags,["nodejs_compat"]),"post_plan");
+   const {main_module,annotations,bindings,...submittedFields}=plan;
+   apiNeed(id===verifiedWorkerId&&verifiedActive&&same(submittedFields,verifiedActive.fields),"post_active_fields");
+   const body={...plan,modules:[{name:API_MODULE_RECEIPT.moduleName,content_type:"application/javascript+module",content_base64:moduleBytes.toString("base64")}]};
+   writeUsed=true;const r=await request("post",workerPath(id)+"?deploy=false",body);
+   apiNeed(uuid.test(r.id||"")&&same(r.urls,[]),"post_result");reportedVersion=r.id;return {id:r.id};
+ };
+ return Object.freeze({read,post});
+}
+
+async function main(args){
+ ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,"--build-only-enrolled-api-controller"].includes(args[0]),"native_owner_mode_denied");
+ const profile=[apiMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
  const reviewed=nativeBuildProfile(profile);
- // The new profile is deliberately read-only and cannot accept old upload authorization.
- if(profile==="enrolled")ensure(process.env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&compactFields.slice(2).every(k=>process.env[k]===undefined),"native_owner_enrolled_upload_denied");
+ if(args[0]!==apiMode)ensure(process.env.ZNECT_NATIVE_API_UPLOAD_COMPACT===undefined,"native_owner_api_mode_denied");
+ if(profile!=="legacy"&&args[0]!==apiMode)ensure(process.env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&compactFields.slice(2).every(k=>process.env[k]===undefined),"native_owner_enrolled_upload_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
- const guardEnv=nativeUploadGuardEnvironment(process.env,args[0]);
+ const guardEnv=args[0]===apiMode?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
  const ctx=readGitContext(root,guardEnv,profile);checkBuildContext(ctx,profile);const engineeringPlan=verifyPins(root,profile);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
  if(args[0]==="--preflight"||args[0]==="--preflight-enrolled"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:reviewed.base,...(reviewed.baseTree===null?{}:{reviewedBaseTree:reviewed.baseTree,buildProfile:profile}),noCloudWrites:true}));return;}
  const approval=args[0]==="--upload-only"?readNativeInactiveApproval(guardEnv,ctx):undefined;
+ const apiApproval=args[0]===apiMode?readApiInactiveApproval(guardEnv,ctx):undefined;
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
@@ -565,14 +780,14 @@ function main(args){
  writeFileSync(config,JSON.stringify(makeBuildConfig(),null,2)+"\n",{flag:"wx",mode:0o600});
  // No provider/Cloudflare credentials are forwarded, and no production
  // process environment is inherited. This pinned command is dry-run only.
- withNativeCheckScratch(resolve(root,"../.."),tmpdir(),scratch=>{
+ await withNativeCheckScratch(resolve(root,"../.."),tmpdir(),async scratch=>{
  const offlineEnv={PATH:process.env.PATH||"/usr/bin:/bin",HOME:scratch,XDG_CONFIG_HOME:scratch,LANG:"C.UTF-8",TMPDIR:scratch,CI:"1",WRANGLER_SEND_METRICS:"false",CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false",CLOUDFLARE_INCLUDE_PROCESS_ENV:"false",npm_config_offline:"true"};
  const known=readDiagnosticPaths(root,process.env);
  const runCheck=(bin,args,timeout,env=offlineEnv)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
  // Reproduce npm run local binary discovery without its failing launcher.
  const engineeringEnv={...offlineEnv,PATH:join(root,"node_modules",".bin")+":"+offlineEnv.PATH};
- if(!approval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known,diagnosticEmit,Date.now,profile);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
- else console.log("NATIVE_OWNER_PRIOR_ENGINEERING_RECEIPT "+JSON.stringify(NATIVE_ACCEPTED_RECEIPT));
+ if(!approval&&!apiApproval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known,diagnosticEmit,Date.now,profile);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
+ else console.log("NATIVE_OWNER_PRIOR_ENGINEERING_RECEIPT "+JSON.stringify(apiApproval?API_MODULE_RECEIPT:NATIVE_ACCEPTED_RECEIPT));
  const guard=runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],240000);
  if(!checkPassed(guard)){diagnosticEmit("FAILED",{phase:"guard",...safeCheckOutput(guard,"guard",known)});throw Error("native_owner_guard_check_failed");}
  console.log("NATIVE_OWNER_GUARD_CHECK_PASS");
@@ -583,10 +798,19 @@ function main(args){
  const entries=readdirSync(out).filter(n=>n!=="README.md");
  const files=entries.map(name=>{const f=join(out,name),st=lstatSync(f);ensure(st.isFile()&&!st.isSymbolicLink(),"native_owner_bundle_file");return {name,bytes:readFileSync(f)};});
  const receipt=bundleReceipt(files,ctx,profile);
- if(!approval){
+ if(!approval&&!apiApproval){
    const evidence={...receipt,fullCheckPassed:true,guardCheckPassed:true};
    writeFileSync(join(stage,"receipt.json"),JSON.stringify({...evidence,cloudWrites:0,activationAuthorized:false},null,2)+"\n",{flag:"wx",mode:0o600});
    console.log("NATIVE_OWNER_BUILD_ONLY_RECEIPT "+JSON.stringify({...evidence,cloudWrites:0,activated:false}));return;
+ }
+ if(apiApproval){
+   requireApiArtifact(receipt,ctx);
+   const again=readGitContext(root,guardEnv,profile);ensure(again.head===ctx.head&&again.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root,profile);verifyApiApproval(apiApproval,ctx,Date.now());
+   const b=Buffer.from(files[0].bytes),verifyArtifact=()=>apiModuleBytes(b);
+   ensure(verifyArtifact(),"native_owner_api_module_mismatch");
+   const authEnv=nativeUploadChildEnv(offlineEnv,process.env,apiApproval),transport=createApiInactiveTransport({approval:apiApproval,authEnv,moduleBytes:b});
+   const evidence=await runApiInactiveUpload({ctx,approval:apiApproval,receipt,verifyArtifact,read:transport.read,post:transport.post});
+   writeFileSync(join(stage,"api-inactive-receipt.json"),JSON.stringify(evidence,null,2)+"\n",{flag:"wx",mode:0o600});return;
  }
  ensure(profile==="legacy","native_owner_enrolled_upload_denied");
  // Only here, after the exact prior module digest is reproduced, can the
@@ -618,6 +842,6 @@ function main(args){
  });
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{main(process.argv.slice(2));}catch(e){console.error("NATIVE_OWNER_BUILD_BLOCKED "+(/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed_inspect"));process.exitCode=1;}
+ try{await main(process.argv.slice(2));}catch(e){console.error("NATIVE_OWNER_BUILD_BLOCKED "+(/^[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"operation_failed_inspect"));process.exitCode=1;}
 }
 

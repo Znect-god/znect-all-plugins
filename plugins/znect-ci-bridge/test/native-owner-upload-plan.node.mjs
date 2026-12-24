@@ -355,3 +355,94 @@ test("enrolled engineering plan retains all four exact checks and runs three new
  assert.throws(()=>need("runEngineeringChecks")((phase,timeout)=>phase==="test:enrollment"?{status:1,stdout:"not ok 3 - NEVER_SHOW_SECRET",stderr:"ERR_TEST_FAILURE"}:run(phase,timeout),new Set(),(kind,data)=>failed.push({kind,data}),()=>tick,"enrolled"),/native_owner_full_check_failed/);
  assert.deepEqual(failed.at(-1).data.tap,[3]);assert.ok(!JSON.stringify(failed).includes("NEVER_SHOW_SECRET"));
 });
+
+const API_ACCEPTED="85827b2acf4868ee9ad3311924de640a252d81cc",API_TREE="d76b5cba6cddb262cb6ef9456d8a581ff058806a",API_PREVIOUS="d852860f-fa9b-4c16-8173-206a8f3f7ce0",API_LATEST="2a3c2004-dddd-4ddd-8ddd-dddddddddddd";
+const API_PROFILE="enrolled-api",API_REQUEST="native-owner-inactive-api-20261225-01",API_WORKER_ID="f".repeat(32),API_DEPLOYED="2026-12-24T20:31:21.597Z",API_LATEST_AT="2026-12-24T19:48:37.123Z",API_LATEST_MESSAGE="Add variable: ZNECT_RELAY_ONE_SHOT_SCOPE",API_MODULE_HASH="f01671a37bf366639ff4a33ea8488782f31f686bdd0146659d8a47fd4d2007c6";
+const apiCtx={...context,parent:API_ACCEPTED,baseTree:API_TREE};
+const apiNow=Date.parse("2026-12-24T23:40:00Z");
+function apiValues(){return {accountId:inactiveAccount,reviewedAt:new Date(apiNow-1000).toISOString(),expiresAt:new Date(apiNow+300000).toISOString(),candidateHead:context.head,candidateTree:context.tree};}
+function apiReceipt(){return {sourceSha:context.head,sourceTree:context.tree,reviewedBase:API_ACCEPTED,reviewedBaseTree:API_TREE,buildProfile:API_PROFILE,moduleName:"native-owner-worker.js",moduleBytes:2668459,moduleSha256:API_MODULE_HASH};}
+function apiApproval(){
+ const v=apiValues(),packed=need("makeApiUploadCompact")(v),e=need("apiUploadGuardEnvironment")({WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_API_UPLOAD_COMPACT:packed,CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET"},"--upload-only-enrolled-api");
+ return need("readApiInactiveApproval")(e,apiCtx,apiNow);
+}
+test("specific-predecessor API controller exact accepted source, module and short distinct compact approval, no legacy cross-use",()=>{
+ const check=need("checkBuildContext"),profile=need("nativeBuildProfile")(API_PROFILE);
+ assert.equal(profile.base,API_ACCEPTED);assert.equal(profile.baseTree,API_TREE);assert.equal(Object.keys(profile.blobs).length,34);assert.equal(check(apiCtx,API_PROFILE),context.head);
+ assert.throws(()=>check(apiCtx),/native_owner_context/);assert.throws(()=>check(apiCtx,"enrolled"),/native_owner_context/);
+ const fixture=gitFixture({parent:API_ACCEPTED,parentTree:API_TREE,shallow:true,missing:true});assert.equal(need("inspectNativeCheckout")(root,buildEnv,fixture.run,API_PROFILE).baseTree,API_TREE);
+ const p=need("requireApiArtifact")(apiReceipt(),apiCtx);assert.equal(p.buildId,"4389c54a-d819-4241-92d0-d7e61a9f9224");assert.equal(p.moduleSha256,API_MODULE_HASH);assert.equal(p.moduleBytes,2668459);assert.equal(p.cloudWrites,0);assert.equal(p.activated,false);
+ for(const bad of [{moduleSha256:"f".repeat(64)},{moduleBytes:2668460},{moduleName:"index.js"},{reviewedBaseTree:"f".repeat(40)},{reviewedBase:BASE},{buildProfile:"enrolled"}])assert.throws(()=>need("requireApiArtifact")({...apiReceipt(),...bad},apiCtx),/module_mismatch/);
+ assert.throws(()=>need("requireAcceptedNativeArtifact")(apiReceipt(),apiCtx),/native_owner_context/);
+ const v=apiValues(),w=need("apiInactiveWitness")(v),packed=need("makeApiUploadCompact")(v);assert.equal(w.activeVersion,API_PREVIOUS);assert.equal(w.latestPrefix,"2a3c2004");assert.equal(w.activeDeploymentSecond,"2026-12-24T20:31:21Z");assert.equal(w.latestCreatedSecond,"2026-12-24T19:48:37Z");assert.equal(w.requestId,API_REQUEST);assert.equal(w.deploy,false);assert.equal(w.onePost,true);
+ assert.ok(packed.startsWith("A1."));assert.ok(("ZNECT_NATIVE_API_UPLOAD_COMPACT="+packed+" npm_config_offline=true node deploy/owner/prepare-native-upload.mjs --upload-only-enrolled-api").length<400);
+ const parent={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_API_UPLOAD_COMPACT:packed,CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET"};
+ const e=need("apiUploadGuardEnvironment")(parent,"--upload-only-enrolled-api"),a=need("readApiInactiveApproval")(e,apiCtx,apiNow);
+ assert.equal(a.requestId,API_REQUEST);assert.ok(!JSON.stringify(e).includes("NEVER_SHOW_SECRET"));
+ assert.throws(()=>need("apiUploadGuardEnvironment")(parent,"--upload-only"));assert.throws(()=>need("apiUploadGuardEnvironment")({...parent,ZNECT_NATIVE_UPLOAD_COMPACT:"legacy"},"--upload-only-enrolled-api"));
+ assert.throws(()=>need("readApiInactiveApproval")(e,apiCtx,apiNow+300000),/expired/);
+});
+function apiFixture({badWorker=false,preview=false,badDeployment=false,ambiguousDeployment=false,badLatest=false,badLatestMessage=false,badBinding=false,badLatestMigration=false,priorReport=false,postAmbiguous=false,postDrift=false,postBinding=false,duplicate=false,missingNew=false}={}){
+ const calls=[],events=[];let writes=0,uploadedPlan=null;const a=apiApproval();
+ const beforeRows=[{id:API_LATEST,number:8,metadata:{created_on:API_LATEST_AT,source:"dash"}},{id:API_PREVIOUS,number:7,metadata:{created_on:"2026-12-24T19:36:07.000Z",source:"wrangler"}}];
+ const cleanBindings=fixtureVersion(API_PREVIOUS,badBinding?"namespace":null).resources.bindings;
+ const message=API_REQUEST+" controller="+context.head+" build="+inactiveBuild;
+ const version=(id,num,at,tag,msg,rows)=>({id,number:num,created_on:at,urls:[],annotations:{"workers/tag":tag,"workers/message":msg},bindings:rows,main_module:"native-owner-worker.js",compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1",limits:{cpu_ms:30000}});
+ const read=async(role,workerId,versionId)=>{
+  calls.push({role,workerId,versionId});
+  if(role==="worker")return {id:API_WORKER_ID,name:badWorker?"different-worker":"znect-ci-bridge",deployed_on:API_DEPLOYED,subdomain:{enabled:true,previews_enabled:preview}};
+  if(role==="deployments")return {deployments:[{id:inactiveDeployment,created_on:API_DEPLOYED,strategy:"percentage",versions:[{version_id:badDeployment||(writes&&postDrift)?otherVersion:API_PREVIOUS,percentage:100}]},...(ambiguousDeployment?[{id:otherVersion,created_on:"2026-12-24T20:31:21.100Z",strategy:"percentage",versions:[{version_id:API_PREVIOUS,percentage:100}]}]:[])]};
+  if(role==="schedules")return {schedules:[{cron:"* * * * *"}]};
+  if(role==="versions"){
+   const rows=beforeRows.map(x=>({...x}));if(priorReport)rows.push({id:historicVersion,number:6,metadata:{created_on:"2026-12-24T19:35:00Z",source:"api"},annotations:{"workers/tag":API_ACCEPTED}});
+   if(writes&&!missingNew){rows.unshift({id:inactiveVersion,number:9,metadata:{created_on:"2026-12-24T23:33:00.000Z",source:"api"}});if(duplicate)rows.unshift({id:otherVersion,number:10,metadata:{created_on:"2026-12-24T23:33:01.000Z",source:"api"}});}
+   return {items:rows};
+  }
+  if(role==="active")return version(API_PREVIOUS,7,"2026-12-24T19:36:07.000Z",BASE,"prior clean",cleanBindings);
+  if(role==="latest"){
+   if(writes&&!missingNew)return version(inactiveVersion,9,"2026-12-24T23:33:00.000Z",API_ACCEPTED,message,postBinding?fixtureVersion(inactiveVersion,"namespace").resources.bindings:cleanBindings);
+   const v=version(badLatest?otherVersion:API_LATEST,8,API_LATEST_AT,null,badLatestMessage?"different":API_LATEST_MESSAGE,[...cleanBindings,{name:"ZNECT_RELAY_ONE_SHOT_SCOPE",type:"plain_text",text:"NEVER_SHOW_SECRET"}]);if(badLatestMigration)v.migration_tag="v2";return v;
+  }
+  if(role==="created")return {...version(inactiveVersion,9,"2026-12-24T23:33:00.000Z",API_ACCEPTED,message,cleanBindings),verifiedOwnModule:true};
+  assert.fail("unexpected read");
+ };
+ const post=async(workerId,plan)=>{writes++;uploadedPlan=plan;assert.equal(workerId,API_WORKER_ID);if(postAmbiguous)throw Error("NEVER_SHOW_SECRET");return {id:inactiveVersion};};
+ return {a,read,post,calls,events,emit:(kind,data)=>events.push({kind,data}),writes:()=>writes,plan:()=>uploadedPlan};
+}
+async function runApiFixture(f,extra={}){return need("runApiInactiveUpload")({ctx:apiCtx,approval:f.a,receipt:apiReceipt(),verifyArtifact:()=>true,read:f.read,post:f.post,emit:f.emit,now:()=>apiNow,...extra});}
+test("specific-predecessor API plan inherits only twelve active bindings and exactly one inactive write, verifies unchanged traffic",async()=>{
+ const x=apiFixture(),r=await runApiFixture(x);assert.equal(x.writes(),1);assert.equal(r.previousVersion,API_PREVIOUS);assert.equal(r.priorLatestVersion,API_LATEST);assert.equal(r.sourceSha,API_ACCEPTED);assert.equal(r.requestId,API_REQUEST);
+ assert.equal(r.trafficChanged,false);assert.equal(r.activationAuthorized,false);assert.equal(r.serverModuleDigestVerified,true);assert.equal(r.bindingMetadataMatch,true);
+ const p=x.plan();assert.equal(p.main_module,"native-owner-worker.js");assert.equal(p.compatibility_date,"2026-11-11");assert.deepEqual(p.compatibility_flags,["nodejs_compat"]);assert.deepEqual(p.limits,{cpu_ms:30000});
+ assert.deepEqual(p.bindings,[...bindings].sort((a,b)=>a.name.localeCompare(b.name)).map(b=>({name:b.name,type:"inherit",version_id:API_PREVIOUS})));
+ for(const k of ["keep_bindings","env","migrations","exports","secrets","deploy","assets","containers"])assert.equal(Object.hasOwn(p,k),false);
+ assert.ok(!JSON.stringify(p).includes("NEVER_SHOW_SECRET"));assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));
+});
+test("specific-predecessor API refuses unknown latest/active/binding/guard before write and reconciles ambiguous once",async()=>{
+ for(const bad of [{badWorker:true},{preview:true},{badDeployment:true},{ambiguousDeployment:true},{badLatest:true},{badLatestMessage:true},{badBinding:true},{badLatestMigration:true},{priorReport:true}]){
+  const x=apiFixture(bad);await assert.rejects(runApiFixture(x));assert.equal(x.writes(),0);
+ }
+ const m=apiFixture();await assert.rejects(runApiFixture(m,{receipt:{...apiReceipt(),moduleSha256:"f".repeat(64)}}),/module_mismatch/);assert.equal(m.calls.length,0);
+ for(const bad of [{postAmbiguous:true},{missingNew:true},{duplicate:true},{postDrift:true},{postBinding:true}]){
+  const x=apiFixture(bad);await assert.rejects(runApiFixture(x),/reconcile_required/);assert.equal(x.writes(),1);assert.equal(x.events.at(-1).data.noRetry,true);assert.equal(x.events.at(-1).data.activationAuthorized,false);assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));
+ }
+});
+test("API transport uses only fixed official paths, managed bearer and refuses wrong module before POST",async()=>{
+ const calls=[],a=apiApproval(),fetchImpl=async(url,init)=>{calls.push({url,method:init.method,redirect:init.redirect,auth:init.headers.Authorization});return Response.json({success:true,errors:[],result:{id:API_WORKER_ID,name:"znect-ci-bridge",subdomain:{enabled:true,previews_enabled:false},author_email:"NEVER_SHOW_SECRET",text:"NEVER_SHOW_SECRET"}});};
+ const t=need("createApiInactiveTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture-managed",CLOUDFLARE_ACCOUNT_ID:inactiveAccount},moduleBytes:Buffer.alloc(10),fetchImpl});
+ const w=await t.read("worker");assert.equal(w.id,API_WORKER_ID);assert.ok(!JSON.stringify(w).includes("NEVER_SHOW_SECRET"));assert.equal(calls[0].url,"https://api.cloudflare.com/client/v4/accounts/"+inactiveAccount+"/workers/workers/znect-ci-bridge");
+ assert.equal(calls[0].method,"GET");assert.equal(calls[0].redirect,"error");assert.equal(calls[0].auth,"Bearer fixture-managed");
+ await assert.rejects(t.read("other"),/route/);await assert.rejects(t.post(API_WORKER_ID,{}),/module_mismatch/);assert.equal(calls.length,1);
+ assert.throws(()=>need("createApiInactiveTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture",CLOUDFLARE_ACCOUNT_ID:"b".repeat(32)},moduleBytes:Buffer.alloc(10),fetchImpl}),/auth/);
+});
+
+test("asynchronous owner scratch exists throughout successful and rejected API operations; only exact private scratch is removed",async()=>{
+ const f=need("withNativeCheckScratch"),fixture=mkdtempSync(join(tmpdir(),"native-owner-async-scratch-")),repo=join(fixture,"repo"),outside=join(fixture,"tmp");
+ mkdirSync(repo);mkdirSync(outside);let scratch;
+ try{
+  const result=await f(repo,outside,async path=>{scratch=path;await Promise.resolve();assert.equal(existsSync(path),true);writeFileSync(join(path,"fixture"),"temporary");return "pass";});
+  assert.equal(result,"pass");assert.equal(existsSync(scratch),false);
+  await assert.rejects(f(repo,outside,async path=>{scratch=path;await Promise.resolve();assert.equal(existsSync(path),true);throw Error("fixture_async_failure");}),/fixture_async_failure/);
+  assert.equal(existsSync(scratch),false);
+ }finally{rmSync(fixture,{recursive:true,force:true});}
+});
