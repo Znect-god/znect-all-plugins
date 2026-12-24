@@ -31,7 +31,7 @@ describe("emitted dashboard interaction",()=>{
     const win={matchMedia:()=>media,setTimeout:(fn:()=>void)=>{fn();return 0;},showSaveFilePicker:async(options:{suggestedName:string})=>{pickerNames.push(options.suggestedName);return {createWritable:async()=>({write:async(chunk:Uint8Array)=>{saved.push(...chunk);},close:async()=>{committed++;},abort:async()=>{}})};}};
     const calls:{path:string;auth:string|null}[]=[];
     let release:((value:Response)=>void)|undefined;
-    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false,largeJobSteps=false;
+    let holdLog=false,holdRuns=false,partialRun=false,providerDown=false,centerThrottle=false,centerHold=false,largeJobSteps=false,omitReportCounts=false;
     let releaseCenter:((value:Response)=>void)|undefined;
     let analysisHold=false,releaseAnalysis:((value:Response)=>void)|undefined;
     let analysisSignal:AbortSignal|undefined;
@@ -88,7 +88,7 @@ describe("emitted dashboard interaction",()=>{
         return Response.json({runs:url.searchParams.get("project_id")==="forge"?[{id:runId,status:"failed",commitMessage:"test"},{id:baselineId,status:"success",commitMessage:"baseline"}]:[]});
       }
       if(url.pathname==="/api/v1/event-correlations")return Response.json({correlations:[]});
-      if(url.pathname==="/api/v1/report")return Response.json({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{items:[{id:runId,projectId:"forge",status:"not_run"},{id:baselineId,projectId:"forge",status:"success"}]},events:{available:true,items:[]},completeness:{runs_limited:false,events_limited:false,events_available:true}});
+      if(url.pathname==="/api/v1/report")return Response.json({service:"znect-ci-bridge",report_version:1,project:{id:"forge"},connection:{id:"circle"},runs:{...(omitReportCounts?{}:{requested:10,returned:2,failed_count:0}),items:[{id:runId,projectId:"forge",status:"not_run"},{id:baselineId,projectId:"forge",status:"success"}]},events:{available:true,...(omitReportCounts?{}:{requested:20,returned:0,scanned:0}),items:[]},completeness:{runs_limited:false,events_limited:false,events_available:true}});
       if(url.pathname==="/api/v1/runs/"+runId)return Response.json(partialRun?{run:{id:runId,status:"not_run"},workflows:[],workflows_status:"unavailable",workflows_error:{reason:"missing_cursor"},pipeline_errors:{status:"config_error_observed",error_count:1},diagnostics_summary:{incomplete:true}}:{run:{id:runId,status:"failed"},workflows:[{workflow:{name:"build"},jobs:[{id:jobId,name:"unit tests",status:"failed"}]}]});
       if(url.pathname==="/api/v1/jobs/"+jobId)return Response.json({...scope,job:{id:jobId,steps:largeJobSteps?[{name:"Tests",execution:2,actions:Array.from({length:201},(_,i)=>({stepNumber:i,name:i===200?"Late failure":"Step "+i,status:i===200?"failed":"success"}))}]:[{name:"Tests",execution:2,actions:[{stepNumber:3}]}]},...(largeJobSteps?{network_budget:{limit_reached:true}}:{})});
       if(url.pathname==="/api/v1/jobs/"+jobId+"/logs"){
@@ -168,8 +168,17 @@ describe("emitted dashboard interaction",()=>{
     expect(get("export-meta").textContent).toContain("Not-run pipelines (diagnostics omitted): 1");
     expect(UI_TRANSLATIONS["Not-run pipelines (diagnostics omitted)"]).toBe("Пайплайны не запустились (диагностика не включена)");
     expect(get("export-meta").textContent).toContain("Complete for the observed report scope.");
-    expect(JSON.parse(get("export-preview").textContent).completeness.not_run_diagnostics_omitted).toBe(1);
+    expect(JSON.parse(get("export-preview").textContent).completeness).toMatchObject({not_run_diagnostics_omitted:1,run_counts_consistent:true,event_counts_consistent:true,export_complete:true});
     get("export-cancel").click();expect(get("export-panel").hidden).toBe(true);
+    // The same observed runs without authoritative count metadata must remain partial.
+    omitReportCounts=true;
+    const incompleteReads=calls.length;get("export-profile").value="diagnostic";get("export-report").click();await settle();
+    expect(calls.slice(incompleteReads).map(x=>new URL(x.path,"https://bridge.example").pathname)).toEqual(["/api/v1/report"]);
+    expect(get("export-meta").textContent).toContain("Coverage is incomplete.");
+    expect(get("export-meta").textContent).not.toContain("Complete for the observed report scope.");
+    expect(JSON.parse(get("export-preview").textContent).completeness).toMatchObject({not_run_diagnostics_omitted:1,run_counts_consistent:false,event_counts_consistent:false,export_complete:false});
+    get("export-cancel").click();expect(get("export-panel").hidden).toBe(true);
+    omitReportCounts=false;
     const workflow=get("details").children[1],line=workflow.children[1];
     line.children.find(child=>child.tag==="button")!.click();await settle();
     expect(get("job-panel").hidden).toBe(false);

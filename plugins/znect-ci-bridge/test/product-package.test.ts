@@ -44,14 +44,26 @@ describe("unified source distribution",()=>{
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);
       expect(manifest.direct_clients).toEqual({runtime:"Node.js 22+",access:"independent_authorized_web",logs:"scripts/observed-log-client.mjs",artifacts:"scripts/artifact-client.mjs",reports:"scripts/run-report-client.mjs",hosted_verified:false});
-      const clientPaths=["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","scripts/observed-run-report.mjs","scripts/run-report-client.mjs","scripts/report-json.mjs","documentation/FULL_RUN_REPORT.md","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"];
+      const clientPaths=["scripts/observed-log-client.mjs","scripts/artifact-client.mjs","scripts/observed-run-report.mjs","scripts/run-report-client.mjs","documentation/FULL_RUN_REPORT.md","documentation/E9_5_OBSERVED_LOG_CLIENT.md","documentation/E9_5_ARTIFACT_CLIENT.md"];
       for(const path of clientPaths){
         expect(readFileSync(join(dest,path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
         expect(readFileSync(join(dest,"standard",path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
         expect(existsSync(join(dest,"mcp",path))).toBe(false);
         if(path.endsWith(".mjs"))for(const cwd of [dest,join(dest,"standard")]){
           const result=spawnSync(process.execPath,[join(cwd,path)],{cwd,encoding:"utf8",env:{...process.env,ZNECT_WEB_TOKEN:""}});
-          if(["scripts/observed-run-report.mjs","scripts/report-json.mjs"].includes(path)){expect(result.status).toBe(0);expect(result.stdout).toBe("");expect(result.stderr).toBe("");}else{expect(result.status).toBe(1);expect(result.stdout).toBe("");expect(JSON.parse(result.stderr)).toEqual({error:"usage_config_json_and_new_output_path",retry_after:null});}
+          if(path==="scripts/observed-run-report.mjs"){expect(result.status).toBe(0);expect(result.stdout).toBe("");expect(result.stderr).toBe("");}else{expect(result.status).toBe(1);expect(result.stdout).toBe("");expect(JSON.parse(result.stderr)).toEqual({error:"usage_config_json_and_new_output_path",retry_after:null});}
+        }
+      }
+      // The bounded JSON decoder is shared by the read-only API in both editions.
+      for(const path of ["scripts/report-json.mjs","scripts/report-json.d.mts"]){
+        const expected=readFileSync(resolve(path),"utf8");
+        for(const mode of ["standard","mcp"])expect(readFileSync(join(dest,mode,path),"utf8")).toBe(expected);
+        if(path.endsWith(".mjs")){
+          expect(readFileSync(join(dest,path),"utf8")).toBe(expected);
+          for(const cwd of [dest,join(dest,"standard"),join(dest,"mcp")]){
+            const result=spawnSync(process.execPath,[join(cwd,path)],{cwd,encoding:"utf8",env:{...process.env,ZNECT_WEB_TOKEN:""}});
+            expect(result.status).toBe(0);expect(result.stdout).toBe("");expect(result.stderr).toBe("");
+          }
         }
       }
       const aiGuide="documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md";
