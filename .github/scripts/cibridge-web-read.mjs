@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readCacheReports, cacheDiagnosticsSelfTest, readLegacySmokeReport, legacySmokeSelfTest, isLegacyNativeRun, readLegacyNativeReport, legacyNativeSelfTest } from "./cibridge-cache-diagnostics.mjs";
 const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
-const HEALTH_PROBE_REQUEST=Object.freeze({operation:"web_health_probe",request_id:"cibridge-web-health-probe-20261224-02",source_sha:RUNTIME});
+const HEALTH_PROBE_REQUEST=Object.freeze({operation:"web_health_probe",request_id:"cibridge-web-health-probe-20261224-03",source_sha:RUNTIME});
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
@@ -572,12 +572,13 @@ async function selfTest(){
  };
  const assert=(cond)=>{if(!cond)throw Error("self_test_failed");};
  const healthFixture=await inspectHealth({...HEALTH_PROBE_REQUEST},async p=>{
-  assert.equal(p,"/health");
+  assert(p==="/health");
   return {status:"ok",configured_source_sha:"f".repeat(40),product_version:"1.0.0",legacy_backend:"not_configured"};
  });
- assert.equal(healthFixture.configured_source_sha,"f".repeat(40));
- assert.equal(healthFixture.product_version,"1.0.0");
- assert.throws(()=>requestShape({...HEALTH_PROBE_REQUEST,extra:true}));
+ assert(healthFixture.configured_source_sha==="f".repeat(40));
+ assert(healthFixture.product_version==="1.0.0");
+ let rejected=false;try{requestShape({...HEALTH_PROBE_REQUEST,extra:true});}catch{rejected=true;}
+ assert(rejected);
  const reject=async(fn,code)=>{let actual;try{await fn();}catch(e){actual=e.message;}assert(actual===code);};
  const r=await inspect(q,fixture,hash);
  assert(r.log_reads===2&&r.artifact_reads===1&&r.recipe_verified&&r.observed.includes("timeout")&&r.observed.includes("link")&&!JSON.stringify(r).includes("PRIVATE_FIXTURE"));
