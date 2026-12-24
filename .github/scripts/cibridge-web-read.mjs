@@ -8,6 +8,7 @@ const HEALTH_PROBE_REQUEST=Object.freeze({operation:"web_health_probe",request_i
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
+const STONE_FACES_JOB_SHA256="66c802d2d5a4cd46a839e0bc4356f771a4769a3301b6c0998e7098f3a7299038";
 // Fresh, exact read-only grant for E8; never repurpose historical requests.
 const CENTRAL_REQUEST=Object.freeze({"operation":"web_cibridge_receipt","request_id":"cibridge-web-read-20261206-155400","source_sha":"32b18c7ac1b18e43fbdd69fde8b4be2838c90745","recipe_sha256":"14fcd57bbfcd26aa34bdabdb2b15c00d6a16ffa4186d7b9fbe52855dbb4f8cae","workflow_sha256":"75fa2ae06d5c1847d64235ebd2dbb24adea8b81277c851644e60708bc7bb54cb","job_sha256":"9aebb99a21c6804c3651c4521eba7697642bda44cbdfe97451a0c210265577eb","not_before":"2026-12-06T15:47:23Z","not_after":"2026-12-06T15:54:00Z"});
 const CENTRAL_SOURCE=Object.freeze({"source_commit":"fe0227b463dbe2673d34e06ebffdab6713d38869","source_tree":"b5472f143a71ec72feef2e84e5f58ef0e0e5bee9","source_subtree":"2ac6ce1891886e1d9e3e9f523299ddb1466127e5","image":"node@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e"});
@@ -109,6 +110,25 @@ function requestShape(q){
 function causes(s){
  const rules=[["timeout",/context deadline exceeded|timed out|No output has been received/i],["image",/failed to resolve source metadata|pull access denied/i],["host_packages",/Failed to fetch|Unable to locate package|does not have a Release file/i],["input_archive",/download unavailable or archive hash mismatch/i],["gradle_input",/Dependency verification failed|No cached version .*available for offline mode|Could not resolve all files/i],["approval",/OPENMW_NATIVE_GATE_CLOSED|central execution gate closed/i],["disk",/OPENMW_DISK_SPACE_INSUFFICIENT|No space left on device/i],["tools",/OPENMW_HOST_TOOL_MISSING|command not found/i],["integrity",/(?:hash|digest|checksum|sha256)[^\n]*mismatch|LOCK_MISMATCH/i],["download",/HTTP[^\n]{0,80}\b(?:429|50[0234])\b|error: downloading/i],["link",/undefined reference|undefined symbol|cannot find -l/i],["include",/fatal error:.*(?:file not found|No such file)|cannot find package/i],["memory",/out of memory|oom-kill|killed signal terminated program/i],["native_compile",/(?:fatal error|error):[^\n]*|ninja: build stopped|make(?:\[\d+\])?: \*\*\*/i],["gradle_failure",/BUILD FAILED|FAILURE: Build failed/i],["permission",/Permission denied|Operation not permitted/i],["network",/Temporary failure resolving|Could not resolve host|Connection refused/i],["docker",/Error response from daemon|failed to solve/i]];
  return rules.filter(([,re])=>re.test(s)).map(([k])=>k);
+}
+function stoneFacesFailureClass(s){
+ const rules=[
+  ["command_guard",/one-shot command (?:parent SHA mismatch|subject mismatch|commit is outside|is outside its bounded UTC authorization window)/i],
+  ["provider_actor",/provider actor|requested_by|allowlist/i],
+  ["recipe_identity",/recipe (?:SHA|blob|identity)|central recipe/i],
+  ["registry_or_gate",/registry|execution gate|project or target|target execution/i],
+  ["route_tests",/route tests failed|FAILED \(failures=|FAILED \(errors=/i],
+  ["docker_unavailable",/Docker (?:CLI|daemon) is unavailable|docker info/i],
+  ["source_read_token",/source-read token .*not configured/i],
+  ["source_repository_access",/GitHub API|private commit|fetch commit|HTTP (?:401|403)/i],
+  ["source_ref_mismatch",/current head of the registered source branch|branch changed while/i],
+  ["source_projection",/projection|subproject tree|projected source/i],
+  ["node_image",/pinned Node image|image pull|image platform/i],
+  ["sandbox_timeout",/exceeded its execution timeout|execution timeout/i],
+  ["artifact_export",/artifacts could not be copied|container ID file|fixed output artifacts/i],
+  ["game_runner",/game runner|smoke-check|regression suite|stone-faces-ci\.log/i]
+ ];
+ return rules.find(([,re])=>re.test(s))?.[0]??"unclassified_preflight_failure";
 }
 function safeCode(e){
  const s=e?.message;
@@ -503,6 +523,7 @@ async function inspect(q,get,hash){
   const a=await read(jobPath+"/artifacts");
   if(a?.job_id!==m.id||a.project_id!==scope.project_id||a.connection_id!==scope.connection_id||!Array.isArray(a.artifacts))throw Error("artifact_identity");
   const names=["diagnostics.json","build.log","assistant-summary.json","phase.txt","exit-code.txt"];
+  if(q.job_sha256===STONE_FACES_JOB_SHA256)names.push("preflight-failures.txt","validation.json","validation-exit-code.txt","route-tests.log","stone-faces-ci.log");
   const chosen=[];
   for(const name of names){
    const rows=a.artifacts.filter(x=>typeof x.path==="string"&&x.path.length<=512&&x.path.split("/").pop()===name&&!x.path.split("/").some(y=>!y||y==="."||y==="..")&&!/\\|[\u0000-\u001f\u007f]|(?:^|[/._-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?keys?)(?:[/._-]|$)/i.test(x.path));
@@ -518,6 +539,29 @@ async function inspect(q,get,hash){
     if(v?.job_id!==m.id||v.project_id!==scope.project_id||v.connection_id!==scope.connection_id||v.artifact_path!==row.path||(p.execution!==undefined&&v.execution!==p.execution)||typeof v.content!=="string"||v.content.length>40000)throw Error("artifact_identity");
     rec.read=true;rec.chars=v.content.length;rec.truncated=v.truncated===true;
     note(v.content);
+    if(q.job_sha256===STONE_FACES_JOB_SHA256){
+     if(name==="preflight-failures.txt"){
+      const classes=[...new Set(v.content.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,12).map(stoneFacesFailureClass))];
+      rec.failure_classes=classes;
+     }
+     if(name==="validation.json"&&!rec.truncated){
+      try{
+       const parsed=JSON.parse(v.content);
+       rec.validation={valid:parsed.valid===true,...(parsed.valid===false&&typeof parsed.error==="string"?{failure_class:stoneFacesFailureClass(parsed.error)}:{})};
+      }catch{rec.validation={valid:false,failure_class:"validation_report_invalid"};}
+     }
+     if(name==="validation-exit-code.txt"&&/^\d{1,3}$/.test(v.content.trim())&&Number(v.content.trim())<=255)rec.exit=Number(v.content.trim());
+     if(name==="route-tests.log"){
+      const total=v.content.match(/Ran (\d+) tests? in /);
+      const failures=v.content.match(/failures=(\d+)/),errors=v.content.match(/errors=(\d+)/);
+      if(total)rec.route_tests={total:Number(total[1]),failures:Number(failures?.[1]??0),errors:Number(errors?.[1]??0),summary_complete:/^OK(?:\s|$)/m.test(v.content)||/FAILED \(/m.test(v.content)};
+     }
+     if(name==="stone-faces-ci.log"){
+      const classes=causes(v.content);
+      const special=stoneFacesFailureClass(v.content);
+      rec.game_log={classification:special,observed:classes,chars:v.content.length,truncated:v.truncated===true};
+     }
+    }
     if(name==="assistant-summary.json"&&api31Pin(q)){
      if(v.read_only!==true||v.response_truncated===true||v.truncated!==false||! /^(?:[0-9]{1,6}\/)?android-smoke-report\/assistant-summary\.json$/.test(row.path))throw Error("artifact_identity");
      rec.api31_timeout=projectApi31Summary(v.content,d.job.workflowId,q.recipe_sha256,hash,a.artifacts,api31Pin(q));
@@ -571,6 +615,10 @@ async function selfTest(){
   throw Error("unexpected_fixture_path");
  };
  const assert=(cond)=>{if(!cond)throw Error("self_test_failed");};
+ assert(stoneFacesFailureClass("global ZNECT_BUILD_ENABLE_EXECUTION gate is closed")==="registry_or_gate");
+ assert(stoneFacesFailureClass("authenticated CircleCI provider actor mismatch")==="provider_actor");
+ assert(stoneFacesFailureClass("Docker daemon is unavailable")==="docker_unavailable");
+ assert(stoneFacesFailureClass("preflight failure with private text")==="unclassified_preflight_failure");
  const healthFixture=await inspectHealth({...HEALTH_PROBE_REQUEST},async p=>{
   assert(p==="/health");
   return {status:"ok",configured_source_sha:"f".repeat(40),product_version:"1.0.0",legacy_backend:"not_configured"};
