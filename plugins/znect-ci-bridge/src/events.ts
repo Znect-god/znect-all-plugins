@@ -1,5 +1,6 @@
 import {OwnerArtifactQuotaStore} from "./artifact-admission";
-import { isCircleCiProjectSlug, loadProjectRegistry, registeredCircleCiSlug } from "./registry";
+import { isCircleCiProjectSlug, loadProjectRegistry, registeredCircleCiSlug, readConfigText } from "./registry";
+import { OWNER_RELAY_CONTROL_ORIGIN, ownerRelayControlName, dispatchOwnerRelayControl } from "../scripts/owner-relay-control-storage.mjs";
 import { observedInstantMillis } from "./providers/contract";
 
 export interface BridgeEvent {
@@ -212,7 +213,7 @@ export class BuildEventStore {
   private readonly sql: SqlStorage;
   private readonly acceptedProjectSlugs: ReadonlySet<string>;
 
-  constructor(private readonly state: DurableObjectState, env?: { ZNECT_PROJECT_REGISTRY?: string }) {
+  constructor(private readonly state: DurableObjectState, private readonly env?: { ZNECT_PROJECT_REGISTRY?: string; ZNECT_RELAY_POLICY?: string; ZNECT_RELAY_ENROLLMENT?: string; ZNECT_PRIVATE_RELAY_ENABLED?: string; ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string; EVENT_STORE?: DurableObjectNamespace }) {
     this.acceptedProjectSlugs = env
       ? new Set(loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY).projects.flatMap((project) =>
           project.connections
@@ -246,6 +247,23 @@ export class BuildEventStore {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    // Exact separate owner enrollment actor, activated only by trusted
+    // deployment configuration. Public Worker HTTP routes and normal project
+    // actors never address this internal origin or the reserved actor name.
+    const hostEnrollmentRaw=this.env?.ZNECT_RELAY_ENROLLMENT,namespace=this.env?.EVENT_STORE;
+    if(hostEnrollmentRaw!==undefined&&namespace){
+      let controlName:string|undefined;
+      try{controlName=ownerRelayControlName(hostEnrollmentRaw);}catch{/* invalid host setup fails closed */}
+      const ownerActor=controlName!==undefined&&this.state.id.toString()===namespace.idFromName(controlName).toString();
+      if(ownerActor){
+        const env=this.env;
+        if(url.origin!==OWNER_RELAY_CONTROL_ORIGIN||!env||env.ZNECT_PRIVATE_RELAY_ENABLED!=="true"||typeof env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN!=="string"||!env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN)return new Response("Not found",{status:404});
+        let policyRaw:string|undefined;
+        try{policyRaw=readConfigText(env,"ZNECT_RELAY_POLICY");}catch{/* active operations reject; exact revoke remains possible */}
+        return dispatchOwnerRelayControl(request,{state:this.state,namespace,hostEnrollmentRaw,policyRaw,clock:Date.now});
+      }
+    }
+    if(url.origin===OWNER_RELAY_CONTROL_ORIGIN)return new Response("Not found",{status:404});
     // Internal DO RPC only. Never dispatched by the HTTP event routes.
     if(url.origin==="https://public-quota"&&request.method==="POST"&&!url.search&&["/artifact-acquire","/artifact-reserve","/artifact-release"].includes(url.pathname))return new OwnerArtifactQuotaStore(this.state).fetch(request);
     if (request.method === "POST" && url.pathname === "/append") {

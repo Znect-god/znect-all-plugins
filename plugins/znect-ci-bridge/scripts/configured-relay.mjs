@@ -1,7 +1,7 @@
 // Optional, host-configured private diagnostic export. No project names or destinations are compiled into this module.
 import {createHash} from "node:crypto";
 import {validProductBinding,validProductRequest,conflictingProductBindings,productReceipt,matchesProductReceipt,apiBindingFor,verifyApiRequestParameters} from "./relay-product-identity.mjs";
-import {parseSealedGrant,selectSealedGrant,sessionReportRequestId,validateSealedSessionPolicy,collectSealedReport,sealReport,checkSealedEnvelope} from "./sealed-relay.mjs";
+import {parseSealedGrant,selectSealedGrant,sessionReportRequestId,validateSealedSessionPolicy,collectSealedReport,sealReport,checkSealedEnvelope,sealedPolicyDigest,deriveOwnerRecipeEnrollmentSession} from "./sealed-relay.mjs";
 import {publishMultipart,validateMultipartEnvelope} from "./sealed-relay-v2.mjs";
 const ID=/^[a-z0-9][a-z0-9-]{1,62}$/;
 const REQ=/^[a-z0-9][a-z0-9-]{7,79}$/;
@@ -533,7 +533,7 @@ export async function readActiveOwnerArtifactReport({policyRaw,grantRaw,origin,n
  if(signal.aborted)deny();
  return {request:ctx.request,route:ctx.route,end:ctx.end,manifest_sha256:envelope.manifest_sha256};
 }
-export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,oneShotScopeRaw,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
+export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,oneShotScopeRaw,hostReservation,assertHostReservation,hostPriorGithubRequests,hostRestrictProviderRequests,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
  // Trusted local instrumentation only; no request fields or provider strings.
  onStage("clock");
@@ -548,13 +548,52 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const expired={status:"outside_window"};
  onStage("policy");
  const policy=parseRelayPolicy(policyRaw);
- const grant=parseSealedGrant(sealedGrantRaw);
+ // The reserved envelope comes only from the isolated host actor; the
+ // ordinary inbox/configured legacy modes cannot select this transport.
+ const reserved=hostReservation!==undefined,denyReserved=()=>{throw Error("sealed_enrollment_reservation_inactive");};
+ let grant,reservedRequest,gate=async()=>{},githubRequests=0,lastObservedProvider=0;
+ const enrolledBudget=()=>{const p=providerRequests();if(!Number.isSafeInteger(p)||p<lastObservedProvider||p>40||githubRequests+p>48)throw Error("sealed_multipart_budget");lastObservedProvider=p;return p;};
+ if(reserved){
+  const h=hostReservation,k=h?.claim;
+  if(sealedGrantRaw!==undefined||oneShotScopeRaw!==undefined||typeof assertHostReservation!=="function"||!Number.isSafeInteger(hostPriorGithubRequests)||hostPriorGithubRequests<0||hostPriorGithubRequests>48||typeof providerRequests!=="function"||typeof hostRestrictProviderRequests!=="function"||
+     !exact(h,["status","logical_key","grant","request","claim","reservation_id","claim_sha256"])||h.status!=="reserved"||
+     !exact(k,["schema_version","kind","logical_key","enrollment_sha256","lease_id","policy_sha256","request_id","request_sha256","grant_sha256","expires_at"])||
+     k.schema_version!==1||k.kind!=="owner_enrolled_report_reservation"||
+     ![h.logical_key,h.reservation_id,h.claim_sha256,k.enrollment_sha256,k.lease_id].every(v=>matches(/^[a-f0-9]{64}$/,v))||
+     k.logical_key!==h.logical_key||sealedPolicyDigest(k)!==h.claim_sha256||sealedPolicyDigest(h.request)!==k.request_sha256||sealedPolicyDigest(h.grant)!==k.grant_sha256||k.policy_sha256!==sealedPolicyDigest(policy)||h.request?.request_id!==k.request_id||h.request?.expires_at!==k.expires_at)denyReserved();
+  grant=parseSealedGrant(JSON.stringify(h.grant));reservedRequest=JSON.stringify(h.request);
+  if(grant?.schema_version!==3||!h.request?.sealed_session_id||h.request.sealed_session_id!==grant.session_id)denyReserved();
+  const pre=parseRelayRequest(reservedRequest,policy,now);
+  if(!pre||!active(pre)||!selectSealedGrant(grant,pre,policy,now))denyReserved();
+  // Bind the immutable actual reservation witnessed by host storage. Recheck
+  // before stages; an in-flight remote write still requires reconciliation.
+  const key=h.logical_key,id=h.reservation_id,digest=h.claim_sha256;githubRequests=hostPriorGithubRequests;
+  gate=async()=>{if(!active(pre))denyReserved();enrolledBudget();const checked=await assertHostReservation(key,id,digest);if(!exact(checked,["status"])||checked.status!=="authorized"||!active(pre))denyReserved();enrolledBudget();};
+  await gate();
+ }else{
+  if(assertHostReservation!==undefined||hostPriorGithubRequests!==undefined||hostRestrictProviderRequests!==undefined)denyReserved();
+  grant=parseSealedGrant(sealedGrantRaw);
+ }
+ const guardedProvider=async(fn,...args)=>{
+  if(reserved){
+   await gate();
+   const n=enrolledBudget(),maximum=Math.min(40,48-githubRequests);
+   if(n>=maximum)throw Error("sealed_multipart_budget");
+   // The trusted host adapter must impose this cumulative maximum BEFORE
+   // every actual provider HTTP dispatch inside the callback, including
+   // multiple requests. This source checks the explicit receipt and observed
+   // count; it cannot itself enforce a remote adapter's hidden dispatches.
+   const cap=await hostRestrictProviderRequests(maximum);
+   if(!exact(cap,["max_provider_requests"])||cap.max_provider_requests!==maximum||enrolledBudget()>=maximum)throw Error("sealed_multipart_budget");
+  }
+  const result=await fn(...args);if(reserved)await gate();return result;
+ };
  onStage("credentials");
  if(typeof githubToken!=="string"||!githubToken||/[\r\n]/.test(githubToken))throw Error("Configured relay credential invalid.");
- let githubRequests=0;
  const makeCall=destination=>{
  const base="https://api.github.com/repos/"+destination.repository;
  return async(path,method="GET",body)=>{
+  if(reserved&&githubRequests+enrolledBudget()>=48)throw Error("sealed_multipart_budget");
   githubRequests++;
   const response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+githubToken,Accept:"application/vnd.github+json","User-Agent":"CI-Bridge","X-GitHub-Api-Version":"2022-11-28",...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:"manual",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(path==="/git/blobs"&&method==="POST"?30000:15000)});
   if(response.status>=300&&response.status<400){await discard(response);throw Error("Configured relay redirect refused.");}return response;
@@ -579,17 +618,28 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const inboxCall=await checkedDestination(policy.destination);
  const inbox="ci-reports/relay-request-v2.json",inboxSuffix="?ref="+encodeURIComponent(policy.destination.branch);
  onStage("inbox_read");
- const q=await inboxCall("/contents/"+inbox+inboxSuffix);
- if(q.status===404){await discard(q);return {status:"no_request"};}
- if(!q.ok){await discard(q);throw Error("Configured relay inbox unavailable.");}
- onStage("inbox_validate");
- const selected=prepareOneShotRelayRequest(await readFile(q,inbox,4096),policy,grant,oneShotScopeRaw,now),ctx=selected.ctx;
+ let selected;
+ if(reserved){
+  // The host has atomically reserved this exact provider run. Do not read,
+  // replace or depend on the operational inbox; preserve any existing request.
+  onStage("inbox_validate");await gate();
+  selected={ctx:parseRelayRequest(reservedRequest,policy,now),policy,oneShot:false};
+ }else{
+  const q=await inboxCall("/contents/"+inbox+inboxSuffix);
+  if(q.status===404){await discard(q);return {status:"no_request"};}
+  if(!q.ok){await discard(q);throw Error("Configured relay inbox unavailable.");}
+  onStage("inbox_validate");
+  selected=prepareOneShotRelayRequest(await readFile(q,inbox,4096),policy,grant,oneShotScopeRaw,now);
+ }
+ const ctx=selected.ctx;
  if(!ctx||!active(ctx))return expired;
  const sealed=selectSealedGrant(grant,ctx,selected.policy,now);
  if(selected.oneShot&&!sealed)throw Error("sealed_one_shot_scope_rejected");
+ if(reserved&&sealed?.schema_version!==2)denyReserved();
  if(sealed&&typeof readFullReport!=="function")throw Error("sealed_report_transport_unavailable");
  // This callback must verify the route against the host's provider registry, not the inbox.
  onStage("route_registry");
+ if(reserved)await gate();
  await validateRoute(ctx.route);
  if(!active(ctx))return expired;
  // Only the selected, host-authorized report destination is contacted.
@@ -624,6 +674,7 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  }
  if(large){
   if(typeof prepareLargeReport!=="function"||typeof providerRequests!=="function"||typeof readWholeLog!=="function")throw Error("sealed_report_transport_unavailable");
+  if(reserved)await gate();
   prepareLargeReport();
  }
  onStage("provider_catalog");
@@ -632,31 +683,33 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  // creation window and independently resolve its full recipe revision below.
  let exactReport=null,runs;
  if(sealed){
-  exactReport=await readFullReport(ctx.route,"/api/v1/runs/"+sealed.run_id,{});
+  exactReport=await guardedProvider(readFullReport,ctx.route,"/api/v1/runs/"+sealed.run_id,{});
   if(!scopeOK(exactReport,ctx.route)||exactReport.connection?.id!==ctx.route.connection_id||exactReport.connection?.provider!=="circleci"||exactReport.run?.id!==sealed.run_id||exactReport.run.projectId!==ctx.route.project_id||exactReport.network_budget?.limit_reached===true)throw Error("sealed_run_identity");
   runs={project:exactReport.project,runs:[exactReport.run]};
- }else runs=await readRuns(ctx.route);
+ }else runs=await guardedProvider(readRuns,ctx.route);
  if(!active(ctx))return expired;
  // Do not start another revision lookup after the window closes.
  const ended=Symbol("relay_window_closed");
  let selection;
  onStage("provider_revision");
  try{selection=await selectConfiguredRun(ctx,now,runs,resolveRevision?async(...args)=>{
-  if(!active(ctx))throw ended;return resolveRevision(...args);
+  if(!active(ctx))throw ended;return guardedProvider(resolveRevision,...args);
  }:undefined);}catch(error){if(error===ended)return expired;throw error;}
  if(!active(ctx))return expired;
  if(selection.status!=="ready")return selection;
  if(ctx.request.sealed_session_id!==undefined&&selection.run.createdAt!==ctx.request.not_before)throw Error("sealed_session_run_time_mismatch");
  if(sealed){
   onStage("provider_diagnostic");
-  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>path==="/api/v1/runs/"+sealed.run_id&&Object.keys(params).length===0?Promise.resolve(exactReport):readFullReport(ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets],large?{readWholeLog:(j,step,execution,stream)=>readWholeLog(ctx.route,j,step,execution,stream)}:{});
+  const payload=await collectSealedReport(sealed,ctx,selection.run,(path,params)=>path==="/api/v1/runs/"+sealed.run_id&&Object.keys(params).length===0?Promise.resolve(exactReport):guardedProvider(readFullReport,ctx.route,path,params),()=>active(ctx),[githubToken,...knownSecrets],large?{readWholeLog:(j,step,execution,stream)=>guardedProvider(readWholeLog,ctx.route,j,step,execution,stream)}:{});
   if(!active(ctx))return expired;
   onStage("report_validate");
   if(large){
    const remainingRequests=()=>{const n=providerRequests();if(!Number.isSafeInteger(n)||n<0||n>40)throw Error("sealed_multipart_budget");return 48-githubRequests-n;};
    onStage("report_write");
-   const published=await publishMultipart({g:sealed,ctx,payload,call,active:()=>active(ctx),remainingRequests,
-    verifyDestination:async()=>{await checkPrivateRepository(ctx.destination,call,"destination_revalidate");onStage("report_write");}});
+   if(reserved)await gate();
+   const publicationCall=reserved?async(path,method="GET",body)=>{if(method!=="GET")await gate();return call(path,method,body);}:call;
+   const published=await publishMultipart({g:sealed,ctx,payload,call:publicationCall,active:()=>active(ctx),remainingRequests,includeManifestBlob:reserved,
+    verifyDestination:async()=>{if(reserved)await gate();await checkPrivateRepository(ctx.destination,call,"destination_revalidate");if(reserved)await gate();onStage("report_write");}});
    onStage("publication_receipt");
    return {...published,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
   }
@@ -701,4 +754,47 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  const receipt=await bounded(created,65536);
  if(receipt.content?.path!==path||receipt.content?.sha!==expectedBlob||!matches(SHA,receipt.commit?.sha))throw Error("Configured relay report creation ambiguous.");
  return {status:"published",path,commit_sha:receipt.commit.sha,...(ctx.route.destination_id===undefined?{}:{destination_id:ctx.route.destination_id})};
+}
+
+/** Internal-only boundary for an enrolled recipient. This does not read remote
+ * provider data, write the inbox, publish ciphertext or install a host grant.
+ * The existing receipt must be independently acquired and the scheduler must
+ * still independently revalidate the run. hostEnrollmentRaw/hostCustodyLease
+ * come only from protected durable operator state, never the caller or inbox.
+ * reserve is a HOST atomic insert-if-absent adapter keyed by logical_key, also
+ * checking active enrollment digest/custody/revocation. It must not return
+ * reserved for a non-new claim; ambiguity requires external reconciliation.
+ */
+export async function prepareReservedOwnerEnrollmentRequest({hostEnrollmentRaw,policyRaw,hostCustodyLease,selectionRaw,receiptRaw,clock,reserve}){
+ const deny=()=>{throw Error("sealed_enrollment_reservation");};
+ if(typeof clock!=="function"||typeof reserve!=="function")deny();
+ const now=clock();
+ if(!Number.isSafeInteger(now)||now<0)deny();
+ const policy=parseRelayPolicy(policyRaw),scope=deriveOwnerRecipeEnrollmentSession({hostEnrollmentRaw,policy,hostCustodyLease,now});
+ const q=await prepareSessionRelayRequest(policyRaw,JSON.stringify(scope.grant),selectionRaw,receiptRaw,now);
+ const {grant,enrollment_id,enrollment_sha256,lease_id}=scope;
+ // Independent of session/custody/consent revision. A renewal must not create
+ // a second report for the same stable enrollment/recipient/destination/run.
+ const logical_key=ownerEnrollmentLogicalKey({enrollment_id,recipient_sha256:grant.recipient_sha256,bridge_origin:grant.bridge_origin,destination_repository:grant.destination_repository,destination_branch:grant.destination_branch,bindings:grant.bindings},{route_id:q.route_id,recipe_sha:q.recipe_sha,run_id:q.run_id});
+ const claim=Object.freeze({schema_version:1,kind:"owner_enrolled_report_reservation",logical_key,enrollment_sha256,lease_id,policy_sha256:grant.policy_sha256,request_id:q.request_id,request_sha256:sealedPolicyDigest(q),grant_sha256:sealedPolicyDigest(grant),expires_at:q.expires_at});
+ const expected=sealedPolicyDigest(claim),receipt=await reserve(claim);
+ const after=clock();
+ if(!Number.isSafeInteger(after)||after<now||after>=Date.parse(q.expires_at))deny();
+ const current=deriveOwnerRecipeEnrollmentSession({hostEnrollmentRaw,policy,hostCustodyLease,now:after});
+ if(sealedPolicyDigest(current)!==sealedPolicyDigest(scope))deny();
+ if(exact(receipt,["status","logical_key"])&&receipt.logical_key===logical_key&&["already_published","reconcile_required"].includes(receipt.status))return {status:receipt.status,logical_key};
+ if(!exact(receipt,["status","logical_key","claim_sha256","reservation_id","reserved_at"])||receipt.status!=="reserved"||receipt.logical_key!==logical_key||receipt.claim_sha256!==expected||!matches(/^[a-f0-9]{64}$/,receipt.reservation_id)||typeof receipt.reserved_at!=="string"||!Number.isFinite(Date.parse(receipt.reserved_at))||new Date(Date.parse(receipt.reserved_at)).toISOString()!==receipt.reserved_at||Date.parse(receipt.reserved_at)<now||Date.parse(receipt.reserved_at)>after)deny();
+ // No writes occur here. Before actual provider reads/publication a future
+ // host integration must re-check the live enrollment, custody, reservation,
+ // receipt/expiry, current policy and current route/registry. This foundation
+ // does NOT provide storage, an endpoint, automatic renewal or wire access.
+ return {status:"reserved",logical_key,grant,request:q,claim,reservation_id:receipt.reservation_id,claim_sha256:expected};
+}
+
+ 
+// Stable exact enrollment report identity, independent of custody or hourly
+// session rotation. A caller selection never supplies product/source/origin.
+export function ownerEnrollmentLogicalKey(enrollment,selection){
+ if(!exact(selection,["route_id","recipe_sha","run_id"])||!matches(ID,selection.route_id)||!matches(SHA,selection.recipe_sha)||!matches(UUID,selection.run_id)||!enrollment?.bindings?.some(b=>b.route_id===selection.route_id&&b.recipe_sha===selection.recipe_sha))throw Error("sealed_enrollment_selection");
+ return sealedPolicyDigest(["owner-enrolled-report-v1",enrollment.enrollment_id,enrollment.recipient_sha256,enrollment.bridge_origin,enrollment.destination_repository,enrollment.destination_branch,selection.route_id,selection.recipe_sha,selection.run_id]);
 }

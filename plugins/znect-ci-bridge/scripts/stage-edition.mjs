@@ -60,8 +60,8 @@ if (edition === "standard") {
   copy("test/connection-files.test.ts");
   copy("src/private-pilot.ts");
   copy("src/configured-relay.ts");
-  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts","relay-product-identity.mjs","prepare-relay-request.mjs","sealed-relay.mjs","sealed-relay-v2.mjs","sealed-report-evidence.mjs"])copy("scripts/"+file);
-  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs","sealed-relay.node.mjs","sealed-relay-v2.node.mjs","observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs"])copy("test/"+file);
+  for(const file of ["private-report-relay.mjs","private-report-relay.d.mts","private-pilot-scheduler.mjs","private-pilot-scheduler.d.mts","configured-relay.mjs","configured-relay.d.mts","relay-product-identity.mjs","prepare-relay-request.mjs","sealed-relay.mjs","sealed-relay-v2.mjs","sealed-report-evidence.mjs","owner-relay-control-storage.mjs","owner-relay-control-storage.d.mts","owner-relay-enrollment-scheduler.mjs","owner-relay-enrollment-scheduler.d.mts","owner-relay-mailbox.mjs","owner-relay-mailbox.d.mts","owner-relay-terminal-selection.mjs","owner-relay-terminal-selection.d.mts"])copy("scripts/"+file);
+  for(const file of ["private-report-relay.node.mjs","private-pilot-scheduler.node.mjs","configured-relay.node.mjs","relay-product-identity.node.mjs","configured-relay-product.node.mjs","sealed-relay.node.mjs","sealed-relay-v2.node.mjs","observed-log-client.node.mjs","artifact-client.node.mjs","run-report-client.node.mjs","owner-relay-control-storage.node.mjs","owner-relay-mailbox.node.mjs","owner-relay-network-budget.node.mjs"])copy("test/"+file);
   copy("test/standard-runtime-probe.test.ts");
   copy("test/private-daily-transfer-policy.test.ts");
   copy("test/configured-relay-runtime.test.ts");

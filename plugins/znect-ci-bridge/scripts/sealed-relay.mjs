@@ -1,6 +1,6 @@
 // Optional owner-authorized private relay transport. No credentials in envelopes.
 // A recipient key is NOT a CI/Cloudflare/GitHub access credential.
-import {createHash} from "node:crypto";
+import {createHash,timingSafeEqual} from "node:crypto";
 import {Buffer} from "node:buffer";
 import {deriveSealedEvidence} from "./sealed-report-evidence.mjs";
 import {collectObservedRun} from "./observed-run-report.mjs";
@@ -114,4 +114,88 @@ export async function collectSealedReport(g,ctx,selected,read,active,knownSecret
  const report=await collectObservedRun({scope,selected,read,active,knownSecrets,readWholeLog,evidenceOnly,large:g.schema_version===2,expectedRevision:q.recipe_sha,expectedBranch:q.recipe_branch});
  if(evidenceOnly)return {evidence:deriveSealedEvidence(report),provider_revision_verified:q.recipe_sha};
  return {report,provider_revision_verified:q.recipe_sha};
+}
+
+/** Host-only durable enrollment foundation. These helpers are deliberately NOT
+ * connected to any HTTP route, scheduler or store. The host must load the
+ * enrollment and records from its own protected control state, never inbox or
+ * caller JSON. Atomic consume/reservation integration is a separate gate.
+ */
+const ENROLLMENT_MAX_MS=7*24*60*60*1000, ENROLLMENT_CHALLENGE_MS=5*60*1000, ENROLLMENT_CUSTODY_MS=60*60*1000;
+const enrollmentFields=["schema_version","kind","enrollment_id","not_before","expires_at","revoked","policy_sha256","bindings","recipient_spki","recipient_sha256","bridge_origin","destination_repository","destination_branch"];
+const enrollmentNeed=(v,code="sealed_enrollment_rejected")=>need(v,code);
+const enrollmentTime=ms=>Number.isSafeInteger(ms)&&ms>=0&&ms<=8640000000000000;
+const enrollmentIso=ms=>{enrollmentNeed(enrollmentTime(ms));return new Date(ms).toISOString();};
+const recordDigest=value=>sha(canonical(value));
+function trustedEnrollmentClock(clock,prior=0){
+ enrollmentNeed(typeof clock==="function","sealed_enrollment_clock");
+ const ms=clock();enrollmentNeed(enrollmentTime(ms)&&ms>=prior,"sealed_enrollment_clock");return ms;
+}
+// Reuse exact shipped session parser and policy validation. This is a finite
+// operator-controlled enrollment, not an unrestricted or caller-issued grant.
+export function parseOwnerRecipeEnrollment(hostEnrollmentRaw,policy,now){
+ enrollmentNeed(typeof hostEnrollmentRaw==="string"&&enc(hostEnrollmentRaw).length<=8192);
+ const e=JSON.parse(hostEnrollmentRaw);
+ enrollmentNeed(exact(e,enrollmentFields)&&e.schema_version===1&&e.kind==="owner_recipe_enrollment"&&validId(e.enrollment_id)&&e.enrollment_id.length>=8&&e.revoked===false&&canonicalTime(e.not_before)&&canonicalTime(e.expires_at)&&enrollmentTime(now));
+ const start=Date.parse(e.not_before),end=Date.parse(e.expires_at);
+ enrollmentNeed(end>start&&end-start<=ENROLLMENT_MAX_MS&&now>=start&&now<end,"sealed_enrollment_inactive");
+ const probe=parseSealedSession({schema_version:3,kind:"owner_recipe_session",session_id:"enrollment-validation",not_before:e.not_before,expires_at:enrollmentIso(Math.min(end,start+60*60*1000)),policy_sha256:e.policy_sha256,bindings:e.bindings,recipient_spki:e.recipient_spki,recipient_sha256:e.recipient_sha256,bridge_origin:e.bridge_origin,destination_repository:e.destination_repository,destination_branch:e.destination_branch});
+ validateSealedSessionPolicy(probe,policy);
+ return {enrollment:e,enrollment_sha256:recordDigest(e)};
+}
+const challengeHeaderFields=["schema_version","kind","challenge_id","enrollment_sha256","recipient_sha256","issued_at","expires_at"];
+const challengeStateFields=["header","response_sha256"];
+const challengeId=x=>typeof x==="string"&&/^enroll-[a-f0-9]{64}$/.test(x);
+function checkEnrollmentChallengeState(state,opened,now){
+ const h=state?.header,e=opened.enrollment;
+ enrollmentNeed(exact(state,challengeStateFields)&&exact(h,challengeHeaderFields)&&h.schema_version===1&&h.kind==="owner_recipe_recipient_challenge"&&challengeId(h.challenge_id)&&h.enrollment_sha256===opened.enrollment_sha256&&h.recipient_sha256===e.recipient_sha256&&hex(state.response_sha256,64)&&canonicalTime(h.issued_at)&&canonicalTime(h.expires_at),"sealed_enrollment_challenge");
+ const start=Date.parse(h.issued_at),end=Date.parse(h.expires_at);
+ enrollmentNeed(start>=Date.parse(e.not_before)&&end<=Date.parse(e.expires_at)&&end>start&&end-start<=ENROLLMENT_CHALLENGE_MS&&now>=start&&now<end,"sealed_enrollment_challenge");
+ return h;
+}
+// Wire contract: RSA-OAEP SHA-256 with label=UTF-8 canonical(header).
+// Receiver decrypts its 32-byte random challenge, computes SHA-256 of
+// label || 0x00 || plaintext nonce, and returns only the digest via the
+// separately authorized proof channel. The private key never leaves receiver.
+// Persist hostState privately and atomically; only challenge is shareable.
+export async function createOwnerRecipeEnrollmentChallenge({hostEnrollmentRaw,policy,clock}){
+ const now=trustedEnrollmentClock(clock),opened=parseOwnerRecipeEnrollment(hostEnrollmentRaw,policy,now),e=opened.enrollment;
+ const h={schema_version:1,kind:"owner_recipe_recipient_challenge",challenge_id:"enroll-"+Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex"),enrollment_sha256:opened.enrollment_sha256,recipient_sha256:e.recipient_sha256,issued_at:enrollmentIso(now),expires_at:enrollmentIso(Math.min(Date.parse(e.expires_at),now+ENROLLMENT_CHALLENGE_MS))};
+ const label=enc(canonical(h)),nonce=Buffer.from(crypto.getRandomValues(new Uint8Array(32)));
+ try{
+  const rsa=await crypto.subtle.importKey("spki",b64(e.recipient_spki,1024),{name:"RSA-OAEP",hash:"SHA-256"},false,["encrypt"]);
+  enrollmentNeed(rsa.algorithm.modulusLength===3072&&Buffer.from(rsa.algorithm.publicExponent).equals(Buffer.from([1,0,1])),"sealed_recipient_rejected");
+  const wrapped=Buffer.from(await crypto.subtle.encrypt({name:"RSA-OAEP",label},rsa,nonce));
+  const hostState={header:h,response_sha256:sha(Buffer.concat([label,Buffer.from([0]),nonce]))};
+  checkEnrollmentChallengeState(hostState,opened,trustedEnrollmentClock(clock,now));
+  return {challenge:{header:h,wrapped:wrapped.toString("base64")},hostState};
+ }finally{nonce.fill(0);}
+}
+const custodyFields=["schema_version","kind","enrollment_sha256","recipient_sha256","challenge_id","challenge_state_sha256","verified_at","expires_at","lease_id"];
+// consumeChallenge is a HOST adapter, not an untrusted callback from request:
+// atomically consume exactly the stored state digest once, rechecking active
+// enrollment at the same CAS boundary. A duplicate/ambiguous result must fail.
+// No lease is returned merely from a correct proof without this witness.
+export async function completeOwnerRecipeEnrollmentChallenge({hostEnrollmentRaw,policy,hostChallengeState,responseSha256,clock,consumeChallenge}){
+ const now=trustedEnrollmentClock(clock),opened=parseOwnerRecipeEnrollment(hostEnrollmentRaw,policy,now),e=opened.enrollment;
+ const h=checkEnrollmentChallengeState(hostChallengeState,opened,now);
+ enrollmentNeed(hex(responseSha256,64)&&timingSafeEqual(Buffer.from(responseSha256,"hex"),Buffer.from(hostChallengeState.response_sha256,"hex"))&&typeof consumeChallenge==="function","sealed_enrollment_proof");
+ const claim=Object.freeze({challenge_id:h.challenge_id,enrollment_sha256:opened.enrollment_sha256,state_sha256:recordDigest(hostChallengeState),expires_at:h.expires_at});
+ const digest=recordDigest(claim),receipt=await consumeChallenge(claim);
+ const finalNow=trustedEnrollmentClock(clock,now);checkEnrollmentChallengeState(hostChallengeState,opened,finalNow);
+ enrollmentNeed(recordDigest(hostChallengeState)===claim.state_sha256,"sealed_enrollment_challenge_unconfirmed");
+ enrollmentNeed(exact(receipt,["status","claim_sha256","consumed_at"])&&receipt.status==="consumed"&&receipt.claim_sha256===digest&&canonicalTime(receipt.consumed_at)&&Date.parse(receipt.consumed_at)>=now&&Date.parse(receipt.consumed_at)<=finalNow,"sealed_enrollment_challenge_unconfirmed");
+ const lease={schema_version:1,kind:"owner_recipe_recipient_custody",enrollment_sha256:opened.enrollment_sha256,recipient_sha256:e.recipient_sha256,challenge_id:h.challenge_id,challenge_state_sha256:claim.state_sha256,verified_at:receipt.consumed_at,expires_at:enrollmentIso(Math.min(Date.parse(e.expires_at),Date.parse(receipt.consumed_at)+ENROLLMENT_CUSTODY_MS))};
+ return {...lease,lease_id:recordDigest(lease)};
+}
+// hostCustodyLease MUST be loaded from host durable state after atomic
+// challenge consumption. It is an internal record, never a bearer token.
+export function deriveOwnerRecipeEnrollmentSession({hostEnrollmentRaw,policy,hostCustodyLease,now}){
+ const opened=parseOwnerRecipeEnrollment(hostEnrollmentRaw,policy,now),e=opened.enrollment,l=hostCustodyLease;
+ enrollmentNeed(exact(l,custodyFields)&&l.schema_version===1&&l.kind==="owner_recipe_recipient_custody"&&l.enrollment_sha256===opened.enrollment_sha256&&l.recipient_sha256===e.recipient_sha256&&challengeId(l.challenge_id)&&hex(l.challenge_state_sha256,64)&&hex(l.lease_id,64)&&canonicalTime(l.verified_at)&&canonicalTime(l.expires_at),"sealed_enrollment_custody");
+ const {lease_id,...lease}=l,start=Date.parse(l.verified_at),end=Date.parse(l.expires_at);
+ enrollmentNeed(lease_id===recordDigest(lease)&&start>=Date.parse(e.not_before)&&end===Math.min(Date.parse(e.expires_at),start+ENROLLMENT_CUSTODY_MS)&&now>=start&&now<end,"sealed_enrollment_custody");
+ const bucket=Math.floor(now/(60*60*1000))*60*60*1000;
+ const grant=parseSealedSession({schema_version:3,kind:"owner_recipe_session",session_id:"enrolled-"+recordDigest([opened.enrollment_sha256,lease_id,bucket]).slice(0,40),not_before:enrollmentIso(Math.max(bucket,start,Date.parse(e.not_before))),expires_at:enrollmentIso(Math.min(bucket+60*60*1000,end,Date.parse(e.expires_at))),policy_sha256:e.policy_sha256,bindings:e.bindings,recipient_spki:e.recipient_spki,recipient_sha256:e.recipient_sha256,bridge_origin:e.bridge_origin,destination_repository:e.destination_repository,destination_branch:e.destination_branch});
+ validateSealedSessionPolicy(grant,policy);return {grant,enrollment_id:e.enrollment_id,enrollment_sha256:opened.enrollment_sha256,lease_id};
 }

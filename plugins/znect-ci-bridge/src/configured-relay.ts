@@ -5,6 +5,10 @@ import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} 
 import {readBoundedJson,discardResponseBody} from "./security";
 import {createRelayWholeLogProjection} from "./large-log";
 import {NetworkBudget} from "./network-budget";
+import {createOwnerRelayControlClient} from "../scripts/owner-relay-control-storage.mjs";
+import {createOwnerRelayMailbox} from "../scripts/owner-relay-mailbox.mjs";
+import {selectOwnerEnrollmentTerminal} from "../scripts/owner-relay-terminal-selection.mjs";
+import {runOwnerEnrollmentPass,type OwnerRelaySelection,type OwnerEnrollmentRelayOptions,type OwnerRelayMailbox} from "../scripts/owner-relay-enrollment-scheduler.mjs";
 
 export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?:string;
@@ -14,6 +18,12 @@ export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_RELAY_SEALED_GRANT?:string;
   // Optional host-only one-shot scope; combined with an exact sealed grant.
   ZNECT_RELAY_ONE_SHOT_SCOPE?:string;
+  // Opt-in owner control settings, never request JSON or caller credentials.
+  ZNECT_RELAY_ENROLLMENT_ENABLED?:string;
+  ZNECT_RELAY_ENROLLMENT?:string;
+  ZNECT_RELAY_ENROLLMENT_EXPECTED_PREVIOUS?:string;
+  ZNECT_RELAY_ENROLLMENT_AUTO_SELECT?:string;
+  EVENT_STORE?:DurableObjectNamespace;
 }
 function routeConnection(registry:ReturnType<typeof loadProjectRegistry>,route:ConfiguredRoute){
       const project=findProject(registry,route.project_id);
@@ -61,7 +71,7 @@ export async function compareConfiguredRelayPolicy(env:ConfiguredRelayEnv,expect
 }
 export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
   if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
-  let failureStage:ConfiguredRelayStage|"registry"="credentials";
+  let failureStage:ConfiguredRelayStage|"registry"|"enrollment"="credentials";
   try{
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||!env.CIRCLECI_TOKEN||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))
@@ -73,7 +83,11 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     // One shared provider budget per scheduled request: at most 40 CI reads.
     // The multipart relay separately enforces a combined 48-request ceiling,
     // including private destination revalidation and publication.
-    let providerBudget=new NetworkBudget();
+    // Explicitly opted-in enrolled ticks alternate with existing configured
+    // relay ticks; one operation/one budget per invocation, no double dispatch
+    // or change to existing Web/MCP/legacy behaviour when disabled.
+    const enrolledTick=env.ZNECT_RELAY_ENROLLMENT_ENABLED==="true"&&Math.floor(now/60000)%2===0;
+    let providerBudget=new NetworkBudget(enrolledTick?{requests:40,bytes:32*1024*1024,ms:120000}:undefined);
     const readEnv:ReadApiEnv={CIRCLECI_TOKEN:env.CIRCLECI_TOKEN,WEB_ACCESS_TOKEN:env.WEB_ACCESS_TOKEN,MCP_ACCESS_TOKEN:env.MCP_ACCESS_TOKEN,
       CIRCLECI_WEBHOOK_SECRET:env.CIRCLECI_WEBHOOK_SECRET,ZNECT_PROJECT_REGISTRY:registryRaw,ZNECT_BUILD_GITHUB_TOKEN:token};
     // The origin is a local Request parsing placeholder; no external loopback call.
@@ -128,18 +142,70 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       return verifyConfiguredRevision({run,pipeline,values,route,projectSlug,request});
     };
     failureStage="policy";
-    const result=await runConfiguredRelay({onStage:stage=>{failureStage=stage;},enabled:true,policyRaw:readConfigText(env,"ZNECT_RELAY_POLICY"),now,githubToken:token,
+    const policyRaw=readConfigText(env,"ZNECT_RELAY_POLICY");
+    const relay:OwnerEnrollmentRelayOptions={
+      onStage:stage=>{failureStage=stage;},githubToken:token,
       validateRoute:route=>{getConnection(route);},
       readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
       resolveRevision,
-      sealedGrantRaw:env.ZNECT_RELAY_SEALED_GRANT,oneShotScopeRaw:env.ZNECT_RELAY_ONE_SHOT_SCOPE,
-      prepareLargeReport:()=>{if(sealedContext||providerBudget.snapshot().requests_used!==0)throw Error("sealed_multipart_budget");providerBudget=new NetworkBudget({requests:40,bytes:32*1024*1024,ms:120000});},
+      prepareLargeReport:()=>{
+        if(enrolledTick){if(sealedContext&&sealedContext.budget!==providerBudget)throw Error("sealed_multipart_budget");return;} // same enlarged but bounded budget from first receipt/list read, never reset
+        if(sealedContext)throw Error("sealed_multipart_budget");
+        if(providerBudget.snapshot().requests_used!==0)throw Error("sealed_multipart_budget");
+        providerBudget=new NetworkBudget({requests:40,bytes:32*1024*1024,ms:120000});
+      },
+      restrictProviderRequests:max=>providerBudget.restrictRequests(max),
       providerRequests:()=>providerBudget.snapshot().requests_used,
       readWholeLog,
       knownSecrets:[env.CIRCLECI_TOKEN,env.WEB_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].filter((x):x is string=>typeof x==="string"&&x.length>0),
       readFullReport:(route,path,params)=>internal(path+(Object.keys(params).length?"?"+new URLSearchParams(params).toString():""),route,524288,true),
-      readDiagnostic:(route,run)=>internal("/api/v1/diagnostics/"+run.id+(route.mode==="observed"?"?mode=observed":""),route,524288)});
-    const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal"]);
+      readDiagnostic:(route,run)=>internal("/api/v1/diagnostics/"+run.id+(route.mode==="observed"?"?mode=observed":""),route,524288)};
+    let result:{status:string};
+    if(enrolledTick){
+      failureStage="enrollment";
+      const hostEnrollmentRaw=env.ZNECT_RELAY_ENROLLMENT,namespace=env.EVENT_STORE;
+      if(typeof hostEnrollmentRaw!=="string"||!namespace||typeof policyRaw!=="string")throw Error("owner_enrollment_setup_required");
+      const expected=env.ZNECT_RELAY_ENROLLMENT_EXPECTED_PREVIOUS;
+      const expectedPrevious=expected==="initial"?null:typeof expected==="string"&&/^[a-f0-9]{64}$/.test(expected)?expected:undefined;
+      const elapsedStart=performance.now();
+      const clock=()=>Math.floor(now+performance.now()-elapsedStart);
+      const control=createOwnerRelayControlClient({namespace,hostEnrollmentRaw});
+      // Independently obtain the exact selected provider receipt using the
+      // very same hard budget as later streaming reads; the mailbox never
+      // supplies provider metadata or a source/recipe assertion.
+      const readProviderReceipt=async(selection:OwnerRelaySelection,route:ConfiguredRoute)=>{
+        const connection=getConnection(route);
+        // Preflight needs only the actual selected run and full independent
+        // recipe revision, not a second complete job/workflow report. Reuse
+        // this exact scoped read adapter/cache in the following collection.
+        const c=sealedContext??=createScopedRelayReadContext(readEnv,route.project_id,route.connection_id,providerBudget);
+        if(c.scope.projectId!==route.project_id||c.scope.connectionId!==route.connection_id||c.connection.projectSlug!==connection.projectSlug||c.budget!==providerBudget||c.adapter.provider!=="circleci")throw Error("owner_enrollment_provider_identity");
+        const run=await c.adapter.getRun(c.scope,selection.run_id);
+        if(run.id!==selection.run_id||run.projectId!==route.project_id||providerBudget.snapshot().limit_reached)throw Error("owner_enrollment_provider_identity");
+        const project_slug=connection.projectSlug!,pipeline=await legacy(run.id);
+        const vcs=(pipeline as {vcs?:{branch?:string;revision?:string}}|null)?.vcs;
+        const needsValues=!/^(?:gh|github)\//i.test(project_slug)||!vcs?.branch||!vcs?.revision;
+        const values=needsValues?await legacy(run.id,true):undefined;
+        return {project:{id:c.project.id,provider:c.adapter.provider},connection:{id:c.connection.id,provider:"circleci"},project_slug,run,pipeline,...(values===undefined?{}:{values})};
+      };
+      // The optional automatic mode is explicit and bounded to one currently
+      // enrolled recipe binding per enrolled tick; manual selection is read
+      // only from the same exact approved private mailbox otherwise.
+      const mailbox:OwnerRelayMailbox=createOwnerRelayMailbox({hostEnrollmentRaw,policyRaw,clock,githubToken:token,providerRequests:relay.providerRequests,
+        selectTerminal:env.ZNECT_RELAY_ENROLLMENT_AUTO_SELECT==="true"?async context=>{
+          // Mailbox privacy checks are asynchronous; re-check current host
+          // custody immediately before the bounded automatic provider list.
+          const current=await control.status() as {status?:string;enrollment_sha256?:string;custody?:{lease_id?:string;expires_at?:string}|null};
+          if(current?.status!=="active"||current.enrollment_sha256!==context.enrollment_sha256||!current.custody||typeof current.custody.lease_id!=="string"||!/^[a-f0-9]{64}$/.test(current.custody.lease_id)||typeof current.custody.expires_at!=="string"||!Number.isFinite(Date.parse(current.custody.expires_at))||new Date(Date.parse(current.custody.expires_at)).toISOString()!==current.custody.expires_at||clock()>=Date.parse(current.custody.expires_at))throw Error("owner_enrollment_inactive");
+          providerBudget.restrictRequests(Math.min(40,48-mailbox.githubRequestsUsed()));
+          return selectOwnerEnrollmentTerminal({...context,now:clock(),readRuns:relay.readRuns,lookup:control.lookup});
+        }:undefined});
+      result=await runOwnerEnrollmentPass({hostEnrollmentRaw,policyRaw,expectedPrevious,clock,control,mailbox,readProviderReceipt,relay,deferAfterProof:true});
+    }else{
+      // Do not pass enrollment-only budget/callbacks to the historical relay.
+      result=await runConfiguredRelay({onStage:relay.onStage,enabled:true,policyRaw,now,githubToken:token,validateRoute:relay.validateRoute,readRuns:relay.readRuns,resolveRevision:relay.resolveRevision,readDiagnostic:relay.readDiagnostic,sealedGrantRaw:env.ZNECT_RELAY_SEALED_GRANT,oneShotScopeRaw:env.ZNECT_RELAY_ONE_SHOT_SCOPE,prepareLargeReport:relay.prepareLargeReport,providerRequests:relay.providerRequests,readWholeLog:relay.readWholeLog,knownSecrets:relay.knownSecrets,readFullReport:relay.readFullReport});
+    }
+    const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal","owner_enrollment_setup_required","owner_enrollment_inactive","awaiting_recipient_proof","recipient_proved","awaiting_selection","already_published","reconcile_required"]);
     console.log("configured-private-relay:",allowed.has(result.status)?result.status:"unknown_status");
   }catch(error){
     // Do not leak credentials, raw provider errors, private request content or paths.

@@ -1,0 +1,2 @@
+import type {OwnerRelayMailbox,OwnerRelaySelection,OwnerRelaySelectionContext} from "./owner-relay-enrollment-scheduler.mjs";
+export function createOwnerRelayMailbox(options:{hostEnrollmentRaw:string;policyRaw:string;clock:()=>number;githubToken:string;providerRequests:()=>number;fetchImpl?:typeof fetch;selectTerminal?:(context:OwnerRelaySelectionContext & {enrollment_sha256:string})=>Promise<OwnerRelaySelection|null>}):OwnerRelayMailbox;

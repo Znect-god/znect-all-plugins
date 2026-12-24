@@ -18,6 +18,7 @@ export class NetworkBudget {
   private lastTime: number;
   private clockFailed=false;
   private requestsUsed = 0;
+  private requestCap: number;
   private bytesUsed = 0;
   private reason: NetworkLimitReason | null = null;
   private rateLimit: CircleCiRateLimitError | undefined;
@@ -27,6 +28,7 @@ export class NetworkBudget {
     if(!Number.isFinite(start)||start<0)throw new Error("Invalid internal network clock.");
     this.lastTime=start;
     this.deadline = start + limits.ms;
+    this.requestCap=limits.requests;
   }
   // Sequential comparison phases share one hard aggregate budget; each is
   // limited to half the parent capacity. Local exhaustion must not poison
@@ -53,11 +55,20 @@ export class NetworkBudget {
     const parent=this.parent?.bodySignal(existing)??existing;
     return parent?AbortSignal.any([parent,local]):local;
   }
+  // Trusted internal caller can only narrow the current cumulative ceiling.
+  // Never reset the count, reopen an exhausted operation, enlarge the original
+  // limit or alter bytes/deadline. A shared parent remains equally binding.
+  restrictRequests(maximum:number): {max_provider_requests:number} {
+    if(!Number.isSafeInteger(maximum)||maximum<0||maximum>this.requestCap)throw Error("Invalid internal network request restriction.");
+    this.requestCap=maximum;
+    if(this.requestsUsed>maximum)this.fail("requests");
+    return {max_provider_requests:this.requestCap};
+  }
   begin(existing?: AbortSignal | null): AbortSignal {
     if (this.rateLimit) throw this.rateLimit;
     if (this.parent?.rateLimit) throw this.parent.rateLimit;
     this.assertTime();
-    if (this.requestsUsed >= this.limits.requests) this.fail("requests");
+    if (this.requestsUsed >= this.requestCap) this.fail("requests");
     if (this.bytesRemaining() === 0) this.fail("bytes");
     const upstreamSignal=this.parent?.begin(existing)??existing;
     this.requestsUsed++;
@@ -77,7 +88,7 @@ export class NetworkBudget {
     const parent=this.parent?.snapshot();
     const rateLimit=this.rateLimit??this.parent?.rateLimit;
     const reason=this.reason??parent?.reason??null;
-    return { max_requests: this.limits.requests, requests_used: this.requestsUsed, max_buffered_bytes: this.limits.bytes,
+    return { max_requests: this.requestCap, requests_used: this.requestsUsed, max_buffered_bytes: this.limits.bytes,
       buffered_bytes: this.bytesUsed, max_duration_ms: this.limits.ms, limit_reached: reason !== null, reason,
       upstream_rate_limited: Boolean(rateLimit), retry_after_seconds: rateLimit?.retryAfterSeconds ?? null };
   }

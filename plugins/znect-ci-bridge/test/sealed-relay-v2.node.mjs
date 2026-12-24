@@ -6,10 +6,11 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {spawnSync} from "node:child_process";
 import {createHash,generateKeyPairSync,privateDecrypt,createDecipheriv,constants} from "node:crypto";
-import {parseSealedGrant,collectSealedReport,selectSealedGrant,sealedPolicyDigest,sessionReportRequestId,validateSealedSessionPolicy} from "../scripts/sealed-relay.mjs";
-import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay,prepareSessionRelayRequest,ownerArtifactSessionAvailable,readActiveOwnerArtifactReport} from "../scripts/configured-relay.mjs";
+import {parseSealedGrant,collectSealedReport,selectSealedGrant,sealedPolicyDigest,sessionReportRequestId,validateSealedSessionPolicy,createOwnerRecipeEnrollmentChallenge,completeOwnerRecipeEnrollmentChallenge} from "../scripts/sealed-relay.mjs";
+import {parseRelayPolicy,parseRelayRequest,runConfiguredRelay,prepareSessionRelayRequest,ownerArtifactSessionAvailable,readActiveOwnerArtifactReport,prepareReservedOwnerEnrollmentRequest,ownerEnrollmentLogicalKey} from "../scripts/configured-relay.mjs";
 import {measureMultipart,sealMultipart,publishMultipart,PART_BYTES,jsonFragments} from "../scripts/sealed-relay-v2.mjs";
 import {canonicalEvidence,deriveSealedEvidence} from "../scripts/sealed-report-evidence.mjs";
+import {runOwnerEnrollmentPass} from "../scripts/owner-relay-enrollment-scheduler.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const gitSha=b=>createHash("sha1").update("blob "+b.length+"\0").update(b).digest("hex");
 const uid=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
@@ -251,4 +252,136 @@ test("host one-shot overlay admits exactly one sealed product and denies altered
   await assert.rejects(b.invoke(args));
   assert.deepEqual(b.counts(),{prepared:0,validated:0,provider:0});assert.equal(b.f.whole.length,0);assert.equal(b.g.patches,0);assert.ok(b.ghCalls.every(([,method])=>method==="GET"));
  }
+});
+
+ 
+function reservedFixture(){
+ const x=sessionFixture();
+ const prepare=async()=>{
+  const q=await x.prepare(),f=x.f;f.q=q;f.ctx=parseRelayRequest(JSON.stringify(q),x.policy,f.now);
+  const grant=x.g,logical_key=hash("fictional-reservation-run"),claim={schema_version:1,kind:"owner_enrolled_report_reservation",logical_key,enrollment_sha256:"1".repeat(64),lease_id:"2".repeat(64),policy_sha256:sealedPolicyDigest(x.policy),request_id:q.request_id,request_sha256:sealedPolicyDigest(q),grant_sha256:sealedPolicyDigest(grant),expires_at:q.expires_at};
+  const reservation={status:"reserved",logical_key,grant,request:q,claim,reservation_id:"3".repeat(64),claim_sha256:sealedPolicyDigest(claim)};
+  const g=gitMock(f),ghCalls=[],checks=[];let prepared=0;
+  const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;ghCalls.push([path,o.method]);assert.equal(o.redirect,"manual");
+   if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
+   if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
+   assert.ok(!path.includes("relay-request-v2.json"),"reserved mode must not read or write operational inbox");
+   if(path.startsWith("/contents/"))return new Response(null,{status:404});
+   return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
+  };
+  const opts={enabled:true,policyRaw:JSON.stringify(x.policy),now:f.now,githubToken:"synthetic-publisher-credential",fetchImpl,validateRoute:()=>{},readRuns:async()=>{throw Error("rolling catalog denied");},resolveRevision:async()=>q.recipe_sha,readDiagnostic:async()=>{throw Error("compact path denied");},readFullReport:(_r,p,params)=>f.read(p,params),prepareLargeReport:()=>prepared++,providerRequests:()=>12,readWholeLog:(_r,...args)=>f.readWholeLog(...args),hostReservation:reservation,hostPriorGithubRequests:2,hostRestrictProviderRequests:async max=>({max_provider_requests:max}),
+   assertHostReservation:async(...a)=>{checks.push(a);assert.deepEqual(a,[logical_key,reservation.reservation_id,reservation.claim_sha256]);return {status:"authorized"};}};
+  return {x,q,f,g,ghCalls,checks,opts,reservation,get prepared(){return prepared}};
+ };
+ return prepare();
+}
+test("enrolled host reserved relay publishes exact sealed payload without operational inbox and returns verified manifest blob",async()=>{
+ const x=await reservedFixture(),r=await runConfiguredRelay(x.opts);
+ assert.equal(r.status,"published");assert.equal(r.path,x.g.root+"/manifest.json");assert.ok(/^[a-f0-9]{40}$/.test(r.manifest_blob_sha));
+ const env=JSON.parse(x.g.blobs.get(r.manifest_blob_sha).toString("utf8")),dec=decryptor(env),manifest=JSON.parse(dec(0xffffffff,Buffer.from(env.manifest,"base64")));
+ const payload=JSON.parse(Buffer.concat(manifest.parts.map((p,i)=>dec(i,x.g.blobs.get(p.blob_sha)))).toString("utf8"));
+ assert.equal(payload.report.report_scope.request_id,x.q.request_id);assert.equal(payload.report.coverage.streams_read,4);assert.equal(payload.report.jobs[0].actions[0].streams.some(v=>v.text==="short diagnostic\n"),true);
+ assert.equal(x.g.patches,1);assert.equal(x.prepared,1);assert.ok(x.checks.length>10);assert.ok(x.ghCalls.length+12+2<=48);
+});
+test("enrolled host reserved relay denies mutated claim/grant/receipt or compact fallback before provider and writes",async()=>{
+ for(const mode of ["source","grant","claim","old-scope","missing-authority","over-budget"]){
+  const x=await reservedFixture(),o={...x.opts};
+  if(mode==="source")o.hostReservation={...x.reservation,request:{...x.q,source_sha:"9".repeat(40)}};
+  if(mode==="grant")o.hostReservation={...x.reservation,grant:{...x.reservation.grant,expires_at:"2026-01-02T12:50:00.000Z"}};
+  if(mode==="claim")o.hostReservation={...x.reservation,claim:{...x.reservation.claim,lease_id:"4".repeat(64)}};
+  if(mode==="old-scope")o.sealedGrantRaw=JSON.stringify(x.x.g);
+  if(mode==="missing-authority")o.assertHostReservation=async()=>({status:"denied"});
+  if(mode==="over-budget")o.hostPriorGithubRequests=40;
+  await assert.rejects(runConfiguredRelay(o),/sealed_enrollment_reservation_inactive|sealed_multipart_budget/);
+  assert.equal(x.f.metadata.length,0);assert.equal(x.g.patches,0);assert.ok(x.ghCalls.every(([,method])=>method==="GET"));
+ }
+});
+test("enrolled host reservation revoked during provider read or before final ref write fails closed",async()=>{
+ const x=await reservedFixture();let revoked=false;
+ await assert.rejects(runConfiguredRelay({...x.opts,readFullReport:async(...args)=>{const data=await x.opts.readFullReport(...args);revoked=true;return data;},assertHostReservation:async()=>({status:revoked?"denied":"authorized"})}),/sealed_enrollment_reservation_inactive/);
+ assert.equal(x.f.whole.length,0);assert.equal(x.g.patches,0);assert.ok(x.ghCalls.every(([,method])=>method==="GET"));
+ const y=await reservedFixture();
+ await assert.rejects(runConfiguredRelay({...y.opts,assertHostReservation:async()=>({status:y.g.calls.some(([p,m])=>p==="/git/commits"&&m==="POST")?"denied":"authorized"})}),/sealed_enrollment_reservation_inactive/);
+ assert.equal(y.g.patches,0);assert.equal(y.g.head,"c".repeat(40));assert.ok(y.g.blobs.size>0); // encrypted objects only, not published
+});
+ 
+function hostSchedulerFixture(){
+ const x=sessionFixture(),f=x.f;
+ const enrollment={schema_version:1,kind:"owner_recipe_enrollment",enrollment_id:"scheduler-test-enrollment",not_before:"2026-01-02T11:00:00.000Z",expires_at:"2026-01-04T11:00:00.000Z",revoked:false,policy_sha256:sealedPolicyDigest(parseRelayPolicy(JSON.stringify(x.policy))),bindings:x.g.bindings,recipient_spki:x.g.recipient_spki,recipient_sha256:x.g.recipient_sha256,bridge_origin:x.g.bridge_origin,destination_repository:x.g.destination_repository,destination_branch:x.g.destination_branch};
+ const hostEnrollmentRaw=JSON.stringify(enrollment),policyRaw=JSON.stringify(x.policy),digest=sealedPolicyDigest(enrollment),clock=()=>f.now;
+ let installed=false,challenge=null,lease=null,proofOffered=false,selectOffered=false,providerCalls=0,mailboxCalls=0,publishedChallenge=null,challengeWrites=0,receiptReads=0,revoked=false,inactive=false,g=null;
+ const ledger=new Map(),outcomes=[],reads=[],control={
+  status:async()=>inactive?{status:"inactive",enrollment_sha256:digest}:installed?{status:"active",enrollment_sha256:digest,custody:lease?{lease_id:lease.lease_id,expires_at:lease.expires_at}:null}:{status:"uninitialized"},
+  install:async prev=>{assert.equal(prev,null);installed=true;return {status:"installed",enrollment_sha256:digest};},
+  issueChallenge:async()=>{if(!challenge)challenge=await createOwnerRecipeEnrollmentChallenge({hostEnrollmentRaw,policy:parseRelayPolicy(policyRaw),clock});return challenge.challenge;},
+  prove:async (id,proof)=>{
+    assert.equal(id,challenge.challenge.header.challenge_id);
+    lease=await completeOwnerRecipeEnrollmentChallenge({hostEnrollmentRaw,policy:parseRelayPolicy(policyRaw),hostChallengeState:challenge.hostState,responseSha256:proof,clock,consumeChallenge:async claim=>({status:"consumed",claim_sha256:sealedPolicyDigest(claim),consumed_at:new Date(f.now).toISOString()})});
+    return {status:"proved",lease_id:lease.lease_id,expires_at:lease.expires_at};
+  },
+  lookup:async selection=>{const key=ownerEnrollmentLogicalKey(enrollment,selection);return {status:ledger.has(key)?ledger.get(key).state==="published"?"already_published":"reconcile_required":"new",logical_key:key};},
+  prepare:async (id,selection,receipt)=>{
+    assert.equal(id,lease.lease_id);const r=await prepareReservedOwnerEnrollmentRequest({hostEnrollmentRaw,policyRaw,hostCustodyLease:lease,selectionRaw:JSON.stringify(selection),receiptRaw:JSON.stringify(receipt),clock,reserve:async c=>{if(ledger.has(c.logical_key))return {status:"reconcile_required",logical_key:c.logical_key};ledger.set(c.logical_key,{state:"reserved",claim:c});return {status:"reserved",logical_key:c.logical_key,claim_sha256:sealedPolicyDigest(c),reservation_id:hash("synthetic-reservation"+c.logical_key),reserved_at:new Date(f.now).toISOString()};}});
+    if(r.status==="reserved"){f.q=r.request;f.ctx=parseRelayRequest(JSON.stringify(f.q),x.policy,f.now);g=gitMock(f);}
+    return r;
+  },
+  assertReservation:async(key,id,claim)=>({status:(!revoked&&ledger.get(key)?.state==="reserved"&&id===hash("synthetic-reservation"+key)&&claim===sealedPolicyDigest(ledger.get(key).claim))?"authorized":"denied"}),
+  recordOutcome:async(key,id,claim,o)=>{assert.equal(id,hash("synthetic-reservation"+key));assert.equal(claim,sealedPolicyDigest(ledger.get(key).claim));outcomes.push(o);ledger.get(key).state=o.status;return {status:o.status==="published"?"published":"reconcile_required"};}
+ };
+ const mailbox={
+  githubRequestsUsed:()=>mailboxCalls,
+  putChallenge:async ({challenge:c,challenge_sha256,enrollment_sha256})=>{mailboxCalls++;assert.equal(enrollment_sha256,digest);const status=publishedChallenge===null?"stored":"already_exists";if(publishedChallenge===null){publishedChallenge=c;challengeWrites++;}else assert.deepEqual(publishedChallenge,c);return {status,challenge_id:c.header.challenge_id,challenge_sha256};},
+  readProof:async meta=>{mailboxCalls++;if(!proofOffered)return null;const c=publishedChallenge,label=Buffer.from(canonicalEvidence(c.header)),nonce=privateDecrypt({key:rsa.privateKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:"sha256",oaepLabel:label},Buffer.from(c.wrapped,"base64"));const proof=hash(Buffer.concat([label,Buffer.from([0]),nonce]));nonce.fill(0);return {version:1,kind:"owner_recipe_recipient_proof",...meta,response_sha256:proof};},
+  readSelection:async()=>{mailboxCalls++;return selectOffered?{version:1,kind:"owner_recipe_report_selection",enrollment_sha256:digest,route_id:x.route.id,recipe_sha:f.q.recipe_sha,run_id:f.q.run_id}:null;}
+ };
+ const readProviderReceipt=async()=>{providerCalls++;receiptReads++;return x.receipt();};
+ const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;reads.push([path,o.method]);assert.equal(o.redirect,"manual");
+  if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
+  if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
+  assert.ok(!path.includes("relay-request-v2.json"));if(path.startsWith("/contents/"))return new Response(null,{status:404});
+  return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
+ };
+ const relay={githubToken:"synthetic-publisher-credential",fetchImpl,validateRoute:()=>{},readRuns:async()=>{throw Error("rolling catalog denied");},resolveRevision:async()=>{providerCalls++;return f.q.recipe_sha;},readDiagnostic:async()=>{throw Error("compact path denied");},readFullReport:(_r,p,params)=>{providerCalls++;return f.read(p,params);},prepareLargeReport:()=>{},providerRequests:()=>providerCalls,restrictProviderRequests:async max=>({max_provider_requests:max}),readWholeLog:(_r,...args)=>{providerCalls++;return f.readWholeLog(...args);}};
+ const run=()=>{providerCalls=0;mailboxCalls=0;return runOwnerEnrollmentPass({hostEnrollmentRaw,policyRaw,expectedPrevious:null,clock,control,mailbox,readProviderReceipt,relay});};
+ return {run,setProof:()=>{proofOffered=true;},setSelection:()=>{selectOffered=true;},setRevoked:()=>{revoked=true;},setInactive:()=>{inactive=true;},mailbox,relay,outcomes,reads,get receiptReads(){return receiptReads;},get challengeWrites(){return challengeWrites;},get g(){return g;}};
+}
+test("enrolled host scheduler idempotent challenge, proof, exact terminal selection, actual sealed publication and duplicate before provider read",async()=>{
+ const s=hostSchedulerFixture();
+ assert.equal((await s.run()).status,"awaiting_recipient_proof");
+ assert.equal((await s.run()).status,"awaiting_recipient_proof");assert.equal(s.challengeWrites,1);assert.equal(s.receiptReads,0);
+ s.setProof();assert.equal((await s.run()).status,"awaiting_selection");assert.equal(s.receiptReads,0);
+ s.setSelection();assert.equal((await s.run()).status,"published");assert.equal(s.receiptReads,1);assert.equal(s.g.patches,1);assert.equal(s.outcomes[0].status,"published");assert.ok(s.g.blobs.has(s.outcomes[0].manifest_blob_sha));
+ const count=s.reads.length;assert.equal((await s.run()).status,"already_published");assert.equal(s.receiptReads,1);assert.equal(s.reads.length,count);
+});
+test("enrolled host scheduler reports ambiguous reservation without retry; foreign proof/selection never reaches provider",async()=>{
+ const x=hostSchedulerFixture();const origProof=x.mailbox.readProof;
+ x.mailbox.readProof=async meta=>({...meta,version:1,kind:"owner_recipe_recipient_proof",recipient_sha256:"f".repeat(64),response_sha256:"0".repeat(64)});
+ await assert.rejects(x.run(),/owner_enrollment_proof_scope/);assert.equal(x.receiptReads,0);
+ x.mailbox.readProof=origProof;x.setProof();assert.equal((await x.run()).status,"awaiting_selection");
+ const origSelection=x.mailbox.readSelection;x.mailbox.readSelection=async meta=>({version:1,kind:"owner_recipe_report_selection",enrollment_sha256:meta.enrollment_sha256,route_id:"foreign-route",recipe_sha:"0".repeat(40),run_id:uid(1)});
+ await assert.rejects(x.run(),/sealed_enrollment_selection/);assert.equal(x.receiptReads,0);
+ x.mailbox.readSelection=origSelection;x.setSelection();x.setRevoked();
+ assert.equal((await x.run()).status,"reconcile_required");assert.equal(x.receiptReads,1);assert.equal(x.outcomes[0].status,"ambiguous");assert.equal(x.g.patches,0);
+ assert.equal((await x.run()).status,"reconcile_required");assert.equal(x.receiptReads,1);
+});
+
+ 
+test("enrolled host reserved provider maximum is acknowledged before reads and aggregate drift halts before publication",async()=>{
+ const x=await reservedFixture(),maxima=[];let observed=12,called=0;
+ await assert.rejects(runConfiguredRelay({...x.opts,providerRequests:()=>observed,hostRestrictProviderRequests:async maximum=>{maxima.push(maximum);return {max_provider_requests:maximum};},readFullReport:async(...a)=>{called++;const result=await x.opts.readFullReport(...a);observed=41;return result;}}),/sealed_multipart_budget/);
+ assert.equal(called,1);assert.equal(maxima.length,1);assert.ok(maxima[0]<=40);assert.equal(x.g.patches,0);assert.ok(x.ghCalls.every(([,method])=>method==="GET"));
+ const y=await reservedFixture();let touched=0;
+ await assert.rejects(runConfiguredRelay({...y.opts,hostRestrictProviderRequests:async maximum=>({max_provider_requests:maximum+1}),readFullReport:async()=>{touched++;throw Error("unexpected provider read");}}),/sealed_multipart_budget/);
+ assert.equal(touched,0);assert.equal(y.g.patches,0);
+ const z=await reservedFixture();let n=12,capBefore=0;
+ await assert.rejects(runConfiguredRelay({...z.opts,hostPriorGithubRequests:20,providerRequests:()=>n,hostRestrictProviderRequests:async maximum=>{capBefore=maximum;return {max_provider_requests:maximum};},readFullReport:async(...a)=>{const r=await z.opts.readFullReport(...a);n=capBefore+1;return r;}}),/sealed_multipart_budget/);
+ assert.ok(capBefore<40);assert.equal(z.g.patches,0);
+});
+
+ 
+test("enrolled host scheduler checks live custody again after async selection and before independent receipt",async()=>{
+ const x=hostSchedulerFixture();x.setProof();assert.equal((await x.run()).status,"awaiting_selection");x.setSelection();
+ const select=x.mailbox.readSelection;x.mailbox.readSelection=async meta=>{const s=await select(meta);x.setInactive();return s;};
+ await assert.rejects(x.run(),/owner_enrollment_pass_rejected|owner_enrollment_custody_unconfirmed/);
+ assert.equal(x.receiptReads,0);assert.equal(x.outcomes.length,0);
 });

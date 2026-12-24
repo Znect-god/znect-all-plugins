@@ -60,7 +60,7 @@ export async function sealMultipart(g,ctx,payload,measured,putPart,active){
 // All network operations are bound to an already verified private destination.
 // Git blobs/trees are unreachable until a non-forced fast-forward publishes
 // the whole report. If any part fails, no manifest or partial report is visible.
-export async function publishMultipart({g,ctx,payload,call,active,remainingRequests,verifyDestination}){
+export async function publishMultipart({g,ctx,payload,call,active,remainingRequests,verifyDestination,includeManifestBlob=false}){
  need(typeof verifyDestination==="function","sealed_multipart_destination_check");
  const verifyPrivate=async()=>{need(active()&&remainingRequests()>0,"sealed_multipart_budget");await verifyDestination();need(active(),"sealed_multipart_budget");};
  const measured=measureMultipart(payload),ref=ctx.destination.branch;
@@ -110,5 +110,7 @@ export async function publishMultipart({g,ctx,payload,call,active,remainingReque
  const updated=await json(writeRef,"PATCH",{sha:created.sha,force:false},200,65536);
  need(updated.ref===branch.ref&&updated.object?.sha===created.sha,"sealed_multipart_publication_unconfirmed");
  const confirmed=await json(refPath);need(confirmed.ref===branch.ref&&confirmed.object?.sha===created.sha,"sealed_multipart_publication_unconfirmed");
- return {status:"published",path:root+"/manifest.json",commit_sha:created.sha};
+ const manifest_blob_sha=added.find(a=>a.path===root+"/manifest.json")?.sha;
+ need(hex(manifest_blob_sha,40),"sealed_multipart_tree");
+ return {status:"published",path:root+"/manifest.json",commit_sha:created.sha,...(includeManifestBlob?{manifest_blob_sha}:{})};
 }

@@ -1,5 +1,7 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync} from "node:crypto";
+import {parseRelayPolicy} from "../scripts/configured-relay.mjs";
+import {createOwnerRecipeEnrollmentChallenge,sealedPolicyDigest} from "../scripts/sealed-relay.mjs";
 import {runConfiguredRelayScheduled,summarizeConfiguredRelay,compareConfiguredRelayPolicy} from "../src/configured-relay";
 import {runPrivatePilotScheduled} from "../src/private-pilot";
 import {handleReadOnlyRequest} from "../src/read-api";
@@ -143,5 +145,42 @@ describe("private policy equality",()=>{
   for(const raw of [undefined,"invalid",JSON.stringify({...policy,unexpected:true})])expect(await compareConfiguredRelayPolicy({...env,ZNECT_RELAY_POLICY:raw},expected)).toBe(false);
   for(const invalid of ["","a".repeat(63),"A".repeat(64),"a".repeat(64)+"\n"])expect(await compareConfiguredRelayPolicy(env,invalid)).toBe(false);
   expect(network).not.toHaveBeenCalled();expect(mocked).not.toHaveBeenCalled();
+ });
+});
+
+ 
+describe("owner enrollment runtime opt-in, private challenge and preserved legacy tick",()=>{
+ it("uses only the isolated host actor and approved private challenge on enrolled tick; no proof, no provider read",async()=>{
+  const r={...route,mode:"strict",recipe_bindings:[{recipe_sha:sha,source_sha:"b".repeat(40),target:"linux-test",product:{id:"example-product",repository:route.recipe_repository,source_ref:"main"}}]};
+  const p={...policy,routes:[r]},pRaw=JSON.stringify(p),normalized=parseRelayPolicy(pRaw);
+  const kp=generateKeyPairSync("rsa",{modulusLength:3072,publicExponent:65537}),spki=kp.publicKey.export({type:"spki",format:"der"});
+  const enrollment={schema_version:1,kind:"owner_recipe_enrollment",enrollment_id:"runtime-fixture-001",not_before:"2026-01-02T11:00:00.000Z",expires_at:"2026-01-04T11:00:00.000Z",revoked:false,policy_sha256:sealedPolicyDigest(normalized),bindings:[{route_id:r.id,recipe_sha:sha}],recipient_spki:spki.toString("base64"),recipient_sha256:createHash("sha256").update(spki).digest("hex"),bridge_origin:"https://bridge.example.invalid",destination_repository:p.destination.repository,destination_branch:p.destination.branch};
+  const eRaw=JSON.stringify(enrollment),digest=sealedPolicyDigest(enrollment);
+  const synthetic=await createOwnerRecipeEnrollmentChallenge({hostEnrollmentRaw:eRaw,policy:normalized,clock:()=>now});
+  const operations:string[]=[],networkCalls:string[]=[],published:Buffer[]=[];let installed=false;
+  const namespace={idFromName:(name:string)=>{expect(name).toMatch(/^owner-relay-control:v1:[a-f0-9]{64}$/);return {toString:()=>name};},get:()=>({fetch:async(url:string,init:RequestInit)=>{
+   const u=new URL(url);expect(u.origin).toBe("https://owner-relay-control");expect(init.method).toBe("POST");operations.push(u.pathname);
+   if(u.pathname==="/status")return Response.json(installed?{status:"active",enrollment_sha256:digest,custody:null}:{status:"uninitialized"});
+   if(u.pathname==="/install"){expect(JSON.parse(String(init.body))).toEqual({expected_previous:null});installed=true;return Response.json({status:"installed",enrollment_sha256:digest});}
+   if(u.pathname==="/challenge")return Response.json(synthetic.challenge);
+   throw Error("unexpected internal operation");
+  }})};
+  const network=vi.fn(async(url:unknown,init?:RequestInit)=>{
+   const u=new URL(String(url));networkCalls.push(u.pathname);expect(u.hostname).toBe("api.github.com");expect(new Headers(init?.headers).get("authorization")).toBe("Bearer "+env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN);
+   expect(!u.pathname.includes("relay-request-v2.json")).toBe(true);
+   if(u.pathname==="/repos/"+p.destination.repository)return meta();
+   if(u.pathname.endsWith("/branches/reports"))return Response.json({name:"reports"});
+   const rel=u.pathname.split("/contents/")[1];expect(rel.startsWith("ci-reports/control/"+enrollment.enrollment_id+"/"+digest+"/")).toBe(true);
+   if(init?.method==="GET")return new Response(null,{status:404});
+   expect(init?.method).toBe("PUT");expect(rel.endsWith("/challenges/"+synthetic.challenge.header.challenge_id+".json")).toBe(true);
+   const body=JSON.parse(String(init?.body)),bytes=Buffer.from(body.content,"base64");published.push(bytes);
+   expect(body.sha).toBeUndefined();expect(body.branch).toBe("reports");return Response.json({content:{path:rel,sha:gitBlobSha(bytes.toString("utf8"))},commit:{sha}},{status:201});
+  });vi.stubGlobal("fetch",network);
+  const enrolled={...env,ZNECT_RELAY_POLICY:pRaw,ZNECT_RELAY_ENROLLMENT_ENABLED:"true",ZNECT_RELAY_ENROLLMENT:eRaw,ZNECT_RELAY_ENROLLMENT_EXPECTED_PREVIOUS:"initial",EVENT_STORE:namespace as unknown as DurableObjectNamespace};
+  await runConfiguredRelayScheduled(enrolled,now);expect(mocked).not.toHaveBeenCalled();expect(operations).toEqual(["/status","/install","/status","/challenge"]);expect(published).toHaveLength(1);
+  expect(published[0].toString("utf8")).not.toContain(synthetic.hostState.response_sha256);
+  const queue=[meta(),Response.json({name:"reports"}),new Response(null,{status:404})],legacyNetwork=vi.fn(async()=>queue.shift()!);vi.stubGlobal("fetch",legacyNetwork);
+  const opCount=operations.length;await runConfiguredRelayScheduled(enrolled,now+60000);
+  expect(operations).toHaveLength(opCount);expect(legacyNetwork).toHaveBeenCalledTimes(3);expect(mocked).not.toHaveBeenCalled();
  });
 });

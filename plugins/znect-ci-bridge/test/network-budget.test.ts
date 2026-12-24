@@ -109,3 +109,18 @@ describe("monotonic report and provider deadlines",()=>{
     }finally{w.mockRestore();m.mockRestore();}
   });
 });
+
+ 
+describe("trusted monotonic owner provider request cap",()=>{
+ it("narrows the cumulative dispatch budget without widening or reopening",()=>{
+  const b=new NetworkBudget({requests:6,bytes:100,ms:60000});
+  b.begin();expect(b.restrictRequests(3)).toEqual({max_provider_requests:3});expect(b.snapshot().max_requests).toBe(3);
+  expect(()=>b.restrictRequests(4)).toThrow("Invalid internal network request restriction.");
+  b.begin();b.begin();expect(()=>b.begin()).toThrow(/requests/);expect(b.snapshot().requests_used).toBe(3);
+ });
+ it("zero and already-spent caps fail closed, parent limit still applies",()=>{
+  const b=new NetworkBudget({requests:6,bytes:100,ms:60000});b.begin();b.begin();
+  expect(()=>b.restrictRequests(1)).toThrow(/requests/);expect(b.snapshot().max_requests).toBe(1);expect(()=>b.begin()).toThrow(/requests/);
+  const p=new NetworkBudget({requests:6,bytes:100,ms:60000}),c=p.forkHalf();c.begin();c.begin();p.restrictRequests(2);expect(()=>c.begin()).toThrow(/requests/);
+ });
+});
