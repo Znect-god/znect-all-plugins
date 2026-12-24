@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 let sut;
 try { sut = await import("../deploy/owner/prepare-native-upload.mjs"); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }
 const need = (name) => { assert.equal(typeof sut?.[name], "function", "missing native owner guard " + name); return sut[name]; };
-const BASE="dad16e747efdf90dc82e2492a5a98c7ff2e5d931", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
+const BASE="1f1c8ab8066e1e51392d7883d97261529fd9b963", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const changes=["documentation/IMPLEMENTATION_ROADMAP.md","deploy/owner/prepare-native-upload.mjs","test/native-owner-upload-plan.node.mjs"];
 const context={ci:"1",branch:"ci-bridge-2.0",head:"a".repeat(40),buildSha:"a".repeat(40),expectedHead:"a".repeat(40),tree:"b".repeat(40),expectedTree:"b".repeat(40),parent:BASE,baseIsAncestor:true,trackedClean:true,changedPaths:changes};
 const bindings=[
@@ -82,4 +82,23 @@ test("four exact engineering phases share one 240-second deadline, stop on first
  tick=start;calls=[];events=[];
  assert.throws(()=>f(()=>{throw Error("NEVER_SHOW_SECRET");},known,emit,now),/native_owner_full_check_failed/);
  assert.deepEqual(events,[{kind:"FAILED",data:{phase:"typecheck",error:"PROCESS_ERROR"}}]);
+});
+
+// Guarded equivalence to the checked-in package/lock contract rather than
+// trusting arbitrary npm lifecycle commands or dropping one of the suites.
+test("direct Node plan reproduces all exact pinned package checks and rejects drift",()=>{
+ const f=need("pinnedEngineeringPlan");
+ const scripts={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs test/relay-product-identity.node.mjs test/configured-relay-product.node.mjs test/sealed-relay.node.mjs test/sealed-relay-v2.node.mjs test/run-report-client.node.mjs","test:repair":"node --test test/repair-contribution.node.mjs",check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
+ const manifest={scripts},lock={packages:{"node_modules/typescript":{version:"5.9.3",bin:{tsc:"bin/tsc"}},"node_modules/vitest":{version:"5.1.0",bin:{vitest:"vitest.mjs"}}}};
+ const plan=f(manifest,lock);
+ assert.deepEqual(plan,{typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":scripts["test:relay"].split(" ").slice(1),"test:repair":scripts["test:repair"].split(" ").slice(1)});
+ assert.deepEqual(plan["test:relay"].slice(1),["test/private-report-relay.node.mjs","test/private-pilot-scheduler.node.mjs","test/configured-relay.node.mjs","test/relay-product-identity.node.mjs","test/configured-relay-product.node.mjs","test/sealed-relay.node.mjs","test/sealed-relay-v2.node.mjs","test/run-report-client.node.mjs"]);
+ for(const wrong of [{check:"npm run typecheck"},{typecheck:"tsc"},{test:"vitest"},{precheck:"node ./other.mjs"},{"posttest:relay":"node ./other.mjs"},{"test:relay":"node --test test/sealed-relay-v2.node.mjs"},{"test:repair":"true"}])assert.throws(()=>f({scripts:{...scripts,...wrong}},lock),/native_owner_engineering_scripts_drift/);
+ for(const wrong of [{version:"5.9.2"},{bin:{tsc:"other"}}])assert.throws(()=>f(manifest,{packages:{...lock.packages,"node_modules/typescript":{...lock.packages["node_modules/typescript"],...wrong}}}),/native_owner_engineering_bin_drift/);
+ assert.throws(()=>f(manifest,{packages:{...lock.packages,"node_modules/vitest":{version:"5.1.0",bin:{vitest:"other"}}}}),/native_owner_engineering_bin_drift/);
+});
+test("direct compiler diagnostic accepts canonical pretty TS coordinates without printing ANSI or diagnostic text",()=>{
+ const f=need("classifyCheckOutput"),raw="\x1b[96msrc/configured-relay.ts\x1b[0m:\x1b[93m123\x1b[0m:\x1b[93m7\x1b[0m - \x1b[91merror\x1b[0m TS2345: NEVER_SHOW_SECRET";
+ const got=f(raw,"typecheck",new Set(["src/configured-relay.ts"]));
+ assert.deepEqual(got.ts,[{file:"src/configured-relay.ts",line:123,column:7,code:2345}]);assert.ok(!JSON.stringify(got).includes("NEVER_SHOW_SECRET"));
 });

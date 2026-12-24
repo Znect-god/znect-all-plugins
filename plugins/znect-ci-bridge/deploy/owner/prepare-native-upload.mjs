@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE="dad16e747efdf90dc82e2492a5a98c7ff2e5d931", PRIOR_ENGINEERING=51620805946;
+const BASE="1f1c8ab8066e1e51392d7883d97261529fd9b963", PRIOR_ENGINEERING=51620805946;
 const OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const REQUEST="native-owner-one-shot-20261224-01", WORKER="znect-ci-bridge";
 const ROOT_PREFIX="plugins/znect-ci-bridge/", PUBLIC_REPO="https://github.com/Znect-god/znect-all-plugins.git";
@@ -134,6 +134,18 @@ export function reviewUploadPlan(p,r,ctx,now) {
    requiresCompleteRuntimeReceipt:true,requiresSeparateOperatorActivation:true,trafficChanged:false,executionAuthorized:false};
 }
 
+// package.json and package-lock.json are exact pinned blobs. Explicitly
+// verify the four script expansions (and lack of implicit hooks) before
+// using their equivalent locked Node entry points. No shell or npm launcher.
+const RELAY_TESTS=["test/private-report-relay.node.mjs","test/private-pilot-scheduler.node.mjs","test/configured-relay.node.mjs","test/relay-product-identity.node.mjs","test/configured-relay-product.node.mjs","test/sealed-relay.node.mjs","test/sealed-relay-v2.node.mjs","test/run-report-client.node.mjs"];
+const REPAIR_TESTS=["test/repair-contribution.node.mjs"];
+export function pinnedEngineeringPlan(manifest,lock){
+ const scripts=manifest?.scripts,packages=lock?.packages;
+ const expected={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test "+RELAY_TESTS.join(" "),"test:repair":"node --test "+REPAIR_TESTS.join(" "),check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
+ ensure(scripts&&Object.entries(expected).every(([name,script])=>scripts[name]===script&&!Object.hasOwn(scripts,"pre"+name)&&!Object.hasOwn(scripts,"post"+name)),"native_owner_engineering_scripts_drift");
+ ensure(packages?.["node_modules/typescript"]?.version===PIN.typescript&&packages?.["node_modules/typescript"]?.bin?.tsc==="bin/tsc"&&packages?.["node_modules/vitest"]?.version===PIN.vitest&&packages?.["node_modules/vitest"]?.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
+ return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS]};
+}
 function readReviewed(root,path){
  const b=readFileSync(join(root,path));ensure(gitBlob(b)===BLOBS[path],"native_owner_reviewed_blob_drift");return b;
 }
@@ -141,6 +153,7 @@ function verifyPins(root){
  for(const path of Object.keys(BLOBS))readReviewed(root,path);
  const m=JSON.parse(readReviewed(root,"package.json")), l=JSON.parse(readReviewed(root,"package-lock.json")), p=l.packages;
  ensure(["wrangler","typescript","vitest"].every(name=>m.devDependencies?.[name]===PIN[name]&&p?.[""]?.devDependencies?.[name]===PIN[name])&&Object.entries(PIN).every(([n,v])=>p?.["node_modules/"+n]?.version===v)&&p?.["node_modules/wrangler"]?.dependencies?.workerd===PIN.workerd&&p?.["node_modules/wrangler"]?.dependencies?.miniflare===PIN.miniflare,"native_owner_lock_drift");
+ return pinnedEngineeringPlan(m,l);
 }
 function readGitContext(root,env){
  const gitEnv={PATH:env.PATH||"/usr/bin:/bin",LANG:"C",GIT_TERMINAL_PROMPT:"0",GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",GIT_OPTIONAL_LOCKS:"0",GIT_ALLOW_PROTOCOL:"https"};
@@ -153,14 +166,14 @@ function readGitContext(root,env){
 export function classifyCheckOutput(raw,phase,known){
  // Only extract fixed categories, numeric identifiers and paths already known
  // from the exact reviewed public checkout. Never emit raw child output.
- raw=String(raw);if(raw.length>1024*1024)raw=raw.slice(0,512*1024)+"\n"+raw.slice(-512*1024);
+ raw=String(raw);if(raw.length>1024*1024)raw=raw.slice(0,512*1024)+"\n"+raw.slice(-512*1024);raw=raw.replace(/\x1b\[[0-9;]*m/g,"");
  const ts=[],files=[],tap=[],categories=[];
- const knownErrors=["AssertionError","TypeError","ReferenceError","SyntaxError","ERR_MODULE_NOT_FOUND","ERR_REQUIRE_ESM","ERR_TEST_FAILURE","ENOENT","EACCES","EPERM","ETIMEDOUT","ENOBUFS","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"];
+ const knownErrors=["AssertionError","TypeError","ReferenceError","SyntaxError","ERR_MODULE_NOT_FOUND","MODULE_NOT_FOUND","ERR_REQUIRE_ESM","ERR_DLOPEN_FAILED","ERR_UNKNOWN_BUILTIN_MODULE","ERR_PACKAGE_PATH_NOT_EXPORTED","ERR_TEST_FAILURE","ENOENT","EACCES","EPERM","ETIMEDOUT","ENOBUFS","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"];
  const limit=40;
  for(const x of knownErrors)if(new RegExp("\\b"+x+"\\b").test(raw))categories.push(x);
  for(const l of raw.split(/\r?\n/)){
    if(phase==="typecheck"&&ts.length<limit){
-      const m=l.match(/^([A-Za-z0-9_./-]+)\(([1-9]\d{0,6}),([1-9]\d{0,6})\): error TS([1-9]\d{2,4}):/);
+      const m=l.match(/^([A-Za-z0-9_./-]+)\(([1-9]\d{0,6}),([1-9]\d{0,6})\): error TS([1-9]\d{2,4}):/)||l.match(/^([A-Za-z0-9_./-]+):([1-9]\d{0,6}):([1-9]\d{0,6}) - error TS([1-9]\d{2,4}):/);
       if(m&&known.has(m[1]))ts.push({file:m[1],line:Number(m[2]),column:Number(m[3]),code:Number(m[4])});
       else {const g=l.match(/^error TS([1-9]\d{2,4}):/);if(g)ts.push({code:Number(g[1])});}
    }
@@ -179,7 +192,7 @@ function checkProcessStatus(r){
  return {status:Number.isInteger(r?.status)&&r.status>=0&&r.status<=255?r.status:null,signal:["SIGTERM","SIGKILL","SIGABRT","SIGINT"].includes(r?.signal)?r.signal:null,error:["ENOENT","EACCES","EPERM","ETIMEDOUT","ENOBUFS","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"].includes(r?.error?.code)?r.error.code:r?.error?"PROCESS_ERROR":null};
 }
 const checkPassed=r=>!!r&&!r.error&&r.status===0;
-const safeCheckOutput=(r,phase,known)=>({...checkProcessStatus(r),...classifyCheckOutput((r?.stdout||"")+"\n"+(r?.stderr||""),phase,known)});
+const safeCheckOutput=(r,phase,known)=>({...checkProcessStatus(r),stdout_chars:typeof r?.stdout==="string"?r.stdout.length:0,stderr_chars:typeof r?.stderr==="string"?r.stderr.length:0,...classifyCheckOutput((r?.stdout||"")+"\n"+(r?.stderr||""),phase,known)});
 const diagnosticEmit=(kind,data)=>console.log("NATIVE_OWNER_DIAG_"+kind+" "+JSON.stringify(data));
 // Exact package.json check is four sequential npm scripts. Preserve its total
 // 240-second deadline and stop at the first failure, now with safe evidence.
@@ -207,12 +220,14 @@ function main(args){
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
- const ctx=readGitContext(root,process.env);checkBuildContext(ctx);verifyPins(root);
+ const ctx=readGitContext(root,process.env);checkBuildContext(ctx);const engineeringPlan=verifyPins(root);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
  if(args[0]==="--preflight"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:BASE,noCloudWrites:true}));return;}
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
+   if(name==="typescript")ensure(installed.bin?.tsc==="bin/tsc","native_owner_engineering_bin_drift");
+   if(name==="vitest")ensure(installed.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
  }
  const executable=join(root,"node_modules",".bin","wrangler");accessSync(executable,constants.X_OK);
  ensure(!existsSync(join(root,".wrangler","deploy","config.json")),"native_owner_config_redirect");
@@ -223,8 +238,10 @@ function main(args){
  // process environment is inherited. This pinned command is dry-run only.
  const offlineEnv={PATH:process.env.PATH||"/usr/bin:/bin",HOME:stage,XDG_CONFIG_HOME:stage,LANG:"C.UTF-8",TMPDIR:stage,CI:"1",WRANGLER_SEND_METRICS:"false",CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false",CLOUDFLARE_INCLUDE_PROCESS_ENV:"false",npm_config_offline:"true"};
  const known=readDiagnosticPaths(root,process.env);
- const runCheck=(bin,args,timeout)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env:offlineEnv,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
- runEngineeringChecks((phase,timeout)=>runCheck("npm",["run",phase],timeout),known);
+ const runCheck=(bin,args,timeout,env=offlineEnv)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
+ // Reproduce npm run local binary discovery without its failing launcher.
+ const engineeringEnv={...offlineEnv,PATH:join(root,"node_modules",".bin")+":"+offlineEnv.PATH};
+ runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known);
  console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");
  const guard=runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],240000);
  if(!checkPassed(guard)){diagnosticEmit("FAILED",{phase:"guard",...safeCheckOutput(guard,"guard",known)});throw Error("native_owner_guard_check_failed");}
