@@ -357,20 +357,21 @@ test("enrolled engineering plan retains all four exact checks and runs three new
 });
 
 const API_ACCEPTED="85827b2acf4868ee9ad3311924de640a252d81cc",API_TREE="d76b5cba6cddb262cb6ef9456d8a581ff058806a",API_PREVIOUS="d852860f-fa9b-4c16-8173-206a8f3f7ce0",API_LATEST="2a3c2004-dddd-4ddd-8ddd-dddddddddddd";
+const API_CONTROLLER_BASE="b35dcc6166dac2aa6f423b87ea0cde80eaddec6e",API_CONTROLLER_TREE="5d18580fe735ac7f56ccdb8d04952616728dd696";
 const API_PROFILE="enrolled-api",API_REQUEST="native-owner-inactive-api-20261225-01",API_WORKER_ID="f".repeat(32),API_DEPLOYED="2026-12-24T20:31:21.597Z",API_LATEST_AT="2026-12-24T19:48:37.123Z",API_LATEST_MESSAGE="Add variable: ZNECT_RELAY_ONE_SHOT_SCOPE",API_MODULE_HASH="f01671a37bf366639ff4a33ea8488782f31f686bdd0146659d8a47fd4d2007c6";
-const apiCtx={...context,parent:API_ACCEPTED,baseTree:API_TREE};
+const apiCtx={...context,parent:API_CONTROLLER_BASE,baseTree:API_CONTROLLER_TREE};
 const apiNow=Date.parse("2026-12-24T23:40:00Z");
 function apiValues(){return {accountId:inactiveAccount,reviewedAt:new Date(apiNow-1000).toISOString(),expiresAt:new Date(apiNow+300000).toISOString(),candidateHead:context.head,candidateTree:context.tree};}
-function apiReceipt(){return {sourceSha:context.head,sourceTree:context.tree,reviewedBase:API_ACCEPTED,reviewedBaseTree:API_TREE,buildProfile:API_PROFILE,moduleName:"native-owner-worker.js",moduleBytes:2668459,moduleSha256:API_MODULE_HASH};}
+function apiReceipt(){return {sourceSha:context.head,sourceTree:context.tree,reviewedBase:API_CONTROLLER_BASE,reviewedBaseTree:API_CONTROLLER_TREE,buildProfile:API_PROFILE,moduleName:"native-owner-worker.js",moduleBytes:2668459,moduleSha256:API_MODULE_HASH};}
 function apiApproval(){
  const v=apiValues(),packed=need("makeApiUploadCompact")(v),e=need("apiUploadGuardEnvironment")({WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_API_UPLOAD_COMPACT:packed,CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET"},"--upload-only-enrolled-api");
  return need("readApiInactiveApproval")(e,apiCtx,apiNow);
 }
 test("specific-predecessor API controller exact accepted source, module and short distinct compact approval, no legacy cross-use",()=>{
  const check=need("checkBuildContext"),profile=need("nativeBuildProfile")(API_PROFILE);
- assert.equal(profile.base,API_ACCEPTED);assert.equal(profile.baseTree,API_TREE);assert.equal(Object.keys(profile.blobs).length,34);assert.equal(check(apiCtx,API_PROFILE),context.head);
+ assert.equal(profile.base,API_CONTROLLER_BASE);assert.equal(profile.baseTree,API_CONTROLLER_TREE);assert.equal(Object.keys(profile.blobs).length,34);assert.equal(check(apiCtx,API_PROFILE),context.head);
  assert.throws(()=>check(apiCtx),/native_owner_context/);assert.throws(()=>check(apiCtx,"enrolled"),/native_owner_context/);
- const fixture=gitFixture({parent:API_ACCEPTED,parentTree:API_TREE,shallow:true,missing:true});assert.equal(need("inspectNativeCheckout")(root,buildEnv,fixture.run,API_PROFILE).baseTree,API_TREE);
+ const fixture=gitFixture({parent:API_CONTROLLER_BASE,parentTree:API_CONTROLLER_TREE,shallow:true,missing:true});assert.equal(need("inspectNativeCheckout")(root,buildEnv,fixture.run,API_PROFILE).baseTree,API_CONTROLLER_TREE);
  const p=need("requireApiArtifact")(apiReceipt(),apiCtx);assert.equal(p.buildId,"4389c54a-d819-4241-92d0-d7e61a9f9224");assert.equal(p.moduleSha256,API_MODULE_HASH);assert.equal(p.moduleBytes,2668459);assert.equal(p.cloudWrites,0);assert.equal(p.activated,false);
  for(const bad of [{moduleSha256:"f".repeat(64)},{moduleBytes:2668460},{moduleName:"index.js"},{reviewedBaseTree:"f".repeat(40)},{reviewedBase:BASE},{buildProfile:"enrolled"}])assert.throws(()=>need("requireApiArtifact")({...apiReceipt(),...bad},apiCtx),/module_mismatch/);
  assert.throws(()=>need("requireAcceptedNativeArtifact")(apiReceipt(),apiCtx),/native_owner_context/);
@@ -445,4 +446,29 @@ test("asynchronous owner scratch exists throughout successful and rejected API o
   await assert.rejects(f(repo,outside,async path=>{scratch=path;await Promise.resolve();assert.equal(existsSync(path),true);throw Error("fixture_async_failure");}),/fixture_async_failure/);
   assert.equal(existsSync(scratch),false);
  }finally{rmSync(fixture,{recursive:true,force:true});}
+});
+
+test("pinned Wrangler versions-list direct array is ascending; exact sanitized projection reverses it without admitting arbitrary envelopes",()=>{
+ const f=need("normalizeApiWranglerVersions");
+ const row=(id,number,created_on,source,tag)=>({id,number,metadata:{created_on,source,author_email:"NEVER_SHOW_SECRET"},annotations:{"workers/tag":tag},resources:{bindings:[{name:"NEVER_SHOW_SECRET",text:"NEVER_SHOW_SECRET"}]}});
+ const older=row(API_PREVIOUS,7,"2026-12-24T19:36:07.000Z","wrangler",BASE),latest=row(API_LATEST,8,API_LATEST_AT,"dash",null);
+ const got=f([older,latest]);assert.deepEqual(got.items.map(x=>x.id),[API_LATEST,API_PREVIOUS]);assert.equal(got.items[0].number,8);assert.equal(got.items[0].metadata.source,"dash");assert.ok(!JSON.stringify(got).includes("NEVER_SHOW_SECRET"));
+ for(const bad of [{items:[older,latest]},[],[latest,older],[older,older],[older,{...latest,number:undefined}],Array(11).fill(older)])assert.throws(()=>f(bad),/versions/);
+});
+test("separate P1 preflight compact never authorizes POST and read-only transport has no post capability",async()=>{
+ const v=apiValues(),p=need("makeApiPreflightCompact")(v);assert.ok(p.startsWith("P1."));
+ const parent={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_API_UPLOAD_COMPACT:p};
+ const e=need("apiUploadGuardEnvironment")(parent,"--preflight-enrolled-api-controller"),a=need("readApiPreflightApproval")(e,apiCtx,apiNow);
+ assert.throws(()=>need("apiUploadGuardEnvironment")(parent,"--upload-only-enrolled-api"));assert.throws(()=>need("readApiInactiveApproval")(e,apiCtx,apiNow));
+ const w=need("apiPreflightWitness")(v);assert.equal(w.onePost,false);assert.equal(w.noCloudWrites,true);assert.equal(w.activeVersion,API_PREVIOUS);assert.equal(w.latestPrefix,"2a3c2004");
+ const f=apiFixture(),r=await need("runApiReadOnlyPreflight")({ctx:apiCtx,approval:a,read:f.read,now:()=>apiNow,emit:f.emit});
+ assert.equal(r.preflightPassed,true);assert.equal(r.latestVersion,API_LATEST);assert.equal(r.activeVersion,API_PREVIOUS);assert.equal(r.cloudWrites,0);assert.equal(r.activationAuthorized,false);assert.equal(f.writes(),0);
+ const shapes=[],t=need("createApiInactiveTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture-managed",CLOUDFLARE_ACCOUNT_ID:inactiveAccount},readOnly:true,versionListReader:()=>[],shapeEmit:(kind,data)=>shapes.push({kind,data}),fetchImpl:async()=>assert.fail("no network in fixture")});
+ assert.equal(Object.hasOwn(t,"post"),false);assert.equal(typeof t.read,"function");
+ await assert.rejects(t.read("versions"),/wrangler_versions_shape/);assert.deepEqual(shapes,[{kind:"PREFLIGHT_WRANGLER_SHAPE",data:{rowsKind:"array",rowCount:0,allIdsValid:true,allNumbersValid:true,allTimesValid:true}}]);
+});
+test("preflight and transport shape diagnostics expose only fixed categories and avoid unverified response adaptation",()=>{
+ const f=need("apiSafeShape"),v={id:API_PREVIOUS,number:7,created_on:"2026-12-24T19:36:07Z",urls:[],annotations:{"workers/tag":BASE,"workers/message":"NEVER_SHOW_SECRET"},main_module:"native-owner-worker.js",compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],bindings:fixtureVersion(API_PREVIOUS,null).resources.bindings,env:{sample:"NEVER_SHOW_SECRET"}};
+ const d=f("active",v);assert.equal(d.resultKind,"object");assert.equal(d.bindingCount,12);assert.equal(d.bindingProjectionPass,true);assert.equal(d.mainModuleMatch,true);assert.ok(!JSON.stringify(d).includes("NEVER_SHOW_SECRET"));
+ const bad=f("latest",{...v,bindings:[]});assert.equal(bad.bindingProjectionPass,false);assert.equal(bad.bindingCount,0);
 });
