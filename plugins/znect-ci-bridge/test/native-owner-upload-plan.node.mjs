@@ -7,7 +7,7 @@ import {tmpdir} from "node:os";
 let sut;
 try { sut = await import("../deploy/owner/prepare-native-upload.mjs"); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }
 const need = (name) => { assert.equal(typeof sut?.[name], "function", "missing native owner guard " + name); return sut[name]; };
-const BASE="15de2f29e61babd9afedc95c8722ac759212b01e", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
+const BASE="7a3bd680862e1cf37ec99e0d40227d41d3577490", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const changes=["documentation/IMPLEMENTATION_ROADMAP.md","deploy/owner/prepare-native-upload.mjs","test/native-owner-upload-plan.node.mjs"];
 const context={ci:"1",branch:"ci-bridge-2.0",head:"a".repeat(40),buildSha:"a".repeat(40),expectedHead:"a".repeat(40),tree:"b".repeat(40),expectedTree:"b".repeat(40),parent:BASE,baseIsAncestor:true,trackedClean:true,changedPaths:changes};
 const bindings=[
@@ -160,4 +160,143 @@ test("native check scratch isolates actual child tmpdir from source staging and 
   assert.throws(()=>f(repo,outside,path=>{scratch=path;rmSync(path,{recursive:true});symlinkSync(other,path,"dir");}),/native_owner_scratch_cleanup_identity/);
   assert.equal(existsSync(join(other,"keep")),true,"cleanup never follows a replaced directory alias");
  }finally{rmSync(fixture,{recursive:true,force:true});}
+});
+
+const inactiveAccount="a".repeat(32),inactiveDeployment="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",inactiveBuild="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",inactiveVersion="cccccccc-cccc-4ccc-8ccc-cccccccccccc",historicVersion="dddddddd-dddd-4ddd-8ddd-dddddddddddd",otherVersion="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const inactiveNow=1798130000000,reviewedAt=new Date(inactiveNow-1000).toISOString(),expiresAt=new Date(inactiveNow+300000).toISOString();
+const deployedVisibleSecond="2026-12-24T17:53:49Z",deployedProviderTime="2026-12-24T17:53:49.123456Z";
+const inactiveConfig="/checkout/.native-owner-stage-fixture/verified-upload/wrangler.native-owner-upload.json";
+const inactiveValues={accountId:inactiveAccount,deploymentId:inactiveDeployment,reviewedAt,expiresAt,retryPolicy:"accept_locked_wrangler_builtin_retries",candidateHead:context.head,candidateTree:context.tree};
+function inactiveEnvironment(overrides={}){
+ const digest=need("nativeInactiveReviewDigest")(inactiveValues);
+ return {...buildEnv,WORKERS_CI_BUILD_UUID:inactiveBuild,ZNECT_NATIVE_UPLOAD_REQUEST_ID:"native-owner-inactive-20261224-01",ZNECT_NATIVE_UPLOAD_CONFIRMATION:"inactive_only",
+  ZNECT_NATIVE_UPLOAD_REVIEW_DIGEST:digest,ZNECT_NATIVE_UPLOAD_ACCOUNT_ID:inactiveAccount,ZNECT_NATIVE_UPLOAD_DEPLOYMENT_ID:inactiveDeployment,ZNECT_NATIVE_UPLOAD_REVIEWED_AT:reviewedAt,ZNECT_NATIVE_UPLOAD_EXPIRES_AT:expiresAt,ZNECT_NATIVE_UPLOAD_PROVIDER_RETRY_POLICY:inactiveValues.retryPolicy,...overrides};
+}
+function inactiveApproval(){return need("readNativeInactiveApproval")(inactiveEnvironment(),context,inactiveNow);}
+function inactiveTimeApproval(){const values={...inactiveValues,deploymentId:undefined,deploymentSeenAt:deployedVisibleSecond};return need("readNativeInactiveApproval")(inactiveEnvironment({ZNECT_NATIVE_UPLOAD_DEPLOYMENT_ID:undefined,ZNECT_NATIVE_UPLOAD_DEPLOYED_AT:deployedVisibleSecond,ZNECT_NATIVE_UPLOAD_REVIEW_DIGEST:need("nativeInactiveReviewDigest")(values)}),context,inactiveNow);}
+function acceptedModuleReceipt(){const p=sut.NATIVE_ACCEPTED_RECEIPT;return {sourceSha:context.head,sourceTree:context.tree,reviewedBase:BASE,moduleName:p.moduleName,moduleBytes:p.moduleBytes,moduleSha256:p.moduleSha256};}
+test("inactive authorization binds exact accepted source, whole controller tree, short browser review, explicit provider retry choice and one build",()=>{
+ const f=need("readNativeInactiveApproval"),a=inactiveApproval(),w=need("nativeInactiveReviewWitness")(inactiveValues);
+ assert.equal(a.buildUuid,inactiveBuild);assert.equal(w.activeVersion,OLD);assert.equal(w.latestVersion,OLD);assert.equal(w.activeDeployment,inactiveDeployment);
+ assert.equal(w.acceptedReceipt.sourceSha,BASE);assert.equal(w.acceptedReceipt.sourceTree,"4f53256b120d54b9661da2934eb1d36967fa2be1");
+ assert.equal(w.acceptedReceipt.buildId,"2e264296-02f9-493d-9178-2f65614c7734");assert.equal(w.operation,"inactive_version_upload_only");assert.equal(w.versionUrls,"disabled");
+ assert.deepEqual(w.allocation,[{version_id:OLD,percentage:100}]);assert.deepEqual(w.bindings,[...bindings].sort((a,b)=>a.name.localeCompare(b.name)));
+ for(const bad of [{ZNECT_NATIVE_UPLOAD_PROVIDER_RETRY_POLICY:undefined},{ZNECT_NATIVE_UPLOAD_PROVIDER_RETRY_POLICY:"strict_single_post"},{ZNECT_NATIVE_UPLOAD_CONFIRMATION:"deploy"},{ZNECT_NATIVE_UPLOAD_REQUEST_ID:"other"},{ZNECT_NATIVE_UPLOAD_REVIEW_DIGEST:"f".repeat(64)},{WORKERS_CI_BUILD_UUID:"not-a-build"},{WORKERS_CI_COMMIT_SHA:"f".repeat(40)},{ZNECT_NATIVE_OWNER_EXPECTED_TREE:"f".repeat(40)},{ZNECT_NATIVE_UPLOAD_ACCOUNT_ID:"f".repeat(32)},{ZNECT_NATIVE_UPLOAD_DEPLOYMENT_ID:otherVersion},{ZNECT_NATIVE_UPLOAD_EXPIRES_AT:new Date(inactiveNow+3600000).toISOString()}])assert.throws(()=>f(inactiveEnvironment(bad),context,inactiveNow));
+ assert.throws(()=>f(inactiveEnvironment(),context,inactiveNow+300000),/review_expired/);
+ assert.throws(()=>f(inactiveEnvironment(),{...context,parent:"f".repeat(40)},inactiveNow));
+ assert.throws(()=>need("nativeInactiveReviewWitness")({...inactiveValues,expiresAt:new Date(inactiveNow+3600000).toISOString()}),/review_window/);
+});
+test("inactive upload exact accepted module and generated config; only provider-managed build auth crosses process boundary",()=>{
+ const f=need("requireAcceptedNativeArtifact"),r=acceptedModuleReceipt(),a=inactiveApproval();
+ assert.equal(f(r,context).moduleSha256,"e8aac83eca37092af90a848fab60c341cf50b2fa1c08f07c16984e5d2fae34ae");
+ assert.equal(f(r,context).moduleBytes,2588220);
+ for(const bad of [{moduleSha256:"f".repeat(64)},{moduleBytes:2588221},{moduleName:"index.js"},{sourceSha:"f".repeat(40)},{sourceTree:"f".repeat(40)},{reviewedBase:"f".repeat(40)}])assert.throws(()=>f({...r,...bad},context),/module_mismatch/);
+ const cfg=need("makeInactiveUploadConfig")();assert.equal(cfg.name,"znect-ci-bridge");assert.equal(cfg.main,"bundle/native-owner-worker.js");assert.equal(cfg.no_bundle,true);assert.equal(cfg.keep_vars,true);
+ assert.deepEqual(cfg.durable_objects.bindings,[{name:"EVENT_STORE",class_name:"BuildEventStore"}]);assert.deepEqual(cfg.ratelimits,[{name:"MCP_RATE_LIMITER",namespace_id:"2026111101",simple:{limit:60,period:60}}]);
+ for(const k of ["migrations","exports","vars","secrets","routes","workers_dev","preview_urls","triggers","services","assets","containers"])assert.equal(Object.hasOwn(cfg,k),false);
+ const auth=need("nativeUploadChildEnv"),offline={PATH:"/usr/bin",HOME:"/private-fixture",XDG_CONFIG_HOME:"/private-fixture",TMPDIR:"/private-fixture",LANG:"C.UTF-8",OTHER_SECRET:"NEVER_SHOW_SECRET"},parent={CLOUDFLARE_API_TOKEN:"fixture-managed-token",CLOUDFLARE_ACCOUNT_ID:inactiveAccount,WRANGLER_CI_OVERRIDE_NAME:"znect-ci-bridge",CIRCLECI_TOKEN:"NEVER_SHOW_SECRET",ZNECT_RELAY_POLICY:"NEVER_SHOW_SECRET",GITHUB_TOKEN:"NEVER_SHOW_SECRET",OTHER_SECRET:"NEVER_SHOW_SECRET"};
+ const e=auth(offline,parent,a);assert.equal(e.CLOUDFLARE_API_TOKEN,"fixture-managed-token");assert.equal(e.CLOUDFLARE_ACCOUNT_ID,inactiveAccount);assert.equal(e.CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV,"false");assert.equal(e.WRANGLER_CI_OVERRIDE_NAME,"znect-ci-bridge");assert.ok(!JSON.stringify(e).includes("NEVER_SHOW_SECRET"));
+ assert.throws(()=>auth(offline,{...parent,CLOUDFLARE_API_TOKEN:undefined},a),/build_auth_unavailable/);
+ assert.throws(()=>auth(offline,{...parent,CLOUDFLARE_ACCOUNT_ID:"b".repeat(32)},a),/build_auth_unavailable/);
+ assert.throws(()=>auth(offline,{...parent,WRANGLER_CI_OVERRIDE_NAME:"different-worker"},a),/worker_override/);
+});
+function fixtureVersion(id,wrong){
+ const rows=bindings.map(b=>b.type==="durable_object_namespace"?{name:b.name,type:b.type,class_name:b.className,namespace_id:b.namespaceId,script_name:"znect-ci-bridge",environment:"production"}:b.type==="ratelimit"?{name:b.name,type:b.type,namespace_id:b.namespaceId,simple:{limit:b.limit,period:b.period}}:{name:b.name,type:b.type,text:"NEVER_SHOW_SECRET"});
+ if(wrong==="namespace")rows.find(b=>b.name==="EVENT_STORE").namespace_id="f".repeat(32);
+ if(wrong==="missing_secret")rows.splice(rows.findIndex(b=>b.name==="CIRCLECI_TOKEN"),1);
+ if(wrong==="limiter")rows.find(b=>b.name==="MCP_RATE_LIMITER").simple.limit=61;
+ if(wrong==="foreign_script")rows.find(b=>b.name==="EVENT_STORE").script_name="different";
+ return {id,resources:{bindings:rows,script:{etag:id===OLD?"old-etag":"new-etag",handlers:["scheduled","fetch"]},script_runtime:{compatibility_date:wrong==="compat"?"2026-01-01":"2026-11-11",compatibility_flags:["nodejs_compat"],usage_model:"standard",limits:{cpu_ms:30000}}}};
+}
+function nativeInactiveFixture({beforeDrift=false,latestDrift=false,priorRequest=false,wrongBefore=null,wrongAfter=null,postDrift=false,ambiguous=false,missingNew=false,duplicate=false,preview=false,timestamp=false,createdDrift=false,ambiguousSecond=false,listDrift=false,postDeploymentDrift=false}={}){
+ let uploads=0;const calls=[],events=[],a=timestamp?inactiveTimeApproval():inactiveApproval(),msg="native-owner-inactive-20261224-01 controller="+context.head+" build="+inactiveBuild;
+ const ok=body=>({status:0,stdout:JSON.stringify(body),stderr:"NEVER_SHOW_SECRET"});
+ const row=(id,second,tag,message)=>({id,metadata:{created_on:"2026-12-24T18:00:"+String(second).padStart(2,"0")+".000Z",author_email:"NEVER_SHOW_SECRET"},annotations:{"workers/tag":tag,"workers/message":message}});
+ const run=(args,write)=>{
+  calls.push({args,write});const [family,command]=args;
+  if(family==="deployments"&&command==="status"){
+   assert.equal(write,false);
+   return ok({id:uploads&&postDeploymentDrift?otherVersion:inactiveDeployment,created_on:createdDrift?"2026-12-24T17:53:50.001Z":deployedProviderTime,strategy:"percentage",versions:[{version_id:beforeDrift||(uploads&&postDrift)?otherVersion:OLD,percentage:100}],author_email:"NEVER_SHOW_SECRET"});
+  }
+  if(family==="deployments"&&command==="list"){
+   assert.equal(write,false);const make=(id,created_on)=>({id,created_on,strategy:"percentage",versions:[{version_id:OLD,percentage:100}],author_email:"NEVER_SHOW_SECRET"});
+   const rows=[make(historicVersion,"2026-12-24T17:53:48.000Z")];if(ambiguousSecond)rows.push(make(otherVersion,"2026-12-24T17:53:49.100Z"));
+   rows.push(make(listDrift?otherVersion:inactiveDeployment,deployedProviderTime));return ok(rows);
+  }
+  if(family==="versions"&&command==="list"){
+   assert.equal(write,false);const rows=[row(historicVersion,1,null,priorRequest?"native-owner-inactive-20261224-01 existing":null),row(OLD,2)];
+   if(latestDrift&&!uploads)rows.push(row(otherVersion,3));
+   if(uploads&&!missingNew){rows.push(row(inactiveVersion,4,BASE,msg));if(duplicate)rows.push(row(otherVersion,5,BASE,msg));}
+   return ok(rows);
+  }
+  if(family==="versions"&&command==="view"){
+   assert.equal(write,false);return ok(fixtureVersion(args[2],args[2]===OLD?wrongBefore:wrongAfter));
+  }
+  if(family==="versions"&&command==="upload"){
+   assert.equal(write,true);uploads++;
+   return {status:ambiguous?1:0,stdout:ambiguous?"NEVER_SHOW_SECRET":"Worker Version ID: "+inactiveVersion+(preview?"\nVersion Preview URL: NEVER_SHOW_SECRET":""),stderr:"NEVER_SHOW_SECRET"};
+  }
+  assert.fail("unexpected native command");
+ };
+ const emit=(kind,data)=>events.push({kind,data});
+ return {run,emit,calls,events,approval:a,uploads:()=>uploads};
+}
+function executeInactiveFixture(x,extra={}){return need("runNativeInactiveUpload")({ctx:context,approval:x.approval,receipt:acceptedModuleReceipt(),config:inactiveConfig,verifyArtifact:()=>true,run:x.run,emit:x.emit,now:()=>inactiveNow,...extra});}
+test("one guarded upload invocation uses exact inactive native arguments, leaves allocation, verifies structural metadata and never exposes values",()=>{
+ const x=nativeInactiveFixture(),r=executeInactiveFixture(x);
+ assert.equal(x.uploads(),1);assert.equal(r.versionId,inactiveVersion);assert.equal(r.previousVersion,OLD);assert.equal(r.sourceSha,BASE);assert.equal(r.uploadInvocations,1);assert.equal(r.newDeployableVersionsObserved,1);
+ assert.equal(r.bindingMetadataMatch,true);assert.equal(r.trafficChanged,false);assert.equal(r.activationAuthorized,false);assert.equal(r.serverModuleDigestVerified,false);assert.equal(r.browserPostflightRequired,true);
+ const writes=x.calls.filter(c=>c.write);assert.equal(writes.length,1);assert.deepEqual(writes[0].args,["versions","upload","--config",inactiveConfig,"--no-bundle","--keep-vars","--experimental-auto-create=false","--tag",BASE,"--message","native-owner-inactive-20261224-01 controller="+context.head+" build="+inactiveBuild]);
+ assert.ok(x.calls.every(c=>!c.args.includes("deploy")&&!c.args.includes("delete")&&!c.args.includes("--secrets-file")&&!c.args.includes("--preview-alias")));
+ assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));
+});
+test("stale authorization, artifact, active/latest/replayed version, or binding drift stop before any upload",()=>{
+ for(const bad of [{beforeDrift:true},{latestDrift:true},{priorRequest:true},{wrongBefore:"namespace"},{wrongBefore:"foreign_script"},{wrongBefore:"missing_secret"},{wrongBefore:"limiter"},{wrongBefore:"compat"}]){
+  const x=nativeInactiveFixture(bad);assert.throws(()=>executeInactiveFixture(x));assert.equal(x.uploads(),0);
+ }
+ const x=nativeInactiveFixture();assert.throws(()=>executeInactiveFixture(x,{receipt:{...acceptedModuleReceipt(),moduleSha256:"f".repeat(64)}}),/module_mismatch/);assert.equal(x.calls.length,0);
+ const y=nativeInactiveFixture();assert.throws(()=>executeInactiveFixture(y,{verifyArtifact:()=>false}),/module_mismatch/);assert.equal(y.uploads(),0);
+ const z=nativeInactiveFixture();let n=0;assert.throws(()=>executeInactiveFixture(z,{now:()=>n++?inactiveNow+300000:inactiveNow}),/review_expired/);assert.equal(z.uploads(),0);
+});
+test("ambiguous response, unexpected URL, duplicate version, missing version or postflight drift never trigger another upload or activation",()=>{
+ for(const bad of [{ambiguous:true},{ambiguous:true,missingNew:true},{duplicate:true},{missingNew:true},{preview:true},{postDrift:true},{wrongAfter:"namespace"},{wrongAfter:"compat"}]){
+  const x=nativeInactiveFixture(bad);assert.throws(()=>executeInactiveFixture(x),/reconcile_required/);
+  assert.equal(x.uploads(),1);assert.equal(x.events.at(-1).kind,"RECONCILE_REQUIRED");assert.equal(x.events.at(-1).data.noRetry,true);assert.equal(x.events.at(-1).data.activationAuthorized,false);
+  assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));assert.ok(x.calls.every(c=>!c.args.includes("deploy")&&!c.args.includes("delete")));
+ }
+});
+
+test("browser-visible UTC second is an explicit alternate identity: unique provider row captures the real deployment UUID; no guesses",()=>{
+ const f=need("nativeInactiveReviewWitness"),values={...inactiveValues,deploymentId:undefined,deploymentSeenAt:deployedVisibleSecond},w=f(values);
+ assert.equal(w.deploymentIdentityMode,"visible_second");assert.equal(w.activeDeployment,null);assert.equal(w.deploymentVisibleSecond,deployedVisibleSecond);
+ assert.throws(()=>f({...values,deploymentId:inactiveDeployment}),/review_deployment_identity/);
+ assert.throws(()=>f({...values,deploymentSeenAt:"2026-12-24T17:53:49.000Z"}),/review_deployment_identity/);
+ assert.throws(()=>f({...values,deploymentSeenAt:undefined}),/review_deployment_identity/);
+ const x=nativeInactiveFixture({timestamp:true}),r=executeInactiveFixture(x);
+ assert.equal(r.priorDeployment,inactiveDeployment);assert.equal(r.priorDeploymentCreatedOn,"2026-12-24T17:53:49.123Z");assert.equal(x.uploads(),1);
+ assert.equal(x.calls.filter(c=>c.args[0]==="deployments"&&c.args[1]==="list").length,1);
+ for(const bad of [{createdDrift:true},{ambiguousSecond:true},{listDrift:true}]){
+  const n=nativeInactiveFixture({timestamp:true,...bad});assert.throws(()=>executeInactiveFixture(n),/visible_second_drift|deployment_second_ambiguous/);assert.equal(n.uploads(),0);
+ }
+ const n=nativeInactiveFixture({timestamp:true,postDeploymentDrift:true});assert.throws(()=>executeInactiveFixture(n),/reconcile_required/);assert.equal(n.uploads(),1);assert.equal(n.events.at(-1).data.noRetry,true);
+});
+
+test("compact inactive descriptor stays under 400 command characters and preserves all exact explicit approval fields",()=>{
+ const make=need("makeNativeUploadCompact"),expand=need("nativeUploadGuardEnvironment"),read=need("readNativeInactiveApproval");
+ const values={...inactiveValues,deploymentId:undefined,deploymentSeenAt:deployedVisibleSecond};
+ const packed=make(values),command="ZNECT_NATIVE_UPLOAD_COMPACT="+packed+" npm_config_offline=true node deploy/owner/prepare-native-upload.mjs --upload-only";
+ assert.ok(command.length<400);assert.ok(packed.startsWith("I1R."));assert.ok(/^[A-Za-z0-9.]+$/.test(packed));
+ const parent={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_UPLOAD_COMPACT:packed,CIRCLECI_TOKEN:"NEVER_SHOW_SECRET",CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET"};
+ const e=expand(parent,"--upload-only"),a=read(e,context,inactiveNow);
+ assert.equal(a.buildUuid,inactiveBuild);assert.equal(a.values.accountId,inactiveAccount);assert.equal(a.values.deploymentSeenAt,deployedVisibleSecond);assert.equal(a.values.candidateHead,context.head);assert.equal(a.values.candidateTree,context.tree);
+ assert.equal(a.values.reviewedAt,reviewedAt);assert.equal(a.values.expiresAt,expiresAt);assert.equal(a.values.retryPolicy,"accept_locked_wrangler_builtin_retries");
+ assert.deepEqual(a,inactiveTimeApproval());assert.ok(!JSON.stringify(e).includes("NEVER_SHOW_SECRET"));
+ assert.throws(()=>expand(parent,"--build-only"),/compact_mode_or_mix/);
+ assert.throws(()=>expand({...parent,ZNECT_NATIVE_OWNER_EXPECTED_HEAD:context.head},"--upload-only"),/compact_mode_or_mix/);
+ assert.throws(()=>expand({...parent,ZNECT_NATIVE_UPLOAD_CONFIRMATION:"inactive_only"},"--upload-only"),/compact_mode_or_mix/);
+ for(const bad of [packed.slice(0,-1),packed+".x",packed.replace("I1R.","I1."),packed.replace("I1R.","i1r."),packed.replace(context.head,"f".repeat(40)),packed.replace(context.tree,"f".repeat(40)),packed.slice(0,-1)+(packed.endsWith("f")?"e":"f")])assert.throws(()=>expand({...parent,ZNECT_NATIVE_UPLOAD_COMPACT:bad},"--upload-only"));
+ const wrongCommit=expand({...parent,WORKERS_CI_COMMIT_SHA:"f".repeat(40)},"--upload-only");assert.throws(()=>read(wrongCommit,context,inactiveNow),/upload_context/);
+ assert.throws(()=>read(e,context,inactiveNow+300000),/review_expired/);
+ assert.throws(()=>make({...values,retryPolicy:"strict_single_post"}),/provider_retry_not_accepted/);
+ assert.throws(()=>make({...values,deploymentId:inactiveDeployment}),/review_deployment_identity/);
 });

@@ -1,9 +1,9 @@
 /**
  * Native owner CI Bridge 2.0 build-only adapter for the existing Worker.
- * This module never executes an upload or deploy, obtains credentials, creates
- * resources, changes bindings, or reads provider/Cloudflare secrets.
- * The reviewed upload plan is inert metadata for a separate, explicitly
- * authorized native Versions upload controller after the actual module receipt.
+ * Default modes never upload, deploy, create resources or read credentials.
+ * The separately authorized inactive-only mode reconstructs the exact prior
+ * accepted module, verifies the old deployment and uses the existing managed
+ * Build authorization for one Wrangler versions-upload invocation, no activation.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, accessSync, constants, mkdtempSync, mkdirSync, readdirSync, lstatSync, realpathSync, existsSync, rmSync } from "node:fs";
@@ -12,7 +12,7 @@ import { join, resolve, relative, sep, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-const BASE="15de2f29e61babd9afedc95c8722ac759212b01e", PRIOR_ENGINEERING=51620805946;
+const BASE="7a3bd680862e1cf37ec99e0d40227d41d3577490", PRIOR_ENGINEERING=51620805946;
 const OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const REQUEST="native-owner-one-shot-20261224-01", WORKER="znect-ci-bridge";
 const ROOT_PREFIX="plugins/znect-ci-bridge/", PUBLIC_REPO="https://github.com/Znect-god/znect-all-plugins.git";
@@ -265,14 +265,242 @@ export function withNativeCheckScratch(repoRoot,tempBase,operation){
   try{rmSync(scratch,{recursive:true,force:false});}catch{throw Error("native_owner_scratch_cleanup");}
  }
 }
+
+// Accepted product source is immutable; only this operator controller, its
+// guard test and roadmap may change in a direct child. Do not mistake a new
+// controller commit for a fresh full engineering acceptance of the runtime.
+export const NATIVE_ACCEPTED_RECEIPT=Object.freeze({
+ buildId:"2e264296-02f9-493d-9178-2f65614c7734",sourceSha:"7a3bd680862e1cf37ec99e0d40227d41d3577490",sourceTree:"4f53256b120d54b9661da2934eb1d36967fa2be1",
+ reviewedBase:"15de2f29e61babd9afedc95c8722ac759212b01e",moduleName:"native-owner-worker.js",moduleBytes:2588220,moduleSha256:"e8aac83eca37092af90a848fab60c341cf50b2fa1c08f07c16984e5d2fae34ae"
+});
+const UPLOAD_REQUEST="native-owner-inactive-20261224-01";
+// Locked Wrangler internally retries transient API failures. No wrapper
+// retry is permitted; a strict single-HTTP-POST requirement cannot use it.
+const UPLOAD_RETRY_POLICY="accept_locked_wrangler_builtin_retries";
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const accountPattern=/^[a-f0-9]{32}$/;
+function exactUtc(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value))return NaN;
+ const t=Date.parse(value);return Number.isFinite(t)&&new Date(t).toISOString()===value?t:NaN;
+}
+// Dashboard timestamps are displayed to a second; a full deployment UUID is
+// preferred, otherwise require an exact visible UTC second and prove a unique
+// matching latest deployment with the provider before any upload.
+function exactUtcSecond(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value))return NaN;
+ const t=Date.parse(value);return Number.isFinite(t)&&new Date(t).toISOString().replace(".000Z","Z")===value?t:NaN;
+}
+function providerDeploymentTime(value){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)$/.test(value))return NaN;
+ return Date.parse(value);
+}
+// Operator constructs this witness only AFTER independently checking the
+// current browser dashboard. Digest is an integrity/explicit scope guard,
+// not an assertion that the source code independently observed the browser.
+export function nativeInactiveReviewWitness(v){
+ ensure(v&&accountPattern.test(v.accountId||"")&&sha40.test(v.candidateHead||"")&&sha40.test(v.candidateTree||""),"native_owner_upload_review_identity");
+ const explicitId=uuid.test(v.deploymentId||"")&&!v.deploymentSeenAt,visibleSecond=!v.deploymentId&&Number.isFinite(exactUtcSecond(v.deploymentSeenAt));
+ ensure(explicitId||visibleSecond,"native_owner_upload_review_deployment_identity");
+ const reviewed=exactUtc(v.reviewedAt),expires=exactUtc(v.expiresAt);
+ ensure(Number.isFinite(reviewed)&&Number.isFinite(expires)&&expires>reviewed&&expires-reviewed<=900000,"native_owner_upload_review_window");
+ ensure(v.retryPolicy===UPLOAD_RETRY_POLICY,"native_owner_upload_provider_retry_not_accepted");
+ return {schema:1,requestId:UPLOAD_REQUEST,operation:"inactive_version_upload_only",oneInvocation:true,providerRetryPolicy:v.retryPolicy,
+  accountId:v.accountId,worker:WORKER,deploymentIdentityMode:explicitId?"uuid":"visible_second",activeDeployment:explicitId?v.deploymentId:null,deploymentVisibleSecond:visibleSecond?v.deploymentSeenAt:null,activeVersion:OLD,latestVersion:OLD,activeSource:OLD_SOURCE,
+  allocation:[{version_id:OLD,percentage:100}],compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],bindings:sorted(EXPECTED_BINDINGS),
+  versionUrls:"disabled",normalWorkerUrl:"enabled",previewBuilds:"disabled",cron:"* * * * *",noOtherBuildsOrOperator:true,
+  acceptedReceipt:NATIVE_ACCEPTED_RECEIPT,candidateHead:v.candidateHead,candidateTree:v.candidateTree,reviewedAt:v.reviewedAt,expiresAt:v.expiresAt};
+}
+export function nativeInactiveReviewDigest(v){return hash(Buffer.from(JSON.stringify(canon(nativeInactiveReviewWitness(v))),"utf8"));}
+function verifyInactiveAuthorization(a,ctx,now){
+ checkBuildContext(ctx);
+ ensure(ctx.parent===NATIVE_ACCEPTED_RECEIPT.sourceSha&&a?.values?.candidateHead===ctx.head&&a.values.candidateTree===ctx.tree&&uuid.test(a.buildUuid||""),"native_owner_upload_context");
+ ensure(a.requestId===UPLOAD_REQUEST&&a.confirmation==="inactive_only"&&a.values.retryPolicy===UPLOAD_RETRY_POLICY,"native_owner_upload_not_authorized");
+ ensure(typeof a.digest==="string"&&sha64.test(a.digest)&&a.digest===nativeInactiveReviewDigest(a.values),"native_owner_upload_review_digest");
+ const review=exactUtc(a.values.reviewedAt),expiry=exactUtc(a.values.expiresAt);
+ ensure(Number.isFinite(now)&&now>=review&&now-review<=600000&&now<expiry,"native_owner_upload_review_expired");
+ return a;
+}
+export function readNativeInactiveApproval(env,ctx,now=Date.now()){
+ ensure(env.WORKERS_CI==="1"&&env.WORKERS_CI_BRANCH===ctx.branch&&env.WORKERS_CI_COMMIT_SHA===ctx.head&&env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD===ctx.head&&env.ZNECT_NATIVE_OWNER_EXPECTED_TREE===ctx.tree,"native_owner_upload_context");
+ const a={requestId:env.ZNECT_NATIVE_UPLOAD_REQUEST_ID,confirmation:env.ZNECT_NATIVE_UPLOAD_CONFIRMATION,buildUuid:env.WORKERS_CI_BUILD_UUID,digest:env.ZNECT_NATIVE_UPLOAD_REVIEW_DIGEST,
+  values:{accountId:env.ZNECT_NATIVE_UPLOAD_ACCOUNT_ID,deploymentId:env.ZNECT_NATIVE_UPLOAD_DEPLOYMENT_ID,deploymentSeenAt:env.ZNECT_NATIVE_UPLOAD_DEPLOYED_AT,reviewedAt:env.ZNECT_NATIVE_UPLOAD_REVIEWED_AT,expiresAt:env.ZNECT_NATIVE_UPLOAD_EXPIRES_AT,
+   retryPolicy:env.ZNECT_NATIVE_UPLOAD_PROVIDER_RETRY_POLICY,candidateHead:ctx.head,candidateTree:ctx.tree}};
+ return verifyInactiveAuthorization(a,ctx,now);
+}
+export function requireAcceptedNativeArtifact(receipt,ctx){
+ checkBuildContext(ctx);
+ const accepted=NATIVE_ACCEPTED_RECEIPT;
+ ensure(ctx.parent===accepted.sourceSha&&receipt?.sourceSha===ctx.head&&receipt.sourceTree===ctx.tree&&receipt.reviewedBase===accepted.sourceSha&&receipt.moduleName===accepted.moduleName&&receipt.moduleBytes===accepted.moduleBytes&&receipt.moduleSha256===accepted.moduleSha256,"native_owner_upload_module_mismatch");
+ return accepted;
+}
+export function makeInactiveUploadConfig(){
+ return {...makeBuildConfig(),main:"bundle/"+NATIVE_ACCEPTED_RECEIPT.moduleName,no_bundle:true,send_metrics:false};
+}
+// Use only the provider-managed Build authentication; never propagate random
+// environment values, operator descriptors, or runtime provider credentials.
+// A missing managed token is a blocker, not a reason to request/copy another.
+export function nativeUploadChildEnv(offline,parent,approval){
+ const token=parent.CLOUDFLARE_API_TOKEN,account=approval.values.accountId;
+ ensure(typeof token==="string"&&token.length>0&&(!parent.CLOUDFLARE_ACCOUNT_ID||parent.CLOUDFLARE_ACCOUNT_ID===account),"native_owner_upload_build_auth_unavailable");
+ ensure(!parent.WRANGLER_CI_OVERRIDE_NAME||parent.WRANGLER_CI_OVERRIDE_NAME===WORKER,"native_owner_upload_worker_override");
+ // Copy only the known credential-free environment, not arbitrary fields.
+ const env={PATH:offline.PATH,HOME:offline.HOME,XDG_CONFIG_HOME:offline.XDG_CONFIG_HOME,LANG:offline.LANG,TMPDIR:offline.TMPDIR,CI:"1",WRANGLER_SEND_METRICS:"false",
+  CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false",CLOUDFLARE_INCLUDE_PROCESS_ENV:"false",npm_config_offline:"true",CLOUDFLARE_API_TOKEN:token,CLOUDFLARE_ACCOUNT_ID:account};
+ if(parent.WRANGLER_CI_OVERRIDE_NAME===WORKER)env.WRANGLER_CI_OVERRIDE_NAME=WORKER;
+ return env;
+}
+// Wrangler returns full JSON for version metadata. Discard values/identities
+// during parsing; only the approved non-secret structural fields are used.
+function readInactiveJson(run,args,code){
+ let r;try{r=run(args,false);}catch{throw Error(code);}
+ ensure(checkPassed(r)&&typeof r.stdout==="string"&&r.stdout.length>0&&r.stdout.length<=8*1024*1024,code);
+ let value;try{value=JSON.parse(r.stdout,(k,v)=>["text","value","json","author_email","author_id","secret","token","password","modules","source_maps"].includes(k)?undefined:v);}catch{throw Error(code);}
+ return value;
+}
+function inactiveReadArgs(config,command){return [...command,"--name",WORKER,"--json","--config",config];}
+function uploadMessage(a){return UPLOAD_REQUEST+" controller="+a.values.candidateHead+" build="+a.buildUuid;}
+function versionListRows(rows,expectedMessage){
+ ensure(Array.isArray(rows)&&rows.length>0&&rows.length<=100,"native_owner_upload_versions_shape");
+ let prior=-Infinity;const ids=new Set();
+ return rows.map(v=>{
+  const id=v?.id,t=Date.parse(v?.metadata?.created_on||"");
+  ensure(uuid.test(id||"")&&Number.isFinite(t)&&t>=prior&&!ids.has(id),"native_owner_upload_versions_shape");
+  prior=t;ids.add(id);
+  return {id,time:t,tag:v.annotations?.["workers/tag"]===NATIVE_ACCEPTED_RECEIPT.sourceSha,request:typeof v.annotations?.["workers/message"]==="string"&&v.annotations["workers/message"].startsWith(UPLOAD_REQUEST),messageMatch:v.annotations?.["workers/message"]===expectedMessage};
+ });
+}
+const activeOldTraffic=d=>d?.strategy==="percentage"&&same(d.versions,[{version_id:OLD,percentage:100}]);
+function readInactiveSnapshot(run,config,approval,anchor){
+ const d=readInactiveJson(run,inactiveReadArgs(config,["deployments","status"]),"native_owner_upload_deployment_read");
+ const time=providerDeploymentTime(d?.created_on);
+ ensure(uuid.test(d?.id||"")&&Number.isFinite(time)&&activeOldTraffic(d),"native_owner_upload_active_drift");
+ const createdOn=new Date(time).toISOString(), expectedId=approval.values.deploymentId;
+ if(expectedId)ensure(d.id===expectedId,"native_owner_upload_active_drift");
+ else{
+  const seen=exactUtcSecond(approval.values.deploymentSeenAt);
+  ensure(Number.isFinite(seen)&&Math.floor(time/1000)*1000===seen,"native_owner_upload_visible_second_drift");
+  if(!anchor){
+   // The pinned CLI returns up to ten most recent deployments sorted by
+   // created_on. Refuse an ambiguous same-second or inconsistent latest row.
+   const rows=readInactiveJson(run,inactiveReadArgs(config,["deployments","list"]),"native_owner_upload_deployment_list_read");
+   ensure(Array.isArray(rows)&&rows.length>0&&rows.length<=10,"native_owner_upload_deployment_list_shape");
+   let prior=-Infinity;const ids=new Set(),matches=[];
+   for(const row of rows){
+    const t=providerDeploymentTime(row?.created_on);
+    ensure(uuid.test(row?.id||"")&&Number.isFinite(t)&&t>=prior&&!ids.has(row.id),"native_owner_upload_deployment_list_shape");prior=t;ids.add(row.id);
+    if(Math.floor(t/1000)*1000===seen)matches.push(row);
+   }
+   ensure(matches.length===1&&matches[0].id===d.id&&providerDeploymentTime(matches[0].created_on)===time&&activeOldTraffic(matches[0])&&rows.at(-1).id===d.id,"native_owner_upload_deployment_second_ambiguous");
+  }
+ }
+ if(anchor)ensure(d.id===anchor.deploymentId&&createdOn===anchor.createdOn,"native_owner_upload_active_drift");
+ const versions=versionListRows(readInactiveJson(run,inactiveReadArgs(config,["versions","list"]),"native_owner_upload_versions_read"),uploadMessage(approval));
+ return {deploymentId:d.id,createdOn,versions};
+}
+function normalizedInactiveVersion(v,id){
+ ensure(v?.id===id&&Array.isArray(v.resources?.bindings),"native_owner_upload_version_shape");
+ const rt=v.resources.script_runtime,script=v.resources.script;
+ ensure(rt?.compatibility_date==="2026-11-11"&&same(rt.compatibility_flags,["nodejs_compat"])&&(!rt.containers||same(rt.containers,[]))&&typeof script?.etag==="string"&&script.etag.length>0&&script.etag.length<=200,"native_owner_upload_runtime_drift");
+ const rows=v.resources.bindings.map(b=>{
+  if(b?.type==="durable_object_namespace"){
+   ensure((b.script_name===undefined||b.script_name===WORKER)&&(b.environment===undefined||b.environment==="production"),"native_owner_upload_binding_drift");
+   return {name:b.name,type:b.type,className:b.class_name,namespaceId:b.namespace_id};
+  }
+  if(b?.type==="ratelimit")return {name:b.name,type:b.type,namespaceId:b.namespace_id,limit:b.simple?.limit,period:b.simple?.period};
+  ensure(b?.type==="secret_text"||b?.type==="plain_text","native_owner_upload_binding_drift");
+  return {name:b.name,type:b.type};
+ });
+ ensure(same(sorted(rows),sorted(EXPECTED_BINDINGS)),"native_owner_upload_binding_drift");
+ const limits=rt.limits??null;
+ ensure(limits===null||(typeof limits==="object"&&!Array.isArray(limits)&&Object.values(limits).every(x=>Number.isSafeInteger(x)&&x>=0)),"native_owner_upload_runtime_limits_shape");
+ const handlers=script.handlers??null;
+ ensure(handlers===null||(Array.isArray(handlers)&&handlers.every(x=>typeof x==="string"&&/^[A-Za-z0-9_]{1,60}$/.test(x))),"native_owner_upload_handlers_shape");
+ return {etag:script.etag,settings:{compatibilityDate:rt.compatibility_date,compatibilityFlags:rt.compatibility_flags,usageModel:rt.usage_model??null,limits,placement:script.placement_mode??null,handlers:handlers===null?null:[...handlers].sort()},bindings:sorted(rows)};
+}
+function readInactiveVersion(run,config,id){return normalizedInactiveVersion(readInactiveJson(run,inactiveReadArgs(config,["versions","view",id]),"native_owner_upload_version_read"),id);}
+const inactiveEmit=(kind,data)=>console.log("NATIVE_OWNER_INACTIVE_"+kind+" "+JSON.stringify(data));
+function reportedUploadId(r){
+ if(!checkPassed(r)||typeof r.stdout!=="string")return null;
+ const s=r.stdout.replace(/\x1b\[[0-9;]*m/g,"");
+ if(s.includes("Version Preview URL:")||s.includes("Version Preview Alias URL:"))return null;
+ const rows=s.split(/\r?\n/).map(x=>/^Worker Version ID:\s*([a-f0-9-]+)\s*$/.exec(x)).filter(Boolean);
+ return rows.length===1&&uuid.test(rows[0][1])?rows[0][1]:null;
+}
+// At most ONE local upload invocation. The locked provider's own retry
+// semantics require an explicit operator acknowledgment above. A failed or
+// ambiguous invocation is reconciled with read-only metadata, never retried.
+export function runNativeInactiveUpload({ctx,approval,receipt,config,verifyArtifact,run,emit=inactiveEmit,now=Date.now}){
+ verifyInactiveAuthorization(approval,ctx,now());requireAcceptedNativeArtifact(receipt,ctx);
+ ensure(typeof config==="string"&&isAbsolute(config)&&config.endsWith("/wrangler.native-owner-upload.json")&&typeof verifyArtifact==="function"&&typeof run==="function","native_owner_upload_config");
+ const before=readInactiveSnapshot(run,config,approval);
+ ensure(before.versions.at(-1)?.id===OLD&&!before.versions.some(v=>v.tag||v.request),"native_owner_upload_latest_or_replay");
+ const oldVersion=readInactiveVersion(run,config,OLD);
+ ensure(verifyArtifact()===true,"native_owner_upload_module_mismatch");verifyInactiveAuthorization(approval,ctx,now());
+ const msg=uploadMessage(approval),beforeIds=new Set(before.versions.map(v=>v.id));
+ // Save only safe metadata in the build log, before the one invocation.
+ emit("ATTEMPT",{requestId:UPLOAD_REQUEST,buildUuid:approval.buildUuid,sourceSha:NATIVE_ACCEPTED_RECEIPT.sourceSha,controllerSha:ctx.head,moduleSha256:NATIVE_ACCEPTED_RECEIPT.moduleSha256,previousVersion:OLD,activationAuthorized:false});
+ let reported=null;
+ try{
+  reported=reportedUploadId(run(["versions","upload","--config",config,"--no-bundle","--keep-vars","--experimental-auto-create=false","--tag",NATIVE_ACCEPTED_RECEIPT.sourceSha,"--message",msg],true));
+ }catch{/* write state is unknown; no retry */}
+ let observed=null;
+ try{
+  const after=readInactiveSnapshot(run,config,approval,before),added=after.versions.filter(v=>!beforeIds.has(v.id));
+  if(added.length===1&&added[0].tag&&added[0].request&&added[0].messageMatch)observed=added[0].id;
+  ensure(reported!==null&&observed===reported&&after.versions.at(-1)?.id===reported,"native_owner_upload_reconcile_required");
+  const oldAgain=readInactiveVersion(run,config,OLD),fresh=readInactiveVersion(run,config,reported);
+  ensure(same(oldAgain,oldVersion)&&same(fresh.settings,oldVersion.settings)&&same(fresh.bindings,oldVersion.bindings)&&verifyArtifact()===true,"native_owner_upload_postflight_drift");
+ }catch{
+  emit("RECONCILE_REQUIRED",{requestId:UPLOAD_REQUEST,buildUuid:approval.buildUuid,reportedVersion:reported,observedVersion:observed,activationAuthorized:false,noRetry:true});
+  throw Error("native_owner_upload_reconcile_required");
+ }
+ const result={requestId:UPLOAD_REQUEST,buildUuid:approval.buildUuid,acceptedBuild:NATIVE_ACCEPTED_RECEIPT.buildId,sourceSha:NATIVE_ACCEPTED_RECEIPT.sourceSha,sourceTree:NATIVE_ACCEPTED_RECEIPT.sourceTree,controllerSha:ctx.head,controllerTree:ctx.tree,
+  versionId:reported,previousVersion:OLD,priorDeployment:before.deploymentId,priorDeploymentCreatedOn:before.createdOn,moduleSha256:NATIVE_ACCEPTED_RECEIPT.moduleSha256,moduleBytes:NATIVE_ACCEPTED_RECEIPT.moduleBytes,uploadInvocations:1,newDeployableVersionsObserved:1,
+  bindingMetadataMatch:true,trafficChanged:false,activationAuthorized:false,serverModuleDigestVerified:false,browserPostflightRequired:true,providerRetryPolicy:UPLOAD_RETRY_POLICY};
+ emit("RECEIPT",result);return result;
+}
+
+// Compact, explicit alternate encoding for the exact same browser witness.
+// I1R means schema 1 / inactive-only / accepted stock Wrangler retry policy.
+// No field is a default authorization: all pins, times and the attested digest
+// are supplied; the ordinary approval validator still checks every fact.
+const compactFields=["ZNECT_NATIVE_OWNER_EXPECTED_HEAD","ZNECT_NATIVE_OWNER_EXPECTED_TREE","ZNECT_NATIVE_UPLOAD_REQUEST_ID","ZNECT_NATIVE_UPLOAD_CONFIRMATION","ZNECT_NATIVE_UPLOAD_PROVIDER_RETRY_POLICY","ZNECT_NATIVE_UPLOAD_ACCOUNT_ID","ZNECT_NATIVE_UPLOAD_DEPLOYMENT_ID","ZNECT_NATIVE_UPLOAD_DEPLOYED_AT","ZNECT_NATIVE_UPLOAD_REVIEWED_AT","ZNECT_NATIVE_UPLOAD_EXPIRES_AT","ZNECT_NATIVE_UPLOAD_REVIEW_DIGEST"];
+export function makeNativeUploadCompact(v){
+ const witness=nativeInactiveReviewWitness(v);
+ ensure(witness.deploymentIdentityMode==="visible_second","native_owner_upload_compact_identity");
+ const deployed=exactUtcSecond(v.deploymentSeenAt)/1000,reviewed=exactUtc(v.reviewedAt),expires=exactUtc(v.expiresAt);
+ ensure(/^[1-9]\d{9}$/.test(String(deployed))&&/^[1-9]\d{12}$/.test(String(reviewed))&&/^[1-9]\d{12}$/.test(String(expires)),"native_owner_upload_compact_time");
+ return ["I1R",v.candidateHead,v.candidateTree,v.accountId,deployed,reviewed,expires,nativeInactiveReviewDigest(v)].join(".");
+}
+export function nativeUploadGuardEnvironment(env,mode){
+ const packed=env.ZNECT_NATIVE_UPLOAD_COMPACT;
+ if(packed===undefined)return env; // original fully explicit mode is retained
+ ensure(mode==="--upload-only"&&typeof packed==="string"&&packed.length<=240&&!compactFields.some(k=>env[k]!==undefined),"native_owner_upload_compact_mode_or_mix");
+ const m=/^I1R\.([a-f0-9]{40})\.([a-f0-9]{40})\.([a-f0-9]{32})\.([1-9]\d{9})\.([1-9]\d{12})\.([1-9]\d{12})\.([a-f0-9]{64})$/.exec(packed);
+ ensure(m,"native_owner_upload_compact_shape");
+ const [,head,tree,account,second,review,expiry,digest]=m;
+ const seconds=Number(second),reviewed=Number(review),expires=Number(expiry);
+ ensure([seconds,reviewed,expires].every(Number.isSafeInteger),"native_owner_upload_compact_time");
+ const seen=new Date(seconds*1000).toISOString().replace(".000Z","Z"),reviewedAt=new Date(reviewed).toISOString(),expiresAt=new Date(expires).toISOString();
+ // Do not copy the parent environment (which may contain unrelated secrets).
+ // These are only the unchanged CI identity and non-secret explicit scope.
+ const derived={PATH:env.PATH,WORKERS_CI:env.WORKERS_CI,WORKERS_CI_BRANCH:env.WORKERS_CI_BRANCH,WORKERS_CI_COMMIT_SHA:env.WORKERS_CI_COMMIT_SHA,WORKERS_CI_BUILD_UUID:env.WORKERS_CI_BUILD_UUID,
+  ZNECT_NATIVE_OWNER_EXPECTED_HEAD:head,ZNECT_NATIVE_OWNER_EXPECTED_TREE:tree,ZNECT_NATIVE_UPLOAD_REQUEST_ID:UPLOAD_REQUEST,ZNECT_NATIVE_UPLOAD_CONFIRMATION:"inactive_only",
+  ZNECT_NATIVE_UPLOAD_PROVIDER_RETRY_POLICY:UPLOAD_RETRY_POLICY,ZNECT_NATIVE_UPLOAD_ACCOUNT_ID:account,ZNECT_NATIVE_UPLOAD_DEPLOYED_AT:seen,
+  ZNECT_NATIVE_UPLOAD_REVIEWED_AT:reviewedAt,ZNECT_NATIVE_UPLOAD_EXPIRES_AT:expiresAt,ZNECT_NATIVE_UPLOAD_REVIEW_DIGEST:digest};
+ ensure(nativeInactiveReviewDigest({accountId:account,deploymentSeenAt:seen,reviewedAt,expiresAt,retryPolicy:UPLOAD_RETRY_POLICY,candidateHead:head,candidateTree:tree})===digest,"native_owner_upload_review_digest");
+ return derived;
+}
 function main(args){
- ensure(args.length===1&&["--preflight","--build-only"].includes(args[0]),"native_owner_mode_denied");
+ ensure(args.length===1&&["--preflight","--build-only","--upload-only"].includes(args[0]),"native_owner_mode_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
- const ctx=readGitContext(root,process.env);checkBuildContext(ctx);const engineeringPlan=verifyPins(root);
+ const guardEnv=nativeUploadGuardEnvironment(process.env,args[0]);
+ const ctx=readGitContext(root,guardEnv);checkBuildContext(ctx);const engineeringPlan=verifyPins(root);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
  if(args[0]==="--preflight"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:BASE,noCloudWrites:true}));return;}
+ const approval=args[0]==="--upload-only"?readNativeInactiveApproval(guardEnv,ctx):undefined;
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
@@ -291,20 +519,49 @@ function main(args){
  const runCheck=(bin,args,timeout,env=offlineEnv)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
  // Reproduce npm run local binary discovery without its failing launcher.
  const engineeringEnv={...offlineEnv,PATH:join(root,"node_modules",".bin")+":"+offlineEnv.PATH};
- runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known);
- console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");
+ if(!approval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
+ else console.log("NATIVE_OWNER_PRIOR_ENGINEERING_RECEIPT "+JSON.stringify(NATIVE_ACCEPTED_RECEIPT));
  const guard=runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],240000);
  if(!checkPassed(guard)){diagnosticEmit("FAILED",{phase:"guard",...safeCheckOutput(guard,"guard",known)});throw Error("native_owner_guard_check_failed");}
  console.log("NATIVE_OWNER_GUARD_CHECK_PASS");
  // Confirm checks did not change any tracked source before the credential-free build.
- const rechecked=readGitContext(root,process.env);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root);
+ const rechecked=readGitContext(root,guardEnv);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root);
  const run=spawnSync(executable,["versions","upload","--dry-run","--config",config,"--outdir",out,"--experimental-auto-create=false"],{cwd:root,encoding:"utf8",env:offlineEnv,stdio:["ignore","pipe","pipe"],timeout:120000,maxBuffer:2*1024*1024});
  if(!checkPassed(run)){diagnosticEmit("FAILED",{phase:"native_bundle",...safeCheckOutput(run,"native_bundle",known)});throw Error("native_owner_offline_bundle_failed");} // do not print raw stderr/stdout
  const entries=readdirSync(out).filter(n=>n!=="README.md");
  const files=entries.map(name=>{const f=join(out,name),st=lstatSync(f);ensure(st.isFile()&&!st.isSymbolicLink(),"native_owner_bundle_file");return {name,bytes:readFileSync(f)};});
- const receipt={...bundleReceipt(files,ctx),fullCheckPassed:true,guardCheckPassed:true};
- writeFileSync(join(stage,"receipt.json"),JSON.stringify({...receipt,cloudWrites:0,activationAuthorized:false},null,2)+"\n",{flag:"wx",mode:0o600});
- console.log("NATIVE_OWNER_BUILD_ONLY_RECEIPT "+JSON.stringify({...receipt,cloudWrites:0,activated:false}));
+ const receipt=bundleReceipt(files,ctx);
+ if(!approval){
+   const evidence={...receipt,fullCheckPassed:true,guardCheckPassed:true};
+   writeFileSync(join(stage,"receipt.json"),JSON.stringify({...evidence,cloudWrites:0,activationAuthorized:false},null,2)+"\n",{flag:"wx",mode:0o600});
+   console.log("NATIVE_OWNER_BUILD_ONLY_RECEIPT "+JSON.stringify({...evidence,cloudWrites:0,activated:false}));return;
+ }
+ // Only here, after the exact prior module digest is reproduced, can the
+ // upload mode use the existing managed Build auth. No production provider
+ // token or arbitrary environment key is handed to the native tool.
+ requireAcceptedNativeArtifact(receipt,ctx);
+ const checkedAgain=readGitContext(root,guardEnv);ensure(checkedAgain.head===ctx.head&&checkedAgain.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root);
+ verifyInactiveAuthorization(approval,ctx,Date.now());
+ // Upload only an independent regular-file copy of the exact accepted
+ // module. Do not hand Wrangler the earlier dry-run README or other files.
+ const canonicalStage=realpathSync(stage),uploadRoot=join(canonicalStage,"verified-upload"),uploadBundle=join(uploadRoot,"bundle");
+ mkdirSync(uploadRoot,{mode:0o700});mkdirSync(uploadBundle,{mode:0o700});
+ const modulePath=join(uploadBundle,NATIVE_ACCEPTED_RECEIPT.moduleName),uploadConfig=join(uploadRoot,"wrangler.native-owner-upload.json");
+ const uploadConfiguration=makeInactiveUploadConfig();
+ writeFileSync(modulePath,files[0].bytes,{flag:"wx",mode:0o600});
+ writeFileSync(uploadConfig,JSON.stringify(uploadConfiguration,null,2)+"\n",{flag:"wx",mode:0o600});
+ const verifyArtifact=()=>{
+   for(const p of [uploadRoot,uploadBundle])ensure(samePrivateDirectory(p,lstatSync(p)),"native_owner_upload_file_identity");
+   ensure(same(readdirSync(uploadBundle),[NATIVE_ACCEPTED_RECEIPT.moduleName]),"native_owner_upload_file_identity");
+   for(const p of [modulePath,uploadConfig]){const st=lstatSync(p);ensure(st.isFile()&&!st.isSymbolicLink()&&realpathSync(p)===p&&st.uid===process.getuid(),"native_owner_upload_file_identity");}
+   const bytes=readFileSync(modulePath);
+   return bytes.length===NATIVE_ACCEPTED_RECEIPT.moduleBytes&&hash(bytes)===NATIVE_ACCEPTED_RECEIPT.moduleSha256&&same(JSON.parse(readFileSync(uploadConfig,"utf8")),uploadConfiguration);
+ };
+ ensure(verifyArtifact()===true,"native_owner_upload_module_mismatch");
+ const authEnv=nativeUploadChildEnv(offlineEnv,process.env,approval);
+ const runWrangler=(args,write)=>spawnSync(executable,args,{cwd:root,encoding:"utf8",env:authEnv,stdio:["ignore","pipe","pipe"],timeout:write?120000:30000,maxBuffer:8*1024*1024});
+ const evidence=runNativeInactiveUpload({ctx,approval,receipt,config:uploadConfig,verifyArtifact,run:runWrangler});
+ writeFileSync(join(stage,"inactive-receipt.json"),JSON.stringify(evidence,null,2)+"\n",{flag:"wx",mode:0o600});
  });
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
