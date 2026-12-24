@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readCacheReports, cacheDiagnosticsSelfTest, readLegacySmokeReport, legacySmokeSelfTest, isLegacyNativeRun, readLegacyNativeReport, legacyNativeSelfTest } from "./cibridge-cache-diagnostics.mjs";
 const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
+const HEALTH_PROBE_REQUEST=Object.freeze({operation:"web_health_probe",request_id:"cibridge-web-health-probe-20261224-01",source_sha:RUNTIME});
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HASH=/^[0-9a-f]{64}$/;
@@ -91,6 +92,11 @@ async function coreReceiptSelfTest(){
 }
 
 function requestShape(q){
+ if(q?.operation==="web_health_probe"){
+  if(Object.keys(q).sort().join(",")!=="operation,request_id,source_sha"||
+     q.request_id!==HEALTH_PROBE_REQUEST.request_id||q.source_sha!==RUNTIME)throw Error("invalid_request");
+  return q;
+ }
  if(q?.operation==="web_cibridge_receipt"){
   if(Object.keys(q).sort().join(",")!==Object.keys(CENTRAL_REQUEST).sort().join(",")||!Object.entries(CENTRAL_REQUEST).every(([k,v])=>q[k]===v))throw Error("invalid_request");
   return q;
@@ -395,6 +401,14 @@ async function api31DetailSelfTest(){
  return "33/33";
 }
 
+async function inspectHealth(q,get){
+ const h=await get("/health",null);
+ const source=h?.configured_source_sha;
+ if(h?.status!=="ok"||typeof source!=="string"||! /^[a-f0-9]{40}$/i.test(source))throw Error("health_identity");
+ return {version:1,request_id:q.request_id,status:"ok",configured_source_sha:source.toLowerCase(),
+  product_version:typeof h.product_version==="string"?h.product_version:null,
+  legacy_backend:typeof h.legacy_backend==="string"?h.legacy_backend:null};
+}
 async function inspect(q,get,hash){
  requestShape(q);
  const health=await get("/health",null);
@@ -541,6 +555,13 @@ async function inspect(q,get,hash){
  return result;
 }
 async function selfTest(){
+ const healthFixture=await inspectHealth({...HEALTH_PROBE_REQUEST},async p=>{
+  assert.equal(p,"/health");
+  return {status:"ok",configured_source_sha:"f".repeat(40),product_version:"1.0.0",legacy_backend:"not_configured"};
+ });
+ assert.equal(healthFixture.configured_source_sha,"f".repeat(40));
+ assert.equal(healthFixture.product_version,"1.0.0");
+ assert.throws(()=>requestShape({...HEALTH_PROBE_REQUEST,extra:true}));
  const a="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",b="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",c="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
  const recipe="d".repeat(40),hash=v=>({[recipe]:"1".repeat(64),[b]:"2".repeat(64),[c]:"3".repeat(64)})[v]??"0".repeat(64);
  const q={operation:"web_job_read",request_id:"cibridge-web-read-20261204-073100",source_sha:RUNTIME,recipe_sha256:hash(recipe),workflow_sha256:hash(b),job_sha256:hash(c),not_before:"2026-12-04T05:00:00Z",not_after:"2026-12-04T05:20:00Z"};
@@ -640,8 +661,14 @@ try{
  else{
   if(process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_REPOSITORY!=="Znect-god/znect-all-plugins"||process.env.GITHUB_REF!=="refs/heads/ci-bridge-2.0"||process.env.GITHUB_EVENT_NAME!=="push"||process.env.GITHUB_RUN_ATTEMPT!=="1"||!/^[a-f0-9]{64}$/.test(process.env.LEGACY_WEB_ACCEPTANCE_TOKEN??""))throw Error("invalid_request");
   const q=requestShape(JSON.parse(readFileSync(".github/znect-cloudflare-request.json","utf8")));
-  const result=await inspect(q,get,v=>createHash("sha256").update(v).digest("hex"));
-  console.log("CIBRIDGE_WEB_RECEIPT "+JSON.stringify(result));
-  if((q.operation==="web_cibridge_receipt"&&result.central_receipt?.status!=="passed")||(!result.log_reads&&!result.artifact_reads))process.exitCode=1;
+  if(q.operation==="web_health_probe"){
+   lastStage="health";
+   const health=await inspectHealth(q,get);
+   console.log("CIBRIDGE_WEB_HEALTH "+JSON.stringify(health));
+  }else{
+   const result=await inspect(q,get,v=>createHash("sha256").update(v).digest("hex"));
+   console.log("CIBRIDGE_WEB_RECEIPT "+JSON.stringify(result));
+   if((q.operation==="web_cibridge_receipt"&&result.central_receipt?.status!=="passed")||(!result.log_reads&&!result.artifact_reads))process.exitCode=1;
+  }
  }
 }catch(e){console.error("CIBRIDGE_WEB_READ_FAILED "+safeCode(e)+" stage="+lastStage);process.exitCode=1;}
