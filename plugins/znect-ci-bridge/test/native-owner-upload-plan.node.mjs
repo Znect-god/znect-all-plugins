@@ -28,12 +28,12 @@ test("reviewed plans cannot activate, modify production config or run upload",()
 
 const buildEnv={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,ZNECT_NATIVE_OWNER_EXPECTED_HEAD:context.head,ZNECT_NATIVE_OWNER_EXPECTED_TREE:context.tree};
 const root="/checkout/plugins/znect-ci-bridge";
-function gitFixture({shallow=false,missing=false,badHead=false,badParent=false,badTree=false,outside=false,dirty=false,fetchFails=false,rewrite=false}={}){
+function gitFixture({shallow=false,missing=false,badHead=false,badParent=false,badTree=false,outside=false,dirty=false,fetchFails=false,rewrite=false,parent=BASE,parentTree=context.tree,wrongBaseTree=false}={}){
  const calls=[];let fetched=false;
  const run=(cwd,args,timeout)=>{calls.push({cwd,args,timeout});const ok=stdout=>({status:0,stdout});
   if(args[0]==="rev-parse"&&args[1]==="--show-toplevel")return ok("/checkout");
-  if(args[0]==="rev-parse"&&args[1]==="--verify")return ok(args[2]==="HEAD"?(badHead?"f".repeat(40):context.head):(badTree?"f".repeat(40):context.tree));
-  if(args[0]==="cat-file"&&args[1]==="-p")return ok("tree "+context.tree+"\nparent "+(badParent?"f".repeat(40):BASE)+"\nauthor Fixture <fixture@example.invalid> 1 +0000\n\nfixture");
+  if(args[0]==="rev-parse"&&args[1]==="--verify")return ok(args[2]===parent+"^{tree}"?(wrongBaseTree?"f".repeat(40):parentTree):args[2]==="HEAD"?(badHead?"f".repeat(40):context.head):(badTree?"f".repeat(40):context.tree));
+  if(args[0]==="cat-file"&&args[1]==="-p")return ok("tree "+context.tree+"\nparent "+(badParent?"f".repeat(40):parent)+"\nauthor Fixture <fixture@example.invalid> 1 +0000\n\nfixture");
   if(args[0]==="rev-parse"&&args[1]==="--is-shallow-repository")return ok(shallow?"true":"false");
   if(args[0]==="cat-file"&&args[1]==="-e")return {status:missing&&!fetched?128:0,stdout:""};
   if(args[0]==="merge-base")return {status:missing&&!fetched?1:0,stdout:""};
@@ -299,4 +299,55 @@ test("compact inactive descriptor stays under 400 command characters and preserv
  assert.throws(()=>read(e,context,inactiveNow+300000),/review_expired/);
  assert.throws(()=>make({...values,retryPolicy:"strict_single_post"}),/provider_retry_not_accepted/);
  assert.throws(()=>make({...values,deploymentId:inactiveDeployment}),/review_deployment_identity/);
+});
+
+const ENROLLED_BASE="22db05d85b1de6d0f4543eb2c06ad0ce1ac1b0a2", ENROLLED_TREE="ac08b5ce643a46d9a48e11ec270373da30529c73";
+const enrolledCtx={...context,parent:ENROLLED_BASE,baseTree:ENROLLED_TREE};
+
+test("enrolled build-only profile pins exact reviewed parent/tree and rejects prior upload context",()=>{
+ const check=need("checkBuildContext"),profile=need("nativeBuildProfile")("enrolled");
+ assert.equal(profile.base,ENROLLED_BASE);assert.equal(profile.baseTree,ENROLLED_TREE);
+ assert.equal(profile.blobs["src/configured-relay.ts"],"769bf5998e2336eb8ae4f0afe7a31830a0e906ea");
+ assert.equal(profile.blobs["test/owner-relay-control-storage.node.mjs"],"415972efce1e094839c77086282f2f55d1d3907f");
+ assert.equal(profile.blobs["test/owner-relay-mailbox.node.mjs"],"3ae28dca3a9281689ee03551ec73b97fba06b77d");
+ assert.equal(profile.blobs["test/owner-relay-network-budget.node.mjs"],"259aed2c2c26e71266ee5a09e8c2ff9d523d4b08");
+ assert.equal(profile.blobs["package-lock.json"],"46be5d17752d8de8b5ea8bd2956902a8b7f976c2");
+ assert.equal(Object.keys(profile.blobs).length,31);
+ assert.equal(Object.isFrozen(profile),true);assert.equal(Object.isFrozen(profile.blobs),true);
+ assert.equal(check(enrolledCtx,"enrolled"),context.head);assert.equal(check(context),context.head);
+ assert.throws(()=>check(enrolledCtx),/native_owner_context/);
+ assert.throws(()=>check(context,"enrolled"),/native_owner_context/);
+ assert.throws(()=>check({...enrolledCtx,baseTree:"f".repeat(40)},"enrolled"),/native_owner_context/);
+ assert.throws(()=>check({...enrolledCtx,changedPaths:[...changes,"src/index.ts"]},"enrolled"),/native_owner_source_drift/);
+ assert.throws(()=>check(enrolledCtx,{}),/native_owner_build_profile/);
+ const fresh=need("bundleReceipt")([{name:"native-owner-worker.js",bytes:Buffer.alloc(100_001)}],enrolledCtx,"enrolled");
+ assert.equal(fresh.reviewedBase,ENROLLED_BASE);assert.equal(fresh.reviewedBaseTree,ENROLLED_TREE);assert.equal(fresh.priorEngineeringRun,null);assert.equal(fresh.buildProfile,"enrolled");
+ assert.throws(()=>need("reviewUploadPlan")(proof,fresh,enrolledCtx,now),/native_owner_context/);
+ assert.throws(()=>need("requireAcceptedNativeArtifact")(fresh,enrolledCtx),/native_owner_context/);
+ assert.throws(()=>need("readNativeInactiveApproval")(buildEnv,enrolledCtx,now),/native_owner_context/);
+});
+
+test("enrolled checkout verifies exact parent object tree and only controller modifications; no wrong-parent fetch",()=>{
+ const f=need("inspectNativeCheckout"),opts={parent:ENROLLED_BASE,parentTree:ENROLLED_TREE};
+ const good=gitFixture({...opts,shallow:true,missing:true}),r=f(root,buildEnv,good.run,"enrolled");
+ assert.equal(r.parent,ENROLLED_BASE);assert.equal(r.baseTree,ENROLLED_TREE);assert.equal(r.shallowRecovered,true);
+ assert.equal(good.calls.filter(x=>x.args.includes("fetch")).length,1);
+ for(const bad of [{wrongBaseTree:true},{badParent:true},{outside:true},{dirty:true}]){const x=gitFixture({...opts,...bad});assert.throws(()=>f(root,buildEnv,x.run,"enrolled"));assert.equal(x.calls.filter(c=>c.args.includes("fetch")).length,0);}
+ const stale=gitFixture({shallow:true,missing:true});assert.throws(()=>f(root,buildEnv,stale.run,"enrolled"),/native_owner_git_parent_mismatch/);assert.equal(stale.calls.filter(c=>c.args.includes("fetch")).length,0);
+});
+
+test("enrolled engineering plan retains all four exact checks and runs three new native suites within same deadline",()=>{
+ const scripts={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs test/relay-product-identity.node.mjs test/configured-relay-product.node.mjs test/sealed-relay.node.mjs test/sealed-relay-v2.node.mjs test/run-report-client.node.mjs","test:repair":"node --test test/repair-contribution.node.mjs",check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
+ const manifest={scripts},lock={packages:{"node_modules/typescript":{version:"5.9.3",bin:{tsc:"bin/tsc"}},"node_modules/vitest":{version:"5.1.0",bin:{vitest:"vitest.mjs"}}}};
+ const plan=need("pinnedEngineeringPlan")(manifest,lock,"enrolled"),legacy=need("pinnedEngineeringPlan")(manifest,lock);
+ assert.deepEqual({...plan,"test:enrollment":undefined},{...legacy,"test:enrollment":undefined});
+ assert.deepEqual(plan["test:enrollment"],["--experimental-transform-types","--test","test/owner-relay-control-storage.node.mjs","test/owner-relay-mailbox.node.mjs","test/owner-relay-network-budget.node.mjs"]);
+ const calls=[],events=[];let tick=2000;
+ const run=(phase,timeout)=>{calls.push({phase,timeout});tick+=2000;return {status:0,stdout:"NEVER_SHOW_SECRET",stderr:""};};
+ assert.equal(need("runEngineeringChecks")(run,new Set(),(kind,data)=>events.push({kind,data}),()=>tick,"enrolled"),true);
+ assert.deepEqual(calls.map(x=>x.phase),["typecheck","test","test:relay","test:repair","test:enrollment"]);
+ assert.equal(calls.at(-1).timeout,232000);assert.equal(events.length,5);assert.ok(!JSON.stringify(events).includes("NEVER_SHOW_SECRET"));
+ const failed=[];tick=2000;
+ assert.throws(()=>need("runEngineeringChecks")((phase,timeout)=>phase==="test:enrollment"?{status:1,stdout:"not ok 3 - NEVER_SHOW_SECRET",stderr:"ERR_TEST_FAILURE"}:run(phase,timeout),new Set(),(kind,data)=>failed.push({kind,data}),()=>tick,"enrolled"),/native_owner_full_check_failed/);
+ assert.deepEqual(failed.at(-1).data.tap,[3]);assert.ok(!JSON.stringify(failed).includes("NEVER_SHOW_SECRET"));
 });

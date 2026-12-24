@@ -30,7 +30,45 @@ const BLOBS={
  "test/configured-relay-product.node.mjs":"92bb2980b85b3aae47774f83b337fca814ddc83f",
  "test/sealed-relay-v2.node.mjs":"411b6dbb68d5ca19c0cba514345d8e8b7050fc38",
 };
+// The previous one-shot upload controller stays frozen. This distinct profile
+// permits only dry-run of a reviewed product base and its controller/test/map
+// direct child, never the prior upload receipt or authorization.
+const ENROLLED_BASE="22db05d85b1de6d0f4543eb2c06ad0ce1ac1b0a2", ENROLLED_BASE_TREE="ac08b5ce643a46d9a48e11ec270373da30529c73";
+const ENROLLED_BLOBS=Object.freeze({
+ ...BLOBS,
+ "scripts/sealed-relay.mjs":"36f0ddbdfa2f0642e736b8dabcfe346430fac88a",
+ "scripts/configured-relay.mjs":"08ab8b8bc9ddc74cec206d3523b4b6067f18e503",
+ "test/sealed-relay.node.mjs":"57d7b6ec4df91eab58bae65d31c4d4d7e1c32fc3",
+ "scripts/owner-relay-control-storage.mjs":"662436c2f62fa6325c62eadb7f74fb11aa3c394f",
+ "scripts/owner-relay-control-storage.d.mts":"f13c8c5bebefaa08d4fc8415c4e384751d201a93",
+ "test/owner-relay-control-storage.node.mjs":"415972efce1e094839c77086282f2f55d1d3907f",
+ "src/events.ts":"8c8b60ec8a6221ab0a4dcc4260c6fd5c6593827d",
+ "scripts/stage-edition.mjs":"81ebba7513feff08374e52f97206cb1e194bdc28",
+ "scripts/configured-relay.d.mts":"41c120e4f0a57edaad082766d14c1d654aefa978",
+ "scripts/sealed-relay-v2.mjs":"8b9524b0b2ab3e807b75d4b9ceb8da192bea8bf1",
+ "test/sealed-relay-v2.node.mjs":"c7bc683be3acc94bbe563d03852d933998227576",
+ "scripts/owner-relay-enrollment-scheduler.mjs":"11c09fc7e2cb8955dddc8fcbf7070a18b6248a24",
+ "src/network-budget.ts":"9ae8a6e3428bb476a324333ace755762257f9d95",
+ "src/configured-relay.ts":"769bf5998e2336eb8ae4f0afe7a31830a0e906ea",
+ "scripts/owner-relay-enrollment-scheduler.d.mts":"7408ed8c47e0813c15bc31b5bd7f470804f3e7cc",
+ "scripts/owner-relay-mailbox.mjs":"a2e18ad5b7d4f9640b2e79f1d87c53a548dcfa40",
+ "scripts/owner-relay-mailbox.d.mts":"631c5dc0364d72e7f8c70a8501887727c4003f99",
+ "scripts/owner-relay-terminal-selection.mjs":"a3f01180151a8afeeaa5a19587e4f03545819e23",
+ "scripts/owner-relay-terminal-selection.d.mts":"49bd12d5cd405985117ac99d6b06e09f17017e58",
+ "test/owner-relay-mailbox.node.mjs":"3ae28dca3a9281689ee03551ec73b97fba06b77d",
+ "test/owner-relay-network-budget.node.mjs":"259aed2c2c26e71266ee5a09e8c2ff9d523d4b08",
+ "test/network-budget.test.ts":"095c4bbc9abc4d95df8a2f8654ddf030da04aa43",
+ "test/configured-relay-runtime.test.ts":"48a1e9d2bb4d5a6b9509e83cdc6ca90d2f88ee1d",
+ "README_FOR_AI.md":"faacc6f8ed516b0ee19bc58ac8fd986f17928dd7",
+ "documentation/CONFIGURED_RELAY.md":"716dbb87ab7cee2fc6882142cda65859d72e6d36",
+});
 const ensure=(ok,code)=>{if(!ok)throw Error(code);};
+const LEGACY_PROFILE=Object.freeze({base:BASE,baseTree:null,blobs:Object.freeze(BLOBS),priorEngineeringRun:PRIOR_ENGINEERING});
+const ENROLLED_PROFILE=Object.freeze({base:ENROLLED_BASE,baseTree:ENROLLED_BASE_TREE,blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
+export function nativeBuildProfile(profile="legacy"){
+ ensure(profile==="legacy"||profile==="enrolled","native_owner_build_profile");
+ return profile==="legacy"?LEGACY_PROFILE:ENROLLED_PROFILE;
+}
 const sha40=/^[a-f0-9]{40}$/,sha64=/^[a-f0-9]{64}$/;
 const hash=(bytes)=>createHash("sha256").update(bytes).digest("hex");
 const gitBlob=bytes=>createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
@@ -40,9 +78,10 @@ const same=(a,b)=>JSON.stringify(canon(a))===JSON.stringify(canon(b));
 function checkExpected({ci,branch,buildSha,expectedHead,expectedTree}){
  ensure(ci==="1"&&branch==="ci-bridge-2.0"&&sha40.test(buildSha||"")&&sha40.test(expectedHead||"")&&sha40.test(expectedTree||"")&&buildSha===expectedHead,"native_owner_expected_pins");
 }
-export function checkBuildContext(x) {
+export function checkBuildContext(x,profile="legacy") {
+ const reviewed=nativeBuildProfile(profile);
  ensure(x&&typeof x==="object","native_owner_context");checkExpected(x);
- ensure(x.head===x.expectedHead&&x.tree===x.expectedTree&&x.parent===BASE&&x.baseIsAncestor===true&&x.trackedClean===true,"native_owner_context");
+ ensure(x.head===x.expectedHead&&x.tree===x.expectedTree&&x.parent===reviewed.base&&(reviewed.baseTree===null||x.baseTree===reviewed.baseTree)&&x.baseIsAncestor===true&&x.trackedClean===true,"native_owner_context");
  ensure(Array.isArray(x.changedPaths)&&new Set(x.changedPaths).size===x.changedPaths.length&&same([...x.changedPaths].sort(),[...ALLOWED].sort()),"native_owner_source_drift");
  return x.head;
 }
@@ -50,7 +89,8 @@ export function checkBuildContext(x) {
 // Git reads emit only fixed local stage codes on errors. A missing direct parent
 // in a demonstrably shallow public checkout permits one credential-free fetch
 // of the exact reviewed candidate, never a branch move or a blind retry.
-export function inspectNativeCheckout(root,env,runGit){
+export function inspectNativeCheckout(root,env,runGit,profile="legacy"){
+ const reviewed=nativeBuildProfile(profile),base=reviewed.base;
  const pin={ci:env.WORKERS_CI,branch:env.WORKERS_CI_BRANCH,buildSha:env.WORKERS_CI_COMMIT_SHA,expectedHead:env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD,expectedTree:env.ZNECT_NATIVE_OWNER_EXPECTED_TREE};
  checkExpected(pin);
  const call=(code,cwd,args,optional=false,timeout=5000)=>{
@@ -68,14 +108,14 @@ export function inspectNativeCheckout(root,env,runGit){
    const raw=call("native_owner_git_commit",repoRoot,["cat-file","-p",head]).stdout,headerEnd=raw.indexOf("\n\n");
    ensure(headerEnd>=0,"native_owner_git_commit_header");
    const header=raw.slice(0,headerEnd).split("\n"),parents=header.filter(l=>l.startsWith("parent ")),trees=header.filter(l=>l.startsWith("tree "));
-   ensure(parents.length===1&&parents[0]==="parent "+BASE&&trees.length===1&&trees[0]==="tree "+tree,"native_owner_git_parent_mismatch");
-   return {head,tree,parent:BASE};
+   ensure(parents.length===1&&parents[0]==="parent "+base&&trees.length===1&&trees[0]==="tree "+tree,"native_owner_git_parent_mismatch");
+   return {head,tree,parent:base};
  };
  const before=identity();
  const shallow=get("native_owner_git_shallow_probe",repoRoot,["rev-parse","--is-shallow-repository"]);
  ensure(shallow==="true"||shallow==="false","native_owner_git_shallow_probe");
- const hasBase=()=>call("native_owner_git_base_probe",repoRoot,["cat-file","-e",BASE+"^{commit}"],true).status===0;
- const ancestor=()=>call("native_owner_git_ancestry",repoRoot,["merge-base","--is-ancestor",BASE,before.head],true).status===0;
+ const hasBase=()=>call("native_owner_git_base_probe",repoRoot,["cat-file","-e",base+"^{commit}"],true).status===0;
+ const ancestor=()=>call("native_owner_git_ancestry",repoRoot,["merge-base","--is-ancestor",base,before.head],true).status===0;
  let shallowRecovered=false;
  if(!hasBase()||!ancestor()){
    ensure(shallow==="true","native_owner_git_base_unavailable");
@@ -86,13 +126,15 @@ export function inspectNativeCheckout(root,env,runGit){
    call("native_owner_git_shallow_fetch_failed",repoRoot,["-c","protocol.allow=never","-c","protocol.https.allow=always","-c","credential.helper=","-c","http.extraHeader=","-c","http.followRedirects=false","-c","http.sslVerify=true","fetch","--depth=2","--no-tags","--no-recurse-submodules","--no-write-fetch-head","--no-auto-gc",PUBLIC_REPO,before.head],false,90000);
    ensure(hasBase()&&ancestor(),"native_owner_git_shallow_base_unavailable");shallowRecovered=true;
  }
+ const baseTree=reviewed.baseTree===null?null:get("native_owner_git_base_tree",repoRoot,["rev-parse","--verify",base+"^{tree}"]);
+ ensure(baseTree===reviewed.baseTree,"native_owner_git_base_tree_mismatch");
  const status=call("native_owner_git_status",repoRoot,["status","--porcelain","--untracked-files=no"]).stdout;
- const diff=call("native_owner_git_diff",repoRoot,["diff","--name-status","-z","--no-renames",BASE,before.head,"--"]).stdout;
+ const diff=call("native_owner_git_diff",repoRoot,["diff","--name-status","-z","--no-renames",base,before.head,"--"]).stdout;
  const fields=diff.split("\0");ensure(fields.pop()===""&&fields.length%2===0,"native_owner_git_diff_format");
  const paths=[];for(let i=0;i<fields.length;i+=2){ensure(fields[i]==="M"&&fields[i+1].startsWith(ROOT_PREFIX),"native_owner_source_drift");paths.push(fields[i+1].slice(ROOT_PREFIX.length));}
  const after=identity();ensure(same(before,after),"native_owner_git_checkout_drift");
- const ctx={...pin,...after,baseIsAncestor:true,trackedClean:status.trim()==="",changedPaths:paths,shallowRecovered};
- checkBuildContext(ctx);return ctx;
+ const ctx={...pin,...after,...(baseTree===null?{}:{baseTree}),baseIsAncestor:true,trackedClean:status.trim()==="",changedPaths:paths,shallowRecovered};
+ checkBuildContext(ctx,profile);return ctx;
 }
 // Canonical Combined config deliberately not reused: it chooses index.ts and
 // proposes SETUP_STORE/v2. The existing native owner has only EVENT_STORE and
@@ -102,12 +144,12 @@ export function makeBuildConfig(){
  return {name:WORKER,main:"../src/native-owner-worker.ts",compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],keep_vars:true,upload_source_maps:false,durable_objects:{bindings:[{name:"EVENT_STORE",class_name:"BuildEventStore"}]},ratelimits:[{name:"MCP_RATE_LIMITER",namespace_id:"2026111101",simple:{limit:60,period:60}}]};
 }
 
-export function bundleReceipt(files,ctx){
- checkBuildContext(ctx);
+export function bundleReceipt(files,ctx,profile="legacy"){
+ const reviewed=nativeBuildProfile(profile);checkBuildContext(ctx,profile);
  ensure(Array.isArray(files)&&files.length===1,"native_owner_module_inventory");
  const f=files[0];
  ensure(f&&["native-owner-worker.js","index.js"].includes(f.name)&&Buffer.isBuffer(f.bytes)&&f.bytes.length>100000&&f.bytes.length<=12*1024*1024,"native_owner_module_invalid");
- return {sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:BASE,priorEngineeringRun:PRIOR_ENGINEERING,moduleSha256:hash(f.bytes),moduleBytes:f.bytes.length,moduleName:f.name};
+ return {sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:reviewed.base,priorEngineeringRun:reviewed.priorEngineeringRun,...(reviewed.baseTree===null?{}:{reviewedBaseTree:reviewed.baseTree,buildProfile:profile}),moduleSha256:hash(f.bytes),moduleBytes:f.bytes.length,moduleName:f.name};
 }
 const EXPECTED_BINDINGS=[
  {name:"EVENT_STORE",type:"durable_object_namespace",className:"BuildEventStore",namespaceId:"25b71bc4e4a94fc7b503b8a396821a0e"},
@@ -140,12 +182,14 @@ export function reviewUploadPlan(p,r,ctx,now) {
 // using their equivalent locked Node entry points. No shell or npm launcher.
 const RELAY_TESTS=["test/private-report-relay.node.mjs","test/private-pilot-scheduler.node.mjs","test/configured-relay.node.mjs","test/relay-product-identity.node.mjs","test/configured-relay-product.node.mjs","test/sealed-relay.node.mjs","test/sealed-relay-v2.node.mjs","test/run-report-client.node.mjs"];
 const REPAIR_TESTS=["test/repair-contribution.node.mjs"];
-export function pinnedEngineeringPlan(manifest,lock){
+const ENROLLED_TESTS=["test/owner-relay-control-storage.node.mjs","test/owner-relay-mailbox.node.mjs","test/owner-relay-network-budget.node.mjs"];
+export function pinnedEngineeringPlan(manifest,lock,profile="legacy"){
+ nativeBuildProfile(profile);
  const scripts=manifest?.scripts,packages=lock?.packages;
  const expected={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test "+RELAY_TESTS.join(" "),"test:repair":"node --test "+REPAIR_TESTS.join(" "),check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
  ensure(scripts&&Object.entries(expected).every(([name,script])=>scripts[name]===script&&!Object.hasOwn(scripts,"pre"+name)&&!Object.hasOwn(scripts,"post"+name)),"native_owner_engineering_scripts_drift");
  ensure(packages?.["node_modules/typescript"]?.version===PIN.typescript&&packages?.["node_modules/typescript"]?.bin?.tsc==="bin/tsc"&&packages?.["node_modules/vitest"]?.version===PIN.vitest&&packages?.["node_modules/vitest"]?.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
- return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS]};
+ return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile==="enrolled"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{})};
 }
 // npm lockfile bin metadata omits the upstream leading "./". The exact
 // pinned upstream package manifests use it. Admit only those two literal
@@ -171,22 +215,23 @@ export function verifyInstalledEngineeringBin(root,name,installed){
  ensure(fileReal===join(pkgReal,expected.bin)&&fileStat.isFile()&&!fileStat.isSymbolicLink(),prefix+"entry_path");
  return true;
 }
-function readReviewed(root,path){
- const b=readFileSync(join(root,path));ensure(gitBlob(b)===BLOBS[path],"native_owner_reviewed_blob_drift");return b;
+function readReviewed(root,path,blobs){
+ const b=readFileSync(join(root,path));ensure(gitBlob(b)===blobs[path],"native_owner_reviewed_blob_drift");return b;
 }
-function verifyPins(root){
- for(const path of Object.keys(BLOBS))readReviewed(root,path);
- const m=JSON.parse(readReviewed(root,"package.json")), l=JSON.parse(readReviewed(root,"package-lock.json")), p=l.packages;
+function verifyPins(root,profile="legacy"){
+ const blobs=nativeBuildProfile(profile).blobs;
+ for(const path of Object.keys(blobs))readReviewed(root,path,blobs);
+ const m=JSON.parse(readReviewed(root,"package.json",blobs)), l=JSON.parse(readReviewed(root,"package-lock.json",blobs)), p=l.packages;
  ensure(["wrangler","typescript","vitest"].every(name=>m.devDependencies?.[name]===PIN[name]&&p?.[""]?.devDependencies?.[name]===PIN[name])&&Object.entries(PIN).every(([n,v])=>p?.["node_modules/"+n]?.version===v)&&p?.["node_modules/wrangler"]?.dependencies?.workerd===PIN.workerd&&p?.["node_modules/wrangler"]?.dependencies?.miniflare===PIN.miniflare,"native_owner_lock_drift");
- return pinnedEngineeringPlan(m,l);
+ return pinnedEngineeringPlan(m,l,profile);
 }
-function readGitContext(root,env){
+function readGitContext(root,env,profile="legacy"){
  const gitEnv={PATH:env.PATH||"/usr/bin:/bin",LANG:"C",GIT_TERMINAL_PROMPT:"0",GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",GIT_OPTIONAL_LOCKS:"0",GIT_ALLOW_PROTOCOL:"https"};
  return inspectNativeCheckout(root,env,(cwd,args,timeout)=>{
    const r=spawnSync("git",args,{cwd,encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout,maxBuffer:2*1024*1024,env:gitEnv});
    if(r.error)throw Error("git_process_failure");
    return {status:r.status,stdout:r.stdout||""};
- });
+ },profile);
 }
 export function classifyCheckOutput(raw,phase,known){
  // Only extract fixed categories, numeric identifiers and paths already known
@@ -206,7 +251,7 @@ export function classifyCheckOutput(raw,phase,known){
       const m=l.match(/^\s*FAIL\s+([A-Za-z0-9_./-]+)(?:\s|$)/);
       if(m&&known.has(m[1])&&!files.includes(m[1]))files.push(m[1]);
    }
-   if((phase==="test:relay"||phase==="test:repair"||phase==="guard")&&tap.length<limit){
+   if((phase==="test:relay"||phase==="test:repair"||phase==="test:enrollment"||phase==="guard")&&tap.length<limit){
       const m=l.match(/^not ok ([1-9]\d{0,6})(?:\s|$)/);
       if(m&&!tap.includes(Number(m[1])))tap.push(Number(m[1]));
    }
@@ -219,11 +264,11 @@ function checkProcessStatus(r){
 const checkPassed=r=>!!r&&!r.error&&r.status===0;
 const safeCheckOutput=(r,phase,known)=>({...checkProcessStatus(r),stdout_chars:typeof r?.stdout==="string"?r.stdout.length:0,stderr_chars:typeof r?.stderr==="string"?r.stderr.length:0,...classifyCheckOutput((r?.stdout||"")+"\n"+(r?.stderr||""),phase,known)});
 const diagnosticEmit=(kind,data)=>console.log("NATIVE_OWNER_DIAG_"+kind+" "+JSON.stringify(data));
-// Exact package.json check is four sequential npm scripts. Preserve its total
-// 240-second deadline and stop at the first failure, now with safe evidence.
-export function runEngineeringChecks(run,known,emit=diagnosticEmit,now=Date.now){
- const deadline=now()+240000;
- for(const phase of ["typecheck","test","test:relay","test:repair"]){
+// Exact package.json check remains four sequential scripts. The enrolled dry-run
+// adds its concrete native suites under the same deadline; no phase is skipped.
+export function runEngineeringChecks(run,known,emit=diagnosticEmit,now=Date.now,profile="legacy"){
+ nativeBuildProfile(profile);const deadline=now()+240000;
+ for(const phase of ["typecheck","test","test:relay","test:repair",...(profile==="enrolled"?["test:enrollment"]:[])]){
   const remaining=deadline-now();
   if(remaining<=0){emit("FAILED",{phase,error:"ETIMEDOUT"});throw Error("native_owner_full_check_failed");}
   const start=now();let r;
@@ -492,14 +537,18 @@ export function nativeUploadGuardEnvironment(env,mode){
  return derived;
 }
 function main(args){
- ensure(args.length===1&&["--preflight","--build-only","--upload-only"].includes(args[0]),"native_owner_mode_denied");
+ ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled"].includes(args[0]),"native_owner_mode_denied");
+ const profile=["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
+ const reviewed=nativeBuildProfile(profile);
+ // The new profile is deliberately read-only and cannot accept old upload authorization.
+ if(profile==="enrolled")ensure(process.env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&compactFields.slice(2).every(k=>process.env[k]===undefined),"native_owner_enrolled_upload_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
  const guardEnv=nativeUploadGuardEnvironment(process.env,args[0]);
- const ctx=readGitContext(root,guardEnv);checkBuildContext(ctx);const engineeringPlan=verifyPins(root);
+ const ctx=readGitContext(root,guardEnv,profile);checkBuildContext(ctx,profile);const engineeringPlan=verifyPins(root,profile);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
- if(args[0]==="--preflight"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:BASE,noCloudWrites:true}));return;}
+ if(args[0]==="--preflight"||args[0]==="--preflight-enrolled"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:reviewed.base,...(reviewed.baseTree===null?{}:{reviewedBaseTree:reviewed.baseTree,buildProfile:profile}),noCloudWrites:true}));return;}
  const approval=args[0]==="--upload-only"?readNativeInactiveApproval(guardEnv,ctx):undefined;
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
@@ -519,23 +568,24 @@ function main(args){
  const runCheck=(bin,args,timeout,env=offlineEnv)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
  // Reproduce npm run local binary discovery without its failing launcher.
  const engineeringEnv={...offlineEnv,PATH:join(root,"node_modules",".bin")+":"+offlineEnv.PATH};
- if(!approval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
+ if(!approval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known,diagnosticEmit,Date.now,profile);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
  else console.log("NATIVE_OWNER_PRIOR_ENGINEERING_RECEIPT "+JSON.stringify(NATIVE_ACCEPTED_RECEIPT));
  const guard=runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],240000);
  if(!checkPassed(guard)){diagnosticEmit("FAILED",{phase:"guard",...safeCheckOutput(guard,"guard",known)});throw Error("native_owner_guard_check_failed");}
  console.log("NATIVE_OWNER_GUARD_CHECK_PASS");
  // Confirm checks did not change any tracked source before the credential-free build.
- const rechecked=readGitContext(root,guardEnv);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root);
+ const rechecked=readGitContext(root,guardEnv,profile);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root,profile);
  const run=spawnSync(executable,["versions","upload","--dry-run","--config",config,"--outdir",out,"--experimental-auto-create=false"],{cwd:root,encoding:"utf8",env:offlineEnv,stdio:["ignore","pipe","pipe"],timeout:120000,maxBuffer:2*1024*1024});
  if(!checkPassed(run)){diagnosticEmit("FAILED",{phase:"native_bundle",...safeCheckOutput(run,"native_bundle",known)});throw Error("native_owner_offline_bundle_failed");} // do not print raw stderr/stdout
  const entries=readdirSync(out).filter(n=>n!=="README.md");
  const files=entries.map(name=>{const f=join(out,name),st=lstatSync(f);ensure(st.isFile()&&!st.isSymbolicLink(),"native_owner_bundle_file");return {name,bytes:readFileSync(f)};});
- const receipt=bundleReceipt(files,ctx);
+ const receipt=bundleReceipt(files,ctx,profile);
  if(!approval){
    const evidence={...receipt,fullCheckPassed:true,guardCheckPassed:true};
    writeFileSync(join(stage,"receipt.json"),JSON.stringify({...evidence,cloudWrites:0,activationAuthorized:false},null,2)+"\n",{flag:"wx",mode:0o600});
    console.log("NATIVE_OWNER_BUILD_ONLY_RECEIPT "+JSON.stringify({...evidence,cloudWrites:0,activated:false}));return;
  }
+ ensure(profile==="legacy","native_owner_enrolled_upload_denied");
  // Only here, after the exact prior module digest is reproduced, can the
  // upload mode use the existing managed Build auth. No production provider
  // token or arbitrary environment key is handed to the native tool.
