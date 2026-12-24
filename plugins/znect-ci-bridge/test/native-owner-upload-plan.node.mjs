@@ -301,7 +301,7 @@ test("compact inactive descriptor stays under 400 command characters and preserv
  assert.throws(()=>make({...values,deploymentId:inactiveDeployment}),/review_deployment_identity/);
 });
 
-const ENROLLED_BASE="22db05d85b1de6d0f4543eb2c06ad0ce1ac1b0a2", ENROLLED_TREE="ac08b5ce643a46d9a48e11ec270373da30529c73";
+const ENROLLED_BASE="ae3b21feac787f6c868128df130b563f5a2ad36a", ENROLLED_TREE="f811d1027d21a71f08cb9670823a838aa307bebf";
 const enrolledCtx={...context,parent:ENROLLED_BASE,baseTree:ENROLLED_TREE};
 
 test("enrolled build-only profile pins exact reviewed parent/tree and rejects prior upload context",()=>{
@@ -312,7 +312,11 @@ test("enrolled build-only profile pins exact reviewed parent/tree and rejects pr
  assert.equal(profile.blobs["test/owner-relay-mailbox.node.mjs"],"3ae28dca3a9281689ee03551ec73b97fba06b77d");
  assert.equal(profile.blobs["test/owner-relay-network-budget.node.mjs"],"259aed2c2c26e71266ee5a09e8c2ff9d523d4b08");
  assert.equal(profile.blobs["package-lock.json"],"46be5d17752d8de8b5ea8bd2956902a8b7f976c2");
- assert.equal(Object.keys(profile.blobs).length,31);
+ assert.equal(profile.blobs["README_FOR_AI.md"],"faacc6f8ed516b0ee19bc58ac8fd986f17928dd7");
+ assert.equal(profile.blobs["documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md"],profile.blobs["README_FOR_AI.md"]);
+ assert.equal(profile.blobs["templates/znect-ai/README_FOR_AI.md"],"ca20e4fee747296a1d5490143a576590c0fd5639");
+ assert.equal(profile.blobs["src/ai-tutor.ts"],"90c491a1a72b7026f0f7f996840cf0904a004975");
+ assert.equal(Object.keys(profile.blobs).length,34);
  assert.equal(Object.isFrozen(profile),true);assert.equal(Object.isFrozen(profile.blobs),true);
  assert.equal(check(enrolledCtx,"enrolled"),context.head);assert.equal(check(context),context.head);
  assert.throws(()=>check(enrolledCtx),/native_owner_context/);

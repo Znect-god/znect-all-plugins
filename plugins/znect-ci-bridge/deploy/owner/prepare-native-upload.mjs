@@ -33,7 +33,7 @@ const BLOBS={
 // The previous one-shot upload controller stays frozen. This distinct profile
 // permits only dry-run of a reviewed product base and its controller/test/map
 // direct child, never the prior upload receipt or authorization.
-const ENROLLED_BASE="22db05d85b1de6d0f4543eb2c06ad0ce1ac1b0a2", ENROLLED_BASE_TREE="ac08b5ce643a46d9a48e11ec270373da30529c73";
+const ENROLLED_BASE="ae3b21feac787f6c868128df130b563f5a2ad36a", ENROLLED_BASE_TREE="f811d1027d21a71f08cb9670823a838aa307bebf";
 const ENROLLED_BLOBS=Object.freeze({
  ...BLOBS,
  "scripts/sealed-relay.mjs":"36f0ddbdfa2f0642e736b8dabcfe346430fac88a",
@@ -60,6 +60,9 @@ const ENROLLED_BLOBS=Object.freeze({
  "test/network-budget.test.ts":"095c4bbc9abc4d95df8a2f8654ddf030da04aa43",
  "test/configured-relay-runtime.test.ts":"48a1e9d2bb4d5a6b9509e83cdc6ca90d2f88ee1d",
  "README_FOR_AI.md":"faacc6f8ed516b0ee19bc58ac8fd986f17928dd7",
+ "documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md":"faacc6f8ed516b0ee19bc58ac8fd986f17928dd7",
+ "templates/znect-ai/README_FOR_AI.md":"ca20e4fee747296a1d5490143a576590c0fd5639",
+ "src/ai-tutor.ts":"90c491a1a72b7026f0f7f996840cf0904a004975",
  "documentation/CONFIGURED_RELAY.md":"716dbb87ab7cee2fc6882142cda65859d72e6d36",
 });
 const ensure=(ok,code)=>{if(!ok)throw Error(code);};
