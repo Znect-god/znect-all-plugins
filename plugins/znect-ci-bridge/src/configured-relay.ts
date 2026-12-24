@@ -12,6 +12,8 @@ export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_RELAY_POLICY?:string;
   // Separate operator-only, exact request recipient grant. Never from the inbox.
   ZNECT_RELAY_SEALED_GRANT?:string;
+  // Optional host-only one-shot scope; combined with an exact sealed grant.
+  ZNECT_RELAY_ONE_SHOT_SCOPE?:string;
 }
 function routeConnection(registry:ReturnType<typeof loadProjectRegistry>,route:ConfiguredRoute){
       const project=findProject(registry,route.project_id);
@@ -130,7 +132,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       validateRoute:route=>{getConnection(route);},
       readRuns:route=>internal("/api/v1/runs?limit=30",route,400000),
       resolveRevision,
-      sealedGrantRaw:env.ZNECT_RELAY_SEALED_GRANT,
+      sealedGrantRaw:env.ZNECT_RELAY_SEALED_GRANT,oneShotScopeRaw:env.ZNECT_RELAY_ONE_SHOT_SCOPE,
       prepareLargeReport:()=>{if(sealedContext||providerBudget.snapshot().requests_used!==0)throw Error("sealed_multipart_budget");providerBudget=new NetworkBudget({requests:40,bytes:32*1024*1024,ms:120000});},
       providerRequests:()=>providerBudget.snapshot().requests_used,
       readWholeLog,
@@ -146,7 +148,7 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
     console.error("configured-private-relay: failure_stage="+failureStage);
     // Fixed local enum only; do not print arbitrary exception strings.
     const code=error instanceof Error?error.message:"";
-    const safeCodes=new Set(["sealed_session_rejected","sealed_session_scope_rejected","sealed_session_request_collision","sealed_session_run_time_mismatch","sealed_report_budget","sealed_report_incomplete","sealed_run_identity","sealed_inventory_incomplete","sealed_job_identity","sealed_step_inventory","sealed_log_incomplete","sealed_log_coordinates","sealed_log_integrity","sealed_tests_incomplete","sealed_catalog_incomplete","sealed_catalog_changed","sealed_catalog_row","sealed_catalog_integrity","sealed_content_rejected","sealed_report_size_limit","sealed_multipart_budget","sealed_multipart_size_limit","sealed_multipart_tree","sealed_multipart_tree_drift","sealed_multipart_lease","sealed_multipart_publication_unconfirmed","sealed_report_creation_ambiguous","sealed_report_creation_unconfirmed","sealed_read_http_401","sealed_read_http_403","sealed_read_http_404","sealed_read_http_409","sealed_read_http_413","sealed_read_http_429","sealed_read_http_502","sealed_read_http_503"]);
+    const safeCodes=new Set(["sealed_one_shot_scope_rejected","sealed_session_rejected","sealed_session_scope_rejected","sealed_session_request_collision","sealed_session_run_time_mismatch","sealed_report_budget","sealed_report_incomplete","sealed_run_identity","sealed_inventory_incomplete","sealed_job_identity","sealed_step_inventory","sealed_log_incomplete","sealed_log_coordinates","sealed_log_integrity","sealed_tests_incomplete","sealed_catalog_incomplete","sealed_catalog_changed","sealed_catalog_row","sealed_catalog_integrity","sealed_content_rejected","sealed_report_size_limit","sealed_multipart_budget","sealed_multipart_size_limit","sealed_multipart_tree","sealed_multipart_tree_drift","sealed_multipart_lease","sealed_multipart_publication_unconfirmed","sealed_report_creation_ambiguous","sealed_report_creation_unconfirmed","sealed_read_http_401","sealed_read_http_403","sealed_read_http_404","sealed_read_http_409","sealed_read_http_413","sealed_read_http_429","sealed_read_http_502","sealed_read_http_503"]);
     if(safeCodes.has(code))console.error("configured-private-relay: failure_code="+code);
     throw Error("Configured private relay failed.");
   }

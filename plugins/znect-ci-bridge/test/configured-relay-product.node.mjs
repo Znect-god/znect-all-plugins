@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRelayPolicy,parseRelayRequest,selectConfiguredRun,buildConfiguredReport,prepareRelayRequest,verifyConfiguredRevision} from '../scripts/configured-relay.mjs';
+import {parseRelayPolicy,parseRelayRequest,prepareOneShotRelayRequest,selectConfiguredRun,buildConfiguredReport,prepareRelayRequest,verifyConfiguredRevision} from '../scripts/configured-relay.mjs';
 const common={project_id:'znect-build',connection_id:'circleci-main',recipe_repository:'Znect-god/znect-build',targets:['android-debug'],mode:'observed'};
 const forge={...common,id:'forge-android',branch_prefixes:['requests/forge/'],product:{id:'znect-forge',repository:'Znect-god/znect-forge',source_ref:'work/forge'}};
 const clock={...common,id:'clockwork-android',branch_prefixes:['requests/clockwork/'],product:{id:'znect-clockwork',repository:'Znect-god/znect-clockwork',source_ref:'work/clockwork'}};
@@ -117,4 +117,57 @@ test('API policy pins reviewed recipes without conflicting or subtree bindings',
  for(const patch of [{api_bindings:[{...api,recipe_sha:shared.recipe_bindings[0].recipe_sha}]},{api_bindings:[{...api,products:[clock.product,clock.product]}]},{api_bindings:[{...api,products:[{...clock.product,source_path:'app'}]}]},{api_bindings:[]},{api_bindings:[{...api,build_profile:'../bad'}]}])assert.throws(()=>policy([{...apiRoute,...patch}]));
  assert.throws(()=>policy([apiRoute,{...forge,branch_prefixes:[],branches:['main']}]));
  assert.throws(()=>parse({...sharedQ,build_request_id:'not-api'},policy([apiRoute])));
+});
+
+// The optional host-only one-shot descriptor cannot redefine the installation or its destination.
+const oneNow=Date.parse("2026-12-24T17:50:00.000Z");
+const oneOldProduct={id:"old-product",repository:"ExampleOrg/Old",source_ref:"work/old"};
+const oneOldPin={recipe_sha:"a".repeat(40),source_sha:"b".repeat(40),target:"old-target",product:oneOldProduct};
+const oneRoute={id:"central-main",project_id:"central-ci",connection_id:"primary",recipe_repository:"ExampleOrg/Build",targets:["old-target"],mode:"strict",branches:["main"],branch_prefixes:[],recipe_bindings:[oneOldPin]};
+const oneOther={id:"other-route",project_id:"other-ci",connection_id:"other",recipe_repository:"ExampleOrg/Other",targets:["check"],mode:"strict",branches:["main"],branch_prefixes:[]};
+const oneBase=()=>parseRelayPolicy(JSON.stringify({version:1,destination:{repository:"ExampleOrg/Reports",branch:"reports"},routes:[oneRoute,oneOther]}));
+const oneRequest={version:1,request_id:"owner-example-20261224-01",route_id:"central-main",target:"node-check",recipe_sha:"c".repeat(40),recipe_branch:"main",source_sha:"d".repeat(40),product_id:"new-product",source_repository:"ExampleOrg/New",source_ref:"work/new",source_path:"src/project",run_id:"123e4567-e89b-42d3-a456-426614174021",not_before:"2026-12-24T12:00:00.000Z",expires_at:"2026-12-24T18:00:00.000Z"};
+const oneGrant={schema_version:2,request_id:oneRequest.request_id,route_id:oneRequest.route_id,run_id:oneRequest.run_id,product_id:oneRequest.product_id,recipe_sha:oneRequest.recipe_sha,source_sha:oneRequest.source_sha,destination_repository:"ExampleOrg/Reports",destination_branch:"reports",bridge_origin:"https://bridge.example.test",expires_at:oneRequest.expires_at,recipient_sha256:"e".repeat(64),recipient_spki:"synthetic"};
+const oneScope={version:1,kind:"sealed_private_one_shot",issued_at:"2026-12-24T17:46:00.000Z",publisher:"configured_private_contents",project_id:oneRoute.project_id,connection_id:oneRoute.connection_id,recipe_repository:oneRoute.recipe_repository,inbox_repository:"ExampleOrg/Reports",inbox_branch:"reports",destination_repository:oneGrant.destination_repository,destination_branch:oneGrant.destination_branch,bridge_origin:oneGrant.bridge_origin,recipient_sha256:oneGrant.recipient_sha256,request:oneRequest};
+const one=(p=oneBase(),scope=oneScope,r=oneRequest,g=oneGrant,t=oneNow)=>prepareOneShotRelayRequest(JSON.stringify(r),p,g,scope===undefined?undefined:JSON.stringify(scope),t);
+test("one-shot admits one host-authorized sealed recipe in memory, without changing any existing route",()=>{
+ const p=oneBase(),before=JSON.stringify(p);
+ assert.throws(()=>parseRelayRequest(JSON.stringify(oneRequest),p,oneNow));
+ const x=one(p);
+ assert.equal(x.oneShot,true);assert.equal(x.ctx.request.request_id,oneRequest.request_id);
+ assert.equal(x.ctx.route.recipe_bindings.length,2);
+ assert.deepEqual(x.ctx.route.recipe_bindings[0],oneOldPin);
+ assert.deepEqual(x.ctx.route.recipe_bindings[1],{recipe_sha:oneRequest.recipe_sha,source_sha:oneRequest.source_sha,target:oneRequest.target,product:{id:oneRequest.product_id,repository:oneRequest.source_repository,source_ref:oneRequest.source_ref,source_path:oneRequest.source_path}});
+ assert.deepEqual(x.policy.routes[1],p.routes[1]);assert.equal(JSON.stringify(p),before);
+ assert.throws(()=>parseRelayRequest(JSON.stringify({...oneRequest,request_id:"different-request-01"}),p,oneNow));
+});
+test("one-shot does not grant another caller, product, request or destination",()=>{
+ for(const patch of [{request_id:"another-request-01"},{source_sha:"f".repeat(40)},{source_repository:"ExampleOrg/Other"},{source_ref:"work/other"},{source_path:"other"},{target:"old-target"},{run_id:"123e4567-e89b-42d3-a456-426614174022"},{product_id:"other-product"},{recipe_sha:"f".repeat(40)},{recipe_branch:"other"},{build_request_id:"evil"}])
+   assert.throws(()=>one(oneBase(),oneScope,{...oneRequest,...patch}));
+ for(const patch of [{project_id:"other-ci"},{connection_id:"other"},{recipe_repository:"ExampleOrg/Other"},{inbox_repository:"ExampleOrg/Other"},{inbox_branch:"another"},{destination_branch:"another"},{destination_repository:"ExampleOrg/Other"},{publisher:"different-publisher"},{bridge_origin:"https://elsewhere.test"},{recipient_sha256:"f".repeat(64)},{issued_at:"2026-12-24T17:00:00.000Z"}])
+   assert.throws(()=>one(oneBase(),{...oneScope,...patch}));
+});
+test("one-shot must have the exact grant and not run after expiry",()=>{
+ for(const patch of [{schema_version:1},{request_id:"another-request-01"},{recipient_sha256:"f".repeat(64)},{route_id:"other-route"},{source_sha:"f".repeat(40)},{expires_at:"2026-12-24T17:59:59.000Z"}])
+   assert.throws(()=>one(oneBase(),oneScope,oneRequest,{...oneGrant,...patch}));
+ assert.throws(()=>one(oneBase(),oneScope,oneRequest,null));
+ assert.throws(()=>one(oneBase(),oneScope,oneRequest,oneGrant,Date.parse(oneRequest.expires_at)));
+ assert.throws(()=>one(oneBase(),oneScope,oneRequest,oneGrant,Date.parse("2026-12-24T17:45:59.000Z")));
+ assert.throws(()=>one(oneBase(),{...oneScope,unexpected:true}));
+});
+test("one-shot preserves independent authorized requests and default behavior",()=>{
+ const p=oneBase(),r={...oneRequest,request_id:"prior-request-001",target:oneOldPin.target,recipe_sha:oneOldPin.recipe_sha,source_sha:oneOldPin.source_sha,product_id:oneOldProduct.id,source_repository:oneOldProduct.repository,source_ref:oneOldProduct.source_ref};delete r.source_path;
+ const x=one(p,oneScope,r);
+ assert.equal(x.oneShot,false);assert.equal(x.policy,p);assert.deepEqual(x.ctx,parseRelayRequest(JSON.stringify(r),p,oneNow));
+ const z=prepareOneShotRelayRequest(JSON.stringify(r),p,null,undefined,oneNow);assert.equal(z.oneShot,false);assert.deepEqual(z.ctx,x.ctx);
+ assert.throws(()=>prepareOneShotRelayRequest(JSON.stringify(oneRequest),p,oneGrant,undefined,oneNow));
+});
+test("one-shot rejects unavailable, observed and conflicting baseline routes",()=>{
+ const p=oneBase();
+ assert.throws(()=>one({...p,routes:[p.routes[1]]}));
+ assert.throws(()=>one({...p,routes:[{...p.routes[0],mode:"observed"},p.routes[1]]}));
+ assert.throws(()=>one({...p,routes:[{...p.routes[0],recipe_bindings:[...p.routes[0].recipe_bindings,{...oneOldPin,recipe_sha:oneRequest.recipe_sha}]},p.routes[1]]}));
+ assert.throws(()=>one({...p,routes:[{...p.routes[0],api_bindings:[{recipe_sha:oneRequest.recipe_sha,target:"old-target",build_profile:"debug",products:[oneOldProduct]}]},p.routes[1]]}));
+ const ok=one(p).policy,again=one(ok);
+ assert.equal(again.ctx.route.recipe_bindings.length,2);
 });

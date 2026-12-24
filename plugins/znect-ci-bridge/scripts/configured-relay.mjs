@@ -69,6 +69,49 @@ export function parseRelayRequest(raw,policy,now){
    new Date(start).toISOString()!==q.not_before||new Date(end).toISOString()!==q.expires_at||end<=start||end-start>86400000)fail();
  return now<start||now>=end?null:{request:q,route,start,end,destination:route.destination_id===undefined?policy.destination:policy.report_destinations.find(d=>d.id===route.destination_id)};
 }
+// Optional host-only, time-bounded authority for one additional sealed report.
+// The stored policy remains authoritative for the registered provider, base route and
+// destinations. No caller-supplied policy, publisher, or credential can be selected.
+export function prepareOneShotRelayRequest(raw,policy,grant,oneShotScopeRaw,now){
+ const ordinary=()=>({ctx:parseRelayRequest(raw,policy,now),policy,oneShot:false});
+ if(oneShotScopeRaw===undefined)return ordinary();
+ const deny=()=>{throw Error("sealed_one_shot_scope_rejected");};
+ const scope=parse(oneShotScopeRaw,8192);
+ const fields=["version","request_id","route_id","target","recipe_sha","recipe_branch","source_sha","product_id","source_repository","source_ref","not_before","expires_at","run_id"];
+ if(!exact(scope,["version","kind","issued_at","publisher","project_id","connection_id","recipe_repository","inbox_repository","inbox_branch","destination_repository","destination_branch","bridge_origin","recipient_sha256","request"])||
+    scope.version!==1||scope.kind!=="sealed_private_one_shot"||scope.publisher!=="configured_private_contents"||
+    !exact(scope.request,fields,["source_path"])||scope.request.version!==1||!matches(REQ,scope.request.request_id))deny();
+ const q=parse(raw,4096);
+ if(q?.request_id!==scope.request.request_id)return ordinary();
+ // This request must never fall back to compact diagnostics or a different grant.
+ if(!exact(q,fields,["source_path"])||Object.keys(q).length!==Object.keys(scope.request).length||
+    Object.keys(q).some(k=>!Object.hasOwn(scope.request,k)||q[k]!==scope.request[k]))deny();
+ const issued=Date.parse(scope.issued_at),end=Date.parse(q.expires_at);
+ if(typeof scope.issued_at!=="string"||!Number.isFinite(issued)||new Date(issued).toISOString()!==scope.issued_at||
+    !Number.isFinite(now)||!Number.isFinite(end)||issued<Date.parse(q.not_before)||now<issued||now>=end||end-issued>15*60*1000)deny();
+ if(grant?.schema_version!==2||["request_id","route_id","run_id","product_id","recipe_sha","source_sha","expires_at"].some(k=>grant[k]!==q[k])||
+    grant.destination_repository!==scope.destination_repository||grant.destination_branch!==scope.destination_branch||
+    grant.bridge_origin!==scope.bridge_origin||grant.recipient_sha256!==scope.recipient_sha256||!matches(/^[a-f0-9]{64}$/,scope.recipient_sha256))deny();
+ const baseline=parseRelayPolicy(JSON.stringify(policy));
+ const route=baseline.routes.find(r=>r.id===q.route_id);
+ if(!route||route.mode!=="strict"||!Array.isArray(route.recipe_bindings)||!route.recipe_bindings.length||
+    route.branch_prefixes.length!==0||route.branches?.length!==1||route.branches[0]!==q.recipe_branch||
+    route.project_id!==scope.project_id||route.connection_id!==scope.connection_id||route.recipe_repository!==scope.recipe_repository||
+    baseline.destination.repository!==scope.inbox_repository||baseline.destination.branch!==scope.inbox_branch)deny();
+ const destination=route.destination_id===undefined?baseline.destination:baseline.report_destinations.find(d=>d.id===route.destination_id);
+ if(!destination||destination.repository!==scope.destination_repository||destination.branch!==scope.destination_branch||
+    route.api_bindings?.some(b=>b.recipe_sha===q.recipe_sha))deny();
+ const pin={recipe_sha:q.recipe_sha,source_sha:q.source_sha,target:q.target,product:{id:q.product_id,repository:q.source_repository,source_ref:q.source_ref,...(Object.hasOwn(q,"source_path")?{source_path:q.source_path}:{})}};
+ const prior=route.recipe_bindings.filter(b=>b.recipe_sha===pin.recipe_sha);
+ if(prior.length>1||prior.length===1&&(prior[0].source_sha!==pin.source_sha||prior[0].target!==pin.target||
+    Object.keys(prior[0].product).length!==Object.keys(pin.product).length||Object.keys(pin.product).some(k=>!Object.hasOwn(prior[0].product,k)||prior[0].product[k]!==pin.product[k])))deny();
+ const selected=prior.length?route:{...route,targets:route.targets.includes(pin.target)?route.targets:[...route.targets,pin.target],recipe_bindings:[...route.recipe_bindings,pin]};
+ const effective=parseRelayPolicy(JSON.stringify({...baseline,routes:baseline.routes.map(r=>r.id===route.id?selected:r)}));
+ const ctx=parseRelayRequest(raw,effective,now);
+ if(!ctx)deny();
+ return {ctx,policy:effective,oneShot:true};
+}
+
 function scopeOK(d,r){return rec(d)&&d.project?.id===r.project_id&&d.project?.provider==="circleci"&&d.response_truncated!==true;}
 function inWindow(run,ctx,now){const t=Date.parse(run?.createdAt);return Number.isFinite(t)&&t>=ctx.start&&t<ctx.end&&t<=now;}
 function corroborates(value,full){return value===undefined||value===null||value===""||(typeof value==="string"&&/^[a-f0-9]{7,40}$/i.test(value)&&full.startsWith(value.toLowerCase()));}
@@ -490,7 +533,7 @@ export async function readActiveOwnerArtifactReport({policyRaw,grantRaw,origin,n
  if(signal.aborted)deny();
  return {request:ctx.request,route:ctx.route,end:ctx.end,manifest_sha256:envelope.manifest_sha256};
 }
-export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
+export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetchImpl=fetch,validateRoute,readRuns,resolveRevision,readDiagnostic,sealedGrantRaw,oneShotScopeRaw,readFullReport,prepareLargeReport,providerRequests,readWholeLog,knownSecrets=[],monotonicNow=()=>performance.now(),onStage=()=>{}}){
  if(enabled!==true)return {status:"disabled"};
  // Trusted local instrumentation only; no request fields or provider strings.
  onStage("clock");
@@ -540,9 +583,10 @@ export async function runConfiguredRelay({enabled,policyRaw,now,githubToken,fetc
  if(q.status===404){await discard(q);return {status:"no_request"};}
  if(!q.ok){await discard(q);throw Error("Configured relay inbox unavailable.");}
  onStage("inbox_validate");
- const ctx=parseRelayRequest(await readFile(q,inbox,4096),policy,now);
+ const selected=prepareOneShotRelayRequest(await readFile(q,inbox,4096),policy,grant,oneShotScopeRaw,now),ctx=selected.ctx;
  if(!ctx||!active(ctx))return expired;
- const sealed=selectSealedGrant(grant,ctx,policy,now);
+ const sealed=selectSealedGrant(grant,ctx,selected.policy,now);
+ if(selected.oneShot&&!sealed)throw Error("sealed_one_shot_scope_rejected");
  if(sealed&&typeof readFullReport!=="function")throw Error("sealed_report_transport_unavailable");
  // This callback must verify the route against the host's provider registry, not the inbox.
  onStage("route_registry");

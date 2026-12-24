@@ -219,3 +219,36 @@ test("multipart private destination is revalidated before writing objects and be
   assert.equal(metaReads,driftAt);assert.equal(g.patches,0);assert.equal(g.head,"c".repeat(40));assert.equal(g.blobs.size,driftAt===2?0:2);
  }
 });
+
+// Exercise the existing sealed producer entry point, not just its pure policy helper.
+test("host one-shot overlay admits exactly one sealed product and denies altered/expired requests before provider or publication",async()=>{
+ const make=()=>{
+  const f=largeFixture({large:false});
+  f.q={...f.q,expires_at:"2026-01-02T12:10:00.000Z"};
+  f.grant={...f.grant,expires_at:f.q.expires_at};
+  f.ctx=parseRelayRequest(JSON.stringify(f.q),parseRelayPolicy(JSON.stringify(f.policy)),f.now);
+  const p=structuredClone(f.policy),r=p.routes[0];
+  r.targets=["retained-target"];
+  r.recipe_bindings=[{recipe_sha:"7".repeat(40),source_sha:"8".repeat(40),target:"retained-target",product:{id:"retained-product",repository:"ExampleOrg/Retained",source_ref:"main"}}];
+  const s={version:1,kind:"sealed_private_one_shot",issued_at:"2026-01-02T11:58:00.000Z",publisher:"configured_private_contents",project_id:r.project_id,connection_id:r.connection_id,recipe_repository:r.recipe_repository,inbox_repository:p.destination.repository,inbox_branch:p.destination.branch,destination_repository:f.grant.destination_repository,destination_branch:f.grant.destination_branch,bridge_origin:f.grant.bridge_origin,recipient_sha256:f.grant.recipient_sha256,request:f.q};
+  const g=gitMock(f),ghCalls=[];let prepared=0,validated=0,provider=0;
+  const invoke=async({scope=s,request=f.q,grant=f.grant,now=f.now}={})=>{
+   const fetchImpl=async(url,o)=>{const u=new URL(url),path=u.pathname.slice(("/repos/"+f.ctx.destination.repository).length)+u.search;ghCalls.push([path,o.method]);assert.equal(o.redirect,"manual");
+    if(path==="")return Response.json({full_name:f.ctx.destination.repository,private:true,visibility:"private",archived:false,default_branch:"main"});
+    if(path==="/branches/"+f.ctx.destination.branch)return Response.json({name:f.ctx.destination.branch});
+    if(path.startsWith("/contents/ci-reports/relay-request-v2.json?")){const b=Buffer.from(JSON.stringify(request));return Response.json({type:"file",path:"ci-reports/relay-request-v2.json",encoding:"base64",sha:gitSha(b),size:b.length,content:b.toString("base64")});}
+    if(path.startsWith("/contents/"))return new Response(null,{status:404});
+    return g.call(path,o.method,o.body?JSON.parse(o.body):undefined);
+   };
+   return runConfiguredRelay({enabled:true,policyRaw:JSON.stringify(p),now,githubToken:"synthetic-publisher-credential",fetchImpl,validateRoute:()=>validated++,readRuns:async()=>{throw Error("compact catalog denied");},resolveRevision:async()=>f.q.recipe_sha,readDiagnostic:async()=>{throw Error("compact diagnostics denied");},sealedGrantRaw:grant===null?undefined:JSON.stringify(grant),oneShotScopeRaw:scope===null?undefined:JSON.stringify(scope),readFullReport:(_r,path,params)=>{provider++;return f.read(path,params);},prepareLargeReport:()=>prepared++,providerRequests:()=>12,readWholeLog:(_r,...args)=>f.readWholeLog(...args)});
+  };
+  return {f,p,s,g,ghCalls,invoke,counts:()=>({prepared,validated,provider})};
+ };
+ const a=make(),prior=JSON.stringify(a.p),result=await a.invoke();
+ assert.equal(result.status,"published");assert.equal(result.path,a.g.root+"/manifest.json");assert.equal(a.g.patches,1);assert.equal(a.g.blobs.size,2);assert.equal(a.f.whole.length,4);assert.equal(JSON.stringify(a.p),prior);
+ for(const mode of ["missing-scope","missing-grant","changed-request","changed-route","expired"]){
+  const b=make(),args=mode==="missing-scope"?{scope:null}:mode==="missing-grant"?{grant:null}:mode==="changed-request"?{request:{...b.f.q,source_sha:"9".repeat(40)}}:mode==="changed-route"?{scope:{...b.s,connection_id:"other-conn"}}:{now:Date.parse(b.f.q.expires_at)};
+  await assert.rejects(b.invoke(args));
+  assert.deepEqual(b.counts(),{prepared:0,validated:0,provider:0});assert.equal(b.f.whole.length,0);assert.equal(b.g.patches,0);assert.ok(b.ghCalls.every(([,method])=>method==="GET"));
+ }
+});
