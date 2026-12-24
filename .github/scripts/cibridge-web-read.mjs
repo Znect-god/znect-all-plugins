@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readCacheReports, cacheDiagnosticsSelfTest, readLegacySmokeReport, legacySmokeSelfTest, isLegacyNativeRun, readLegacyNativeReport, legacyNativeSelfTest } from "./cibridge-cache-diagnostics.mjs";
-const RUNTIME="32b18c7ac1b18e43fbdd69fde8b4be2838c90745";
+const RUNTIME="41eaae218266f994867aa947437d132e7a9634ee";
 const HEALTH_PROBE_REQUEST=Object.freeze({operation:"web_health_probe",request_id:"cibridge-web-health-probe-20261224-03",source_sha:RUNTIME});
 const ORIGIN="https://znect-ci-bridge-public-candidate.znect699.workers.dev";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
