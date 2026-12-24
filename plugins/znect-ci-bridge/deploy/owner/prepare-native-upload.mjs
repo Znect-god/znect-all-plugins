@@ -6,12 +6,12 @@
  * authorized native Versions upload controller after the actual module receipt.
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync, accessSync, constants, mkdtempSync, mkdirSync, readdirSync, lstatSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, accessSync, constants, mkdtempSync, mkdirSync, readdirSync, lstatSync, realpathSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE="1f1c8ab8066e1e51392d7883d97261529fd9b963", PRIOR_ENGINEERING=51620805946;
+const BASE="4deaa3310fe47f8667fd6389b9fb7ce45a8b04cb", PRIOR_ENGINEERING=51620805946;
 const OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const REQUEST="native-owner-one-shot-20261224-01", WORKER="znect-ci-bridge";
 const ROOT_PREFIX="plugins/znect-ci-bridge/", PUBLIC_REPO="https://github.com/Znect-god/znect-all-plugins.git";
@@ -146,6 +146,30 @@ export function pinnedEngineeringPlan(manifest,lock){
  ensure(packages?.["node_modules/typescript"]?.version===PIN.typescript&&packages?.["node_modules/typescript"]?.bin?.tsc==="bin/tsc"&&packages?.["node_modules/vitest"]?.version===PIN.vitest&&packages?.["node_modules/vitest"]?.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
  return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS]};
 }
+// npm lockfile bin metadata omits the upstream leading "./". The exact
+// pinned upstream package manifests use it. Admit only those two literal
+// spellings, and require the actual regular entry inside the exact local
+// package directory (not a symlink, alias or traversal).
+export function verifyInstalledEngineeringBin(root,name,installed){
+ const expected=name==="typescript"?{key:"tsc",bin:"bin/tsc"}:name==="vitest"?{key:"vitest",bin:"vitest.mjs"}:undefined;
+ ensure(expected,"native_owner_engineering_bin_unknown_package");
+ const prefix="native_owner_engineering_bin_"+name+"_";
+ ensure(installed?.name===name&&installed?.version===PIN[name],prefix+"package_pin");
+ const value=installed?.bin?.[expected.key];
+ ensure(typeof value==="string",prefix+"metadata_shape");
+ ensure(value===expected.bin||value==="./"+expected.bin,prefix+"metadata_literal");
+ let rootReal,modulesReal,pkgReal,manifestReal,fileReal,pkgStat,manifestStat,fileStat;
+ try{
+  rootReal=realpathSync(root);
+  const modules=join(root,"node_modules"),pkg=join(modules,name),manifest=join(pkg,"package.json"),file=join(pkg,expected.bin);
+  modulesReal=realpathSync(modules);pkgReal=realpathSync(pkg);manifestReal=realpathSync(manifest);fileReal=realpathSync(file);
+  pkgStat=lstatSync(pkg);manifestStat=lstatSync(manifest);fileStat=lstatSync(file);
+ }catch{throw Error(prefix+"filesystem");}
+ ensure(modulesReal===join(rootReal,"node_modules")&&pkgReal===join(modulesReal,name)&&pkgStat.isDirectory()&&!pkgStat.isSymbolicLink(),prefix+"package_path");
+ ensure(manifestReal===join(pkgReal,"package.json")&&manifestStat.isFile()&&!manifestStat.isSymbolicLink(),prefix+"manifest_path");
+ ensure(fileReal===join(pkgReal,expected.bin)&&fileStat.isFile()&&!fileStat.isSymbolicLink(),prefix+"entry_path");
+ return true;
+}
 function readReviewed(root,path){
  const b=readFileSync(join(root,path));ensure(gitBlob(b)===BLOBS[path],"native_owner_reviewed_blob_drift");return b;
 }
@@ -226,8 +250,7 @@ function main(args){
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
-   if(name==="typescript")ensure(installed.bin?.tsc==="bin/tsc","native_owner_engineering_bin_drift");
-   if(name==="vitest")ensure(installed.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
+   if(name==="typescript"||name==="vitest")verifyInstalledEngineeringBin(root,name,installed);
  }
  const executable=join(root,"node_modules",".bin","wrangler");accessSync(executable,constants.X_OK);
  ensure(!existsSync(join(root,".wrangler","deploy","config.json")),"native_owner_config_redirect");

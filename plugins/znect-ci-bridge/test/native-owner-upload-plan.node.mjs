@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync,unlinkSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
 let sut;
 try { sut = await import("../deploy/owner/prepare-native-upload.mjs"); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }
 const need = (name) => { assert.equal(typeof sut?.[name], "function", "missing native owner guard " + name); return sut[name]; };
-const BASE="1f1c8ab8066e1e51392d7883d97261529fd9b963", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
+const BASE="4deaa3310fe47f8667fd6389b9fb7ce45a8b04cb", OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const changes=["documentation/IMPLEMENTATION_ROADMAP.md","deploy/owner/prepare-native-upload.mjs","test/native-owner-upload-plan.node.mjs"];
 const context={ci:"1",branch:"ci-bridge-2.0",head:"a".repeat(40),buildSha:"a".repeat(40),expectedHead:"a".repeat(40),tree:"b".repeat(40),expectedTree:"b".repeat(40),parent:BASE,baseIsAncestor:true,trackedClean:true,changedPaths:changes};
 const bindings=[
@@ -101,4 +104,32 @@ test("direct compiler diagnostic accepts canonical pretty TS coordinates without
  const f=need("classifyCheckOutput"),raw="\x1b[96msrc/configured-relay.ts\x1b[0m:\x1b[93m123\x1b[0m:\x1b[93m7\x1b[0m - \x1b[91merror\x1b[0m TS2345: NEVER_SHOW_SECRET";
  const got=f(raw,"typecheck",new Set(["src/configured-relay.ts"]));
  assert.deepEqual(got.ts,[{file:"src/configured-relay.ts",line:123,column:7,code:2345}]);assert.ok(!JSON.stringify(got).includes("NEVER_SHOW_SECRET"));
+});
+
+test("pinned installed bin accepts lock-normalized and upstream leading-dot spellings only and exact regular entry",()=>{
+ const f=need("verifyInstalledEngineeringBin"),root=mkdtempSync(join(tmpdir(),"native-owner-bin-fixture-"));
+ try{
+  const variants=[{name:"typescript",version:"5.9.3",key:"tsc",bin:"bin/tsc"},{name:"vitest",version:"5.1.0",key:"vitest",bin:"vitest.mjs"}];
+  for(const p of variants){
+   const pkg=join(root,"node_modules",p.name),entry=join(pkg,p.bin),manifest=join(pkg,"package.json");
+   mkdirSync(pkg,{recursive:true});if(p.name==="typescript")mkdirSync(join(pkg,"bin"));
+   writeFileSync(entry,"// fixture regular file\n");
+   const metadata={name:p.name,version:p.version,bin:{[p.key]:"./"+p.bin}};
+   writeFileSync(manifest,JSON.stringify(metadata));
+   assert.equal(f(root,p.name,metadata),true);
+   assert.equal(f(root,p.name,{...metadata,bin:{[p.key]:p.bin}}),true);
+   for(const bad of ["././"+p.bin,"../"+p.bin,p.bin+" ","/"+p.bin,p.bin.replace("/","\\"),"other"]){if(bad===p.bin)continue;assert.throws(()=>f(root,p.name,{...metadata,bin:{[p.key]:bad}}),/metadata_literal/);}
+   for(const bad of [null,7,{},[]])assert.throws(()=>f(root,p.name,{...metadata,bin:{[p.key]:bad}}),/metadata_shape/);
+   assert.throws(()=>f(root,p.name,{...metadata,version:"wrong"}),/package_pin/);
+   const other=join(root,p.name+"-other");writeFileSync(other,"// separate file\n");
+   unlinkSync(entry);symlinkSync(other,entry);assert.throws(()=>f(root,p.name,metadata),/entry_path/);
+   unlinkSync(entry);writeFileSync(entry,"// restored fixture\n");
+   unlinkSync(manifest);symlinkSync(other,manifest);assert.throws(()=>f(root,p.name,metadata),/manifest_path/);
+   unlinkSync(manifest);writeFileSync(manifest,JSON.stringify(metadata));
+   assert.equal(f(root,p.name,metadata),true);
+  }
+  assert.throws(()=>f(root,"other",{}),/unknown_package/);
+  const pkg=join(root,"node_modules","vitest"),alias=join(root,"aliased-vitest");mkdirSync(alias);writeFileSync(join(alias,"package.json"),"{}");writeFileSync(join(alias,"vitest.mjs"),"// separate fixture\n");
+  rmSync(pkg,{recursive:true});symlinkSync(alias,pkg,"dir");assert.throws(()=>f(root,"vitest",{name:"vitest",version:"5.1.0",bin:{vitest:"./vitest.mjs"}}),/package_path/);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });
