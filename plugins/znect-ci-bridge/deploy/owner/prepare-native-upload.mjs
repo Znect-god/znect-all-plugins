@@ -11,11 +11,11 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE="70e4c4b3db41f13d86dc21153f44f39dd36cb03f", PRIOR_ENGINEERING=51620805946;
+const BASE="dad16e747efdf90dc82e2492a5a98c7ff2e5d931", PRIOR_ENGINEERING=51620805946;
 const OLD="3d98a90b-62a1-4b0d-9255-57afd6b22391", OLD_SOURCE="1639385177bab7f007c345d800d55148b468f387";
 const REQUEST="native-owner-one-shot-20261224-01", WORKER="znect-ci-bridge";
 const ROOT_PREFIX="plugins/znect-ci-bridge/", PUBLIC_REPO="https://github.com/Znect-god/znect-all-plugins.git";
-const ALLOWED=["scripts/configured-relay.mjs","src/configured-relay.ts","scripts/configured-relay.d.mts","test/configured-relay-product.node.mjs","test/sealed-relay-v2.node.mjs","documentation/IMPLEMENTATION_ROADMAP.md","deploy/owner/prepare-native-upload.mjs","test/native-owner-upload-plan.node.mjs"];
+const ALLOWED=["documentation/IMPLEMENTATION_ROADMAP.md","deploy/owner/prepare-native-upload.mjs","test/native-owner-upload-plan.node.mjs"];
 const PIN={wrangler:"4.160.0",workerd:"1.20261110.1",miniflare:"5.20261110.0-beta",typescript:"5.9.3",vitest:"5.1.0"};
 const BLOBS={
  "wrangler.toml":"e684f83db97feb0dddf3a3d6b475f3d48486f89d",
@@ -150,6 +150,58 @@ function readGitContext(root,env){
    return {status:r.status,stdout:r.stdout||""};
  });
 }
+export function classifyCheckOutput(raw,phase,known){
+ // Only extract fixed categories, numeric identifiers and paths already known
+ // from the exact reviewed public checkout. Never emit raw child output.
+ raw=String(raw);if(raw.length>1024*1024)raw=raw.slice(0,512*1024)+"\n"+raw.slice(-512*1024);
+ const ts=[],files=[],tap=[],categories=[];
+ const knownErrors=["AssertionError","TypeError","ReferenceError","SyntaxError","ERR_MODULE_NOT_FOUND","ERR_REQUIRE_ESM","ERR_TEST_FAILURE","ENOENT","EACCES","EPERM","ETIMEDOUT","ENOBUFS","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"];
+ const limit=40;
+ for(const x of knownErrors)if(new RegExp("\\b"+x+"\\b").test(raw))categories.push(x);
+ for(const l of raw.split(/\r?\n/)){
+   if(phase==="typecheck"&&ts.length<limit){
+      const m=l.match(/^([A-Za-z0-9_./-]+)\(([1-9]\d{0,6}),([1-9]\d{0,6})\): error TS([1-9]\d{2,4}):/);
+      if(m&&known.has(m[1]))ts.push({file:m[1],line:Number(m[2]),column:Number(m[3]),code:Number(m[4])});
+      else {const g=l.match(/^error TS([1-9]\d{2,4}):/);if(g)ts.push({code:Number(g[1])});}
+   }
+   if(phase==="test"&&files.length<limit){
+      const m=l.match(/^\s*FAIL\s+([A-Za-z0-9_./-]+)(?:\s|$)/);
+      if(m&&known.has(m[1])&&!files.includes(m[1]))files.push(m[1]);
+   }
+   if((phase==="test:relay"||phase==="test:repair"||phase==="guard")&&tap.length<limit){
+      const m=l.match(/^not ok ([1-9]\d{0,6})(?:\s|$)/);
+      if(m&&!tap.includes(Number(m[1])))tap.push(Number(m[1]));
+   }
+ }
+ return {ts,files,tap,categories};
+}
+function checkProcessStatus(r){
+ return {status:Number.isInteger(r?.status)&&r.status>=0&&r.status<=255?r.status:null,signal:["SIGTERM","SIGKILL","SIGABRT","SIGINT"].includes(r?.signal)?r.signal:null,error:["ENOENT","EACCES","EPERM","ETIMEDOUT","ENOBUFS","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"].includes(r?.error?.code)?r.error.code:r?.error?"PROCESS_ERROR":null};
+}
+const checkPassed=r=>!!r&&!r.error&&r.status===0;
+const safeCheckOutput=(r,phase,known)=>({...checkProcessStatus(r),...classifyCheckOutput((r?.stdout||"")+"\n"+(r?.stderr||""),phase,known)});
+const diagnosticEmit=(kind,data)=>console.log("NATIVE_OWNER_DIAG_"+kind+" "+JSON.stringify(data));
+// Exact package.json check is four sequential npm scripts. Preserve its total
+// 240-second deadline and stop at the first failure, now with safe evidence.
+export function runEngineeringChecks(run,known,emit=diagnosticEmit,now=Date.now){
+ const deadline=now()+240000;
+ for(const phase of ["typecheck","test","test:relay","test:repair"]){
+  const remaining=deadline-now();
+  if(remaining<=0){emit("FAILED",{phase,error:"ETIMEDOUT"});throw Error("native_owner_full_check_failed");}
+  const start=now();let r;
+  try{r=run(phase,remaining);}catch{emit("FAILED",{phase,error:"PROCESS_ERROR"});throw Error("native_owner_full_check_failed");}
+  if(!checkPassed(r)){emit("FAILED",{phase,elapsed_ms:now()-start,...safeCheckOutput(r,phase,known)});throw Error("native_owner_full_check_failed");}
+  emit("PASS",{phase,elapsed_ms:now()-start});
+ }
+ return true;
+}
+function readDiagnosticPaths(root,env){
+ const gitEnv={PATH:env.PATH||"/usr/bin:/bin",LANG:"C",GIT_TERMINAL_PROMPT:"0",GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"/dev/null",GIT_OPTIONAL_LOCKS:"0",GIT_ALLOW_PROTOCOL:"https"};
+ const r=spawnSync("git",["ls-files","-z","--","src","test","scripts"],{cwd:root,encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:10000,maxBuffer:2*1024*1024,env:gitEnv});
+ ensure(checkPassed(r),"native_owner_diagnostic_paths");
+ const paths=new Set((r.stdout||"").split("\0").map(x=>x.startsWith(ROOT_PREFIX)?x.slice(ROOT_PREFIX.length):x).filter(x=>/^(src|test|scripts)\/[A-Za-z0-9_./-]+\.(?:ts|mts|js|mjs|cts|cjs)$/.test(x)&&!x.includes("..")));
+ ensure(paths.size>0,"native_owner_diagnostic_paths");return paths;
+}
 function main(args){
  ensure(args.length===1&&["--preflight","--build-only"].includes(args[0]),"native_owner_mode_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
@@ -170,15 +222,17 @@ function main(args){
  // No provider/Cloudflare credentials are forwarded, and no production
  // process environment is inherited. This pinned command is dry-run only.
  const offlineEnv={PATH:process.env.PATH||"/usr/bin:/bin",HOME:stage,XDG_CONFIG_HOME:stage,LANG:"C.UTF-8",TMPDIR:stage,CI:"1",WRANGLER_SEND_METRICS:"false",CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV:"false",CLOUDFLARE_INCLUDE_PROCESS_ENV:"false",npm_config_offline:"true"};
- const runCheck=(bin,args,code)=>{const checked=spawnSync(bin,args,{cwd:root,encoding:"utf8",env:offlineEnv,stdio:["ignore","pipe","pipe"],timeout:240000,maxBuffer:8*1024*1024});ensure(!checked.error&&checked.status===0,code);};
- runCheck("npm",["run","check"],"native_owner_full_check_failed");
+ const known=readDiagnosticPaths(root,process.env);
+ const runCheck=(bin,args,timeout)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env:offlineEnv,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
+ runEngineeringChecks((phase,timeout)=>runCheck("npm",["run",phase],timeout),known);
  console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");
- runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],"native_owner_guard_check_failed");
+ const guard=runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],240000);
+ if(!checkPassed(guard)){diagnosticEmit("FAILED",{phase:"guard",...safeCheckOutput(guard,"guard",known)});throw Error("native_owner_guard_check_failed");}
  console.log("NATIVE_OWNER_GUARD_CHECK_PASS");
  // Confirm checks did not change any tracked source before the credential-free build.
  const rechecked=readGitContext(root,process.env);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root);
  const run=spawnSync(executable,["versions","upload","--dry-run","--config",config,"--outdir",out,"--experimental-auto-create=false"],{cwd:root,encoding:"utf8",env:offlineEnv,stdio:["ignore","pipe","pipe"],timeout:120000,maxBuffer:2*1024*1024});
- ensure(!run.error&&run.status===0,"native_owner_offline_bundle_failed"); // do not print raw stderr/stdout
+ if(!checkPassed(run)){diagnosticEmit("FAILED",{phase:"native_bundle",...safeCheckOutput(run,"native_bundle",known)});throw Error("native_owner_offline_bundle_failed");} // do not print raw stderr/stdout
  const entries=readdirSync(out).filter(n=>n!=="README.md");
  const files=entries.map(name=>{const f=join(out,name),st=lstatSync(f);ensure(st.isFile()&&!st.isSymbolicLink(),"native_owner_bundle_file");return {name,bytes:readFileSync(f)};});
  const receipt={...bundleReceipt(files,ctx),fullCheckPassed:true,guardCheckPassed:true};
