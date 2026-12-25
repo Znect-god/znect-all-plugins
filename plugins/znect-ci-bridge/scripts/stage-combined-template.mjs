@@ -50,7 +50,7 @@ export function stripOwnerRelayControl(source){
  const block=source.slice(start,end+endLine.length);
  for(const marker of ["ownerRelayControlName(","dispatchOwnerRelayControl(request", "ZNECT_RELAY_ENROLLMENT", "ZNECT_PRIVATE_RELAY_GITHUB_TOKEN", "ZNECT_RELAY_ENROLLMENT_ENABLED", "ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED"]){if(!block.includes(marker))throw Error("Cannot remove owner relay control safely.");}
  const denied='    if(url.origin==="https://owner-relay-control")return new Response("Not found",{status:404});';
- const output=source.replace(importLine+"\n","").slice(0,start)+denied+source.slice(end+endLine.length);
+ const withoutOwnerBlock=source.slice(0,start)+denied+source.slice(end+endLine.length);\n const output=withoutOwnerBlock.replace(importLine+"\\n","");
  if(output.includes("OWNER_RELAY_CONTROL_ORIGIN")||output.includes("ownerRelayControlName")||output.includes("dispatchOwnerRelayControl")||output.includes("owner-relay-control-storage.mjs")||output.includes("ZNECT_RELAY_ENROLLMENT"))throw Error("Owner relay control remains in interactive package.");
  return output;
 }
