@@ -103,7 +103,7 @@ jobs:
         working-directory: plugins/znect-ci-bridge/deploy/public
         run: |
           set -euo pipefail
-          sed -e 's|main = "src/public-worker.ts"|main = "../../src/public-worker.ts"|' -e '/^command = "npm run check"$/a cwd = "../.."' ../../wrangler.public.toml > "$RUNNER_TEMP/expected-public-root.toml"
+          sed -e 's|main = "src/public-worker.ts"|main = "../../src/public-worker.ts"|' -e '/^command = "npm ci \&\& npm run check"$/a cwd = "../.."' ../../wrangler.public.toml > "$RUNNER_TEMP/expected-public-root.toml"
           diff -u "$RUNNER_TEMP/expected-public-root.toml" wrangler.toml
           ../../node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/public-build-root"
           test -s "$RUNNER_TEMP/public-build-root/public-worker.js"
