@@ -5,8 +5,9 @@
 import {createHash} from "node:crypto";
 import {parseOwnerRecipeEnrollment,createOwnerRecipeEnrollmentChallenge,completeOwnerRecipeEnrollmentChallenge,sealedPolicyDigest} from "./sealed-relay.mjs";
 import {parseRelayPolicy,prepareReservedOwnerEnrollmentRequest,ownerEnrollmentLogicalKey} from "./configured-relay.mjs";
+import {ownerArtifactReportLogicalKey,prepareOwnerEnrolledArtifact} from "./owner-enrolled-artifact.mjs";
 export const OWNER_RELAY_CONTROL_ORIGIN="https://owner-relay-control";
-const MAX_BODY=80*1024,MAX_ROW=96*1024,MAX_CHALLENGES=8,MAX_LEASES=8,MAX_RESERVATIONS=10000,MAX_GENERATIONS=128,MAX_CUSTODY_MS=60*60*1000;
+const MAX_BODY=80*1024,MAX_ROW=96*1024,MAX_CHALLENGES=8,MAX_LEASES=8,MAX_RESERVATIONS=10000,MAX_ARTIFACT_RESERVATIONS=256,MAX_GENERATIONS=128,MAX_CUSTODY_MS=60*60*1000;
 const table="owner_relay_control_v1";
 const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const need=(ok,code="owner_relay_control_rejected")=>{if(!ok)throw Error(code);};
@@ -38,9 +39,9 @@ export function ownerRelayControlName(hostEnrollmentRaw){
 const readClock=(clock,prior=0)=>{need(typeof clock==="function","owner_relay_control_clock");const now=clock();need(Number.isSafeInteger(now)&&now>=prior&&now>=0&&now<=8640000000000000,"owner_relay_control_clock");return now;};
 const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
 class OwnerRelayControlStore {
- constructor({storage,name,hostEnrollmentRaw,policyRaw,clock}){
+ constructor({storage,name,hostEnrollmentRaw,policyRaw,hostArtifactRaw,clock}){
   need(storage?.sql&&typeof storage.sql.exec==="function"&&typeof storage.transactionSync==="function","owner_relay_control_storage");
-  this.storage=storage;this.sql=storage.sql;this.name=name;this.hostEnrollmentRaw=hostEnrollmentRaw;this.policyRaw=policyRaw;this.clock=clock;
+  this.storage=storage;this.sql=storage.sql;this.name=name;this.hostEnrollmentRaw=hostEnrollmentRaw;this.policyRaw=policyRaw;this.hostArtifactRaw=hostArtifactRaw;this.clock=clock;
   const identity=parseBound(hostEnrollmentRaw,8192);
   const anchor={name,enrollment_id:identity.enrollment_id,bridge_origin:identity.bridge_origin,destination_repository:identity.destination_repository,destination_branch:identity.destination_branch};
   this.tx(()=>{
@@ -240,18 +241,69 @@ class OwnerRelayControlStore {
    return {status:"published"};
   });
  }
+ // Separate host-controlled exact artifact operation. The already-published
+ // report is a prerequisite, never itself a grant for binary files.
+ artifactAuthorization(lease_id,now){
+   const active=this.active(now),lease=this.leaseActive(lease_id,now,active.enrollment_sha256);
+   const options={hostEnrollmentRaw:this.hostEnrollmentRaw,policyRaw:this.policyRaw,hostArtifactRaw:this.hostArtifactRaw,now};
+   const reportKey=ownerArtifactReportLogicalKey(options),reportRecord=this.get("reservation:"+reportKey);
+   if(!reportRecord||reportRecord.state!=="published")return null;
+   return prepareOwnerEnrolledArtifact({...options,hostCustodyLease:lease,reportRecord});
+ }
+ prepareArtifact(lease_id){
+  return this.tx(()=>{
+   const now=readClock(this.clock),a=this.artifactAuthorization(lease_id,now);
+   if(a===null)return {status:"awaiting_report"};
+   const key="artifact:"+a.claim.logical_key,prior=this.get(key);
+   if(prior)return {status:prior.state==="published"?"already_published":"reconcile_required",logical_key:a.claim.logical_key};
+   need(this.count("artifact")<MAX_ARTIFACT_RESERVATIONS,"owner_artifact_reservation_limit");
+   const reservation_id=randomId(),claim_sha256=a.claim_sha256,reserved_at=new Date(now).toISOString();
+   this.insert(key,"artifact",{state:"reserved",claim:a.claim,reservation_id,claim_sha256,reserved_at,manifest_path:a.receiver.root+"/manifest.json",artifact_bytes:a.artifact.expected_bytes,artifact_sha256:a.artifact.expected_sha256});
+   return {status:"reserved",logical_key:a.claim.logical_key,claim_sha256,reservation_id,authorization:a};
+  });
+ }
+ artifactReservation(logical_key,reservation_id,claim_sha256){
+   need(hex(logical_key,64)&&hex(reservation_id,64)&&hex(claim_sha256,64));
+   const row=this.get("artifact:"+logical_key);
+   need(row?.claim?.logical_key===logical_key&&row.claim.kind==="owner_enrolled_artifact_reservation"&&row.reservation_id===reservation_id&&row.claim_sha256===claim_sha256&&sealedPolicyDigest(row.claim)===claim_sha256,"owner_artifact_reservation");
+   return row;
+ }
+ assertArtifactReservation(logical_key,reservation_id,claim_sha256){
+  return this.tx(()=>{
+   const now=readClock(this.clock),r=this.artifactReservation(logical_key,reservation_id,claim_sha256);
+   need(r.state==="reserved","owner_artifact_reservation_inactive");
+   const a=this.artifactAuthorization(r.claim.lease_id,now);
+   need(a&&a.claim.logical_key===logical_key&&a.claim_sha256===claim_sha256&&a.receiver.root+"/manifest.json"===r.manifest_path&&a.artifact.expected_bytes===r.artifact_bytes&&a.artifact.expected_sha256===r.artifact_sha256,"owner_artifact_reservation_inactive");
+   return {status:"authorized",logical_key,reservation_id,claim_sha256};
+  });
+ }
+ recordArtifactOutcome(logical_key,reservation_id,claim_sha256,outcome){
+  return this.tx(()=>{
+   const now=readClock(this.clock),r=this.artifactReservation(logical_key,reservation_id,claim_sha256),key="artifact:"+logical_key;
+   if(exact(outcome,["status"])&&outcome.status==="ambiguous"){
+    need(r.state==="reserved"||r.state==="ambiguous");
+    if(r.state==="reserved")this.replace(key,{...r,state:"ambiguous",ended_at:new Date(now).toISOString()});
+    return {status:"reconcile_required"};
+   }
+   need(exact(outcome,["status","path","commit_sha","manifest_blob_sha","artifact_bytes","artifact_sha256"])&&outcome.status==="published"&&outcome.path===r.manifest_path&&hex(outcome.commit_sha,40)&&hex(outcome.manifest_blob_sha,40)&&outcome.artifact_bytes===r.artifact_bytes&&outcome.artifact_sha256===r.artifact_sha256,"owner_artifact_publication");
+   if(r.state==="published"){need(sealedPolicyDigest(r.outcome)===sealedPolicyDigest(outcome));return {status:"already_published"};}
+   need(r.state==="reserved"||r.state==="ambiguous");
+   this.replace(key,{...r,state:"published",outcome,ended_at:new Date(now).toISOString()});
+   return {status:"published"};
+  });
+ }
 }
-export function openOwnerRelayControlStore({state,namespace,hostEnrollmentRaw,policyRaw,clock}){
+export function openOwnerRelayControlStore({state,namespace,hostEnrollmentRaw,policyRaw,hostArtifactRaw,clock}){
  const name=ownerRelayControlName(hostEnrollmentRaw);
  // Verify against the actual namespace's opaque calculated ID, not a supplied
  // name or a request parameter. A normal project actor never qualifies.
  need(namespace&&typeof namespace.idFromName==="function"&&state?.id&&state.id.toString()===namespace.idFromName(name).toString(),"owner_relay_control_actor");
- return new OwnerRelayControlStore({storage:state.storage,name,hostEnrollmentRaw,policyRaw,clock});
+ return new OwnerRelayControlStore({storage:state.storage,name,hostEnrollmentRaw,policyRaw,hostArtifactRaw,clock});
 }
 
 // Narrow internal host-only RPC; explicitly NOT exposed by the Worker fetch
 // route. Raw enrollment/policy/lease/claim/clock never originate in request.
-const ops=new Set(["/status","/install","/revoke","/challenge","/prove","/lookup","/prepare","/check","/outcome"]);
+const ops=new Set(["/status","/install","/revoke","/challenge","/prove","/lookup","/prepare","/check","/outcome","/artifact-prepare","/artifact-check","/artifact-outcome"]);
 export async function dispatchOwnerRelayControl(request,options){
  const u=new URL(request.url);
  if(u.origin!==OWNER_RELAY_CONTROL_ORIGIN||request.method!=="POST"||u.search||u.hash||!ops.has(u.pathname))return Response.json({error:"not_found"},{status:404});
@@ -273,6 +325,9 @@ export async function dispatchOwnerRelayControl(request,options){
    case "/prepare":need(exact(b,["lease_id","selection","receipt"]));result=await s.prepare(b.lease_id,JSON.stringify(b.selection),JSON.stringify(b.receipt));break;
    case "/check":need(exact(b,["logical_key","reservation_id","claim_sha256"]));result=s.assertReservation(b.logical_key,b.reservation_id,b.claim_sha256);break;
    case "/outcome":need(exact(b,["logical_key","reservation_id","claim_sha256","outcome"]));result=s.recordOutcome(b.logical_key,b.reservation_id,b.claim_sha256,b.outcome);break;
+    case "/artifact-prepare":need(exact(b,["lease_id"]));result=s.prepareArtifact(b.lease_id);break;
+    case "/artifact-check":need(exact(b,["logical_key","reservation_id","claim_sha256"]));result=s.assertArtifactReservation(b.logical_key,b.reservation_id,b.claim_sha256);break;
+    case "/artifact-outcome":need(exact(b,["logical_key","reservation_id","claim_sha256","outcome"]));result=s.recordArtifactOutcome(b.logical_key,b.reservation_id,b.claim_sha256,b.outcome);break;
    default:return Response.json({error:"not_found"},{status:404});
   }
   return Response.json(result,{headers:{"cache-control":"no-store"}});
@@ -299,6 +354,9 @@ export function createOwnerRelayControlClient({namespace,hostEnrollmentRaw}){
   lookup:selection=>call("/lookup",{selection}),
   prepare:(lease_id,selection,receipt)=>call("/prepare",{lease_id,selection,receipt}),
   assertReservation:(logical_key,reservation_id,claim_sha256)=>call("/check",{logical_key,reservation_id,claim_sha256}),
-  recordOutcome:(logical_key,reservation_id,claim_sha256,outcome)=>call("/outcome",{logical_key,reservation_id,claim_sha256,outcome})
+  recordOutcome:(logical_key,reservation_id,claim_sha256,outcome)=>call("/outcome",{logical_key,reservation_id,claim_sha256,outcome}),
+   prepareArtifact:lease_id=>call("/artifact-prepare",{lease_id}),
+   assertArtifactReservation:(logical_key,reservation_id,claim_sha256)=>call("/artifact-check",{logical_key,reservation_id,claim_sha256}),
+   recordArtifactOutcome:(logical_key,reservation_id,claim_sha256,outcome)=>call("/artifact-outcome",{logical_key,reservation_id,claim_sha256,outcome})
  });
 }

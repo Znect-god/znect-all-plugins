@@ -34,12 +34,17 @@ describe("unified source distribution",()=>{
       expect(existsSync(join(dest,"standard","test","configured-relay.node.mjs"))).toBe(true);
       // Product identity is a runtime dependency of configured relay, not an optional source extra.
       expect(existsSync(join(dest,"mcp","scripts","relay-product-identity.mjs"))).toBe(false);
-      for(const path of ["scripts/relay-product-identity.mjs","test/relay-product-identity.node.mjs","test/configured-relay-product.node.mjs"]){
+      for(const path of ["scripts/relay-product-identity.mjs","test/relay-product-identity.node.mjs","test/configured-relay-product.node.mjs","scripts/owner-enrolled-artifact.mjs","scripts/owner-enrolled-artifact-scheduler.mjs","scripts/owner-enrolled-artifact-scheduler.d.mts","scripts/test-owner-enrolled-artifact.mjs","test/owner-enrolled-artifact.node.mjs"]){
         expect(readFileSync(join(dest,"standard",path),"utf8")).toBe(readFileSync(resolve(path),"utf8"));
       }
       const standardManifest=JSON.parse(readFileSync(join(dest,"standard","package.json"),"utf8"));
       expect(standardManifest.scripts["test:relay"]).toContain("test/relay-product-identity.node.mjs");
       expect(standardManifest.scripts["test:relay"]).toContain("test/configured-relay-product.node.mjs");
+      expect(standardManifest.scripts["test:enrolled-artifact"]).toBe("node scripts/test-owner-enrolled-artifact.mjs");
+      expect(standardManifest.scripts.check).toContain("npm run test:enrolled-artifact");
+      for(const path of ["scripts/owner-enrolled-artifact.mjs","scripts/owner-enrolled-artifact-scheduler.mjs","scripts/owner-enrolled-artifact-scheduler.d.mts","scripts/test-owner-enrolled-artifact.mjs","test/owner-enrolled-artifact.node.mjs"]){
+        expect(existsSync(join(dest,"mcp",path))).toBe(false);
+      }
       expect(readFileSync(join(dest,"mcp","src","read-api.ts"),"utf8")).not.toMatch(/(?:from\s*|import\s*\()\s*["\x27][^"\x27]*private-(?:pilot|report)/);
       expect(existsSync(join(dest,"standard","src","index.ts"))).toBe(false);
       expect(existsSync(join(dest,".env"))).toBe(false);

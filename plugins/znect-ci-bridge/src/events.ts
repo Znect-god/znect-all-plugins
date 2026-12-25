@@ -213,7 +213,7 @@ export class BuildEventStore {
   private readonly sql: SqlStorage;
   private readonly acceptedProjectSlugs: ReadonlySet<string>;
 
-  constructor(private readonly state: DurableObjectState, private readonly env?: { ZNECT_PROJECT_REGISTRY?: string; ZNECT_RELAY_POLICY?: string; ZNECT_RELAY_ENROLLMENT?: string; ZNECT_PRIVATE_RELAY_ENABLED?: string; ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string; EVENT_STORE?: DurableObjectNamespace }) {
+  constructor(private readonly state: DurableObjectState, private readonly env?: { ZNECT_PROJECT_REGISTRY?: string; ZNECT_RELAY_POLICY?: string; ZNECT_RELAY_ENROLLMENT?: string; ZNECT_RELAY_ENROLLMENT_ENABLED?:string; ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED?:string; ZNECT_RELAY_ENROLLED_ARTIFACT?:string; ZNECT_PRIVATE_RELAY_ENABLED?: string; ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string; EVENT_STORE?: DurableObjectNamespace }) {
     this.acceptedProjectSlugs = env
       ? new Set(loadProjectRegistry(env.ZNECT_PROJECT_REGISTRY).projects.flatMap((project) =>
           project.connections
@@ -260,7 +260,8 @@ export class BuildEventStore {
         if(url.origin!==OWNER_RELAY_CONTROL_ORIGIN||!env||env.ZNECT_PRIVATE_RELAY_ENABLED!=="true"||typeof env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN!=="string"||!env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN)return new Response("Not found",{status:404});
         let policyRaw:string|undefined;
         try{policyRaw=readConfigText(env,"ZNECT_RELAY_POLICY");}catch{/* active operations reject; exact revoke remains possible */}
-        return dispatchOwnerRelayControl(request,{state:this.state,namespace,hostEnrollmentRaw,policyRaw,clock:Date.now});
+        const hostArtifactRaw=env.ZNECT_RELAY_ENROLLMENT_ENABLED==="true"&&env.ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED==="true"?env.ZNECT_RELAY_ENROLLED_ARTIFACT:undefined;
+        return dispatchOwnerRelayControl(request,{state:this.state,namespace,hostEnrollmentRaw,policyRaw,hostArtifactRaw,clock:Date.now});
       }
     }
     if(url.origin===OWNER_RELAY_CONTROL_ORIGIN)return new Response("Not found",{status:404});

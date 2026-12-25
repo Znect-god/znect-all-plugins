@@ -5,6 +5,7 @@ export interface OwnerRelayControlOptions {
   namespace: DurableObjectNamespace;
   hostEnrollmentRaw: string;
   policyRaw: string | undefined;
+  hostArtifactRaw?: string;
   clock: () => number;
 }
 export function dispatchOwnerRelayControl(request: Request, options: OwnerRelayControlOptions): Promise<Response>;
@@ -15,4 +16,7 @@ export function createOwnerRelayControlClient(options:{namespace:DurableObjectNa
  prepare:(leaseId:string,selection:unknown,receipt:unknown)=>Promise<unknown>;
  assertReservation:(logicalKey:string,reservationId:string,claimSha256:string)=>Promise<unknown>;
  recordOutcome:(logicalKey:string,reservationId:string,claimSha256:string,outcome:unknown)=>Promise<unknown>;
+ prepareArtifact:(leaseId:string)=>Promise<unknown>;
+ assertArtifactReservation:(logicalKey:string,reservationId:string,claimSha256:string)=>Promise<unknown>;
+ recordArtifactOutcome:(logicalKey:string,reservationId:string,claimSha256:string,outcome:unknown)=>Promise<unknown>;
 }>;

@@ -2,13 +2,14 @@
 import {parseRelayPolicy,runConfiguredRelay,verifyConfiguredRevision,ConfiguredDiagnosticUnavailable,type ConfiguredRoute,type ConfiguredRun,type ConfiguredRequest,type ConfiguredRelayStage} from "../scripts/configured-relay.mjs";
 import {handleReadOnlyRequest,createScopedRelayReadContext,type ReadApiEnv} from "./read-api";
 import {findProject,loadProjectRegistry,readConfigText,selectProjectConnection} from "./registry";
-import {readBoundedJson,discardResponseBody} from "./security";
+import {readBoundedJson,discardResponseBody,redactKnownSecrets} from "./security";
 import {createRelayWholeLogProjection} from "./large-log";
 import {NetworkBudget} from "./network-budget";
 import {createOwnerRelayControlClient} from "../scripts/owner-relay-control-storage.mjs";
 import {createOwnerRelayMailbox} from "../scripts/owner-relay-mailbox.mjs";
 import {selectOwnerEnrollmentTerminal} from "../scripts/owner-relay-terminal-selection.mjs";
 import {runOwnerEnrollmentPass,type OwnerRelaySelection,type OwnerEnrollmentRelayOptions,type OwnerRelayMailbox} from "../scripts/owner-relay-enrollment-scheduler.mjs";
+import {runOwnerEnrolledArtifactPass,shouldRunOwnerEnrolledArtifactTick,openOwnerEnrolledArtifactProvider} from "../scripts/owner-enrolled-artifact-scheduler.mjs";
 
 export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_PRIVATE_RELAY_ENABLED?:string;
@@ -23,6 +24,9 @@ export interface ConfiguredRelayEnv extends ReadApiEnv {
   ZNECT_RELAY_ENROLLMENT?:string;
   ZNECT_RELAY_ENROLLMENT_EXPECTED_PREVIOUS?:string;
   ZNECT_RELAY_ENROLLMENT_AUTO_SELECT?:string;
+  // Separately authorized exact artifact, disabled without both explicit flags.
+  ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED?:string;
+  ZNECT_RELAY_ENROLLED_ARTIFACT?:string;
   EVENT_STORE?:DurableObjectNamespace;
 }
 function routeConnection(registry:ReturnType<typeof loadProjectRegistry>,route:ConfiguredRoute){
@@ -71,7 +75,7 @@ export async function compareConfiguredRelayPolicy(env:ConfiguredRelayEnv,expect
 }
 export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Date.now()):Promise<void>{
   if(env.ZNECT_PRIVATE_RELAY_ENABLED!=="true")return;
-  let failureStage:ConfiguredRelayStage|"registry"|"enrollment"="credentials";
+  let failureStage:ConfiguredRelayStage|"registry"|"enrollment"|"artifact"="credentials";
   try{
     const token=env.ZNECT_PRIVATE_RELAY_GITHUB_TOKEN;
     if(!token||!env.CIRCLECI_TOKEN||[env.WEB_ACCESS_TOKEN,env.CIRCLECI_TOKEN,env.MCP_ACCESS_TOKEN,env.CIRCLECI_WEBHOOK_SECRET].includes(token))
@@ -173,21 +177,47 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
       // Independently obtain the exact selected provider receipt using the
       // very same hard budget as later streaming reads; the mailbox never
       // supplies provider metadata or a source/recipe assertion.
-      const readProviderReceipt=async(selection:OwnerRelaySelection,route:ConfiguredRoute)=>{
+      const readProviderReceipt=async(selection:OwnerRelaySelection,route:ConfiguredRoute,guard?:()=>Promise<void>)=>{
         const connection=getConnection(route);
         // Preflight needs only the actual selected run and full independent
         // recipe revision, not a second complete job/workflow report. Reuse
         // this exact scoped read adapter/cache in the following collection.
         const c=sealedContext??=createScopedRelayReadContext(readEnv,route.project_id,route.connection_id,providerBudget);
         if(c.scope.projectId!==route.project_id||c.scope.connectionId!==route.connection_id||c.connection.projectSlug!==connection.projectSlug||c.budget!==providerBudget||c.adapter.provider!=="circleci")throw Error("owner_enrollment_provider_identity");
+        if(guard)await guard();
         const run=await c.adapter.getRun(c.scope,selection.run_id);
+        if(guard)await guard();
         if(run.id!==selection.run_id||run.projectId!==route.project_id||providerBudget.snapshot().limit_reached)throw Error("owner_enrollment_provider_identity");
         const project_slug=connection.projectSlug!,pipeline=await legacy(run.id);
+        if(guard)await guard();
         const vcs=(pipeline as {vcs?:{branch?:string;revision?:string}}|null)?.vcs;
         const needsValues=!/^(?:gh|github)\//i.test(project_slug)||!vcs?.branch||!vcs?.revision;
         const values=needsValues?await legacy(run.id,true):undefined;
+        if(guard)await guard();
         return {project:{id:c.project.id,provider:c.adapter.provider},connection:{id:c.connection.id,provider:"circleci"},project_slug,run,pipeline,...(values===undefined?{}:{values})};
       };
+      // A rare explicitly enabled artifact tick has its own one-shot budget
+      // and reservation. No real artifact operation can be followed by a
+      // second report operation. A local no-op before reservation leaves the
+      // previously configured report path available on this same tick.
+      const hostArtifactRaw=env.ZNECT_RELAY_ENROLLED_ARTIFACT;
+      let artifactAttempt:{status:string;consumed:boolean}|undefined;
+      if(shouldRunOwnerEnrolledArtifactTick({enrolledTick,enabled:env.ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED,hostArtifactRaw,now})){
+        failureStage="artifact";
+        const artifactPolicy=parseRelayPolicy(policyRaw);
+        artifactAttempt=await runOwnerEnrolledArtifactPass({hostEnrollmentRaw,policyRaw,hostArtifactRaw,clock,control,githubToken:token,
+          providerRequests:relay.providerRequests,restrictProviderRequests:relay.restrictProviderRequests,
+          openArtifact:async(selection,signal,guard)=>{
+            const route=artifactPolicy.routes.find(r=>r.id===selection.route_id);
+            if(!route||route.project_id!==selection.project_id||route.connection_id!==selection.connection_id)throw Error("owner_artifact_provider_scope");
+            const connection=getConnection(route),c=sealedContext??=createScopedRelayReadContext(readEnv,route.project_id,route.connection_id,providerBudget);
+            if(c.budget!==providerBudget||c.connection.projectSlug!==connection.projectSlug)throw Error("owner_artifact_provider_scope");
+            return openOwnerEnrolledArtifactProvider({selection,route,context:c,clock,signal,guard,pathAllowed:value=>redactKnownSecrets(value,readEnv)===value,readProviderReceipt});
+          }});
+      }
+      if(artifactAttempt?.consumed)result=artifactAttempt;
+      else {
+      failureStage="enrollment";
       // The optional automatic mode is explicit and bounded to one currently
       // enrolled recipe binding per enrolled tick; manual selection is read
       // only from the same exact approved private mailbox otherwise.
@@ -201,11 +231,12 @@ export async function runConfiguredRelayScheduled(env:ConfiguredRelayEnv,now=Dat
           return selectOwnerEnrollmentTerminal({...context,now:clock(),readRuns:relay.readRuns,lookup:control.lookup});
         }:undefined});
       result=await runOwnerEnrollmentPass({hostEnrollmentRaw,policyRaw,expectedPrevious,clock,control,mailbox,readProviderReceipt,relay,deferAfterProof:true});
+      }
     }else{
       // Do not pass enrollment-only budget/callbacks to the historical relay.
       result=await runConfiguredRelay({onStage:relay.onStage,enabled:true,policyRaw,now,githubToken:token,validateRoute:relay.validateRoute,readRuns:relay.readRuns,resolveRevision:relay.resolveRevision,readDiagnostic:relay.readDiagnostic,sealedGrantRaw:env.ZNECT_RELAY_SEALED_GRANT,oneShotScopeRaw:env.ZNECT_RELAY_ONE_SHOT_SCOPE,prepareLargeReport:relay.prepareLargeReport,providerRequests:relay.providerRequests,readWholeLog:relay.readWholeLog,knownSecrets:relay.knownSecrets,readFullReport:relay.readFullReport});
     }
-    const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal","owner_enrollment_setup_required","owner_enrollment_inactive","awaiting_recipient_proof","recipient_proved","awaiting_selection","already_published","reconcile_required"]);
+    const allowed=new Set(["disabled","no_request","outside_window","already_exists","published","ambiguous_run","missing_revision","revision_mismatch","awaiting_run","awaiting_terminal","owner_enrollment_setup_required","owner_enrollment_inactive","awaiting_recipient_proof","recipient_proved","awaiting_selection","already_published","reconcile_required","artifact_published","artifact_reconcile_required"]);
     console.log("configured-private-relay:",allowed.has(result.status)?result.status:"unknown_status");
   }catch(error){
     // Do not leak credentials, raw provider errors, private request content or paths.
