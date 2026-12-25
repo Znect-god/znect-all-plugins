@@ -72,9 +72,10 @@ const API_BUILD_PROFILE=Object.freeze({base:"b35dcc6166dac2aa6f423b87ea0cde80ead
 // A1 has already created exactly one version. A distinct reviewed child is
 // permitted to reconcile only that existing result; A1's direct parent stays frozen.
 const API_RECONCILE_PROFILE=Object.freeze({base:"313c59d89a187d3539935a4296c40711f751b09a",baseTree:"d6fc0e3dccb39b7fac4f485ceb42d9f267ddb0bc",blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
+const API_RECONCILE_R2_PROFILE=Object.freeze({base:"a408083f639a2c5c614e83a4a5eac7b29e5b3eb7",baseTree:"c95e1eb010f9d92994fa13bda24244b73dda2912",blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
 export function nativeBuildProfile(profile="legacy"){
- ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api"||profile==="enrolled-api-reconcile","native_owner_build_profile");
- return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:profile==="enrolled-api"?API_BUILD_PROFILE:API_RECONCILE_PROFILE;
+ ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api"||profile==="enrolled-api-reconcile"||profile==="enrolled-api-reconcile-r2","native_owner_build_profile");
+ return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:profile==="enrolled-api"?API_BUILD_PROFILE:profile==="enrolled-api-reconcile"?API_RECONCILE_PROFILE:API_RECONCILE_R2_PROFILE;
 }
 const sha40=/^[a-f0-9]{40}$/,sha64=/^[a-f0-9]{64}$/;
 const hash=(bytes)=>createHash("sha256").update(bytes).digest("hex");
@@ -558,6 +559,7 @@ const API_MODULE_RECEIPT=Object.freeze({buildId:"4389c54a-d819-4241-92d0-d7e61a9
  reviewedBase:ENROLLED_BASE,reviewedBaseTree:ENROLLED_BASE_TREE,buildProfile:"enrolled",moduleName:"native-owner-worker.js",moduleBytes:2668459,moduleSha256:"f01671a37bf366639ff4a33ea8488782f31f686bdd0146659d8a47fd4d2007c6",fullCheckPassed:true,guardCheckPassed:true,cloudWrites:0,activated:false});
 const apiMode="--upload-only-enrolled-api",apiPreflightMode="--preflight-enrolled-api-controller",API_PREFLIGHT_REQUEST="native-owner-api-preflight-20261225-01";
 const apiReconcileMode="--reconcile-enrolled-api-controller",API_RECONCILE_REQUEST="native-owner-api-reconcile-20261225-01",RECONCILE_PROFILE="enrolled-api-reconcile";
+const apiReconcileR2Mode="--reconcile-enrolled-api-controller-r2",API_RECONCILE_R2_REQUEST="native-owner-api-reconcile-20261225-02",RECONCILE_R2_PROFILE="enrolled-api-reconcile-r2";
 const RECON_WORKER="f5f61280063a47ba9e1f1e441c28ccd2",RECON_DEPLOYMENT="d557e6f0-f4d9-42e9-bc55-895075ba0999",RECON_DEPLOYED="2026-12-24T20:31:21.951Z";
 const RECON_PRIOR_LATEST="2a3c2004-cf7f-47a0-9c55-00ddbad97720",RECON_VERSION="246f5027-b8a2-4b50-b4b4-394801d31246",RECON_VERSION_SECOND="2026-12-24T23:55:56Z",RECON_UPLOAD_BUILD="34584a9a-5d1a-4eca-974a-ef7dbf29b357";
 const RECON_MESSAGE=API_REQUEST+" controller="+API_RECONCILE_PROFILE.base+" build="+RECON_UPLOAD_BUILD;
@@ -600,13 +602,22 @@ export function makeApiReconcileCompact(v){
  apiNeed(/^[1-9]\d{12}$/.test(String(review))&&/^[1-9]\d{12}$/.test(String(expiry)),"compact_time");
  return ["R1",v.candidateHead,v.candidateTree,v.accountId,review,expiry,digest].join(".");
 }
+export function apiReconcileR2Witness(v){
+ return {...apiReconcileWitness(v),requestId:API_RECONCILE_R2_REQUEST,operation:"read_only_reconcile_existing_never_deployed_version",reconciliationParent:API_RECONCILE_R2_PROFILE.base,requireDeferredMigrationTag:true,requireNoPendingMigrations:true,requireNoLifecycleReconciliation:true};
+}
+const apiReconcileR2Digest=v=>hash(Buffer.from(JSON.stringify(canon(apiReconcileR2Witness(v))),"utf8"));
+export function makeApiReconcileR2Compact(v){
+ const digest=apiReconcileR2Digest(v),review=exactUtc(v.reviewedAt),expiry=exactUtc(v.expiresAt);
+ apiNeed(/^[1-9]\d{12}$/.test(String(review))&&/^[1-9]\d{12}$/.test(String(expiry)),"compact_time");
+ return ["R2",v.candidateHead,v.candidateTree,v.accountId,review,expiry,digest].join(".");
+}
 export function apiUploadGuardEnvironment(env,mode){
- apiNeed((mode===apiMode||mode===apiPreflightMode||mode===apiReconcileMode)&&env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&!compactFields.some(k=>env[k]!==undefined),"compact_mode_or_mix");
- const preflight=mode===apiPreflightMode,reconcile=mode===apiReconcileMode,p=env.ZNECT_NATIVE_API_UPLOAD_COMPACT;
- const m=typeof p==="string"&&p.length<=220&&/^(A1|P1|R1)\.([a-f0-9]{40})\.([a-f0-9]{40})\.([a-f0-9]{32})\.([1-9]\d{12})\.([1-9]\d{12})\.([a-f0-9]{64})$/.exec(p);
- apiNeed(m&&m[1]===(reconcile?"R1":preflight?"P1":"A1"),"compact_shape");const [,,head,tree,account,review,expiry,digest]=m;
+ apiNeed((mode===apiMode||mode===apiPreflightMode||mode===apiReconcileMode||mode===apiReconcileR2Mode)&&env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&!compactFields.some(k=>env[k]!==undefined),"compact_mode_or_mix");
+ const preflight=mode===apiPreflightMode,reconcile=mode===apiReconcileMode,r2=mode===apiReconcileR2Mode,p=env.ZNECT_NATIVE_API_UPLOAD_COMPACT;
+ const m=typeof p==="string"&&p.length<=220&&/^(A1|P1|R1|R2)\.([a-f0-9]{40})\.([a-f0-9]{40})\.([a-f0-9]{32})\.([1-9]\d{12})\.([1-9]\d{12})\.([a-f0-9]{64})$/.exec(p);
+ apiNeed(m&&m[1]===(r2?"R2":reconcile?"R1":preflight?"P1":"A1"),"compact_shape");const [,,head,tree,account,review,expiry,digest]=m;
  const v={accountId:account,candidateHead:head,candidateTree:tree,reviewedAt:new Date(Number(review)).toISOString(),expiresAt:new Date(Number(expiry)).toISOString()};
- apiNeed((reconcile?apiReconcileDigest(v):preflight?apiPreflightDigest(v):apiReviewDigest(v))===digest,"review_digest");
+ apiNeed((r2?apiReconcileR2Digest(v):reconcile?apiReconcileDigest(v):preflight?apiPreflightDigest(v):apiReviewDigest(v))===digest,"review_digest");
  return {PATH:env.PATH,WORKERS_CI:env.WORKERS_CI,WORKERS_CI_BRANCH:env.WORKERS_CI_BRANCH,WORKERS_CI_COMMIT_SHA:env.WORKERS_CI_COMMIT_SHA,WORKERS_CI_BUILD_UUID:env.WORKERS_CI_BUILD_UUID,
   ZNECT_NATIVE_OWNER_EXPECTED_HEAD:head,ZNECT_NATIVE_OWNER_EXPECTED_TREE:tree,apiScope:v,apiDigest:digest,apiScopeMode:mode};
 }
@@ -634,14 +645,19 @@ export function readApiPreflightApproval(env,ctx,now=Date.now()){
  return verifyApiPreflightApproval({requestId:API_PREFLIGHT_REQUEST,buildUuid:env.WORKERS_CI_BUILD_UUID,values:env.apiScope,digest:env.apiDigest},ctx,now);
 }
 function verifyApiReconcileApproval(a,ctx,now){
- checkBuildContext(ctx,RECONCILE_PROFILE);
- apiNeed(a&&a.requestId===API_RECONCILE_REQUEST&&uuid.test(a.buildUuid||"")&&a.values?.candidateHead===ctx.head&&a.values?.candidateTree===ctx.tree&&sha64.test(a.digest||"")&&a.digest===apiReconcileDigest(a.values),"reconcile_approval");
+ const r2=a?.requestId===API_RECONCILE_R2_REQUEST;
+ checkBuildContext(ctx,r2?RECONCILE_R2_PROFILE:RECONCILE_PROFILE);
+ apiNeed(a&&(r2||a.requestId===API_RECONCILE_REQUEST)&&uuid.test(a.buildUuid||"")&&a.values?.candidateHead===ctx.head&&a.values?.candidateTree===ctx.tree&&sha64.test(a.digest||"")&&a.digest===(r2?apiReconcileR2Digest(a.values):apiReconcileDigest(a.values)),"reconcile_approval");
  const review=exactUtc(a.values.reviewedAt),expiry=exactUtc(a.values.expiresAt);
  apiNeed(Number.isFinite(now)&&now>=review&&now-review<=600000&&now<expiry,"review_expired");return a;
 }
 export function readApiReconcileApproval(env,ctx,now=Date.now()){
  checkApiEnvironment(env,ctx,apiReconcileMode);
  return verifyApiReconcileApproval({requestId:API_RECONCILE_REQUEST,buildUuid:env.WORKERS_CI_BUILD_UUID,values:env.apiScope,digest:env.apiDigest},ctx,now);
+}
+export function readApiReconcileR2Approval(env,ctx,now=Date.now()){
+ checkApiEnvironment(env,ctx,apiReconcileR2Mode);
+ return verifyApiReconcileApproval({requestId:API_RECONCILE_R2_REQUEST,buildUuid:env.WORKERS_CI_BUILD_UUID,values:env.apiScope,digest:env.apiDigest},ctx,now);
 }
 export function requireApiArtifact(r,ctx){
  checkBuildContext(ctx,API_PROFILE);
@@ -762,35 +778,64 @@ export async function runApiReadOnlyPreflight({ctx,approval,read,emit=apiEmit,no
  const result={requestId:API_PREFLIGHT_REQUEST,buildUuid:approval.buildUuid,controllerSha:ctx.head,controllerTree:ctx.tree,sourceSha:API_MODULE_RECEIPT.sourceSha,sourceTree:API_MODULE_RECEIPT.sourceTree,workerId:before.workerId,activeVersion:before.active.id,latestVersion:before.latest.id,activeDeployment:before.deployment.id,activeDeploymentCreatedOn:new Date(before.deployment.time).toISOString(),bindingCount:before.active.bindings.length,preflightPassed:true,cloudWrites:0,activationAuthorized:false};
  emit("PREFLIGHT_RECEIPT",result);return result;
 }
-function apiReconcileShape(role,v){
+// Official Workers version GET: migration_tag is set when deployed and omitted
+// for a never-deployed version. Pending migrations are a separate response
+// field, applied at deployment. Don't equate an omitted tag with an altered
+// namespace or waive lifecycle checks.
+// https://developers.cloudflare.com/api/workers/versions/methods/get/
+const API_MIGRATION_LIST_FIELDS=["deleted_classes","new_classes","new_sqlite_classes","renamed_classes","transferred_classes","steps"];
+const API_RECONCILIATION_LIST_FIELDS=["created","deleted","info","removable_entries","renamed","transfer_pending","transferred","updated","warnings"];
+function apiOnlyEmptyOperationLists(v,known){
+ return v===undefined||v===null||apiRecord(v)&&Object.entries(v).every(([k,x])=>known.includes(k)&&Array.isArray(x)&&x.length===0);
+}
+function apiReconcileShape(role,v,r2=false){
+ if(r2&&role==="versions"){
+   const {latestPrefixMatch:discard1,latestTimeMatch:discard2,latestSourceMatch:discard3,...shape}=apiSafeShape(role,v),first=v?.items?.[0],second=v?.items?.[1];
+   return {...shape,createdFirstMatch:first?.id===RECON_VERSION,priorLatestSecondMatch:second?.id===RECON_PRIOR_LATEST,createdTagMessageMatch:first?.annotations?.["workers/tag"]===API_MODULE_RECEIPT.sourceSha&&first?.annotations?.["workers/message"]===RECON_MESSAGE,createdSourceMatch:first?.metadata?.source==="api"};
+ }
  if(role==="stale")return {...apiSafeShape("latest",v),role,fullIdMatch:v?.id===RECON_PRIOR_LATEST};
- if(role==="created"||role==="latest")return {...apiSafeShape("active",v),role,idMatch:v?.id===RECON_VERSION,activeTagMatch:null,sourceTagMatch:v?.annotations?.["workers/tag"]===API_MODULE_RECEIPT.sourceSha,messageMatch:v?.annotations?.["workers/message"]===RECON_MESSAGE,versionTimeMatch:apiSecond(v?.created_on)===exactUtcSecond(RECON_VERSION_SECOND),...(role==="created"?{moduleDigestMatch:v?.verifiedOwnModule===true}:{})};
+ if(role==="created"||role==="latest")return {...apiSafeShape("active",v),role,idMatch:v?.id===RECON_VERSION,activeTagMatch:null,sourceTagMatch:v?.annotations?.["workers/tag"]===API_MODULE_RECEIPT.sourceSha,messageMatch:v?.annotations?.["workers/message"]===RECON_MESSAGE,versionTimeMatch:apiSecond(v?.created_on)===exactUtcSecond(RECON_VERSION_SECOND),...(r2?{migrationsKind:apiKind(v?.migrations),noPendingMigrations:apiOnlyEmptyOperationLists(v?.migrations,API_MIGRATION_LIST_FIELDS),noLifecycleReconciliation:apiOnlyEmptyOperationLists(v?.exports_reconciliation,API_RECONCILIATION_LIST_FIELDS)}:{}),...(role==="created"?{moduleDigestMatch:v?.verifiedOwnModule===true}:{})};
  return apiSafeShape(role,v);
 }
 export async function runApiReadOnlyReconciliation({ctx,approval,read,emit=apiEmit,now=Date.now}){
  verifyApiReconcileApproval(approval,ctx,now());apiNeed(typeof read==="function","reconcile_adapter");
- const safeRead=async(role,...args)=>{const v=await read(role,...args);emit("RECONCILE_SHAPE",apiReconcileShape(role,v));return v;};
+ const r2=approval.requestId===API_RECONCILE_R2_REQUEST;
+ const safeRead=async(role,...args)=>{const v=await read(role,...args);emit("RECONCILE_SHAPE",apiReconcileShape(role,v,r2));return v;};
  const w=await safeRead("worker");
  apiNeed(w?.name===WORKER&&w.id===RECON_WORKER&&apiSecond(w.deployed_on)===exactUtcSecond(API_ACTIVE_SECOND)&&w.subdomain?.enabled===true&&w.subdomain?.previews_enabled===false,"reconcile_worker");
- const exactDeployment=v=>{const d=apiDeployment(v);apiNeed(d.id===RECON_DEPLOYMENT&&d.time===providerDeploymentTime(RECON_DEPLOYED),"reconcile_deployment");return d;};
+ const exactDeployment=v=>{const d=apiDeployment(v);apiNeed(d.id===RECON_DEPLOYMENT&&d.time===providerDeploymentTime(RECON_DEPLOYED),"reconcile_deployment");
+   if(r2)apiNeed(d.time<exactUtcSecond(RECON_VERSION_SECOND)&&v.deployments.every(x=>Array.isArray(x.versions)&&x.versions.every(y=>uuid.test(y?.version_id||"")&&y.version_id!==RECON_VERSION)),"reconcile_deployment_history");
+   return d;};
  const deployment=exactDeployment(await safeRead("deployments")),s=await safeRead("schedules");
  apiNeed(Array.isArray(s?.schedules)&&same(s.schedules.map(x=>x.cron),["* * * * *"]),"reconcile_schedule");
  const versions=apiVersionRows(await safeRead("versions"));
  const active=apiRuntime(await safeRead("active",w.id,API_ACTIVE));
  const stale=apiRuntime(await safeRead("stale",w.id,RECON_PRIOR_LATEST),true);
- const latest=apiRuntime(await safeRead("latest",w.id));
+ const latestRaw=await safeRead("latest",w.id),latest=apiRuntime(latestRaw);
  const created=await safeRead("created",w.id,RECON_VERSION),projection=apiRuntime(created);
  const rowMatches=(row,v)=>row?.id===v.id&&row.number===v.number&&row.time===v.time;
  const rowsForUpload=versions.filter(v=>v.tag===API_MODULE_RECEIPT.sourceSha||typeof v.message==="string"&&v.message.startsWith(API_REQUEST));
  apiNeed(active.id===API_ACTIVE&&active.tag===API_ACTIVE_TAG&&rowMatches(versions.find(v=>v.id===API_ACTIVE),active),"reconcile_active");
  apiNeed(stale.id===RECON_PRIOR_LATEST&&stale.message===API_LATEST_MESSAGE&&Math.floor(stale.time/1000)*1000===exactUtcSecond(API_LATEST_SECOND)&&rowMatches(versions[1],stale)&&versions[1].source==="dash","reconcile_prior_latest");
  apiNeed(latest.id===RECON_VERSION&&latest.tag===API_MODULE_RECEIPT.sourceSha&&latest.message===RECON_MESSAGE&&Math.floor(latest.time/1000)*1000===exactUtcSecond(RECON_VERSION_SECOND)&&rowMatches(versions[0],latest)&&versions[0].source==="api"&&versions[0].tag===API_MODULE_RECEIPT.sourceSha&&versions[0].message===RECON_MESSAGE&&rowsForUpload.length===1&&rowsForUpload[0].id===RECON_VERSION,"reconcile_created_identity");
- apiNeed(same(latest.fields,active.fields)&&same(latest.exports,active.exports)&&same(latest.bindings,active.bindings)&&latest.migration===active.migration&&stale.migration===active.migration,"reconcile_binding_runtime");
+ let runtimeProof={};
+ if(r2){
+   const fieldsMatch=same(latest.fields,active.fields),exportsMatch=same(latest.exports,active.exports),bindingsMatch=same(latest.bindings,active.bindings),activeStaleTagMatch=active.migration!==null&&stale.migration===active.migration;
+   const neverDeployed=deployment.time<latest.time;
+   const migrationTagDeferredUntilDeployment=neverDeployed&&latestRaw.migration_tag===undefined&&created.migration_tag===undefined;
+   const noPendingMigrations=apiOnlyEmptyOperationLists(latestRaw.migrations,API_MIGRATION_LIST_FIELDS)&&apiOnlyEmptyOperationLists(created.migrations,API_MIGRATION_LIST_FIELDS);
+   const noLifecycleReconciliation=apiOnlyEmptyOperationLists(latestRaw.exports_reconciliation,API_RECONCILIATION_LIST_FIELDS)&&apiOnlyEmptyOperationLists(created.exports_reconciliation,API_RECONCILIATION_LIST_FIELDS);
+   runtimeProof={fieldsMatch,exportsMatch,bindingsMatch,activeStaleTagMatch,neverDeployed,migrationTagDeferredUntilDeployment,noPendingMigrations,noLifecycleReconciliation,exactVersionProjectionMatch:same(projection,latest)};
+   emit("RECONCILE_RUNTIME_CHECK",runtimeProof);
+   apiNeed(fieldsMatch&&exportsMatch&&bindingsMatch&&activeStaleTagMatch,"reconcile_binding_runtime");
+   apiNeed(migrationTagDeferredUntilDeployment,"reconcile_deferred_migration_tag");
+   apiNeed(noPendingMigrations&&noLifecycleReconciliation,"reconcile_pending_lifecycle");
+ }else apiNeed(same(latest.fields,active.fields)&&same(latest.exports,active.exports)&&same(latest.bindings,active.bindings)&&latest.migration===active.migration&&stale.migration===active.migration,"reconcile_binding_runtime");
  apiNeed(created.verifiedOwnModule===true&&same(projection,latest),"reconcile_module_mismatch");
  const afterDeployment=exactDeployment(await safeRead("deployments")),afterVersions=apiVersionRows(await safeRead("versions"));
  apiNeed(same(afterDeployment,deployment)&&same(afterVersions,versions),"reconcile_snapshot_drift");
  verifyApiReconcileApproval(approval,ctx,now());
- const result={requestId:API_RECONCILE_REQUEST,buildUuid:approval.buildUuid,uploadBuild:RECON_UPLOAD_BUILD,controllerSha:ctx.head,controllerTree:ctx.tree,sourceSha:API_MODULE_RECEIPT.sourceSha,sourceTree:API_MODULE_RECEIPT.sourceTree,workerId:w.id,versionId:RECON_VERSION,activeVersion:API_ACTIVE,priorLatestVersion:RECON_PRIOR_LATEST,activeDeployment:deployment.id,activeDeploymentCreatedOn:new Date(deployment.time).toISOString(),moduleSha256:API_MODULE_RECEIPT.moduleSha256,moduleBytes:API_MODULE_RECEIPT.moduleBytes,bindingCount:active.bindings.length,bindingMetadataMatch:true,serverModuleDigestVerified:true,reconciled:true,cloudWrites:0,activationAuthorized:false,noRetry:true,browserPostflightRequired:true};
+ const result={requestId:approval.requestId,buildUuid:approval.buildUuid,uploadBuild:RECON_UPLOAD_BUILD,controllerSha:ctx.head,controllerTree:ctx.tree,sourceSha:API_MODULE_RECEIPT.sourceSha,sourceTree:API_MODULE_RECEIPT.sourceTree,workerId:w.id,versionId:RECON_VERSION,activeVersion:API_ACTIVE,priorLatestVersion:RECON_PRIOR_LATEST,activeDeployment:deployment.id,activeDeploymentCreatedOn:new Date(deployment.time).toISOString(),moduleSha256:API_MODULE_RECEIPT.moduleSha256,moduleBytes:API_MODULE_RECEIPT.moduleBytes,bindingCount:active.bindings.length,bindingMetadataMatch:true,serverModuleDigestVerified:true,reconciled:true,cloudWrites:0,activationAuthorized:false,noRetry:true,browserPostflightRequired:true,...(r2?runtimeProof:{})};
  emit("RECONCILE_RECEIPT",result);return result;
 }
 const apiUploadMessage=a=>API_REQUEST+" controller="+a.values.candidateHead+" build="+a.buildUuid;
@@ -829,7 +874,7 @@ export async function runApiInactiveUpload({ctx,approval,receipt,verifyArtifact,
 // token source, method, redirect, automatic retry or deployment endpoint.
 export function createApiInactiveTransport({approval,authEnv,moduleBytes,fetchImpl=globalThis.fetch,versionListReader,readOnly=false,shapeEmit}){
  const token=authEnv?.CLOUDFLARE_API_TOKEN,account=approval?.values?.accountId;
- const reconcile=readOnly&&approval?.requestId===API_RECONCILE_REQUEST;
+ const reconcile=readOnly&&(approval?.requestId===API_RECONCILE_REQUEST||approval?.requestId===API_RECONCILE_R2_REQUEST);
  apiNeed(readOnly?(approval?.requestId===API_PREFLIGHT_REQUEST||reconcile):approval?.requestId===API_REQUEST,"transport_scope");
  apiNeed(typeof token==="string"&&token.length>0&&!/[\r\n]/.test(token)&&accountPattern.test(account||"")&&authEnv.CLOUDFLARE_ACCOUNT_ID===account&&typeof fetchImpl==="function","build_auth_unavailable");
  const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/",legacy="scripts/"+WORKER+"/";let writeUsed=false,verifiedWorkerId=null,verifiedActive=null,reportedVersion=null;
@@ -888,22 +933,22 @@ export function createApiInactiveTransport({approval,authEnv,moduleBytes,fetchIm
 }
 
 async function main(args){
- ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,apiPreflightMode,apiReconcileMode,"--build-only-enrolled-api-controller","--build-only-enrolled-api-reconcile-controller"].includes(args[0]),"native_owner_mode_denied");
- const profile=[apiReconcileMode,"--build-only-enrolled-api-reconcile-controller"].includes(args[0])?RECONCILE_PROFILE:[apiMode,apiPreflightMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
+ ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode,"--build-only-enrolled-api-controller","--build-only-enrolled-api-reconcile-controller","--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0]),"native_owner_mode_denied");
+ const profile=[apiReconcileR2Mode,"--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0])?RECONCILE_R2_PROFILE:[apiReconcileMode,"--build-only-enrolled-api-reconcile-controller"].includes(args[0])?RECONCILE_PROFILE:[apiMode,apiPreflightMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
  const reviewed=nativeBuildProfile(profile);
- if(args[0]!==apiMode&&args[0]!==apiPreflightMode&&args[0]!==apiReconcileMode)ensure(process.env.ZNECT_NATIVE_API_UPLOAD_COMPACT===undefined,"native_owner_api_mode_denied");
+ if(args[0]!==apiMode&&args[0]!==apiPreflightMode&&args[0]!==apiReconcileMode&&args[0]!==apiReconcileR2Mode)ensure(process.env.ZNECT_NATIVE_API_UPLOAD_COMPACT===undefined,"native_owner_api_mode_denied");
  if(profile!=="legacy"&&args[0]!==apiMode)ensure(process.env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&compactFields.slice(2).every(k=>process.env[k]===undefined),"native_owner_enrolled_upload_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
- const guardEnv=[apiMode,apiPreflightMode,apiReconcileMode].includes(args[0])?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
+ const guardEnv=[apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode].includes(args[0])?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
  const ctx=readGitContext(root,guardEnv,profile);checkBuildContext(ctx,profile);const engineeringPlan=verifyPins(root,profile);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
  if(args[0]==="--preflight"||args[0]==="--preflight-enrolled"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:reviewed.base,...(reviewed.baseTree===null?{}:{reviewedBaseTree:reviewed.baseTree,buildProfile:profile}),noCloudWrites:true}));return;}
  const approval=args[0]==="--upload-only"?readNativeInactiveApproval(guardEnv,ctx):undefined;
  const apiApproval=args[0]===apiMode?readApiInactiveApproval(guardEnv,ctx):undefined;
  const preflightApproval=args[0]===apiPreflightMode?readApiPreflightApproval(guardEnv,ctx):undefined;
- const reconcileApproval=args[0]===apiReconcileMode?readApiReconcileApproval(guardEnv,ctx):undefined;
+ const reconcileApproval=args[0]===apiReconcileMode?readApiReconcileApproval(guardEnv,ctx):args[0]===apiReconcileR2Mode?readApiReconcileR2Approval(guardEnv,ctx):undefined;
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
