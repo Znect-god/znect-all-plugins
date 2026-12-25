@@ -34,14 +34,15 @@ describe("template owner relay isolation",()=>{
   expect(output).not.toContain("OWNER_RELAY_CONTROL_ORIGIN");
   expect(output).not.toContain("ownerRelayControlName");
   expect(output).not.toContain("dispatchOwnerRelayControl");
-  expect(output).not.toContain("ZNECT_RELAY_ENROLLMENT");
+  for(const name of ["ZNECT_RELAY_ENROLLMENT","ZNECT_RELAY_POLICY","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_RELAY_ENROLLED_ARTIFACT","DurableObjectNamespace"])expect(output).not.toContain(name);
+  expect(output).toContain("ZNECT_PROJECT_REGISTRY");
   expect(output).not.toContain("owner-relay-control-storage.mjs");
   expect(output).toContain('if(url.origin==="https://owner-relay-control")return new Response("Not found",{status:404});');
   expect(output).toContain('if (request.method === "POST" && url.pathname === "/append")');
   expect(output).toContain("normalizeCircleCiWebhook");
  });
  it("fails closed if the owner-only import or exact route block drifts",()=>{
-  for(const invalid of [source.replace("ownerRelayControlName", "renamedOwnerRelayControlName"),source.replace("dispatchOwnerRelayControl(request", "otherDispatch(request"),source+"\n"+source])
+  for(const invalid of [source.replace("ownerRelayControlName", "renamedOwnerRelayControlName"),source.replace("dispatchOwnerRelayControl(request", "otherDispatch(request"),source.replace("ZNECT_RELAY_ENROLLMENT_ENABLED","RENAMED_ENROLLMENT_FLAG"),source+"\n"+source])
    expect(()=>stripOwnerRelayControl(invalid)).toThrow(/Cannot remove owner relay control safely/);
  });
 });

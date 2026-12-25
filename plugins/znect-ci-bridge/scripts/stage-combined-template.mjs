@@ -41,6 +41,8 @@ export function stripLegacyEventDefaults(source){
 // Interactive and public packages reuse the shared event store but never ship or
 // expose the owner enrollment actor, its host secrets, or its private dispatch.
 export function stripOwnerRelayControl(source){
+ const constructorLine="  constructor(private readonly state: DurableObjectState, private readonly env?: { ZNECT_PROJECT_REGISTRY?: string; ZNECT_RELAY_POLICY?: string; ZNECT_RELAY_ENROLLMENT?: string; ZNECT_RELAY_ENROLLMENT_ENABLED?:string; ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED?:string; ZNECT_RELAY_ENROLLED_ARTIFACT?:string; ZNECT_PRIVATE_RELAY_ENABLED?: string; ZNECT_PRIVATE_RELAY_GITHUB_TOKEN?: string; EVENT_STORE?: DurableObjectNamespace }) {";
+ const safeConstructor="  constructor(private readonly state: DurableObjectState, private readonly env?: { ZNECT_PROJECT_REGISTRY?: string }) {";
  const importLine='import { OWNER_RELAY_CONTROL_ORIGIN, ownerRelayControlName, dispatchOwnerRelayControl } from "../scripts/owner-relay-control-storage.mjs";';
  const startMarker="    // Exact separate owner enrollment actor, activated only by trusted";
  const endLine='    if(url.origin===OWNER_RELAY_CONTROL_ORIGIN)return new Response("Not found",{status:404});';
@@ -51,8 +53,10 @@ export function stripOwnerRelayControl(source){
  for(const marker of ["ownerRelayControlName(","dispatchOwnerRelayControl(request", "ZNECT_RELAY_ENROLLMENT", "ZNECT_PRIVATE_RELAY_GITHUB_TOKEN", "ZNECT_RELAY_ENROLLMENT_ENABLED", "ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED"]){if(!block.includes(marker))throw Error("Cannot remove owner relay control safely.");}
  const denied='    if(url.origin==="https://owner-relay-control")return new Response("Not found",{status:404});';
  const withoutOwnerBlock=source.slice(0,start)+denied+source.slice(end+endLine.length);
- const output=withoutOwnerBlock.replace(importLine+"\n","");
- if(output.includes("OWNER_RELAY_CONTROL_ORIGIN")||output.includes("ownerRelayControlName")||output.includes("dispatchOwnerRelayControl")||output.includes("owner-relay-control-storage.mjs")||output.includes("ZNECT_RELAY_ENROLLMENT"))throw Error("Owner relay control remains in interactive package.");
+ if(source.split(constructorLine).length!==2)throw Error("Cannot remove owner relay control safely.");
+ const output=withoutOwnerBlock.replace(importLine+"\n","").replace(constructorLine,safeConstructor);
+ if(["OWNER_RELAY_CONTROL_ORIGIN","ownerRelayControlName","dispatchOwnerRelayControl","owner-relay-control-storage.mjs","ZNECT_RELAY_ENROLLMENT","ZNECT_RELAY_POLICY","ZNECT_PRIVATE_RELAY_ENABLED","ZNECT_PRIVATE_RELAY_GITHUB_TOKEN","ZNECT_RELAY_ENROLLED_ARTIFACT","DurableObjectNamespace"].some(marker=>output.includes(marker)))throw Error("Owner relay control remains in interactive package.");
+ if(!output.includes("ZNECT_PROJECT_REGISTRY"))throw Error("Project registry dependency was removed unexpectedly.");
  return output;
 }
 
