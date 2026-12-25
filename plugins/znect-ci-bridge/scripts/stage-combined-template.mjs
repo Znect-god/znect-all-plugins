@@ -37,6 +37,24 @@ export function stripLegacyEventDefaults(source){
  if(data.includes("Znect-god/znect-forge"))throw Error("Cannot remove legacy default project safely.");
  return data;
 }
+// The owner enrollment control plane belongs only to the owner's internal Worker.
+// Interactive and public packages reuse the shared event store but never ship or
+// expose the owner enrollment actor, its host secrets, or its private dispatch.
+export function stripOwnerRelayControl(source){
+ const importLine='import { OWNER_RELAY_CONTROL_ORIGIN, ownerRelayControlName, dispatchOwnerRelayControl } from "../scripts/owner-relay-control-storage.mjs";';
+ const startMarker="    // Exact separate owner enrollment actor, activated only by trusted";
+ const endLine='    if(url.origin===OWNER_RELAY_CONTROL_ORIGIN)return new Response("Not found",{status:404});';
+ if(source.split(importLine).length!==2||source.split(startMarker).length!==2)throw Error("Cannot remove owner relay control safely.");
+ const start=source.indexOf(startMarker),end=source.indexOf(endLine,start);
+ if(end<0||source.indexOf(endLine,end+endLine.length)>=0)throw Error("Cannot remove owner relay control safely.");
+ const block=source.slice(start,end+endLine.length);
+ for(const marker of ["ownerRelayControlName(","dispatchOwnerRelayControl(request", "ZNECT_RELAY_ENROLLMENT", "ZNECT_PRIVATE_RELAY_GITHUB_TOKEN", "ZNECT_RELAY_ENROLLMENT_ENABLED", "ZNECT_RELAY_ENROLLED_ARTIFACT_ENABLED"]){if(!block.includes(marker))throw Error("Cannot remove owner relay control safely.");}
+ const denied='    if(url.origin==="https://owner-relay-control")return new Response("Not found",{status:404});';
+ const output=source.replace(importLine+"\n","").slice(0,start)+denied+source.slice(end+endLine.length);
+ if(output.includes("OWNER_RELAY_CONTROL_ORIGIN")||output.includes("ownerRelayControlName")||output.includes("dispatchOwnerRelayControl")||output.includes("owner-relay-control-storage.mjs")||output.includes("ZNECT_RELAY_ENROLLMENT"))throw Error("Owner relay control remains in interactive package.");
+ return output;
+}
+
 export function stageCombined(output,sha,worker,rate,previewRate){
  if(!isAbsolute(output)||existsSync(output)||!/^[a-f0-9]{40}$/.test(sha||""))throw Error("Use a new absolute destination and exact source SHA.");
  const wrangler=combinedWrangler(worker,rate,previewRate);
@@ -65,7 +83,7 @@ export function stageCombined(output,sha,worker,rate,previewRate){
     data=data.replace('import { summarizeConfiguredRelay, compareConfiguredRelayPolicy } from "./configured-relay";\n',"");
     if(data===before||data.includes("runPrivatePilotScheduled")||data.includes("async scheduled(")||data.includes("compareConfiguredRelayPolicy")||data.includes("summarizeConfiguredRelay")||data.includes("/internal/relay-policy-status"))throw Error("Cannot remove scheduled relay safely.");
    }
-   if(path==="src/events.ts")data=stripLegacyEventDefaults(data);
+   if(path==="src/events.ts"){data=stripLegacyEventDefaults(data);data=stripOwnerRelayControl(data);}
    if(/znect699\.workers\.dev|(?:from\s+["'].*(?:private-pilot|configured-relay|owner-artifact-admission|native-owner-worker))/.test(data))throw Error("Unexpected private relay dependency: "+path);
    write(path,data);
   }
