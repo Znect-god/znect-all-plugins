@@ -472,3 +472,63 @@ test("preflight and transport shape diagnostics expose only fixed categories and
  const d=f("active",v);assert.equal(d.resultKind,"object");assert.equal(d.bindingCount,12);assert.equal(d.bindingProjectionPass,true);assert.equal(d.mainModuleMatch,true);assert.ok(!JSON.stringify(d).includes("NEVER_SHOW_SECRET"));
  const bad=f("latest",{...v,bindings:[]});assert.equal(bad.bindingProjectionPass,false);assert.equal(bad.bindingCount,0);
 });
+
+const RECON_CONTROLLER="313c59d89a187d3539935a4296c40711f751b09a",RECON_TREE="d6fc0e3dccb39b7fac4f485ceb42d9f267ddb0bc",RECON_PROFILE="enrolled-api-reconcile";
+const RECON_WORKER="f5f61280063a47ba9e1f1e441c28ccd2",RECON_DEPLOYMENT="d557e6f0-f4d9-42e9-bc55-895075ba0999",RECON_DEPLOYED="2026-12-24T20:31:21.951Z";
+const RECON_PRIOR="2a3c2004-cf7f-47a0-9c55-00ddbad97720",RECON_CREATED="246f5027-b8a2-4b50-b4b4-394801d31246",RECON_CREATED_AT="2026-12-24T23:55:56.123Z";
+const RECON_BUILD="34584a9a-5d1a-4eca-974a-ef7dbf29b357",RECON_UPLOAD_MESSAGE=API_REQUEST+" controller="+RECON_CONTROLLER+" build="+RECON_BUILD;
+const reconCtx={...context,parent:RECON_CONTROLLER,baseTree:RECON_TREE},reconNow=Date.parse("2026-12-25T00:02:00Z");
+function reconValues(){return {...apiValues(),reviewedAt:new Date(reconNow-1000).toISOString(),expiresAt:new Date(reconNow+300000).toISOString()};}
+function reconApproval(){
+ const packed=need("makeApiReconcileCompact")(reconValues()),env=need("apiUploadGuardEnvironment")({WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_API_UPLOAD_COMPACT:packed,CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET"},"--reconcile-enrolled-api-controller");
+ return need("readApiReconcileApproval")(env,reconCtx,reconNow);
+}
+function reconFixture(overrides={}){
+ const calls=[],events=[],clean=fixtureVersion(API_PREVIOUS,null).resources.bindings;
+ const make=(id,number,created_on,tag,message,bindings)=>({id,number,created_on,urls:[],annotations:{"workers/tag":tag,"workers/message":message},bindings,main_module:"native-owner-worker.js",compatibility_date:"2026-11-11",compatibility_flags:["nodejs_compat"],migration_tag:"v1",limits:{cpu_ms:30000}});
+ const active=make(API_PREVIOUS,7,"2026-12-24T19:36:07.000Z",BASE,"previous clean",clean),stale=make(RECON_PRIOR,8,API_LATEST_AT,null,API_LATEST_MESSAGE,[...clean,{name:"ZNECT_RELAY_ONE_SHOT_SCOPE",type:"plain_text",text:"NEVER_SHOW_SECRET"}]);
+ const candidate=make(RECON_CREATED,9,RECON_CREATED_AT,API_ACCEPTED,RECON_UPLOAD_MESSAGE,clean);
+ const row=(v,source)=>({id:v.id,number:v.number,metadata:{created_on:v.created_on,source},annotations:v.annotations});
+ const roles={worker:{id:RECON_WORKER,name:"znect-ci-bridge",deployed_on:RECON_DEPLOYED,subdomain:{enabled:true,previews_enabled:false}},deployments:{deployments:[{id:RECON_DEPLOYMENT,created_on:RECON_DEPLOYED,strategy:"percentage",versions:[{version_id:API_PREVIOUS,percentage:100}]}]},schedules:{schedules:[{cron:"* * * * *"}]},versions:{items:[row(candidate,"api"),row(stale,"dash"),row(active,"wrangler")]},active,stale,latest:candidate,created:{...candidate,verifiedOwnModule:true}};
+ const read=async(role,id,versionId)=>{calls.push({role,id,versionId});assert.ok(Object.hasOwn(roles,role),"unexpected route "+role);return overrides[role]?overrides[role](roles[role]):roles[role];};
+ const emit=(kind,data)=>events.push({kind,data});
+ return {calls,events,read,emit};
+}
+const runRecon=f=>need("runApiReadOnlyReconciliation")({ctx:reconCtx,approval:reconApproval(),read:f.read,now:()=>reconNow,emit:f.emit});
+test("R1 reconciliation uses distinct read-only direct-child profile; frozen A1 cannot authorize this child",()=>{
+ const profile=need("nativeBuildProfile")(RECON_PROFILE);assert.equal(profile.base,RECON_CONTROLLER);assert.equal(profile.baseTree,RECON_TREE);assert.equal(Object.keys(profile.blobs).length,34);assert.equal(need("checkBuildContext")(reconCtx,RECON_PROFILE),context.head);assert.throws(()=>need("checkBuildContext")(reconCtx,API_PROFILE),/native_owner_context/);
+ const values=reconValues(),p=need("makeApiReconcileCompact")(values),w=need("apiReconcileWitness")(values);
+ assert.ok(p.startsWith("R1."));assert.equal(w.existingVersion,RECON_CREATED);assert.equal(w.uploadBuild,RECON_BUILD);assert.equal(w.onePost,false);assert.equal(w.noCloudWrites,true);assert.equal(w.activeDeployment,RECON_DEPLOYMENT);
+ const command="ZNECT_NATIVE_API_UPLOAD_COMPACT="+p+" npm_config_offline=true node deploy/owner/prepare-native-upload.mjs --reconcile-enrolled-api-controller";assert.ok(command.length<400);
+ const parent={WORKERS_CI:"1",WORKERS_CI_BRANCH:"ci-bridge-2.0",WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:inactiveBuild,PATH:"/usr/bin",ZNECT_NATIVE_API_UPLOAD_COMPACT:p};
+ for(const mode of ["--upload-only-enrolled-api","--preflight-enrolled-api-controller"])assert.throws(()=>need("apiUploadGuardEnvironment")(parent,mode));
+ assert.throws(()=>need("readApiReconcileApproval")(need("apiUploadGuardEnvironment")(parent,"--reconcile-enrolled-api-controller"),reconCtx,reconNow+300000),/expired/);
+});
+test("R1 exact previously created version reconciles module witness and twelve clean bindings with zero writes",async()=>{
+ const x=reconFixture(),r=await runRecon(x);
+ assert.equal(r.versionId,RECON_CREATED);assert.equal(r.uploadBuild,RECON_BUILD);assert.equal(r.activeVersion,API_PREVIOUS);assert.equal(r.activeDeployment,RECON_DEPLOYMENT);assert.equal(r.priorLatestVersion,RECON_PRIOR);
+ assert.equal(r.sourceSha,API_ACCEPTED);assert.equal(r.moduleSha256,API_MODULE_HASH);assert.equal(r.moduleBytes,2668459);assert.equal(r.bindingCount,12);assert.equal(r.bindingMetadataMatch,true);assert.equal(r.serverModuleDigestVerified,true);assert.equal(r.reconciled,true);assert.equal(r.cloudWrites,0);assert.equal(r.activationAuthorized,false);assert.equal(r.noRetry,true);
+ assert.equal(x.calls.filter(c=>c.role==="created"&&c.id===RECON_WORKER&&c.versionId===RECON_CREATED).length,1);assert.equal(x.calls.filter(c=>c.role==="stale"&&c.id===RECON_WORKER&&c.versionId===RECON_PRIOR).length,1);
+ assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));
+});
+test("R1 refuses altered deployment, current latest, grant/binding, candidate identity and module proof",async()=>{
+ for(const bad of [
+  {worker:v=>({...v,id:"a".repeat(32)})},
+  {worker:v=>({...v,subdomain:{enabled:true,previews_enabled:true}})},
+  {deployments:v=>({deployments:[{...v.deployments[0],id:inactiveDeployment}]})},
+  {versions:v=>({...v,items:[v.items[1],v.items[2]]})},
+  {versions:v=>({...v,items:[{...v.items[0],annotations:{"workers/tag":BASE}},...v.items.slice(1)]})},
+  {stale:v=>({...v,id:otherVersion})},
+  {latest:v=>({...v,bindings:[...v.bindings,{name:"ZNECT_RELAY_ONE_SHOT_SCOPE",type:"plain_text"}]})},
+  {created:v=>({...v,verifiedOwnModule:false})},
+  {created:v=>({...v,bindings:fixtureVersion(RECON_CREATED,"namespace").resources.bindings})},
+  {created:v=>({...v,annotations:{"workers/tag":API_ACCEPTED,"workers/message":"NEVER_SHOW_SECRET"}})},
+ ]){const x=reconFixture(bad);await assert.rejects(runRecon(x));assert.ok(!x.events.some(e=>e.kind==="RECONCILE_RECEIPT"));assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));}
+});
+test("R1 transport is fixed GET only, exact existing version module read, no arbitrary route or replay",async()=>{
+ const calls=[],a=reconApproval(),fetchImpl=async(url,init)=>{calls.push({url,method:init.method,redirect:init.redirect});return Response.json({success:true,errors:[],result:url.endsWith("/znect-ci-bridge")?{id:RECON_WORKER,name:"znect-ci-bridge",subdomain:{enabled:true,previews_enabled:false}}:{id:RECON_CREATED,modules:[{name:"native-owner-worker.js",content_type:"application/javascript+module",content_base64:"YQ=="}],text:"NEVER_SHOW_SECRET"}});};
+ const t=need("createApiInactiveTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture-managed",CLOUDFLARE_ACCOUNT_ID:inactiveAccount},readOnly:true,fetchImpl,versionListReader:()=>[]});
+ assert.equal(Object.hasOwn(t,"post"),false);assert.throws(()=>need("createApiInactiveTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture",CLOUDFLARE_ACCOUNT_ID:inactiveAccount},fetchImpl}),/scope/);
+ await t.read("worker");await assert.rejects(t.read("created",RECON_WORKER,otherVersion),/route/);await assert.rejects(t.read("stale",RECON_WORKER,otherVersion),/route/);await assert.rejects(t.read("created",RECON_WORKER,RECON_CREATED),/module_mismatch/);
+ assert.equal(calls.length,2);assert.ok(calls.every(x=>x.method==="GET"&&x.redirect==="error"));assert.equal(calls[1].url,"https://api.cloudflare.com/client/v4/accounts/"+inactiveAccount+"/workers/workers/"+RECON_WORKER+"/versions/"+RECON_CREATED+"?include=modules");
+});
