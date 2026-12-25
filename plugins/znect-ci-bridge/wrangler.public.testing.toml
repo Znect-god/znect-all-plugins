@@ -1,0 +1,72 @@
+# Isolated Public edition deployment profile for the 2.0 testing branch.
+# The LEGACY_BRIDGE service binding targets the test Combined Worker, never production.
+name = "znect-ci-bridge-public-v2-testing"
+main = "src/public-worker.ts"
+compatibility_date = "2026-11-11"
+compatibility_flags = ["nodejs_compat", "enable_request_signal", "global_fetch_strictly_public"]
+workers_dev = true
+preview_urls = true
+keep_vars = false
+
+[observability]
+enabled = true
+[observability.logs]
+invocation_logs = true
+head_sampling_rate = 1
+
+[build]
+command = "npm ci && npm run check"
+
+[[services]]
+binding = "LEGACY_BRIDGE"
+service = "znect-ci-bridge-v2-testing"
+entrypoint = "ZnectNativeReadV2"
+
+[[durable_objects.bindings]]
+name = "PUBLIC_SESSION_STORE"
+class_name = "PublicSessionStore"
+[[migrations]]
+tag = "public-v1"
+new_sqlite_classes = ["PublicSessionStore"]
+
+[[durable_objects.bindings]]
+name = "PUBLIC_QUOTA_STORE"
+class_name = "PublicQuotaStore"
+[[migrations]]
+tag = "public-v2"
+new_sqlite_classes = ["PublicQuotaStore"]
+
+[[ratelimits]]
+name = "PUBLIC_ADMISSION_LIMITER"
+namespace_id = "2612250500000001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "PUBLIC_READ_LIMITER"
+namespace_id = "2612250600000001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[previews.durable_objects.bindings]]
+name = "PUBLIC_SESSION_STORE"
+class_name = "PublicSessionStore"
+[[previews.durable_objects.bindings]]
+name = "PUBLIC_QUOTA_STORE"
+class_name = "PublicQuotaStore"
+
+[[previews.ratelimits]]
+name = "PUBLIC_ADMISSION_LIMITER"
+namespace_id = "2612250500000002"
+  [previews.ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[previews.ratelimits]]
+name = "PUBLIC_READ_LIMITER"
+namespace_id = "2612250600000002"
+  [previews.ratelimits.simple]
+  limit = 60
+  period = 60
