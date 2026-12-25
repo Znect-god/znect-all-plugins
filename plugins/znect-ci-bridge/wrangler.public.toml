@@ -40,3 +40,24 @@ class_name = "PublicQuotaStore"
 [[migrations]]
 tag = "public-v2"
 new_sqlite_classes = ["PublicQuotaStore"]
+
+# Branch Preview bindings are isolated from the candidate Worker's Production
+# namespaces. Keep these IDs distinct from the Production rate-limit IDs above.
+[[previews.durable_objects.bindings]]
+name = "PUBLIC_SESSION_STORE"
+class_name = "PublicSessionStore"
+[[previews.durable_objects.bindings]]
+name = "PUBLIC_QUOTA_STORE"
+class_name = "PublicQuotaStore"
+[[previews.ratelimits]]
+name = "PUBLIC_ADMISSION_LIMITER"
+namespace_id = "2612250100000001"
+  [previews.ratelimits.simple]
+  limit = 60
+  period = 60
+[[previews.ratelimits]]
+name = "PUBLIC_READ_LIMITER"
+namespace_id = "2612250200000002"
+  [previews.ratelimits.simple]
+  limit = 60
+  period = 60
