@@ -105,15 +105,18 @@ const ARTIFACT_BLOBS=Object.freeze({
  "test/ai-tutor.test.ts":"a3850cceda0c2a1a497b41b016221212b860cc83",
 });
 const ARTIFACT_BUILD_PROFILE=Object.freeze({base:"4162dfcafe152223b260af91f1226280dc826495",baseTree:"4ce94cf8d404dd22ed5937c45273e6639043cd27",blobs:ARTIFACT_BLOBS,priorEngineeringRun:null,buildOnly:true});
+const ARTIFACT_API_PROFILE="enrolled-artifact-api",ARTIFACT_API_P2="--artifact-api-p2",ARTIFACT_API_A2="--artifact-api-a2",ARTIFACT_API_RESTORE="--build-only-artifact-api";
+const ARTIFACT_API_BUILD_PROFILE=Object.freeze({base:"b769573c52fddd8d1da5f9270aa592dab85acf57",baseTree:"0172d3cb9e930cff18034090e55953624f420a26",blobs:ARTIFACT_BLOBS,priorEngineeringRun:null});
+const artifactEngineeringProfile=profile=>profile===ARTIFACT_PROFILE||profile===ARTIFACT_API_PROFILE;
 export function nativeBuildProfile(profile="legacy"){
- ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api"||profile==="enrolled-api-reconcile"||profile==="enrolled-api-reconcile-r2"||profile===ARTIFACT_PROFILE,"native_owner_build_profile");
- return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:profile==="enrolled-api"?API_BUILD_PROFILE:profile==="enrolled-api-reconcile"?API_RECONCILE_PROFILE:profile===ARTIFACT_PROFILE?ARTIFACT_BUILD_PROFILE:API_RECONCILE_R2_PROFILE;
+ ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api"||profile==="enrolled-api-reconcile"||profile==="enrolled-api-reconcile-r2"||profile===ARTIFACT_PROFILE||profile===ARTIFACT_API_PROFILE,"native_owner_build_profile");
+ return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:profile==="enrolled-api"?API_BUILD_PROFILE:profile==="enrolled-api-reconcile"?API_RECONCILE_PROFILE:profile===ARTIFACT_PROFILE?ARTIFACT_BUILD_PROFILE:profile===ARTIFACT_API_PROFILE?ARTIFACT_API_BUILD_PROFILE:API_RECONCILE_R2_PROFILE;
 }
 // Strict projection of the new build-only environment. Refuse even a stale
 // upload authorization variable name without reading its value; never copy
 // any managed token or unrelated runtime policy into this mode.
 export function artifactBuildOnlyEnvironment(env){
- ensure(env&&typeof env==="object"&&!Object.keys(env).some(k=>k.startsWith("ZNECT_NATIVE_UPLOAD_")||k.startsWith("ZNECT_NATIVE_API_UPLOAD_")),"native_owner_artifact_upload_denied");
+ ensure(env&&typeof env==="object"&&!Object.keys(env).some(k=>k.startsWith("ZNECT_NATIVE_UPLOAD_")||k.startsWith("ZNECT_NATIVE_API_UPLOAD_")||k==="ZNECT_NATIVE_ARTIFACT_COMPACT"),"native_owner_artifact_upload_denied");
  return {WORKERS_CI:env.WORKERS_CI,WORKERS_CI_BRANCH:env.WORKERS_CI_BRANCH,WORKERS_CI_COMMIT_SHA:env.WORKERS_CI_COMMIT_SHA,ZNECT_NATIVE_OWNER_EXPECTED_HEAD:env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD,ZNECT_NATIVE_OWNER_EXPECTED_TREE:env.ZNECT_NATIVE_OWNER_EXPECTED_TREE,PATH:env.PATH};
 }
 const sha40=/^[a-f0-9]{40}$/,sha64=/^[a-f0-9]{64}$/;
@@ -234,10 +237,10 @@ export function pinnedEngineeringPlan(manifest,lock,profile="legacy"){
  nativeBuildProfile(profile);
  const scripts=manifest?.scripts,packages=lock?.packages;
  const expected={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test "+RELAY_TESTS.join(" "),"test:repair":"node --test "+REPAIR_TESTS.join(" "),check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
- if(profile===ARTIFACT_PROFILE){expected["test:enrolled-artifact"]="node scripts/test-owner-enrolled-artifact.mjs";expected.check+=" && npm run test:enrolled-artifact";}
+ if(artifactEngineeringProfile(profile)){expected["test:enrolled-artifact"]="node scripts/test-owner-enrolled-artifact.mjs";expected.check+=" && npm run test:enrolled-artifact";}
  ensure(scripts&&Object.entries(expected).every(([name,script])=>scripts[name]===script&&!Object.hasOwn(scripts,"pre"+name)&&!Object.hasOwn(scripts,"post"+name)),"native_owner_engineering_scripts_drift");
  ensure(packages?.["node_modules/typescript"]?.version===PIN.typescript&&packages?.["node_modules/typescript"]?.bin?.tsc==="bin/tsc"&&packages?.["node_modules/vitest"]?.version===PIN.vitest&&packages?.["node_modules/vitest"]?.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
- return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile!=="legacy"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{}),...(profile===ARTIFACT_PROFILE?{"test:enrolled-artifact":["scripts/test-owner-enrolled-artifact.mjs"]}:{})};
+ return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile!=="legacy"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{}),...(artifactEngineeringProfile(profile)?{"test:enrolled-artifact":["scripts/test-owner-enrolled-artifact.mjs"]}:{})};
 }
 // npm lockfile bin metadata omits the upstream leading "./". The exact
 // pinned upstream package manifests use it. Admit only those two literal
@@ -317,7 +320,7 @@ const diagnosticEmit=(kind,data)=>console.log("NATIVE_OWNER_DIAG_"+kind+" "+JSON
 // every earlier check and its own exact portable suite.
 export function runEngineeringChecks(run,known,emit=diagnosticEmit,now=Date.now,profile="legacy"){
  nativeBuildProfile(profile);const deadline=now()+240000;
- for(const phase of ["typecheck","test","test:relay","test:repair",...(profile!=="legacy"?["test:enrollment"]:[]),...(profile===ARTIFACT_PROFILE?["test:enrolled-artifact"]:[])]){
+ for(const phase of ["typecheck","test","test:relay","test:repair",...(profile!=="legacy"?["test:enrollment"]:[]),...(artifactEngineeringProfile(profile)?["test:enrolled-artifact"]:[])]){
   const remaining=deadline-now();
   if(remaining<=0){emit("FAILED",{phase,error:"ETIMEDOUT"});throw Error("native_owner_full_check_failed");}
   const start=now();let r;
@@ -829,6 +832,182 @@ const API_RECONCILIATION_LIST_FIELDS=["created","deleted","info","removable_entr
 function apiOnlyEmptyOperationLists(v,known){
  return v===undefined||v===null||apiRecord(v)&&Object.entries(v).every(([k,x])=>known.includes(k)&&Array.isArray(x)&&x.length===0);
 }
+// Offline preparation for a possible future, separately approved artifact
+// version review. These functions are deliberately NOT wired to any CLI mode,
+// Worker API adapter, credential source or write operation. The build receipt
+// is factual engineering evidence, never authority or an approval descriptor.
+const ARTIFACT_ACCEPTED_RECEIPT=Object.freeze({
+ buildId:"fce01025-e247-4f66-9e07-da2f85ef3538",
+ sourceSha:"b769573c52fddd8d1da5f9270aa592dab85acf57",sourceTree:"0172d3cb9e930cff18034090e55953624f420a26",
+ reviewedBase:ARTIFACT_BUILD_PROFILE.base,reviewedBaseTree:ARTIFACT_BUILD_PROFILE.baseTree,buildProfile:ARTIFACT_PROFILE,
+ moduleName:"native-owner-worker.js",moduleBytes:2720982,moduleSha256:"f347ca179bdf81ffab41146b88db9165d74c2a802fb0b923f30f9ff340740d3f",
+ fullCheckPassed:true,guardCheckPassed:true,cloudWrites:0,activated:false
+});
+export function reviewedArtifactModuleReceipt(){return ARTIFACT_ACCEPTED_RECEIPT;}
+export function matchesReviewedArtifactModule(bytes){
+ return Buffer.isBuffer(bytes)&&bytes.length===ARTIFACT_ACCEPTED_RECEIPT.moduleBytes&&hash(bytes)===ARTIFACT_ACCEPTED_RECEIPT.moduleSha256;
+}
+const artifactReviewNeed=(ok,code)=>ensure(ok,"native_owner_artifact_review_"+code);
+const artifactRowMatches=(row,v)=>row?.id===v.id&&row.number===v.number&&row.time===v.time;
+const artifactNoLifecycle=v=>apiOnlyEmptyOperationLists(v.migrations,API_MIGRATION_LIST_FIELDS)&&apiOnlyEmptyOperationLists(v.exports_reconciliation,API_RECONCILIATION_LIST_FIELDS);
+const artifactSameRuntime=(a,b)=>same(a.fields,b.fields)&&same(a.exports,b.exports)&&same(a.bindings,b.bindings);
+// Only the sanitized structural projectors above are used; return no raw
+// response or secret-bearing binding metadata, no generated write body.
+function artifactReviewSnapshot(x,expected){
+ artifactReviewNeed(apiRecord(x),"snapshot");
+ const w=x.worker,after=expected!==undefined;
+ artifactReviewNeed(w?.name===WORKER&&w.id===RECON_WORKER&&apiSecond(w.deployed_on)===exactUtcSecond(API_ACTIVE_SECOND)&&w.subdomain?.enabled===true&&w.subdomain?.previews_enabled===false,"worker_anchor");
+ const deployment=apiDeployment(x.deployments);
+ artifactReviewNeed(deployment.id===RECON_DEPLOYMENT&&deployment.time===providerDeploymentTime(RECON_DEPLOYED),"deployment_anchor");
+ // Keep the entire bounded observed history projection to detect any change,
+ // not just the current top row. A never-deployed candidate appears nowhere.
+ const history=x.deployments.deployments.map(d=>{
+   artifactReviewNeed(Array.isArray(d.versions)&&d.versions.length>0&&d.versions.every(y=>uuid.test(y?.version_id||"")&&typeof y.percentage==="number"&&Number.isFinite(y.percentage)&&y.percentage>=0&&y.percentage<=100&&y.version_id!==RECON_VERSION&&(!after||y.version_id!==expected.candidateId)),"deployment_history");
+   return {id:d.id,time:providerDeploymentTime(d.created_on),versions:d.versions.map(y=>({version_id:y.version_id,percentage:y.percentage}))};
+ });
+ artifactReviewNeed(Array.isArray(x.schedules?.schedules)&&same(x.schedules.schedules.map(v=>v.cron),["* * * * *"]),"schedule_anchor");
+ const rows=apiVersionRows(x.versions);
+ artifactReviewNeed(rows.length<=10,"version_list_bound");
+ const active=apiRuntime(x.active),stale=apiRuntime(x.stale,true),previous=apiRuntime(x.previous),latest=apiRuntime(x.latest);
+ artifactReviewNeed(active.id===API_ACTIVE&&active.tag===API_ACTIVE_TAG&&artifactRowMatches(rows.find(v=>v.id===API_ACTIVE),active),"active_anchor");
+ const staleRow=rows[after?2:1],previousRow=rows[after?1:0];
+ artifactReviewNeed(stale.id===RECON_PRIOR_LATEST&&stale.message===API_LATEST_MESSAGE&&Math.floor(stale.time/1000)*1000===exactUtcSecond(API_LATEST_SECOND)&&artifactRowMatches(staleRow,stale)&&staleRow.source==="dash"&&staleRow.message===API_LATEST_MESSAGE,"prior_stale_anchor");
+ artifactReviewNeed(previous.id===RECON_VERSION&&previous.tag===API_MODULE_RECEIPT.sourceSha&&previous.message===RECON_MESSAGE&&Math.floor(previous.time/1000)*1000===exactUtcSecond(RECON_VERSION_SECOND)&&artifactRowMatches(previousRow,previous)&&previousRow.source==="api"&&previousRow.tag===API_MODULE_RECEIPT.sourceSha&&previousRow.message===RECON_MESSAGE,"known_latest_anchor");
+ // The prior inactive version was already independently server-hash verified
+ // by R2. Its immutable ID and current projections must match, without
+ // inheriting from it or the stale one-shot-config version.
+ artifactReviewNeed(active.migration!==null&&stale.migration===active.migration&&x.previous.migration_tag===undefined&&deployment.time<previous.time&&artifactSameRuntime(previous,active)&&artifactNoLifecycle(x.previous),"previous_runtime");
+ const artRows=rows.filter(v=>v.tag===ARTIFACT_ACCEPTED_RECEIPT.sourceSha);
+ if(!after){
+   artifactReviewNeed(same(latest,previous)&&x.latest.migration_tag===undefined&&artifactNoLifecycle(x.latest)&&artRows.length===0,"preflight_latest_or_replay");
+ }else{
+   const created=apiRuntime(x.created),first=rows[0];
+   artifactReviewNeed(latest.id===expected.candidateId&&created.id===expected.candidateId&&latest.number>previous.number&&latest.time>previous.time&&deployment.time<latest.time&&artifactRowMatches(first,latest)&&first.source==="api"&&first.tag===ARTIFACT_ACCEPTED_RECEIPT.sourceSha&&first.message===expected.expectedMessage&&latest.tag===ARTIFACT_ACCEPTED_RECEIPT.sourceSha&&latest.message===expected.expectedMessage&&artRows.length===1&&artRows[0].id===latest.id&&rows.filter(v=>v.message===expected.expectedMessage).length===1,"new_version_identity");
+   artifactReviewNeed(same(created,latest)&&artifactSameRuntime(latest,active)&&x.latest.migration_tag===undefined&&x.created.migration_tag===undefined&&artifactNoLifecycle(x.latest)&&artifactNoLifecycle(x.created),"new_version_runtime");
+ }
+ return {workerId:w.id,deployment,history,rows,active,stale,previous,latest};
+}
+export function reviewArtifactUploadBaseline(snapshot){
+ const p=artifactReviewSnapshot(snapshot);
+ return {workerId:p.workerId,activeVersion:p.active.id,latestVersion:p.previous.id,activeDeployment:p.deployment.id,bindingCount:p.active.bindings.length,metadataOnly:true,executionAuthorized:false,activationAuthorized:false,cloudWrites:0};
+}
+// Validation only: independent, exact returned/resolved ID and message
+// must be supplied by a future authorized controller. A missing row/ID or any
+// ambiguity is refusal and GET-only reconciliation, never an upload retry.
+export function reviewArtifactUploadResult(before,after,expected){
+ artifactReviewNeed(apiRecord(expected)&&uuid.test(expected.candidateId||"")&&![API_ACTIVE,RECON_PRIOR_LATEST,RECON_VERSION].includes(expected.candidateId)&&typeof expected.expectedMessage==="string"&&expected.expectedMessage.length>0&&expected.expectedMessage.length<=1000&&expected.expectedMessage!==RECON_MESSAGE,"candidate_identity");
+ const a=artifactReviewSnapshot(before),b=artifactReviewSnapshot(after,expected);
+ artifactReviewNeed(!a.rows.some(v=>v.id===expected.candidateId||v.message===expected.expectedMessage),"preflight_replay");
+ artifactReviewNeed(a.workerId===b.workerId&&same(a.deployment,b.deployment)&&same(a.history,b.history)&&same(a.active,b.active)&&same(a.stale,b.stale)&&same(a.previous,b.previous)&&b.rows.length===Math.min(a.rows.length+1,10)&&same(b.rows.slice(1),a.rows.slice(0,b.rows.length-1)),"postflight_drift");
+ return {workerId:a.workerId,versionId:b.latest.id,activeVersion:a.active.id,priorLatestVersion:a.previous.id,activeDeployment:a.deployment.id,bindingCount:a.active.bindings.length,deferredMigrationTag:true,noPendingMigrations:true,noLifecycleReconciliation:true,unchangedDeployment:true,newVersionMetadataMatch:true,serverModuleDigestVerified:false,executionAuthorized:false,activationAuthorized:false,noRetry:true,cloudWrites:0};
+}
+// Distinct owner-approved A2 only. The previous A1/R1/R2 control-plane
+// authorizations stay frozen and cannot accept this direct-child profile.
+const ARTIFACT_API_REQUEST="native-owner-artifact-inactive-api-20261225-01",ARTIFACT_API_PREFLIGHT_REQUEST="native-owner-artifact-api-preflight-20261225-01";
+const artifactApiNeed=(ok,code)=>ensure(ok,"native_owner_artifact_api_"+code);
+const artifactApiEmit=(kind,data)=>console.log("NATIVE_OWNER_ARTIFACT_API_"+kind+" "+JSON.stringify(data));
+const digest64url=x=>Buffer.from(x,"hex").toString("base64url");
+function digestHex(x){
+ artifactApiNeed(typeof x==="string"&&/^[A-Za-z0-9_-]{43}$/.test(x),"compact_digest_shape");
+ const b=Buffer.from(x,"base64url");artifactApiNeed(b.length===32&&b.toString("base64url")===x,"compact_digest_shape");return b.toString("hex");
+}
+const uuidCompact=x=>x.replace(/-/g,"");
+function compactUuid(x){const u=x.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");artifactApiNeed(uuid.test(u),"compact_preflight_build");return u;}
+function artifactApiWitness(v,mode){
+ const write=mode===ARTIFACT_API_A2;
+ artifactApiNeed(write||mode===ARTIFACT_API_P2,"mode");
+ artifactApiNeed(v&&accountPattern.test(v.accountId||"")&&sha40.test(v.candidateHead||"")&&sha40.test(v.candidateTree||""),"review_identity");
+ const review=exactUtc(v.reviewedAt),expiry=exactUtc(v.expiresAt);
+ artifactApiNeed(Number.isFinite(review)&&Number.isFinite(expiry)&&review>=exactUtcSecond(RECON_VERSION_SECOND)&&expiry>review&&expiry-review<=900000,"review_window");
+ const preflightCompleted=exactUtc(v.preflightCompletedAt);
+ artifactApiNeed(write?uuid.test(v.preflightBuild||"")&&sha64.test(v.preflightSha256||"")&&Number.isFinite(preflightCompleted)&&review>=preflightCompleted&&review-preflightCompleted<=600000:v.preflightBuild===undefined&&v.preflightSha256===undefined&&v.preflightCompletedAt===undefined,"preflight_scope");
+ return {schema:2,requestId:write?ARTIFACT_API_REQUEST:ARTIFACT_API_PREFLIGHT_REQUEST,operation:write?"inactive_version_upload_specific_active_predecessor_after_exact_preflight":"read_only_exact_artifact_provider_preflight",accountId:v.accountId,worker:WORKER,workerId:RECON_WORKER,
+  activeVersion:API_ACTIVE,activeSource:API_ACTIVE_TAG,activeDeployment:RECON_DEPLOYMENT,activeDeploymentCreatedOn:RECON_DEPLOYED,allocation:[{version_id:API_ACTIVE,percentage:100}],latestVersion:RECON_VERSION,latestSource:API_MODULE_RECEIPT.sourceSha,priorStaleVersion:RECON_PRIOR_LATEST,inheritOnly:API_ACTIVE,bindings:sorted(EXPECTED_BINDINGS),
+  compatibilityDate:"2026-11-11",compatibilityFlags:["nodejs_compat"],normalWorkerUrl:"enabled",previewUrls:"disabled",cron:"* * * * *",noOtherBuildsOrOperator:true,acceptedReceipt:ARTIFACT_ACCEPTED_RECEIPT,controllerParent:ARTIFACT_API_BUILD_PROFILE.base,controllerParentTree:ARTIFACT_API_BUILD_PROFILE.baseTree,
+  ...(write?{preflightBuild:v.preflightBuild,preflightSha256:v.preflightSha256,preflightCompletedAt:v.preflightCompletedAt}:{}),deploy:false,onePost:write,noRetry:true,activationAuthorized:false,candidateHead:v.candidateHead,candidateTree:v.candidateTree,reviewedAt:v.reviewedAt,expiresAt:v.expiresAt};
+}
+const artifactApiDigest=(v,mode)=>hash(Buffer.from(JSON.stringify(canon(artifactApiWitness(v,mode))),"utf8"));
+export function makeArtifactApiCompact(v,mode){
+ const digest=artifactApiDigest(v,mode),review=exactUtc(v.reviewedAt),expiry=exactUtc(v.expiresAt),write=mode===ARTIFACT_API_A2;
+ artifactApiNeed(/^[1-9]\d{12}$/.test(String(review))&&/^[1-9]\d{12}$/.test(String(expiry)),"compact_time");
+ return [write?"A2":"P2",v.candidateHead,v.candidateTree,v.accountId,review,expiry,...(write?[uuidCompact(v.preflightBuild),exactUtc(v.preflightCompletedAt),digest64url(v.preflightSha256)]:[]),digest64url(digest)].join(".");
+}
+export function artifactApiGuardEnvironment(env,mode){
+ artifactApiNeed((mode===ARTIFACT_API_P2||mode===ARTIFACT_API_A2)&&env&&env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD===undefined&&env.ZNECT_NATIVE_OWNER_EXPECTED_TREE===undefined&&!Object.keys(env).some(k=>k.startsWith("ZNECT_NATIVE_UPLOAD_")||k.startsWith("ZNECT_NATIVE_API_UPLOAD_")),"compact_mode_or_mix");
+ const p=env.ZNECT_NATIVE_ARTIFACT_COMPACT,write=mode===ARTIFACT_API_A2;
+ const m=typeof p==="string"&&p.length<=280&&(write?/^A2\.([a-f0-9]{40})\.([a-f0-9]{40})\.([a-f0-9]{32})\.([1-9]\d{12})\.([1-9]\d{12})\.([a-f0-9]{32})\.([1-9]\d{12})\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{43})$/:/^P2\.([a-f0-9]{40})\.([a-f0-9]{40})\.([a-f0-9]{32})\.([1-9]\d{12})\.([1-9]\d{12})\.([A-Za-z0-9_-]{43})$/).exec(p);
+ artifactApiNeed(m,"compact_shape");
+ const v={accountId:m[3],candidateHead:m[1],candidateTree:m[2],reviewedAt:new Date(Number(m[4])).toISOString(),expiresAt:new Date(Number(m[5])).toISOString(),...(write?{preflightBuild:compactUuid(m[6]),preflightCompletedAt:new Date(Number(m[7])).toISOString(),preflightSha256:digestHex(m[8])}:{})},digest=digestHex(m[write?9:6]);
+ artifactApiNeed(artifactApiDigest(v,mode)===digest,"review_digest");
+ return {PATH:env.PATH,WORKERS_CI:env.WORKERS_CI,WORKERS_CI_BRANCH:env.WORKERS_CI_BRANCH,WORKERS_CI_COMMIT_SHA:env.WORKERS_CI_COMMIT_SHA,WORKERS_CI_BUILD_UUID:env.WORKERS_CI_BUILD_UUID,ZNECT_NATIVE_OWNER_EXPECTED_HEAD:v.candidateHead,ZNECT_NATIVE_OWNER_EXPECTED_TREE:v.candidateTree,artifactApiScope:v,artifactApiDigest:digest,artifactApiMode:mode};
+}
+function verifyArtifactApiApproval(a,ctx,mode,now){
+ checkBuildContext(ctx,ARTIFACT_API_PROFILE);
+ const write=mode===ARTIFACT_API_A2;
+ artifactApiNeed((write||mode===ARTIFACT_API_P2)&&a&&a.mode===mode&&a.requestId===(write?ARTIFACT_API_REQUEST:ARTIFACT_API_PREFLIGHT_REQUEST)&&uuid.test(a.buildUuid||"")&&a.values?.candidateHead===ctx.head&&a.values?.candidateTree===ctx.tree&&sha64.test(a.digest||"")&&a.digest===artifactApiDigest(a.values,mode)&&(!write||a.values.preflightBuild!==a.buildUuid),"approval");
+ const review=exactUtc(a.values.reviewedAt),expiry=exactUtc(a.values.expiresAt);artifactApiNeed(Number.isFinite(now)&&now>=review&&now-review<=600000&&now<expiry&&(!write||now-exactUtc(a.values.preflightCompletedAt)<=900000),"review_expired");return a;
+}
+export function readArtifactApiApproval(env,ctx,mode,now=Date.now()){
+ artifactApiNeed((mode===ARTIFACT_API_A2||mode===ARTIFACT_API_P2)&&env.artifactApiMode===mode&&env.WORKERS_CI==="1"&&env.WORKERS_CI_BRANCH===ctx.branch&&env.WORKERS_CI_COMMIT_SHA===ctx.head&&env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD===ctx.head&&env.ZNECT_NATIVE_OWNER_EXPECTED_TREE===ctx.tree,"context");
+ return verifyArtifactApiApproval({mode,requestId:mode===ARTIFACT_API_A2?ARTIFACT_API_REQUEST:ARTIFACT_API_PREFLIGHT_REQUEST,buildUuid:env.WORKERS_CI_BUILD_UUID,values:env.artifactApiScope,digest:env.artifactApiDigest},ctx,mode,now);
+}
+export function requireArtifactApiArtifact(r,ctx){
+ checkBuildContext(ctx,ARTIFACT_API_PROFILE);
+ artifactApiNeed(r?.sourceSha===ctx.head&&r.sourceTree===ctx.tree&&r.reviewedBase===ARTIFACT_API_BUILD_PROFILE.base&&r.reviewedBaseTree===ARTIFACT_API_BUILD_PROFILE.baseTree&&r.buildProfile===ARTIFACT_API_PROFILE&&r.moduleName===ARTIFACT_ACCEPTED_RECEIPT.moduleName&&r.moduleBytes===ARTIFACT_ACCEPTED_RECEIPT.moduleBytes&&r.moduleSha256===ARTIFACT_ACCEPTED_RECEIPT.moduleSha256,"module_mismatch");return ARTIFACT_ACCEPTED_RECEIPT;
+}
+export const artifactApiUploadMessage=a=>ARTIFACT_API_REQUEST+" controller="+a.values.candidateHead+" build="+a.buildUuid;
+export function artifactApiStateDigest(snapshot){
+ const p=artifactReviewSnapshot(snapshot);
+ artifactApiNeed(!p.rows.some(v=>typeof v.message==="string"&&v.message.startsWith(ARTIFACT_API_REQUEST)),"replay");
+ return hash(Buffer.from(JSON.stringify(canon(p)),"utf8"));
+}
+async function readArtifactApiSnapshot(read,createdId){
+ const worker=await read("worker"),id=worker?.id;
+ artifactApiNeed(id===RECON_WORKER,"worker_identity");
+ const deployments=await read("deployments"),schedules=await read("schedules"),versions=await read("versions");
+ const active=await read("active",id,API_ACTIVE),stale=await read("stale",id,RECON_PRIOR_LATEST),previous=await read("previous",id,RECON_VERSION),latest=await read("latest",id);
+ const created=createdId?await read("created",id,createdId):undefined;
+ return {worker,deployments,schedules,versions,active,stale,previous,latest,...(createdId?{created}:{})};
+}
+export async function runArtifactApiPreflight({ctx,approval,read,emit=artifactApiEmit,now=Date.now}){
+ verifyArtifactApiApproval(approval,ctx,ARTIFACT_API_P2,now());artifactApiNeed(typeof read==="function","adapters");
+ const before=await readArtifactApiSnapshot(read),stateSha256=artifactApiStateDigest(before),p=reviewArtifactUploadBaseline(before);
+ const after=await readArtifactApiSnapshot(read);artifactApiNeed(artifactApiStateDigest(after)===stateSha256,"preflight_snapshot_drift");
+ verifyArtifactApiApproval(approval,ctx,ARTIFACT_API_P2,now());
+ const result={requestId:approval.requestId,buildUuid:approval.buildUuid,sourceSha:ARTIFACT_ACCEPTED_RECEIPT.sourceSha,sourceTree:ARTIFACT_ACCEPTED_RECEIPT.sourceTree,controllerSha:ctx.head,controllerTree:ctx.tree,acceptedBuild:ARTIFACT_ACCEPTED_RECEIPT.buildId,moduleSha256:ARTIFACT_ACCEPTED_RECEIPT.moduleSha256,moduleBytes:ARTIFACT_ACCEPTED_RECEIPT.moduleBytes,workerId:p.workerId,activeVersion:p.activeVersion,latestVersion:p.latestVersion,activeDeployment:p.activeDeployment,activeDeploymentCreatedOn:RECON_DEPLOYED,bindingCount:p.bindingCount,stateSha256,preflightCompletedAt:new Date(now()).toISOString(),preflightPassed:true,cloudWrites:0,activationAuthorized:false,noRetry:true};
+ emit("PREFLIGHT_RECEIPT",result);return result;
+}
+export async function runArtifactApiInactiveUpload({ctx,approval,receipt,verifyArtifact,read,post,emit=artifactApiEmit,now=Date.now}){
+ verifyArtifactApiApproval(approval,ctx,ARTIFACT_API_A2,now());requireArtifactApiArtifact(receipt,ctx);
+ artifactApiNeed(typeof verifyArtifact==="function"&&typeof read==="function"&&typeof post==="function"&&verifyArtifact()===true,"module_mismatch");
+ const before=await readArtifactApiSnapshot(read),state=artifactApiStateDigest(before),p=artifactReviewSnapshot(before);
+ artifactApiNeed(state===approval.values.preflightSha256,"preflight_receipt_drift");
+ const message=artifactApiUploadMessage(approval),plan={...p.active.fields,main_module:ARTIFACT_ACCEPTED_RECEIPT.moduleName,bindings:p.active.bindings.map(b=>({name:b.name,type:"inherit",version_id:API_ACTIVE})),annotations:{"workers/tag":ARTIFACT_ACCEPTED_RECEIPT.sourceSha,"workers/message":message}};
+ const recheck=await readArtifactApiSnapshot(read);
+ artifactApiNeed(artifactApiStateDigest(recheck)===state&&verifyArtifact()===true,"prewrite_drift");
+ verifyArtifactApiApproval(approval,ctx,ARTIFACT_API_A2,now());
+ emit("ATTEMPT",{requestId:approval.requestId,buildUuid:approval.buildUuid,preflightBuild:approval.values.preflightBuild,preflightCompletedAt:approval.values.preflightCompletedAt,sourceSha:ARTIFACT_ACCEPTED_RECEIPT.sourceSha,controllerSha:ctx.head,moduleSha256:ARTIFACT_ACCEPTED_RECEIPT.moduleSha256,previousVersion:API_ACTIVE,priorLatestVersion:RECON_VERSION,activationAuthorized:false,noRetry:true});
+ let reported=null,observed=null,postFailureCode=null,proof;
+ try{const r=await post(p.workerId,plan);if(uuid.test(r?.id||""))reported=r.id;}catch(e){postFailureCode=/^native_owner_artifact_api_[a-z0-9_]{1,100}$/.test(e?.message||"")?e.message:"native_owner_artifact_api_post_unknown";}
+ // No second write on transport/parse/visibility failure. Read the bounded
+ // result only; an ambiguous response cannot be upgraded to a success receipt.
+ try{
+  const after=await readArtifactApiSnapshot(read,reported);
+  const rows=apiVersionRows(after.versions),latest=apiRuntime(after.latest);
+  const matches=rows.filter(v=>v.tag===ARTIFACT_ACCEPTED_RECEIPT.sourceSha&&v.message===message);
+  if(matches.length===1&&matches[0].id===latest.id&&latest.tag===ARTIFACT_ACCEPTED_RECEIPT.sourceSha&&latest.message===message)observed=latest.id;
+  artifactApiNeed(reported!==null&&observed===reported&&postFailureCode===null,"postflight_identity");
+  proof=reviewArtifactUploadResult(before,after,{candidateId:reported,expectedMessage:message});
+  artifactApiNeed(after.created?.verifiedOwnModule===true&&verifyArtifact()===true,"server_module_mismatch");
+  verifyArtifactApiApproval(approval,ctx,ARTIFACT_API_A2,now());
+ }catch{
+  emit("RECONCILE_REQUIRED",{requestId:approval.requestId,buildUuid:approval.buildUuid,preflightBuild:approval.values.preflightBuild,reportedVersion:reported,observedVersion:observed,postFailureCode,activationAuthorized:false,noRetry:true});
+  throw Error("native_owner_artifact_api_reconcile_required");
+ }
+ const result={requestId:approval.requestId,buildUuid:approval.buildUuid,preflightBuild:approval.values.preflightBuild,preflightSha256:state,preflightCompletedAt:approval.values.preflightCompletedAt,acceptedBuild:ARTIFACT_ACCEPTED_RECEIPT.buildId,sourceSha:ARTIFACT_ACCEPTED_RECEIPT.sourceSha,sourceTree:ARTIFACT_ACCEPTED_RECEIPT.sourceTree,controllerSha:ctx.head,controllerTree:ctx.tree,versionId:reported,previousVersion:API_ACTIVE,priorLatestVersion:RECON_VERSION,activeDeployment:RECON_DEPLOYMENT,activeDeploymentCreatedOn:RECON_DEPLOYED,
+  moduleSha256:ARTIFACT_ACCEPTED_RECEIPT.moduleSha256,moduleBytes:ARTIFACT_ACCEPTED_RECEIPT.moduleBytes,bindingCount:proof.bindingCount,bindingMetadataMatch:true,serverModuleDigestVerified:true,deferredMigrationTag:proof.deferredMigrationTag,noPendingMigrations:proof.noPendingMigrations,noLifecycleReconciliation:proof.noLifecycleReconciliation,unchangedDeployment:proof.unchangedDeployment,uploadInvocations:1,newDeployableVersionsObserved:1,trafficChanged:false,activationAuthorized:false,noRetry:true,browserPostflightRequired:true,sourceVersionInheritance:API_ACTIVE};
+ emit("RECEIPT",result);return result;
+}
 function apiReconcileShape(role,v,r2=false){
  if(r2&&role==="versions"){
    const {latestPrefixMatch:discard1,latestTimeMatch:discard2,latestSourceMatch:discard3,...shape}=apiSafeShape(role,v),first=v?.items?.[0],second=v?.items?.[1];
@@ -973,9 +1152,69 @@ export function createApiInactiveTransport({approval,authEnv,moduleBytes,fetchIm
  return Object.freeze(readOnly?{read}:{read,post});
 }
 
+// Separate A2/P2 fixed network adapter. No legacy authorization can use it.
+// Only the existing managed Build token is supplied by the reviewed main
+// path. No new credential, arbitrary URL/method, redirect, retry, or deploy.
+export function createArtifactApiTransport({approval,authEnv,moduleBytes,fetchImpl=globalThis.fetch,versionListReader,readOnly=false}){
+ const token=authEnv?.CLOUDFLARE_API_TOKEN,account=approval?.values?.accountId;
+ artifactApiNeed(approval&&uuid.test(approval.buildUuid||"")&&sha64.test(approval.digest||"")&&approval.digest===artifactApiDigest(approval.values,approval.mode),"transport_approval");
+ artifactApiNeed(readOnly?(approval?.mode===ARTIFACT_API_P2&&approval.requestId===ARTIFACT_API_PREFLIGHT_REQUEST):(approval?.mode===ARTIFACT_API_A2&&approval.requestId===ARTIFACT_API_REQUEST&&matchesReviewedArtifactModule(moduleBytes)),"transport_scope");
+ artifactApiNeed(typeof token==="string"&&token.length>0&&!/[\r\n]/.test(token)&&accountPattern.test(account||"")&&authEnv.CLOUDFLARE_ACCOUNT_ID===account&&typeof fetchImpl==="function"&&typeof versionListReader==="function","build_auth_unavailable");
+ const base="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/",legacy="scripts/"+WORKER+"/",versionPath="workers/"+RECON_WORKER+"/versions";
+ let writeUsed=false,workerVerified=false,verifiedActive=null,reportedVersion=null;
+ const request=async(stage,path,body,includeModules=false)=>{
+  const method=body===undefined?"GET":"POST";artifactApiNeed(!readOnly||method==="GET","read_only");
+  let response;try{response=await fetchImpl(base+path,{method,headers:{Authorization:"Bearer "+token,Accept:"application/json",...(method==="POST"?{"Content-Type":"application/json"}:{})},...(method==="POST"?{body:JSON.stringify(body)}:{}),redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(method==="POST"?120000:30000)});}catch{throw Error("native_owner_artifact_api_"+stage+"_transport");}
+  artifactApiNeed(Number.isInteger(response?.status)&&response.status>=200&&response.status<300&&response.ok===true,stage+"_http_"+(Number.isInteger(response?.status)&&response.status>=100&&response.status<=599?response.status:"unknown"));
+  const limit=includeModules?6*1024*1024:1024*1024;let chunks=[],size=0;try{
+   const reader=response.body?.getReader();artifactApiNeed(reader,stage+"_body");try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error("bound");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
+  }catch{throw Error("native_owner_artifact_api_"+stage+"_response_bound");}
+  let j;try{j=JSON.parse(Buffer.concat(chunks).toString("utf8"),(k,v)=>["env","text","value","json","author_email","author_id","secret","token","password","key_base64","key_jwk","main_script_base64"].includes(k)||!includeModules&&["modules","content_base64","source_maps"].includes(k)?undefined:v);}catch{throw Error("native_owner_artifact_api_"+stage+"_response_json");}
+  artifactApiNeed(j?.success===true&&Array.isArray(j.errors)&&j.errors.length===0&&apiRecord(j.result),stage+"_response");return j.result;
+ };
+ const read=async(role,id,versionId)=>{
+  if(role==="worker"){
+   const w=await request("worker","workers/"+WORKER);artifactApiNeed(w?.name===WORKER&&w.id===RECON_WORKER,"worker_identity");workerVerified=true;
+   return {id:w.id,name:w.name,deployed_on:w.deployed_on,subdomain:{enabled:w.subdomain?.enabled,previews_enabled:w.subdomain?.previews_enabled}};
+  }
+  artifactApiNeed(workerVerified,"worker_unverified");
+  if(role==="deployments")return request("deployments",legacy+"deployments?page=1&per_page=100");
+  if(role==="schedules")return request("schedules",legacy+"schedules");
+  if(role==="versions")return normalizeApiWranglerVersions(await versionListReader());
+  artifactApiNeed(id===RECON_WORKER,"worker_id");
+  if(role==="active"){
+   artifactApiNeed(versionId===API_ACTIVE,"active_route");
+   const v=await request("active",versionPath+"/"+API_ACTIVE),p=apiRuntime(v);artifactApiNeed(p.id===API_ACTIVE&&p.tag===API_ACTIVE_TAG&&(!verifiedActive||same(p,verifiedActive)),"active_identity");verifiedActive=p;return v;
+  }
+  if(role==="stale"){artifactApiNeed(versionId===RECON_PRIOR_LATEST,"stale_route");return request("stale",versionPath+"/"+RECON_PRIOR_LATEST);}
+  if(role==="previous"){artifactApiNeed(versionId===RECON_VERSION,"previous_route");return request("previous",versionPath+"/"+RECON_VERSION);}
+  if(role==="latest")return request("latest",versionPath+"/latest");
+  if(role==="created"){
+   artifactApiNeed(!readOnly&&uuid.test(versionId||"")&&versionId===reportedVersion&&![API_ACTIVE,RECON_PRIOR_LATEST,RECON_VERSION].includes(versionId),"created_route");
+   const r=await request("created",versionPath+"/"+versionId+"?include=modules",undefined,true),modules=r.modules;
+   artifactApiNeed(r.id===versionId&&Array.isArray(modules)&&modules.length===1&&modules[0]?.name===ARTIFACT_ACCEPTED_RECEIPT.moduleName&&modules[0].content_type==="application/javascript+module"&&typeof modules[0].content_base64==="string","created_module_shape");
+   const bytes=Buffer.from(modules[0].content_base64,"base64");artifactApiNeed(bytes.toString("base64")===modules[0].content_base64&&matchesReviewedArtifactModule(bytes),"created_module_mismatch");
+   const {modules:discard,...safe}=r;return {...safe,verifiedOwnModule:true};
+  }
+  throw Error("native_owner_artifact_api_read_route");
+ };
+ const post=async(id,plan)=>{
+  artifactApiNeed(!readOnly&&!writeUsed&&workerVerified&&id===RECON_WORKER&&verifiedActive&&matchesReviewedArtifactModule(moduleBytes),"post_scope");
+  const expectedBindings=sorted(EXPECTED_BINDINGS).map(b=>({name:b.name,type:"inherit",version_id:API_ACTIVE}));
+  artifactApiNeed(apiRecord(plan)&&Object.keys(plan).every(k=>["main_module","compatibility_date","compatibility_flags","limits","placement","cache_options","bindings","annotations"].includes(k))&&plan.main_module===ARTIFACT_ACCEPTED_RECEIPT.moduleName&&same(plan.bindings,expectedBindings)&&same(plan.annotations,{"workers/tag":ARTIFACT_ACCEPTED_RECEIPT.sourceSha,"workers/message":artifactApiUploadMessage(approval)})&&plan.compatibility_date==="2026-11-11"&&same(plan.compatibility_flags,["nodejs_compat"]),"post_plan");
+  const {main_module,annotations,bindings,...submittedFields}=plan;artifactApiNeed(same(submittedFields,verifiedActive.fields),"post_active_fields");
+  const body={...plan,modules:[{name:ARTIFACT_ACCEPTED_RECEIPT.moduleName,content_type:"application/javascript+module",content_base64:moduleBytes.toString("base64")}]};
+  writeUsed=true;const r=await request("post",versionPath+"?deploy=false",body);
+  artifactApiNeed(uuid.test(r.id||"")&&![API_ACTIVE,RECON_PRIOR_LATEST,RECON_VERSION].includes(r.id)&&same(r.urls,[]),"post_result");reportedVersion=r.id;return {id:r.id};
+ };
+ return Object.freeze(readOnly?{read}:{read,post});
+}
+
 async function main(args){
- ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode,"--build-only-enrolled-api-controller","--build-only-enrolled-api-reconcile-controller","--build-only-enrolled-api-reconcile-controller-r2",ARTIFACT_BUILD_MODE].includes(args[0]),"native_owner_mode_denied");
- const profile=args[0]===ARTIFACT_BUILD_MODE?ARTIFACT_PROFILE:[apiReconcileR2Mode,"--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0])?RECONCILE_R2_PROFILE:[apiReconcileMode,"--build-only-enrolled-api-reconcile-controller"].includes(args[0])?RECONCILE_PROFILE:[apiMode,apiPreflightMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
+ ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode,"--build-only-enrolled-api-controller","--build-only-enrolled-api-reconcile-controller","--build-only-enrolled-api-reconcile-controller-r2",ARTIFACT_BUILD_MODE,ARTIFACT_API_P2,ARTIFACT_API_A2,ARTIFACT_API_RESTORE].includes(args[0]),"native_owner_mode_denied");
+ const artifactApiMode=[ARTIFACT_API_P2,ARTIFACT_API_A2].includes(args[0]);
+ ensure(artifactApiMode||process.env.ZNECT_NATIVE_ARTIFACT_COMPACT===undefined,"native_owner_artifact_api_mode_denied");
+ const profile=artifactApiMode||args[0]===ARTIFACT_API_RESTORE?ARTIFACT_API_PROFILE:args[0]===ARTIFACT_BUILD_MODE?ARTIFACT_PROFILE:[apiReconcileR2Mode,"--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0])?RECONCILE_R2_PROFILE:[apiReconcileMode,"--build-only-enrolled-api-reconcile-controller"].includes(args[0])?RECONCILE_PROFILE:[apiMode,apiPreflightMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
  const reviewed=nativeBuildProfile(profile);
  if(reviewed.buildOnly)ensure(args[0]===ARTIFACT_BUILD_MODE,"native_owner_artifact_upload_denied");
  if(args[0]!==apiMode&&args[0]!==apiPreflightMode&&args[0]!==apiReconcileMode&&args[0]!==apiReconcileR2Mode)ensure(process.env.ZNECT_NATIVE_API_UPLOAD_COMPACT===undefined,"native_owner_api_mode_denied");
@@ -983,7 +1222,7 @@ async function main(args){
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
- const guardEnv=reviewed.buildOnly?artifactBuildOnlyEnvironment(process.env):[apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode].includes(args[0])?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
+ const guardEnv=artifactApiMode?artifactApiGuardEnvironment(process.env,args[0]):reviewed.buildOnly||args[0]===ARTIFACT_API_RESTORE?artifactBuildOnlyEnvironment(process.env):[apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode].includes(args[0])?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
  const ctx=readGitContext(root,guardEnv,profile);checkBuildContext(ctx,profile);const engineeringPlan=verifyPins(root,profile);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
  if(args[0]==="--preflight"||args[0]==="--preflight-enrolled"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:reviewed.base,...(reviewed.baseTree===null?{}:{reviewedBaseTree:reviewed.baseTree,buildProfile:profile}),noCloudWrites:true}));return;}
@@ -991,7 +1230,8 @@ async function main(args){
  const apiApproval=args[0]===apiMode?readApiInactiveApproval(guardEnv,ctx):undefined;
  const preflightApproval=args[0]===apiPreflightMode?readApiPreflightApproval(guardEnv,ctx):undefined;
  const reconcileApproval=args[0]===apiReconcileMode?readApiReconcileApproval(guardEnv,ctx):args[0]===apiReconcileR2Mode?readApiReconcileR2Approval(guardEnv,ctx):undefined;
- if(reviewed.buildOnly)ensure(!approval&&!apiApproval&&!preflightApproval&&!reconcileApproval,"native_owner_artifact_upload_denied");
+ const artifactApproval=artifactApiMode?readArtifactApiApproval(guardEnv,ctx,args[0]):undefined;
+ if(reviewed.buildOnly||args[0]===ARTIFACT_API_RESTORE)ensure(!approval&&!apiApproval&&!preflightApproval&&!reconcileApproval&&!artifactApproval,"native_owner_artifact_upload_denied");
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
@@ -1010,12 +1250,17 @@ async function main(args){
  const runCheck=(bin,args,timeout,env=offlineEnv)=>spawnSync(bin,args,{cwd:root,encoding:"utf8",env,stdio:["ignore","pipe","pipe"],timeout,maxBuffer:8*1024*1024});
  // Reproduce npm run local binary discovery without its failing launcher.
  const engineeringEnv={...offlineEnv,PATH:join(root,"node_modules",".bin")+":"+offlineEnv.PATH};
- if(!approval&&!apiApproval&&!preflightApproval&&!reconcileApproval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known,diagnosticEmit,Date.now,profile);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
- else console.log("NATIVE_OWNER_PRIOR_ENGINEERING_RECEIPT "+JSON.stringify(apiApproval||preflightApproval||reconcileApproval?API_MODULE_RECEIPT:NATIVE_ACCEPTED_RECEIPT));
+ if(!approval&&!apiApproval&&!preflightApproval&&!reconcileApproval&&!artifactApproval){runEngineeringChecks((phase,timeout)=>runCheck(process.execPath,engineeringPlan[phase],timeout,engineeringEnv),known,diagnosticEmit,Date.now,profile);console.log("NATIVE_OWNER_ENGINEERING_CHECK_PASS");}
+ else console.log("NATIVE_OWNER_PRIOR_ENGINEERING_RECEIPT "+JSON.stringify(artifactApproval?ARTIFACT_ACCEPTED_RECEIPT:apiApproval||preflightApproval||reconcileApproval?API_MODULE_RECEIPT:NATIVE_ACCEPTED_RECEIPT));
  const guard=runCheck(process.execPath,["--test","test/native-owner-upload-plan.node.mjs"],240000);
  if(!checkPassed(guard)){diagnosticEmit("FAILED",{phase:"guard",...safeCheckOutput(guard,"guard",known)});throw Error("native_owner_guard_check_failed");}
  console.log("NATIVE_OWNER_GUARD_CHECK_PASS");
  const apiListReader=authEnv=>()=>readInactiveJson((args,write)=>{apiNeed(write===false,"wrangler_versions_read_only");return runCheck(executable,args,30000,authEnv);},inactiveReadArgs(config,["versions","list"]),"native_owner_api_wrangler_versions_read");
+ if(artifactApproval?.mode===ARTIFACT_API_P2){
+   const rechecked=readGitContext(root,guardEnv,profile);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root,profile);verifyArtifactApiApproval(artifactApproval,ctx,ARTIFACT_API_P2,Date.now());
+   const authEnv=nativeUploadChildEnv(offlineEnv,process.env,artifactApproval),transport=createArtifactApiTransport({approval:artifactApproval,authEnv,readOnly:true,versionListReader:apiListReader(authEnv)});
+   artifactApiNeed(!Object.hasOwn(transport,"post"),"read_only");await runArtifactApiPreflight({ctx,approval:artifactApproval,read:transport.read});return;
+ }
  if(reconcileApproval){
    const rechecked=readGitContext(root,guardEnv,profile);ensure(rechecked.head===ctx.head&&rechecked.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root,profile);verifyApiReconcileApproval(reconcileApproval,ctx,Date.now());
    const authEnv=nativeUploadChildEnv(offlineEnv,process.env,reconcileApproval),transport=createApiInactiveTransport({approval:reconcileApproval,authEnv,readOnly:true,versionListReader:apiListReader(authEnv),shapeEmit:apiEmit});
@@ -1035,10 +1280,18 @@ async function main(args){
  const entries=readdirSync(out).filter(n=>n!=="README.md");
  const files=entries.map(name=>{const f=join(out,name),st=lstatSync(f);ensure(st.isFile()&&!st.isSymbolicLink(),"native_owner_bundle_file");return {name,bytes:readFileSync(f)};});
  const receipt=bundleReceipt(files,ctx,profile);
- if(!approval&&!apiApproval){
+ if(!approval&&!apiApproval&&!artifactApproval){
    const evidence={...receipt,fullCheckPassed:true,guardCheckPassed:true};
    writeFileSync(join(stage,"receipt.json"),JSON.stringify({...evidence,cloudWrites:0,activationAuthorized:false},null,2)+"\n",{flag:"wx",mode:0o600});
    console.log("NATIVE_OWNER_BUILD_ONLY_RECEIPT "+JSON.stringify({...evidence,cloudWrites:0,activated:false}));return;
+ }
+ if(artifactApproval){
+   artifactApiNeed(artifactApproval.mode===ARTIFACT_API_A2,"mode");requireArtifactApiArtifact(receipt,ctx);
+   const again=readGitContext(root,guardEnv,profile);ensure(again.head===ctx.head&&again.tree===ctx.tree,"native_owner_git_checkout_drift");verifyPins(root,profile);verifyArtifactApiApproval(artifactApproval,ctx,ARTIFACT_API_A2,Date.now());
+   const b=Buffer.from(files[0].bytes),verifyArtifact=()=>matchesReviewedArtifactModule(b);artifactApiNeed(verifyArtifact(),"module_mismatch");
+   const authEnv=nativeUploadChildEnv(offlineEnv,process.env,artifactApproval),transport=createArtifactApiTransport({approval:artifactApproval,authEnv,moduleBytes:b,versionListReader:apiListReader(authEnv)});
+   const evidence=await runArtifactApiInactiveUpload({ctx,approval:artifactApproval,receipt,verifyArtifact,read:transport.read,post:transport.post});
+   writeFileSync(join(stage,"artifact-api-inactive-receipt.json"),JSON.stringify(evidence,null,2)+"\n",{flag:"wx",mode:0o600});return;
  }
  if(apiApproval){
    requireApiArtifact(receipt,ctx);

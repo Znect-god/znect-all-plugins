@@ -646,3 +646,140 @@ test("AB1 dry-run context strips parent credentials and refuses every historical
  assert.throws(()=>need("readApiInactiveApproval")(env,artifactBuildContext));assert.throws(()=>need("readNativeInactiveApproval")(env,artifactBuildContext));
  const r=need("bundleReceipt")([{name:"native-owner-worker.js",bytes:Buffer.alloc(100001,65)}],artifactBuildContext,ARTIFACT_BUILD_PROFILE);assert.equal(r.buildProfile,ARTIFACT_BUILD_PROFILE);assert.equal(r.reviewedBase,ARTIFACT_BUILD_BASE);assert.equal(r.reviewedBaseTree,ARTIFACT_BUILD_TREE);
 });
+
+const ARTIFACT_ACCEPTED="b769573c52fddd8d1da5f9270aa592dab85acf57", ARTIFACT_ACCEPTED_TREE="0172d3cb9e930cff18034090e55953624f420a26", ARTIFACT_NEW_FIXTURE="cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const ARTIFACT_MESSAGE_FIXTURE="fixture-only-not-an-upload-authorization";
+async function artifactReviewFixture(){
+ const f=reconR2Fixture(),roles={};
+ for(const name of ["worker","deployments","schedules","versions","active","stale","latest","created"])roles[name]=await f.read(name);
+ roles.previous=roles.created;delete roles.created;return roles;
+}
+function artifactReviewAfter(before){
+ const after=structuredClone(before),id=ARTIFACT_NEW_FIXTURE,created_on="2026-12-25T00:50:01.123Z",annotations={"workers/tag":ARTIFACT_ACCEPTED,"workers/message":ARTIFACT_MESSAGE_FIXTURE};
+ after.latest={...after.previous,id,number:10,created_on,annotations};after.created={...after.latest};
+ after.versions.items.unshift({id,number:10,metadata:{created_on,source:"api"},annotations});return after;
+}
+test("AFP offline reviewed module receipt and preflight require exact current active/deployment/latest, prior stale and clean inventory",async()=>{
+ const receipt=need("reviewedArtifactModuleReceipt")(),baseline=need("reviewArtifactUploadBaseline"),before=await artifactReviewFixture();
+ assert.equal(receipt.buildId,"fce01025-e247-4f66-9e07-da2f85ef3538");assert.equal(receipt.sourceSha,ARTIFACT_ACCEPTED);assert.equal(receipt.sourceTree,ARTIFACT_ACCEPTED_TREE);assert.equal(receipt.moduleBytes,2720982);assert.equal(receipt.moduleSha256,"f347ca179bdf81ffab41146b88db9165d74c2a802fb0b923f30f9ff340740d3f");
+ const r=baseline(before);assert.equal(r.activeVersion,API_PREVIOUS);assert.equal(r.latestVersion,RECON_CREATED);assert.equal(r.activeDeployment,RECON_DEPLOYMENT);assert.equal(r.bindingCount,12);assert.equal(r.metadataOnly,true);assert.equal(r.executionAuthorized,false);assert.equal(r.activationAuthorized,false);assert.equal(r.cloudWrites,0);
+ assert.ok(!JSON.stringify(r).includes("NEVER_SHOW_SECRET"));
+ const bad=[
+  x=>{x.worker.id=otherVersion;},
+  x=>{x.worker.subdomain.previews_enabled=true;},
+  x=>{x.deployments.deployments[0].id=otherVersion;},
+  x=>{x.deployments.deployments[0].created_on="2026-12-24T20:31:21.900Z";},
+  x=>{x.schedules.schedules.push({cron:"0 0 * * *"});},
+  x=>{x.versions.items.reverse();},
+  x=>{x.versions.items[0].metadata.source="dash";},
+  x=>{x.versions.items[1].annotations={"workers/message":"wrong"};},
+  x=>{x.latest.migration_tag=null;},
+  x=>{x.previous.migrations={steps:[{new_classes:["NEVER_SHOW_SECRET"]}]};},
+  x=>{x.latest.exports_reconciliation={unknown:[]};},
+  x=>{x.latest.bindings=[...x.latest.bindings,{name:"ZNECT_RELAY_ENROLLMENT",type:"plain_text",text:"NEVER_SHOW_SECRET"}];},
+  x=>{x.active.migration_tag="other";},
+  x=>{x.versions.items[2].annotations={"workers/tag":ARTIFACT_ACCEPTED};},
+  x=>{x.previous.id=otherVersion;},
+ ];
+ for(const mutate of bad){const x=structuredClone(before);mutate(x);assert.throws(()=>baseline(x));}
+});
+test("AFP offline postflight accepts one exact never-deployed new clean metadata row without activation or module claim",async()=>{
+ const before=await artifactReviewFixture(),after=artifactReviewAfter(before),f=need("reviewArtifactUploadResult");
+ const r=f(before,after,{candidateId:ARTIFACT_NEW_FIXTURE,expectedMessage:ARTIFACT_MESSAGE_FIXTURE});
+ assert.equal(r.versionId,ARTIFACT_NEW_FIXTURE);assert.equal(r.activeVersion,API_PREVIOUS);assert.equal(r.priorLatestVersion,RECON_CREATED);assert.equal(r.bindingCount,12);assert.equal(r.deferredMigrationTag,true);assert.equal(r.noPendingMigrations,true);assert.equal(r.noLifecycleReconciliation,true);assert.equal(r.unchangedDeployment,true);assert.equal(r.newVersionMetadataMatch,true);
+ assert.equal(r.serverModuleDigestVerified,false);assert.equal(r.executionAuthorized,false);assert.equal(r.activationAuthorized,false);assert.equal(r.noRetry,true);assert.equal(r.cloudWrites,0);assert.ok(!JSON.stringify(r).includes("NEVER_SHOW_SECRET"));
+});
+test("AFP offline postflight refuses uncertain ID, duplicate creation, changed predecessor/traffic and migration/permission drift",async()=>{
+ const before=await artifactReviewFixture(),f=need("reviewArtifactUploadResult"),expected={candidateId:ARTIFACT_NEW_FIXTURE,expectedMessage:ARTIFACT_MESSAGE_FIXTURE};
+ for(const wrong of [{candidateId:null},{candidateId:RECON_CREATED},{expectedMessage:"wrong"},{expectedMessage:RECON_UPLOAD_MESSAGE}])assert.throws(()=>f(before,artifactReviewAfter(before),{...expected,...wrong}));
+ for(const mutate of [
+  x=>{x.versions.items[0].metadata.source="dash";},
+  x=>{x.versions.items.unshift({...x.versions.items[0],id:otherVersion,number:11});},
+  x=>{x.versions.items[1].annotations["workers/tag"]="e".repeat(40);},
+  x=>{x.versions.items[2].metadata.created_on="2026-12-24T19:48:37.999Z";},
+  x=>{x.deployments.deployments[0].versions=[{version_id:ARTIFACT_NEW_FIXTURE,percentage:100}];},
+  x=>{x.latest.migration_tag="v1";},
+  x=>{x.created.migration_tag=null;},
+  x=>{x.created.migrations={new_classes:["NEVER_SHOW_SECRET"]};},
+  x=>{x.latest.exports_reconciliation={warnings:["NEVER_SHOW_SECRET"]};},
+  x=>{x.latest.limits={cpu_ms:30001};},
+  x=>{x.created.bindings=x.created.bindings.slice(1);},
+  x=>{x.created.id=otherVersion;},
+ ]){const x=artifactReviewAfter(before);mutate(x);assert.throws(()=>f(before,x,expected));}
+ assert.throws(()=>f(before,before,expected)); // a delayed provider list/read cannot authorize retry
+});
+test("AFP exact byte matcher fails closed on absent, wrong-size and equal-length wrong module bytes; no upload capability",()=>{
+ const f=need("matchesReviewedArtifactModule");
+ assert.equal(f(undefined),false);assert.equal(f(Buffer.alloc(2668459)),false);assert.equal(f(Buffer.alloc(2720982)),false);assert.equal(f(new Uint8Array(2720982)),false);
+ const r=need("reviewedArtifactModuleReceipt")();assert.ok(Object.isFrozen(r));assert.equal(r.cloudWrites,0);assert.equal(r.activated,false);
+});
+
+const A2_PROFILE="enrolled-artifact-api",A2_MODE="--artifact-api-a2",P2_MODE="--artifact-api-p2",A2_RESTORE="--build-only-artifact-api";
+const a2Ctx={...context,parent:ARTIFACT_ACCEPTED,baseTree:ARTIFACT_ACCEPTED_TREE};
+const p2Build="11111111-1111-4111-8111-111111111111",a2Build="22222222-2222-4222-8222-222222222222",a2Now=Date.parse("2026-12-25T05:10:00.000Z");
+const baseA2Values=()=>({accountId:inactiveAccount,candidateHead:context.head,candidateTree:context.tree,reviewedAt:new Date(a2Now-1000).toISOString(),expiresAt:new Date(a2Now+300000).toISOString()});
+function artifactA2Approval(mode,state,overrides={}){
+ const values={...baseA2Values(),...(mode===A2_MODE?{preflightBuild:p2Build,preflightSha256:state,preflightCompletedAt:new Date(a2Now-2000).toISOString()}:{}),...overrides};
+ const compact=need("makeArtifactApiCompact")(values,mode),env=need("artifactApiGuardEnvironment")({WORKERS_CI:"1",WORKERS_CI_BRANCH:context.branch,WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:mode===A2_MODE?a2Build:p2Build,PATH:"/usr/bin",ZNECT_NATIVE_ARTIFACT_COMPACT:compact},mode);
+ return need("readArtifactApiApproval")(env,a2Ctx,mode,a2Now);
+}
+function a2LocalReceipt(){
+ const r=need("reviewedArtifactModuleReceipt")();
+ return {...r,sourceSha:context.head,sourceTree:context.tree,reviewedBase:ARTIFACT_ACCEPTED,reviewedBaseTree:ARTIFACT_ACCEPTED_TREE,buildProfile:A2_PROFILE};
+}
+test("A2/P2 controller-only profile pins AB1 receipt/product, separate current scope and positive fresh preflight digest",()=>{
+ const f=need("nativeBuildProfile"),p=f(A2_PROFILE);assert.equal(p.base,ARTIFACT_ACCEPTED);assert.equal(p.baseTree,ARTIFACT_ACCEPTED_TREE);assert.deepEqual(p.blobs,f(ARTIFACT_BUILD_PROFILE).blobs);assert.equal(Object.keys(p.blobs).length,47);assert.equal(need("checkBuildContext")(a2Ctx,A2_PROFILE),context.head);
+ for(const old of ["legacy","enrolled","enrolled-api","enrolled-api-reconcile",RECON_R2_PROFILE,ARTIFACT_BUILD_PROFILE])assert.throws(()=>need("checkBuildContext")(a2Ctx,old));
+ const digest="e".repeat(64),v={...baseA2Values(),preflightBuild:p2Build,preflightSha256:digest,preflightCompletedAt:new Date(a2Now-2000).toISOString()},p2=need("makeArtifactApiCompact")(baseA2Values(),P2_MODE),a2=need("makeArtifactApiCompact")(v,A2_MODE);
+ assert.ok(p2.startsWith("P2."));assert.ok(a2.startsWith("A2."));assert.ok(("ZNECT_NATIVE_ARTIFACT_COMPACT="+a2+" npm_config_offline=true node deploy/owner/prepare-native-upload.mjs "+A2_MODE).length<400);
+ const guard=need("artifactApiGuardEnvironment"),env={WORKERS_CI:"1",WORKERS_CI_BRANCH:context.branch,WORKERS_CI_COMMIT_SHA:context.head,WORKERS_CI_BUILD_UUID:a2Build,PATH:"/usr/bin",ZNECT_NATIVE_ARTIFACT_COMPACT:a2,CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET"};
+ const a=artifactA2Approval(A2_MODE,digest);assert.equal(a.values.preflightBuild,p2Build);assert.equal(a.values.preflightSha256,digest);assert.equal(a.values.preflightCompletedAt,new Date(a2Now-2000).toISOString());assert.ok(!JSON.stringify(guard(env,A2_MODE)).includes("NEVER_SHOW_SECRET"));
+ for(const bad of [{ZNECT_NATIVE_ARTIFACT_COMPACT:p2},{ZNECT_NATIVE_ARTIFACT_COMPACT:a2.slice(0,-1)+"!"},{ZNECT_NATIVE_API_UPLOAD_COMPACT:"old"},{ZNECT_NATIVE_UPLOAD_COMPACT:"old"},{ZNECT_NATIVE_OWNER_EXPECTED_HEAD:context.head}])assert.throws(()=>guard({...env,...bad},A2_MODE));
+ assert.throws(()=>guard(env,P2_MODE));assert.throws(()=>guard(env,A2_RESTORE));assert.throws(()=>need("artifactBuildOnlyEnvironment")(env));
+ assert.throws(()=>need("readArtifactApiApproval")(guard(env,A2_MODE),{...a2Ctx,parent:RECON_R2_BASE},A2_MODE,a2Now));assert.throws(()=>need("readArtifactApiApproval")(guard(env,A2_MODE),a2Ctx,A2_MODE,a2Now+600001));
+ assert.throws(()=>artifactA2Approval(A2_MODE,digest,{preflightBuild:a2Build}));for(const at of [new Date(a2Now-660000).toISOString(),new Date(a2Now+1000).toISOString(),undefined])assert.throws(()=>artifactA2Approval(A2_MODE,digest,{preflightCompletedAt:at}));assert.throws(()=>need("makeArtifactApiCompact")(baseA2Values(),A2_MODE));
+ const r=need("requireArtifactApiArtifact")(a2LocalReceipt(),a2Ctx);assert.equal(r.sourceSha,ARTIFACT_ACCEPTED);assert.throws(()=>need("requireArtifactApiArtifact")({...a2LocalReceipt(),moduleSha256:"f".repeat(64)},a2Ctx));
+});
+async function a2Fixture({badBefore,badAfter,postThrows=false,noNew=false,reported=true,serverMismatch=false}={}){
+ const before=await artifactReviewFixture(),after=artifactReviewAfter(before),calls=[],events=[];let writes=0,uploadedPlan=null;
+ const makeMessage=()=>need("artifactApiUploadMessage")(artifactA2Approval(A2_MODE,"e".repeat(64)));
+ after.latest.annotations["workers/message"]=makeMessage();after.created.annotations["workers/message"]=makeMessage();after.versions.items[0].annotations["workers/message"]=makeMessage();after.created.verifiedOwnModule=!serverMismatch;
+ if(badBefore)badBefore(before);if(badAfter)badAfter(after);
+ const read=async role=>{calls.push(role);const row=writes&&!noNew?after:before;if(!Object.hasOwn(row,role))throw Error("fixture route absent");return structuredClone(row[role]);};
+ const post=async(id,plan)=>{writes++;uploadedPlan={id,plan};if(postThrows)throw Error("NEVER_SHOW_SECRET");return reported?{id:ARTIFACT_NEW_FIXTURE}:{};};
+ const emit=(kind,data)=>events.push({kind,data});
+ return {before,after,calls,events,read,post,emit,writes:()=>writes,plan:()=>uploadedPlan};
+}
+const a2State=async before=>need("artifactApiStateDigest")(before);
+test("P2 read-only preflight locks complete verified baseline to actual Build identity, no POST",async()=>{
+ const x=await a2Fixture(),a=artifactA2Approval(P2_MODE);
+ const r=await need("runArtifactApiPreflight")({ctx:a2Ctx,approval:a,read:x.read,emit:x.emit,now:()=>a2Now});
+ assert.equal(r.preflightPassed,true);assert.equal(r.buildUuid,p2Build);assert.equal(r.stateSha256,await a2State(x.before));assert.equal(r.preflightCompletedAt,new Date(a2Now).toISOString());assert.equal(r.activeVersion,API_PREVIOUS);assert.equal(r.latestVersion,RECON_CREATED);assert.equal(r.bindingCount,12);assert.equal(r.cloudWrites,0);assert.equal(x.writes(),0);
+ const transport=need("createArtifactApiTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture-managed",CLOUDFLARE_ACCOUNT_ID:inactiveAccount},readOnly:true,fetchImpl:async()=>assert.fail("no network in fixture"),versionListReader:()=>[]});
+ assert.equal(Object.hasOwn(transport,"post"),false);assert.throws(()=>need("createArtifactApiTransport")({approval:a,authEnv:{CLOUDFLARE_API_TOKEN:"fixture",CLOUDFLARE_ACCOUNT_ID:inactiveAccount},readOnly:false,fetchImpl:async()=>assert.fail()}));
+});
+test("A2 one exact scoped POST inherits active clean 12, checks prior full P2 snapshot and immediate R2 metadata+server witness",async()=>{
+ const x=await a2Fixture(),a=artifactA2Approval(A2_MODE,await a2State(x.before));
+ const r=await need("runArtifactApiInactiveUpload")({ctx:a2Ctx,approval:a,receipt:a2LocalReceipt(),verifyArtifact:()=>true,read:x.read,post:x.post,emit:x.emit,now:()=>a2Now});
+ assert.equal(x.writes(),1);assert.equal(x.plan().id,RECON_WORKER);const p=x.plan().plan;assert.equal(p.bindings.length,12);assert.ok(p.bindings.every(b=>b.type==="inherit"&&b.version_id===API_PREVIOUS));assert.equal(p.annotations["workers/tag"],ARTIFACT_ACCEPTED);assert.equal(p.annotations["workers/message"],need("artifactApiUploadMessage")(a));
+ for(const k of ["migrations","triggers","routes","secrets","vars","deploy","urls","exports_reconciliation"])assert.equal(Object.hasOwn(p,k),false);
+ assert.equal(r.versionId,ARTIFACT_NEW_FIXTURE);assert.equal(r.sourceSha,ARTIFACT_ACCEPTED);assert.equal(r.moduleSha256,"f347ca179bdf81ffab41146b88db9165d74c2a802fb0b923f30f9ff340740d3f");assert.equal(r.serverModuleDigestVerified,true);assert.equal(r.deferredMigrationTag,true);assert.equal(r.unchangedDeployment,true);assert.equal(r.uploadInvocations,1);assert.equal(r.activationAuthorized,false);assert.equal(r.noRetry,true);assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));
+});
+test("A2 fails before dispatch on baseline/receipt/scope drift and consumes only one attempt after ambiguity",async()=>{
+ const run=(x,a,overrides={})=>need("runArtifactApiInactiveUpload")({ctx:a2Ctx,approval:a,receipt:a2LocalReceipt(),verifyArtifact:()=>true,read:x.read,post:x.post,emit:x.emit,now:()=>a2Now,...overrides});
+ const good=await a2Fixture(),digest=await a2State(good.before),scope=artifactA2Approval(A2_MODE,digest);
+ for(const x of [await a2Fixture({badBefore:b=>{b.latest.migration_tag=null;}}),await a2Fixture({badBefore:b=>{b.versions.items[2].annotations["workers/message"]="changed";}})]){await assert.rejects(run(x,scope));assert.equal(x.writes(),0);}
+ const stale=await a2Fixture();await assert.rejects(run(stale,artifactA2Approval(A2_MODE,"e".repeat(64))));assert.equal(stale.writes(),0);
+ const badReceipt=await a2Fixture();await assert.rejects(run(badReceipt,scope,{receipt:{...a2LocalReceipt(),moduleBytes:1}}));assert.equal(badReceipt.writes(),0);
+ for(const x of [await a2Fixture({postThrows:true}),await a2Fixture({reported:false}),await a2Fixture({noNew:true}),await a2Fixture({serverMismatch:true}),await a2Fixture({badAfter:b=>{b.latest.migrations={steps:["NEVER_SHOW_SECRET"]};}})]){await assert.rejects(run(x,scope),/native_owner_artifact_api_reconcile_required/);assert.equal(x.writes(),1);assert.equal(x.events.filter(e=>e.kind==="ATTEMPT").length,1);const blocked=x.events.find(e=>e.kind==="RECONCILE_REQUIRED");assert.equal(blocked.data.noRetry,true);assert.equal(blocked.data.activationAuthorized,false);assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));}
+});
+test("P2 transport permits fixed GET routes only, rejects mismatch and no unmanaged module upload",async()=>{
+ const a=artifactA2Approval(P2_MODE),x=await a2Fixture(),calls=[];
+ const response=r=>new Response(JSON.stringify({success:true,errors:[],result:r}),{status:200,headers:{"Content-Type":"application/json"}});
+ const fetchImpl=async(url,init)=>{calls.push({url,method:init.method,redirect:init.redirect});const u=new URL(url);assert.equal(u.origin,"https://api.cloudflare.com");assert.equal(init.method,"GET");assert.equal(init.redirect,"error");if(u.pathname.endsWith("/workers/znect-ci-bridge"))return response(x.before.worker);if(u.pathname.endsWith("/deployments"))return response(x.before.deployments);if(u.pathname.endsWith("/schedules"))return response(x.before.schedules);if(u.pathname.endsWith("/latest"))return response(x.before.latest);if(u.pathname.endsWith(API_PREVIOUS))return response(x.before.active);if(u.pathname.endsWith(RECON_PRIOR))return response(x.before.stale);if(u.pathname.endsWith(RECON_CREATED))return response(x.before.previous);assert.fail("unexpected fixed URL");};
+ const authEnv={CLOUDFLARE_API_TOKEN:"fixture-managed",CLOUDFLARE_ACCOUNT_ID:inactiveAccount};
+ const transport=need("createArtifactApiTransport")({approval:a,authEnv,readOnly:true,fetchImpl,versionListReader:()=>[...x.before.versions.items].reverse()});
+ const r=await need("runArtifactApiPreflight")({ctx:a2Ctx,approval:a,read:transport.read,emit:()=>{},now:()=>a2Now});assert.equal(r.preflightPassed,true);assert.ok(calls.length>=7);assert.equal(Object.hasOwn(transport,"post"),false);
+ await assert.rejects(transport.read("created",RECON_WORKER,ARTIFACT_NEW_FIXTURE));await assert.rejects(transport.read("active",RECON_WORKER,RECON_CREATED));
+ assert.throws(()=>need("createArtifactApiTransport")({approval:artifactA2Approval(A2_MODE,"e".repeat(64)),authEnv,moduleBytes:Buffer.alloc(2720982),fetchImpl,versionListReader:()=>[]}));
+});
