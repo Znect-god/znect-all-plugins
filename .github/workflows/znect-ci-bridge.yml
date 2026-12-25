@@ -99,11 +99,28 @@ jobs:
       - name: Validate isolated public Worker bundle (no deployment)
         run: npx --no-install wrangler deploy --config wrangler.public.toml --dry-run --outdir "$RUNNER_TEMP/public-worker"
 
+      - name: Validate isolated 2.0 test Worker profiles (no deployment)
+        run: |
+          set -euo pipefail
+          npx --no-install wrangler deploy --config wrangler.testing.toml --dry-run --outdir "$RUNNER_TEMP/testing-combined-worker"
+          npx --no-install wrangler deploy --config wrangler.standard.testing.toml --dry-run --outdir "$RUNNER_TEMP/testing-standard-worker"
+          npx --no-install wrangler deploy --config wrangler.public.testing.toml --dry-run --outdir "$RUNNER_TEMP/testing-public-worker"
+          test -n "$(find "$RUNNER_TEMP/testing-combined-worker" -maxdepth 1 -type f -name '*.js' -print -quit)"
+          test -n "$(find "$RUNNER_TEMP/testing-standard-worker" -maxdepth 1 -type f -name '*.js' -print -quit)"
+          test -n "$(find "$RUNNER_TEMP/testing-public-worker" -maxdepth 1 -type f -name '*.js' -print -quit)"
+
+      - name: Validate Public testing Worker from its dedicated Cloudflare Builds root (no deployment)
+        working-directory: plugins/znect-ci-bridge/deploy/public
+        run: |
+          set -euo pipefail
+          ../../node_modules/.bin/wrangler deploy --config wrangler.testing.toml --dry-run --outdir "$RUNNER_TEMP/testing-public-build-root"
+          test -n "$(find "$RUNNER_TEMP/testing-public-build-root" -maxdepth 1 -type f -name '*.js' -print -quit)"
+
       - name: Validate dedicated Cloudflare Builds root (no deployment)
         working-directory: plugins/znect-ci-bridge/deploy/public
         run: |
           set -euo pipefail
-          sed -e 's|main = "src/public-worker.ts"|main = "../../src/public-worker.ts"|' -e '/^command = "npm run check"$/a cwd = "../.."' ../../wrangler.public.toml > "$RUNNER_TEMP/expected-public-root.toml"
+          sed -e 's|main = "src/public-worker.ts"|main = "../../src/public-worker.ts"|' -e '/^command = "npm ci \&\& npm run check"$/a cwd = "../.."' ../../wrangler.public.toml > "$RUNNER_TEMP/expected-public-root.toml"
           diff -u "$RUNNER_TEMP/expected-public-root.toml" wrangler.toml
           ../../node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/public-build-root"
           test -s "$RUNNER_TEMP/public-build-root/public-worker.js"

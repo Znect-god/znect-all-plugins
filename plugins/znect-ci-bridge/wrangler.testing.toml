@@ -1,0 +1,58 @@
+# Isolated deployment profile for the 2.0 testing branch.
+# Never use this config for the production Worker.
+name = "znect-ci-bridge-v2-testing"
+main = "src/native-owner-worker.ts"
+compatibility_date = "2026-11-11"
+compatibility_flags = ["nodejs_compat", "enable_request_signal"]
+workers_dev = true
+preview_urls = true
+keep_vars = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
+[observability.logs]
+invocation_logs = true
+head_sampling_rate = 1
+
+[build]
+command = "npm ci && npm run check"
+
+# New test-only namespace; never reuse production ID 2026111101 or pilot ID 895431762027.
+[[ratelimits]]
+name = "MCP_RATE_LIMITER"
+namespace_id = "2612250300000001"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[previews.ratelimits]]
+name = "MCP_RATE_LIMITER"
+namespace_id = "2612250300000002"
+  [previews.ratelimits.simple]
+  limit = 60
+  period = 60
+
+# 1.0 Combined dependencies, recreated as fresh 2.0 test namespaces.
+[[durable_objects.bindings]]
+name = "EVENT_STORE"
+class_name = "BuildEventStore"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BuildEventStore"]
+
+[[durable_objects.bindings]]
+name = "SETUP_STORE"
+class_name = "SetupConfigurationStore"
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SetupConfigurationStore"]
+
+[[previews.durable_objects.bindings]]
+name = "EVENT_STORE"
+class_name = "BuildEventStore"
+[[previews.durable_objects.bindings]]
+name = "SETUP_STORE"
+class_name = "SetupConfigurationStore"
