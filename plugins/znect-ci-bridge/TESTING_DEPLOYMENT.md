@@ -21,6 +21,12 @@ The Public test Worker calls only `znect-ci-bridge-v2-testing` through the `Znec
 - Every Durable Object and rate-limit namespace uses new test-only identifiers or a newly provisioned namespace. No v1 or production state is shared.
 - Test names and namespace identifiers deliberately differ from production and from the legacy pilot.
 
+## Legacy Worker mapping
+
+The archived 1.0 Original/Public snapshots are source archives, not separate live Worker deployments. The deployed 1.0-era Pilot is `znect-ci-bridge-pilot`; its `SETUP_STORE` dependency is mapped to the 2.0 `managed-setup` module and recreated in the Combined and Standard test Workers. The legacy Pilot Worker itself is not used as a backend and its existing Durable Object data is not shared.
+
+All newly created Durable Object namespaces start empty. This recreates the 1.0 dependency shape, not historical event/session/quota records. No persistent data migration from any legacy or production namespace is attempted.
+
 ## Secret boundary
 
 Cloudflare does not expose deployed encrypted secret values for copying. Production secrets must not be read back, exported, pasted into Git, or shared with the test Workers. The following test-only secrets must be provisioned independently before authenticated live report retrieval is accepted:
