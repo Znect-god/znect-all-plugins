@@ -584,3 +584,65 @@ test("R2 rejects actual or unexplained lifecycle operations, wrong prior tag, di
   {versions:v=>({...v,items:[v.items[1],v.items[2]]})},
  ]) {const x=reconR2Fixture(bad);await assert.rejects(runReconR2(x));assert.ok(!x.events.some(e=>e.kind==="RECONCILE_RECEIPT"));assert.ok(!JSON.stringify(x.events).includes("NEVER_SHOW_SECRET"));}
 });
+
+const ARTIFACT_BUILD_PROFILE="enrolled-artifact",ARTIFACT_BUILD_BASE="4162dfcafe152223b260af91f1226280dc826495",ARTIFACT_BUILD_TREE="4ce94cf8d404dd22ed5937c45273e6639043cd27";
+const artifactBuildContext={...context,parent:ARTIFACT_BUILD_BASE,baseTree:ARTIFACT_BUILD_TREE};
+const artifactPins={
+ "scripts/owner-enrolled-artifact.mjs": "c0dd2616e622e2be4c55d3b699d8ee1362cb2356",
+ "scripts/owner-relay-control-storage.mjs": "a53b0d115bb95acd716c20a1f579ee32cc60a8db",
+ "scripts/owner-enrolled-artifact-scheduler.mjs": "cd4b6b45fc2a28b790357a694fc9fe2ed8b92a64",
+ "test/owner-enrolled-artifact.node.mjs": "9ac9e59df71b6a4242917786b9a874570659ebff",
+ "src/configured-relay.ts": "4ec70f7f43719431ea1ee6adadaeac00fdcb0a71",
+ "src/events.ts": "31aae06fbb6dc545cb54ab40aee47a5e2244a777",
+ "scripts/owner-relay-control-storage.d.mts": "cd93715c0d25e5c35084aa3791ef868f1faa090c",
+ "scripts/owner-enrolled-artifact-scheduler.d.mts": "3baf97c9a93012d8a9c76843f5bb54b9941ef761",
+ "package.json": "0da434aebc35cd4ca0ce36fedc82747e1d5b0e97",
+ "editions/standard/package.json": "87f2ca2e7e0763ced44b8879528366f0a93e1b9b",
+ "scripts/stage-edition.mjs": "dc5e6f5f3e55ad429194be6d9e27415a82b06d63",
+ "scripts/verify-product.mjs": "a038dcc913731f00f5b6fd2caf7288888c5d205f",
+ "test/product-package.test.ts": "a78e379133640ebaacfbbfeeb03324d989e3f576",
+ "scripts/test-owner-enrolled-artifact.mjs": "5a4f1f5ff2df6278d7afb66b64b8ae8a22b11f23",
+ "README_FOR_AI.md": "0da540b13d3b57e1302d82d6ec8fd7dec427a25b",
+ "documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md": "0da540b13d3b57e1302d82d6ec8fd7dec427a25b",
+ "templates/znect-ai/README_FOR_AI.md": "dfa3009796c0c2a1b0b45c62814c77efd79aa81c",
+ "src/ai-tutor.ts": "6e417b0df73ff2c6f0c4723c2f6ef8dad3162efa",
+ "documentation/CONFIGURED_RELAY.md": "932ab50fde082958e25e4529bb71556f08afdcaa",
+ "src/providers/circleci.ts": "0741245b44b3c8af8cf6814f73c71c95abc4b27c",
+ "src/circleci-v3.ts": "8125efe5a65aa6385e662a09668c38f9fa3d055d",
+ "src/read-api.ts": "facc1dde96b4b40baf4b6e7458661d825366836e",
+ "tsconfig.json": "9eaef5ed9cde397796c3d94c886a9562d8d403b5",
+ "test/ai-tutor.test.ts": "a3850cceda0c2a1a497b41b016221212b860cc83"
+};
+test("AB1 immutable product base and exact artifact dependency pins are unique to the new dry-run profile",()=>{
+ const f=need("nativeBuildProfile"),p=f(ARTIFACT_BUILD_PROFILE),old=f(RECON_R2_PROFILE);
+ assert.equal(p.base,ARTIFACT_BUILD_BASE);assert.equal(p.baseTree,ARTIFACT_BUILD_TREE);assert.equal(p.buildOnly,true);assert.equal(p.priorEngineeringRun,null);
+ assert.equal(Object.keys(old.blobs).length,34);assert.deepEqual(p.blobs,{...old.blobs,...artifactPins});assert.ok(Object.isFrozen(p)&&Object.isFrozen(p.blobs));assert.equal(old.blobs["package.json"],"9eb5c578663c61a9b8f86300a3495d631503b68e");
+ const check=need("checkBuildContext");assert.equal(check(artifactBuildContext,ARTIFACT_BUILD_PROFILE),context.head);
+ for(const wrong of [{parent:RECON_R2_BASE},{baseTree:context.tree},{branch:"main"},{trackedClean:false},{changedPaths:[...changes,"src/events.ts"]},{changedPaths:changes.slice(0,2)}])assert.throws(()=>check({...artifactBuildContext,...wrong},ARTIFACT_BUILD_PROFILE));
+ for(const mode of ["legacy","enrolled","enrolled-api","enrolled-api-reconcile",RECON_R2_PROFILE])assert.throws(()=>check(artifactBuildContext,mode),/native_owner_context/);
+ const fixture=gitFixture({shallow:true,missing:true,parent:ARTIFACT_BUILD_BASE,parentTree:ARTIFACT_BUILD_TREE}),r=need("inspectNativeCheckout")(root,buildEnv,fixture.run,ARTIFACT_BUILD_PROFILE);assert.equal(r.shallowRecovered,true);assert.equal(r.baseTree,ARTIFACT_BUILD_TREE);
+});
+test("AB1 exact package contract adds the portable artifact launcher without dropping any native check",()=>{
+ const f=need("pinnedEngineeringPlan"),scripts={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test test/private-report-relay.node.mjs test/private-pilot-scheduler.node.mjs test/configured-relay.node.mjs test/relay-product-identity.node.mjs test/configured-relay-product.node.mjs test/sealed-relay.node.mjs test/sealed-relay-v2.node.mjs test/run-report-client.node.mjs","test:repair":"node --test test/repair-contribution.node.mjs","test:enrolled-artifact":"node scripts/test-owner-enrolled-artifact.mjs",check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair && npm run test:enrolled-artifact"};
+ const lock={packages:{"node_modules/typescript":{version:"5.9.3",bin:{tsc:"bin/tsc"}},"node_modules/vitest":{version:"5.1.0",bin:{vitest:"vitest.mjs"}}}},plan=f({scripts},lock,ARTIFACT_BUILD_PROFILE);
+ assert.deepEqual(Object.keys(plan),["typecheck","test","test:relay","test:repair","test:enrollment","test:enrolled-artifact"]);
+ assert.deepEqual(plan["test:relay"],scripts["test:relay"].split(" ").slice(1));assert.deepEqual(plan["test:enrollment"],["--experimental-transform-types","--test","test/owner-relay-control-storage.node.mjs","test/owner-relay-mailbox.node.mjs","test/owner-relay-network-budget.node.mjs"]);assert.deepEqual(plan["test:enrolled-artifact"],["scripts/test-owner-enrolled-artifact.mjs"]);
+ for(const wrong of [{check:scripts.check.replace(" && npm run test:enrolled-artifact","")},{"test:enrolled-artifact":"true"},{"pretest:enrolled-artifact":"node other.mjs"},{"posttest:enrolled-artifact":"node other.mjs"},{"test:relay":"true"},{"test:repair":"true"}])assert.throws(()=>f({scripts:{...scripts,...wrong}},lock,ARTIFACT_BUILD_PROFILE),/native_owner_engineering_scripts_drift/);
+ assert.throws(()=>f({scripts},lock,RECON_R2_PROFILE),/native_owner_engineering_scripts_drift/);
+});
+test("AB1 artifact suite is mandatory under the original bounded deadline; diagnostics never emit child output",()=>{
+ const f=need("runEngineeringChecks"),known=new Set(["test/owner-enrolled-artifact.node.mjs"]);let time=1000,calls=[],events=[];
+ const now=()=>time,emit=(kind,data)=>events.push({kind,data}),success=(phase,timeout)=>{calls.push({phase,timeout});time+=2000;return {status:0,stdout:"NEVER_SHOW_SECRET"};};
+ assert.equal(f(success,known,emit,now,ARTIFACT_BUILD_PROFILE),true);
+ assert.deepEqual(calls.map(x=>x.phase),["typecheck","test","test:relay","test:repair","test:enrollment","test:enrolled-artifact"]);assert.equal(calls.at(-1).timeout,230000);assert.equal(events.at(-1).data.phase,"test:enrolled-artifact");
+ time=1000;calls=[];events=[];
+ assert.throws(()=>f((phase,timeout)=>{if(phase==="test:enrolled-artifact"){calls.push({phase,timeout});return {status:1,stdout:"not ok 12 - NEVER_SHOW_SECRET",stderr:"AssertionError: NEVER_SHOW_SECRET"};}return success(phase,timeout);},known,emit,now,ARTIFACT_BUILD_PROFILE),/native_owner_full_check_failed/);
+ assert.equal(events.at(-1).kind,"FAILED");assert.deepEqual(events.at(-1).data.tap,[12]);assert.deepEqual(events.at(-1).data.categories,["AssertionError"]);assert.ok(!JSON.stringify(events).includes("NEVER_SHOW_SECRET"));
+});
+test("AB1 dry-run context strips parent credentials and refuses every historical upload scope",()=>{
+ const env={...buildEnv,PATH:"/usr/bin",CLOUDFLARE_API_TOKEN:"NEVER_SHOW_SECRET",CIRCLECI_TOKEN:"NEVER_SHOW_SECRET",ZNECT_RELAY_POLICY:"NEVER_SHOW_SECRET",WORKERS_CI_BUILD_UUID:inactiveBuild};const guard=need("artifactBuildOnlyEnvironment");
+ const got=guard(env);assert.deepEqual(got,{...buildEnv,PATH:"/usr/bin"});
+ for(const key of ["ZNECT_NATIVE_UPLOAD_COMPACT","ZNECT_NATIVE_API_UPLOAD_COMPACT","ZNECT_NATIVE_UPLOAD_REQUEST_ID","ZNECT_NATIVE_UPLOAD_CONFIRMATION","ZNECT_NATIVE_API_UPLOAD_FUTURE_SCOPE"])assert.throws(()=>guard({...env,[key]:"refused"}),/native_owner_artifact_upload_denied/);
+ assert.throws(()=>need("readApiInactiveApproval")(env,artifactBuildContext));assert.throws(()=>need("readNativeInactiveApproval")(env,artifactBuildContext));
+ const r=need("bundleReceipt")([{name:"native-owner-worker.js",bytes:Buffer.alloc(100001,65)}],artifactBuildContext,ARTIFACT_BUILD_PROFILE);assert.equal(r.buildProfile,ARTIFACT_BUILD_PROFILE);assert.equal(r.reviewedBase,ARTIFACT_BUILD_BASE);assert.equal(r.reviewedBaseTree,ARTIFACT_BUILD_TREE);
+});

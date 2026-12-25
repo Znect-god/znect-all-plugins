@@ -73,9 +73,48 @@ const API_BUILD_PROFILE=Object.freeze({base:"b35dcc6166dac2aa6f423b87ea0cde80ead
 // permitted to reconcile only that existing result; A1's direct parent stays frozen.
 const API_RECONCILE_PROFILE=Object.freeze({base:"313c59d89a187d3539935a4296c40711f751b09a",baseTree:"d6fc0e3dccb39b7fac4f485ceb42d9f267ddb0bc",blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
 const API_RECONCILE_R2_PROFILE=Object.freeze({base:"a408083f639a2c5c614e83a4a5eac7b29e5b3eb7",baseTree:"c95e1eb010f9d92994fa13bda24244b73dda2912",blobs:ENROLLED_BLOBS,priorEngineeringRun:null});
+// Separate, build-only review of the exact product tree adding the opt-in
+// enrolled artifact route. All historical upload/reconciliation profiles and
+// their old package/receipt contracts remain frozen. No write scope is added.
+const ARTIFACT_PROFILE="enrolled-artifact",ARTIFACT_BUILD_MODE="--build-only-enrolled-artifact";
+const ARTIFACT_BLOBS=Object.freeze({
+ ...ENROLLED_BLOBS,
+ "scripts/owner-enrolled-artifact.mjs":"c0dd2616e622e2be4c55d3b699d8ee1362cb2356",
+ "scripts/owner-relay-control-storage.mjs":"a53b0d115bb95acd716c20a1f579ee32cc60a8db",
+ "scripts/owner-enrolled-artifact-scheduler.mjs":"cd4b6b45fc2a28b790357a694fc9fe2ed8b92a64",
+ "test/owner-enrolled-artifact.node.mjs":"9ac9e59df71b6a4242917786b9a874570659ebff",
+ "src/configured-relay.ts":"4ec70f7f43719431ea1ee6adadaeac00fdcb0a71",
+ "src/events.ts":"31aae06fbb6dc545cb54ab40aee47a5e2244a777",
+ "scripts/owner-relay-control-storage.d.mts":"cd93715c0d25e5c35084aa3791ef868f1faa090c",
+ "scripts/owner-enrolled-artifact-scheduler.d.mts":"3baf97c9a93012d8a9c76843f5bb54b9941ef761",
+ "package.json":"0da434aebc35cd4ca0ce36fedc82747e1d5b0e97",
+ "editions/standard/package.json":"87f2ca2e7e0763ced44b8879528366f0a93e1b9b",
+ "scripts/stage-edition.mjs":"dc5e6f5f3e55ad429194be6d9e27415a82b06d63",
+ "scripts/verify-product.mjs":"a038dcc913731f00f5b6fd2caf7288888c5d205f",
+ "test/product-package.test.ts":"a78e379133640ebaacfbbfeeb03324d989e3f576",
+ "scripts/test-owner-enrolled-artifact.mjs":"5a4f1f5ff2df6278d7afb66b64b8ae8a22b11f23",
+ "README_FOR_AI.md":"0da540b13d3b57e1302d82d6ec8fd7dec427a25b",
+ "documentation/AUTONOMOUS_CIRCLECI_FOR_AI.md":"0da540b13d3b57e1302d82d6ec8fd7dec427a25b",
+ "templates/znect-ai/README_FOR_AI.md":"dfa3009796c0c2a1b0b45c62814c77efd79aa81c",
+ "src/ai-tutor.ts":"6e417b0df73ff2c6f0c4723c2f6ef8dad3162efa",
+ "documentation/CONFIGURED_RELAY.md":"932ab50fde082958e25e4529bb71556f08afdcaa",
+ "src/providers/circleci.ts":"0741245b44b3c8af8cf6814f73c71c95abc4b27c",
+ "src/circleci-v3.ts":"8125efe5a65aa6385e662a09668c38f9fa3d055d",
+ "src/read-api.ts":"facc1dde96b4b40baf4b6e7458661d825366836e",
+ "tsconfig.json":"9eaef5ed9cde397796c3d94c886a9562d8d403b5",
+ "test/ai-tutor.test.ts":"a3850cceda0c2a1a497b41b016221212b860cc83",
+});
+const ARTIFACT_BUILD_PROFILE=Object.freeze({base:"4162dfcafe152223b260af91f1226280dc826495",baseTree:"4ce94cf8d404dd22ed5937c45273e6639043cd27",blobs:ARTIFACT_BLOBS,priorEngineeringRun:null,buildOnly:true});
 export function nativeBuildProfile(profile="legacy"){
- ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api"||profile==="enrolled-api-reconcile"||profile==="enrolled-api-reconcile-r2","native_owner_build_profile");
- return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:profile==="enrolled-api"?API_BUILD_PROFILE:profile==="enrolled-api-reconcile"?API_RECONCILE_PROFILE:API_RECONCILE_R2_PROFILE;
+ ensure(profile==="legacy"||profile==="enrolled"||profile==="enrolled-api"||profile==="enrolled-api-reconcile"||profile==="enrolled-api-reconcile-r2"||profile===ARTIFACT_PROFILE,"native_owner_build_profile");
+ return profile==="legacy"?LEGACY_PROFILE:profile==="enrolled"?ENROLLED_PROFILE:profile==="enrolled-api"?API_BUILD_PROFILE:profile==="enrolled-api-reconcile"?API_RECONCILE_PROFILE:profile===ARTIFACT_PROFILE?ARTIFACT_BUILD_PROFILE:API_RECONCILE_R2_PROFILE;
+}
+// Strict projection of the new build-only environment. Refuse even a stale
+// upload authorization variable name without reading its value; never copy
+// any managed token or unrelated runtime policy into this mode.
+export function artifactBuildOnlyEnvironment(env){
+ ensure(env&&typeof env==="object"&&!Object.keys(env).some(k=>k.startsWith("ZNECT_NATIVE_UPLOAD_")||k.startsWith("ZNECT_NATIVE_API_UPLOAD_")),"native_owner_artifact_upload_denied");
+ return {WORKERS_CI:env.WORKERS_CI,WORKERS_CI_BRANCH:env.WORKERS_CI_BRANCH,WORKERS_CI_COMMIT_SHA:env.WORKERS_CI_COMMIT_SHA,ZNECT_NATIVE_OWNER_EXPECTED_HEAD:env.ZNECT_NATIVE_OWNER_EXPECTED_HEAD,ZNECT_NATIVE_OWNER_EXPECTED_TREE:env.ZNECT_NATIVE_OWNER_EXPECTED_TREE,PATH:env.PATH};
 }
 const sha40=/^[a-f0-9]{40}$/,sha64=/^[a-f0-9]{64}$/;
 const hash=(bytes)=>createHash("sha256").update(bytes).digest("hex");
@@ -195,9 +234,10 @@ export function pinnedEngineeringPlan(manifest,lock,profile="legacy"){
  nativeBuildProfile(profile);
  const scripts=manifest?.scripts,packages=lock?.packages;
  const expected={typecheck:"tsc --noEmit",test:"vitest run","test:relay":"node --test "+RELAY_TESTS.join(" "),"test:repair":"node --test "+REPAIR_TESTS.join(" "),check:"npm run typecheck && npm run test && npm run test:relay && npm run test:repair"};
+ if(profile===ARTIFACT_PROFILE){expected["test:enrolled-artifact"]="node scripts/test-owner-enrolled-artifact.mjs";expected.check+=" && npm run test:enrolled-artifact";}
  ensure(scripts&&Object.entries(expected).every(([name,script])=>scripts[name]===script&&!Object.hasOwn(scripts,"pre"+name)&&!Object.hasOwn(scripts,"post"+name)),"native_owner_engineering_scripts_drift");
  ensure(packages?.["node_modules/typescript"]?.version===PIN.typescript&&packages?.["node_modules/typescript"]?.bin?.tsc==="bin/tsc"&&packages?.["node_modules/vitest"]?.version===PIN.vitest&&packages?.["node_modules/vitest"]?.bin?.vitest==="vitest.mjs","native_owner_engineering_bin_drift");
- return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile!=="legacy"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{})};
+ return {typecheck:["node_modules/typescript/bin/tsc","--noEmit"],test:["node_modules/vitest/vitest.mjs","run"],"test:relay":["--test",...RELAY_TESTS],"test:repair":["--test",...REPAIR_TESTS],...(profile!=="legacy"?{"test:enrollment":["--experimental-transform-types","--test",...ENROLLED_TESTS]}:{}),...(profile===ARTIFACT_PROFILE?{"test:enrolled-artifact":["scripts/test-owner-enrolled-artifact.mjs"]}:{})};
 }
 // npm lockfile bin metadata omits the upstream leading "./". The exact
 // pinned upstream package manifests use it. Admit only those two literal
@@ -259,7 +299,7 @@ export function classifyCheckOutput(raw,phase,known){
       const m=l.match(/^\s*FAIL\s+([A-Za-z0-9_./-]+)(?:\s|$)/);
       if(m&&known.has(m[1])&&!files.includes(m[1]))files.push(m[1]);
    }
-   if((phase==="test:relay"||phase==="test:repair"||phase==="test:enrollment"||phase==="guard")&&tap.length<limit){
+   if((phase==="test:relay"||phase==="test:repair"||phase==="test:enrollment"||phase==="test:enrolled-artifact"||phase==="guard")&&tap.length<limit){
       const m=l.match(/^not ok ([1-9]\d{0,6})(?:\s|$)/);
       if(m&&!tap.includes(Number(m[1])))tap.push(Number(m[1]));
    }
@@ -272,11 +312,12 @@ function checkProcessStatus(r){
 const checkPassed=r=>!!r&&!r.error&&r.status===0;
 const safeCheckOutput=(r,phase,known)=>({...checkProcessStatus(r),stdout_chars:typeof r?.stdout==="string"?r.stdout.length:0,stderr_chars:typeof r?.stderr==="string"?r.stderr.length:0,...classifyCheckOutput((r?.stdout||"")+"\n"+(r?.stderr||""),phase,known)});
 const diagnosticEmit=(kind,data)=>console.log("NATIVE_OWNER_DIAG_"+kind+" "+JSON.stringify(data));
-// Exact package.json check remains four sequential scripts. The enrolled dry-run
-// adds its concrete native suites under the same deadline; no phase is skipped.
+// Historical package checks remain frozen. The enrolled builds add their
+// concrete native suites under the same deadline; artifact admission requires
+// every earlier check and its own exact portable suite.
 export function runEngineeringChecks(run,known,emit=diagnosticEmit,now=Date.now,profile="legacy"){
  nativeBuildProfile(profile);const deadline=now()+240000;
- for(const phase of ["typecheck","test","test:relay","test:repair",...(profile!=="legacy"?["test:enrollment"]:[])]){
+ for(const phase of ["typecheck","test","test:relay","test:repair",...(profile!=="legacy"?["test:enrollment"]:[]),...(profile===ARTIFACT_PROFILE?["test:enrolled-artifact"]:[])]){
   const remaining=deadline-now();
   if(remaining<=0){emit("FAILED",{phase,error:"ETIMEDOUT"});throw Error("native_owner_full_check_failed");}
   const start=now();let r;
@@ -933,15 +974,16 @@ export function createApiInactiveTransport({approval,authEnv,moduleBytes,fetchIm
 }
 
 async function main(args){
- ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode,"--build-only-enrolled-api-controller","--build-only-enrolled-api-reconcile-controller","--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0]),"native_owner_mode_denied");
- const profile=[apiReconcileR2Mode,"--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0])?RECONCILE_R2_PROFILE:[apiReconcileMode,"--build-only-enrolled-api-reconcile-controller"].includes(args[0])?RECONCILE_PROFILE:[apiMode,apiPreflightMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
+ ensure(args.length===1&&["--preflight","--build-only","--upload-only","--preflight-enrolled","--build-only-enrolled",apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode,"--build-only-enrolled-api-controller","--build-only-enrolled-api-reconcile-controller","--build-only-enrolled-api-reconcile-controller-r2",ARTIFACT_BUILD_MODE].includes(args[0]),"native_owner_mode_denied");
+ const profile=args[0]===ARTIFACT_BUILD_MODE?ARTIFACT_PROFILE:[apiReconcileR2Mode,"--build-only-enrolled-api-reconcile-controller-r2"].includes(args[0])?RECONCILE_R2_PROFILE:[apiReconcileMode,"--build-only-enrolled-api-reconcile-controller"].includes(args[0])?RECONCILE_PROFILE:[apiMode,apiPreflightMode,"--build-only-enrolled-api-controller"].includes(args[0])?API_PROFILE:["--preflight-enrolled","--build-only-enrolled"].includes(args[0])?"enrolled":"legacy";
  const reviewed=nativeBuildProfile(profile);
+ if(reviewed.buildOnly)ensure(args[0]===ARTIFACT_BUILD_MODE,"native_owner_artifact_upload_denied");
  if(args[0]!==apiMode&&args[0]!==apiPreflightMode&&args[0]!==apiReconcileMode&&args[0]!==apiReconcileR2Mode)ensure(process.env.ZNECT_NATIVE_API_UPLOAD_COMPACT===undefined,"native_owner_api_mode_denied");
  if(profile!=="legacy"&&args[0]!==apiMode)ensure(process.env.ZNECT_NATIVE_UPLOAD_COMPACT===undefined&&compactFields.slice(2).every(k=>process.env[k]===undefined),"native_owner_enrolled_upload_denied");
  const [major,minor]=process.versions.node.split(".").map(Number);
  ensure(major>22||(major===22&&minor>=18),"native_owner_node_pin");
  const root=fileURLToPath(new URL("../../",import.meta.url));
- const guardEnv=[apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode].includes(args[0])?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
+ const guardEnv=reviewed.buildOnly?artifactBuildOnlyEnvironment(process.env):[apiMode,apiPreflightMode,apiReconcileMode,apiReconcileR2Mode].includes(args[0])?apiUploadGuardEnvironment(process.env,args[0]):nativeUploadGuardEnvironment(process.env,args[0]);
  const ctx=readGitContext(root,guardEnv,profile);checkBuildContext(ctx,profile);const engineeringPlan=verifyPins(root,profile);
  if(ctx.shallowRecovered)console.log("NATIVE_OWNER_SHALLOW_BASE_RECOVERED");
  if(args[0]==="--preflight"||args[0]==="--preflight-enrolled"){console.log("NATIVE_OWNER_PREFLIGHT_PASS "+JSON.stringify({sourceSha:ctx.head,sourceTree:ctx.tree,reviewedBase:reviewed.base,...(reviewed.baseTree===null?{}:{reviewedBaseTree:reviewed.baseTree,buildProfile:profile}),noCloudWrites:true}));return;}
@@ -949,6 +991,7 @@ async function main(args){
  const apiApproval=args[0]===apiMode?readApiInactiveApproval(guardEnv,ctx):undefined;
  const preflightApproval=args[0]===apiPreflightMode?readApiPreflightApproval(guardEnv,ctx):undefined;
  const reconcileApproval=args[0]===apiReconcileMode?readApiReconcileApproval(guardEnv,ctx):args[0]===apiReconcileR2Mode?readApiReconcileR2Approval(guardEnv,ctx):undefined;
+ if(reviewed.buildOnly)ensure(!approval&&!apiApproval&&!preflightApproval&&!reconcileApproval,"native_owner_artifact_upload_denied");
  for(const [name,v] of Object.entries(PIN)){
    const installed=JSON.parse(readFileSync(join(root,"node_modules",name,"package.json"),"utf8"));
    ensure(installed.name===name&&installed.version===v,"native_owner_installed_pin");
