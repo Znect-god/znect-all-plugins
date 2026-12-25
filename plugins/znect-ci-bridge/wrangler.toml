@@ -1,71 +1,58 @@
-name = "znect-ci-bridge"
-main = "src/index.ts"
+# Isolated deployment profile for the 2.0 testing branch.
+# Never use this config for the production Worker.
+name = "znect-ci-bridge-v2-testing"
+main = "src/native-owner-worker.ts"
 compatibility_date = "2026-11-11"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "enable_request_signal"]
+workers_dev = true
+preview_urls = true
+keep_vars = false
 
-# Preserve dashboard-managed text variables; encrypted secrets remain managed by Cloudflare.
-keep_vars = true
-
-# Secrets are added separately in Cloudflare. Never put tokens in this file.
-# Operator already configured this schedule; the handler remains opt-in and time-bounded.
 [triggers]
 crons = ["* * * * *"]
 
-# Preserve invocation logs for scheduled relay diagnostics across deployments.
 [observability]
 enabled = true
-
 [observability.logs]
 invocation_logs = true
 head_sampling_rate = 1
 
-# Do not deploy a revision unless native TypeScript and test checks pass.
 [build]
-command = "npm run check"
+command = "npm ci && npm run check"
 
-# Approximate per-token limit: 60 MCP requests per 60 seconds per Cloudflare location.
-# Choose a namespace_id unique within your Cloudflare account before deployment.
+# New test-only namespace; never reuse production ID 2026111101 or pilot ID 895431762027.
 [[ratelimits]]
 name = "MCP_RATE_LIMITER"
-namespace_id = "2026111101"
-
+namespace_id = "2612250300000001"
   [ratelimits.simple]
   limit = 60
   period = 60
 
-# Preview deployments use an isolated rate-limit namespace.
 [[previews.ratelimits]]
 name = "MCP_RATE_LIMITER"
-namespace_id = "26111212026001"
-
+namespace_id = "2612250300000002"
   [previews.ratelimits.simple]
   limit = 60
   period = 60
 
-# Durable event inbox for signed CircleCI workflow/job completion webhooks.
+# 1.0 Combined dependencies, recreated as fresh 2.0 test namespaces.
 [[durable_objects.bindings]]
 name = "EVENT_STORE"
 class_name = "BuildEventStore"
-
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["BuildEventStore"]
 
-# Preview environments need an explicit env binding; Cloudflare provisions
-# an isolated SQLite-backed namespace for each Preview branch.
-[[previews.durable_objects.bindings]]
-name = "EVENT_STORE"
-class_name = "BuildEventStore"
-
-# Opt-in first-run config, separate from event storage; disabled without setup secret.
 [[durable_objects.bindings]]
 name = "SETUP_STORE"
 class_name = "SetupConfigurationStore"
-
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["SetupConfigurationStore"]
 
+[[previews.durable_objects.bindings]]
+name = "EVENT_STORE"
+class_name = "BuildEventStore"
 [[previews.durable_objects.bindings]]
 name = "SETUP_STORE"
 class_name = "SetupConfigurationStore"
