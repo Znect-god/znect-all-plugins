@@ -117,7 +117,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",tied:"Multiple runs share the latest observed date; no single latest run is confirmed.",undated:"No dated run in sample",unavailable:"History unavailable"};
     function lineOf(parent,tag,format){var n=element(tag);n.className="meta";if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,format);else n.textContent=format(x=>x);parent.appendChild(n);return n;}
     for(const row of view.rows){
-      var data=catalogObservations.get(row.key),line=element("div");line.className="run";var main=element("div");main.className="run-main";var name=element("div",row.name);name.className="run-title";var meta=element("div",row.provider+" · "+row.connection);meta.className="meta";main.appendChild(name);main.appendChild(meta);
+      const data=catalogObservations.get(row.key);var line=element("div");line.className="run";var main=element("div");main.className="run-main";var name=element("div",row.name);name.className="run-title";var meta=element("div",row.provider+" · "+row.connection);meta.className="meta";main.appendChild(name);main.appendChild(meta);
       lineOf(main,"p",tr=>tr(row.provider==="github-actions"?"Open GitHub Actions connection to inspect its history.":labels[data?.group||"unchecked"]));
       if(data){
         lineOf(main,"p",tr=>tr("Checked at")+": "+new Date(data.checked).toLocaleString());
