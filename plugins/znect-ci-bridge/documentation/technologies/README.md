@@ -182,3 +182,12 @@
 - Node RED 1/7 → GREEN 7/7; ранее 8/8 прошло на новом preview. 10 bilingual attempt views, 16 fixture identities в независимом сравнении, 60 known/36 unknown metric slots и фактические local handler fixtures, native details state не меняется автоматически. 28 unique markup IDs, 2 прежних select, 1 closed details, никаких внешних attrs. Реальный DOM/mobile/runtime/provider не тестировался.
 
 Описание проверенной обычной product работы, не новый постоянный ZNECT-CIB-TECH-ID, не лицензия/патент и не расширение AI/полномочий. SOURCE/PARTIAL.
+
+### 27.12.2026 16:50 — ограниченный локальный контекст выбранной показанной строки (W1 / R3-3, SOURCE/PARTIAL)
+
+Обычная продуктовая разработка Znect / Жнец: отдельная Web-only native details секция по явному действию человека инспектирует одну указанную строку в уже показанном тексте (±5, максимум 11 строк), с точной локальной нумерацией и сокращением длинных строк до 600 UTF-16 units с видимым маркером; корректная supplementary pair не разрезается. Не координаты исходного провайдерского лога. Сохраняется существующий лимит 600000 units, исключается невидимый текст; локальное derived представление очищается при смене/скрытии/редактировании. Raw output, поиск и callback копирования неизменны; не новый внешний доступ, не API и не AI.
+
+- `src/ui-preferences.ts` blob `aaa2f87e752a63b06d9680e947fd7eaea66560ba`; `test/output-line-navigation.node.mjs` blob `2d47fd7c6dfee71be3cd4cd7ca68ba324e3e3cfb`. Scope Web local output, 9 RU/EN ключей.
+- Node RED 1/7 → GREEN 7/7 и дополнительная граница GREEN 8/8, 75 synthetic windows, 384 independent reference windows, exact prior search/copy source unchanged, предыдущий local search 8/8. Реальный DOM/keyboard/mobile/runtime/provider/log receipt/CI/Free not tested.
+
+Инженерное описание подтверждённой обычной local UI-функции, не постоянный ZNECT-CIB-TECH-ID, не изобретение/патент, не изменение лицензии/доступа. SOURCE/PARTIAL.

@@ -40,6 +40,15 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "No project selected in a verified catalog.": "В проверенном каталоге проект не выбран.",
   "Catalog access only; provider reads and external AI client are checked separately.": "Только доступ к каталогу; чтение данных провайдера и внешний ИИ проверяются отдельно.",
   "Search displayed output": "Поиск в показанном выводе",
+  "Inspect displayed line": "Просмотр строки показанного текста",
+  "Displayed line number": "Номер строки показанного текста",
+  "Show line context": "Показать контекст строки",
+  "Line numbers refer to displayed text only, not original provider coordinates. Long lines are shortened.": "Номера относятся только к показанному тексту, а не к строкам исходного журнала провайдера. Длинные строки сокращены.",
+  "Enter a positive whole displayed line number.": "Укажите положительный целый номер строки показанного текста.",
+  "Displayed output is too large for local line navigation.": "Показанный вывод слишком велик для локального просмотра строки.",
+  "Displayed line number out of range.": "Номер строки вне диапазона показанного текста.",
+  "Displayed lines": "Показанные строки",
+  "Selected displayed line": "Выбранная строка показанного текста",
   "Search only the displayed excerpt, not the complete provider log.": "Поиск только в показанном фрагменте, а не в полном журнале провайдера.",
   "Matching lines": "Совпадающие строки",
   "Showing first matches": "Показаны первые совпадения",
@@ -1194,15 +1203,68 @@ const browser=String.raw`
    var note=document.createElement("p");note.className="small";window.bridgeSetUiText(note,"Search only the displayed excerpt, not the complete provider log.");
    var status=document.createElement("p");status.id=id+"-search-status";status.className="small";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
    var results=document.createElement("pre");results.id=id+"-matches";results.tabIndex=0;results.hidden=true;
-   box.append(actions,note,status,results);output.before(box);
+   var linePanel=null,lineInput=null,lineShow=null,lineStatus=null,lineResult=null;
+   if(id==="job-output"){
+    linePanel=document.createElement("details");linePanel.id=id+"-line-navigation";
+    var lineSummary=document.createElement("summary");lineSummary.id=id+"-line-summary";window.bridgeSetUiText(lineSummary,"Inspect displayed line");
+    var lineActions=document.createElement("div");lineActions.className="actions";
+    var lineLabel=document.createElement("label"),lineCaption=document.createElement("span");
+    window.bridgeSetUiText(lineCaption,"Displayed line number");lineInput=document.createElement("input");
+    lineInput.id=id+"-line-number";lineInput.type="text";lineInput.inputMode="numeric";lineInput.maxLength=6;lineInput.autocomplete="off";lineInput.spellcheck=false;
+    lineLabel.htmlFor=lineInput.id;lineLabel.append(lineCaption,lineInput);
+    lineShow=document.createElement("button");lineShow.id=id+"-line-show";lineShow.type="button";window.bridgeSetUiText(lineShow,"Show line context");
+    lineActions.append(lineLabel,lineShow);
+    var lineNote=document.createElement("p");lineNote.id=id+"-line-note";lineNote.className="small";window.bridgeSetUiText(lineNote,"Line numbers refer to displayed text only, not original provider coordinates. Long lines are shortened.");
+    lineStatus=document.createElement("p");lineStatus.id=id+"-line-status";lineStatus.className="small";lineStatus.setAttribute("role","status");lineStatus.setAttribute("aria-live","polite");
+    lineResult=document.createElement("pre");lineResult.id=id+"-line-window";lineResult.tabIndex=0;lineResult.hidden=true;
+    linePanel.append(lineSummary,lineActions,lineNote,lineStatus,lineResult);
+   }
+   box.append(actions,note,status,results);if(linePanel)box.appendChild(linePanel);output.before(box);
    var generation=0;
    function clearStatus(){status.textContent="";delete status.dataset.uiText;delete status.dataset.uiFormat;formats.delete(status);}
    function canCopy(){
     var report=id==="gha-output"?document.getElementById("gha-analysis"):null;
     return !!output.textContent&&!output.closest("[hidden]")&&(!report||report.hidden);
    }
+   // Separate local line context, never a provider coordinate or a new read.
+   function clearLinePreview(resetInput){
+    if(!linePanel)return;
+    if(resetInput)lineInput.value="";
+    lineResult.textContent="";lineResult.hidden=true;
+    lineStatus.textContent="";delete lineStatus.dataset.uiText;delete lineStatus.dataset.uiFormat;formats.delete(lineStatus);
+   }
+   function displayedOutputLineWindow(value,raw){
+    if(value.length>600000)return {kind:"too-large"};
+    var number=raw.trim();
+    if(!/^[1-9]\d{0,5}$/.test(number))return {kind:"invalid"};
+    var lines=value.split("\n"),target=Number(number),total=lines.length;
+    if(target>total)return {kind:"range",total:total};
+    var first=Math.max(1,target-5),last=Math.min(total,target+5),parts=[];
+    for(var n=first;n<=last;n++){
+     var line=lines[n-1],end=line.length,shortened=end>600;
+     if(shortened){
+      end=599; // reserve a unit for the visible truncation mark
+      if(line.charCodeAt(end-1)>=0xD800&&line.charCodeAt(end-1)<=0xDBFF&&line.charCodeAt(end)>=0xDC00&&line.charCodeAt(end)<=0xDFFF)end--;
+     }
+     parts.push((n===target?"> ":"  ")+n+": "+line.slice(0,end)+(shortened?"…":""));
+    }
+    return {kind:"window",first:first,last:last,target:target,total:total,text:parts.join("\n")};
+   }
+   function showLineWindow(){
+    clearLinePreview(false);
+    var value=output.textContent||"";
+    if(!value||output.closest("[hidden]"))return;
+    var view=displayedOutputLineWindow(value,lineInput.value);
+    if(view.kind==="too-large"){window.bridgeSetUiText(lineStatus,"Displayed output is too large for local line navigation.");return;}
+    if(view.kind==="invalid"){window.bridgeSetUiText(lineStatus,"Enter a positive whole displayed line number.");return;}
+    var total=view.total;
+    if(view.kind==="range"){window.bridgeSetUiFormat(lineStatus,tr=>tr("Displayed line number out of range.")+" · "+tr("Displayed lines")+": "+total);return;}
+    var first=view.first,last=view.last,target=view.target;
+    lineResult.textContent=view.text;lineResult.hidden=false;
+    window.bridgeSetUiFormat(lineStatus,tr=>tr("Displayed lines")+": "+first+"–"+last+" / "+total+" · "+tr("Selected displayed line")+": "+target);
+   }
    function refresh(){
-    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();
+    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearLinePreview(true);
     box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();
    }
    // The matching coordinate belongs to the whole lowercased line, not its source.
@@ -1244,6 +1306,12 @@ const browser=String.raw`
     window.bridgeSetUiFormat(status,function(tr){return tr("Matching lines")+": "+count+(count>matches.length?" · "+tr("Showing first matches")+": "+matches.length:"");});
    }
    input.addEventListener("input",search);
+   if(linePanel){
+    lineInput.addEventListener("input",function(){clearLinePreview(false);});
+    lineShow.addEventListener("click",showLineWindow);
+    var lineOwner=output.closest("#job-panel");
+    if(lineOwner)new MutationObserver(function(){if(lineOwner.hidden||output.closest("[hidden]"))clearLinePreview(true);}).observe(lineOwner,{attributes:true,attributeFilter:["hidden"]});
+   }
    copy.addEventListener("click",async function(){
     if(!canCopy())return;
     var value=output.textContent,n=generation;
@@ -1251,7 +1319,7 @@ const browser=String.raw`
     catch{if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Clipboard access is unavailable in this browser.");}
    });
    new MutationObserver(refresh).observe(output,{childList:true,characterData:true,subtree:true});
-   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();box.hidden=true;});
+   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearLinePreview(true);box.hidden=true;});
    refresh();
   });
  }
