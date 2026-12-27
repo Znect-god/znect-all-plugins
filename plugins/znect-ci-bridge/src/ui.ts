@@ -600,8 +600,11 @@ ${REPAIR_REVIEW_PANEL}
     request("/api/v1/event-correlations?event_limit=20&run_limit=20&"+scopeQuery()).then(function(data){
       if(version!==sessionVersion||requestId!==eventsRequestId)return;
       eventsBox.replaceChildren();
-      var items=Array.isArray(data.correlations)?data.correlations:[];
-      if(!items.length){eventsBox.appendChild(uiElement("p","status","No recent webhook events were returned."));return;}
+      // Only present the returned, bounded heuristic sample; do not infer event/run identity.
+      eventsBox.appendChild(uiElement("p","meta","Correlations are observed candidates only; event/run identity is not confirmed."));
+      if(!Array.isArray(data?.correlations)){eventsBox.appendChild(uiElement("p","status","Correlation sample unavailable; absence cannot be established."));return;}
+      var items=data.correlations;
+      if(!items.length){eventsBox.appendChild(uiElement("p","status","No webhook correlations were returned in the inspected sample."));return;}
       items.forEach(function(entry){
         var event=entry.event||{};
         var row=element("div","run");
@@ -611,14 +614,33 @@ ${REPAIR_REVIEW_PANEL}
         if(entry.reason){
           main.appendChild(uiElement("div","meta",entry.reason==="missing_revision"?"Webhook event has no commit revision.":"No recent run met the correlation criteria."));
         }
-        if(Array.isArray(entry.candidates)&&entry.candidates.length){
-          main.appendChild(formatted("div","meta",function(t){return entry.candidates.map(function(candidate){
-            var run=candidate.run||{};
-            return t("Run")+" "+(run.id||t("unknown"))+" · "+t(run.status||"unknown")+" · "+Math.round((candidate.time_delta_ms||0)/1000)+" "+(t("Seconds")==="Seconds"?"s":t("Seconds"));
-          }).join("; ");}));
-        }
+        var listed=Array.isArray(entry.candidates),candidates=listed?entry.candidates:[],total=entry.candidate_count;
+        // The existing provider contract returns at most three candidates and an explicit total.
+        // If metadata is contradictory, show only what is present, never guess the total.
+        var known=listed&&Number.isSafeInteger(total)&&total>=0&&candidates.length===Math.min(total,3)&&entry.candidates_truncated===(total>3)&&
+          candidates.every(c=>c&&typeof c==="object"&&!Array.isArray(c)&&typeof c.run?.id==="string"&&c.run.id.length>0)&&
+          (entry.status==="candidate"?total===1:entry.status==="ambiguous"?total>1:entry.status==="unmatched"?total===0:false);
+        main.appendChild(formatted("div","meta",function(t){
+          if(!listed)return t("Candidate total or coverage unknown.");
+          return t("Displayed candidates from inspected sample")+": "+candidates.length+
+            (known?" / "+total+(entry.candidates_truncated?" · "+t("Candidate list is truncated."):""):" · "+t("Candidate total or coverage unknown."));
+        }));
+        candidates.forEach(function(candidate){
+          main.appendChild(formatted("div","meta",function(t){
+            var run=candidate?.run||{},ms=candidate?.time_delta_ms,basis;
+            switch(candidate?.match_basis){
+              case "commit+branch+time":basis="Commit, branch and observed execution timestamp(s)";break;
+              case "commit+time":basis="Commit and observed execution timestamp(s); branch not confirmed";break;
+              case "commit+branch+created-at":basis="Commit, branch and run creation time (not execution)";break;
+              case "commit+created-at":basis="Commit and run creation time (not execution); branch not confirmed";break;
+              default:basis="Correlation basis unknown.";
+            }
+            var distance=Number.isSafeInteger(ms)&&ms>=0?t("Observed time distance (ms)")+": "+ms:t("Observed time distance unknown.");
+            return t("Run")+" "+(run.id||t("unknown"))+" · "+t(run.status||"unknown")+" · "+distance+" · "+t(basis);
+          }));
+        });
         row.appendChild(main);
-        row.appendChild(formatted("span","pill",function(t){return entry.status==="candidate"?t("Candidate"):entry.status==="ambiguous"?t("Ambiguous")+" ("+(entry.candidate_count||((entry.candidates||[]).length))+")":t("Unmatched");}));
+        row.appendChild(formatted("span","pill",function(t){return entry.status==="candidate"?t("Candidate"):entry.status==="ambiguous"?t("Ambiguous")+(known?" ("+total+")":""):entry.status==="unmatched"?t("Unmatched"):t("Unknown correlation status");}));
         eventsBox.appendChild(row);
       });
     }).catch(function(error){
