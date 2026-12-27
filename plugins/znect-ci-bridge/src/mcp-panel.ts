@@ -352,7 +352,12 @@ export const MCP_PANEL_SCRIPT=String.raw`
     status("mcp-runs-status",data.runs.length?"MCP response received.":"No recent runs were returned.","good");
     data.runs.forEach(function(run){observedRuns.set(run.id,{id:run.id,status:typeof run.status==="string"?run.status.slice(0,40):"unknown",at:typeof run.createdAt==="string"?run.createdAt.slice(0,40):""});
       var row=element("div");row.className="run";
-      var info=element("div");info.className="run-main";var title=element("div",run.commitMessage||run.branch||run.id);title.className="run-title";info.appendChild(title);var meta=element("div");meta.className="meta";meta.appendChild(element("span",(run.branch||"")+" · "));var runStatus=element("span");if(window.bridgeSetUiText)window.bridgeSetUiText(runStatus,run.status||"unknown");else runStatus.textContent=run.status||"unknown";meta.appendChild(runStatus);info.appendChild(meta);row.appendChild(info);
+      var info=element("div");info.className="run-main";var title=element("div",run.commitMessage||run.branch||run.id);title.className="run-title";info.appendChild(title);var meta=element("div");meta.className="meta";meta.appendChild(element("span",(run.branch||"")+" · "));var runStatus=element("span");if(window.bridgeSetUiText)window.bridgeSetUiText(runStatus,run.status||"unknown");else runStatus.textContent=run.status||"unknown";meta.appendChild(runStatus);info.appendChild(meta);
+      // Present only the already-admitted bounded record. The provider emits canonical UTC ISO timestamps.
+      const observed=observedRuns.get(run.id),clipped=typeof run.createdAt==="string"&&run.createdAt.length>40,parsed=Date.parse(observed.at);
+      const shownTime=!clipped&&observed.at.length===24&&Number.isFinite(parsed)&&new Date(parsed).toISOString()===observed.at?observed.at:null;
+      const context=formatLine(info,"p",tr=>tr("Run ID")+": "+observed.id+" · "+tr("Observed creation time")+": "+(shownTime??tr("date unavailable"))+(clipped?" · "+tr("Creation time field truncated."):""));
+      context.className="meta";context.style.overflowWrap="anywhere";row.appendChild(info);
       var button=element("button");if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Open");else button.textContent="Open";button.type="button";
       button.addEventListener("click",function(){openRun(run.id,false);});row.appendChild(button);runs.appendChild(row);
     });
