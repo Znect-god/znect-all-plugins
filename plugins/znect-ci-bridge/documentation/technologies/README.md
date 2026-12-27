@@ -146,3 +146,12 @@
 - Node 24.24.0 RED 1/7 → GREEN 7/7, 35 local query/type cases; independent 525 exact prior/new filter views, 510 reset equivalents; предыдущие 6/6+6/6+7/7+8/8. Synthetic only; реальный DOM/CI/provider/browser/physical not tested.
 
 Инженерное описание обычного подтверждённого улучшения, не новый постоянный ZNECT-CIB-TECH-ID, не изобретение/патент, не изменение лицензии или доступа. SOURCE/PARTIAL.
+
+### 27.12.2026 14:50 — различение фактически возвращённого текста и ответа с метаданными (W1 / R3-3, SOURCE/PARTIAL)
+
+Обычное подтверждённое продуктовое исправление Znect / Жнец: локальный текстовый receipt после уже совершённой штатной загрузки и неизменённых проверок. Отделить непустое строковое поле от пустой строки и отсутствия строкового поля; объём только реально показанного текста при UTF-8 кодировании без копии всего буфера, не bytes provider original и не полнота. Прежние partial flags/raw output/identity/transport/policy остаются неизменными. Очистка динамического status marker при закрытии вида предотвращает повтор старого статуса при локализации.
+
+- `src/ui.ts` blob `529265770d2e2d4f5b0d689c5bb0c853e966dcea` — локальный receipt, status projection и cleanup; `src/ui-preferences.ts` blob `e8662a471b3a69384fada4938d6a93f1739a61fd` — 8 RU/EN строк; `test/job-text-receipt-presentation.node.mjs` blob `812575895a079d85be242c8b4b7188cec3551a5d`.
+- Node RED 1/8 → GREEN 8/8; 180 view cases; 660 old/new raw views, 264 прежних non-text statuses; 1 112 064 Unicode scalars + 2048 одиночных surrogate units, 512 смешанных строк, 150 000-unit fixture против TextEncoder. Предыдущие 34 локальных presentation-теста PASS. Синтетика; реальный DOM/runtime/provider/CI/Free/Browser не проверены.
+
+Инженерное описание обычной UI-доработки, не изобретение, новый постоянный ZNECT-CIB-TECH-ID, лицензия или способ подключения. SOURCE/PARTIAL.

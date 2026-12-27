@@ -158,7 +158,7 @@ ${REPAIR_REVIEW_PANEL}
   }
   function resetDownloads(){clearNative();downloadChoices=[];nativeDownload=false;downloadPanel.hidden=true;downloadProgress.hidden=true;downloadProgress.value=0;downloadStatus.textContent="";delete downloadStatus.dataset.uiText;delete downloadStatus.dataset.uiFormat;downloadSelect.replaceChildren();}
   function jobControls(busy){jobBusy=busy;var blocked=busy||!!jobTransfer||!!nativePending;nativeConfirm.disabled=busy||!!jobTransfer||!nativePending;["job-details","job-tests","job-artifacts"].forEach(function(id){document.getElementById(id).disabled=blocked;});document.getElementById("job-read-log").disabled=blocked||!stepChoices.length;document.getElementById("job-read-artifact").disabled=blocked||!diagnosticArtifactPath(selectedArtifact()?.path);if(artifactFilter){artifactSearch.disabled=blocked;artifactFormatSelect.disabled=blocked;jobArtifacts.disabled=blocked;if(artifactClear)artifactClear.disabled=blocked||artifactFilter.hidden||(artifactSearch.value===""&&artifactFormatSelect.value==="all");}updateArtifactPager(blocked);downloadSelect.disabled=blocked;document.getElementById("job-download").disabled=blocked||!selectedDownload();document.getElementById("job-download-copy").disabled=blocked||!selectedDownload();document.getElementById("job-download-cancel").hidden=!jobTransfer&&!nativePending;}
-  function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];jobStepCoverage.hidden=true;jobStepCoverage.textContent="";delete jobStepCoverage.dataset.uiFormat;resetArtifactFilter();resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
+  function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];jobStepCoverage.hidden=true;jobStepCoverage.textContent="";delete jobStepCoverage.dataset.uiFormat;resetArtifactFilter();resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;delete jobStatus.dataset.uiFormat;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
   var exportPanel=document.getElementById("export-panel");
   var exportPreview=document.getElementById("export-preview");
   var exportController=null,exportMeta=document.getElementById("export-meta"),exportCheckpoint=document.getElementById("export-checkpoint");
@@ -700,6 +700,24 @@ ${REPAIR_REVIEW_PANEL}
     loadJob("details");
     jobPanel.scrollIntoView({block:"start"});
   }
+  function jobTextReceipt(operation,data){
+    // Only the already-returned text field is counted; the raw response is not modified.
+    var field=operation==="logs"?"output":operation==="tests"?"results":operation==="artifact"?"content":null;
+    if(field===null)return null;
+    var value=data[field],bytes=null;
+    if(typeof value==="string"){
+      bytes=0;
+      for(const character of value){var cp=character.codePointAt(0);bytes+=cp<=0x7f?1:cp<=0x7ff?2:cp<=0xffff?3:4;}
+    }
+    return {kind:operation==="logs"?"Log text":operation==="tests"?"Test report text":"Artifact text",bytes:bytes,
+      partial:data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||data.network_budget?.limit_reached===true};
+  }
+  function jobTextReceiptLabel(receipt,tr){
+    return (receipt.partial?tr("Partial response — some data may be missing.")+" · ":"")+tr(receipt.kind)+": "+
+      (receipt.bytes===null?tr("No text field returned; response metadata displayed."):
+        tr(receipt.bytes===0?"The returned text is empty; no conclusion about provider records.":"Returned text displayed")+" · "+tr("Displayed text (UTF-8 bytes)")+": "+receipt.bytes)+
+      " · "+tr("Provider-original completeness not independently verified.");
+  }
   async function loadJob(operation,choice){
     if(!activeJob||(!token&&!sessionActive)||jobBusy||jobTransfer||nativePending)return;
     var id=activeJob,version=sessionVersion,epoch=++jobEpoch,project=currentProject,connection=currentConnection;
@@ -742,7 +760,9 @@ ${REPAIR_REVIEW_PANEL}
       if(operation==="logs"&&typeof data.output==="string")jobOutput.textContent=data.output;
       if(operation==="tests"&&typeof data.results==="string")jobOutput.textContent=data.results;
       if(operation==="artifact"){artifactReadPreview=true;if(typeof data.content==="string")jobOutput.textContent=data.content;}
-      uiSet(jobStatus,data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||data.network_budget?.limit_reached===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
+      var textReceipt=jobTextReceipt(operation,data);
+      if(textReceipt)uiFormat(jobStatus,tr=>jobTextReceiptLabel(textReceipt,tr));
+      else uiSet(jobStatus,data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||data.network_budget?.limit_reached===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
     }catch(error){if(current()){uiSet(jobStatus,operation==="artifacts"&&(error?.status===409||error?.message==="Invalid artifact catalog page.")?"Artifact catalog changed or invalid. Reload artifacts.":error?.status===429?"Rate limited. Wait before requesting again.":"Request failed.");if(error?.jobFailure)jobOutput.textContent=JSON.stringify(error.jobFailure,null,2);}}
     finally{if(current())jobControls(false);}
   }
