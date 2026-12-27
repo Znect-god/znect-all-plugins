@@ -376,6 +376,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
   connection.addEventListener("change",refresh);
   get("mcp-refresh").addEventListener("click",function(){if(!active)refresh();});
   function formatLine(parent,tag,fn){var n=element(tag);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,fn);else n.textContent=fn(x=>x);parent.appendChild(n);return n;}
+  // Display already validated reference counts, never infer complete log coverage.
+  function evidenceCoverageText(items,count,tr){
+    var shown=items.length,base=tr("Returned evidence coordinates / observed matches")+": "+shown+" / "+(count===null?tr("Not available"):count);
+    return base+(count===null?" · "+tr("Observed match count not supplied."):count===0?" · "+tr("No observed matches in the returned finding."):shown<count?" · "+tr("Some observed matches have no returned coordinate."):"");
+  }
   function showCompact(result,decoded){
     var box=get("mcp-analysis-results");box.replaceChildren();
     formatLine(box,"p",tr=>tr("Root cause is unconfirmed. Rule confidence is not causal probability."));
@@ -386,6 +391,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
       formatLine(section,"p",tr=>tr("Possible cause")+" · "+tr("Rule confidence")+": "+tr(f.confidence)+" · "+tr("Occurrences")+": "+f.occurrences);
       formatLine(section,"p",tr=>tr(f.recommendation));
       var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));
+      formatLine(evidence,"p",tr=>tr("Coordinates refer only to inspected excerpts, not full logs."));
+      formatLine(evidence,"p",tr=>evidenceCoverageText(f.evidence,f.occurrences,tr));
       for(const e of f.evidence)formatLine(evidence,"p",tr=>e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));
       section.appendChild(evidence);box.appendChild(section);
     }
@@ -422,10 +429,10 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(view.incomplete)formatLine(box,"p",tr=>tr("Coverage is incomplete."));
     if(view.branch!=="same")formatLine(box,"p",tr=>tr("Different or unknown branch; job equivalence is not established."));
     formatLine(box,"h3",tr=>tr("Comparison findings"));
-    for(const f of view.findings){var section=element("section");section.className="workflow";formatLine(section,"p",tr=>f.fingerprint+" · "+tr(f.status)+" · "+(f.before===null?tr("Not available"):f.before)+" → "+(f.after===null?tr("Not available"):f.after));var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));for(const [label,items] of [["Baseline run",f.baselineEvidence],["Current run",f.currentEvidence]]){formatLine(evidence,"h4",tr=>tr(label));if(!items.length)formatLine(evidence,"p",tr=>tr("Not available"));for(const e of items)formatLine(evidence,"p",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));}section.appendChild(evidence);box.appendChild(section);}
+    for(const f of view.findings){var section=element("section");section.className="workflow";formatLine(section,"p",tr=>f.fingerprint+" · "+tr(f.status)+" · "+(f.before===null?tr("Not available"):f.before)+" → "+(f.after===null?tr("Not available"):f.after));var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));formatLine(evidence,"p",tr=>tr("Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){formatLine(evidence,"h4",tr=>tr(label));formatLine(evidence,"p",tr=>evidenceCoverageText(items,count,tr));for(const e of items)formatLine(evidence,"p",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));}section.appendChild(evidence);box.appendChild(section);}
     formatLine(box,"h3",tr=>tr("Matched job observations"));
     if(!view.pairs.length)formatLine(box,"p",tr=>tr("No comparable job pairs were observed."));
-    for(const x of view.pairs){var line=element("div");line.className="workflow";formatLine(line,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);}
+    for(const x of view.pairs){var line=element("div");line.className="workflow";formatLine(line,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));formatLine(line,"p",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available")));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);}
     var label=tr=>tr("Report size")+": "+bytes+" B · "+tr(view.incomplete?"Coverage is incomplete.":"Complete for the observed report scope."),meta=get("mcp-analysis-meta");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(meta,label);else meta.textContent=label(x=>x);
     get("mcp-analysis").hidden=false;raw=serialized;output.textContent=raw;reviewKind="comparison";
   }

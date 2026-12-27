@@ -379,6 +379,11 @@ ${REPAIR_REVIEW_PANEL}
     document.getElementById("full-run-report").hidden=false;
   }
   function analysisValue(n,tr){return n===null?tr("Not available"):String(n);}
+  // Display already validated reference counts, never infer complete log coverage.
+  function evidenceCoverageText(items,count,tr){
+    var shown=items.length,base=tr("Returned evidence coordinates / observed matches")+": "+shown+" / "+(count===null?tr("Not available"):count);
+    return base+(count===null?" · "+tr("Observed match count not supplied."):count===0?" · "+tr("No observed matches in the returned finding."):shown<count?" · "+tr("Some observed matches have no returned coordinate."):"");
+  }
   function renderDiagnostic(result){
     var box=analysisNode("results");box.replaceChildren(uiElement("p","meta","Root cause is unconfirmed. Rule confidence is not causal probability."),uiElement("p","meta",result.incomplete?"Coverage is incomplete.":"Coverage is limited to the inspected excerpts."));
     if(!result.findings.length)box.appendChild(uiElement("p","meta","No rule matches in the observed excerpts."));
@@ -387,6 +392,8 @@ ${REPAIR_REVIEW_PANEL}
       section.appendChild(formatted("p","meta",tr=>tr("Possible cause")+" · "+tr("Rule confidence")+": "+tr(f.confidence)+" · "+tr("Occurrences")+": "+f.occurrences));
       section.appendChild(uiElement("p","",f.recommendation));
       var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));
+      evidence.appendChild(uiElement("p","meta","Coordinates refer only to inspected excerpts, not full logs."));
+      evidence.appendChild(formatted("p","meta",tr=>evidenceCoverageText(f.evidence,f.occurrences,tr)));
       f.evidence.forEach(function(e){evidence.appendChild(formatted("p","meta",tr=>e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));});
       section.appendChild(evidence);box.appendChild(section);
     });
@@ -396,7 +403,7 @@ ${REPAIR_REVIEW_PANEL}
     if(result.incomplete)box.appendChild(uiElement("p","meta","Coverage is incomplete."));
     if(result.branch!=="same")box.appendChild(uiElement("p","meta","Different or unknown branch; job equivalence is not established."));
     box.appendChild(uiElement("h3","","Comparison findings"));
-    result.findings.forEach(function(f){var section=element("section","workflow");section.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));for(const [label,items] of [["Baseline run",f.baselineEvidence],["Current run",f.currentEvidence]]){evidence.appendChild(uiElement("h4","",label));if(!items.length)evidence.appendChild(uiElement("p","meta","Not available"));for(const e of items)evidence.appendChild(formatted("p","meta",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));}section.appendChild(evidence);box.appendChild(section);});
+    result.findings.forEach(function(f){var section=element("section","workflow");section.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));evidence.appendChild(uiElement("p","meta","Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){evidence.appendChild(uiElement("h4","",label));evidence.appendChild(formatted("p","meta",tr=>evidenceCoverageText(items,count,tr)));for(const e of items)evidence.appendChild(formatted("p","meta",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));}section.appendChild(evidence);box.appendChild(section);});
     box.appendChild(uiElement("h3","","Matched job observations"));
     if(!result.pairs.length)box.appendChild(uiElement("p","meta","No comparable job pairs were observed."));
     // User-controlled ordering of existing local rows only; observed duration is not cost.
