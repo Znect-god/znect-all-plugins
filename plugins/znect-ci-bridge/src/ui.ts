@@ -387,7 +387,29 @@ ${REPAIR_REVIEW_PANEL}
     result.findings.forEach(function(f){var section=element("section","workflow");section.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));for(const [label,items] of [["Baseline run",f.baselineEvidence],["Current run",f.currentEvidence]]){evidence.appendChild(uiElement("h4","",label));if(!items.length)evidence.appendChild(uiElement("p","meta","Not available"));for(const e of items)evidence.appendChild(formatted("p","meta",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));}section.appendChild(evidence);box.appendChild(section);});
     box.appendChild(uiElement("h3","","Matched job observations"));
     if(!result.pairs.length)box.appendChild(uiElement("p","meta","No comparable job pairs were observed."));
-    result.pairs.forEach(function(x){var line=element("div","workflow");line.appendChild(element("p","run-title",x.workflow+" / "+x.job));line.appendChild(formatted("p","meta",tr=>tr("Duration delta (ms)")+": "+analysisValue(x.duration,tr)+" · "+tr("Failed observed test records delta")+": "+analysisValue(x.failed,tr)));line.appendChild(formatted("p","meta",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available"))));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);});
+    // User-controlled ordering of existing local rows only; observed duration is not cost.
+    var matchRows=[];
+    if(result.pairs.length>1){
+      var sortBar=element("div","actions"),sortLabel=uiElement("label","","Sort matched job observations"),sort=element("select","");
+      sort.id="comparison-pair-sort";sortLabel.htmlFor=sort.id;sortBar.appendChild(sortLabel);
+      for(const entry of [["original","Original order"],["current-duration","Current observed duration (longest first)"],["duration-increase","Observed duration increase (largest first)"]]){
+        var option=uiElement("option","",entry[1]);option.value=entry[0];sort.appendChild(option);
+      }
+      sort.value="original";sortBar.appendChild(sort);box.appendChild(sortBar);
+      sort.addEventListener("change",function(){
+        // The view may have been replaced since the control was rendered.
+        if(sortBar.parentNode!==box||sort.parentNode!==sortBar)return;
+        var rows=matchRows.slice(),key=sort.value==="current-duration"?"currentDuration":sort.value==="duration-increase"?"deltaDuration":null;
+        if(key)rows.sort(function(a,b){
+          var av=a[key],bv=b[key],ak=Number.isSafeInteger(av)&&(key!=="currentDuration"||av>=0),bk=Number.isSafeInteger(bv)&&(key!=="currentDuration"||bv>=0);
+          if(ak!==bk)return ak?-1:1;
+          if(ak&&av!==bv)return av>bv?-1:1;
+          return a.index-b.index;
+        });
+        rows.forEach(function(row){box.appendChild(row.node);});
+      });
+    }
+    result.pairs.forEach(function(x){var line=element("div","workflow");line.appendChild(element("p","run-title",x.workflow+" / "+x.job));line.appendChild(formatted("p","meta",tr=>tr("Duration delta (ms)")+": "+analysisValue(x.duration,tr)+" · "+tr("Failed observed test records delta")+": "+analysisValue(x.failed,tr)));line.appendChild(formatted("p","meta",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available"))));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);matchRows.push({node:line,index:matchRows.length,currentDuration:x.afterDuration,deltaDuration:x.duration});box.appendChild(line);});
   }
   async function runAnalysis(operation){
     if(!analysisRun||!verifiedAccess||analysisController)return;
