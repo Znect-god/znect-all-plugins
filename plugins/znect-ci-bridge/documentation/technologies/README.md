@@ -173,3 +173,12 @@
 - Node 24.24.0 RED 0/7 → GREEN 7/7, отдельный title/locale fixture RED 7/8 → GREEN 8/8; 10 bilingual immutable views, actual local event handlers in inert DOM fixture; static audit 23 unique IDs, 2 scripts/2 labels/no external attrs. Реальный браузер/DOM/mobile, runtime/provider/resource supply/CI и внешние клиенты не подтверждены.
 
 Инженерное описание обычного локального продукта, не постоянный ZNECT-CIB-TECH-ID, не изобретение/патент, не изменение лицензии или полномочий. SOURCE/PARTIAL.
+
+### 27.12.2026 16:20 — локальные вымышленные наблюдения по job/attempt с progressive disclosure (R3-3, SOURCE/PARTIAL)
+
+Обычная продуктовая реализация Znect / Жнец: дополнение автономного fixture-only ресурсного preview, отдельная native details секция закрыта по умолчанию. Вывод exact fictional project/pipeline/workflow/job/attempt, каждый attempt отдельно, independent executor/class/duration/credits/CPU/RAM/source/freshness, null ≠ 0. Никакого суммирования, оценки фактической стоимости, вывода detail из snapshot/estimate, реальной схемы провайдера, нового запроса, соединения, data import, AI или CI исполнения.
+
+- `preview/resource-observation/index.html` blob `18c27ef54036af1a34d29fc90963dbaf88894a55`; новый `resource-attempts.test.mjs` blob `a73a9c62656392a8879f1e29b3e9e53fe03863ec`; README blob `d22587c08e54523a0b81eba0bbde9b1b15a99788` — дополнение инструкции. Предыдущий snapshot model/source unchanged, byte reversal и old/new 40 view checks.
+- Node RED 1/7 → GREEN 7/7; ранее 8/8 прошло на новом preview. 10 bilingual attempt views, 16 fixture identities в независимом сравнении, 60 known/36 unknown metric slots и фактические local handler fixtures, native details state не меняется автоматически. 28 unique markup IDs, 2 прежних select, 1 closed details, никаких внешних attrs. Реальный DOM/mobile/runtime/provider не тестировался.
+
+Описание проверенной обычной product работы, не новый постоянный ZNECT-CIB-TECH-ID, не лицензия/патент и не расширение AI/полномочий. SOURCE/PARTIAL.

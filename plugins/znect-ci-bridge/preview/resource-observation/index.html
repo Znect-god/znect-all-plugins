@@ -25,6 +25,11 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 .metric[data-known="false"] .amount{color:var(--unknown)}.metric p:last-child{margin:.45rem 0 0;color:var(--muted);font-size:.87rem}
 .balance{margin:14px 0 0;border-left:3px solid #9ab9cf;background:#1e2d43;padding:10px 13px;border-radius:0 8px 8px 0;overflow-wrap:anywhere}
 .balance[data-kind="estimate-example"],.balance[data-kind="snapshot-example"]{border-left-color:var(--warn)}
+.attempt-summary{cursor:pointer;font-size:1.08rem;font-weight:700;color:var(--text)}
+.attempt-list{display:grid;gap:12px;margin-top:12px}.attempt-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.attempt-card h3{font-size:1rem;margin:0}.attempt-identity{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere;margin:.45rem 0}
+.attempt-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 0}.attempt-metrics div{border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}.attempt-metrics dd[data-known="false"]{color:var(--unknown)}
+@media(max-width: 560px){.attempt-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.attempt-card{padding:12px}}
 @media(max-width: 560px){.controls,.context,.metrics{grid-template-columns:1fr}.card{border-radius:12px}.metric{padding:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
@@ -64,6 +69,12 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 <div id="resource-metrics" class="metrics"></div>
 <p id="resource-balance" class="balance" data-kind="unknown">No confirmed balance. Remaining is not calculated.</p>
 </section>
+<details id="resource-attempts" class="card">
+<summary id="resource-attempts-title" class="attempt-summary">Observed job-attempt examples</summary>
+<p id="resource-attempt-note" class="subtle">Separate fictional observed rows: not summed, not actual cost, and not a complete provider inventory.</p>
+<p id="resource-attempt-count" class="subtle" role="status" aria-live="polite">0 example records · not a complete job inventory</p>
+<div id="resource-attempt-list" class="attempt-list"></div>
+</details>
 <p id="resource-footer" class="subtle">Fixed examples only. No live source, real credits, prices, or spending decision.</p>
 <noscript>Offline fixture preview. JavaScript is needed to select among the fictional examples; no real observations are available here.</noscript>
 </main>
@@ -132,6 +143,45 @@ function buildResourceView(scenario,language){
    statusText:w[id]+" · "+(f.freshness==="unknown"?w.unknownFreshness:w[f.freshness]),metrics,
    scenarioOptions:Object.freeze(RESOURCE_SCENARIO_IDS.map(key=>Object.freeze({id:key,label:w[key]})))});
 }
+// Independent fictional records for the optional local breakdown, not an aggregate.
+const RESOURCE_ATTEMPT_FIXTURES=Object.freeze({
+ observed:Object.freeze([
+  Object.freeze({project:"demo-project",pipeline:"demo-pipeline-01",workflow:"verify",job:"unit-tests",attempt:"1",executor:"example-container",resourceClass:"example-medium",duration:"9500",credits:"0.250",cpu:"27.5",ram:"128"}),
+  Object.freeze({project:"demo-project",pipeline:"demo-pipeline-01",workflow:"verify",job:"unit-tests",attempt:"2",executor:"example-container",resourceClass:"example-medium",duration:"8500",credits:"0.125",cpu:null,ram:"96"}),
+  Object.freeze({project:"demo-project",pipeline:"demo-pipeline-01",workflow:"verify",job:"lint",attempt:"1",executor:"example-container",resourceClass:null,duration:null,credits:null,cpu:null,ram:null})
+ ]),
+ "zero-observed":Object.freeze([
+  Object.freeze({project:"demo-project",pipeline:"demo-pipeline-02",workflow:"verify",job:"quick-check",attempt:"1",executor:null,resourceClass:null,duration:"1200",credits:"0",cpu:"0",ram:null})
+ ])
+});
+const RESOURCE_ATTEMPT_WORDS=Object.freeze({
+ en:Object.freeze({title:"Observed job-attempt examples",disclaimer:"Separate fictional observed rows: not summed, not actual cost, and not a complete provider inventory.",
+  count:"example records · not a complete job inventory",empty:"No job-attempt records in this fixture. Do not infer them from totals, snapshots or estimates.",
+  project:"Project",pipeline:"Pipeline",workflow:"Workflow",job:"Job",attempt:"Attempt",executor:"Executor",resourceClass:"Resource class",
+  duration:"Observed duration",credits:"Observed credits",cpu:"CPU example",ram:"RAM example",ms:"ms (example)",percent:"% (example)",mib:"MiB (example)"}),
+ ru:Object.freeze({title:"Примеры наблюдавшихся попыток заданий",disclaimer:"Отдельные вымышленные записи: не суммируются, не реальная стоимость и не полный список провайдера.",
+  count:"записей примера · не полный список заданий",empty:"Нет записей попыток заданий в этом примере. Не выводите их из общих значений, снимков или оценок.",
+  project:"Проект",pipeline:"Pipeline",workflow:"Процесс",job:"Задание",attempt:"Попытка",executor:"Среда выполнения",resourceClass:"Класс ресурсов",
+  duration:"Наблюдаемая длительность",credits:"Наблюдаемые кредиты",cpu:"Пример CPU",ram:"Пример RAM",ms:"мс (пример)",percent:"% (пример)",mib:"МиБ (пример)"})
+});
+function buildResourceAttemptsView(scenario,language){
+ const snapshot=buildResourceView(scenario,language),id=snapshot.id,locale=snapshot.locale,w=RESOURCE_ATTEMPT_WORDS[locale],shared=RESOURCE_WORDS[locale];
+ const fixtures=RESOURCE_ATTEMPT_FIXTURES[id]??[];
+ function metric(id,label,value,unit){
+  return Object.freeze({id,label,value,known:value!==null,display:value===null?shared.unknown:value+(unit?" "+unit:"")});
+ }
+ const rows=Object.freeze(fixtures.map(f=>{
+  const identity=Object.freeze({project:f.project,pipeline:f.pipeline,workflow:f.workflow,job:f.job,attempt:f.attempt});
+  const identityText=w.project+": "+identity.project+" · "+w.pipeline+": "+identity.pipeline+" · "+w.workflow+": "+identity.workflow+" · "+w.job+": "+identity.job+" · "+w.attempt+": "+identity.attempt;
+  const sourceKind="provider-usage-example",freshnessKind="fresh-example";
+  const metrics=Object.freeze([metric("executor",w.executor,f.executor,""),metric("resource-class",w.resourceClass,f.resourceClass,""),
+   metric("duration",w.duration,f.duration,w.ms),metric("credits",w.credits,f.credits,shared.unit),metric("cpu",w.cpu,f.cpu,w.percent),metric("ram",w.ram,f.ram,w.mib)]);
+  return Object.freeze({identity,identityText,heading:identity.job+" · "+w.attempt+" "+identity.attempt,sourceKind,freshnessKind,
+   sourceText:shared[sourceKind],freshnessText:shared[freshnessKind],metrics});
+ }));
+ return Object.freeze({id,locale,title:w.title,disclaimer:w.disclaimer,countText:rows.length+" "+w.count,emptyText:w.empty,
+  sourceLabel:shared.sourceLabel,freshnessLabel:shared.freshnessLabel,rows});
+}
 </script>
 <script>
 (function(){
@@ -142,6 +192,26 @@ function buildResourceView(scenario,language){
   "resource-scenario-label":"scenarioLabel","resource-language-label":"languageLabel","resource-context-title":"contextTitle","resource-metrics-title":"metricsTitle",
   "resource-status":"statusText","resource-source-label":"sourceLabel","resource-source":"sourceText","resource-freshness-label":"freshnessLabel","resource-freshness":"freshnessText",
   "resource-as-of-label":"asOfLabel","resource-as-of":"asOfText","resource-period-label":"periodLabel","resource-period":"periodText","resource-balance":"balanceText"};
+ function renderAttempts(view){
+  by("resource-attempts-title").textContent=view.title;by("resource-attempt-note").textContent=view.disclaimer;
+  by("resource-attempt-count").textContent=view.countText;
+  const list=by("resource-attempt-list");list.replaceChildren();
+  if(!view.rows.length){
+   const note=document.createElement("p");note.className="subtle";note.textContent=view.emptyText;list.appendChild(note);return;
+  }
+  for(const row of view.rows){
+   const article=document.createElement("article");article.className="attempt-card";
+   const heading=document.createElement("h3");heading.textContent=row.heading;
+   const identity=document.createElement("p");identity.className="attempt-identity";identity.textContent=row.identityText;
+   const context=document.createElement("p");context.className="attempt-identity";context.textContent=view.sourceLabel+": "+row.sourceText+" · "+view.freshnessLabel+": "+row.freshnessText;
+   const metrics=document.createElement("dl");metrics.className="attempt-metrics";
+   for(const m of row.metrics){
+    const item=document.createElement("div"),label=document.createElement("dt"),amount=document.createElement("dd");
+    label.textContent=m.label;amount.textContent=m.display;amount.dataset.known=String(m.known);item.append(label,amount);metrics.appendChild(item);
+   }
+   article.append(heading,identity,context,metrics);list.appendChild(article);
+  }
+ }
  function render(){
   const view=buildResourceView(scenario.value,language.value);
   document.documentElement.lang=view.locale;
@@ -159,6 +229,7 @@ function buildResourceView(scenario,language){
    const note=document.createElement("p");note.textContent=m.qualifier;
    article.append(heading,amount,note);grid.appendChild(article);
   }
+  renderAttempts(buildResourceAttemptsView(view.id,view.locale));
  }
  scenario.addEventListener("change",render);language.addEventListener("change",render);render();
 })();
