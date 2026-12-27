@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Znect CI Bridge 3.0 — локальное ознакомление / Local preview</title>
+<style>
+:root{color-scheme:dark light;font:16px/1.55 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText}
+main{max-width:780px;margin:0 auto;padding:clamp(16px,4vw,36px)}
+h1{font-size:clamp(1.65rem,5vw,2.3rem);line-height:1.2;margin:0}
+h2{font-size:1.15rem;margin-top:0}p{margin:.65rem 0}
+.notice,.card{border:1px solid GrayText;border-radius:14px;padding:18px;margin:16px 0;overflow-wrap:anywhere}
+.notice{border-width:2px}.cards{display:grid;gap:12px}.card{margin:0}
+.card a{display:inline-block;padding:8px 0;min-height:44px;line-height:1.6;font-weight:700}
+a:focus-visible{outline:3px solid Highlight;outline-offset:3px;border-radius:3px}
+.meta{color:GrayText;font-size:.95rem}.notices{display:flex;flex-wrap:wrap;gap:12px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Znect CI Bridge 3.0</h1>
+<p>Локальное ознакомление <span lang="en">/ Local preview workspace</span></p>
+</header>
+<section class="notice" aria-labelledby="scope">
+<h2 id="scope">Важно: это не рабочая система CI</h2>
+<p>Здесь только уже существующие автономные материалы. Открывайте их в обычном локальном браузере после распаковки. Не нужны сервер, подписка, GitHub Actions или Znect Browser. Примеры вымышлены. Мастер настройки работает с локальным черновиком; это не подключение, не настройка сервера и не проверка доступа.</p>
+<p lang="en"><strong>Not a CI runtime.</strong> This offline workspace contains existing static materials. Extract the whole ZIP and open them locally. No provider data, credentials, CI action, live connection, hosted service, or ChatGPT Free acceptance is included.</p>
+</section>
+<section class="cards" aria-label="Локальные материалы / Offline materials">
+<article class="card">
+<h2>Ресурсы / <span lang="en">Resource observation</span></h2>
+<p>Наблюдение, сравнение и временные ряды на фиксированных вымышленных примерах; реальные кредиты и остаток не получаются.</p>
+<a href="resource-observation/index.html">Открыть пример ресурсов / <span lang="en">Open resource preview</span></a>
+</article>
+<article class="card">
+<h2>Совместимость интерфейса / <span lang="en">Browser compatibility</span></h2>
+<p>Отдельный локальный макет необязательного Znect Browser. Не подключает браузер, клиента ИИ или провайдера.</p>
+<a href="browser-compatibility/index.html">Открыть макет / <span lang="en">Open compatibility preview</span></a>
+</article>
+<article class="card">
+<h2>Черновик конфигурации / <span lang="en">Setup Wizard</span></h2>
+<p>Уже существующий локальный мастер синтаксиса. Реальные настройки и проверка соединений не входят в этот пакет. Не вводите токены и не применяйте черновик как работающую конфигурацию без отдельной проверки.</p>
+<a href="../documentation/SETUP_WIZARD.html">Открыть мастер / <span lang="en">Open local wizard</span></a>
+</article>
+</section>
+<section class="notice">
+<h2>Инструкция и исходные уведомления / <span lang="en">Guide and notices</span></h2>
+<a href="LOCAL_WORKSPACE.md">Как пользоваться / <span lang="en">Read the local guide</span></a>
+<p class="meta">Оригинальные документы и уведомления сохранены без изменений; их ссылки на полный исходный репозиторий не являются частью этого ограниченного пакета.</p>
+<nav class="notices" aria-label="Лицензии / Notices">
+<a href="../LICENSE.md">LICENSE</a><a href="../THIRD_PARTY_NOTICES.md">THIRD-PARTY NOTICES</a>
+<a href="../COPYRIGHT.md">COPYRIGHT</a><a href="../AUTHORS.md">AUTHORS</a>
+</nav>
+</section>
+</main>
+</body>
+</html>
