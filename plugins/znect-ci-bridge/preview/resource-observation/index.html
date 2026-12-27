@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>CI Bridge 3.0 · Resource observation preview</title>
+<style>
+:root{color-scheme:dark;--background:#101526;--panel:#17233a;--surface:#1c2b44;--line:#344965;--text:#eef4ff;--muted:#c1cee0;--accent:#92d8eb;--unknown:#c6c8d0;--warn:#ffd397;--focus:#fff0a6}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0,#26354e,var(--background) 50%);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:clamp(16px,4vw,36px)}h1{font-size:clamp(1.55rem,3.8vw,2.15rem);line-height:1.2;margin:0}h2{font-size:1.18rem;margin:0 0 12px}
+.kicker{color:var(--accent);font-weight:700;letter-spacing:.05em;font-size:.78rem;margin:0 0 8px}.subtle{color:var(--muted);margin:.6rem 0}
+.disclaimer{background:#2d2a2c;border:1px solid #806a4f;border-radius:14px;color:#ffedc9;padding:12px 14px;font-weight:600;margin:20px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,22px);margin:14px 0}
+.controls{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:end}
+.control label{display:block;font-weight:650;margin-bottom:6px}.control select{width:100%;min-height:44px;padding:8px 12px;color:var(--text);background:var(--surface);border:1px solid #647f9d;border-radius:9px;font:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.context{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+.context div{padding:11px;background:var(--surface);border-radius:10px;min-width:0}
+dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere}
+.status{display:inline-block;color:var(--accent);padding:5px 9px;border:1px solid var(--line);border-radius:8px;max-width:100%;overflow-wrap:anywhere;margin:0 0 14px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.metric{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:14px;min-width:0}
+.metric h3{font-size:.92rem;color:var(--muted);margin:0}.metric .amount{font-weight:750;font-size:clamp(1.05rem,2.2vw,1.4rem);overflow-wrap:anywhere;margin:.5rem 0}
+.metric[data-known="false"] .amount{color:var(--unknown)}.metric p:last-child{margin:.45rem 0 0;color:var(--muted);font-size:.87rem}
+.balance{margin:14px 0 0;border-left:3px solid #9ab9cf;background:#1e2d43;padding:10px 13px;border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+.balance[data-kind="estimate-example"],.balance[data-kind="snapshot-example"]{border-left-color:var(--warn)}
+@media(max-width: 560px){.controls,.context,.metrics{grid-template-columns:1fr}.card{border-radius:12px}.metric{padding:12px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="kicker">ZNECT CI BRIDGE 3.0 · R3-3</p>
+<h1 id="resource-title">Resource observation · local preview</h1>
+<p id="resource-subtitle" class="subtle">Understand the source and freshness of an example observation before using its numbers.</p>
+</header>
+<p id="resource-disclaimer" class="disclaimer">Synthetic examples — not real CircleCI data. No live balance, connection, or action.</p>
+<section id="resource-controls" class="card controls" aria-label="Preview controls">
+<div class="control"><label id="resource-scenario-label" for="resource-scenario">Example scenario</label>
+<select id="resource-scenario">
+<option value="unavailable" selected>Unavailable observation</option>
+<option value="observed">Observed usage only</option>
+<option value="zero-observed">Explicit zero observed</option>
+<option value="stale-snapshot">Stale example snapshot</option>
+<option value="supplied-estimate">Supplied example estimate</option>
+</select></div>
+<div class="control"><label id="resource-language-label" for="resource-language">Language</label>
+<select id="resource-language"><option value="en" selected>English</option><option value="ru">Русский</option></select></div>
+</section>
+<section class="card" aria-labelledby="resource-context-title">
+<h2 id="resource-context-title">Example context</h2>
+<p id="resource-status" class="status" role="status" aria-live="polite">Unavailable observation · Unknown freshness</p>
+<dl class="context">
+<div><dt id="resource-source-label">Example source</dt><dd id="resource-source">Unavailable</dd></div>
+<div><dt id="resource-freshness-label">Example freshness</dt><dd id="resource-freshness">Unknown</dd></div>
+<div><dt id="resource-as-of-label">Example as-of</dt><dd id="resource-as-of">Unknown</dd></div>
+<div><dt id="resource-period-label">Example period</dt><dd id="resource-period">Unknown</dd></div>
+</dl>
+</section>
+<section class="card" aria-labelledby="resource-metrics-title">
+<h2 id="resource-metrics-title">Example resource observations</h2>
+<div id="resource-metrics" class="metrics"></div>
+<p id="resource-balance" class="balance" data-kind="unknown">No confirmed balance. Remaining is not calculated.</p>
+</section>
+<p id="resource-footer" class="subtle">Fixed examples only. No live source, real credits, prices, or spending decision.</p>
+<noscript>Offline fixture preview. JavaScript is needed to select among the fictional examples; no real observations are available here.</noscript>
+</main>
+<script id="resource-preview-model">
+const RESOURCE_SCENARIO_IDS=Object.freeze(["unavailable","observed","zero-observed","stale-snapshot","supplied-estimate"]);
+const RESOURCE_EXAMPLE_FIXTURES=Object.freeze({
+ "unavailable":Object.freeze({source:"none",freshness:"unknown",asOf:null,period:null,consumed:null,included:null,remaining:null,balance:"unknown"}),
+ "observed":Object.freeze({source:"provider-usage-example",freshness:"fresh-example",asOf:"2026-12-27 09:00 UTC",period:"2026-12-01 — 2026-12-31 UTC",consumed:"125.250",included:null,remaining:null,balance:"unknown"}),
+ "zero-observed":Object.freeze({source:"provider-usage-example",freshness:"fresh-example",asOf:"2026-12-27 10:00 UTC",period:"2026-12-01 — 2026-12-31 UTC",consumed:"0",included:"200",remaining:null,balance:"unknown"}),
+ "stale-snapshot":Object.freeze({source:"owner-snapshot-example",freshness:"stale-example",asOf:"2026-12-12 07:00 UTC",period:"2026-12-01 — 2026-12-31 UTC",consumed:"875",included:"1000",remaining:"15",balance:"snapshot-example"}),
+ "supplied-estimate":Object.freeze({source:"estimate-example",freshness:"unknown",asOf:null,period:"2026-12-01 — 2026-12-31 UTC",consumed:"75.125",included:"100",remaining:"18.5",balance:"estimate-example"})
+});
+const RESOURCE_WORDS=Object.freeze({
+ en:Object.freeze({
+ title:"Resource observation · local preview",subtitle:"Understand the source and freshness of an example observation before using its numbers.",
+ disclaimer:"Synthetic examples — not real CircleCI data. No live balance, connection, or action.",footer:"Fixed examples only. No live source, real credits, prices, or spending decision.",
+ scenarioLabel:"Example scenario",languageLabel:"Language",controlsLabel:"Preview controls",contextTitle:"Example context",metricsTitle:"Example resource observations",
+ sourceLabel:"Example source",freshnessLabel:"Example freshness",asOfLabel:"Example as-of",periodLabel:"Example period",
+ unknown:"Unknown",unit:"credits (example)",
+ unavailable:"Unavailable observation",observed:"Observed usage only","zero-observed":"Explicit zero observed","stale-snapshot":"Stale example snapshot","supplied-estimate":"Supplied example estimate",
+ none:"Unavailable (fixture)","provider-usage-example":"Provider usage (fictional example)","owner-snapshot-example":"Owner snapshot (fictional example)","estimate-example":"Estimate supplied by fixture",
+ "fresh-example":"Fresh-example state — not real-time","stale-example":"Stale example — not current",
+ consumed:"Consumed in observation",included:"Included allocation",remaining:"Remaining reported in example",
+ consumedKnown:"Observed amount in this fictional sample; not a complete provider statement.",consumedUnknown:"No consumed amount in this fixture.",
+ includedKnown:"Example allocation only; not a real plan.",includedUnknown:"No included allocation in this fixture.",
+ balanceUnknown:"No confirmed balance. Remaining is not calculated.",
+ balanceSnapshot:"Stale example snapshot — not a current or verified balance.",
+ balanceEstimate:"Supplied example estimate — not a verified balance.",
+ unknownFreshness:"Unknown freshness"
+ }),
+ ru:Object.freeze({
+ title:"Наблюдение ресурсов · локальный макет",subtitle:"Проверьте источник и актуальность примерного наблюдения, прежде чем трактовать его числа.",
+ disclaimer:"Синтетические примеры — не реальные данные CircleCI. Нет действующего баланса, подключения или действий.",footer:"Только фиксированные примеры. Нет действующего источника, реальных кредитов, цен или решения о расходах.",
+ scenarioLabel:"Пример сценария",languageLabel:"Язык",controlsLabel:"Управление макетом",contextTitle:"Контекст примера",metricsTitle:"Примеры наблюдения ресурсов",
+ sourceLabel:"Источник примера",freshnessLabel:"Актуальность примера",asOfLabel:"Время примера",periodLabel:"Период примера",
+ unknown:"Неизвестно",unit:"кредитов (пример)",
+ unavailable:"Наблюдение недоступно",observed:"Только наблюдавшееся потребление","zero-observed":"Наблюдался точный ноль","stale-snapshot":"Устаревший пример снимка","supplied-estimate":"Заданный пример оценки",
+ none:"Недоступно (пример)","provider-usage-example":"Потребление провайдера (вымышленный пример)","owner-snapshot-example":"Снимок владельца (вымышленный пример)","estimate-example":"Оценка задана в примере",
+ "fresh-example":"Пример свежего состояния — не в реальном времени","stale-example":"Устаревший пример — не текущие данные",
+ consumed:"Потреблено в наблюдении",included:"Включённый объём",remaining:"Остаток из примера",
+ consumedKnown:"Наблюдавшийся объём в вымышленном примере; не полный отчёт провайдера.",consumedUnknown:"Потребление не указано в примере.",
+ includedKnown:"Только пример объёма; не реальный тариф.",includedUnknown:"Включённый объём не указан в примере.",
+ balanceUnknown:"Подтверждённого баланса нет. Остаток не вычисляется.",
+ balanceSnapshot:"Устаревший пример снимка — не текущий и не подтверждённый баланс.",
+ balanceEstimate:"Заданный пример оценки — не подтверждённый баланс.",
+ unknownFreshness:"Актуальность неизвестна"
+ })
+});
+function buildResourceView(scenario,language){
+ const locale=language==="ru"?"ru":"en",w=RESOURCE_WORDS[locale];
+ const id=typeof scenario==="string"&&RESOURCE_SCENARIO_IDS.includes(scenario)?scenario:"unavailable";
+ const f=RESOURCE_EXAMPLE_FIXTURES[id];
+ const balanceText=f.balance==="snapshot-example"?w.balanceSnapshot:f.balance==="estimate-example"?w.balanceEstimate:w.balanceUnknown;
+ function metric(id,label,value,qualifier){
+   return Object.freeze({id,label,value,known:value!==null,display:value===null?w.unknown:value+" "+w.unit,qualifier});
+ }
+ const metrics=Object.freeze([
+   metric("consumed",w.consumed,f.consumed,f.consumed===null?w.consumedUnknown:w.consumedKnown),
+   metric("included",w.included,f.included,f.included===null?w.includedUnknown:w.includedKnown),
+   metric("remaining",w.remaining,f.remaining,balanceText)
+ ]);
+ return Object.freeze({id,locale,title:w.title,subtitle:w.subtitle,disclaimer:w.disclaimer,footer:w.footer,scenarioLabel:w.scenarioLabel,languageLabel:w.languageLabel,controlsLabel:w.controlsLabel,
+   contextTitle:w.contextTitle,metricsTitle:w.metricsTitle,sourceLabel:w.sourceLabel,freshnessLabel:w.freshnessLabel,asOfLabel:w.asOfLabel,periodLabel:w.periodLabel,
+   sourceKind:f.source,sourceText:w[f.source],freshnessKind:f.freshness,freshnessText:f.freshness==="unknown"?w.unknownFreshness:w[f.freshness],
+   asOfText:f.asOf===null?w.unknown:f.asOf,periodText:f.period===null?w.unknown:f.period,balanceKind:f.balance,balanceText,
+   statusText:w[id]+" · "+(f.freshness==="unknown"?w.unknownFreshness:w[f.freshness]),metrics,
+   scenarioOptions:Object.freeze(RESOURCE_SCENARIO_IDS.map(key=>Object.freeze({id:key,label:w[key]})))});
+}
+</script>
+<script>
+(function(){
+ "use strict";
+ const by=id=>document.getElementById(id);
+ const scenario=by("resource-scenario"),language=by("resource-language");
+ const captions={"resource-title":"title","resource-subtitle":"subtitle","resource-disclaimer":"disclaimer","resource-footer":"footer",
+  "resource-scenario-label":"scenarioLabel","resource-language-label":"languageLabel","resource-context-title":"contextTitle","resource-metrics-title":"metricsTitle",
+  "resource-status":"statusText","resource-source-label":"sourceLabel","resource-source":"sourceText","resource-freshness-label":"freshnessLabel","resource-freshness":"freshnessText",
+  "resource-as-of-label":"asOfLabel","resource-as-of":"asOfText","resource-period-label":"periodLabel","resource-period":"periodText","resource-balance":"balanceText"};
+ function render(){
+  const view=buildResourceView(scenario.value,language.value);
+  document.documentElement.lang=view.locale;
+  document.title=view.title+" · CI Bridge 3.0";
+  by("resource-controls").setAttribute("aria-label",view.controlsLabel);
+  for(const [id,key] of Object.entries(captions))by(id).textContent=view[key];
+  for(const opt of scenario.options){const item=view.scenarioOptions.find(x=>x.id===opt.value);if(item)opt.textContent=item.label;}
+  scenario.value=view.id;language.value=view.locale;
+  by("resource-balance").dataset.kind=view.balanceKind;
+  const grid=by("resource-metrics");grid.replaceChildren();
+  for(const m of view.metrics){
+   const article=document.createElement("article");article.className="metric";article.dataset.known=String(m.known);
+   const heading=document.createElement("h3");heading.textContent=m.label;
+   const amount=document.createElement("p");amount.className="amount";amount.textContent=m.display;
+   const note=document.createElement("p");note.textContent=m.qualifier;
+   article.append(heading,amount,note);grid.appendChild(article);
+  }
+ }
+ scenario.addEventListener("change",render);language.addEventListener("change",render);render();
+})();
+</script>
+</body>
+</html>

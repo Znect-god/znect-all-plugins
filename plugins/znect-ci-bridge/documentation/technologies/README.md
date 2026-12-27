@@ -164,3 +164,12 @@
 - Node RED 1/7 → GREEN 7/7, 96 ordinary fixture cases; independent 768+768 prior/new preview/discard states incl raw/pending/profile/checkpoint exact; предыдущие 42 local presentation tests PASS. Synthetic only, реальный DOM/runtime/CI/провайдер/внешние клиенты не проверены.
 
 Описание проверенного обычного UI-дополнения, не изобретение/патент, не новый постоянный ZNECT-CIB-TECH-ID, не лицензия и не новый способ получения отчёта. SOURCE/PARTIAL.
+
+### 27.12.2026 15:50 — синтетический локальный ресурсный preview с явным происхождением и свежестью (R3-3, SOURCE/PARTIAL)
+
+Обычная продуктовая реализация Znect / Жнец: локальная визуальная модель фиксированных вымышленных наблюдений ресурсов, показывающая source/freshness/as-of/period, отдельно consumption/included/remaining, различающая неизвестное и точный ноль, устаревший пример и отдельно заданную оценку. Источник и свежесть не выводятся автоматически; остаток никогда не вычисляется, никакого реального баланса или источника. Не часть общего Browser и не новый provider/model/access/API/AI. Полностью self-contained static HTML и собственные fixture-тесты без межветочных зависимостей.
+
+- `preview/resource-observation/index.html` blob `26a9c75c0014ba3460fab50363a262a2c9d8f676`; `resource-preview.test.mjs` blob `e5ff8225bea3c0e9368a5b7289d1157a8551ac38`; `README.md` blob `7707678369c537c446b192132d03039e91ee3071`.
+- Node 24.24.0 RED 0/7 → GREEN 7/7, отдельный title/locale fixture RED 7/8 → GREEN 8/8; 10 bilingual immutable views, actual local event handlers in inert DOM fixture; static audit 23 unique IDs, 2 scripts/2 labels/no external attrs. Реальный браузер/DOM/mobile, runtime/provider/resource supply/CI и внешние клиенты не подтверждены.
+
+Инженерное описание обычного локального продукта, не постоянный ZNECT-CIB-TECH-ID, не изобретение/патент, не изменение лицензии или полномочий. SOURCE/PARTIAL.
