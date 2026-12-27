@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Znect CI Bridge 3.0 — макет подключения</title>
+<style>
+:root{color-scheme:light;--bg:#f4f2f7;--surface:#ffffff;--text:#21182e;--muted:#635c6f;--line:#d7d1df;--accent:#5e358c;--accent-tint:#f3ebfc;--focus:#5e358c;--disabled:#e8e4ed;--disabled-text:#595365}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#18141e;--surface:#211b2a;--text:#f2eff6;--muted:#c6bdcf;--line:#4b4158;--accent:#dabdfa;--accent-tint:#322441;--focus:#e2cafa;--disabled:#36303f;--disabled-text:#c1b9c8}
+@media(prefers-color-scheme:dark){:root[data-theme="auto"]{color-scheme:dark;--bg:#18141e;--surface:#211b2a;--text:#f2eff6;--muted:#c6bdcf;--line:#4b4158;--accent:#dabdfa;--accent-tint:#322441;--focus:#e2cafa;--disabled:#36303f;--disabled-text:#c1b9c8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:820px;margin:0 auto;padding:clamp(16px,4vw,36px);overflow-wrap:anywhere}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.18;font-weight:650;letter-spacing:-.02em}
+h2{font-size:1.15rem;line-height:1.32}
+.eyebrow{font-size:.76rem;text-transform:uppercase;color:var(--muted);letter-spacing:.085em;font-weight:650;margin-bottom:8px}
+.subtitle{margin-top:8px;color:var(--muted)}
+.demo{border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--accent-tint);border-radius:12px;padding:12px 15px;margin:20px 0;color:var(--text);font-size:.9rem}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 20px}
+.control{min-width:0}
+.control.wide{grid-column:1/-1}
+label{display:block;color:var(--muted);font-size:.84rem;font-weight:650;margin-bottom:4px}
+select{display:block;min-height:44px;width:100%;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;padding:8px 10px}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:clamp(16px,3vw,24px);box-shadow:0 9px 35px rgba(20,12,30,.06)}
+.head{display:flex;align-items:flex-start;gap:12px}
+.symbol{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--line);border-radius:11px;background:var(--accent-tint);color:var(--accent);font-weight:750}
+.card .desc{margin-top:4px;color:var(--muted);font-size:.9rem}
+.status-grid{margin:18px 0;padding:0;border-top:1px solid var(--line)}
+.status-row{display:grid;grid-template-columns:minmax(125px,.85fr) minmax(0,1.15fr);gap:14px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--muted);font-size:.9rem}
+dd{margin:0;font-weight:620}
+.meta{font-size:.84rem;color:var(--muted)}
+button{min-height:44px;max-width:100%;font:inherit;font-weight:650;border:1px solid var(--line);background:var(--disabled);color:var(--disabled-text);border-radius:10px;padding:10px 15px}
+button:disabled{cursor:not-allowed}
+.reason{margin:8px 0 14px;color:var(--muted);font-size:.86rem}
+details{border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:650;min-height:44px;display:list-item;padding:8px 0;color:var(--accent)}
+details p{color:var(--muted);font-size:.9rem;padding-bottom:4px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+footer{margin-top:16px;color:var(--muted);font-size:.8rem}
+@media(max-width:440px){.controls{grid-template-columns:1fr 1fr;gap:10px}.status-row{grid-template-columns:1fr;gap:3px}.card{border-radius:14px}.symbol{flex-basis:36px;width:36px;height:36px}.eyebrow{font-size:.7rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow" id="breadcrumb">Znect CI Bridge 3.0 / Подключения</p>
+<h1 id="page-title">Подключения</h1>
+<p class="subtitle" id="page-description">Предварительный локальный макет. Работа с реальной системой отключена.</p>
+</header>
+<p class="demo" id="demo-note">Все значения на этой странице синтетические. Это не проверка Browser, ChatGPT или CI Bridge.</p>
+<div class="controls">
+<div class="control"><label id="label-language" for="language">Язык</label><select id="language"><option value="ru" selected>Русский</option><option value="en">English</option></select></div>
+<div class="control"><label id="label-theme" for="theme">Тема</label><select id="theme"><option value="auto" selected>Авто</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></div>
+<div class="control wide"><label for="scenario"><span id="label-scenario">Синтетический сценарий</span></label><select id="scenario"><option value="unknown" selected>Нет подтверждения</option><option value="local-preview">Имитация локального просмотра</option><option value="external-unverified">Внешняя совместимость не проверена</option></select></div>
+</div>
+<section class="card" aria-labelledby="card-title">
+<div class="head"><span class="symbol" aria-hidden="true">ZB</span><div><h2 id="card-title">Znect Browser</h2><p class="desc" id="card-description">Общий модуль Znect Build, необязательное дополнение CI Bridge.</p></div></div>
+<dl class="status-grid" id="result-status" aria-live="polite" aria-atomic="true">
+<div class="status-row"><dt id="label-browser">Браузер</dt><dd id="browser-status">Не подтверждён</dd></div>
+<div class="status-row"><dt id="label-chatgpt">ChatGPT</dt><dd id="chatgpt-status">Штатный доступ не подтверждён</dd></div>
+<div class="status-row"><dt id="label-report">CI-отчёт</dt><dd id="report-status">Не запрашивался</dd></div>
+</dl>
+<p class="meta" id="evidence">Синтетический сценарий; внешнее подключение не проверялось.</p>
+<button id="open-local" type="button" disabled aria-describedby="action-reason">Открыть локальный интерфейс</button>
+<p class="reason" id="action-reason">В макете переход отключён. Он возможен только к уже существующей, подтверждённой оператором локальной среде.</p>
+<details><summary id="help-title">Что означает этот статус?</summary><p id="help">Локальная браузерная среда не предоставляет ChatGPT доступ автоматически. Фактическая совместимость зависит от доступных официальных возможностей конкретного клиента. CI Bridge остаётся самостоятельным.</p></details>
+</section>
+<footer id="footer">CI Bridge 3.0 · демонстрационный интерфейс · никаких реальных запросов.</footer>
+</main>
+<script id="presentation-model">
+(function(){
+"use strict";
+const copy={
+ru:{
+breadcrumb:"Znect CI Bridge 3.0 / Подключения",pageTitle:"Подключения",pageDescription:"Предварительный локальный макет. Работа с реальной системой отключена.",
+demoNote:"Все значения на этой странице синтетические. Это не проверка Browser, ChatGPT или CI Bridge.",
+languageLabel:"Язык",themeLabel:"Тема",themeNames:["Авто","Светлая","Тёмная"],
+scenarioLabel:"Синтетический сценарий",scenarioNames:["Нет подтверждения","Имитация локального просмотра","Внешняя совместимость не проверена"],
+title:"Znect Browser",description:"Общий модуль Znect Build, необязательное дополнение CI Bridge.",
+browserLabel:"Браузер",chatGptLabel:"ChatGPT",reportLabel:"CI-отчёт",
+statuses:{unknown:"Не подтверждён","local-preview":"Имитация локального просмотра","external-unverified":"Внешняя совместимость не проверена"},
+chatGptStatus:"Штатный доступ не подтверждён",reportStatus:"Не запрашивался",
+evidence:"Синтетический сценарий; внешнее подключение не проверялось.",
+actionLabel:"Открыть локальный интерфейс",actionReason:"В макете переход отключён. Он возможен только к уже существующей, подтверждённой оператором локальной среде.",
+helpTitle:"Что означает этот статус?",help:"Локальная браузерная среда не предоставляет ChatGPT доступ автоматически. Фактическая совместимость зависит от доступных официальных возможностей конкретного клиента. CI Bridge остаётся самостоятельным.",
+footer:"CI Bridge 3.0 · демонстрационный интерфейс · никаких реальных запросов."
+},
+en:{
+breadcrumb:"Znect CI Bridge 3.0 / Connections",pageTitle:"Connections",pageDescription:"Local presentation preview. Interaction with a real system is disabled.",
+demoNote:"Every value on this page is synthetic. This is not a Browser, ChatGPT, or CI Bridge acceptance check.",
+languageLabel:"Language",themeLabel:"Theme",themeNames:["Auto","Light","Dark"],
+scenarioLabel:"Synthetic scenario",scenarioNames:["No verification","Simulated local preview","External compatibility not verified"],
+title:"Znect Browser",description:"Shared Znect Build module; an optional CI Bridge companion.",
+browserLabel:"Browser",chatGptLabel:"ChatGPT",reportLabel:"CI report",
+statuses:{unknown:"Not verified","local-preview":"Simulated local preview","external-unverified":"External compatibility not verified"},
+chatGptStatus:"Supported access not verified",reportStatus:"Not requested",
+evidence:"Synthetic scenario; external connection has not been verified.",
+actionLabel:"Open local workspace",actionReason:"Navigation is disabled in this preview. A real transition requires an already existing local workspace verified by the operator.",
+helpTitle:"What does this status mean?",help:"A local browser environment does not automatically grant ChatGPT access. Actual compatibility depends on the official capabilities available to the specific client. CI Bridge remains independent.",
+footer:"CI Bridge 3.0 · presentation preview · no real requests."
+}
+};
+function view(locale,scenario){
+ const lang=locale==="en"?"en":"ru";
+ const selected=["unknown","local-preview","external-unverified"].includes(scenario)?scenario:"unknown";
+ const t=copy[lang];
+ return Object.freeze({...t,locale:lang,scenario:selected,browserStatus:t.statuses[selected],synthetic:true,actualBrowserConnectionVerified:false,chatGptCapabilityVerified:false,reportReceived:false,openEnabled:false});
+}
+globalThis.BrowserPreviewModel=Object.freeze({view});
+})();
+</script>
+<script id="presentation-view">
+(function(){
+"use strict";
+const by=id=>document.getElementById(id);
+const fields={
+breadcrumb:"breadcrumb","page-title":"pageTitle","page-description":"pageDescription","demo-note":"demoNote",
+"label-language":"languageLabel","label-theme":"themeLabel","label-scenario":"scenarioLabel",
+"card-title":"title","card-description":"description","label-browser":"browserLabel","label-chatgpt":"chatGptLabel","label-report":"reportLabel",
+"browser-status":"browserStatus","chatgpt-status":"chatGptStatus","report-status":"reportStatus",
+evidence:"evidence","open-local":"actionLabel","action-reason":"actionReason","help-title":"helpTitle",help:"help",footer:"footer"
+};
+function render(){
+ const v=globalThis.BrowserPreviewModel.view(by("language").value,by("scenario").value);
+ document.documentElement.lang=v.locale;
+ document.title="Znect CI Bridge 3.0 — "+v.pageTitle;
+ for(const [id,key] of Object.entries(fields))by(id).textContent=v[key];
+ for(const [i,label] of v.scenarioNames.entries())by("scenario").options[i].textContent=label;
+ for(const [i,label] of v.themeNames.entries())by("theme").options[i].textContent=label;
+ by("open-local").disabled=true;
+}
+function theme(){
+ const value=by("theme").value;
+ document.documentElement.dataset.theme=["auto","light","dark"].includes(value)?value:"auto";
+}
+by("language").addEventListener("change",render);
+by("scenario").addEventListener("change",render);
+by("theme").addEventListener("change",theme);
+render();
+theme();
+})();
+</script>
+</body>
+</html>
