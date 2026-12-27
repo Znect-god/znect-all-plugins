@@ -622,10 +622,31 @@ ${REPAIR_REVIEW_PANEL}
         detailsBox.appendChild(uiElement("p",observation.kind,observation.key));
         if(observation.count!==null){var countLine=element("p","meta");countLine.appendChild(uiElement("span","","Reported pipeline errors"));countLine.appendChild(element("span","",": "+observation.count));detailsBox.appendChild(countLine);}
       }
+      // Display only the already-returned workflow/job coverage metadata.
+      // Unknown/missing totals must never be presented as a complete empty list.
+      if(data.diagnostics_summary?.workflows_truncated===true){
+        var shownWorkflows=Array.isArray(data.workflows)?data.workflows.length:0,totalWorkflows=data.diagnostics_summary.workflows_total;
+        detailsBox.appendChild(formatted("p","meta",tr=>tr("Workflow list is truncated.")+" · "+tr("Displayed workflows")+": "+shownWorkflows+
+          (Number.isSafeInteger(totalWorkflows)&&totalWorkflows>shownWorkflows?" / "+totalWorkflows:"")));
+      }
+      function workflowJobCoverage(entry,tr){
+        var shown=Array.isArray(entry.jobs)?entry.jobs.length:0,total=entry.jobs_total,observed=entry.jobs_observed;
+        var shownText=tr("Displayed jobs")+": "+shown;
+        if(entry.jobs_status==="unavailable")return tr("Job list unavailable; total unknown.")+" · "+shownText;
+        if(entry.jobs_status==="partial")return tr("Job list is partial; total unknown.")+" · "+shownText+
+          (Number.isSafeInteger(observed)&&observed>=shown?" · "+tr("Observed jobs")+": "+observed:"");
+        if(entry.jobs_status==="available"&&Array.isArray(entry.jobs)&&Number.isSafeInteger(total)){
+          if(entry.jobs_truncated===true&&total>shown)return tr("Job list is truncated.")+" · "+shownText+" / "+total;
+          if(entry.jobs_truncated===false&&total===shown)return shown===0?tr("No jobs returned by the complete workflow list."):"";
+        }
+        return tr("Job list coverage unknown.")+" · "+shownText;
+      }
       (data.workflows||[]).forEach(function(entry){
         var workflow=entry.workflow||{};
         var section=element("section","workflow");
         section.appendChild(workflow.name||workflow.id?element("h3","",workflow.name||workflow.id):uiElement("h3","","Workflow"));
+        var coverage=formatted("p","meta",tr=>workflowJobCoverage(entry,tr));
+        if(coverage.textContent)section.appendChild(coverage);
         (entry.jobs||[]).forEach(function(job){
                     var line=element("div","job");
           line.appendChild(element("span","",job.name||job.id));
