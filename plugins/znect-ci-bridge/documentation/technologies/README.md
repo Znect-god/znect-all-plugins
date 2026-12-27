@@ -137,3 +137,12 @@
 - Node RED 1/6 → GREEN 6/6; 5100 строк в 50 матрицах, 10100 прежних строк в независимой old/new default projection, предыдущие 6/6+7/7+8/8 на новом UI. Только синтетические локальные fixtures; физическое устройство/DOM/runtime/provider/Free не проверены.
 
 Описание подтверждённой обычной продуктовой работы, не присвоение постоянного ZNECT-CIB-TECH-ID, не новая лицензия или заявление изобретения/патента. SOURCE/PARTIAL.
+
+### 27.12.2026 14:20 — корректный локальный page-scope фильтр артефактов (W1 / R3-3, SOURCE/PARTIAL)
+
+Подтверждённая обычная продуктовая разработка Znect / Жнец: явно разделить локальное отсутствие совпадений на загруженной странице, её численные метаданные и возвращённые описания загрузки (не подтверждённый доступ). Один guarded clear button сбрасывает оба фильтра и использует уже существующее локальное обновление; точная идентичность выбранных строк и прежние controls сохраняются. Не новое получение артифактов, не изменение доступа и не запрос провайдеру.
+
+- `src/ui.ts` blob `048c7f8278ab46c798236d864b87efa0665369a9`, 6 exact local UI changes; `src/ui-preferences.ts` blob `574f394f2b9bdaa78aa872b0ffecebc474f30cb8`, 3 RU/EN ключа; `test/artifact-filter-presentation.node.mjs` blob `cf320199a2a1047e23b778428853a5a111740aa8`. Existing helper `src/job-diagnostics-ui.ts` blob `f3874177534d55d6e4ff402e50b8c27f40378687` без изменений.
+- Node 24.24.0 RED 1/7 → GREEN 7/7, 35 local query/type cases; independent 525 exact prior/new filter views, 510 reset equivalents; предыдущие 6/6+6/6+7/7+8/8. Synthetic only; реальный DOM/CI/provider/browser/physical not tested.
+
+Инженерное описание обычного подтверждённого улучшения, не новый постоянный ZNECT-CIB-TECH-ID, не изобретение/патент, не изменение лицензии или доступа. SOURCE/PARTIAL.
