@@ -403,7 +403,28 @@ ${REPAIR_REVIEW_PANEL}
     if(result.incomplete)box.appendChild(uiElement("p","meta","Coverage is incomplete."));
     if(result.branch!=="same")box.appendChild(uiElement("p","meta","Different or unknown branch; job equivalence is not established."));
     box.appendChild(uiElement("h3","","Comparison findings"));
-    result.findings.forEach(function(f){var section=element("section","workflow");section.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));evidence.appendChild(uiElement("p","meta","Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){evidence.appendChild(uiElement("h4","",label));evidence.appendChild(formatted("p","meta",tr=>evidenceCoverageText(items,count,tr)));for(const e of items)evidence.appendChild(formatted("p","meta",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));}section.appendChild(evidence);box.appendChild(section);});
+    if(!result.findings.length)box.appendChild(uiElement("p","meta","No comparison findings were returned."));
+    // Filter only the already rendered local comparison cards; keep every original record and coordinate.
+    var findingRows=[];
+    if(result.findings.length>1){
+      var filterBar=element("div","actions"),filterLabel=uiElement("label","","Filter returned findings by status"),filter=element("select","");
+      filter.id="comparison-findings-filter";filterLabel.htmlFor=filter.id;filterBar.appendChild(filterLabel);
+      var statuses=[["all","All returned findings"],["newly_observed","Newly observed"],["repeated","Repeated observation"],["not_observed","Not observed (resolution not verified)"],["baseline_unknown","Baseline unknown"],["current_unknown","Current unknown"],["unknown","Unknown comparison"]];
+      for(const [value,label] of statuses){var choice=uiElement("option","",label);choice.value=value;filter.appendChild(choice);}
+      filter.value="all";filterBar.appendChild(filter);box.appendChild(filterBar);
+      var shown=result.findings.length,filterCount=formatted("p","meta",tr=>tr("Showing returned comparison findings (view only)")+": "+shown+" / "+result.findings.length);
+      filterCount.id="comparison-findings-filter-count";filterCount.setAttribute("role","status");filterCount.setAttribute("aria-live","polite");box.appendChild(filterCount);
+      box.appendChild(uiElement("p","meta","Filtering affects this view only, not report export."));
+      filter.addEventListener("change",function(){
+        if(filterBar.parentNode!==box||filter.parentNode!==filterBar||filterCount.parentNode!==box)return;
+        var selected=filter.value;
+        if(!statuses.some(entry=>entry[0]===selected)){selected="all";filter.value=selected;}
+        shown=0;
+        for(const row of findingRows){row.node.hidden=selected!=="all"&&row.status!==selected;if(!row.node.hidden)shown++;}
+        uiFormat(filterCount,tr=>tr("Showing returned comparison findings (view only)")+": "+shown+" / "+findingRows.length+(shown===0?" · "+tr("No returned findings with this status."):""));
+      });
+    }
+    result.findings.forEach(function(f){var section=element("section","workflow");section.appendChild(formatted("p","meta",tr=>f.fingerprint+" · "+tr(f.status)+" · "+analysisValue(f.before,tr)+" → "+analysisValue(f.after,tr)));var evidence=element("details","");evidence.appendChild(uiElement("summary","","Evidence coordinates"));evidence.appendChild(uiElement("p","meta","Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){evidence.appendChild(uiElement("h4","",label));evidence.appendChild(formatted("p","meta",tr=>evidenceCoverageText(items,count,tr)));for(const e of items)evidence.appendChild(formatted("p","meta",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution)));}section.appendChild(evidence);findingRows.push({node:section,status:f.status});box.appendChild(section);});
     box.appendChild(uiElement("h3","","Matched job observations"));
     if(!result.pairs.length)box.appendChild(uiElement("p","meta","No comparable job pairs were observed."));
     // User-controlled ordering of existing local rows only; observed duration is not cost.
