@@ -89,3 +89,17 @@ test("every supported fixture has distinct status text in both languages and a d
     }
   }
 });
+
+// R3-3 display-integrity regression: a returned presentation snapshot must not
+// alter the labels or simulated state of subsequent ordinary views.
+test("a presentation snapshot cannot corrupt labels in later views",()=>{
+  const m=model();
+  const initial=m.view("ru","unknown");
+  const before=JSON.stringify(m.view("ru","local-preview"));
+  const beforeEn=JSON.stringify(m.view("en","local-preview"));
+  Reflect.set(initial.themeNames,0,"changed-theme");
+  Reflect.set(initial.scenarioNames,1,"changed-scenario");
+  Reflect.set(initial.statuses,"local-preview","changed-status");
+  assert.equal(JSON.stringify(m.view("ru","local-preview")),before);
+  assert.equal(JSON.stringify(m.view("en","local-preview")),beforeEn);
+});

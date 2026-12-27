@@ -108,7 +108,7 @@ function view(locale,scenario){
  const lang=locale==="en"?"en":"ru";
  const selected=["unknown","local-preview","external-unverified"].includes(scenario)?scenario:"unknown";
  const t=copy[lang];
- return Object.freeze({...t,locale:lang,scenario:selected,browserStatus:t.statuses[selected],synthetic:true,actualBrowserConnectionVerified:false,chatGptCapabilityVerified:false,reportReceived:false,openEnabled:false});
+ return Object.freeze({...t,themeNames:Object.freeze([...t.themeNames]),scenarioNames:Object.freeze([...t.scenarioNames]),statuses:Object.freeze({...t.statuses}),locale:lang,scenario:selected,browserStatus:t.statuses[selected],synthetic:true,actualBrowserConnectionVerified:false,chatGptCapabilityVerified:false,reportReceived:false,openEnabled:false});
 }
 globalThis.BrowserPreviewModel=Object.freeze({view});
 })();
