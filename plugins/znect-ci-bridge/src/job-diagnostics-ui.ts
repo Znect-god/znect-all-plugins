@@ -44,9 +44,16 @@ function jobLogChoiceInventory(job){
    for(var action of Array.isArray(step?.actions)?step.actions:[]){
      var n=action?.stepNumber,e=step.execution;
      if(!jobInteger(n,100000)||!jobInteger(e,10000)||seen.has(n+":"+e))continue;
-     var name=typeof action.name==="string"&&action.name.trim()?action.name:typeof step.name==="string"&&step.name.trim()?step.name:"Step";
+     // Display only: trim before the 120 UTF-16 unit cap. Mark abbreviation
+     // without splitting a valid surrogate pair or altering step identity.
+     var name=(typeof action.name==="string"&&action.name.trim()?action.name:typeof step.name==="string"&&step.name.trim()?step.name:"Step").trim();
+     if(name.length>120){
+       var prefix=name.slice(0,119),last=prefix.charCodeAt(prefix.length-1),next=name.charCodeAt(prefix.length);
+       if(last>=0xd800&&last<=0xdbff&&next>=0xdc00&&next<=0xdfff)prefix=prefix.slice(0,-1);
+       name=prefix+"…";
+     }
      var failed=action.isInsignificant!==true&&["failed","failure"].some(function(status){return action.outcome===status||action.status===status;});
-     seen.add(n+":"+e);choices.push({step:n,execution:e,label:name.slice(0,120),...(failed?{failed:true}:{})});
+     seen.add(n+":"+e);choices.push({step:n,execution:e,label:name,...(failed?{failed:true}:{})});
    }
  }
  // Stable ordering: preserve provider order within failure/non-failure groups.
