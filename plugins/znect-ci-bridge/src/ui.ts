@@ -60,6 +60,7 @@ ${REPAIR_REVIEW_PANEL}
 </section>
 <section class="panel" id="details-panel" hidden>
 <div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Run details</h2><button id="copy">Copy JSON</button></div>
+<p id="run-detail-retention" class="meta" role="status" aria-live="polite" hidden></p>
 <div id="details"></div>
 <section id="full-run-report" hidden><div class="actions"><button id="full-run-save" type="button">Save full run report</button><button id="full-run-cancel" type="button" disabled>Cancel full report</button></div><p class="small">Contains observed job log text, test results and artifact inventory. It does not prove complete provider-original logs or binary contents. Review report identity and coverage before sharing.</p><p id="full-run-status" class="small" role="status" aria-live="polite"></p></section>
 <section id="run-analysis" hidden aria-labelledby="run-analysis-title">
@@ -197,6 +198,14 @@ ${REPAIR_REVIEW_PANEL}
   var detailsBox=document.getElementById("details");
   var eventsBox=document.getElementById("events");
   var rawBox=document.getElementById("raw");
+  var detailRetention=document.getElementById("run-detail-retention");
+  function clearRunDetailRetention(){detailRetention.hidden=true;detailRetention.textContent="";delete detailRetention.dataset.uiFormat;delete detailRetention.dataset.uiText;}
+  function showRunDetailRetention(id,key){
+    // Only identify the current operator request next to already visible content.
+    if(detailsPanel.hidden){clearRunDetailRetention();return;}
+    detailRetention.hidden=false;
+    uiFormat(detailRetention,tr=>tr("Requested run")+": "+id+" · "+tr(key));
+  }
   function setMessage(text,kind){uiSet(message,text);message.className="status "+(kind||"");}
   function element(tag,className,text){var node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=String(text);return node;}
   function request(path,signal,explicit){
@@ -504,7 +513,7 @@ ${REPAIR_REVIEW_PANEL}
     discardExport();clearJob();
     resetReadControls();
     verifiedAccess=false;token=sessionActive?"":tokenInput.value.trim();
-    runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
+    runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;clearRunDetailRetention();
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
     if(!token&&!sessionActive){setMessage("Enter the Bridge access token.","error");return;}
     setMessage("Loading registered projects…");
@@ -685,10 +694,12 @@ ${REPAIR_REVIEW_PANEL}
   function loadDetails(id){
     clearAnalysis();clearJob();
     var version=sessionVersion;
-    var requestId=++detailsRequestId;
+    var requestId=++detailsRequestId,receivedForDisplay=false;
+    showRunDetailRetention(id,"Loading; retained details are not a completed response to this request.");
     setMessage("Loading run details…");
     request("/api/v1/runs/"+encodeURIComponent(id)+"?"+scopeQuery()).then(function(data){
       if(version!==sessionVersion||requestId!==detailsRequestId)return;
+      receivedForDisplay=true;
       lastDetails=data;detailsPanel.hidden=false;detailsBox.replaceChildren();
       var run=data.run||{};      detailsBox.appendChild(formatted("p","meta",function(t){return t("Run")+" "+run.id+" · "+t(run.status||"status unavailable");}));
       if(data.workflows_status==="unavailable"){
@@ -746,8 +757,10 @@ ${REPAIR_REVIEW_PANEL}
       detailsPanel.scrollIntoView({behavior:"smooth",block:"start"});
       if(data.diagnostics_summary&&data.diagnostics_summary.incomplete===true)setMessage("Run details loaded partially.","error");
       else setMessage("Run details loaded.","good");
+      clearRunDetailRetention();
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==detailsRequestId)return;
+      showRunDetailRetention(id,receivedForDisplay?"The response could not be fully displayed; visible sections may be incomplete or mixed. Review the displayed run ID.":"Request failed; any retained details are from earlier display. Check the displayed run ID.");
       setMessage(errorKey(error),"error");
     });
   }
@@ -944,7 +957,7 @@ ${REPAIR_REVIEW_PANEL}
     clearAnalysis();observedRuns=[];cancelCenter();renderCenter();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();resetReadControls();
-    detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";
+    detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";clearRunDetailRetention();
     runsBox.replaceChildren();detailsBox.replaceChildren();
     eventsBox.replaceChildren(uiElement("p","status","Load webhook events on demand."));
     setMessage("Switching CI connection…");
@@ -965,7 +978,7 @@ ${REPAIR_REVIEW_PANEL}
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();
     resetReadControls();
-    verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;
+    verifiedAccess=false;token="";tokenInput.value="";runsPanel.hidden=true;detailsPanel.hidden=true;eventsPanel.hidden=true;lastDetails=null;clearRunDetailRetention();
     runsBox.replaceChildren();detailsBox.replaceChildren();eventsBox.replaceChildren();rawBox.textContent="";
     setMessage("Token cleared from this tab.","");
     if(remembered&&sessionControl&&revokeRemembered!==false)void sessionControl.revoke();
