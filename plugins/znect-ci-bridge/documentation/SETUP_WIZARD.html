@@ -155,13 +155,33 @@ const fields=[["name","Display name","My App"],["id","Project ID","my-app"],["re
 let result=null, original=null, originalRaw=null;
 const removed=new Set();
 function invalidate(){result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
+function appendProjectGroup(group,legend,project){
+  $("projects").append(group);
+  const suffix=project?" — "+project.name+" ("+project.id+")":"";
+  format(legend,()=>tr("Project")+" "+([...$("projects").children].indexOf(group)+1)+suffix);
+  return group;
+}
+function renumberProjectGroups(){
+  for(const group of $("projects").children){
+    const legend=group.querySelector("legend"), render=formats.get(legend);
+    if(render)legend.textContent=render();
+  }
+}
+function nextRemovalFocus(group){
+  const rows=[...$("projects").children],index=rows.indexOf(group);
+  for(const row of [...rows.slice(index+1),...rows.slice(0,index).reverse()]){
+    const button=row.querySelector("button");
+    if(button)return button;
+  }
+  return $("add");
+}
 function add(project=null){
   if($("projects").children.length>=200)return;
   invalidate();
   const group=document.createElement("fieldset");
-  const legend=document.createElement("legend");if(project)legend.textContent=project.name+" ("+project.id+")";else mark(legend,"Project");group.append(legend);
+  const legend=document.createElement("legend");group.append(legend);
   if(project)group.dataset.original=project.id;
-  if(project&&!Setup.isDirect(project)){const p=document.createElement("p");mark(p,"Preserved complex entry.");group.append(p);$("projects").append(group);return;}
+  if(project&&!Setup.isDirect(project)){const p=document.createElement("p");mark(p,"Preserved complex entry.");group.append(p);return appendProjectGroup(group,legend,project);}
   for(const [key,title,placeholder] of fields){
     const label=document.createElement("label");label.append(mark(document.createElement("span"),title));
     const input=document.createElement("input");input.dataset.field=key;input.placeholder=placeholder;input.autocomplete="off";input.spellcheck=false;
@@ -170,13 +190,13 @@ function add(project=null){
     label.append(input);group.append(label);
   }
   const remove=document.createElement("button");remove.type="button";mark(remove,"Remove");
-  remove.addEventListener("click",()=>{if(project&&!window.confirm(tr("Remove project from local draft?")+" "+project.id))return;if(project)removed.add(project.id);group.remove();invalidate();});group.append(remove);$("projects").append(group);
+  remove.addEventListener("click",()=>{if(project&&!window.confirm(tr("Remove project from local draft?")+" "+project.id))return;const focus=nextRemovalFocus(group);if(project)removed.add(project.id);group.remove();invalidate();renumberProjectGroups();focus.focus();});group.append(remove);return appendProjectGroup(group,legend,project);
 }
 function mode(){
   const m=$("mode").value;
   $("instructions").textContent=tr(m==="mcp"?"Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8.":m==="combined"?"Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets, plus separate MCP_ACCESS_TOKEN. Set generated registry as Text. Use START_HERE.md section 6.":"Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets. Set generated registry as Text. Use START_HERE.md section 7.");
 }
-$("mode").addEventListener("change",mode);$("add").addEventListener("click",()=>add());
+$("mode").addEventListener("change",mode);$("add").addEventListener("click",()=>{const group=add();if(group)group.querySelector("input")?.focus();});
 function downloadJson(text,name){
   const url=URL.createObjectURL(new Blob([text+"\n"],{type:"application/json"}));
   const link=document.createElement("a");link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
