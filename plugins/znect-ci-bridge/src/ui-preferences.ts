@@ -202,6 +202,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Observed duration (ms)": "Наблюдаемая длительность (мс)",
   "Pair-relative scale": "Шкала внутри пары",
   "Failed observed test records delta": "Изменение числа неуспешных записей тестов",
+  "Failed / observed test records (not suite totals)": "Неуспешные / наблюдаемые записи тестов (не полный набор)",
+  "Observed records delta": "Изменение числа наблюдаемых записей",
   "Not available": "Недоступно",
   "Analysis unavailable or invalid.": "Анализ недоступен или некорректен.",
   "Loading scoped analysis…": "Загрузка анализа выбранного подключения…",
@@ -1366,7 +1368,7 @@ function decodeRunComparison(d,p,c,baseline,current){
       observations.delta_total!==observations.current.total-observations.baseline.total)throw Error("Analysis unavailable or invalid.");
    delta=observations.delta_failed;
   }
-  pairs.push({workflow:x.workflow_name,job:x.job_name,duration:x.delta_duration_ms,beforeDuration:x.baseline_duration_ms,afterDuration:x.current_duration_ms,failed:delta});
+  pairs.push({workflow:x.workflow_name,job:x.job_name,duration:x.delta_duration_ms,beforeDuration:x.baseline_duration_ms,afterDuration:x.current_duration_ms,failed:delta,observedTests:observations===null?null:{baselineTotal:observations.baseline.total,baselineFailed:observations.baseline.failed,currentTotal:observations.current.total,currentFailed:observations.current.failed,deltaTotal:observations.delta_total}});
  }
  return {findings:findings,pairs:pairs,incomplete:d.incomplete||d.diagnostics_incomplete||m.incomplete||!d.compatible,branch:d.branch_relation};
 }
