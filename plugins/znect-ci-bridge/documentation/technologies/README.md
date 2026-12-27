@@ -155,3 +155,12 @@
 - Node RED 1/8 → GREEN 8/8; 180 view cases; 660 old/new raw views, 264 прежних non-text statuses; 1 112 064 Unicode scalars + 2048 одиночных surrogate units, 512 смешанных строк, 150 000-unit fixture против TextEncoder. Предыдущие 34 локальных presentation-теста PASS. Синтетика; реальный DOM/runtime/provider/CI/Free/Browser не проверены.
 
 Инженерное описание обычной UI-доработки, не изобретение, новый постоянный ZNECT-CIB-TECH-ID, лицензия или способ подключения. SOURCE/PARTIAL.
+
+### 27.12.2026 15:20 — явная область просмотра уже подготовленного отчёта (W1 / R3-3, SOURCE/PARTIAL)
+
+Обычное продуктовое улучшение Znect / Жнец: различать локальную пользовательскую область report preview без чтения whole raw JSON. Использовать строго уже существующие project/connection/run/comparisonBaseline в pendingExport; отдельно показать comparison baseline/current, один run, известную наблюдаемую выборку или unknown. Смена/закрытие результата не сохраняет прежнюю надпись для локализации. Нет нового доступа, передачи, подтверждения источника или выдуманного числа.
+
+- `src/ui.ts` blob `c3e8cfde3295259783f5081307d1b508c2bc6ac9` — 4 локальные вставки; `src/ui-preferences.ts` blob `3934657023984886a41a4bf2b5b1d527c86239bc` — 3 RU/EN ключа; `test/report-preview-scope-presentation.node.mjs` blob `e3b70fd6f41d577291b40c610e4101c906733c62`.
+- Node RED 1/7 → GREEN 7/7, 96 ordinary fixture cases; independent 768+768 prior/new preview/discard states incl raw/pending/profile/checkpoint exact; предыдущие 42 local presentation tests PASS. Synthetic only, реальный DOM/runtime/CI/провайдер/внешние клиенты не проверены.
+
+Описание проверенного обычного UI-дополнения, не изобретение/патент, не новый постоянный ZNECT-CIB-TECH-ID, не лицензия и не новый способ получения отчёта. SOURCE/PARTIAL.

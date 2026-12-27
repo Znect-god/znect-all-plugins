@@ -51,7 +51,7 @@ ${REPAIR_REVIEW_PANEL}
 <section class="panel" id="export-panel" hidden aria-labelledby="export-title">
 <h2 id="export-title">Review report before sharing</h2>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
-<p id="export-meta" class="meta" role="status" aria-live="polite"></p><p id="export-checkpoint" class="small" style="overflow-wrap:anywhere" hidden></p><pre id="export-preview" tabindex="0"></pre>
+<p id="export-scope" class="small" style="overflow-wrap:anywhere"></p><p id="export-meta" class="meta" role="status" aria-live="polite"></p><p id="export-checkpoint" class="small" style="overflow-wrap:anywhere" hidden></p><pre id="export-preview" tabindex="0"></pre>
 <div class="actions"><button id="export-save" type="button">Save reviewed JSON</button><button id="export-copy" type="button">Copy reviewed JSON</button><button id="export-cancel" type="button">Discard</button></div>
 </section>
 <section class="panel" id="events-panel" hidden>
@@ -161,11 +161,22 @@ ${REPAIR_REVIEW_PANEL}
   function clearJob(){jobEpoch++;if(jobTransfer)jobTransfer.abort();jobTransfer=null;activeJob=null;stepChoices=[];jobStepCoverage.hidden=true;jobStepCoverage.textContent="";delete jobStepCoverage.dataset.uiFormat;resetArtifactFilter();resetDownloads();jobPanel.hidden=true;jobOutput.textContent="";jobStatus.textContent="";delete jobStatus.dataset.uiText;delete jobStatus.dataset.uiFormat;jobSteps.replaceChildren();jobArtifacts.replaceChildren();jobControls(false);}
   var exportPanel=document.getElementById("export-panel");
   var exportPreview=document.getElementById("export-preview");
-  var exportController=null,exportMeta=document.getElementById("export-meta"),exportCheckpoint=document.getElementById("export-checkpoint");
-  function discardExport(){exportRequestId++;if(exportController)exportController.abort();exportController=null;pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";if(exportMeta){exportMeta.textContent="";delete exportMeta.dataset.uiFormat;}if(exportCheckpoint){exportCheckpoint.hidden=true;exportCheckpoint.textContent="";delete exportCheckpoint.dataset.uiFormat;}document.getElementById("export-profile").disabled=false;}
+  var exportController=null,exportMeta=document.getElementById("export-meta"),exportScope=document.getElementById("export-scope"),exportCheckpoint=document.getElementById("export-checkpoint");
+  function discardExport(){exportRequestId++;if(exportController)exportController.abort();exportController=null;pendingExport=null;exportPanel.hidden=true;exportPreview.textContent="";if(exportMeta){exportMeta.textContent="";delete exportMeta.dataset.uiFormat;}if(exportScope){exportScope.textContent="";delete exportScope.dataset.uiFormat;delete exportScope.dataset.uiText;}if(exportCheckpoint){exportCheckpoint.hidden=true;exportCheckpoint.textContent="";delete exportCheckpoint.dataset.uiFormat;}document.getElementById("export-profile").disabled=false;}
   function showReportPreview(result,p,c,run){
     pendingExport={serialized:result.serialized,project:p,connection:c,run:run||null,complete:result.complete,comparisonBaseline:result.comparisonBaseline||null};
     exportPreview.textContent=result.serialized;
+    if(exportScope){
+      // Present only the exact already-selected local context, not another lookup.
+      var scopeView={project:pendingExport.project,connection:pendingExport.connection,run:pendingExport.run,baseline:pendingExport.comparisonBaseline,comparison:result.profile==="comparison",sample:Number.isSafeInteger(result.runs)&&result.runs>=0};
+      uiFormat(exportScope,tr=>{
+        var known=value=>typeof value==="string"&&value.length?value:tr("Not available");
+        var text=tr("Report scope")+" · "+tr("Project")+": "+known(scopeView.project)+" · "+tr("CI connection")+": "+known(scopeView.connection);
+        if(scopeView.comparison)return text+" · "+tr("Baseline run")+": "+known(scopeView.baseline)+" · "+tr("Current run")+": "+known(scopeView.run);
+        if(typeof scopeView.run==="string"&&scopeView.run.length)return text+" · "+tr("Run")+": "+known(scopeView.run);
+        return text+" · "+tr(scopeView.run===null&&scopeView.sample?"Observed run sample (no single run)":"Run scope not specified.");
+      });
+    }
     if(exportMeta)uiFormat(exportMeta,tr=>{
       var profile={summary:"Summary — no logs",diagnostic:"Detailed — may contain private CI data",intelligent:"Intelligent — rule analysis and private CI details",compact:"Compact report",delta:"Report changes",comparison:"Comparison"}[result.profile]||"Report profile";
       var coverage=result.profile==="summary"?"Summary intentionally omits diagnostics.":result.complete?"Complete for the observed report scope.":"Coverage is incomplete.";
