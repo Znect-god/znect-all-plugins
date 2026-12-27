@@ -10,13 +10,13 @@ assert.ok(start>=0&&stop>start,'exact local-search boundaries exist');
 // No browser, clipboard, provider, connection, authentication or runtime code is executed.
 const helperStart=source.indexOf('   function displayedOutputMatchExcerpt(');
 const searchCode=(helperStart>=0?source.slice(helperStart,start):'')+source.slice(start,stop);
-const run=new Function('input','output','results','status','clearStatus','window',searchCode+'\nsearch();');
+const run=new Function('input','output','results','status','clearStatus','window','resetSearchPaging','setSearchPaging',searchCode+'\nsearch();');
 function search(input,value,hidden=false){
   const results={textContent:'old',hidden:false}, status={textContent:'old'};
   run({value:input},{textContent:value,closest:()=>hidden?{}:null},results,status,()=>{status.textContent='';},{
     bridgeSetUiText:(node,text)=>{node.textContent=text;},
     bridgeSetUiFormat:(node,format)=>{node.textContent=format(x=>x);}
-  });
+  },()=>{},()=>{});
   return {text:results.textContent,hidden:results.hidden,status:status.textContent};
 }
 function legacySnippet(line,q){

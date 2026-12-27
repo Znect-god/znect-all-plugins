@@ -54,6 +54,10 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Search only the displayed excerpt, not the complete provider log.": "Поиск только в показанном фрагменте, а не в полном журнале провайдера.",
   "Matching lines": "Совпадающие строки",
   "Showing first matches": "Показаны первые совпадения",
+  "Showing matches": "Показаны совпадения",
+  "Matching line range": "Диапазон совпадающих строк",
+  "Previous search matches": "Предыдущие совпадения",
+  "Next search matches": "Следующие совпадения",
   "Displayed output is too large for local search.": "Показанный вывод слишком велик для локального поиска.",
   "Copy displayed output": "Копировать показанный вывод",
   "Displayed output copied. Nothing has been sent to an AI.": "Показанный вывод скопирован. Данные не отправлялись ИИ.",
@@ -1241,6 +1245,13 @@ const browser=String.raw`
    var note=document.createElement("p");note.className="small";window.bridgeSetUiText(note,"Search only the displayed excerpt, not the complete provider log.");
    var status=document.createElement("p");status.id=id+"-search-status";status.className="small";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
    var results=document.createElement("pre");results.id=id+"-matches";results.tabIndex=0;results.hidden=true;
+   // Native paging of the already displayed text only. Retain no raw log or full match list.
+   var searchPages=document.createElement("div");searchPages.className="actions";searchPages.id=id+"-search-pages";searchPages.hidden=true;
+   var searchPrev=document.createElement("button"),searchNext=document.createElement("button"),searchRange=document.createElement("p");
+   searchPrev.id=id+"-search-prev";searchPrev.type="button";searchPrev.disabled=true;searchPrev.setAttribute("aria-controls",results.id);window.bridgeSetUiText(searchPrev,"Previous search matches");
+   searchNext.id=id+"-search-next";searchNext.type="button";searchNext.disabled=true;searchNext.setAttribute("aria-controls",results.id);window.bridgeSetUiText(searchNext,"Next search matches");
+   searchRange.id=id+"-search-range";searchRange.className="small";searchRange.setAttribute("role","status");searchRange.setAttribute("aria-live","polite");
+   searchPages.append(searchPrev,searchRange,searchNext);
    var linePanel=null,lineInput=null,lineShow=null,lineStatus=null,lineResult=null;
    if(id==="job-output"){
     linePanel=document.createElement("details");linePanel.id=id+"-line-navigation";
@@ -1257,12 +1268,24 @@ const browser=String.raw`
     lineResult=document.createElement("pre");lineResult.id=id+"-line-window";lineResult.tabIndex=0;lineResult.hidden=true;
     linePanel.append(lineSummary,lineActions,lineNote,lineStatus,lineResult);
    }
-   box.append(actions,note,status,results);if(linePanel)box.appendChild(linePanel);output.before(box);
-   var generation=0;
+   box.append(actions,note,status,searchPages,results);if(linePanel)box.appendChild(linePanel);output.before(box);
+   var generation=0,searchPageState=null;
    function clearStatus(){status.textContent="";delete status.dataset.uiText;delete status.dataset.uiFormat;formats.delete(status);}
    function canCopy(){
     var report=id==="gha-output"?document.getElementById("gha-analysis"):null;
     return !!output.textContent&&!output.closest("[hidden]")&&(!report||report.hidden);
+   }
+   function resetSearchPaging(){
+    searchPageState=null;searchPages.hidden=true;searchPrev.disabled=true;searchNext.disabled=true;
+    searchRange.textContent="";delete searchRange.dataset.uiText;delete searchRange.dataset.uiFormat;formats.delete(searchRange);
+   }
+   function setSearchPaging(count,offset,q){
+    resetSearchPaging();
+    if(count<=100||!canCopy())return;
+    searchPageState={generation:generation,query:q,count:count,offset:offset};
+    searchPages.hidden=false;searchPrev.disabled=offset===0;searchNext.disabled=offset+100>=count;
+    var first=offset+1,last=Math.min(offset+100,count);
+    window.bridgeSetUiFormat(searchRange,tr=>tr("Matching line range")+": "+first+"–"+last+" / "+count);
    }
    // Separate local line context, never a provider coordinate or a new read.
    function clearLinePreview(resetInput){
@@ -1302,7 +1325,7 @@ const browser=String.raw`
     window.bridgeSetUiFormat(lineStatus,tr=>tr("Displayed lines")+": "+first+"–"+last+" / "+total+" · "+tr("Selected displayed line")+": "+target);
    }
    function refresh(){
-    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearLinePreview(true);
+    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();resetSearchPaging();clearLinePreview(true);
     box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();
    }
    // The matching coordinate belongs to the whole lowercased line, not its source.
@@ -1327,23 +1350,49 @@ const browser=String.raw`
     if(splitsPair(end))end++;
     return (start?"…":"")+line.slice(start,end)+(end<line.length?"…":"");
    }
-   function search(){
-    clearStatus();results.textContent="";results.hidden=true;
-    var q=input.value.slice(0,160).toLowerCase(),value=output.textContent||"";
-    if(!q||!value||output.closest("[hidden]"))return;
-    if(value.length>600000){window.bridgeSetUiText(status,"Displayed output is too large for local search.");return;}
+   function displayedOutputMatches(value,q,offset){
     var lines=value.split("\n"),count=0,matches=[];
     for(var i=0;i<lines.length;i++){
      var line=lines[i],folded=line.toLowerCase(),at=folded.indexOf(q);if(at<0)continue;
-     count++;
-     if(matches.length<100){
+     if(count>=offset&&matches.length<100){
       matches.push(String(i+1)+": "+displayedOutputMatchExcerpt(line,folded,at,q.length));
      }
+     count++;
     }
+    return {count:count,matches:matches};
+   }
+   function renderSearchPage(view,offset){
+    var count=view.count,matches=view.matches;
     results.textContent=matches.join("\n");results.hidden=matches.length===0;
-    window.bridgeSetUiFormat(status,function(tr){return tr("Matching lines")+": "+count+(count>matches.length?" · "+tr("Showing first matches")+": "+matches.length:"");});
+    window.bridgeSetUiFormat(status,function(tr){
+     return tr("Matching lines")+": "+count+(offset>0?" · "+tr("Showing matches")+": "+(offset+1)+"–"+(offset+matches.length):count>matches.length?" · "+tr("Showing first matches")+": "+matches.length:"");
+    });
+   }
+   function search(){
+    resetSearchPaging();clearStatus();results.textContent="";results.hidden=true;
+    var q=input.value.slice(0,160).toLowerCase(),value=output.textContent||"";
+    if(!q||!value||output.closest("[hidden]"))return;
+    if(value.length>600000){window.bridgeSetUiText(status,"Displayed output is too large for local search.");return;}
+    var view=displayedOutputMatches(value,q,0);
+    renderSearchPage(view,0);setSearchPaging(view.count,0,q);
+   }
+   function selectSearchPage(direction){
+    var prior=searchPageState;if(!prior)return;
+    var q=input.value.slice(0,160).toLowerCase(),value=output.textContent||"";
+    if(prior.generation!==generation||q!==prior.query||!canCopy()||value.length>600000){
+     resetSearchPaging();clearStatus();results.textContent="";results.hidden=true;return;
+    }
+    var offset=prior.offset+direction*100;
+    if(offset<0||offset>=prior.count)return;
+    var view=displayedOutputMatches(value,q,offset);
+    if(view.count!==prior.count||!view.matches.length){
+     resetSearchPaging();clearStatus();results.textContent="";results.hidden=true;return;
+    }
+    renderSearchPage(view,offset);setSearchPaging(view.count,offset,q);
    }
    input.addEventListener("input",search);
+   searchPrev.addEventListener("click",function(){selectSearchPage(-1);});
+   searchNext.addEventListener("click",function(){selectSearchPage(1);});
    if(linePanel){
     lineInput.addEventListener("input",function(){clearLinePreview(false);});
     lineShow.addEventListener("click",showLineWindow);
@@ -1356,8 +1405,8 @@ const browser=String.raw`
     try{await navigator.clipboard.writeText(value);if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Displayed output copied. Nothing has been sent to an AI.");}
     catch{if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Clipboard access is unavailable in this browser.");}
    });
-   new MutationObserver(refresh).observe(output,{childList:true,characterData:true,subtree:true});
-   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearLinePreview(true);box.hidden=true;});
+   new MutationObserver(refresh).observe(output,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();resetSearchPaging();clearLinePreview(true);box.hidden=true;});
    refresh();
   });
  }
