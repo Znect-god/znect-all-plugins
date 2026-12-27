@@ -271,6 +271,7 @@ ${REPAIR_REVIEW_PANEL}
       var data=centerObservations.get(row.key),group=data?.group||"unchecked",line=element("div","run"),main=element("div","run-main");
       main.appendChild(element("div","run-title",row.name));
       main.appendChild(element("div","meta",row.provider+" · "+row.connection));
+      main.appendChild(formatted("p","meta",tr=>tr("Project ID")+": "+row.project));
       main.appendChild(uiElement("p","status",row.provider==="github-actions"?"Open GitHub Actions connection to inspect its history.":labels[group]));
       if(data){
         main.appendChild(formatted("p","meta",tr=>tr("Checked at")+": "+new Date(data.checked).toLocaleString()));
@@ -514,7 +515,7 @@ ${REPAIR_REVIEW_PANEL}
       });
       projectSelect.replaceChildren();
       registeredProjects.forEach(function(project){
-        var option=element("option","",project.name);
+        var option=element("option","",projectIdentityLabel(project.id,project.name));
         option.value=project.id;
         projectSelect.appendChild(option);
       });

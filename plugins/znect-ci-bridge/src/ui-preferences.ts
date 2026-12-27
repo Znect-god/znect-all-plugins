@@ -329,6 +329,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Report bytes verified. Browser download requested; completion is not confirmed. Review report identity and coverage before sharing.": "Байты отчёта проверены. Загрузка браузером запрошена; завершение не подтверждено. Проверьте идентичность и охват отчёта перед передачей.",
   "Full report verification failed. No complete file was saved.": "Проверка отчёта не пройдена. Полный файл не сохранён.",
   "Project": "Проект",
+  "Project ID": "ID проекта",
   "Select Znect project": "Выберите проект Znect",
   "CI connection": "Подключение CI",
   "Select CircleCI connection": "Выберите подключение CircleCI",
@@ -1214,7 +1215,8 @@ const browser=String.raw`
     var rows=[];
     if(scopePanel&&!scopePanel.hidden&&projectSelect?.value&&connectionSelect?.value){
      var name=projectSelect.options[projectSelect.selectedIndex]?.textContent||projectSelect.value;
-     rows.push("CircleCI · "+name.slice(0,200)+" · "+connectionSelect.value.slice(0,100));
+     // The existing admitted label fits project ID (63), separator (3), and name (160).
+     rows.push("CircleCI · "+name.slice(0,226)+" · "+connectionSelect.value.slice(0,100));
     }
     if(ghaBrowser&&!ghaBrowser.hidden&&githubScope?.textContent)rows.push("GitHub Actions · "+githubScope.textContent.slice(0,300));
     var fingerprint=JSON.stringify(rows);
@@ -1465,6 +1467,10 @@ function pipelineObservation(value){
 
 export const PROJECT_CENTER_HELPER=String.raw`
 
+// Existing admitted project identity first, so bounded display labels keep it.
+function projectIdentityLabel(id,name){
+ return typeof id==="string"&&id?(typeof name==="string"&&name&&name!==id?id+" · "+name:id):typeof name==="string"?name:"";
+}
 function centerRows(projects,includeGithub=false){
  var rows=[],seen=new Set();
  for(var p of projects){

@@ -118,6 +118,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     function lineOf(parent,tag,format){var n=element(tag);n.className="meta";if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,format);else n.textContent=format(x=>x);parent.appendChild(n);return n;}
     for(const row of view.rows){
       const data=catalogObservations.get(row.key);var line=element("div");line.className="run";var main=element("div");main.className="run-main";var name=element("div",row.name);name.className="run-title";var meta=element("div",row.provider+" · "+row.connection);meta.className="meta";main.appendChild(name);main.appendChild(meta);
+      lineOf(main,"p",tr=>tr("Project ID")+": "+row.project);
       lineOf(main,"p",tr=>tr(row.provider==="github-actions"?"Open GitHub Actions connection to inspect its history.":labels[data?.group||"unchecked"]));
       if(data){
         lineOf(main,"p",tr=>tr("Checked at")+": "+new Date(data.checked).toLocaleString());
@@ -399,7 +400,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       }
       if(githubCatalog||projects.length){catalog=centerRows(data.projects,githubCatalog);verifiedAccess=true;get("mcp-project-center").hidden=false;var gh=get("mcp-center-provider").querySelector?.('option[value="github-actions"]');if(gh)gh.hidden=!githubCatalog;renderCatalog();}
       if(!projects.length){if(githubCatalog){status("mcp-message","MCP access verified. Select a GitHub Actions connection.","good");return;}throw Error("No registered project has a CircleCI connection.");}
-      projects.forEach(function(p){var option=element("option",p.name||p.id);option.value=p.id;project.appendChild(option);});if(preferredScope&&projects.some(p=>p.id===preferredScope.project))project.value=preferredScope.project;chooseConnections();if(preferredScope&&Array.from(connection.options||[]).some(o=>o.value===preferredScope.connection))connection.value=preferredScope.connection;preferredScope=null;verifiedAccess=true;
+      projects.forEach(function(p){var option=element("option",projectIdentityLabel(p.id,p.name));option.value=p.id;project.appendChild(option);});if(preferredScope&&projects.some(p=>p.id===preferredScope.project))project.value=preferredScope.project;chooseConnections();if(preferredScope&&Array.from(connection.options||[]).some(o=>o.value===preferredScope.connection))connection.value=preferredScope.connection;preferredScope=null;verifiedAccess=true;
       get("mcp-runs-panel").hidden=false;status("mcp-message","MCP access verified. AI client authorization is separate.","good");
       try{await fetchRuns(signal,current);}catch(error){if(current())status("mcp-runs-status",controllerMessage(error,signal),"error");}
     },"mcp-message");
