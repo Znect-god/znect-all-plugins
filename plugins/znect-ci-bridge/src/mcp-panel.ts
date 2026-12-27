@@ -308,6 +308,24 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function fillChoices(id,choices,label){var select=get(id);select.replaceChildren();choices.forEach(function(item,index){var option=element("option");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(option,function(){return label(item);});else option.textContent=label(item);option.value=String(index);select.appendChild(option);});}
   function openJob(id,name){if(active||(!token&&!sessionActive)||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;get("mcp-job-name").textContent=name;get("mcp-job-panel").hidden=false;var task=loadJob("details");var version=epoch,run=selectedRun;if(task)task.then(function(){scrollToDetails(get("mcp-job-panel"),version,run,id);});}
+  function mcpJobTextReceipt(operation,data){
+    // Only the already-returned text field is counted; the raw response is not modified.
+    var field=operation==="logs"?"output":operation==="tests"?"results":operation==="artifact"?"content":null;
+    if(field===null)return null;
+    var value=data[field],bytes=null;
+    if(typeof value==="string"){
+      bytes=0;
+      for(const character of value){var cp=character.codePointAt(0);bytes+=cp<=0x7f?1:cp<=0x7ff?2:cp<=0xffff?3:4;}
+    }
+    return {kind:operation==="logs"?"Log text":operation==="tests"?"Test report text":"Artifact text",bytes:bytes,
+      partial:data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||data.network_budget?.limit_reached===true};
+  }
+  function mcpJobTextReceiptLabel(receipt,tr){
+    return (receipt.partial?tr("Partial response — some data may be missing.")+" · ":"")+tr(receipt.kind)+": "+
+      (receipt.bytes===null?tr("No text field returned; response metadata displayed."):
+        tr(receipt.bytes===0?"The returned text is empty; no conclusion about provider records.":"Returned text displayed")+" · "+tr("Displayed text (UTF-8 bytes)")+": "+receipt.bytes)+
+      " · "+tr("Provider-original completeness not independently verified.");
+  }
   function loadJob(operation,choice){
     if(active||!selectedJob||(!token&&!sessionActive))return;
     var id=selectedJob,selected=scope(),names={details:"get_job_details",logs:"get_job_logs",tests:"get_job_test_results",artifacts:"list_job_artifacts",artifact:"get_job_artifact"};
@@ -334,7 +352,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
       if(operation==="artifacts"){if(pageArgs){try{artifactPage=validateArtifactCatalogPage(data,pageArgs,priorPage);}catch{throw Error("Artifact catalog changed or invalid. Reload artifacts.");}}artifactChoices=jobArtifactInventory(data);if(artifactFilter){artifactFilter.hidden=false;refreshArtifactFilter();}}
       var text=operation==="logs"?data.output:operation==="tests"?data.results:operation==="artifact"?data.content:undefined;
       get("mcp-job-output").textContent=typeof text==="string"?text:JSON.stringify(data,null,2);artifactReadPreview=operation==="artifact";
-      status("mcp-job-status",data.truncated===true||data.response_truncated===true||data.network_budget?.limit_reached===true||data.network_budget?.upstream_rate_limited===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
+      var textReceipt=mcpJobTextReceipt(operation,data);
+      if(textReceipt){
+        var receiptStatus=get("mcp-job-status");receiptStatus.className="status";
+        artifactFormatText(receiptStatus,tr=>mcpJobTextReceiptLabel(textReceipt,tr));
+      }else status("mcp-job-status",data.truncated===true||data.response_truncated===true||data.network_budget?.limit_reached===true||data.network_budget?.upstream_rate_limited===true||(operation==="artifacts"&&artifactPage&&!artifactPage.provider_pagination_verified)?"Partial response — some data may be missing.":"Job data loaded.");
     },"mcp-job-status");
   }
   get("mcp-job-close").addEventListener("click",function(){invalidate();clearJob();});
