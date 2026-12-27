@@ -9,6 +9,7 @@
 
 @media(prefers-color-scheme:light){button{background:#fffaf0;border-color:#9b7839}button:hover{background:#f4e7c8}#generate{background:#e9c66c;background-image:linear-gradient(180deg,#f3d993,#e9c66c);border-color:#795000;font-weight:650}fieldset{background:#fffcf4;border-color:#d6c5a1}details{background:#fffcf4;border:1px solid #d6c5a1;border-radius:12px;padding:12px}summary{cursor:pointer;font-weight:600}}
 *{box-sizing:border-box}fieldset{min-width:0}button,input,select{min-height:44px}button{max-width:100%}textarea{line-height:1.5}h1{letter-spacing:-.04em}
+fieldset[aria-invalid="true"]{outline:2px solid currentColor;outline-offset:2px;border-style:dashed}
 </style></head><body>
 <h1>Znect CI Bridge<br><span data-l10n="Setup Wizard">Setup Wizard</span></h1><label><span data-l10n="Language">Language</span><select id="wizard-language"><option value="en">English</option><option value="ru">Русский</option></select></label>
 <p><span data-l10n="Offline configuration. No tokens, network requests or automatic deployment.">Offline configuration. No tokens, network requests or automatic deployment.</span></p>
@@ -138,14 +139,41 @@ const Setup = (() => {
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const words={"Setup Wizard":"Мастер настройки","Offline configuration. No tokens, network requests or automatic deployment.":"Автономная настройка. Без токенов, сетевых запросов и автоматического развёртывания.","Local draft only.":"Только локальный черновик.","No automatic changes to your Worker. For an existing instance, first import the complete original registry (not secrets or environment map).":"Worker автоматически не изменяется. Для действующего экземпляра сначала импортируйте полный исходный реестр, а не секреты или карту переменных.","Import existing registry":"Импорт реестра","Complete registry JSON":"Полный JSON реестра","Validate & import":"Проверить и импортировать","Save original":"Сохранить оригинал","Complex entries are preserved and locked; existing IDs cannot be changed here.":"Сложные записи сохраняются без изменений; существующие ID нельзя изменить.","Runtime":"Режим","Standard — browser":"Без MCP — браузер","Combined — REST + MCP":"Совмещённый — REST + MCP","+ Project":"+ Проект","Validate & generate":"Проверить и создать","Change summary":"Изменения","Registry JSON":"JSON реестра","Save JSON":"Сохранить JSON","Environment variables (JSON map: copy each value separately)":"Переменные окружения (копируйте каждое значение отдельно)","Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge.":"Прочитайте START_HERE.md и SETUP_WIZARD.md из проверенного комплекта. Мастер проверяет только формат; подключение нужно проверить в собственном развёрнутом мосте.","Display name":"Название проекта","Project ID":"ID проекта","GitHub owner/repository":"Владелец/репозиторий GitHub","Exact CircleCI project slug":"Точный идентификатор проекта CircleCI","Connection ID":"ID подключения","Project":"Проект","Preserved complex entry.":"Сложная запись сохранена без изменений.","Remove":"Удалить","Remove project from local draft?":"Удалить проект из локального черновика?","Replace current LOCAL draft with imported registry?":"Заменить текущий локальный черновик импортированным реестром?","Imported projects:":"Импортировано проектов:","Review all IDs and stale registry fragments before applying.":"Проверьте все ID и устаревшие фрагменты реестра перед применением.","Syntax OK; live access not tested.":"Формат корректен; доступ не проверен.","Export modified registry only? No Worker changes.":"Сохранить изменённый реестр без изменения Worker?","Invalid or unsupported registry.":"Некорректный или неподдерживаемый реестр.","Invalid project fields:":"Ошибка в полях проекта:","Enter 1–200 projects.":"Укажите 1–200 проектов.","Registry exceeds 64 KiB.":"Реестр больше 64 КиБ.","Registry cannot fit 16 fragments.":"Реестр не помещается в 16 фрагментов.","Invalid input. Check registry and project fields.":"Некорректные данные. Проверьте реестр и поля проектов.","Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8.":"Node.js: задайте CIRCLECI_TOKEN в доверенной среде; MCP_ACCESS_TOKEN для HTTP. См. START_HERE.md, раздел 8.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets. Set generated registry as Text. Use START_HERE.md section 7.":"Cloudflare: задайте CIRCLECI_TOKEN и WEB_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 7.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets, plus separate MCP_ACCESS_TOKEN. Set generated registry as Text. Use START_HERE.md section 6.":"Cloudflare: задайте CIRCLECI_TOKEN, WEB_ACCESS_TOKEN и отдельный MCP_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 6.","Language":"Язык"};
+const words={"Setup Wizard":"Мастер настройки","Offline configuration. No tokens, network requests or automatic deployment.":"Автономная настройка. Без токенов, сетевых запросов и автоматического развёртывания.","Local draft only.":"Только локальный черновик.","No automatic changes to your Worker. For an existing instance, first import the complete original registry (not secrets or environment map).":"Worker автоматически не изменяется. Для действующего экземпляра сначала импортируйте полный исходный реестр, а не секреты или карту переменных.","Import existing registry":"Импорт реестра","Complete registry JSON":"Полный JSON реестра","Validate & import":"Проверить и импортировать","Save original":"Сохранить оригинал","Complex entries are preserved and locked; existing IDs cannot be changed here.":"Сложные записи сохраняются без изменений; существующие ID нельзя изменить.","Runtime":"Режим","Standard — browser":"Без MCP — браузер","Combined — REST + MCP":"Совмещённый — REST + MCP","+ Project":"+ Проект","Validate & generate":"Проверить и создать","Change summary":"Изменения","Registry JSON":"JSON реестра","Save JSON":"Сохранить JSON","Environment variables (JSON map: copy each value separately)":"Переменные окружения (копируйте каждое значение отдельно)","Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge.":"Прочитайте START_HERE.md и SETUP_WIZARD.md из проверенного комплекта. Мастер проверяет только формат; подключение нужно проверить в собственном развёрнутом мосте.","Display name":"Название проекта","Project ID":"ID проекта","GitHub owner/repository":"Владелец/репозиторий GitHub","Exact CircleCI project slug":"Точный идентификатор проекта CircleCI","Connection ID":"ID подключения","Project":"Проект","Preserved complex entry.":"Сложная запись сохранена без изменений.","Remove":"Удалить","Remove project from local draft?":"Удалить проект из локального черновика?","Replace current LOCAL draft with imported registry?":"Заменить текущий локальный черновик импортированным реестром?","Imported projects:":"Импортировано проектов:","Review all IDs and stale registry fragments before applying.":"Проверьте все ID и устаревшие фрагменты реестра перед применением.","Syntax OK; live access not tested.":"Формат корректен; доступ не проверен.","Export modified registry only? No Worker changes.":"Сохранить изменённый реестр без изменения Worker?","Invalid or unsupported registry.":"Некорректный или неподдерживаемый реестр.","Invalid project fields:":"Ошибка в полях проекта:","Invalid project fields. Check the local draft.":"Ошибка в полях проекта. Проверьте локальный черновик.","Enter 1–200 projects.":"Укажите 1–200 проектов.","Registry exceeds 64 KiB.":"Реестр больше 64 КиБ.","Registry cannot fit 16 fragments.":"Реестр не помещается в 16 фрагментов.","Invalid input. Check registry and project fields.":"Некорректные данные. Проверьте реестр и поля проектов.","Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8.":"Node.js: задайте CIRCLECI_TOKEN в доверенной среде; MCP_ACCESS_TOKEN для HTTP. См. START_HERE.md, раздел 8.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets. Set generated registry as Text. Use START_HERE.md section 7.":"Cloudflare: задайте CIRCLECI_TOKEN и WEB_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 7.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets, plus separate MCP_ACCESS_TOKEN. Set generated registry as Text. Use START_HERE.md section 6.":"Cloudflare: задайте CIRCLECI_TOKEN, WEB_ACCESS_TOKEN и отдельный MCP_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 6.","Language":"Язык"};
 const language=$("wizard-language");
 const languageKey="znect-ci-bridge.language";
 function tr(key){return language.value==="ru"&&Object.hasOwn(words,key)?words[key]:key;}
 const formats=new WeakMap();
 function format(node,render){node.dataset.l10nFormat="1";formats.set(node,render);node.textContent=render();}
 function mark(node,key){node.dataset.l10n=key;node.textContent=tr(key);return node;}
-function localizedError(e){const key=e?.message||"";const match=/^Invalid project fields: (\d+)$/.exec(key);if(match){format($("status"),()=>tr("Invalid project fields:")+" "+match[1]);return;}format($("status"),()=>tr(Object.hasOwn(words,key)?key:"Invalid input. Check registry and project fields."));}
+// Local UI mapping only: the existing core validates edits by editable-row
+// ordinal, additions by retained-project ordinal, not by displayed legend.
+let invalidProjectGroup=null;
+function clearInvalidProject(){
+  if(invalidProjectGroup){invalidProjectGroup.removeAttribute("aria-invalid");invalidProjectGroup.removeAttribute("aria-describedby");invalidProjectGroup=null;}
+}
+function visibleInvalidProject(rows,ordinal,editing){
+  if(!Array.isArray(rows)||!Number.isSafeInteger(ordinal)||ordinal<1||ordinal>rows.length)return null;
+  const direct=rows.filter(g=>g.querySelector("input"));
+  if(!editing)return direct[ordinal-1]||null;
+  const edits=direct.filter(g=>g.dataset.original);
+  if(ordinal<=edits.length)return edits[ordinal-1];
+  const retained=rows.filter(g=>g.dataset.original).length;
+  if(ordinal<=retained)return null;
+  return direct.filter(g=>!g.dataset.original)[ordinal-retained-1]||null;
+}
+function localizedError(e,displayRows=null,editing=false){
+  clearInvalidProject();
+  const key=e?.message||"",match=/^Invalid project fields: (\d+)$/.exec(key);
+  if(match){
+    const group=visibleInvalidProject(displayRows,Number(match[1]),editing);
+    if(!group){format($("status"),()=>tr("Invalid project fields. Check the local draft."));return;}
+    invalidProjectGroup=group;group.setAttribute("aria-invalid","true");group.setAttribute("aria-describedby","status");
+    const displayedIndex=displayRows.indexOf(group)+1;
+    format($("status"),()=>tr("Invalid project fields:")+" "+displayedIndex);return;
+  }
+  format($("status"),()=>tr(Object.hasOwn(words,key)?key:"Invalid input. Check registry and project fields."));
+}
 function applyLanguage(){document.documentElement.lang=language.value;document.querySelectorAll("[data-l10n]").forEach(n=>n.textContent=tr(n.dataset.l10n));document.querySelectorAll("[data-l10n-format]").forEach(n=>{const render=formats.get(n);if(render)n.textContent=render();});mode();if(result&&original)showChanges();}
 function readLanguage(){try{const v=localStorage.getItem(languageKey);if(["en","ru"].includes(v))language.value=v;}catch{}}
 language.value=(navigator.language||"en").toLowerCase().startsWith("ru")?"ru":"en";readLanguage();
@@ -154,7 +182,7 @@ window.addEventListener("storage",e=>{if(e.key===languageKey){readLanguage();app
 const fields=[["name","Display name","My App"],["id","Project ID","my-app"],["repository","GitHub owner/repository","example-org/my-app"],["projectSlug","Exact CircleCI project slug","gh/example-org/my-app"],["connectionId","Connection ID","circleci-app"]];
 let result=null, original=null, originalRaw=null;
 const removed=new Set();
-function invalidate(){result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
+function invalidate(){clearInvalidProject();result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
 function appendProjectGroup(group,legend,project){
   $("projects").append(group);
   const suffix=project?" — "+project.name+" ("+project.id+")":"";
@@ -216,14 +244,15 @@ $("backup").addEventListener("click",()=>{if(originalRaw!==null)downloadJson(ori
 function showChanges(){const c=result.changes;$("changes").value=JSON.stringify({added:c.added,edited:c.edited,removed:c.removed,project_count:JSON.parse(result.json).projects.length},null,2)+"\n"+tr("Review all IDs and stale registry fragments before applying.");}
 $("generate").addEventListener("click",()=>{
   invalidate();
+  const displayRows=[...$("projects").children];
   try{
-    const groups=[...$("projects").children].filter(g=>g.querySelector("input"));
+    const groups=displayRows.filter(g=>g.querySelector("input"));
     const row=g=>Object.fromEntries([...g.querySelectorAll("input")].map(x=>[x.dataset.field,x.value.trim()]));
     result=original?Setup.editRegistry(original,groups.filter(g=>g.dataset.original).map(row),groups.filter(g=>!g.dataset.original).map(row),[...removed]):Setup.generate(groups.map(row));
     if(original)showChanges();
     $("registry").value=result.json;$("variables").value=JSON.stringify(result.variables,null,2);$("download").disabled=false;
     format($("status"),()=>tr("Syntax OK; live access not tested."));
-  }catch(e){localizedError(e);}
+  }catch(e){localizedError(e,displayRows,!!original);}
 });
 $("download").addEventListener("click",()=>{
   if(!result)return;
