@@ -288,7 +288,17 @@ export const MCP_PANEL_SCRIPT=String.raw`
       for(var job of jobs){
         if(!validJobId(job?.id)||seen.has(job.id)||job.projectId!==project.value||job.workflowId!==(entry.workflow?.id||entry.workflow_id)|| (job.runId!==undefined&&job.runId!==selectedRun))continue;
         seen.add(job.id);
-        var row=element("div");row.className="job";row.appendChild(element("span",job.name||job.id));
+        // Only presentation of the already admitted job; filtering and click coordinates are unchanged.
+        var row=element("div");row.className="job";var main=element("div");main.className="run-main";
+        var title=element("div",job.name||job.id);title.className="run-title";main.appendChild(title);
+        const workflowId=entry.workflow?.id||entry.workflow_id,workflowName=entry.workflow?.name;
+        const name=typeof workflowName==="string"&&workflowName.trim()?workflowName:null,wid=typeof workflowId==="string"&&workflowId?workflowId:null;
+        var workflowLine=formatLine(main,"p",tr=>tr("Workflow")+": "+(name?name+(wid&&wid!==name?" · "+wid:""):wid||tr("Not available")));
+        workflowLine.className="meta";workflowLine.style.overflowWrap="anywhere";
+        const statusKey=typeof job.status==="string"&&job.status.trim()?job.status:"unknown",shownJobId=job.id;
+        var jobLine=formatLine(main,"p",tr=>tr("Job ID")+": "+shownJobId+" · "+tr("Observed job status")+": "+tr(statusKey));
+        jobLine.className="meta";jobLine.style.overflowWrap="anywhere";
+        row.appendChild(main);
         var button=element("button");button.type="button";if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Job details");else button.textContent="Job details";
         (function(id,name){button.addEventListener("click",function(){openJob(id,name);});})(job.id,job.name||job.id);
         row.appendChild(button);box.appendChild(row);

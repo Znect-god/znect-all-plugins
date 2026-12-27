@@ -36,6 +36,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Download not confirmed": "Загрузка не подтверждена",
   "Unknown": "Неизвестно",
   "Job": "Задание",
+  "Job ID": "ID задания",
+  "Observed job status": "Наблюдаемый статус задания",
   "Selected connections": "Выбранные подключения",
   "No project selected in a verified catalog.": "В проверенном каталоге проект не выбран.",
   "Catalog access only; provider reads and external AI client are checked separately.": "Только доступ к каталогу; чтение данных провайдера и внешний ИИ проверяются отдельно.",
