@@ -35,7 +35,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <p class="small">Only the visible page is checked on demand. No background polling.</p>
 <p id="center-github-hint" class="small" hidden>GitHub Actions history is checked in its own panel.</p><label for="center-search">Search projects</label><input id="center-search" type="search" maxlength="160" placeholder="Search by project or connection">
 <div class="actions"><label for="center-provider">Provider filter</label><select id="center-provider"><option value="all">All providers</option><option value="circleci">CircleCI</option><option value="github-actions" hidden>GitHub Actions</option></select>
-<label for="center-status-filter">Status filter</label><select id="center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
+<label for="center-status-filter">Status filter</label><select id="center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="tied">Latest date tied in sample</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
 <label for="center-sort">Sort projects</label><select id="center-sort"><option value="name">Project name (A–Z)</option><option value="checked">Last observation first</option><option value="status">Status group</option></select></div>
 <div class="actions"><button id="center-refresh" type="button">Check visible CircleCI connections</button><button id="center-prev" type="button">Previous page</button><button id="center-next" type="button">Next page</button></div>
 <p id="center-page" class="meta"></p><p id="center-message" role="status" aria-live="polite"></p><div id="center-rows"></div></details>
@@ -245,7 +245,7 @@ ${REPAIR_REVIEW_PANEL}
   function centerView(){
     var query=centerNode("search").value.trim().toLowerCase(),provider=centerNode("provider").value||"all",filter=centerNode("status-filter").value||"all",sort=centerNode("sort").value||"name";
     var group=function(row){return centerObservations.get(row.key)?.group||"unchecked";};
-    var order=["failed","other","success","undated","unavailable","unchecked"];
+    var order=["failed","other","success","tied","undated","unavailable","unchecked"];
     var rows=centerCatalog.filter(function(row){return (!query||[row.name,row.project,row.connection].some(v=>v.toLowerCase().includes(query)))&&(provider==="all"||provider===row.provider)&&(filter==="all"||group(row)===filter);});
     rows.sort(function(a,b){var name=a.name.localeCompare(b.name)||a.key.localeCompare(b.key);return sort==="checked"?((centerObservations.get(b.key)?.checked||0)-(centerObservations.get(a.key)?.checked||0)||name):sort==="status"?order.indexOf(group(a))-order.indexOf(group(b))||name:name;});
     var pages=Math.max(1,Math.ceil(rows.length/5));centerPage=Math.max(0,Math.min(centerPage,pages-1));
@@ -266,7 +266,7 @@ ${REPAIR_REVIEW_PANEL}
     centerNode("prev").disabled=centerPage===0;centerNode("next").disabled=centerPage+1>=view.pages;centerNode("refresh").disabled=centerBusy||!verifiedAccess||!view.rows.some(row=>row.provider==="circleci");
     uiFormat(centerNode("page"),function(tr){return tr("Page")+" "+(centerPage+1)+"/"+view.pages+" · "+tr("Connections")+": "+view.count;});
     if(!view.rows.length){list.appendChild(uiElement("p","meta","No matching connections."));return;}
-    var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",undated:"No dated run in sample",unavailable:"History unavailable"};
+    var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",tied:"Multiple runs share the latest observed date; no single latest run is confirmed.",undated:"No dated run in sample",unavailable:"History unavailable"};
     view.rows.forEach(function(row){
       var data=centerObservations.get(row.key),group=data?.group||"unchecked",line=element("div","run"),main=element("div","run-main");
       main.appendChild(element("div","run-title",row.name));

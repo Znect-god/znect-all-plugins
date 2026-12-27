@@ -245,6 +245,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Observed other status": "Другой наблюдаемый статус",
   "Not checked": "Не проверено",
   "No dated run in sample": "Нет запуска с датой в выборке",
+  "Latest date tied in sample": "В выборке совпадает самая свежая дата",
+  "Multiple runs share the latest observed date; no single latest run is confirmed.": "У нескольких запусков совпадает самая свежая наблюдаемая дата; единственный последний запуск не подтверждён.",
   "History unavailable": "История недоступна",
   "Sort projects": "Сортировка проектов",
   "Project name (A–Z)": "Название проекта (А–Я)",
@@ -1401,7 +1403,7 @@ function centerHistory(data,row){
  }
  var dated=runs.filter(function(r){return r.at!==null;}).sort(function(a,b){return b.at-a.at;});
  var latest=dated.length&&!(dated.length>1&&dated[0].at===dated[1].at)?dated[0]:null;
- var group=!latest?"undated":latest.phase==="ended"&&latest.status==="success"?"success":latest.phase==="ended"&&["failed","failure"].includes(latest.status)?"failed":"other";
+ var group=!latest?(dated.length?"tied":"undated"):latest.phase==="ended"&&latest.status==="success"?"success":latest.phase==="ended"&&["failed","failure"].includes(latest.status)?"failed":"other";
  return {group:group,latest:latest,runs:runs,observed:runs.length};
 }
 `;

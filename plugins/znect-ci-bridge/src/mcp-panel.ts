@@ -25,7 +25,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <details class="panel" id="mcp-project-center" hidden><summary>Project center</summary>
 <label for="mcp-center-search">Search projects</label><input id="mcp-center-search" type="search" maxlength="160" placeholder="Search by project or connection" autocomplete="off">
 <div class="actions"><label for="mcp-center-provider">Provider filter</label><select id="mcp-center-provider"><option value="all">All providers</option><option value="circleci">CircleCI</option><option value="github-actions" hidden>GitHub Actions</option></select>
-<label for="mcp-center-status-filter">Status filter</label><select id="mcp-center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
+<label for="mcp-center-status-filter">Status filter</label><select id="mcp-center-status-filter"><option value="all">All statuses</option><option value="unchecked">Not checked</option><option value="success">Observed success</option><option value="failed">Observed failure</option><option value="other">Observed other status</option><option value="tied">Latest date tied in sample</option><option value="undated">No dated run in sample</option><option value="unavailable">History unavailable</option></select>
 <label for="mcp-center-sort">Sort projects</label><select id="mcp-center-sort"><option value="name">Project name (A–Z)</option><option value="checked">Last observation first</option><option value="status">Status group</option></select></div>
 <p class="small">Only the visible page is checked on demand. No background polling.</p>
 <div class="actions"><button id="mcp-center-refresh" type="button" disabled>Check visible CircleCI connections</button><button id="mcp-center-prev" type="button">Previous page</button><button id="mcp-center-next" type="button">Next page</button></div><p id="mcp-center-page" role="status" aria-live="polite"></p><p id="mcp-center-message" role="status" aria-live="polite"></p><div id="mcp-center-rows"></div></details>
@@ -97,7 +97,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function catalogView(){
     var q=get("mcp-center-search").value.slice(0,160).trim().toLowerCase(),provider=get("mcp-center-provider").value||"all",filter=get("mcp-center-status-filter").value||"all",sort=get("mcp-center-sort").value||"name";
-    var group=r=>catalogObservations.get(r.key)?.group||"unchecked",order=["failed","other","success","undated","unavailable","unchecked"];
+    var group=r=>catalogObservations.get(r.key)?.group||"unchecked",order=["failed","other","success","tied","undated","unavailable","unchecked"];
     var rows=catalog.filter(r=>(provider==="all"||provider===r.provider)&&(!q||[r.name,r.project,r.connection].some(v=>v.toLowerCase().includes(q)))&&(filter==="all"||group(r)===filter));
     rows.sort((a,b)=>{var name=a.name.localeCompare(b.name)||a.key.localeCompare(b.key);return sort==="checked"?((catalogObservations.get(b.key)?.checked||0)-(catalogObservations.get(a.key)?.checked||0)||name):sort==="status"?order.indexOf(group(a))-order.indexOf(group(b))||name:name;});
     var pages=Math.max(1,Math.ceil(rows.length/5));catalogPage=Math.min(Math.max(0,catalogPage),pages-1);
@@ -114,7 +114,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var label=t=>t("Page")+" "+(catalogPage+1)+"/"+view.pages+" · "+t("Connections")+": "+view.count;
     if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(get("mcp-center-page"),label);else get("mcp-center-page").textContent=label(x=>x);
     if(!view.rows.length){var empty=element("p");if(window.bridgeSetUiText)window.bridgeSetUiText(empty,"No matching connections.");else empty.textContent="No matching connections.";list.appendChild(empty);}
-    var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",undated:"No dated run in sample",unavailable:"History unavailable"};
+    var labels={unchecked:"Not checked",success:"Observed success",failed:"Observed failure",other:"Observed other status",tied:"Multiple runs share the latest observed date; no single latest run is confirmed.",undated:"No dated run in sample",unavailable:"History unavailable"};
     function lineOf(parent,tag,format){var n=element(tag);n.className="meta";if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,format);else n.textContent=format(x=>x);parent.appendChild(n);return n;}
     for(const row of view.rows){
       var data=catalogObservations.get(row.key),line=element("div");line.className="run";var main=element("div");main.className="run-main";var name=element("div",row.name);name.className="run-title";var meta=element("div",row.provider+" · "+row.connection);meta.className="meta";main.appendChild(name);main.appendChild(meta);
