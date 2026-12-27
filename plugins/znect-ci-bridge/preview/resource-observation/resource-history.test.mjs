@@ -86,7 +86,7 @@ test("all fixed pair combinations preserve scope/source/window identity, with in
  }
  assert.equal(count,288);assert.ok(comparable>0&&comparable<count);
 });
-test("historical comparison uses closed native details and exactly two added fixed selects, no external data paths",()=>{
+test("historical comparison retains its two fixed selects, trend separate, no external data paths",()=>{
  const html=read();
  assert.match(html,/<details id="resource-history" class="card">/);assert.doesNotMatch(html,/<details[^>]*id="resource-history"[^>]*\bopen\b/);
  for(const name of ["baseline","current"]){
@@ -94,7 +94,8 @@ test("historical comparison uses closed native details and exactly two added fix
   const match=html.match(new RegExp('<select id="resource-history-'+name+'">([\\s\\S]*?)<\\/select>'));
   assert.ok(match);const actual=[...match[1].matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]);assert.deepEqual(actual,ids);
  }
- assert.equal((html.match(/<select\b/g)||[]).length,4);
+ assert.equal((html.match(/<select\b/g)||[]).length,5);
+ assert.match(html,/<select id="resource-trend-series">/);
  assert.match(html,/id="resource-history-result"[^>]*role="status"[^>]*aria-live="polite"/);
  assert.doesNotMatch(html,/<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=/i);
  assert.doesNotMatch(html,/https?:\/\/|fetch\s*\(|XMLHttpRequest|new\s+WebSocket|EventSource|sendBeacon|navigator\.|localStorage|sessionStorage|\.innerHTML\s*=|<(?:input|form|button)\b/i);

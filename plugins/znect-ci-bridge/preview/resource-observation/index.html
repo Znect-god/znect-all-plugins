@@ -33,6 +33,7 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 @media(max-width: 560px){.controls,.context,.metrics{grid-template-columns:1fr}.card{border-radius:12px}.metric{padding:12px}}
 .history-pairs{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}.history-fields{margin:12px 0}.history-fields dt{margin-top:8px}.history-fields dd{font-size:.88rem;font-weight:500}
 @media(max-width:560px){.history-pairs{grid-template-columns:1fr}}
+.trend-list{display:grid;gap:10px;margin-top:12px}.trend-row{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-wrap:anywhere}.trend-row[data-kind="gap"]{border-style:dashed;color:var(--warn)}.trend-row h3{margin:0;font-size:1rem}.trend-row .subtle{font-size:.88rem;margin:.35rem 0}.trend-amount{font-weight:700;margin:.5rem 0}.trend-state{font-size:.9rem;color:var(--muted);margin:.3rem 0}.trend-row meter{width:100%;height:18px;display:block;margin-top:8px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 </head>
@@ -114,6 +115,22 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 </div>
 <div id="resource-history-pairs" class="metrics history-pairs"></div>
 <p id="resource-history-result" class="balance" role="status" aria-live="polite" data-kind="not-comparable">Select two fictional windows.</p>
+</details>
+<details id="resource-trend" class="card">
+<summary id="resource-trend-title" class="attempt-summary">Usage trend · fictional windows</summary>
+<p id="resource-trend-note" class="subtle">Fictional examples only. Bars represent known complete comparable observed amounts in this local series, not a real usage statement, balance, price or spending decision.</p>
+<div class="control"><label id="resource-trend-series-label" for="resource-trend-series">Fixed example series</label>
+<select id="resource-trend-series">
+<option value="complete" selected>Complete example series</option>
+<option value="gap">Missing and unknown example windows</option>
+<option value="partial">Partial example window</option>
+<option value="stale">Stale example window</option>
+<option value="conflict">Conflicting example windows</option>
+<option value="mixed">Incompatible example context</option>
+</select></div>
+<p id="resource-trend-status" class="balance" role="status" aria-live="polite" data-kind="unknown-series">Select a fictional series.</p>
+<p id="resource-trend-scale" class="subtle"></p>
+<div id="resource-trend-list" class="trend-list"></div>
 </details>
 <p id="resource-footer" class="subtle">Fixed examples only. No live source, real credits, prices, or spending decision.</p>
 <noscript>Offline fixture preview. JavaScript is needed to select among the fictional examples; no real observations are available here.</noscript>
@@ -318,6 +335,80 @@ function buildResourceHistoryView(baselineId,currentId,language){
   baseline:observation(baseline),current:observation(current),status:compared.status,reason:compared.reason,reasonText,deltaValue:compared.deltaValue,resultText,
   choices:Object.freeze(RESOURCE_HISTORY_IDS.map(id=>Object.freeze({id,label:w[id==="unknown"?"unknownOption":id]})))});
 }
+// Fixed series of existing fictional history records. No new observations or source.
+const RESOURCE_TREND_SERIES_IDS=Object.freeze(["complete","gap","partial","stale","conflict","mixed"]);
+const RESOURCE_TREND_SERIES=Object.freeze({
+ complete:Object.freeze(["earlier","later","zero","same-amount"]),
+ gap:Object.freeze(["earlier","later","unknown"]),
+ partial:Object.freeze(["earlier","later","zero","partial"]),
+ stale:Object.freeze(["earlier","later","zero","stale"]),
+ conflict:Object.freeze(["earlier","later","zero","same-amount","unknown"]),
+ mixed:Object.freeze(["earlier","other-source","other-scope","other-unit","short-window"])
+});
+const RESOURCE_TREND_WORDS=Object.freeze({
+ en:Object.freeze({
+  title:"Usage trend · fictional windows",disclaimer:"Fictional examples only. Bars represent known complete comparable observed amounts in this local series, not a real usage statement, balance, price or spending decision.",
+  seriesLabel:"Fixed example series",complete:"Complete example series",gap:"Missing and unknown example windows",partial:"Partial example window",stale:"Stale example window",conflict:"Conflicting example windows",mixed:"Incompatible example context",
+  "complete-example":"All displayed fictional windows form a comparable recorded example series.",
+  "partial-example":"Only known complete non-overlapping windows have bars; missing, stale, partial or conflicting observations are not zero and are not interpolated.",
+  "incomparable-series":"The example scope, source, unit or window duration differs; no common scale or trend comparison is shown.",
+  "unknown-series":"Unknown example series; no observed result.",
+  observed:"Known complete recorded example","unknown-amount":"Unknown observed amount","partial-window":"Partial or insufficiently observed window","stale-observation":"Stale or unknown observation time","overlap-conflict":"Conflicting or overlapping windows; no selected winner","incompatible-context":"Example context is not comparable",
+  gapLabel:"No fictional observation covers this interval.",scale:"Relative scale inside this fixed fictional series",noScale:"No comparable known amounts; no relative scale.",zeroScale:"All comparable fictional observations are explicitly zero; display scale only"
+ }),
+ ru:Object.freeze({
+  title:"Динамика использования · вымышленные периоды",disclaimer:"Только вымышленные примеры. Полосы отражают известные полные сопоставимые наблюдаемые величины в этом локальном ряду, не реальные данные использования, баланс, цену или решение о расходах.",
+  seriesLabel:"Фиксированный ряд примеров",complete:"Полный ряд примеров",gap:"Пропущенные периоды и неизвестные величины",partial:"Неполный период примера",stale:"Устаревший период примера",conflict:"Конфликтующие периоды примеров",mixed:"Несопоставимый контекст примеров",
+  "complete-example":"Все показанные вымышленные периоды образуют сопоставимый записанный ряд примеров.",
+  "partial-example":"Полосы только для известных полных неперекрывающихся периодов; пропущенные, устаревшие, неполные и конфликтующие наблюдения — не ноль, интерполяции нет.",
+  "incomparable-series":"Область, источник, единица или длительность периода примеров различается; общей шкалы и сравнения ряда нет.",
+  "unknown-series":"Неизвестный ряд примеров; наблюдаемого результата нет.",
+  observed:"Известный полный записанный пример","unknown-amount":"Неизвестная наблюдаемая величина","partial-window":"Неполный или недостаточно наблюдаемый период","stale-observation":"Устаревшее или неизвестное время наблюдения","overlap-conflict":"Конфликтующие или перекрывающиеся периоды; победитель не выбран","incompatible-context":"Контекст примера несопоставим",
+  gapLabel:"Этот интервал не покрыт вымышленным наблюдением.",scale:"Относительная шкала только внутри данного фиксированного ряда",noScale:"Нет сопоставимых известных величин; общей шкалы нет.",zeroScale:"Все сопоставимые вымышленные наблюдения явно равны нулю; только шкала отображения"
+ })
+});
+function buildResourceTrendView(seriesId,language){
+ const locale=language==="ru"?"ru":"en",w=RESOURCE_TREND_WORDS[locale],h=RESOURCE_HISTORY_WORDS[locale];
+ const id=typeof seriesId==="string"&&RESOURCE_TREND_SERIES_IDS.includes(seriesId)?seriesId:null;
+ const choices=Object.freeze(RESOURCE_TREND_SERIES_IDS.map(key=>Object.freeze({id:key,label:w[key]})));
+ const items=id===null?[]:RESOURCE_TREND_SERIES[id].map((key,index)=>{
+  const record=RESOURCE_HISTORY_FIXTURES[key];
+  return {record,index,start:Date.parse(record.start),end:Date.parse(record.end),asOf:typeof record.asOf==="string"?Date.parse(record.asOf):NaN};
+ }).sort((a,b)=>a.start-b.start||a.index-b.index);
+ const basis=items[0]?.record,first=items[0],duration=first?first.end-first.start:null;
+ const compatible=!!basis&&typeof basis.scope==="string"&&!!basis.scope.trim()&&basis.source==="provider-usage-example"&&["credits-example","cpu-minutes-example"].includes(basis.unit)&&
+  Number.isFinite(duration)&&duration>0&&items.every(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end-x.start===duration&&
+   x.record.scope===basis.scope&&x.record.unit===basis.unit&&x.record.source===basis.source);
+ const conflicts=new Set();
+ if(compatible)for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+  if(items[i].start<items[j].end&&items[j].start<items[i].end){conflicts.add(items[i].index);conflicts.add(items[j].index);}
+ }
+ const timeline=[];let coveredEnd=null,maximum=null,partial=false;
+ for(const item of items){
+  const f=item.record,value=parseResourceHistoryAmount(f.consumed);
+  if(compatible&&coveredEnd!==null&&item.start>coveredEnd){
+   const start=new Date(coveredEnd).toISOString(),end=new Date(item.start).toISOString();
+   timeline.push(Object.freeze({kind:"gap",start,end,windowText:start+" → "+end+" ("+h.endExclusive+")",stateText:w.gapLabel}));
+   partial=true;
+  }
+  if(compatible)coveredEnd=coveredEnd===null?item.end:Math.max(coveredEnd,item.end);
+  const state=!compatible?"incompatible-context":conflicts.has(item.index)?"overlap-conflict":
+   f.freshness!=="recorded-example"||!Number.isFinite(item.asOf)?"stale-observation":
+   f.coverage!=="complete-example"||item.asOf<item.end?"partial-window":value===null?"unknown-amount":"observed";
+  const chartable=state==="observed";
+  if(chartable)maximum=maximum===null?value:Math.max(maximum,value);else partial=true;
+  timeline.push(Object.freeze({kind:"window",id:f.id,label:h[f.id==="unknown"?"unknownOption":f.id],
+   scopeText:f.scope,sourceText:h[f.source],unitText:h[f.unit],windowText:f.start+" → "+f.end+" ("+h.endExclusive+")",asOfText:f.asOf??h.unknown,
+   coverageText:h[f.coverage],freshnessText:h[f.freshness],consumedValue:f.consumed,consumedKnown:value!==null,consumedText:value===null?h.unknown:f.consumed+" "+h[f.unit],
+   state,stateText:w[state],chartable,meterValue:chartable?value:null}));
+ }
+ const status=id===null?"unknown-series":!compatible?"incomparable-series":partial?"partial-example":"complete-example";
+ const scaleMilli=maximum===null?null:Math.max(1,maximum);
+ const scaleText=scaleMilli===null?w.noScale:(maximum===0?w.zeroScale:w.scale)+": 0–"+formatResourceHistoryDelta(scaleMilli).replace(/^\+/,"")+" "+h[basis.unit];
+ return Object.freeze({id,locale,title:w.title,disclaimer:w.disclaimer,seriesLabel:w.seriesLabel,choices,status,statusText:w[status],scaleMilli,scaleText,
+  scopeLabel:h.scope,sourceLabel:h.source,unitLabel:h.unit,windowLabel:h.window,asOfLabel:h.asOf,coverageLabel:h.coverage,freshnessLabel:h.freshness,consumedLabel:h.consumed,
+  timeline:Object.freeze(timeline)});
+}
 </script>
 <script>
 (function(){
@@ -325,6 +416,7 @@ function buildResourceHistoryView(baselineId,currentId,language){
  const by=id=>document.getElementById(id);
  const scenario=by("resource-scenario"),language=by("resource-language");
  const historyBaseline=by("resource-history-baseline"),historyCurrent=by("resource-history-current");
+ const trendSeries=by("resource-trend-series");
  const captions={"resource-title":"title","resource-subtitle":"subtitle","resource-disclaimer":"disclaimer","resource-footer":"footer",
   "resource-scenario-label":"scenarioLabel","resource-language-label":"languageLabel","resource-context-title":"contextTitle","resource-metrics-title":"metricsTitle",
   "resource-status":"statusText","resource-source-label":"sourceLabel","resource-source":"sourceText","resource-freshness-label":"freshnessLabel","resource-freshness":"freshnessText",
@@ -370,6 +462,29 @@ function buildResourceHistoryView(baselineId,currentId,language){
   }
   const result=by("resource-history-result");result.textContent=view.resultText;result.dataset.kind=view.status;
  }
+ function renderTrend(){
+  const view=buildResourceTrendView(trendSeries.value,language.value);
+  by("resource-trend-title").textContent=view.title;by("resource-trend-note").textContent=view.disclaimer;by("resource-trend-series-label").textContent=view.seriesLabel;
+  for(const opt of trendSeries.options){const item=view.choices.find(x=>x.id===opt.value);if(item)opt.textContent=item.label;}
+  const status=by("resource-trend-status");status.textContent=view.statusText;status.dataset.kind=view.status;
+  by("resource-trend-scale").textContent=view.scaleText;
+  const list=by("resource-trend-list");list.replaceChildren();
+  for(const item of view.timeline){
+   const article=document.createElement("article");article.className="trend-row";article.dataset.kind=item.kind;
+   if(item.kind==="gap"){
+    const marker=document.createElement("p");marker.textContent=item.stateText+" · "+item.windowText;article.appendChild(marker);
+   }else{
+    const heading=document.createElement("h3");heading.textContent=item.label;article.appendChild(heading);
+    const context=document.createElement("p");context.className="subtle";context.textContent=view.scopeLabel+": "+item.scopeText+" · "+view.sourceLabel+": "+item.sourceText+" · "+view.unitLabel+": "+item.unitText;article.appendChild(context);
+    const period=document.createElement("p");period.className="subtle";period.textContent=view.windowLabel+": "+item.windowText+" · "+view.asOfLabel+": "+item.asOfText;article.appendChild(period);
+    const quality=document.createElement("p");quality.className="subtle";quality.textContent=view.coverageLabel+": "+item.coverageText+" · "+view.freshnessLabel+": "+item.freshnessText;article.appendChild(quality);
+    const amount=document.createElement("p");amount.className="trend-amount";amount.textContent=view.consumedLabel+": "+item.consumedText;article.appendChild(amount);
+    const mark=document.createElement("p");mark.className="trend-state";mark.textContent=item.stateText;article.appendChild(mark);
+    if(item.chartable&&view.scaleMilli!==null){const meter=document.createElement("meter");meter.min=0;meter.max=view.scaleMilli;meter.value=item.meterValue;meter.setAttribute("aria-hidden","true");article.appendChild(meter);}
+   }
+   list.appendChild(article);
+  }
+ }
  function render(){
   const view=buildResourceView(scenario.value,language.value);
   document.documentElement.lang=view.locale;
@@ -389,8 +504,10 @@ function buildResourceHistoryView(baselineId,currentId,language){
   }
   renderAttempts(buildResourceAttemptsView(view.id,view.locale));
   renderHistory();
+  renderTrend();
  }
  historyBaseline.addEventListener("change",renderHistory);historyCurrent.addEventListener("change",renderHistory);
+ trendSeries.addEventListener("change",renderTrend);
  scenario.addEventListener("change",render);language.addEventListener("change",render);render();
 })();
 </script>
