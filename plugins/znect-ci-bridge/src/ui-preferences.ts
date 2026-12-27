@@ -1177,6 +1177,28 @@ const browser=String.raw`
     generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();
     box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();
    }
+   // The matching coordinate belongs to the whole lowercased line, not its source.
+   // Unicode lowercasing can expand a glyph (for example U+0130); contextual
+   // lowercase such as final sigma still uses the whole-line match above.
+   function displayedOutputMatchExcerpt(line,folded,at,queryLength){
+    var matchStart=at,matchEnd=at+queryLength;
+    if(folded.length!==line.length){
+     var sourceAt=0,foldedAt=0,wantedEnd=matchEnd,foundStart=false;
+     for(var character of line){
+      var nextFolded=foldedAt+character.toLowerCase().length,nextSource=sourceAt+character.length;
+      if(!foundStart&&at<nextFolded){matchStart=sourceAt;foundStart=true;}
+      if(wantedEnd<=nextFolded){matchEnd=nextSource;break;}
+      sourceAt=nextSource;foldedAt=nextFolded;
+     }
+    }
+    var start=Math.max(0,matchStart-300),end=Math.min(line.length,Math.max(matchEnd+300,start+600));
+    function splitsPair(index){
+     return index>0&&index<line.length&&line.charCodeAt(index-1)>=0xD800&&line.charCodeAt(index-1)<=0xDBFF&&line.charCodeAt(index)>=0xDC00&&line.charCodeAt(index)<=0xDFFF;
+    }
+    if(splitsPair(start))start--;
+    if(splitsPair(end))end++;
+    return (start?"…":"")+line.slice(start,end)+(end<line.length?"…":"");
+   }
    function search(){
     clearStatus();results.textContent="";results.hidden=true;
     var q=input.value.slice(0,160).toLowerCase(),value=output.textContent||"";
@@ -1184,11 +1206,10 @@ const browser=String.raw`
     if(value.length>600000){window.bridgeSetUiText(status,"Displayed output is too large for local search.");return;}
     var lines=value.split("\n"),count=0,matches=[];
     for(var i=0;i<lines.length;i++){
-     var line=lines[i],at=line.toLowerCase().indexOf(q);if(at<0)continue;
+     var line=lines[i],folded=line.toLowerCase(),at=folded.indexOf(q);if(at<0)continue;
      count++;
      if(matches.length<100){
-      var start=Math.max(0,at-300),end=Math.min(line.length,Math.max(at+q.length+300,start+600));
-      matches.push(String(i+1)+": "+(start?"…":"")+line.slice(start,end)+(end<line.length?"…":""));
+      matches.push(String(i+1)+": "+displayedOutputMatchExcerpt(line,folded,at,q.length));
      }
     }
     results.textContent=matches.join("\n");results.hidden=matches.length===0;
