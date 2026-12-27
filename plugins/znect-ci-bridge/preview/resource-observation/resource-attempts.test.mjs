@@ -72,12 +72,14 @@ test('bilingual fixed views, immutable identities/metrics and known states',()=>
  assert.equal(field(ru.rows[0],'credits').display,'0.250 кредитов (пример)');
  assert.equal(field(ru.rows[1],'cpu').display,'Неизвестно');
 });
-test('optional section is a closed native details, no new controls or external data paths',()=>{
+test('attempt section stays a closed native details; only fixed preview/history selectors, no external data paths',()=>{
  const html=read();
  assert.match(html,/<details id="resource-attempts" class="card">/);
  assert.doesNotMatch(html,/<details\b[^>]*id="resource-attempts"[^>]*\bopen\b/);
  assert.match(html,/<summary id="resource-attempts-title"[^>]*>/);
- assert.equal((html.match(/<select\b/g)||[]).length,2);
+ assert.equal((html.match(/<select\b/g)||[]).length,4);
+ assert.match(html,/<select id="resource-history-baseline">/);
+ assert.match(html,/<select id="resource-history-current">/);
  assert.doesNotMatch(html,/<(?:input|form|button)\b|fetch\s*\(|XMLHttpRequest|new\s+WebSocket|EventSource|sendBeacon|navigator\.|localStorage|sessionStorage|\.innerHTML\s*=/i);
 });
 test('actual local selection handler changes only the fictional rows; user-controlled disclosure state preserved',()=>{

@@ -31,6 +31,8 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 .attempt-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 0}.attempt-metrics div{border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}.attempt-metrics dd[data-known="false"]{color:var(--unknown)}
 @media(max-width: 560px){.attempt-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.attempt-card{padding:12px}}
 @media(max-width: 560px){.controls,.context,.metrics{grid-template-columns:1fr}.card{border-radius:12px}.metric{padding:12px}}
+.history-pairs{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}.history-fields{margin:12px 0}.history-fields dt{margin-top:8px}.history-fields dd{font-size:.88rem;font-weight:500}
+@media(max-width:560px){.history-pairs{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
 </head>
@@ -74,6 +76,44 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 <p id="resource-attempt-note" class="subtle">Separate fictional observed rows: not summed, not actual cost, and not a complete provider inventory.</p>
 <p id="resource-attempt-count" class="subtle" role="status" aria-live="polite">0 example records · not a complete job inventory</p>
 <div id="resource-attempt-list" class="attempt-list"></div>
+</details>
+<details id="resource-history" class="card">
+<summary id="resource-history-title" class="attempt-summary">Historical comparison · fictional windows</summary>
+<p id="resource-history-note" class="subtle">Fictional examples only. Compare observed amounts in compatible windows, not a real provider statement, balance or spending decision.</p>
+<div class="controls">
+<div class="control"><label id="resource-history-baseline-label" for="resource-history-baseline">Baseline example</label>
+<select id="resource-history-baseline">
+<option value="earlier" selected>Earlier complete example</option>
+<option value="later">Later complete example</option>
+<option value="zero">Explicit zero example</option>
+<option value="same-amount">Same observed amount example</option>
+<option value="unknown">Unknown consumed amount</option>
+<option value="partial">Partial window example</option>
+<option value="stale">Stale observation example</option>
+<option value="other-source">Different source example</option>
+<option value="other-scope">Different scope example</option>
+<option value="other-unit">Different unit example</option>
+<option value="short-window">Shorter window example</option>
+<option value="overlap-window">Overlapping window example</option>
+</select></div>
+<div class="control"><label id="resource-history-current-label" for="resource-history-current">Current example</label>
+<select id="resource-history-current">
+<option value="earlier">Earlier complete example</option>
+<option value="later" selected>Later complete example</option>
+<option value="zero">Explicit zero example</option>
+<option value="same-amount">Same observed amount example</option>
+<option value="unknown">Unknown consumed amount</option>
+<option value="partial">Partial window example</option>
+<option value="stale">Stale observation example</option>
+<option value="other-source">Different source example</option>
+<option value="other-scope">Different scope example</option>
+<option value="other-unit">Different unit example</option>
+<option value="short-window">Shorter window example</option>
+<option value="overlap-window">Overlapping window example</option>
+</select></div>
+</div>
+<div id="resource-history-pairs" class="metrics history-pairs"></div>
+<p id="resource-history-result" class="balance" role="status" aria-live="polite" data-kind="not-comparable">Select two fictional windows.</p>
 </details>
 <p id="resource-footer" class="subtle">Fixed examples only. No live source, real credits, prices, or spending decision.</p>
 <noscript>Offline fixture preview. JavaScript is needed to select among the fictional examples; no real observations are available here.</noscript>
@@ -182,12 +222,109 @@ function buildResourceAttemptsView(scenario,language){
  return Object.freeze({id,locale,title:w.title,disclaimer:w.disclaimer,countText:rows.length+" "+w.count,emptyText:w.empty,
   sourceLabel:shared.sourceLabel,freshnessLabel:shared.freshnessLabel,rows});
 }
+// Fixed fictional history windows, separate from snapshot/attempt examples.
+// No user-supplied data, provider reads, real balance, price or spending action.
+const RESOURCE_HISTORY_IDS=Object.freeze(["earlier","later","zero","same-amount","unknown","partial","stale","other-source","other-scope","other-unit","short-window","overlap-window"]);
+function resourceHistoryFixture(id,start,end,asOf,consumed,overrides={}){
+ return Object.freeze({id,start,end,asOf,consumed,scope:"demo-org / demo-project / demo-circleci",unit:"credits-example",source:"provider-usage-example",
+  freshness:"recorded-example",coverage:"complete-example",...overrides});
+}
+const RESOURCE_HISTORY_FIXTURES=Object.freeze({
+ earlier:resourceHistoryFixture("earlier","2026-12-01T00:00:00Z","2026-12-08T00:00:00Z","2026-12-08T01:00:00Z","100.125"),
+ later:resourceHistoryFixture("later","2026-12-08T00:00:00Z","2026-12-15T00:00:00Z","2026-12-15T01:00:00Z","125.250"),
+ zero:resourceHistoryFixture("zero","2026-12-15T00:00:00Z","2026-12-22T00:00:00Z","2026-12-22T01:00:00Z","0"),
+ "same-amount":resourceHistoryFixture("same-amount","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-29T01:00:00Z","100.125"),
+ unknown:resourceHistoryFixture("unknown","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-29T01:00:00Z",null),
+ partial:resourceHistoryFixture("partial","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-25T01:00:00Z","42.000",{coverage:"partial-example"}),
+ stale:resourceHistoryFixture("stale","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-29T01:00:00Z","42.000",{freshness:"stale-example"}),
+ "other-source":resourceHistoryFixture("other-source","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-29T01:00:00Z","80.000",{source:"owner-snapshot-example"}),
+ "other-scope":resourceHistoryFixture("other-scope","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-29T01:00:00Z","90.000",{scope:"demo-org / other-project / demo-circleci"}),
+ "other-unit":resourceHistoryFixture("other-unit","2026-12-22T00:00:00Z","2026-12-29T00:00:00Z","2026-12-29T01:00:00Z","30.000",{unit:"cpu-minutes-example"}),
+ "short-window":resourceHistoryFixture("short-window","2026-12-22T00:00:00Z","2026-12-25T00:00:00Z","2026-12-25T01:00:00Z","20.000"),
+ "overlap-window":resourceHistoryFixture("overlap-window","2026-12-04T00:00:00Z","2026-12-11T00:00:00Z","2026-12-11T01:00:00Z","110.000")
+});
+const RESOURCE_HISTORY_WORDS=Object.freeze({
+ en:Object.freeze({
+  title:"Historical comparison · fictional windows",disclaimer:"Fictional examples only. Compare observed amounts in compatible windows, not a real provider statement, balance or spending decision.",
+  baseline:"Baseline example",current:"Current example",scope:"Example scope",source:"Example source",freshness:"Example observation state",coverage:"Example window coverage",window:"Window (UTC)",endExclusive:"end exclusive",asOf:"Example as-of",unit:"Unit",consumed:"Observed consumed amount",
+  unknown:"Unknown",difference:"Observed amount difference (current minus baseline, example only)",noComparison:"No comparable result",
+  earlier:"Earlier complete example",later:"Later complete example",zero:"Explicit zero example","same-amount":"Same observed amount example",unknownOption:"Unknown consumed amount",partial:"Partial window example",stale:"Stale observation example",
+  "other-source":"Different source example","other-scope":"Different scope example","other-unit":"Different unit example","short-window":"Shorter window example","overlap-window":"Overlapping window example",
+  "credits-example":"credits (example)","cpu-minutes-example":"CPU minutes (example)","provider-usage-example":"Provider usage (fictional example)","owner-snapshot-example":"Owner snapshot (fictional example)",
+  "recorded-example":"Recorded historical example, not live","stale-example":"Stale example, not current","complete-example":"Complete-example window (fictional)","partial-example":"Partial example window",
+  "unknown-selection":"Unknown example selection.","same-observation":"Choose two distinct observations.","scope-mismatch":"The example scopes differ.","unit-mismatch":"The units differ.","source-mismatch":"The sources differ or are not comparable provider-usage examples.",
+  "stale-observation":"A stale or unknown observation cannot be compared.","incomplete-window":"A window is partial or its coverage is unknown.","unequal-window":"The windows differ in duration or are unavailable.",
+  "window-overlap-or-order":"The current window must start at or after the end of the earlier baseline window.","unknown-consumption":"Unknown observed amount in at least one example."
+ }),
+ ru:Object.freeze({
+  title:"Историческое сравнение · вымышленные периоды",disclaimer:"Только вымышленные примеры. Сравниваются наблюдаемые суммы в сопоставимых периодах, не реальные данные провайдера, баланс или решение о расходах.",
+  baseline:"Базовый пример",current:"Текущий пример",scope:"Область примера",source:"Источник примера",freshness:"Состояние наблюдения примера",coverage:"Полнота периода примера",window:"Период (UTC)",endExclusive:"конец не включён",asOf:"Время примера",unit:"Единица",consumed:"Наблюдаемая потреблённая величина",
+  unknown:"Неизвестно",difference:"Разница наблюдаемых величин (текущая минус базовая, только пример)",noComparison:"Нет сопоставимого результата",
+  earlier:"Ранний полный пример",later:"Поздний полный пример",zero:"Пример явного нуля","same-amount":"Пример одинаковой наблюдаемой величины",unknownOption:"Неизвестная потреблённая величина",partial:"Пример неполного периода",stale:"Пример устаревшего наблюдения",
+  "other-source":"Пример другого источника","other-scope":"Пример другой области","other-unit":"Пример другой единицы","short-window":"Пример более короткого периода","overlap-window":"Пример перекрывающегося периода",
+  "credits-example":"кредитов (пример)","cpu-minutes-example":"минут CPU (пример)","provider-usage-example":"Использование провайдера (вымышленный пример)","owner-snapshot-example":"Снимок владельца (вымышленный пример)",
+  "recorded-example":"Записанный исторический пример, не действующие данные","stale-example":"Устаревший пример, не текущий","complete-example":"Полный период примера (вымышленный)","partial-example":"Неполный период примера",
+  "unknown-selection":"Неизвестный выбор примера.","same-observation":"Выберите два разных наблюдения.","scope-mismatch":"Области примеров различаются.","unit-mismatch":"Единицы различаются.","source-mismatch":"Источники различаются или не являются сопоставимыми примерами использования провайдера.",
+  "stale-observation":"Устаревшее или неизвестное наблюдение нельзя сравнить.","incomplete-window":"Период неполон или его полнота неизвестна.","unequal-window":"Периоды различаются по длительности или недоступны.",
+  "window-overlap-or-order":"Текущий период должен начинаться не раньше конца предшествующего базового периода.","unknown-consumption":"Неизвестно наблюдаемое значение хотя бы одного примера."
+ })
+});
+// Integer-scaled thousandths; bounded exact arithmetic only for these fictional amounts.
+function parseResourceHistoryAmount(value){
+ if(typeof value!=="string")return null;
+ const m=/^(0|[1-9]\d{0,8})(?:\.(\d{1,3}))?$/.exec(value);
+ if(!m||m[0]!==value)return null;
+ return Number(m[1])*1000+Number((m[2]??"").padEnd(3,"0"));
+}
+function formatResourceHistoryDelta(value){
+ if(!Number.isSafeInteger(value)||Math.abs(value)>999999999999)return null;
+ const magnitude=Math.abs(value),sign=value>0?"+":value<0?"-":"";
+ return sign+Math.floor(magnitude/1000)+"."+String(magnitude%1000).padStart(3,"0");
+}
+function compareResourceHistoryFixtures(baseline,current){
+ const denied=reason=>Object.freeze({status:"not-comparable",reason,deltaValue:null});
+ if(!baseline||!current)return denied("unknown-selection");
+ if(baseline.id===current.id)return denied("same-observation");
+ if(typeof baseline.scope!=="string"||!baseline.scope.trim()||baseline.scope!==current.scope)return denied("scope-mismatch");
+ if(!["credits-example","cpu-minutes-example"].includes(baseline.unit)||baseline.unit!==current.unit)return denied("unit-mismatch");
+ if(baseline.source!==current.source||baseline.source!=="provider-usage-example")return denied("source-mismatch");
+ const aAsOf=typeof baseline.asOf==="string"?Date.parse(baseline.asOf):NaN,bAsOf=typeof current.asOf==="string"?Date.parse(current.asOf):NaN;
+ if(baseline.freshness!=="recorded-example"||current.freshness!=="recorded-example"||!Number.isFinite(aAsOf)||!Number.isFinite(bAsOf))return denied("stale-observation");
+ if(baseline.coverage!=="complete-example"||current.coverage!=="complete-example")return denied("incomplete-window");
+ const aStart=Date.parse(baseline.start),aEnd=Date.parse(baseline.end),bStart=Date.parse(current.start),bEnd=Date.parse(current.end);
+ if(![aStart,aEnd,bStart,bEnd].every(Number.isFinite)||aEnd<=aStart||bEnd<=bStart||aEnd-aStart!==bEnd-bStart)return denied("unequal-window");
+ if(aAsOf<aEnd||bAsOf<bEnd)return denied("incomplete-window");
+ if(aEnd>bStart)return denied("window-overlap-or-order");
+ const a=parseResourceHistoryAmount(baseline.consumed),b=parseResourceHistoryAmount(current.consumed);
+ if(a===null||b===null)return denied("unknown-consumption");
+ const deltaValue=formatResourceHistoryDelta(b-a);
+ if(deltaValue===null)return denied("unknown-consumption");
+ return Object.freeze({status:"comparable",reason:null,deltaValue});
+}
+function buildResourceHistoryView(baselineId,currentId,language){
+ const locale=language==="ru"?"ru":"en",w=RESOURCE_HISTORY_WORDS[locale];
+ const select=id=>typeof id==="string"&&RESOURCE_HISTORY_IDS.includes(id)?RESOURCE_HISTORY_FIXTURES[id]:null;
+ const baseline=select(baselineId),current=select(currentId),compared=compareResourceHistoryFixtures(baseline,current);
+ function observation(f){
+  if(!f)return null;
+  const consumedKnown=parseResourceHistoryAmount(f.consumed)!==null;
+  return Object.freeze({id:f.id,label:w[f.id==="unknown"?"unknownOption":f.id],scopeText:f.scope,sourceText:w[f.source],freshnessText:w[f.freshness],coverageText:w[f.coverage],
+   windowText:f.start+" → "+f.end+" ("+w.endExclusive+")",asOfText:f.asOf??w.unknown,unitText:w[f.unit],consumedKnown,
+   consumedValue:f.consumed,consumedText:consumedKnown?f.consumed+" "+w[f.unit]:w.unknown});
+ }
+ const reasonText=compared.reason===null?null:w[compared.reason];
+ const resultText=compared.status==="comparable"?w.difference+": "+compared.deltaValue+" "+w[baseline.unit]:w.noComparison+": "+reasonText;
+ return Object.freeze({locale,title:w.title,disclaimer:w.disclaimer,baselineLabel:w.baseline,currentLabel:w.current,unknownText:w.unknown,scopeLabel:w.scope,sourceLabel:w.source,freshnessLabel:w.freshness,coverageLabel:w.coverage,windowLabel:w.window,asOfLabel:w.asOf,unitLabel:w.unit,consumedLabel:w.consumed,
+  baseline:observation(baseline),current:observation(current),status:compared.status,reason:compared.reason,reasonText,deltaValue:compared.deltaValue,resultText,
+  choices:Object.freeze(RESOURCE_HISTORY_IDS.map(id=>Object.freeze({id,label:w[id==="unknown"?"unknownOption":id]})))});
+}
 </script>
 <script>
 (function(){
  "use strict";
  const by=id=>document.getElementById(id);
  const scenario=by("resource-scenario"),language=by("resource-language");
+ const historyBaseline=by("resource-history-baseline"),historyCurrent=by("resource-history-current");
  const captions={"resource-title":"title","resource-subtitle":"subtitle","resource-disclaimer":"disclaimer","resource-footer":"footer",
   "resource-scenario-label":"scenarioLabel","resource-language-label":"languageLabel","resource-context-title":"contextTitle","resource-metrics-title":"metricsTitle",
   "resource-status":"statusText","resource-source-label":"sourceLabel","resource-source":"sourceText","resource-freshness-label":"freshnessLabel","resource-freshness":"freshnessText",
@@ -212,6 +349,27 @@ function buildResourceAttemptsView(scenario,language){
    article.append(heading,identity,context,metrics);list.appendChild(article);
   }
  }
+ function renderHistory(){
+  const view=buildResourceHistoryView(historyBaseline.value,historyCurrent.value,language.value);
+  by("resource-history-title").textContent=view.title;by("resource-history-note").textContent=view.disclaimer;
+  by("resource-history-baseline-label").textContent=view.baselineLabel;by("resource-history-current-label").textContent=view.currentLabel;
+  for(const select of [historyBaseline,historyCurrent])for(const opt of select.options){const item=view.choices.find(x=>x.id===opt.value);if(item)opt.textContent=item.label;}
+  const pairs=by("resource-history-pairs");pairs.replaceChildren();
+  for(const [side,entry] of [[view.baselineLabel,view.baseline],[view.currentLabel,view.current]]){
+   const card=document.createElement("article");card.className="metric";card.dataset.known=String(entry?.consumedKnown===true);
+   const heading=document.createElement("h3");heading.textContent=side+(entry?" · "+entry.label:"");card.appendChild(heading);
+   if(entry){
+    const context=document.createElement("dl");context.className="history-fields";
+    for(const [label,value] of [[view.scopeLabel,entry.scopeText],[view.sourceLabel,entry.sourceText],[view.freshnessLabel,entry.freshnessText],[view.coverageLabel,entry.coverageText],[view.windowLabel,entry.windowText],[view.asOfLabel,entry.asOfText],[view.unitLabel,entry.unitText]]){
+     const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=label;dd.textContent=value;context.append(dt,dd);
+    }
+    card.appendChild(context);
+    const amount=document.createElement("p");amount.className="amount";amount.textContent=view.consumedLabel+": "+entry.consumedText;card.appendChild(amount);
+   }else{const unknown=document.createElement("p");unknown.className="subtle";unknown.textContent=view.unknownText;card.appendChild(unknown);}
+   pairs.appendChild(card);
+  }
+  const result=by("resource-history-result");result.textContent=view.resultText;result.dataset.kind=view.status;
+ }
  function render(){
   const view=buildResourceView(scenario.value,language.value);
   document.documentElement.lang=view.locale;
@@ -230,7 +388,9 @@ function buildResourceAttemptsView(scenario,language){
    article.append(heading,amount,note);grid.appendChild(article);
   }
   renderAttempts(buildResourceAttemptsView(view.id,view.locale));
+  renderHistory();
  }
+ historyBaseline.addEventListener("change",renderHistory);historyCurrent.addEventListener("change",renderHistory);
  scenario.addEventListener("change",render);language.addEventListener("change",render);render();
 })();
 </script>
