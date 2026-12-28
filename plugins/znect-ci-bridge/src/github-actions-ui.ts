@@ -58,7 +58,7 @@ function showArtifactTextReceipt(id,path,output){
 function clearText(){textArtifact=null;get("text-controls").hidden=true;get("text-path").value="";clearArtifactTextReceipt();}
 function resetArtifactPage(){artifactPage=[];const box=get("artifact-filter");if(box){box.hidden=true;get("artifact-search").value="";get("artifact-availability").value="all";get("artifact-count").textContent="";delete get("artifact-count").dataset.uiFormat;delete get("artifact-count").dataset.uiText;}}
 function clearAnalysis(){reviewedReport=null;if(get("analysis")){get("analysis").hidden=true;get("analysis-summary").replaceChildren();get("analysis-size").textContent="";delete get("analysis-size").dataset.uiFormat;get("analysis-copy").disabled=true;if(get("analysis-save"))get("analysis-save").disabled=true;}}
-function clearRun(){clearAnalysis();clearNative();clearText();resetArtifactPage();run=null;get("baseline").replaceChildren();itemKind="";itemPage=1;itemMore=false;get("run-panel").hidden=true;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";}
+function clearRun(){clearAnalysis();clearNative();clearText();resetArtifactPage();run=null;get("baseline").replaceChildren();itemKind="";itemPage=1;itemMore=false;get("run-panel").hidden=true;var heading=get("run-heading");if(window.bridgeSetUiText)window.bridgeSetUiText(heading,"");else heading.textContent="";delete heading.dataset.uiText;delete heading.dataset.uiFormat;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";}
 function disconnect(){abort();token="";verified=false;page=1;more=false;get("key").value="";get("pat").value="";get("scope").textContent="";get("retention").textContent="";get("runs").replaceChildren();get("browser").hidden=true;clearRun();controls();}
 const messages={401:"GitHub Bridge key invalid or expired.",404:"GitHub Actions connection unavailable.",422:"GitHub access or report could not be verified.",429:"Rate limited. Wait before requesting again."};
 async function bounded(response,signal){
@@ -128,17 +128,35 @@ function pageOf(data,n,kind,runId){
 function button(parent,label,fn,translated=false){const b=document.createElement("button");b.type="button";if(translated&&window.bridgeSetUiText)window.bridgeSetUiText(b,label);else b.textContent=label;b.onclick=()=>{if(!controller)fn();};parent.append(b);return b;}
 function text(x,fallback=""){return typeof x==="string"?x.slice(0,256):fallback;}
 function paging(node,n,hasMore){node.textContent=String(n)+(hasMore?" +":"");}
+// Human view only: use the already returned normalized run identity.
+// Creation time is the observed provider timestamp, not an execution time.
+function runDisplayLabel(row){
+ const base=[row.id,text(row.name),text(row.status),text(row.branch)].filter(Boolean).join(" · ");
+ const commit=typeof row.commitSha==="string"&&/^[0-9a-f]{40}$/i.test(row.commitSha)?row.commitSha:null;
+ const value=row.createdAt;
+ const ms=typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)?Date.parse(value):NaN;
+ const created=Number.isFinite(ms)&&new Date(ms).toISOString()===value?value:null;
+ return t=>base+" · "+t("Commit revision")+": "+(commit??t("Unknown"))+" · "+t("Observed creation time")+": "+(created??t("Unknown"));
+}
+function setRunDisplayLabel(node,render){
+ if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(node,render);
+ else node.textContent=render(window.bridgeTranslate||((key)=>key));
+}
 async function loadRuns(n,signal,current){
  if(!verified)return;
  const d=pageOf(await read("/api/v1/github-actions/runs","github_actions_list_runs",{...scope,limit:10,page:n},signal),n,"run");
  if(!current())return;
  page=n;more=d.hasMore;clearRun();observedRuns=d.items;get("runs").replaceChildren();paging(get("page"),page,more);
- for(const x of d.items)button(get("runs"),[x.id,text(x.name),text(x.status),text(x.branch)].filter(Boolean).join(" · "),()=>{clearAnalysis();clearNative();clearText();resetArtifactPage();run=x.id;itemKind="";get("run-heading").textContent=x.id+" · "+text(x.status);get("run-panel").hidden=false;fillBaselines();get("items").replaceChildren();get("item-page").textContent="";get("steps").textContent="";get("output").textContent="";controls();});
+ for(const x of d.items){
+  const label=runDisplayLabel(x);
+  const row=button(get("runs"),label(key=>key),()=>{clearAnalysis();clearNative();clearText();resetArtifactPage();run=x.id;itemKind="";setRunDisplayLabel(get("run-heading"),label);get("run-panel").hidden=false;fillBaselines();get("items").replaceChildren();get("item-page").textContent="";get("steps").textContent="";get("output").textContent="";controls();});
+  setRunDisplayLabel(row,label);
+ }
  say(d.items.length?"GitHub data loaded.":"No GitHub runs in this page.");
 }
 function fillBaselines(){
  const select=get("baseline");select.replaceChildren();const prompt=document.createElement("option");prompt.value="";prompt.textContent=window.bridgeTranslate?window.bridgeTranslate("Select baseline attempt"):"Select baseline attempt";select.append(prompt);
- for(const x of observedRuns)if(x.id!==run&&identity(x.id,"run")){const option=document.createElement("option");option.value=x.id;option.textContent=x.id+" · "+text(x.status);select.append(option);}
+ for(const x of observedRuns)if(x.id!==run&&identity(x.id,"run")){const option=document.createElement("option");option.value=x.id;setRunDisplayLabel(option,runDisplayLabel(x));select.append(option);}
  select.value="";controls();
 }
 get("baseline").addEventListener("change",()=>{if(reviewedReport?.kind==="comparison"){clearAnalysis();get("output").textContent="";}controls();});
