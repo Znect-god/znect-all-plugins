@@ -10,7 +10,7 @@ const script=scripts[1];
 function fixture(){
   const doc={activeElement:null,documentElement:{lang:"en"}};
   class Node {
-    constructor(tag){this.tag=tag;this.children=[];this.parent=null;this.dataset={};this.listeners={};this.value="";this._text="";this.disabled=false;this.readOnly=false;}
+    constructor(tag){this.tag=tag;this.children=[];this.parent=null;this.dataset={};this.attrs={};this.listeners={};this.value="";this._text="";this.disabled=false;this.readOnly=false;}
     append(...items){for(const n of items){n.parent=this;this.children.push(n);}}
     replaceChildren(...items){for(const n of this.children)n.parent=null;this.children=[];this.append(...items);}
     set textContent(v){this._text=String(v);this.replaceChildren();}
@@ -19,13 +19,14 @@ function fixture(){
     querySelectorAll(s){const matches=n=>s==="[data-l10n]"?Object.hasOwn(n.dataset,"l10n"):s==="[data-l10n-format]"?Object.hasOwn(n.dataset,"l10nFormat"):n.tag===s;
       return this.children.flatMap(n=>[...(matches(n)?[n]:[]),...n.querySelectorAll(s)]);}
     querySelector(s){return this.querySelectorAll(s)[0]??null;}
+    setAttribute(k,v){this.attrs[k]=String(v);}
     addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);}
     fire(type){for(const fn of this.listeners[type]??[])fn({target:this});}
     focus(){if(!this.disabled)doc.activeElement=this;}
     remove(){if(this.contains(doc.activeElement))doc.activeElement=doc.body;const p=this.parent;if(p)p.children.splice(p.children.indexOf(this),1);this.parent=null;}
   }
   doc.body=new Node("body");doc.activeElement=doc.body;
-  const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list","backup-feedback","download-feedback","membership-review","membership-review-rows"].map(id=>[id,new Node(id)]));
+  const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list","backup-feedback","download-feedback","membership-review","membership-review-rows","draft-capacity"].map(id=>[id,new Node(id)]));
   ids["wizard-language"].value="en";ids.mode.value="standard";
   for(const n of Object.values(ids))doc.body.append(n);
   doc.getElementById=id=>{assert.ok(ids[id],"unexpected DOM request "+id);return ids[id]};
