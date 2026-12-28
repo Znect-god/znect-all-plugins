@@ -785,16 +785,25 @@ ${REPAIR_REVIEW_PANEL}
           var nameNode=element("span","",job.name||job.id),statusNode=uiElement("span","pill",job.status||"unknown");
           line.appendChild(nameNode);
           line.appendChild(statusNode);
-          if(validJobId(job.id)){var inspect=uiElement("button","","Job details");inspect.type="button";inspect.addEventListener("click",function(){openJob(job.id,job.name||job.id);});line.appendChild(inspect);}
+          // Preserve the original visible name as a separate search field; the
+          // nested identity label must not create a cross-field text match.
+          var fields=[workflowHeading,{textContent:nameNode.textContent},statusNode];
+          if(validJobId(job.id)){
+            const shownJobId=job.id;
+            var identity=formatted("span","meta",tr=>tr("Job ID")+": "+shownJobId);
+            identity.style.display="block";identity.style.overflowWrap="anywhere";nameNode.style.minWidth="0";
+            nameNode.appendChild(identity);fields.push(identity);
+            var inspect=uiElement("button","","Job details");inspect.type="button";inspect.addEventListener("click",function(){openJob(job.id,job.name||job.id);});line.appendChild(inspect);
+          }
           section.appendChild(line);
-          displayedJobRows.push({node:line,fields:[workflowHeading,nameNode,statusNode]});
+          displayedJobRows.push({node:line,fields:fields});
         });
         if(!firstWorkflowSection)firstWorkflowSection=section;
         detailsBox.appendChild(section);
       });
       // Search only currently displayed job text; coverage notices and original controls stay intact.
       if(displayedJobRows.length>1){
-        var filterBox=element("div",""),filterBar=element("div","actions"),filterLabel=uiElement("label","","Search displayed jobs by name, workflow or shown status"),filterInput=element("input","");
+        var filterBox=element("div",""),filterBar=element("div","actions"),filterLabel=uiElement("label","","Search displayed jobs by name, workflow, Job ID or shown status"),filterInput=element("input","");
         filterInput.id="displayed-job-search";filterInput.type="search";filterInput.maxLength=160;filterInput.autocomplete="off";filterLabel.htmlFor=filterInput.id;
         filterInput.style.flex="1 1 160px";filterInput.style.minWidth="0";
         var filterClear=uiElement("button","","Clear search");filterClear.id="displayed-job-clear";filterClear.type="button";filterClear.disabled=true;

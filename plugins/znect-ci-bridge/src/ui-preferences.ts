@@ -794,6 +794,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Search loaded runs by ID, title, branch, revision or provider status": "Поиск в загруженных запусках по ID, названию, ветке, ревизии или статусу провайдера",
   "Clear search": "Очистить поиск",
   "Search displayed jobs by name, workflow or shown status": "Поиск в показанных заданиях по названию, процессу или видимому статусу",
+  "Search displayed jobs by name, workflow, Job ID or shown status": "Поиск в показанных заданиях по названию, процессу, ID задания или видимому статусу",
   "Showing displayed job rows (view only)": "Показано строк заданий (только вид)",
   "No matching job rows in this displayed list.": "В показанном списке нет подходящих строк заданий.",
   "Search affects displayed job rows only, not report or provider coverage.": "Поиск меняет только видимость показанных строк заданий, а не отчёт или полноту данных провайдера.",

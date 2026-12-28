@@ -65,7 +65,7 @@ test("manual filter matches only displayed job names/status/workflow and preserv
  assert.ok(f.search(),"filter is absent in current baseline");
  assert.equal(f.count().textContent,"Showing displayed job rows (view only): 6 / 6");
  assert.equal(f.clear().disabled,true);
- for(const [q,expected] of [["fail",["Build α","СБОРКА 😀"]],["  сБорКа  ",["СБОРКА 😀"]],["compile linux",["Build α","Build α","Lint"]],["fixture-6",["fixture-6"]],["fixture-1",[]],["absent",[]],["",["Build α","Build α","Lint","СБОРКА 😀","Unit tests","fixture-6"]]]){
+ for(const [q,expected] of [["fail",["Build α","СБОРКА 😀"]],["  сБорКа  ",["СБОРКА 😀"]],["compile linux",["Build α","Build α","Lint"]],["fixture-6",["fixture-6"]],["fixture-1",["Build α"]],["absent",[]],["",["Build α","Build α","Lint","СБОРКА 😀","Unit tests","fixture-6"]]]){
   f.query(q);assert.deepEqual(f.shown(),expected);assert.equal(f.count().textContent,"Showing displayed job rows (view only): "+expected.length+" / 6"+(!expected.length?" · No matching job rows in this displayed list.":""));
   assert.deepEqual(f.sections(),sections);assert.deepEqual(f.rows(),rows);assert.ok(sections.every(s=>!s.hidden));assert.deepEqual(f.snapshot(),snapshot);
  }
