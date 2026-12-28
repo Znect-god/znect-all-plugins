@@ -258,6 +258,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Original order": "Исходный порядок",
   "Current observed duration (longest first)": "Наблюдаемая длительность сейчас (сначала наибольшая)",
   "Observed duration increase (largest first)": "Наблюдаемый прирост длительности (сначала наибольший)",
+  "Failed observed test records delta (highest first)": "Изменение числа неуспешных наблюдаемых записей тестов (сначала наибольшее)",
   "No comparable job pairs were observed.": "Сопоставимых пар заданий не наблюдалось.",
   "Duration delta (ms)": "Изменение длительности (мс)",
   "Observed duration (ms)": "Наблюдаемая длительность (мс)",

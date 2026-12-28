@@ -49,7 +49,7 @@ test('multi-job comparison has one accessible local sort control and original de
  assert.ok(sort.id);assert.ok(sort.parentNode.children.some(n=>n.tag==='label'&&n.htmlFor===sort.id&&n.textContent==='Sort matched job observations'));
  assert.equal(sort.value,'original');
  assert.deepEqual(sort.children.map(n=>[n.value,n.textContent]),[
-   ['original','Original order'],['current-duration','Current observed duration (longest first)'],['duration-increase','Observed duration increase (largest first)']]);
+   ['original','Original order'],['current-duration','Current observed duration (longest first)'],['duration-increase','Observed duration increase (largest first)'],['failed-test-delta','Failed observed test records delta (highest first)']]);
  assert.deepEqual(v.names(),names(['A','B','C','D','E','F','G']));
 });
 test('current duration and signed increase sort unknown last, ties stable, original exact restoration',()=>{
@@ -75,7 +75,7 @@ test('Russian labels and localization-independent sort value',()=>{
  assert.deepEqual(sort.children.map(n=>[n.value,n.textContent]),[
  ['original','Исходный порядок'],
  ['current-duration','Наблюдаемая длительность сейчас (сначала наибольшая)'],
- ['duration-increase','Наблюдаемый прирост длительности (сначала наибольший)']]);
+ ['duration-increase','Наблюдаемый прирост длительности (сначала наибольший)'],['failed-test-delta','Изменение числа неуспешных наблюдаемых записей тестов (сначала наибольшее)']]);
  sort.change('duration-increase');assert.deepEqual(v.names(),names(['B','A','F','G','C','D','E']));
 });
 test('bounded 50 fixture arrays, 5100 rows, independent descending orders, unknown and equal stable',()=>{
