@@ -209,6 +209,23 @@ function combinedLogBodyReceipt(output){
   " · "+bytes+" B UTF-8 · "+tr("Metadata not included in this count.")+" · "+tr("Combined job excerpt; step logs and provider-original completeness are not verified.");
  if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(get("status"),format);else get("status").textContent=format(key=>key);
 }
+function artifactTestObservation(summary){
+ // Presentation only, after the existing response guard. No inferred suite total.
+ const {count_scope,status,total,passed,failed,skipped,unknown,incomplete}=summary;
+ const natural=n=>Number.isSafeInteger(n)&&n>=0;
+ const consistent=count_scope==="observed_records"&&[total,passed,failed,skipped,unknown].every(natural)&&passed+failed+skipped+unknown===total;
+ let message="Observed test counts unavailable or inconsistent.",showCounts=false;
+ if(consistent){
+  if(status==="unavailable"&&incomplete===true&&total===0)message="Test observations unavailable; counts are unknown.";
+  else if(status==="empty"&&incomplete===false&&total===0)message="No observed records returned (0); this does not establish that no tests ran.";
+  else if(total>0&&(status==="available"&&incomplete===false||status==="partial"&&incomplete===true))showCounts=true;
+ }
+ const format=tr=>tr("Artifact test observations")+": "+(showCounts?
+  tr("Observed records (not suite totals)")+": "+total+" · "+tr("Passed")+": "+passed+" · "+tr("Failed")+": "+failed+" · "+tr("Skipped")+": "+skipped+" · "+tr("Unknown")+": "+unknown+
+   (status==="partial"?" · "+tr("Partial summary; some records may be missing."):""):
+  tr(message))+" · "+tr("Artifact only; attempt, job and full-run test coverage are not verified.");
+ if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(get("status"),format);else get("status").textContent=format(key=>key);
+}
 async function loadItems(kind,n,signal,current){
  const selected=run;if(!selected||!identity(selected,"run"))return;
  clearNative();clearText();resetArtifactPage();itemKind="";itemMore=false;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";
@@ -240,7 +257,7 @@ function renderArtifactPage(){
     clearNative();clearText();textArtifact=x.id;get("text-controls").hidden=false;get("steps").textContent="";get("output").textContent="";
     const data=resultOf(await read("/api/v1/github-actions/artifacts/"+x.id+"/test-summary","github_actions_test_summary",{...scope,artifact_id:x.id},signal));
     if(data.artifact_id!==x.id||data.attempt!==null||data.job_id!==null||data.archive_sha256_verified!==true||data.run_test_coverage_verified!==false||!data.summary)throw Error("Invalid GitHub response.");
-    if(current()&&run===selected){get("output").textContent=JSON.stringify(data,null,2);say("GitHub data loaded.");}
+    if(current()&&run===selected){get("output").textContent=JSON.stringify(data,null,2);artifactTestObservation(data.summary);}
    }));
    if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(inspect,label);
    inspect.dataset.ghaInspect=x.id;inspect.disabled=x.expired===true;
