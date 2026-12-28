@@ -1304,6 +1304,7 @@ const browser=String.raw`
    copy.id=id+"-copy";copy.type="button";window.bridgeSetUiText(copy,"Copy displayed output");actions.append(label,copy);
    var note=document.createElement("p");note.className="small";window.bridgeSetUiText(note,"Search only the displayed excerpt, not the complete provider log.");
    var status=document.createElement("p");status.id=id+"-search-status";status.className="small";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+   var copyStatus=document.createElement("p");copyStatus.id=id+"-copy-status";copyStatus.className="small";copyStatus.hidden=true;copyStatus.setAttribute("role","status");copyStatus.setAttribute("aria-live","polite");
    var results=document.createElement("pre");results.id=id+"-matches";results.tabIndex=0;results.hidden=true;
    // Native paging of the already displayed text only. Retain no raw log or full match list.
    var searchPages=document.createElement("div");searchPages.className="actions";searchPages.id=id+"-search-pages";searchPages.hidden=true;
@@ -1332,9 +1333,10 @@ const browser=String.raw`
     matchShow=document.createElement("button");matchShow.id=id+"-matching-line-show";matchShow.type="button";matchShow.disabled=true;matchShow.setAttribute("aria-controls",lineResult.id);window.bridgeSetUiText(matchShow,"Show line context");
     matchPanel.append(matchLabel,matchSelect,matchShow);
    }
-   box.append(actions,note,status,searchPages,results);if(matchPanel)box.appendChild(matchPanel);if(linePanel)box.appendChild(linePanel);output.before(box);
-   var generation=0,searchPageState=null,matchLineState=null;
+   box.append(actions,copyStatus,note,status,searchPages,results);if(matchPanel)box.appendChild(matchPanel);if(linePanel)box.appendChild(linePanel);output.before(box);
+   var generation=0,searchPageState=null,matchLineState=null,copySequence=0;
    function clearStatus(){status.textContent="";delete status.dataset.uiText;delete status.dataset.uiFormat;formats.delete(status);}
+   function clearCopyStatus(){copyStatus.hidden=true;copyStatus.textContent="";delete copyStatus.dataset.uiText;delete copyStatus.dataset.uiFormat;formats.delete(copyStatus);}
    function canCopy(){
     var report=id==="gha-output"?document.getElementById("gha-analysis"):null;
     return !!output.textContent&&!output.closest("[hidden]")&&(!report||report.hidden);
@@ -1414,7 +1416,7 @@ const browser=String.raw`
     window.bridgeSetUiFormat(lineStatus,tr=>tr("Displayed lines")+": "+first+"–"+last+" / "+total+" · "+tr("Selected displayed line")+": "+target);
    }
    function refresh(){
-    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();resetSearchPaging();clearLinePreview(true);
+    generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearCopyStatus();resetSearchPaging();clearLinePreview(true);
     box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();
    }
    // The matching coordinate belongs to the whole lowercased line, not its source.
@@ -1492,12 +1494,14 @@ const browser=String.raw`
    }
    copy.addEventListener("click",async function(){
     if(!canCopy())return;
-    var value=output.textContent,n=generation;
-    try{await navigator.clipboard.writeText(value);if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Displayed output copied. Nothing has been sent to an AI.");}
-    catch{if(n===generation&&output.textContent===value)window.bridgeSetUiText(status,"Clipboard access is unavailable in this browser.");}
+    var value=output.textContent,n=generation,attempt=++copySequence;clearCopyStatus();
+    // The existing copy action has its own receipt; an asynchronous completion must not replace a newer search or copy feedback.
+    function finishCopy(key){if(n===generation&&attempt===copySequence&&output.textContent===value&&canCopy()){window.bridgeSetUiText(copyStatus,key);copyStatus.hidden=false;}}
+    try{await navigator.clipboard.writeText(value);finishCopy("Displayed output copied. Nothing has been sent to an AI.");}
+    catch{finishCopy("Clipboard access is unavailable in this browser.");}
    });
    new MutationObserver(refresh).observe(output,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
-   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();resetSearchPaging();clearLinePreview(true);box.hidden=true;});
+   window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearCopyStatus();resetSearchPaging();clearLinePreview(true);box.hidden=true;});
    refresh();
   });
  }
