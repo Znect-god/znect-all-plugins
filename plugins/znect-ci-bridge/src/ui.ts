@@ -244,7 +244,7 @@ ${REPAIR_REVIEW_PANEL}
   function centerNode(id){return document.getElementById("center-"+id);}
   function cancelCenter(){centerEpoch++;if(centerAbort)centerAbort.abort();centerAbort=null;centerBusy=false;centerNode("refresh").disabled=false;centerNode("message").textContent="";delete centerNode("message").dataset.uiText;}
   function resetCenter(){
-    cancelCenter();centerCatalog=[];centerObservations.clear();centerPage=0;
+    cancelCenter();centerCatalog=[];centerObservations.clear();centerPage=0;renderCenter.historyDisclosures=null;
     var panel=document.getElementById("project-center");if(panel){panel.hidden=true;panel.open=false;}
     var githubOption=centerNode("provider").querySelector?.('option[value="github-actions"]');if(githubOption)githubOption.hidden=true;
     var hint=centerNode("github-hint");if(hint)hint.hidden=true;
@@ -281,7 +281,9 @@ ${REPAIR_REVIEW_PANEL}
     }
   }
   function renderCenter(){
-    var view=centerView(),list=centerNode("rows");list.replaceChildren();
+    var view=centerView(),list=centerNode("rows"),previousDisclosures=renderCenter.historyDisclosures||new Map(),currentDisclosures=new Map();
+    // Keep only disclosure nodes of the current visible card render. Reuse open state only for the exact unchanged accepted observation.
+    renderCenter.historyDisclosures=currentDisclosures;list.replaceChildren();
     centerNode("prev").disabled=centerPage===0;centerNode("next").disabled=centerPage+1>=view.pages;centerNode("refresh").disabled=centerBusy||!verifiedAccess||!view.rows.some(row=>row.provider==="circleci");
     uiFormat(centerNode("page"),function(tr){return tr("Page")+" "+(centerPage+1)+"/"+view.pages+" · "+tr("Connections")+": "+view.count;});
     if(!view.rows.length){list.appendChild(uiElement("p","meta","No matching connections."));return;}
@@ -296,7 +298,7 @@ ${REPAIR_REVIEW_PANEL}
         main.appendChild(formatted("p","meta",tr=>tr("Checked at")+": "+new Date(data.checked).toLocaleString()));
         if(data.observed!==undefined)main.appendChild(formatted("p","meta",tr=>tr("Observed sample")+": "+data.observed+"/5"));
         if(data.latest){const latestId=data.latest.id;main.appendChild(formatted("p","meta",tr=>tr("Latest dated run in a limited sample")+": "+tr(data.latest.status)+" · "+new Date(data.latest.at).toLocaleString()+" · "+tr("Run ID")+": "+latestId));}
-        if(data.runs?.length){var history=element("details","");history.appendChild(uiElement("summary","","Observed run history"));data.runs.forEach(function(item){var entry=element("div","actions");const observedId=item.id;entry.appendChild(formatted("span","meta",tr=>tr(item.status)+" · "+(item.at===null?tr("Run date unavailable"):new Date(item.at).toLocaleString())+" · "+tr("Run ID")+": "+observedId));var button=uiElement("button","","Open observed run");button.type="button";button.addEventListener("click",()=>openCenterScope(row,item.id));entry.appendChild(button);history.appendChild(entry);});main.appendChild(history);}
+        if(data.runs?.length){var history=element("details",""),previousHistory=previousDisclosures.get(row.key);if(previousHistory?.observation===data&&previousHistory.node.open===true)history.open=true;currentDisclosures.set(row.key,{observation:data,node:history});history.appendChild(uiElement("summary","","Observed run history"));data.runs.forEach(function(item){var entry=element("div","actions");const observedId=item.id;entry.appendChild(formatted("span","meta",tr=>tr(item.status)+" · "+(item.at===null?tr("Run date unavailable"):new Date(item.at).toLocaleString())+" · "+tr("Run ID")+": "+observedId));var button=uiElement("button","","Open observed run");button.type="button";button.addEventListener("click",()=>openCenterScope(row,item.id));entry.appendChild(button);history.appendChild(entry);});main.appendChild(history);}
       }
       var actions=element("div","actions"),open=uiElement("button","","Open project");open.type="button";open.addEventListener("click",()=>openCenterScope(row));actions.appendChild(open);
       if(data?.latest){var run=uiElement("button","","Open observed run");run.type="button";run.addEventListener("click",()=>openCenterScope(row,data.latest.id));actions.appendChild(run);}
@@ -1020,7 +1022,7 @@ ${REPAIR_REVIEW_PANEL}
   document.getElementById("refresh-events").addEventListener("click",loadEventCorrelations);
   function refreshSelectedScope(){
     repairReview.reset();
-    clearAnalysis();observedRuns=[];cancelCenter();renderCenter();
+    clearAnalysis();observedRuns=[];cancelCenter();renderCenter.historyDisclosures=null;renderCenter();
     sessionVersion++;runsRequestId++;detailsRequestId++;eventsRequestId++;exportRequestId++;
     discardExport();clearJob();resetReadControls();
     detailsPanel.hidden=true;lastDetails=null;rawBox.textContent="";clearRunDetailRetention();
