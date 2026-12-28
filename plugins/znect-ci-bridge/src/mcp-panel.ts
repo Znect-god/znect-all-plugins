@@ -207,6 +207,28 @@ export const MCP_PANEL_SCRIPT=String.raw`
     }
   }
 
+  function appendJobListCoverage(data){
+    // Count only arrays already used by the existing renderer, before its
+    // local identity/dedup/display limits. Never imply a provider job total.
+    var workflowRows=Array.isArray(data.workflows)?data.workflows:[],listed=0,fallback=0,arrays=0,fallbackArrays=0,missing=0;
+    for(const entry of workflowRows){
+      if(entry&&typeof entry==="object"&&Array.isArray(entry.jobs)){listed+=entry.jobs.length;arrays++;}
+      else if(entry&&typeof entry==="object"&&Array.isArray(entry.failed_jobs)){fallback+=entry.failed_jobs.length;arrays++;fallbackArrays++;}
+      else missing++;
+    }
+    var displayed=get("mcp-job-list").children.length,candidates=listed+fallback,box=get("mcp-details-summary");
+    function line(render){formatLine(box,"p",render).className="meta";}
+    line(tr=>tr("Displayed jobs")+": "+displayed+" · "+tr("Returned candidate job records")+": "+(arrays?candidates:tr("Not available")));
+    if(arrays){
+      line(tr=>tr("Job-list records")+": "+listed+" · "+tr("Failed-job fallback records")+": "+fallback);
+      if(!candidates)line(tr=>tr("Returned job-list arrays contain zero candidates; total unknown."));
+      if(fallbackArrays)line(tr=>tr("Failed-job fallback may omit successful jobs."));
+      if(candidates>displayed)line(tr=>tr("Some returned candidates are not displayed by existing local identity, deduplication or display limits."));
+    }else line(tr=>tr("No job-list array was returned; total unknown."));
+    if(arrays&&missing)line(tr=>tr("Some returned workflow entries have no job-list array."));
+    line(tr=>tr("Provider total is not inferred from these cards."));
+  }
+
   var githubContext=null,githubListener=null,githubEpoch=0;
   if(document.getElementById("gha-panel")?.dataset?.private==="true")window.bridgeAttachGithub=function(listener){if(typeof listener==="function"){githubListener=listener;listener(githubContext);}};
   function publishGithubContext(value){githubContext=value;if(githubListener)githubListener(value);}
@@ -276,7 +298,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if((!token&&!sessionActive)||!validJobId(id)||!observedRuns.has(id)||active)return;
     clearAnalysis(true);get("mcp-comparison").hidden=true;clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):""));renderSummary(data);renderJobs(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):""));renderSummary(data);renderJobs(data);appendJobListCoverage(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
