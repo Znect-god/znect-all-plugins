@@ -770,21 +770,48 @@ ${REPAIR_REVIEW_PANEL}
         }
         return tr("Job list coverage unknown.")+" · "+shownText;
       }
+      var displayedJobRows=[],firstWorkflowSection=null;
       (data.workflows||[]).forEach(function(entry){
         var workflow=entry.workflow||{};
         var section=element("section","workflow");
-        section.appendChild(workflow.name||workflow.id?element("h3","",workflow.name||workflow.id):uiElement("h3","","Workflow"));
+        var workflowHeading=workflow.name||workflow.id?element("h3","",workflow.name||workflow.id):uiElement("h3","","Workflow");
+        section.appendChild(workflowHeading);
         var coverage=formatted("p","meta",tr=>workflowJobCoverage(entry,tr));
         if(coverage.textContent)section.appendChild(coverage);
         (entry.jobs||[]).forEach(function(job){
                     var line=element("div","job");
-          line.appendChild(element("span","",job.name||job.id));
-          line.appendChild(uiElement("span","pill",job.status||"unknown"));
+          var nameNode=element("span","",job.name||job.id),statusNode=uiElement("span","pill",job.status||"unknown");
+          line.appendChild(nameNode);
+          line.appendChild(statusNode);
           if(validJobId(job.id)){var inspect=uiElement("button","","Job details");inspect.type="button";inspect.addEventListener("click",function(){openJob(job.id,job.name||job.id);});line.appendChild(inspect);}
           section.appendChild(line);
+          displayedJobRows.push({node:line,fields:[workflowHeading,nameNode,statusNode]});
         });
+        if(!firstWorkflowSection)firstWorkflowSection=section;
         detailsBox.appendChild(section);
       });
+      // Search only currently displayed job text; coverage notices and original controls stay intact.
+      if(displayedJobRows.length>1){
+        var filterBox=element("div",""),filterBar=element("div","actions"),filterLabel=uiElement("label","","Search displayed jobs by name, workflow or shown status"),filterInput=element("input","");
+        filterInput.id="displayed-job-search";filterInput.type="search";filterInput.maxLength=160;filterInput.autocomplete="off";filterLabel.htmlFor=filterInput.id;
+        filterInput.style.flex="1 1 160px";filterInput.style.minWidth="0";
+        var filterClear=uiElement("button","","Clear search");filterClear.id="displayed-job-clear";filterClear.type="button";filterClear.disabled=true;
+        filterBar.appendChild(filterLabel);filterBar.appendChild(filterInput);filterBar.appendChild(filterClear);filterBox.appendChild(filterBar);
+        var filterCount=element("p","meta");filterCount.id="displayed-job-count";filterCount.setAttribute("role","status");filterCount.setAttribute("aria-live","polite");filterBox.appendChild(filterCount);
+        filterBox.appendChild(uiElement("p","meta","Search affects displayed job rows only, not report or provider coverage."));
+        detailsBox.insertBefore(filterBox,firstWorkflowSection);
+        function filterIsCurrent(){return filterBox.parentNode===detailsBox&&filterInput.parentNode===filterBar&&filterCount.parentNode===filterBox;}
+        // Re-evaluate against visible localized status text when the existing formatter re-translates.
+        function renderJobFilter(tr){
+          var q=filterInput.value.slice(0,160).trim().toLowerCase(),shown=0;
+          for(const row of displayedJobRows){row.node.hidden=!!q&&!row.fields.some(n=>String(n.textContent).toLowerCase().includes(q));if(!row.node.hidden)shown++;}
+          return tr("Showing displayed job rows (view only)")+": "+shown+" / "+displayedJobRows.length+(shown===0?" · "+tr("No matching job rows in this displayed list."):"");
+        }
+        function filterDisplayedJobs(){if(!filterIsCurrent())return;filterClear.disabled=filterInput.value==="";uiFormat(filterCount,renderJobFilter);}
+        filterInput.addEventListener("input",filterDisplayedJobs);
+        filterClear.addEventListener("click",function(){if(!filterIsCurrent())return;filterInput.value="";filterDisplayedJobs();});
+        filterDisplayedJobs();
+      }
       if(run.id===id&&(!run.projectId||run.projectId===currentProject))startAnalysis(id);
       rawBox.textContent=JSON.stringify(data,null,2);
       detailsPanel.scrollIntoView({behavior:"smooth",block:"start"});

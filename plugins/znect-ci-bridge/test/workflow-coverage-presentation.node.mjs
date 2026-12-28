@@ -10,7 +10,7 @@ const helper=source.indexOf('      // Display only the already-returned workflow
 assert.ok(loop>=0&&end>loop);
 const code=source.slice(helper>=0?helper:loop,end);
 // Run only the local rendering block. No app, network, credentials, CI, or provider is loaded.
-const render=new Function('data','detailsBox','element','uiElement','formatted','validJobId','openJob',code);
+const render=new Function('data','detailsBox','element','uiElement','formatted','validJobId','openJob','uiFormat',code);
 const dictionary=new Map();
 for(const line of translations.split('\n')){
   const m=line.match(/^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")[,]?\s*$/);
@@ -18,7 +18,7 @@ for(const line of translations.split('\n')){
 }
 const tr=x=>dictionary.get(x)??x;
 function node(tag,cls,text=''){
-  return {tag,cls,textContent:String(text??''),children:[],events:{},appendChild(child){this.children.push(child);return child;},addEventListener(name,fn){this.events[name]=fn;}};
+  return {tag,cls,textContent:String(text??''),children:[],events:{},style:{},value:'',parentNode:null,attributes:{},appendChild(child){child.parentNode=this;this.children.push(child);return child;},insertBefore(child,ref){child.parentNode=this;const index=this.children.indexOf(ref);assert.ok(index>=0);this.children.splice(index,0,child);return child;},setAttribute(name,value){this.attributes[name]=value;},addEventListener(name,fn){this.events[name]=fn;}};
 }
 function view(entries,summary,language='en'){
   const details=node('root',''),t=language==='ru'?tr:x=>x;
@@ -27,7 +27,7 @@ function view(entries,summary,language='en'){
   const formatted=(tag,cls,f)=>node(tag,cls,f(t));
   const validJobId=id=>typeof id==='string'&&id.startsWith('fixture-');
   const noSideEffect=()=>assert.fail('operator control may not be executed in fixture');
-  render({workflows:entries,diagnostics_summary:summary},details,element,uiElement,formatted,validJobId,noSideEffect);
+  render({workflows:entries,diagnostics_summary:summary},details,element,uiElement,formatted,validJobId,noSideEffect,(node,fn)=>{node.textContent=fn(t);return node;});
   const sections=details.children.filter(x=>x.tag==='section');
   const notices=sections.map(s=>s.children.filter(n=>n.tag==='p').map(n=>n.textContent));
   const jobs=sections.map(s=>s.children.filter(n=>n.cls==='job').map(n=>n.children.map(c=>c.textContent)));
