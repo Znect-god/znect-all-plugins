@@ -29,7 +29,7 @@ function fixture(source=html){
   click(){assert.equal(this.tag,"a");events.push(["click",this.href,this.download]);fail("click");}
  }
  doc.body=new Node("body");doc.activeElement=doc.body;
- const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list","backup-feedback","download-feedback"].map(id=>[id,new Node(id)]));
+ const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list","backup-feedback","download-feedback","membership-review","membership-review-rows"].map(id=>[id,new Node(id)]));
  for(const id of ["backup-feedback","download-feedback"])ids[id].hidden=true;
  ids["wizard-language"].value="en";ids.mode.value="standard";
  for(const n of Object.values(ids))doc.body.append(n);
