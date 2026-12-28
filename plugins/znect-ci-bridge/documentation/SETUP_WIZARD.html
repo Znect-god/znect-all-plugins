@@ -18,6 +18,7 @@ fieldset[aria-invalid="true"]{outline:2px solid currentColor;outline-offset:2px;
 <details><summary><span data-l10n="Import existing registry">Import existing registry</span></summary>
 <label><span data-l10n="Complete registry JSON">Complete registry JSON</span><textarea id="import-json" spellcheck="false" autocomplete="off"></textarea></label>
 <button type="button" id="import"><span data-l10n="Validate &amp; import">Validate &amp; import</span></button>
+<p id="import-feedback" role="status" aria-live="polite" hidden></p>
 <button type="button" id="backup" disabled><span data-l10n="Save original">Save original</span></button>
 <p id="backup-feedback" role="status" aria-live="polite" hidden></p>
 <p><span data-l10n="Complex entries are preserved and locked; existing IDs cannot be changed here.">Complex entries are preserved and locked; existing IDs cannot be changed here.</span></p></details>
@@ -159,6 +160,7 @@ const words={"Setup Wizard":"Мастер настройки","Offline configura
 Object.assign(words,{"Observed conflicts in this local draft; other validation errors may remain.":"Обнаружены совпадения в локальном черновике; возможны и другие ошибки проверки.","Repeated project ID — groups:":"Повторяющийся ID проекта — группы:","Repeated CircleCI project identifier — groups:":"Повторяющийся идентификатор проекта CircleCI — группы:","New group reuses an imported project ID — groups:":"Новая группа повторно использует ID импортированного проекта — группы:"});
 Object.assign(words,{"Registry variable checklist":"Список переменных реестра","Only names and sizes are shown; values remain in the generated map below. Live access is not verified.":"Показаны только имена и размеры; значения остаются в созданной карте ниже. Доступ не проверен.","Single registry value":"Одно значение реестра","Fragmented registry":"Реестр разбит на фрагменты","Parts:":"Фрагменты:","Required Text variables:":"Требуемые текстовые переменные:","Registry JSON UTF-8 bytes:":"JSON реестра, байты UTF-8:","UTF-8 bytes:":"Байты UTF-8:","Variable checklist unavailable or inconsistent; the generated output remains unchanged.":"Список переменных недоступен или противоречив; созданный результат не изменён."});
 Object.assign(words,{"Projects in local draft:":"Проектов в локальном черновике:","Local draft project limit reached. Remove an editable project or import a smaller registry to add another.":"Достигнут предел проектов локального черновика. Удалите редактируемый проект или импортируйте реестр с меньшим числом проектов, чтобы добавить другой."});
+Object.assign(words,{"Registry was not imported. The existing local draft remains unchanged.":"Реестр не импортирован. Существующий локальный черновик не изменён.","Replacement cancelled. The existing local draft remains unchanged.":"Замена отменена. Существующий локальный черновик не изменён.","The visible generated JSON still belongs to the previous local draft.":"Показанный созданный JSON по-прежнему относится к предыдущему локальному черновику."});
 const language=$("wizard-language");
 const languageKey="znect-ci-bridge.language";
 function tr(key){return language.value==="ru"&&Object.hasOwn(words,key)?words[key]:key;}
@@ -279,7 +281,16 @@ function showVariableReview(generated){
 function clearDownloadFeedback(){
   for(const id of ["backup-feedback","download-feedback"]){const node=$(id);node.hidden=true;node.textContent="";formats.delete(node);delete node.dataset.l10nFormat;}
 }
-function invalidate(){clearInvalidProject();clearFieldReview();clearVariableReview();clearDownloadFeedback();clearMembershipReview();result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
+// Only a pre-replacement refusal may describe retained prior draft data.
+function clearImportFeedback(){
+  const node=$("import-feedback");node.hidden=true;node.textContent="";formats.delete(node);delete node.dataset.l10nFormat;
+}
+function showImportFeedback(key){
+  const generated=!!result&&$("registry").value===result.json&&!$("download").disabled;
+  const node=$("import-feedback");node.hidden=false;
+  format(node,()=>tr(key)+(generated?" · "+tr("The visible generated JSON still belongs to the previous local draft."):""));
+}
+function invalidate(){clearImportFeedback();clearInvalidProject();clearFieldReview();clearVariableReview();clearDownloadFeedback();clearMembershipReview();result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
 // The existing local draft limit is unchanged. Keep the button focusable at the cap.
 function refreshDraftCapacity(){
   const count=$("projects").children.length,full=count>=200;
@@ -342,16 +353,18 @@ function downloadJson(text,name,feedback){
   feedback.hidden=false;
   format(feedback,()=>tr(requested?"Last local browser download requested:":"Last local browser download could not be started:")+" "+name+(requested?" · "+tr("File saving is not confirmed."):""));
 }
+$("import-json").addEventListener("input",clearImportFeedback);
 $("import").addEventListener("click",()=>{
+  let replacing=false;
   try{
     const raw=$("import-json").value;
     const candidate=Setup.importRegistry(raw);
-    if(!window.confirm(tr("Replace current LOCAL draft with imported registry?")))return;
-    invalidate();original=candidate;originalRaw=raw;removed.clear();$("projects").replaceChildren();
+    if(!window.confirm(tr("Replace current LOCAL draft with imported registry?"))){showImportFeedback("Replacement cancelled. The existing local draft remains unchanged.");return;}
+    replacing=true;invalidate();original=candidate;originalRaw=raw;removed.clear();$("projects").replaceChildren();
     for(const p of candidate.projects)add(p);
     refreshDraftCapacity();$("import-json").value="";$("backup").disabled=false;
     format($("status"),()=>tr("Imported projects:")+" "+candidate.projects.length);
-  }catch(e){localizedError(e);}
+  }catch(e){localizedError(e);if(!replacing)showImportFeedback("Registry was not imported. The existing local draft remains unchanged.");}
 });
 $("backup").addEventListener("click",()=>{if(originalRaw!==null)downloadJson(originalRaw,"original-registry.json",$("backup-feedback"));});
 function clearFieldReview(){

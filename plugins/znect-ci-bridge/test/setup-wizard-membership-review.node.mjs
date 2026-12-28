@@ -31,7 +31,7 @@ function fixture(source=html,override={}){
   remove(){if(this.contains(doc.activeElement))doc.activeElement=doc.body;const p=this.parent;if(p)p.children.splice(p.children.indexOf(this),1);this.parent=null;}
  }
  doc.body=new Node("body");doc.activeElement=doc.body;
- const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list","backup-feedback","download-feedback","membership-review","membership-review-rows","draft-capacity"].map(id=>[id,new Node(id)]));
+ const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list","backup-feedback","download-feedback","membership-review","membership-review-rows","draft-capacity","import-feedback"].map(id=>[id,new Node(id)]));
  ids["membership-review"].hidden=true;ids["wizard-language"].value="en";ids.mode.value="standard";
  for(const n of Object.values(ids))doc.body.append(n);
  doc.getElementById=id=>{assert.ok(ids[id],"unexpected DOM request "+id);return ids[id];};doc.createElement=tag=>new Node(tag);doc.querySelectorAll=s=>doc.body.querySelectorAll(s);
