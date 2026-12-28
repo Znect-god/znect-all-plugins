@@ -144,6 +144,7 @@ const Setup = (() => {
 "use strict";
 const $=id=>document.getElementById(id);
 const words={"Setup Wizard":"Мастер настройки","Offline configuration. No tokens, network requests or automatic deployment.":"Автономная настройка. Без токенов, сетевых запросов и автоматического развёртывания.","Local draft only.":"Только локальный черновик.","No automatic changes to your Worker. For an existing instance, first import the complete original registry (not secrets or environment map).":"Worker автоматически не изменяется. Для действующего экземпляра сначала импортируйте полный исходный реестр, а не секреты или карту переменных.","Import existing registry":"Импорт реестра","Complete registry JSON":"Полный JSON реестра","Validate & import":"Проверить и импортировать","Save original":"Сохранить оригинал","Complex entries are preserved and locked; existing IDs cannot be changed here.":"Сложные записи сохраняются без изменений; существующие ID нельзя изменить.","Runtime":"Режим","Standard — browser":"Без MCP — браузер","Combined — REST + MCP":"Совмещённый — REST + MCP","+ Project":"+ Проект","Validate & generate":"Проверить и создать","Change summary":"Изменения","Review changed fields":"Проверить изменённые поля","Existing edited projects only; additions and removals are in Change summary.":"Только изменения существующих проектов; добавления и удаления перечислены в сводке изменений.","Before":"До","After":"После","No fields changed in existing edited projects.":"Поля существующих проектов не изменились.","Field details unavailable for this edited project.":"Подробности изменения полей этого проекта недоступны.","Registry JSON":"JSON реестра","Save JSON":"Сохранить JSON","Environment variables (JSON map: copy each value separately)":"Переменные окружения (копируйте каждое значение отдельно)","Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge.":"Прочитайте START_HERE.md и SETUP_WIZARD.md из проверенного комплекта. Мастер проверяет только формат; подключение нужно проверить в собственном развёрнутом мосте.","Display name":"Название проекта","Project ID":"ID проекта","GitHub owner/repository":"Владелец/репозиторий GitHub","Exact CircleCI project slug":"Точный идентификатор проекта CircleCI","Connection ID":"ID подключения","Project":"Проект","Preserved complex entry.":"Сложная запись сохранена без изменений.","Remove":"Удалить","Remove project from local draft?":"Удалить проект из локального черновика?","Replace current LOCAL draft with imported registry?":"Заменить текущий локальный черновик импортированным реестром?","Imported projects:":"Импортировано проектов:","Review all IDs and stale registry fragments before applying.":"Проверьте все ID и устаревшие фрагменты реестра перед применением.","Syntax OK; live access not tested.":"Формат корректен; доступ не проверен.","Export modified registry only? No Worker changes.":"Сохранить изменённый реестр без изменения Worker?","Invalid or unsupported registry.":"Некорректный или неподдерживаемый реестр.","Invalid project fields:":"Ошибка в полях проекта:","Invalid project fields. Check the local draft.":"Ошибка в полях проекта. Проверьте локальный черновик.","Enter 1–200 projects.":"Укажите 1–200 проектов.","Registry exceeds 64 KiB.":"Реестр больше 64 КиБ.","Registry cannot fit 16 fragments.":"Реестр не помещается в 16 фрагментов.","Invalid input. Check registry and project fields.":"Некорректные данные. Проверьте реестр и поля проектов.","Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8.":"Node.js: задайте CIRCLECI_TOKEN в доверенной среде; MCP_ACCESS_TOKEN для HTTP. См. START_HERE.md, раздел 8.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets. Set generated registry as Text. Use START_HERE.md section 7.":"Cloudflare: задайте CIRCLECI_TOKEN и WEB_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 7.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets, plus separate MCP_ACCESS_TOKEN. Set generated registry as Text. Use START_HERE.md section 6.":"Cloudflare: задайте CIRCLECI_TOKEN, WEB_ACCESS_TOKEN и отдельный MCP_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 6.","Language":"Язык"};
+Object.assign(words,{"Observed conflicts in this local draft; other validation errors may remain.":"Обнаружены совпадения в локальном черновике; возможны и другие ошибки проверки.","Repeated project ID — groups:":"Повторяющийся ID проекта — группы:","Repeated CircleCI project identifier — groups:":"Повторяющийся идентификатор проекта CircleCI — группы:","New group reuses an imported project ID — groups:":"Новая группа повторно использует ID импортированного проекта — группы:"});
 const language=$("wizard-language");
 const languageKey="znect-ci-bridge.language";
 function tr(key){return language.value==="ru"&&Object.hasOwn(words,key)?words[key]:key;}
@@ -166,6 +167,38 @@ function visibleInvalidProject(rows,ordinal,editing){
   if(ordinal<=retained)return null;
   return direct.filter(g=>!g.dataset.original)[ordinal-retained-1]||null;
 }
+// Presentation after the core's generic refusal only. Return visible group
+// ordinals, never the local identifiers or contents of locked imported entries.
+function observedDraftConflicts(displayRows,editing){
+  const ids=new Map(),slugs=new Map(),reused=[];
+  const originals=new Map((editing&&original?original.projects:[]).map(p=>[p.id,p]));
+  function record(map,value,index){
+    if(typeof value!=="string"||!value)return;
+    if(!map.has(value))map.set(value,new Set());
+    map.get(value).add(index);
+  }
+  displayRows.forEach((group,i)=>{
+    const index=i+1,inputs=[...group.querySelectorAll("input")];
+    if(inputs.length){
+      const visible=Object.fromEntries(inputs.map(x=>[x.dataset.field,x.value.trim()]));
+      record(ids,visible.id,index);record(slugs,visible.projectSlug,index);
+      if(editing&&!group.dataset.original&&originals.has(visible.id))reused.push(index);
+    }else if(editing&&group.dataset.original){
+      const project=originals.get(group.dataset.original);
+      if(project){
+        record(ids,project.id,index);
+        for(const connection of project.connections)record(slugs,connection.projectSlug,index);
+      }
+    }
+  });
+  const ordinals=map=>[...new Set([...map.values()].filter(group=>group.size>1).map(group=>[...group].join(", ")))];
+  const hints=[
+    ...ordinals(ids).map(groups=>({key:"Repeated project ID — groups:",groups})),
+    ...ordinals(slugs).map(groups=>({key:"Repeated CircleCI project identifier — groups:",groups}))
+  ];
+  if(reused.length)hints.push({key:"New group reuses an imported project ID — groups:",groups:reused.join(", ")});
+  return hints;
+}
 function localizedError(e,displayRows=null,editing=false){
   clearInvalidProject();
   const key=e?.message||"",match=/^Invalid project fields: (\d+)$/.exec(key);
@@ -176,7 +209,9 @@ function localizedError(e,displayRows=null,editing=false){
     const displayedIndex=displayRows.indexOf(group)+1;
     format($("status"),()=>tr("Invalid project fields:")+" "+displayedIndex);return;
   }
-  format($("status"),()=>tr(Object.hasOwn(words,key)?key:"Invalid input. Check registry and project fields."));
+  const hints=key==="Invalid or unsupported registry."&&Array.isArray(displayRows)?observedDraftConflicts(displayRows,editing):[];
+  format($("status"),()=>tr(Object.hasOwn(words,key)?key:"Invalid input. Check registry and project fields.")+
+    (hints.length?"\n"+tr("Observed conflicts in this local draft; other validation errors may remain.")+"\n"+hints.map(item=>tr(item.key)+" "+item.groups).join("\n"):""));
 }
 function applyLanguage(){document.documentElement.lang=language.value;document.querySelectorAll("[data-l10n]").forEach(n=>n.textContent=tr(n.dataset.l10n));document.querySelectorAll("[data-l10n-format]").forEach(n=>{const render=formats.get(n);if(render)n.textContent=render();});mode();if(result&&original)showChanges();}
 function readLanguage(){try{const v=localStorage.getItem(languageKey);if(["en","ru"].includes(v))language.value=v;}catch{}}
