@@ -807,14 +807,20 @@ ${REPAIR_REVIEW_PANEL}
       bytes=0;
       for(const character of value){var cp=character.codePointAt(0);bytes+=cp<=0x7f?1:cp<=0x7ff?2:cp<=0xffff?3:4;}
     }
-    return {kind:operation==="logs"?"Log text":operation==="tests"?"Test report text":"Artifact text",bytes:bytes,
+    var receipt={kind:operation==="logs"?"Log text":operation==="tests"?"Test report text":"Artifact text",bytes:bytes,
       partial:data.truncated===true||data.response_truncated===true||data.network_budget?.upstream_rate_limited===true||data.network_budget?.limit_reached===true};
+    // The caller's existing identity guard has already verified the response.
+    // Retain scalar coordinates of that displayed response, never the live selectors.
+    if(operation==="logs"&&typeof data.job_id==="string"&&data.job_id&&Number.isSafeInteger(data.step_num)&&data.step_num>=0&&Number.isSafeInteger(data.execution)&&data.execution>=0&&["stdout","stderr"].includes(data.stream))
+      receipt.logSource={job:data.job_id,step:data.step_num,execution:data.execution,stream:data.stream};
+    return receipt;
   }
   function jobTextReceiptLabel(receipt,tr){
     return (receipt.partial?tr("Partial response — some data may be missing.")+" · ":"")+tr(receipt.kind)+": "+
       (receipt.bytes===null?tr("No text field returned; response metadata displayed."):
         tr(receipt.bytes===0?"The returned text is empty; no conclusion about provider records.":"Returned text displayed")+" · "+tr("Displayed text (UTF-8 bytes)")+": "+receipt.bytes)+
-      " · "+tr("Provider-original completeness not independently verified.");
+      " · "+tr("Provider-original completeness not independently verified.")+
+      (receipt.logSource?" · "+tr("Displayed log response scope")+": "+tr("Job ID")+" "+receipt.logSource.job+" · "+tr("Step")+" "+receipt.logSource.step+" · "+tr("Execution")+" "+receipt.logSource.execution+" · "+tr("Stream")+" "+receipt.logSource.stream+" · "+tr("Changing selectors does not change this displayed response."):"");
   }
   async function loadJob(operation,choice){
     if(!activeJob||(!token&&!sessionActive)||jobBusy||jobTransfer||nativePending)return;
@@ -953,7 +959,7 @@ ${REPAIR_REVIEW_PANEL}
     if(!activeJob||!item||jobBusy||jobTransfer||nativePending)return;
     var path=artifactDownloadPath(activeJob,currentProject,currentConnection,item);
     try{await navigator.clipboard.writeText(path);if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload()))uiSet(downloadStatus,"Download path copied. Use a separate authorized Web client.");}
-    catch{if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload())){artifactReadPreview=true;jobOutput.textContent=path;uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
+    catch{if(epoch===jobEpoch&&version===sessionVersion&&sameArtifact(item,selectedDownload())){artifactReadPreview=true;jobOutput.textContent=path;uiSet(jobStatus,"Artifact download path displayed (not a log).");uiSet(downloadStatus,"Copy the displayed path. Use a separate authorized Web client.");}}
   });
   if(window.addEventListener)window.addEventListener("pagehide",function(){repairReview.reset();if(jobTransfer)jobTransfer.abort();clearNative();cancelCenter();stopAnalysis();cancelFullRunExport(true);discardExport();compactSnapshot=null;});
   document.getElementById("job-close").addEventListener("click",clearJob);
