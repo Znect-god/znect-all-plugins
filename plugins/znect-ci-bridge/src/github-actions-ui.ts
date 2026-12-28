@@ -201,6 +201,14 @@ get("compare").onclick=()=>work(async(signal,current)=>{
  const envelope=await read("/api/v1/github-actions/comparison","github_actions_compare_runs",{...scope,baseline_run_id:baseline,current_run_id:selected},signal);
  if(current()&&run===selected&&get("baseline").value===baseline){const data=resultOf(envelope);showAnalysis(envelope,comparisonView(data,baseline,selected),"comparison",selected,baseline);say("GitHub data loaded.");}
 });
+function combinedLogBodyReceipt(output){
+ // The existing response guard has already admitted a bounded string.
+ // Count only the body, not the JSON metadata displayed beside it.
+ const bytes=new TextEncoder().encode(output).length;
+ const format=tr=>tr("Combined job log body")+": "+tr(bytes?"Returned text displayed":"The returned log body is empty; metadata is not log text.")+
+  " · "+bytes+" B UTF-8 · "+tr("Metadata not included in this count.")+" · "+tr("Combined job excerpt; step logs and provider-original completeness are not verified.");
+ if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(get("status"),format);else get("status").textContent=format(key=>key);
+}
 async function loadItems(kind,n,signal,current){
  const selected=run;if(!selected||!identity(selected,"run"))return;
  clearNative();clearText();resetArtifactPage();itemKind="";itemMore=false;get("items").replaceChildren();get("steps").textContent="";get("output").textContent="";get("item-page").textContent="";
@@ -214,7 +222,7 @@ async function loadItems(kind,n,signal,current){
     get("steps").textContent=x.nativeSteps.map(step=>String(step.number)+" · "+text(step.name)+" · "+text(step.status)).join("\n");get("output").textContent="";
     const data=resultOf(await read("/api/v1/github-actions/jobs/"+x.id+"/logs","github_actions_get_job_logs",{...scope,job_id:x.id,view:"tail",max_chars:12000,...(mode==="web"?{log_version:2}:{})},signal));
     if(data.job_id!==x.id||data.run_id!==selected||data.log_scope!=="job_combined_log"||data.step_logs_verified!==false||typeof data.output!=="string"||data.output.length>30000)throw Error("Invalid GitHub response.");
-    if(current()&&run===selected){get("output").textContent=JSON.stringify({job_id:data.job_id,coverage:data.coverage,provider_full_log_verified:data.provider_full_log_verified},null,2)+"\n\n"+data.output;say("GitHub data loaded.");}
+    if(current()&&run===selected){get("output").textContent=JSON.stringify({job_id:data.job_id,coverage:data.coverage,provider_full_log_verified:data.provider_full_log_verified},null,2)+"\n\n"+data.output;combinedLogBodyReceipt(data.output);}
    }));
  }
  say(d.items.length?"GitHub data loaded.":"No GitHub items in this page.");
