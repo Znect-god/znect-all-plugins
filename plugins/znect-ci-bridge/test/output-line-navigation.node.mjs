@@ -11,7 +11,7 @@ for(const line of source.split('\n')){
 function fixture(text='',language='en'){
  const roots=[],formats=new WeakMap(),pagehide=[],observers=[];
  function node(tag){return {tag,id:'',className:'',type:'',value:'',textContent:'',hidden:false,disabled:false,open:false,children:[],parentElement:null,events:{},dataset:{},attributes:{},
-  append(...items){for(const item of items)this.appendChild(item);},appendChild(item){item.parentElement=this;this.children.push(item);return item;},before(item){roots.push(item);item.parentElement=this.parentElement;},
+  append(...items){for(const item of items)this.appendChild(item);},appendChild(item){item.parentElement=this;this.children.push(item);return item;},replaceChildren(...items){for(const old of this.children)old.parentElement=null;this.children=[];this.value="";for(const item of items)this.appendChild(item);},before(item){roots.push(item);item.parentElement=this.parentElement;},
   setAttribute(k,v){this.attributes[k]=v;},addEventListener(k,f){this.events[k]=f;},fire(k){this.events[k]?.();},
   closest(q){if(q==='#job-panel')return this.parentElement?.id==='job-panel'?this.parentElement:null;if(q==='[hidden]')return this.hidden||this.parentElement?.hidden?{}:null;return null;}
  };}

@@ -45,6 +45,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Inspect displayed line": "Просмотр строки показанного текста",
   "Displayed line number": "Номер строки показанного текста",
   "Show line context": "Показать контекст строки",
+  "Matching line on this page": "Совпадающая строка на этой странице",
+  "Choose a matching line": "Выберите совпадающую строку",
   "Line numbers refer to displayed text only, not original provider coordinates. Long lines are shortened.": "Номера относятся только к показанному тексту, а не к строкам исходного журнала провайдера. Длинные строки сокращены.",
   "Enter a positive whole displayed line number.": "Укажите положительный целый номер строки показанного текста.",
   "Displayed output is too large for local line navigation.": "Показанный вывод слишком велик для локального просмотра строки.",
@@ -1310,7 +1312,7 @@ const browser=String.raw`
    searchNext.id=id+"-search-next";searchNext.type="button";searchNext.disabled=true;searchNext.setAttribute("aria-controls",results.id);window.bridgeSetUiText(searchNext,"Next search matches");
    searchRange.id=id+"-search-range";searchRange.className="small";searchRange.setAttribute("role","status");searchRange.setAttribute("aria-live","polite");
    searchPages.append(searchPrev,searchRange,searchNext);
-   var linePanel=null,lineInput=null,lineShow=null,lineStatus=null,lineResult=null;
+   var linePanel=null,lineInput=null,lineShow=null,lineStatus=null,lineResult=null,matchPanel=null,matchSelect=null,matchShow=null;
    if(id==="job-output"){
     linePanel=document.createElement("details");linePanel.id=id+"-line-navigation";
     var lineSummary=document.createElement("summary");lineSummary.id=id+"-line-summary";window.bridgeSetUiText(lineSummary,"Inspect displayed line");
@@ -1325,21 +1327,50 @@ const browser=String.raw`
     lineStatus=document.createElement("p");lineStatus.id=id+"-line-status";lineStatus.className="small";lineStatus.setAttribute("role","status");lineStatus.setAttribute("aria-live","polite");
     lineResult=document.createElement("pre");lineResult.id=id+"-line-window";lineResult.tabIndex=0;lineResult.hidden=true;
     linePanel.append(lineSummary,lineActions,lineNote,lineStatus,lineResult);
+    matchPanel=document.createElement("div");matchPanel.id=id+"-matching-line-controls";matchPanel.className="actions";matchPanel.hidden=true;
+    var matchLabel=document.createElement("label");matchSelect=document.createElement("select");matchSelect.id=id+"-matching-line-select";matchSelect.disabled=true;matchLabel.htmlFor=matchSelect.id;window.bridgeSetUiText(matchLabel,"Matching line on this page");
+    matchShow=document.createElement("button");matchShow.id=id+"-matching-line-show";matchShow.type="button";matchShow.disabled=true;matchShow.setAttribute("aria-controls",lineResult.id);window.bridgeSetUiText(matchShow,"Show line context");
+    matchPanel.append(matchLabel,matchSelect,matchShow);
    }
-   box.append(actions,note,status,searchPages,results);if(linePanel)box.appendChild(linePanel);output.before(box);
-   var generation=0,searchPageState=null;
+   box.append(actions,note,status,searchPages,results);if(matchPanel)box.appendChild(matchPanel);if(linePanel)box.appendChild(linePanel);output.before(box);
+   var generation=0,searchPageState=null,matchLineState=null;
    function clearStatus(){status.textContent="";delete status.dataset.uiText;delete status.dataset.uiFormat;formats.delete(status);}
    function canCopy(){
     var report=id==="gha-output"?document.getElementById("gha-analysis"):null;
     return !!output.textContent&&!output.closest("[hidden]")&&(!report||report.hidden);
    }
+   function clearMatchedLineSelection(){
+    matchLineState=null;if(!matchPanel)return;
+    matchPanel.hidden=true;matchSelect.disabled=true;matchShow.disabled=true;matchSelect.replaceChildren();matchSelect.value="";
+   }
+   function setMatchedLineSelection(view,offset,q){
+    if(!matchPanel||!view.lineNumbers.length)return;
+    matchLineState={generation:generation,query:q,offset:offset,count:view.count,lines:view.lineNumbers.slice()};
+    var prompt=document.createElement("option");prompt.value="";window.bridgeSetUiText(prompt,"Choose a matching line");matchSelect.appendChild(prompt);
+    for(const number of matchLineState.lines){var option=document.createElement("option");option.value=String(number);option.textContent=String(number);matchSelect.appendChild(option);}
+    matchSelect.value="";matchSelect.disabled=false;matchPanel.hidden=false;
+   }
+   function validMatchSelection(){
+    var prior=matchLineState;return !!prior&&!matchPanel.hidden&&!results.hidden&&prior.generation===generation&&input.value.slice(0,160).toLowerCase()===prior.query&&canCopy()&&/^[1-9]\d{0,5}$/.test(matchSelect.value)&&prior.lines.includes(Number(matchSelect.value));
+   }
+   function showMatchingLineContext(){
+    if(!validMatchSelection()){clearMatchedLineSelection();return;}
+    var prior=matchLineState,value=output.textContent||"";
+    if(value.length>600000){clearMatchedLineSelection();return;}
+    // Confirm the current visible page again before using a line coordinate. No original-log position or new read.
+    var view=displayedOutputMatches(value,prior.query,prior.offset);
+    if(view.count!==prior.count||view.lineNumbers.length!==prior.lines.length||view.lineNumbers.some((n,i)=>n!==prior.lines[i])||view.matches.join("\n")!==results.textContent){clearMatchedLineSelection();return;}
+    lineInput.value=matchSelect.value;linePanel.open=true;showLineWindow();
+   }
    function resetSearchPaging(){
-    searchPageState=null;searchPages.hidden=true;searchPrev.disabled=true;searchNext.disabled=true;
+    clearMatchedLineSelection();searchPageState=null;searchPages.hidden=true;searchPrev.disabled=true;searchNext.disabled=true;
     searchRange.textContent="";delete searchRange.dataset.uiText;delete searchRange.dataset.uiFormat;formats.delete(searchRange);
    }
-   function setSearchPaging(count,offset,q){
+   function setSearchPaging(count,offset,q,view){
     resetSearchPaging();
-    if(count<=100||!canCopy())return;
+    if(!canCopy())return;
+    if(view)setMatchedLineSelection(view,offset,q);
+    if(count<=100)return;
     searchPageState={generation:generation,query:q,count:count,offset:offset};
     searchPages.hidden=false;searchPrev.disabled=offset===0;searchNext.disabled=offset+100>=count;
     var first=offset+1,last=Math.min(offset+100,count);
@@ -1409,15 +1440,15 @@ const browser=String.raw`
     return (start?"…":"")+line.slice(start,end)+(end<line.length?"…":"");
    }
    function displayedOutputMatches(value,q,offset){
-    var lines=value.split("\n"),count=0,matches=[];
+    var lines=value.split("\n"),count=0,matches=[],lineNumbers=[];
     for(var i=0;i<lines.length;i++){
      var line=lines[i],folded=line.toLowerCase(),at=folded.indexOf(q);if(at<0)continue;
      if(count>=offset&&matches.length<100){
-      matches.push(String(i+1)+": "+displayedOutputMatchExcerpt(line,folded,at,q.length));
+      matches.push(String(i+1)+": "+displayedOutputMatchExcerpt(line,folded,at,q.length));lineNumbers.push(i+1);
      }
      count++;
     }
-    return {count:count,matches:matches};
+    return {count:count,matches:matches,lineNumbers:lineNumbers};
    }
    function renderSearchPage(view,offset){
     var count=view.count,matches=view.matches;
@@ -1432,7 +1463,7 @@ const browser=String.raw`
     if(!q||!value||output.closest("[hidden]"))return;
     if(value.length>600000){window.bridgeSetUiText(status,"Displayed output is too large for local search.");return;}
     var view=displayedOutputMatches(value,q,0);
-    renderSearchPage(view,0);setSearchPaging(view.count,0,q);
+    renderSearchPage(view,0);setSearchPaging(view.count,0,q,view);
    }
    function selectSearchPage(direction){
     var prior=searchPageState;if(!prior)return;
@@ -1446,7 +1477,7 @@ const browser=String.raw`
     if(view.count!==prior.count||!view.matches.length){
      resetSearchPaging();clearStatus();results.textContent="";results.hidden=true;return;
     }
-    renderSearchPage(view,offset);setSearchPaging(view.count,offset,q);
+    renderSearchPage(view,offset);setSearchPaging(view.count,offset,q,view);
    }
    input.addEventListener("input",search);
    searchPrev.addEventListener("click",function(){selectSearchPage(-1);});
@@ -1454,8 +1485,10 @@ const browser=String.raw`
    if(linePanel){
     lineInput.addEventListener("input",function(){clearLinePreview(false);});
     lineShow.addEventListener("click",showLineWindow);
+    matchSelect.addEventListener("change",function(){matchShow.disabled=!validMatchSelection();});
+    matchShow.addEventListener("click",showMatchingLineContext);
     var lineOwner=output.closest("#job-panel");
-    if(lineOwner)new MutationObserver(function(){if(lineOwner.hidden||output.closest("[hidden]"))clearLinePreview(true);}).observe(lineOwner,{attributes:true,attributeFilter:["hidden"]});
+    if(lineOwner)new MutationObserver(function(){if(lineOwner.hidden||output.closest("[hidden]")){clearLinePreview(true);clearMatchedLineSelection();}}).observe(lineOwner,{attributes:true,attributeFilter:["hidden"]});
    }
    copy.addEventListener("click",async function(){
     if(!canCopy())return;
