@@ -227,6 +227,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     }else line(tr=>tr("No job-list array was returned; total unknown."));
     if(arrays&&missing)line(tr=>tr("Some returned workflow entries have no job-list array."));
     line(tr=>tr("Provider total is not inferred from these cards."));
+    line(tr=>tr("Job cards reflect the opened run response, not subsequent report previews."));
   }
 
   var githubContext=null,githubListener=null,githubEpoch=0;
@@ -298,7 +299,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if((!token&&!sessionActive)||!validJobId(id)||!observedRuns.has(id)||active)return;
     clearAnalysis(true);get("mcp-comparison").hidden=true;clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):""));renderSummary(data);renderJobs(data);appendJobListCoverage(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;var rawScope=mcpReviewScope(diagnose?"Observed run diagnosis":"Run details",data.project.id,data.connection.id,data.run.id);artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):"")+mcpReviewScopeLabel(rawScope,tr));renderSummary(data);renderJobs(data);appendJobListCoverage(data);fillComparisonChoices();status("mcp-details-status",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"Run details loaded partially.":"MCP response received.",data.diagnostics_summary&&data.diagnostics_summary.incomplete?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
@@ -447,6 +448,18 @@ export const MCP_PANEL_SCRIPT=String.raw`
     var shown=items.length,base=tr("Returned evidence coordinates / observed matches")+": "+shown+" / "+(count===null?tr("Not available"):count);
     return base+(count===null?" · "+tr("Observed match count not supplied."):count===0?" · "+tr("No observed matches in the returned finding."):shown<count?" · "+tr("Some observed matches have no returned coordinate."):"");
   }
+  function mcpReviewScope(kind,p,c,id,baseline=null){
+    // The existing caller has already admitted this response. Capture only
+    // its scalar presentation identity, not mutable selection or new data.
+    if(![p,c,id].every(v=>typeof v==="string"&&v))return null;
+    if(kind==="Comparison report"&&(typeof baseline!=="string"||!baseline))return null;
+    return {kind,project:p,connection:c,run:id,baseline};
+  }
+  function mcpReviewScopeLabel(receipt,tr){
+    if(!receipt)return "";
+    return " · "+tr("Report scope")+": "+tr(receipt.kind)+" · "+tr("Project")+": "+receipt.project+" · "+tr("CI connection")+": "+receipt.connection+
+      (receipt.baseline?" · "+tr("Baseline run")+": "+receipt.baseline+" · "+tr("Current run")+": "+receipt.run:" · "+tr("Run ID")+": "+receipt.run);
+  }
   function showCompact(result,decoded){
     var box=get("mcp-analysis-results");box.replaceChildren();
     formatLine(box,"p",tr=>tr("Root cause is unconfirmed. Rule confidence is not causal probability."));
@@ -463,7 +476,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
       section.appendChild(evidence);box.appendChild(section);
     }
     function meta(id,fn){var n=get(id);if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(n,fn);else n.textContent=fn(x=>x);}
-    meta("mcp-analysis-meta",tr=>tr(result.profile==="delta"?"Report changes":"Compact report")+" · "+tr("Report size")+": "+result.bytes+" B · "+tr(decoded.incomplete?"Coverage is incomplete.":"Complete for the observed report scope."));
+    var reportScope=mcpReviewScope(result.profile==="delta"?"Report changes":"Compact report",result.full?.project?.id,result.full?.connection?.id,result.full?.run?.id);
+    meta("mcp-analysis-meta",tr=>tr(result.profile==="delta"?"Report changes":"Compact report")+" · "+tr("Report size")+": "+result.bytes+" B · "+tr(decoded.incomplete?"Coverage is incomplete.":"Complete for the observed report scope.")+mcpReviewScopeLabel(reportScope,tr));
     meta("mcp-analysis-checkpoint",tr=>tr("Checkpoint")+": "+result.checkpoint+(result.baseline?" · "+tr("Previous checkpoint")+": "+result.baseline+" · "+tr("Unchanged sections")+": "+result.unchanged+"/2":""));
     get("mcp-analysis").hidden=false;raw=result.serialized;output.textContent=raw;compactSnapshot=result.full;reviewKind="compact";
   }
@@ -499,7 +513,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
     formatLine(box,"h3",tr=>tr("Matched job observations"));
     if(!view.pairs.length)formatLine(box,"p",tr=>tr("No comparable job pairs were observed."));
     for(const x of view.pairs){var line=element("div");line.className="workflow";formatLine(line,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));formatLine(line,"p",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available")));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);}
-    var label=tr=>tr("Report size")+": "+bytes+" B · "+tr(view.incomplete?"Coverage is incomplete.":"Complete for the observed report scope."),meta=get("mcp-analysis-meta");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(meta,label);else meta.textContent=label(x=>x);
+    var reportScope=mcpReviewScope("Comparison report",data.scope?.project_id,data.scope?.connection_id,data.current_run_id,data.baseline_run_id);
+    var label=tr=>tr("Report size")+": "+bytes+" B · "+tr(view.incomplete?"Coverage is incomplete.":"Complete for the observed report scope.")+mcpReviewScopeLabel(reportScope,tr),meta=get("mcp-analysis-meta");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(meta,label);else meta.textContent=label(x=>x);
     get("mcp-analysis").hidden=false;raw=serialized;output.textContent=raw;reviewKind="comparison";
   }
   function compareObserved(){
