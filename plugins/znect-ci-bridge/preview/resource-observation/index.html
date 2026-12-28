@@ -77,6 +77,16 @@ dt{font-size:.9rem;color:var(--muted);margin:0}dd{margin:4px 0 0;font-weight:600
 <p id="resource-attempt-note" class="subtle">Separate fictional observed rows: not summed, not actual cost, and not a complete provider inventory.</p>
 <p id="resource-attempt-count" class="subtle" role="status" aria-live="polite">0 example records · not a complete job inventory</p>
 <div id="resource-attempt-list" class="attempt-list"></div>
+<section aria-labelledby="resource-attempt-compare-title">
+<h3 id="resource-attempt-compare-title">Compare observed attempts · fictional examples</h3>
+<p id="resource-attempt-compare-note" class="subtle">Only compare two observed attempts of the same job identity; not actual cost or proof of equivalent execution.</p>
+<div class="controls">
+<div class="control"><label id="resource-attempt-baseline-label" for="resource-attempt-baseline">First attempt</label><select id="resource-attempt-baseline"><option value="">Select example</option></select></div>
+<div class="control"><label id="resource-attempt-current-label" for="resource-attempt-current">Second attempt</label><select id="resource-attempt-current"><option value="">Select example</option></select></div>
+</div>
+<p id="resource-attempt-compare-result" class="balance" role="status" aria-live="polite" data-kind="not-comparable">Choose two example attempts.</p>
+<div id="resource-attempt-compare-values" hidden><dl class="context"><div><dt id="resource-attempt-compare-credits-label">Observed credits</dt><dd id="resource-attempt-compare-credits"></dd></div><div><dt id="resource-attempt-compare-duration-label">Observed duration</dt><dd id="resource-attempt-compare-duration"></dd></div></dl></div>
+</section>
 </details>
 <details id="resource-history" class="card">
 <summary id="resource-history-title" class="attempt-summary">Historical comparison · fictional windows</summary>
@@ -238,6 +248,46 @@ function buildResourceAttemptsView(scenario,language){
  }));
  return Object.freeze({id,locale,title:w.title,disclaimer:w.disclaimer,countText:rows.length+" "+w.count,emptyText:w.empty,
   sourceLabel:shared.sourceLabel,freshnessLabel:shared.freshnessLabel,rows});
+}
+// Compare only the two existing chosen example attempt rows; no inferred cost or equivalence.
+const RESOURCE_ATTEMPT_COMPARE_WORDS=Object.freeze({
+ en:Object.freeze({title:"Compare observed attempts · fictional examples",note:"Only compare two observed attempts of the same job identity; not actual cost or proof of equivalent execution.",baseline:"First attempt",current:"Second attempt",choose:"Select example",difference:"Difference",comparable:"Distinct attempts of the same job identity; observed second minus first.",
+  "selection-required":"Choose two example attempts.","same-attempt":"Choose two distinct attempts.","job-mismatch":"The exact project, pipeline, workflow and job must match."}),
+ ru:Object.freeze({title:"Сравнение наблюдавшихся попыток · вымышленные примеры",note:"Сравниваются только две наблюдавшиеся попытки одного задания; это не реальная стоимость и не доказательство эквивалентности выполнения.",baseline:"Первая попытка",current:"Вторая попытка",choose:"Выберите пример",difference:"Разница",comparable:"Разные попытки одного задания; наблюдавшаяся разница: вторая минус первая.",
+  "selection-required":"Выберите две попытки из примера.","same-attempt":"Выберите две разные попытки.","job-mismatch":"Точные проект, pipeline, процесс и задание должны совпадать."})
+});
+function parseResourceAttemptDuration(value){
+ if(typeof value!=="string"||!/^(0|[1-9]\d{0,11})$/.test(value))return null;
+ return Number(value);
+}
+function compareResourceAttemptRecords(baseline,current){
+ const denied=reason=>Object.freeze({status:"not-comparable",reason,creditsDelta:null,durationDelta:null});
+ if(!baseline||!current)return denied("selection-required");
+ const fields=["project","pipeline","workflow","job","attempt"],known=value=>typeof value==="string"&&!!value.trim();
+ if(fields.some(f=>!known(baseline[f])||!known(current[f]))||fields.slice(0,4).some(f=>baseline[f]!==current[f]))return denied("job-mismatch");
+ if(baseline.attempt===current.attempt)return denied("same-attempt");
+ const a=parseResourceHistoryAmount(baseline.credits),b=parseResourceHistoryAmount(current.credits);
+ const x=parseResourceAttemptDuration(baseline.duration),y=parseResourceAttemptDuration(current.duration);
+ const durationDelta=x===null||y===null?null:(y>x?"+":"")+String(y-x);
+ return Object.freeze({status:"comparable",reason:null,creditsDelta:a===null||b===null?null:formatResourceHistoryDelta(b-a),durationDelta});
+}
+function buildResourceAttemptComparisonView(scenario,baselineId,currentId,language){
+ const visible=buildResourceAttemptsView(scenario,language),locale=visible.locale,w=RESOURCE_ATTEMPT_COMPARE_WORDS[locale],shared=RESOURCE_WORDS[locale],attemptWords=RESOURCE_ATTEMPT_WORDS[locale];
+ const records=RESOURCE_ATTEMPT_FIXTURES[visible.id]??[];
+ const choices=Object.freeze(visible.rows.map((row,i)=>Object.freeze({id:String(i+1),label:row.identityText})));
+ const choose=id=>typeof id==="string"&&choices.some(c=>c.id===id)?id:"";
+ const aId=choose(baselineId),bId=choose(currentId),a=aId?records[Number(aId)-1]:null,b=bId?records[Number(bId)-1]:null;
+ const result=compareResourceAttemptRecords(a,b);
+ const metric=(field,parser,delta,unit)=>{
+  if(result.status!=="comparable")return "";
+  const knownA=parser(a[field])!==null,knownB=parser(b[field])!==null;
+  return (knownA?a[field]:shared.unknown)+" → "+(knownB?b[field]:shared.unknown)+" "+unit+" · "+w.difference+": "+(delta===null?shared.unknown:delta+" "+unit);
+ };
+ return Object.freeze({id:visible.id,locale,title:w.title,note:w.note,baselineLabel:w.baseline,currentLabel:w.current,chooseLabel:w.choose,choices,baselineId:aId,currentId:bId,
+  status:result.status,reason:result.reason,statusText:w[result.reason??"comparable"],creditsDelta:result.creditsDelta,durationDelta:result.durationDelta,
+  creditsLabel:attemptWords.credits,durationLabel:attemptWords.duration,
+  creditsText:metric("credits",parseResourceHistoryAmount,result.creditsDelta,shared.unit),
+  durationText:metric("duration",parseResourceAttemptDuration,result.durationDelta,attemptWords.ms)});
 }
 // Fixed fictional history windows, separate from snapshot/attempt examples.
 // No user-supplied data, provider reads, real balance, price or spending action.
@@ -415,6 +465,7 @@ function buildResourceTrendView(seriesId,language){
  "use strict";
  const by=id=>document.getElementById(id);
  const scenario=by("resource-scenario"),language=by("resource-language");
+ const attemptBaseline=by("resource-attempt-baseline"),attemptCurrent=by("resource-attempt-current");
  const historyBaseline=by("resource-history-baseline"),historyCurrent=by("resource-history-current");
  const trendSeries=by("resource-trend-series");
  const captions={"resource-title":"title","resource-subtitle":"subtitle","resource-disclaimer":"disclaimer","resource-footer":"footer",
@@ -440,6 +491,20 @@ function buildResourceTrendView(seriesId,language){
    }
    article.append(heading,identity,context,metrics);list.appendChild(article);
   }
+ }
+ function renderAttemptComparison(rebuild=false){
+  const view=buildResourceAttemptComparisonView(scenario.value,attemptBaseline.value,attemptCurrent.value,language.value);
+  by("resource-attempt-compare-title").textContent=view.title;by("resource-attempt-compare-note").textContent=view.note;
+  by("resource-attempt-baseline-label").textContent=view.baselineLabel;by("resource-attempt-current-label").textContent=view.currentLabel;
+  if(rebuild)for(const [select,selected] of [[attemptBaseline,view.baselineId],[attemptCurrent,view.currentId]]){
+   const prompt=document.createElement("option");prompt.value="";prompt.textContent=view.chooseLabel;
+   const options=view.choices.map(choice=>{const option=document.createElement("option");option.value=choice.id;option.textContent=choice.label;return option;});
+   select.replaceChildren(prompt,...options);select.value=selected;select.disabled=view.choices.length<2;
+  }
+  const result=by("resource-attempt-compare-result");result.textContent=view.statusText;result.dataset.kind=view.status;
+  by("resource-attempt-compare-values").hidden=view.status!=="comparable";
+  by("resource-attempt-compare-credits-label").textContent=view.creditsLabel;by("resource-attempt-compare-duration-label").textContent=view.durationLabel;
+  by("resource-attempt-compare-credits").textContent=view.creditsText;by("resource-attempt-compare-duration").textContent=view.durationText;
  }
  function renderHistory(){
   const view=buildResourceHistoryView(historyBaseline.value,historyCurrent.value,language.value);
@@ -503,12 +568,14 @@ function buildResourceTrendView(seriesId,language){
    article.append(heading,amount,note);grid.appendChild(article);
   }
   renderAttempts(buildResourceAttemptsView(view.id,view.locale));
+  renderAttemptComparison(true);
   renderHistory();
   renderTrend();
  }
  historyBaseline.addEventListener("change",renderHistory);historyCurrent.addEventListener("change",renderHistory);
  trendSeries.addEventListener("change",renderTrend);
- scenario.addEventListener("change",render);language.addEventListener("change",render);render();
+ attemptBaseline.addEventListener("change",()=>renderAttemptComparison());attemptCurrent.addEventListener("change",()=>renderAttemptComparison());
+ scenario.addEventListener("change",()=>{attemptBaseline.value="";attemptCurrent.value="";render();});language.addEventListener("change",render);render();
 })();
 </script>
 </body>

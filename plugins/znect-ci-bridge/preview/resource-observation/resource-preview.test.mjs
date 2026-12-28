@@ -66,7 +66,7 @@ test('static preview is self-contained with no external assets, data input or ne
  assert.doesNotMatch(html,/<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=/i);
  assert.doesNotMatch(html,/https?:\/\/|fetch\s*\(|XMLHttpRequest|new\s+WebSocket|EventSource|sendBeacon|navigator\.|localStorage|sessionStorage|\.innerHTML\s*=/i);
  assert.doesNotMatch(html,/<(?:input|form|button)\b/i);
- assert.equal((html.match(/<select\b/g)||[]).length,5);
+ assert.equal((html.match(/<select\b/g)||[]).length,7);assert.match(html,/<select id="resource-attempt-baseline">/);assert.match(html,/<select id="resource-attempt-current">/);
  assert.match(html,/<select id="resource-trend-series">/);
  assert.match(html,/<select id="resource-history-baseline">/);
  assert.match(html,/<select id="resource-history-current">/);

@@ -80,7 +80,7 @@ test("local trend is closed native details, one additional fixed selector, no ne
  const html=read();assert.match(html,/<details id="resource-trend" class="card">/);assert.doesNotMatch(html,/<details[^>]*id="resource-trend"[^>]*\bopen\b/);
  assert.match(html,/<label[^>]*for="resource-trend-series"/);
  const match=html.match(/<select id="resource-trend-series">([\s\S]*?)<\/select>/);assert.ok(match);
- assert.deepEqual([...match[1].matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]),ids);assert.equal((html.match(/<select\b/g)||[]).length,5);
+ assert.deepEqual([...match[1].matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]),ids);assert.equal((html.match(/<select\b/g)||[]).length,7);assert.match(html,/<select id="resource-attempt-baseline">/);assert.match(html,/<select id="resource-attempt-current">/);
  assert.match(html,/id="resource-trend-status"[^>]*role="status"[^>]*aria-live="polite"/);
  assert.doesNotMatch(html,/<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=|https?:\/\/|fetch\s*\(|XMLHttpRequest|new\s+WebSocket|EventSource|sendBeacon|navigator\.|localStorage|sessionStorage|\.innerHTML\s*=|<(?:input|form|button)\b/i);
  assert.equal([...html.matchAll(/<script(?:\s[^>]*)?>[\s\S]*?<\/script>/g)].length,2);

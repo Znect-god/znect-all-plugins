@@ -94,7 +94,7 @@ test("historical comparison retains its two fixed selects, trend separate, no ex
   const match=html.match(new RegExp('<select id="resource-history-'+name+'">([\\s\\S]*?)<\\/select>'));
   assert.ok(match);const actual=[...match[1].matchAll(/<option value="([^"]+)"/g)].map(x=>x[1]);assert.deepEqual(actual,ids);
  }
- assert.equal((html.match(/<select\b/g)||[]).length,5);
+ assert.equal((html.match(/<select\b/g)||[]).length,7);assert.match(html,/<select id="resource-attempt-baseline">/);assert.match(html,/<select id="resource-attempt-current">/);
  assert.match(html,/<select id="resource-trend-series">/);
  assert.match(html,/id="resource-history-result"[^>]*role="status"[^>]*aria-live="polite"/);
  assert.doesNotMatch(html,/<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=/i);

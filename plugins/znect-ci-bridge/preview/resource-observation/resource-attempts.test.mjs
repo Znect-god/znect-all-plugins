@@ -77,7 +77,7 @@ test('attempt section stays a closed native details; only fixed preview/history/
  assert.match(html,/<details id="resource-attempts" class="card">/);
  assert.doesNotMatch(html,/<details\b[^>]*id="resource-attempts"[^>]*\bopen\b/);
  assert.match(html,/<summary id="resource-attempts-title"[^>]*>/);
- assert.equal((html.match(/<select\b/g)||[]).length,5);
+ assert.equal((html.match(/<select\b/g)||[]).length,7);assert.match(html,/<select id="resource-attempt-baseline">/);assert.match(html,/<select id="resource-attempt-current">/);
  assert.match(html,/<select id="resource-trend-series">/);
  assert.match(html,/<select id="resource-history-baseline">/);
  assert.match(html,/<select id="resource-history-current">/);
