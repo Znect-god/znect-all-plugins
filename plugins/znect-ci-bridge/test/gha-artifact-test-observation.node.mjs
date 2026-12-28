@@ -7,6 +7,7 @@ function section(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i+a.length);assert.ok
 const prefix=section(source,"const num=","let token="),validators=section(source,"function resultOf(","function button(");
 const display=section(source,"function combinedLogBodyReceipt(","async function loadItems(");
 const load=section(source,"async function loadItems(","function changeArtifactFilter(");
+const stepMeta=section(source,"function clearDisplayedSteps(","function clearText()");
 const dict=new Map();
 for(const line of prefs.split("\n")){const m=line.match(/^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")[,]?\s*$/);if(m)dict.set(JSON.parse(m[1]),JSON.parse(m[2]));}
 const RUN="gha-run:123:1",ALT="gha-run:124:1",ART="gha-artifact:123:456",OTHER="gha-artifact:123:457";
@@ -25,7 +26,7 @@ function fixture(mode="web",translation=true){
  const window=translation?{bridgeSetUiFormat:format,bridgeTranslate:tr}:{};
  const read=(path,name,args)=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});requests.push({path,name,args,resolve,reject});return promise;};
  const button=(parent,label,call)=>{const b={label,call,dataset:{}};parent.children.push(b);return b;};
- const api=new Function("get","window","read","button","say","scope","mode","RUN","ALT",prefix+validators+display+`
+ const api=new Function("get","window","read","button","say","scope","mode","RUN","ALT",prefix+validators+stepMeta+display+`
  let run=RUN,itemKind="",itemMore=false,itemPage=1,artifactPage=[],epoch=1,textArtifact=null;
  const binary=false;
  function clearNative(){}function clearText(){textArtifact=null;}function resetArtifactPage(){artifactPage=[];}

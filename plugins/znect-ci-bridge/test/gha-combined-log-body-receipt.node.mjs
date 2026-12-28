@@ -8,6 +8,7 @@ const prefix=section(source,"const num=","let token=");
 const validators=section(source,"function resultOf(","function button(");
 const helpers=source.includes("function combinedLogBodyReceipt(")?section(source,"function combinedLogBodyReceipt(","async function loadItems("):"";
 const load=section(source,"async function loadItems(","function renderArtifactPage(");
+const stepMeta=section(source,"function clearDisplayedSteps(","function clearText()");
 const dict=new Map();
 for(const line of prefs.split("\n")){const m=line.match(/^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")[,]?\s*$/);if(m)dict.set(JSON.parse(m[1]),JSON.parse(m[2]));}
 const RUN="gha-run:123:1",JOB="gha-job:123:1:999",ALT="gha-run:124:1",scope={project_id:"project-1",connection_id:"github-actions"};
@@ -24,7 +25,7 @@ function fixture(mode="web",translation=true){
  const window=translation?{bridgeSetUiFormat:format}:{};
  const read=(path,name,args)=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});requests.push({path,name,args,resolve,reject});return promise;};
  const button=(parent,label,call)=>{const b={label,call};parent.children.push(b);return b;};
- const api=new Function("get","window","read","button","say","scope","mode","RUN","ALT",prefix+validators+helpers+`
+ const api=new Function("get","window","read","button","say","scope","mode","RUN","ALT",prefix+validators+stepMeta+helpers+`
  let run=RUN,itemKind="",itemMore=false,itemPage=1,artifactPage=[],epoch=1;
  function clearNative(){}function clearText(){}function resetArtifactPage(){}
  function paging(node,n,more){node.textContent=String(n)+(more?" +":"");}
