@@ -31,6 +31,12 @@ fieldset[aria-invalid="true"]{outline:2px solid currentColor;outline-offset:2px;
 <div id="field-review-rows"></div></details>
 <label><span data-l10n="Registry JSON">Registry JSON</span><textarea id="registry" readonly></textarea></label>
 <button type="button" id="download" disabled><span data-l10n="Save JSON">Save JSON</span></button>
+<section id="registry-variable-review" hidden aria-labelledby="registry-variable-review-title">
+<h3 id="registry-variable-review-title" data-l10n="Registry variable checklist">Registry variable checklist</h3>
+<p id="registry-variable-review-summary" role="status" aria-live="polite"></p>
+<ul id="registry-variable-review-list"></ul>
+<p data-l10n="Only names and sizes are shown; values remain in the generated map below. Live access is not verified.">Only names and sizes are shown; values remain in the generated map below. Live access is not verified.</p>
+</section>
 <label><span data-l10n="Environment variables (JSON map: copy each value separately)">Environment variables (JSON map: copy each value separately)</span><textarea id="variables" readonly></textarea></label>
 <p id="instructions"></p>
 <p><span data-l10n="Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge.">Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge.</span></p>
@@ -145,6 +151,7 @@ const Setup = (() => {
 const $=id=>document.getElementById(id);
 const words={"Setup Wizard":"Мастер настройки","Offline configuration. No tokens, network requests or automatic deployment.":"Автономная настройка. Без токенов, сетевых запросов и автоматического развёртывания.","Local draft only.":"Только локальный черновик.","No automatic changes to your Worker. For an existing instance, first import the complete original registry (not secrets or environment map).":"Worker автоматически не изменяется. Для действующего экземпляра сначала импортируйте полный исходный реестр, а не секреты или карту переменных.","Import existing registry":"Импорт реестра","Complete registry JSON":"Полный JSON реестра","Validate & import":"Проверить и импортировать","Save original":"Сохранить оригинал","Complex entries are preserved and locked; existing IDs cannot be changed here.":"Сложные записи сохраняются без изменений; существующие ID нельзя изменить.","Runtime":"Режим","Standard — browser":"Без MCP — браузер","Combined — REST + MCP":"Совмещённый — REST + MCP","+ Project":"+ Проект","Validate & generate":"Проверить и создать","Change summary":"Изменения","Review changed fields":"Проверить изменённые поля","Existing edited projects only; additions and removals are in Change summary.":"Только изменения существующих проектов; добавления и удаления перечислены в сводке изменений.","Before":"До","After":"После","No fields changed in existing edited projects.":"Поля существующих проектов не изменились.","Field details unavailable for this edited project.":"Подробности изменения полей этого проекта недоступны.","Registry JSON":"JSON реестра","Save JSON":"Сохранить JSON","Environment variables (JSON map: copy each value separately)":"Переменные окружения (копируйте каждое значение отдельно)","Read START_HERE.md and SETUP_WIZARD.md in the verified distribution. This tool validates syntax only; connection must be checked in your own running Bridge.":"Прочитайте START_HERE.md и SETUP_WIZARD.md из проверенного комплекта. Мастер проверяет только формат; подключение нужно проверить в собственном развёрнутом мосте.","Display name":"Название проекта","Project ID":"ID проекта","GitHub owner/repository":"Владелец/репозиторий GitHub","Exact CircleCI project slug":"Точный идентификатор проекта CircleCI","Connection ID":"ID подключения","Project":"Проект","Preserved complex entry.":"Сложная запись сохранена без изменений.","Remove":"Удалить","Remove project from local draft?":"Удалить проект из локального черновика?","Replace current LOCAL draft with imported registry?":"Заменить текущий локальный черновик импортированным реестром?","Imported projects:":"Импортировано проектов:","Review all IDs and stale registry fragments before applying.":"Проверьте все ID и устаревшие фрагменты реестра перед применением.","Syntax OK; live access not tested.":"Формат корректен; доступ не проверен.","Export modified registry only? No Worker changes.":"Сохранить изменённый реестр без изменения Worker?","Invalid or unsupported registry.":"Некорректный или неподдерживаемый реестр.","Invalid project fields:":"Ошибка в полях проекта:","Invalid project fields. Check the local draft.":"Ошибка в полях проекта. Проверьте локальный черновик.","Enter 1–200 projects.":"Укажите 1–200 проектов.","Registry exceeds 64 KiB.":"Реестр больше 64 КиБ.","Registry cannot fit 16 fragments.":"Реестр не помещается в 16 фрагментов.","Invalid input. Check registry and project fields.":"Некорректные данные. Проверьте реестр и поля проектов.","Node.js: set CIRCLECI_TOKEN in the trusted runtime; MCP_ACCESS_TOKEN for HTTP. Use START_HERE.md section 8.":"Node.js: задайте CIRCLECI_TOKEN в доверенной среде; MCP_ACCESS_TOKEN для HTTP. См. START_HERE.md, раздел 8.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets. Set generated registry as Text. Use START_HERE.md section 7.":"Cloudflare: задайте CIRCLECI_TOKEN и WEB_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 7.","Cloudflare: set CIRCLECI_TOKEN and WEB_ACCESS_TOKEN as Secrets, plus separate MCP_ACCESS_TOKEN. Set generated registry as Text. Use START_HERE.md section 6.":"Cloudflare: задайте CIRCLECI_TOKEN, WEB_ACCESS_TOKEN и отдельный MCP_ACCESS_TOKEN как секреты, а реестр — как текст. См. START_HERE.md, раздел 6.","Language":"Язык"};
 Object.assign(words,{"Observed conflicts in this local draft; other validation errors may remain.":"Обнаружены совпадения в локальном черновике; возможны и другие ошибки проверки.","Repeated project ID — groups:":"Повторяющийся ID проекта — группы:","Repeated CircleCI project identifier — groups:":"Повторяющийся идентификатор проекта CircleCI — группы:","New group reuses an imported project ID — groups:":"Новая группа повторно использует ID импортированного проекта — группы:"});
+Object.assign(words,{"Registry variable checklist":"Список переменных реестра","Only names and sizes are shown; values remain in the generated map below. Live access is not verified.":"Показаны только имена и размеры; значения остаются в созданной карте ниже. Доступ не проверен.","Single registry value":"Одно значение реестра","Fragmented registry":"Реестр разбит на фрагменты","Parts:":"Фрагменты:","Required Text variables:":"Требуемые текстовые переменные:","Registry JSON UTF-8 bytes:":"JSON реестра, байты UTF-8:","UTF-8 bytes:":"Байты UTF-8:","Variable checklist unavailable or inconsistent; the generated output remains unchanged.":"Список переменных недоступен или противоречив; созданный результат не изменён."});
 const language=$("wizard-language");
 const languageKey="znect-ci-bridge.language";
 function tr(key){return language.value==="ru"&&Object.hasOwn(words,key)?words[key]:key;}
@@ -221,7 +228,48 @@ window.addEventListener("storage",e=>{if(e.key===languageKey){readLanguage();app
 const fields=[["name","Display name","My App"],["id","Project ID","my-app"],["repository","GitHub owner/repository","example-org/my-app"],["projectSlug","Exact CircleCI project slug","gh/example-org/my-app"],["connectionId","Connection ID","circleci-app"]];
 let result=null, original=null, originalRaw=null;
 const removed=new Set();
-function invalidate(){clearInvalidProject();clearFieldReview();result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
+// A read-only presentation projection of the already generated Text
+// variable map. Inconsistency only hides the checklist, never changes admission.
+function registryVariableChecklist(generated){
+  if(!generated||typeof generated.json!=="string"||!generated.variables||typeof generated.variables!=="object"||Array.isArray(generated.variables))return null;
+  const vars=generated.variables,key="ZNECT_PROJECT_REGISTRY",names=Object.keys(vars),size=value=>new TextEncoder().encode(value).length;
+  const registryBytes=size(generated.json),primary=vars[key];
+  if(registryBytes<1||registryBytes>65536||!Object.hasOwn(vars,key)||typeof primary!=="string")return null;
+  const entries=[key];let parts=0;
+  if(primary===generated.json){
+    if(names.length!==1||registryBytes>4096)return null;
+  }else{
+    const marker=/^@parts:([2-9]|1[0-6])$/.exec(primary);
+    if(!marker||marker[0]!==primary||registryBytes<=4096)return null;
+    parts=Number(marker[1]);if(names.length!==parts+1)return null;
+    const values=[];
+    for(let i=1;i<=parts;i++){
+      const name=key+"_PART_"+String(i).padStart(2,"0"),value=vars[name];
+      if(!Object.hasOwn(vars,name)||typeof value!=="string"||!value||size(value)>4096)return null;
+      entries.push(name);values.push(value);
+    }
+    if(values.join("")!==generated.json)return null;
+  }
+  return {registryBytes,parts,entries:entries.map(name=>({name,bytes:size(vars[name])}))};
+}
+function clearVariableReview(){
+  const panel=$("registry-variable-review"),summary=$("registry-variable-review-summary");
+  panel.hidden=true;summary.textContent="";formats.delete(summary);delete summary.dataset.l10nFormat;
+  $("registry-variable-review-list").replaceChildren();
+}
+function showVariableReview(generated){
+  clearVariableReview();
+  const view=registryVariableChecklist(generated),panel=$("registry-variable-review"),summary=$("registry-variable-review-summary"),list=$("registry-variable-review-list");
+  panel.hidden=false;
+  if(!view){format(summary,()=>tr("Variable checklist unavailable or inconsistent; the generated output remains unchanged."));return;}
+  format(summary,()=>tr(view.parts?"Fragmented registry":"Single registry value")+
+    (view.parts?" · "+tr("Parts:")+" "+view.parts:"")+" · "+tr("Required Text variables:")+" "+view.entries.length+
+    " · "+tr("Registry JSON UTF-8 bytes:")+" "+view.registryBytes);
+  for(const entry of view.entries){
+    const item=document.createElement("li");format(item,()=>entry.name+" · "+tr("UTF-8 bytes:")+" "+entry.bytes);list.append(item);
+  }
+}
+function invalidate(){clearInvalidProject();clearFieldReview();clearVariableReview();result=null;$("registry").value="";$("variables").value="";$("changes").value="";$("download").disabled=true;$("status").textContent="";formats.delete($("status"));delete $("status").dataset.l10nFormat;}
 function appendProjectGroup(group,legend,project){
   $("projects").append(group);
   const suffix=project?" — "+project.name+" ("+project.id+")":"";
@@ -325,6 +373,7 @@ $("generate").addEventListener("click",()=>{
     if(original)showChanges();
     $("registry").value=result.json;$("variables").value=JSON.stringify(result.variables,null,2);$("download").disabled=false;
     format($("status"),()=>tr("Syntax OK; live access not tested."));
+    try{showVariableReview(result);}catch{clearVariableReview();}
   }catch(e){localizedError(e,displayRows,!!original);}
 });
 $("download").addEventListener("click",()=>{

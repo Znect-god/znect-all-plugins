@@ -25,7 +25,7 @@ function fixture(){
     remove(){if(this.contains(doc.activeElement))doc.activeElement=doc.body;const p=this.parent;if(p)p.children.splice(p.children.indexOf(this),1);this.parent=null;}
   }
   doc.body=new Node("body");doc.activeElement=doc.body;
-  const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows"].map(id=>[id,new Node(id)]));
+  const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list"].map(id=>[id,new Node(id)]));
   ids["wizard-language"].value="en";ids.mode.value="standard";
   for(const n of Object.values(ids))doc.body.append(n);
   doc.getElementById=id=>{assert.ok(ids[id],"unexpected DOM request "+id);return ids[id]};
@@ -38,7 +38,7 @@ function fixture(){
   const setup={isDirect:p=>p.direct!==false,importRegistry(){calls.import++;return {projects:imported.slice()}},
     generate(){throw Error("generation outside local navigation test");},editRegistry(){throw Error("editing outside local navigation test");}};
   const noop=()=>{throw Error("unexpected side effect");};
-  runInNewContext(script,{document:doc,window:win,navigator:{language:"en"},localStorage:{getItem:()=>null,setItem(){}},
+  runInNewContext(script,{TextEncoder,document:doc,window:win,navigator:{language:"en"},localStorage:{getItem:()=>null,setItem(){}},
     Setup:setup,fetch:noop,XMLHttpRequest:noop,URL:{createObjectURL:noop},Blob:noop,setTimeout:noop});
   const list=()=>ids.projects.children;
   const legend=g=>g.querySelector("legend").textContent;

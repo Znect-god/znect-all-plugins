@@ -37,14 +37,14 @@ function fixture(override={}){
   remove(){if(this.contains(doc.activeElement))doc.activeElement=doc.body;const p=this.parent;if(p)p.children.splice(p.children.indexOf(this),1);this.parent=null;}
  }
  doc.body=new Node("body");doc.activeElement=doc.body;
- const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows"].map(id=>[id,new Node(id)]));
+ const ids=Object.fromEntries(["wizard-language","mode","status","projects","registry","variables","changes","download","instructions","add","import-json","import","backup","generate","field-review","field-review-rows","registry-variable-review","registry-variable-review-summary","registry-variable-review-list"].map(id=>[id,new Node(id)]));
  ids["wizard-language"].value="en";ids.mode.value="standard";ids["field-review"].hidden=true;
  for(const n of Object.values(ids))doc.body.append(n);
  doc.getElementById=id=>{assert.ok(ids[id],"unexpected DOM request "+id);return ids[id];};
  doc.createElement=tag=>new Node(tag);doc.querySelectorAll=s=>doc.body.querySelectorAll(s);
  const noop=()=>{throw Error("unexpected side effect");};
  let confirm=true;
- runInNewContext(scripts[1],{document:doc,window:{addEventListener(){},confirm(){return confirm;}},
+ runInNewContext(scripts[1],{TextEncoder,document:doc,window:{addEventListener(){},confirm(){return confirm;}},
   navigator:{language:"en"},localStorage:{getItem:()=>null,setItem(){}},Setup:{...Setup,...override},
   fetch:noop,XMLHttpRequest:noop,URL:{createObjectURL:noop},Blob:noop,setTimeout:noop});
  const list=()=>ids.projects.children, field=(group,key)=>group.querySelectorAll("input").find(n=>n.dataset.field===key);
