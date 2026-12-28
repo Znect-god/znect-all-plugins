@@ -607,18 +607,41 @@ ${REPAIR_REVIEW_PANEL}
       observedRuns=items.filter(r=>r&&validJobId(r.id)&&(!r.projectId||r.projectId===currentProject)).slice(0,20);
       if(analysisRun){observedRuns.forEach(r=>addAnalysisChoice(r.id,r.status,r.createdAt));updateAnalysisChoices();}
       if(!items.length){runsBox.appendChild(uiElement("p","status","No recent runs were returned."));return;}
+      // Search only rows in this already-returned local sample. No new query.
+      var searchBar=element("div","actions"),searchLabel=uiElement("label","","Search loaded runs by ID, title, branch, revision or provider status"),search=element("input","");
+      search.id="recent-run-search";search.type="search";search.maxLength=160;search.autocomplete="off";searchLabel.htmlFor=search.id;
+      search.style.flex="1 1 160px";search.style.minWidth="0";
+      var searchClear=uiElement("button","","Clear search");searchClear.id="recent-run-clear";searchClear.type="button";searchClear.disabled=true;
+      searchBar.appendChild(searchLabel);searchBar.appendChild(search);searchBar.appendChild(searchClear);runsBox.appendChild(searchBar);
+      var searchCount=element("p","meta");searchCount.id="recent-run-count";searchCount.setAttribute("role","status");searchCount.setAttribute("aria-live","polite");runsBox.appendChild(searchCount);
+      var localRows=[];
+      function displayedRunField(value){return typeof value==="string"&&value.trim()?value:null;}
+      function filterLocalRuns(){
+        if(searchBar.parentNode!==runsBox||search.parentNode!==searchBar||searchCount.parentNode!==runsBox)return;
+        var q=search.value.slice(0,160).trim().toLowerCase(),shown=0;
+        for(const row of localRows){row.node.hidden=!!q&&!row.values.some(v=>v.toLowerCase().includes(q));if(!row.node.hidden)shown++;}
+        searchClear.disabled=search.value==="";
+        uiFormat(searchCount,t=>t("Showing runs from the loaded sample")+": "+shown+" / "+localRows.length+(shown===0?" · "+t("No matching runs in this loaded sample."):""));
+      }
+      search.addEventListener("input",filterLocalRuns);
+      searchClear.addEventListener("click",function(){if(searchBar.parentNode!==runsBox)return;search.value="";filterLocalRuns();});
       items.forEach(function(run){
                 var row=element("div","run");
         var main=element("div","run-main");
         var title=run.commitMessage||run.branch||run.commitSha||run.id;
         main.appendChild(element("div","run-title",title));
         main.appendChild(formatted("div","meta",function(t){return t("Run")+" "+run.id+" · "+(run.createdAt||t("date unavailable"));}));
+        const branch=displayedRunField(run.branch),revision=displayedRunField(run.commitSha);
+        var context=formatted("div","meta",t=>t("Branch")+": "+(branch||t("Not available"))+" · "+t("Commit revision")+": "+(revision||t("Not available")));
+        context.style.overflowWrap="anywhere";main.appendChild(context);
         var button=uiElement("button","","Open");
         button.type="button";
         button.addEventListener("click",function(){loadDetails(run.id);});
         row.appendChild(main);row.appendChild(button);row.appendChild(uiElement("span","pill",run.status||"unknown"));
         runsBox.appendChild(row);
+        localRows.push({node:row,values:[String(run.id),String(title??""),branch||"",revision||"",String(run.status||"unknown")]});
       });
+      filterLocalRuns();
     }).catch(function(error){
       if(version!==sessionVersion||requestId!==runsRequestId)return;
       runsBox.replaceChildren(uiElement("p","status error",errorKey(error)));
