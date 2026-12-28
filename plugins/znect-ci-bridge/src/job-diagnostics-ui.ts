@@ -62,6 +62,12 @@ function jobLogChoiceInventory(job){
  return {choices:displayed,observed:observed,omitted:observed-displayed.length};
 }
 function jobLogChoices(job){return jobLogChoiceInventory(job).choices;}
+// Keep only a choice that was displayed before and is still displayed in the newly accepted inventory.
+function retainedLogChoiceIndex(previous,value,choices){
+ if(typeof value!=="string"||!/^(?:0|[1-9][0-9]{0,2})$/.test(value))return -1;
+ var prior=previous[Number(value)];if(!prior)return -1;
+ return choices.findIndex(item=>item.step===prior.step&&item.execution===prior.execution);
+}
 function jobLogCoverageText(inventory,t){
  return t("Displayed log steps / observed")+": "+inventory.choices.length+" / "+inventory.observed+
   (inventory.omitted?" · "+t("Other observed steps not shown")+": "+inventory.omitted:"");

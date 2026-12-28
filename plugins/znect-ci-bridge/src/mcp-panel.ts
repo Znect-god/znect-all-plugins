@@ -384,7 +384,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
       }
       var data=await call(names[operation],args,signal);if(!current()||selectedJob!==id)return;
       try{validateJobResponse(data,id,selected.project_id,selected.connection_id,operation,choice);}catch{throw Error("Invalid MCP response.");}
-      if(operation==="details"){var inventory=jobLogChoiceInventory(data.job);stepChoices=inventory.choices;fillChoices("mcp-job-step",stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});artifactFormatText(jobStepCoverage,t=>jobLogCoverageText(inventory,t));jobStepCoverage.hidden=false;}
+      if(operation==="details"){var inventory=jobLogChoiceInventory(data.job),retained=retainedLogChoiceIndex(stepChoices,get("mcp-job-step").value,inventory.choices);stepChoices=inventory.choices;fillChoices("mcp-job-step",stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});if(retained>=0)get("mcp-job-step").value=String(retained);artifactFormatText(jobStepCoverage,t=>jobLogCoverageText(inventory,t));jobStepCoverage.hidden=false;}
       if(operation==="artifacts"){if(pageArgs){try{artifactPage=validateArtifactCatalogPage(data,pageArgs,priorPage);}catch{throw Error("Artifact catalog changed or invalid. Reload artifacts.");}}artifactChoices=jobArtifactInventory(data);if(artifactFilter){artifactFilter.hidden=false;refreshArtifactFilter();}}
       var text=operation==="logs"?data.output:operation==="tests"?data.results:operation==="artifact"?data.content:undefined;
       get("mcp-job-output").textContent=typeof text==="string"?text:JSON.stringify(data,null,2);artifactReadPreview=operation==="artifact";

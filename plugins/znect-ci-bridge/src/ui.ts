@@ -887,8 +887,9 @@ ${REPAIR_REVIEW_PANEL}
       if(!current())return;
       validateJobResponse(data,id,project,connection,operation,choice);
       if(operation==="details"){
-        var inventory=jobLogChoiceInventory(data.job);stepChoices=inventory.choices;
+        var inventory=jobLogChoiceInventory(data.job),retained=retainedLogChoiceIndex(stepChoices,jobSteps.value,inventory.choices);stepChoices=inventory.choices;
         fillChoices(jobSteps,stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});
+        if(retained>=0)jobSteps.value=String(retained);
         uiFormat(jobStepCoverage,t=>jobLogCoverageText(inventory,t));jobStepCoverage.hidden=false;
         document.getElementById("job-read-log").disabled=!stepChoices.length;
       }
