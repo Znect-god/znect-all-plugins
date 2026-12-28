@@ -30,7 +30,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <p class="small">Only the visible page is checked on demand. No background polling.</p>
 <div class="actions"><button id="mcp-center-refresh" type="button" disabled>Check visible CircleCI connections</button><button id="mcp-center-prev" type="button">Previous page</button><button id="mcp-center-next" type="button">Next page</button></div><p id="mcp-center-page" role="status" aria-live="polite"></p><p id="mcp-center-message" role="status" aria-live="polite"></p><div id="mcp-center-rows"></div></details>
 <section class="panel" id="mcp-runs-panel" hidden>
-<h2 style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>
+<h2 id="mcp-recent-runs-title" tabindex="-1" style="font-size:1.05rem;margin:0 0 12px">Recent runs</h2>
 <div class="actions"><label for="mcp-project" style="margin:0">Project</label><select id="mcp-project" aria-label="Select Znect project"></select><label for="mcp-connection" style="margin:0">CI connection</label><select id="mcp-connection" aria-label="Select CircleCI connection"></select><button id="mcp-refresh" type="button">Refresh</button></div>
 <p id="mcp-runs-status" class="status" role="status"></p><div id="mcp-runs"></div>
 </section>
@@ -90,10 +90,16 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(!verifiedAccess||active||!catalog.some(x=>x.key===row.key))return;
     if(row.provider==="github-actions"){if(typeof window.bridgeOpenGithubScope==="function")window.bridgeOpenGithubScope(row.project,row.connection);return;}
     if(!projects.some(p=>p.id===row.project))return;
+    var origin=document.activeElement,fromCenter=origin&&get("mcp-center-rows").contains(origin);
     project.value=row.project;chooseConnections();
     if(!Array.from(connection.children).some(o=>o.value===row.connection))return;
     connection.value=row.connection;refresh();
     var panel=get("mcp-runs-panel");if(typeof panel.scrollIntoView==="function")panel.scrollIntoView({block:"start"});
+    // Explicit focused-row navigation remains usable while existing controls are disabled.
+    if(fromCenter&&!panel.hidden&&(document.activeElement===origin||document.activeElement===document.body)){
+      var heading=get("mcp-recent-runs-title");
+      if(heading&&typeof heading.focus==="function")heading.focus({preventScroll:true});
+    }
   }
   function catalogView(){
     var q=get("mcp-center-search").value.slice(0,160).trim().toLowerCase(),provider=get("mcp-center-provider").value||"all",filter=get("mcp-center-status-filter").value||"all",sort=get("mcp-center-sort").value||"name";

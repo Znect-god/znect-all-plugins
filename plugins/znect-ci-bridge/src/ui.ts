@@ -40,7 +40,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <div class="actions"><button id="center-refresh" type="button">Check visible CircleCI connections</button><button id="center-prev" type="button">Previous page</button><button id="center-next" type="button">Next page</button></div>
 <p id="center-page" class="meta"></p><p id="center-message" role="status" aria-live="polite"></p><div id="center-rows"></div></details>
 <section class="panel" id="runs-panel" hidden>
-<div class="actions" style="justify-content:space-between;margin-top:0"><h2 style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
+<div class="actions" style="justify-content:space-between;margin-top:0"><h2 id="recent-runs-title" tabindex="-1" style="font-size:1.05rem;margin:0">Recent runs</h2><div class="actions" style="margin-top:0"><button id="refresh">Refresh</button><button id="export-report" type="button">Export assistant report</button></div></div>
 <div class="actions"><label for="project" style="margin:0">Project</label><select id="project" aria-label="Select Znect project"></select><label for="connection" style="margin:0">CI connection</label><select id="connection" aria-label="Select CircleCI connection"></select></div>
 
 <div class="actions"><label for="export-profile">Report profile</label><select id="export-profile"><option value="summary">Summary — no logs</option><option value="diagnostic">Detailed — may contain private CI data</option><option value="intelligent">Intelligent — rule analysis and private CI details</option></select></div>
@@ -263,12 +263,22 @@ ${REPAIR_REVIEW_PANEL}
   function openCenterScope(row,run){
     if(!verifiedAccess||!centerCatalog.some(v=>v.key===row.key))return;
     if(row.provider==="github-actions"){if(typeof window.bridgeOpenGithubScope==="function")window.bridgeOpenGithubScope(row.project,row.connection);return;}
+    var origin=document.activeElement,fromCenter=origin&&centerNode("rows").contains(origin);
     if(currentProject!==row.project||currentConnection!==row.connection){
       projectSelect.value=row.project;selectProject(row.project);
       if(!Array.from(connectionSelect.children).some(o=>o.value===row.connection))return;
       currentConnection=row.connection;connectionSelect.value=row.connection;refreshSelectedScope();
     }
-    if(run&&validJobId(run))loadDetails(run);else runsBox.scrollIntoView({block:"start"});
+    if(run&&validJobId(run)){
+      loadDetails(run);
+      // Same-scope run selection retains its original active row.
+      if(!fromCenter||centerNode("rows").contains(origin))return;
+    }else runsBox.scrollIntoView({block:"start"});
+    // Explicit keyboard/focused-row navigation only; never take another control's focus.
+    if(fromCenter&&!runsPanel.hidden&&(document.activeElement===origin||document.activeElement===document.body)){
+      var heading=document.getElementById("recent-runs-title");
+      if(heading&&typeof heading.focus==="function")heading.focus({preventScroll:true});
+    }
   }
   function renderCenter(){
     var view=centerView(),list=centerNode("rows");list.replaceChildren();
