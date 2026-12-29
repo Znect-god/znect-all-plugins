@@ -415,7 +415,11 @@ export const MCP_PANEL_SCRIPT=String.raw`
       const observed=observedRuns.get(run.id),clipped=typeof run.createdAt==="string"&&run.createdAt.length>40,parsed=Date.parse(observed.at);
       const shownTime=!clipped&&observed.at.length===24&&Number.isFinite(parsed)&&new Date(parsed).toISOString()===observed.at?observed.at:null;
       const context=formatLine(info,"p",tr=>tr("Run ID")+": "+observed.id+" · "+tr("Observed creation time")+": "+(shownTime??tr("date unavailable"))+(clipped?" · "+tr("Creation time field truncated."):""));
-      context.className="meta";context.style.overflowWrap="anywhere";row.appendChild(info);
+      context.className="meta";context.style.overflowWrap="anywhere";
+      // The admitted outcome alone does not establish an ended lifecycle.
+      const phase=run.providerPhase,phaseLabel=phase==="queued"?"Queued":phase==="started"?"Started":phase==="ended"?"Ended":"Unknown";
+      const lifecycle=formatLine(info,"p",tr=>tr("Observed lifecycle phase")+": "+tr(phaseLabel));lifecycle.className="meta run-lifecycle";
+      row.appendChild(info);
       var button=element("button");if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Open");else button.textContent="Open";button.type="button";
       button.addEventListener("click",function(){openRun(run.id,false);});row.appendChild(button);runs.appendChild(row);
     });

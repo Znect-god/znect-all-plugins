@@ -646,6 +646,11 @@ ${REPAIR_REVIEW_PANEL}
         const branch=displayedRunField(run.branch),revision=displayedRunField(run.commitSha);
         var context=formatted("div","meta",t=>t("Branch")+": "+(branch||t("Not available"))+" · "+t("Commit revision")+": "+(revision||t("Not available")));
         context.style.overflowWrap="anywhere";main.appendChild(context);
+        // Existing admitted observations only; outcome and lifecycle are separate.
+        // Never infer a live or ended phase from a previous outcome.
+        const phase=observedRuns.includes(run)?run.providerPhase:null;
+        const phaseLabel=phase==="queued"?"Queued":phase==="started"?"Started":phase==="ended"?"Ended":"Unknown";
+        main.appendChild(formatted("div","meta run-lifecycle",t=>t("Observed lifecycle phase")+": "+t(phaseLabel)));
         var button=uiElement("button","","Open");
         button.type="button";
         button.addEventListener("click",function(){loadDetails(run.id);});
