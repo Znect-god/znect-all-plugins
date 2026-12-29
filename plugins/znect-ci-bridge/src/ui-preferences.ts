@@ -932,6 +932,7 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "Failed step": "Ошибка",
   "Displayed log steps / observed": "Показано шагов журнала / наблюдалось",
   "Other observed steps not shown": "Другие наблюдаемые шаги не показаны",
+  "Provider step inventory explicitly incomplete; the observed count is not a provider total.": "Инвентарь шагов провайдера явно неполный; наблюдаемое число не является общим числом шагов провайдера.",
   "Log output": "Вывод лога",
   "Test results": "Результаты тестов",
   "Artifact list": "Список артефактов",

@@ -931,7 +931,8 @@ ${REPAIR_REVIEW_PANEL}
         var inventory=jobLogChoiceInventory(data.job),retained=retainedLogChoiceIndex(stepChoices,jobSteps.value,inventory.choices);stepChoices=inventory.choices;
         fillChoices(jobSteps,stepChoices,function(item){return jobLogChoiceLabel(item,window.bridgeTranslate);});
         if(retained>=0)jobSteps.value=String(retained);
-        uiFormat(jobStepCoverage,t=>jobLogCoverageText(inventory,t));jobStepCoverage.hidden=false;
+        const explicitlyIncomplete=data.job?.stepsInventoryIncomplete===true;
+        uiFormat(jobStepCoverage,t=>jobLogCoverageText(inventory,t,explicitlyIncomplete));jobStepCoverage.hidden=false;
         document.getElementById("job-read-log").disabled=!stepChoices.length;
       }
       if(operation==="artifacts"){

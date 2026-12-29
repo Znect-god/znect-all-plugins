@@ -68,9 +68,10 @@ function retainedLogChoiceIndex(previous,value,choices){
  var prior=previous[Number(value)];if(!prior)return -1;
  return choices.findIndex(item=>item.step===prior.step&&item.execution===prior.execution);
 }
-function jobLogCoverageText(inventory,t){
+function jobLogCoverageText(inventory,t,explicitlyIncomplete){
  return t("Displayed log steps / observed")+": "+inventory.choices.length+" / "+inventory.observed+
-  (inventory.omitted?" · "+t("Other observed steps not shown")+": "+inventory.omitted:"");
+  (inventory.omitted?" · "+t("Other observed steps not shown")+": "+inventory.omitted:"")+
+  (explicitlyIncomplete===true?" · "+t("Provider step inventory explicitly incomplete; the observed count is not a provider total."):"");
 }
 function jobLogChoiceLabel(item,translate){
  var tr=typeof translate==="function"?translate:function(text){return text;};
