@@ -852,7 +852,8 @@ ${REPAIR_REVIEW_PANEL}
       if(run.id===id&&(!run.projectId||run.projectId===currentProject))startAnalysis(id);
       rawBox.textContent=JSON.stringify(data,null,2);
       detailsPanel.scrollIntoView({behavior:"smooth",block:"start"});
-      if(data.diagnostics_summary&&data.diagnostics_summary.incomplete===true)setMessage("Run details loaded partially.","error");
+      // Response size limiting can occur after the summary is computed.
+      if(data.response_truncated===true||data.network_budget?.limit_reached===true||data.diagnostics_summary?.incomplete===true)setMessage("Run details loaded partially.","error");
       else setMessage("Run details loaded.","good");
       clearRunDetailRetention();
     }).catch(function(error){
