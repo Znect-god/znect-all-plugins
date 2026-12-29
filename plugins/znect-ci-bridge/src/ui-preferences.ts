@@ -1372,7 +1372,12 @@ const browser=String.raw`
     // Confirm the current visible page again before using a line coordinate. No original-log position or new read.
     var view=displayedOutputMatches(value,prior.query,prior.offset);
     if(view.count!==prior.count||view.lineNumbers.length!==prior.lines.length||view.lineNumbers.some((n,i)=>n!==prior.lines[i])||view.matches.join("\n")!==results.textContent){clearMatchedLineSelection();return;}
-    lineInput.value=matchSelect.value;linePanel.open=true;showLineWindow();
+    // Reuse the exact locally verified match excerpt for this selected row.
+    // The ordinary manual line window and all neighboring lines stay unchanged.
+    var selectedIndex=view.lineNumbers.indexOf(Number(matchSelect.value));
+    if(selectedIndex<0){clearMatchedLineSelection();return;}
+    lineInput.value=matchSelect.value;linePanel.open=true;
+    showLineWindow(view.matches[selectedIndex].slice(matchSelect.value.length+2),prior.query);
    }
    function resetSearchPaging(){
     clearMatchedLineSelection();searchPageState=null;searchPages.hidden=true;searchPrev.disabled=true;searchNext.disabled=true;
@@ -1395,7 +1400,7 @@ const browser=String.raw`
     lineResult.textContent="";lineResult.hidden=true;
     lineStatus.textContent="";delete lineStatus.dataset.uiText;delete lineStatus.dataset.uiFormat;formats.delete(lineStatus);
    }
-   function displayedOutputLineWindow(value,raw){
+   function displayedOutputLineWindow(value,raw,matchedExcerpt,matchQuery){
     if(value.length>600000)return {kind:"too-large"};
     var number=raw.trim();
     if(!/^[1-9]\d{0,5}$/.test(number))return {kind:"invalid"};
@@ -1408,15 +1413,19 @@ const browser=String.raw`
       end=599; // reserve a unit for the visible truncation mark
       if(line.charCodeAt(end-1)>=0xD800&&line.charCodeAt(end-1)<=0xDBFF&&line.charCodeAt(end)>=0xDC00&&line.charCodeAt(end)<=0xDFFF)end--;
      }
-     parts.push((n===target?"> ":"  ")+n+": "+line.slice(0,end)+(shortened?"…":""));
+     var prefix=line.slice(0,end),excerpt=prefix+(shortened?"…":"");
+     // If the manual prefix would erase the selected search match, keep the
+     // already displayed match-centered excerpt, not another raw-text window.
+     if(n===target&&shortened&&typeof matchedExcerpt==="string"&&typeof matchQuery==="string"&&matchQuery&&!prefix.toLowerCase().includes(matchQuery))excerpt=matchedExcerpt;
+     parts.push((n===target?"> ":"  ")+n+": "+excerpt);
     }
     return {kind:"window",first:first,last:last,target:target,total:total,text:parts.join("\n")};
    }
-   function showLineWindow(){
+   function showLineWindow(matchedExcerpt,matchQuery){
     clearLinePreview(false);
     var value=output.textContent||"";
     if(!value||output.closest("[hidden]"))return;
-    var view=displayedOutputLineWindow(value,lineInput.value);
+    var view=displayedOutputLineWindow(value,lineInput.value,matchedExcerpt,matchQuery);
     if(view.kind==="too-large"){window.bridgeSetUiText(lineStatus,"Displayed output is too large for local line navigation.");return;}
     if(view.kind==="invalid"){window.bridgeSetUiText(lineStatus,"Enter a positive whole displayed line number.");return;}
     var total=view.total;
