@@ -772,6 +772,17 @@ ${REPAIR_REVIEW_PANEL}
         }
         return tr("Job list coverage unknown.")+" · "+shownText;
       }
+      // Only normalized provider start/end timestamps already present in these
+      // displayed job records. Never use the wall clock or infer credits/cost.
+      function displayedJobInterval(job){
+        const instant=value=>{
+          if(typeof value!=="string"||value.length!==24)return null;
+          const ms=Date.parse(value);
+          return Number.isFinite(ms)&&new Date(ms).toISOString()===value?ms:null;
+        };
+        const start=instant(job.startedAt),end=instant(job.completedAt);
+        return start!==null&&end!==null&&end>=start&&Number.isSafeInteger(end-start)?end-start:null;
+      }
       var displayedJobRows=[],firstWorkflowSection=null;
       (data.workflows||[]).forEach(function(entry){
         var workflow=entry.workflow||{};
@@ -787,20 +798,35 @@ ${REPAIR_REVIEW_PANEL}
           line.appendChild(statusNode);
           // Preserve the original visible name as a separate search field; the
           // nested identity label must not create a cross-field text match.
-          var fields=[workflowHeading,{textContent:nameNode.textContent},statusNode];
+          var fields=[workflowHeading,{textContent:nameNode.textContent},statusNode],elapsed=null,timedId=null;
           if(validJobId(job.id)){
             const shownJobId=job.id;
             var identity=formatted("span","meta",tr=>tr("Job ID")+": "+shownJobId);
             identity.style.display="block";identity.style.overflowWrap="anywhere";nameNode.style.minWidth="0";
             nameNode.appendChild(identity);fields.push(identity);
+            elapsed=displayedJobInterval(job);timedId=shownJobId;
+            const shownElapsed=elapsed;
+            var interval=formatted("span","meta job-observed-interval",tr=>tr("Observed job start–end interval (ms)")+": "+(shownElapsed===null?tr("Not available"):shownElapsed));
+            interval.style.display="block";interval.style.overflowWrap="anywhere";nameNode.appendChild(interval);
             var inspect=uiElement("button","","Job details");inspect.type="button";inspect.addEventListener("click",function(){openJob(job.id,job.name||job.id);});line.appendChild(inspect);
           }
           section.appendChild(line);
-          displayedJobRows.push({node:line,fields:fields});
+          displayedJobRows.push({node:line,fields:fields,elapsed:elapsed,timedId:timedId});
         });
         if(!firstWorkflowSection)firstWorkflowSection=section;
         detailsBox.appendChild(section);
       });
+      if(displayedJobRows.length){
+        const known=displayedJobRows.filter(row=>row.elapsed!==null),total=displayedJobRows.length;
+        const longest=known.length?known.reduce((value,row)=>Math.max(value,row.elapsed),0):null;
+        const tied=known.filter(row=>row.elapsed===longest),listed=tied.slice(0,5).map(row=>row.timedId);
+        const overview=formatted("div","meta",tr=>tr("Known observed intervals in loaded job rows")+": "+known.length+" / "+total+" · "+tr("Unknown intervals")+": "+(total-known.length)+
+          " · "+tr("Longest observed interval (ms)")+": "+(longest===null?tr("Not available"):longest)+
+          (longest===null?"":" · "+tr("Rows at longest interval")+": "+tied.length+" · "+tr("Job IDs")+": "+listed.join(", ")+(tied.length>listed.length?" · "+tr("Additional rows at longest interval not listed here")+": "+(tied.length-listed.length):""))+
+          " · "+tr("Loaded rows before local filter; not complete provider timing or resource usage."));
+        overview.id="displayed-job-timing";overview.style.overflowWrap="anywhere";
+        detailsBox.insertBefore(overview,firstWorkflowSection);
+      }
       // Search only currently displayed job text; coverage notices and original controls stay intact.
       if(displayedJobRows.length>1){
         var filterBox=element("div",""),filterBar=element("div","actions"),filterLabel=uiElement("label","","Search displayed jobs by name, workflow, Job ID or shown status"),filterInput=element("input","");
