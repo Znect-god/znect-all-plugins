@@ -29,6 +29,7 @@ fieldset[aria-invalid="true"]{outline:2px solid currentColor;outline-offset:2px;
 <p id="draft-capacity" role="status" aria-live="polite"></p>
 <button type="button" id="generate"><span data-l10n="Validate &amp; generate">Validate &amp; generate</span></button>
 <p id="status" role="status" aria-live="polite"></p>
+<button type="button" id="invalid-project-jump" aria-describedby="status" hidden disabled><span data-l10n="Go to marked project">Go to marked project</span></button>
 <label><span data-l10n="Change summary">Change summary</span><textarea id="changes" readonly></textarea></label>
 <details id="field-review" hidden><summary><span data-l10n="Review changed fields">Review changed fields</span></summary>
 <p><span data-l10n="Existing edited projects only; additions and removals are in Change summary.">Existing edited projects only; additions and removals are in Change summary.</span></p>
@@ -162,6 +163,7 @@ Object.assign(words,{"Observed conflicts in this local draft; other validation e
 Object.assign(words,{"Registry variable checklist":"Список переменных реестра","Only names and sizes are shown; values remain in the generated map below. Live access is not verified.":"Показаны только имена и размеры; значения остаются в созданной карте ниже. Доступ не проверен.","Single registry value":"Одно значение реестра","Fragmented registry":"Реестр разбит на фрагменты","Parts:":"Фрагменты:","Required Text variables:":"Требуемые текстовые переменные:","Registry JSON UTF-8 bytes:":"JSON реестра, байты UTF-8:","UTF-8 bytes:":"Байты UTF-8:","Variable checklist unavailable or inconsistent; the generated output remains unchanged.":"Список переменных недоступен или противоречив; созданный результат не изменён."});
 Object.assign(words,{"Projects in local draft:":"Проектов в локальном черновике:","Local draft project limit reached. Remove an editable project or import a smaller registry to add another.":"Достигнут предел проектов локального черновика. Удалите редактируемый проект или импортируйте реестр с меньшим числом проектов, чтобы добавить другой."});
 Object.assign(words,{"Registry was not imported. The existing local draft remains unchanged.":"Реестр не импортирован. Существующий локальный черновик не изменён.","Replacement cancelled. The existing local draft remains unchanged.":"Замена отменена. Существующий локальный черновик не изменён.","The visible generated JSON still belongs to the previous local draft.":"Показанный созданный JSON по-прежнему относится к предыдущему локальному черновику."});
+Object.assign(words,{"Go to marked project":"Перейти к отмеченному проекту"});
 const language=$("wizard-language");
 const languageKey="znect-ci-bridge.language";
 function tr(key){return language.value==="ru"&&Object.hasOwn(words,key)?words[key]:key;}
@@ -171,9 +173,25 @@ function mark(node,key){node.dataset.l10n=key;node.textContent=tr(key);return no
 // Local UI mapping only: the existing core validates edits by editable-row
 // ordinal, additions by retained-project ordinal, not by displayed legend.
 let invalidProjectGroup=null;
+const invalidProjectJump=document.querySelector?.("#invalid-project-jump")??null;
+// Only the already mapped and still attached marked fieldset. This is
+// navigation, not a second validation or an inference about a specific field.
+function invalidProjectTarget(){
+  const group=invalidProjectGroup;
+  if(!group||group.parentNode!==$("projects")||group.hidden||group.disabled||
+    group.getAttribute("aria-invalid")!=="true"||group.getAttribute("aria-describedby")!=="status")return null;
+  return [...group.querySelectorAll("input")].find(input=>!input.readOnly&&!input.disabled&&!input.hidden)||null;
+}
 function clearInvalidProject(){
   if(invalidProjectGroup){invalidProjectGroup.removeAttribute("aria-invalid");invalidProjectGroup.removeAttribute("aria-describedby");invalidProjectGroup=null;}
+  if(invalidProjectJump){invalidProjectJump.hidden=true;invalidProjectJump.disabled=true;}
 }
+if(invalidProjectJump)invalidProjectJump.addEventListener("click",()=>{
+  if(invalidProjectJump.hidden||invalidProjectJump.disabled)return;
+  const target=invalidProjectTarget();
+  if(!target){clearInvalidProject();return;}
+  target.focus();
+});
 function visibleInvalidProject(rows,ordinal,editing){
   if(!Array.isArray(rows)||!Number.isSafeInteger(ordinal)||ordinal<1||ordinal>rows.length)return null;
   const direct=rows.filter(g=>g.querySelector("input"));
@@ -224,7 +242,9 @@ function localizedError(e,displayRows=null,editing=false){
     if(!group){format($("status"),()=>tr("Invalid project fields. Check the local draft."));return;}
     invalidProjectGroup=group;group.setAttribute("aria-invalid","true");group.setAttribute("aria-describedby","status");
     const displayedIndex=displayRows.indexOf(group)+1;
-    format($("status"),()=>tr("Invalid project fields:")+" "+displayedIndex);return;
+    format($("status"),()=>tr("Invalid project fields:")+" "+displayedIndex);
+    if(invalidProjectJump&&invalidProjectTarget()){invalidProjectJump.hidden=false;invalidProjectJump.disabled=false;}
+    return;
   }
   const hints=key==="Invalid or unsupported registry."&&Array.isArray(displayRows)?observedDraftConflicts(displayRows,editing):[];
   format($("status"),()=>tr(Object.hasOwn(words,key)?key:"Invalid input. Check registry and project fields.")+
