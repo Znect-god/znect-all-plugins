@@ -42,6 +42,8 @@ export const UI_TRANSLATIONS:Readonly<Record<string,string>>={
   "No project selected in a verified catalog.": "В проверенном каталоге проект не выбран.",
   "Catalog access only; provider reads and external AI client are checked separately.": "Только доступ к каталогу; чтение данных провайдера и внешний ИИ проверяются отдельно.",
   "Search displayed output": "Поиск в показанном выводе",
+  "Search reviewed JSON": "Поиск в JSON для проверки",
+  "Search only the displayed reviewed JSON, not the complete provider report.": "Поиск только по показанному JSON для проверки, не по полному отчёту провайдера.",
   "Inspect displayed line": "Просмотр строки показанного текста",
   "Displayed line number": "Номер строки показанного текста",
   "Show line context": "Показать контекст строки",
@@ -1303,18 +1305,23 @@ const browser=String.raw`
  // Local output tools only operate on the bounded, already-rendered text.
  // No regex from user input, no provider calls, no persistence, no HTML parsing.
  if(typeof MutationObserver==="function"){
-  ["job-output","mcp-job-output","gha-output"].forEach(function(id){
+  ["job-output","mcp-job-output","gha-output","export-preview","mcp-output"].forEach(function(id){
    var output=document.getElementById(id);
    if(!output||!output.parentElement)return;
+   // Reviewed JSON already has its own explicit export/copy controls.
+   // Add only local search to the two exact existing review panels.
+   var reviewOnly=id==="export-preview"||id==="mcp-output",reviewOwner=reviewOnly?output.parentElement:null;
+   if(reviewOnly&&reviewOwner.id!==(id==="export-preview"?"export-panel":"mcp-details-panel"))return;
+   var outputObserver=null,reviewOwnerObserver=null;
    var box=document.createElement("div");box.className="output-tools";box.id=id+"-tools";box.hidden=true;
    var actions=document.createElement("div");actions.className="actions";
-   var label=document.createElement("label"),caption=document.createElement("span"),input=document.createElement("input"),copy=document.createElement("button");
+   var label=document.createElement("label"),caption=document.createElement("span"),input=document.createElement("input"),copy=reviewOnly?null:document.createElement("button");
    input.id=id+"-search";input.type="search";input.maxLength=160;input.autocomplete="off";input.spellcheck=false;label.htmlFor=input.id;
-   window.bridgeSetUiText(caption,"Search displayed output");label.append(caption,input);
-   copy.id=id+"-copy";copy.type="button";window.bridgeSetUiText(copy,"Copy displayed output");actions.append(label,copy);
-   var note=document.createElement("p");note.className="small";window.bridgeSetUiText(note,"Search only the displayed excerpt, not the complete provider log.");
+   window.bridgeSetUiText(caption,reviewOnly?"Search reviewed JSON":"Search displayed output");label.append(caption,input);
+   if(copy){copy.id=id+"-copy";copy.type="button";window.bridgeSetUiText(copy,"Copy displayed output");actions.append(label,copy);}else actions.append(label);
+   var note=document.createElement("p");note.className="small";window.bridgeSetUiText(note,reviewOnly?"Search only the displayed reviewed JSON, not the complete provider report.":"Search only the displayed excerpt, not the complete provider log.");
    var status=document.createElement("p");status.id=id+"-search-status";status.className="small";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
-   var copyStatus=document.createElement("p");copyStatus.id=id+"-copy-status";copyStatus.className="small";copyStatus.hidden=true;copyStatus.setAttribute("role","status");copyStatus.setAttribute("aria-live","polite");
+   var copyStatus=reviewOnly?null:document.createElement("p");if(copyStatus){copyStatus.id=id+"-copy-status";copyStatus.className="small";copyStatus.hidden=true;copyStatus.setAttribute("role","status");copyStatus.setAttribute("aria-live","polite");}
    var results=document.createElement("pre");results.id=id+"-matches";results.tabIndex=0;results.hidden=true;
    // Native paging of the already displayed text only. Retain no raw log or full match list.
    var searchPages=document.createElement("div");searchPages.className="actions";searchPages.id=id+"-search-pages";searchPages.hidden=true;
@@ -1343,10 +1350,10 @@ const browser=String.raw`
     matchShow=document.createElement("button");matchShow.id=id+"-matching-line-show";matchShow.type="button";matchShow.disabled=true;matchShow.setAttribute("aria-controls",lineResult.id);window.bridgeSetUiText(matchShow,"Show line context");
     matchPanel.append(matchLabel,matchSelect,matchShow);
    }
-   box.append(actions,copyStatus,note,status,searchPages,results);if(matchPanel)box.appendChild(matchPanel);if(linePanel)box.appendChild(linePanel);output.before(box);
+   if(reviewOnly)box.append(actions,note,status,searchPages,results);else box.append(actions,copyStatus,note,status,searchPages,results);if(matchPanel)box.appendChild(matchPanel);if(linePanel)box.appendChild(linePanel);output.before(box);
    var generation=0,searchPageState=null,matchLineState=null,copySequence=0;
    function clearStatus(){status.textContent="";delete status.dataset.uiText;delete status.dataset.uiFormat;formats.delete(status);}
-   function clearCopyStatus(){copyStatus.hidden=true;copyStatus.textContent="";delete copyStatus.dataset.uiText;delete copyStatus.dataset.uiFormat;formats.delete(copyStatus);}
+   function clearCopyStatus(){if(!copyStatus)return;copyStatus.hidden=true;copyStatus.textContent="";delete copyStatus.dataset.uiText;delete copyStatus.dataset.uiFormat;formats.delete(copyStatus);}
    function canCopy(){
     var report=id==="gha-output"?document.getElementById("gha-analysis"):null;
     return !!output.textContent&&!output.closest("[hidden]")&&(!report||report.hidden);
@@ -1436,7 +1443,15 @@ const browser=String.raw`
    }
    function refresh(){
     generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearCopyStatus();resetSearchPaging();clearLinePreview(true);
-    box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();
+    if(reviewOnly)box.hidden=!canCopy();else{box.hidden=!output.textContent;copy.hidden=id==="gha-output"&&!canCopy();copy.disabled=!canCopy();}
+   }
+   function pendingReviewChange(){
+    if(!reviewOnly)return false;
+    // Do not navigate an old page after replacement or hide, even if a
+    // pending observer callback has not yet been delivered.
+    var changed=outputObserver&&outputObserver.takeRecords().length>0;
+    var visibilityChanged=reviewOwnerObserver&&reviewOwnerObserver.takeRecords().length>0;
+    if(changed||visibilityChanged){refresh();return true;}return false;
    }
    // The matching coordinate belongs to the whole lowercased line, not its source.
    // Unicode lowercasing can expand a glyph (for example U+0130); contextual
@@ -1501,8 +1516,14 @@ const browser=String.raw`
     renderSearchPage(view,offset);setSearchPaging(view.count,offset,q,view);
    }
    input.addEventListener("input",search);
-   searchPrev.addEventListener("click",function(){selectSearchPage(-1);});
-   searchNext.addEventListener("click",function(){selectSearchPage(1);});
+   if(reviewOnly){
+    // Keep the existing calculation itself unchanged; only the additional
+    // review controls use the review-specific lifecycle guard.
+    input.removeEventListener("input",search);
+    input.addEventListener("input",function(){if(pendingReviewChange()||box.hidden)return;search();});
+   }
+   searchPrev.addEventListener("click",function(){if(reviewOnly&&(pendingReviewChange()||box.hidden))return;selectSearchPage(-1);});
+   searchNext.addEventListener("click",function(){if(reviewOnly&&(pendingReviewChange()||box.hidden))return;selectSearchPage(1);});
    if(linePanel){
     lineInput.addEventListener("input",function(){clearLinePreview(false);});
     lineShow.addEventListener("click",showLineWindow);
@@ -1511,7 +1532,7 @@ const browser=String.raw`
     var lineOwner=output.closest("#job-panel");
     if(lineOwner)new MutationObserver(function(){if(lineOwner.hidden||output.closest("[hidden]")){clearLinePreview(true);clearMatchedLineSelection();}}).observe(lineOwner,{attributes:true,attributeFilter:["hidden"]});
    }
-   copy.addEventListener("click",async function(){
+   if(copy)copy.addEventListener("click",async function(){
     if(!canCopy())return;
     var value=output.textContent,n=generation,attempt=++copySequence;clearCopyStatus();
     // The existing copy action has its own receipt; an asynchronous completion must not replace a newer search or copy feedback.
@@ -1519,7 +1540,8 @@ const browser=String.raw`
     try{await navigator.clipboard.writeText(value);finishCopy("Displayed output copied. Nothing has been sent to an AI.");}
     catch{finishCopy("Clipboard access is unavailable in this browser.");}
    });
-   new MutationObserver(refresh).observe(output,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+   outputObserver=new MutationObserver(refresh);outputObserver.observe(output,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+   if(reviewOnly){reviewOwnerObserver=new MutationObserver(refresh);reviewOwnerObserver.observe(reviewOwner,{attributes:true,attributeFilter:["hidden"]});}
    window.addEventListener("pagehide",function(){generation++;input.value="";results.textContent="";results.hidden=true;clearStatus();clearCopyStatus();resetSearchPaging();clearLinePreview(true);box.hidden=true;});
    refresh();
   });
