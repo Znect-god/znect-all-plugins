@@ -75,9 +75,9 @@ test('clearJob removes stale localized dynamic status in actual cleanup block',(
  const a=source.indexOf('  function clearJob(){'),b=source.indexOf('  var exportPanel=',a);assert.ok(a>=0&&b>a);
  const jobStatus={textContent:'previous status',dataset:{uiText:'stale',uiFormat:'1'}},jobOutput={textContent:'old'};
  const jobPanel={hidden:false},jobStepCoverage={hidden:false,textContent:'old',dataset:{uiFormat:'1'}},jobSteps={replaceChildren(){}},jobArtifacts={replaceChildren(){}};
- const fn=new Function('jobStatus','jobOutput','jobPanel','jobStepCoverage','jobSteps','jobArtifacts',
+ const fn=new Function('document','jobStatus','jobOutput','jobPanel','jobStepCoverage','jobSteps','jobArtifacts',
  'let jobEpoch=0,jobTransfer=null,activeJob="fixture",stepChoices=[];function resetArtifactFilter(){}function resetDownloads(){}function jobControls(){}'+source.slice(a,b)+';clearJob();');
- fn(jobStatus,jobOutput,jobPanel,jobStepCoverage,jobSteps,jobArtifacts);
+ fn({getElementById(id){assert.equal(id,'job-name');return {textContent:'',dataset:{}};}},jobStatus,jobOutput,jobPanel,jobStepCoverage,jobSteps,jobArtifacts);
  assert.equal(jobStatus.textContent,'');assert.equal(jobOutput.textContent,'');assert.equal(jobPanel.hidden,true);
  assert.equal(jobStatus.dataset.uiText,undefined);assert.equal(jobStatus.dataset.uiFormat,undefined);
 });
