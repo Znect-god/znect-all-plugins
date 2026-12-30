@@ -42,6 +42,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <div class="actions"><button id="mcp-compact" type="button" disabled>Preview compact report</button><button id="mcp-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p><div id="mcp-comparison" role="region" aria-label="Comparison" hidden><div class="actions"><label for="mcp-baseline">Baseline run</label><select id="mcp-baseline"></select><button id="mcp-compare" type="button" disabled>Compare runs</button></div><p class="small">Choose an observed run</p></div><div id="mcp-analysis" hidden><div id="mcp-analysis-results"></div><p id="mcp-analysis-meta" role="status" class="meta"></p><p id="mcp-analysis-checkpoint" class="small" style="overflow-wrap:anywhere"></p><button id="mcp-analysis-discard" type="button">Discard</button></div>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
 <p id="mcp-raw-meta" class="meta" role="status"></p><pre id="mcp-output" tabindex="0"></pre>
+<div id="mcp-job-search-holder"></div>
 <div id="mcp-job-list"></div>
 </section>
 <section class="panel" id="mcp-job-panel" hidden>
@@ -197,7 +198,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearJob(){selectedJob="";stepChoices=[];jobStepCoverage.hidden=true;jobStepCoverage.textContent="";delete jobStepCoverage.dataset.uiFormat;resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";var nameNode=get("mcp-job-name");nameNode.textContent="";delete nameNode.dataset.uiFormat;delete nameNode.dataset.uiText;get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
   function clearAnalysis(reset){reviewKind=null;if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint","mcp-raw-meta"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
-  function clearDetails(){clearAnalysis(true);get("mcp-comparison").hidden=true;get("mcp-baseline").replaceChildren();selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
+  function clearDetails(){clearAnalysis(true);get("mcp-comparison").hidden=true;get("mcp-baseline").replaceChildren();selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-search-holder").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
     function line(key,kind){var node=element("p");node.className=kind;if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;box.appendChild(node);}
@@ -303,15 +304,15 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function openRun(id,diagnose){
     if((!token&&!sessionActive)||!validJobId(id)||!observedRuns.has(id)||active)return;
-    clearAnalysis(true);get("mcp-comparison").hidden=true;clearJob();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
+    clearAnalysis(true);get("mcp-comparison").hidden=true;clearJob();get("mcp-job-search-holder").replaceChildren();get("mcp-job-list").replaceChildren();selectedRun=id;output.textContent="";raw="";get("mcp-details-summary").replaceChildren();var panel=get("mcp-details-panel");panel.hidden=false;
     status("mcp-details-status","Loading run details…");
-    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;var rawScope=mcpReviewScope(diagnose?"Observed run diagnosis":"Run details",data.project.id,data.connection.id,data.run.id);artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):"")+mcpReviewScopeLabel(rawScope,tr));renderSummary(data);renderJobs(data);appendJobListCoverage(data);fillComparisonChoices();var primaryPartial=partial||!!data.diagnostics_summary?.incomplete;status("mcp-details-status",primaryPartial?"Run details loaded partially.":"MCP response received.",primaryPartial?"":"good");},"mcp-details-status");
+    var task=perform(async function(signal,current){var data=await call(diagnose?"diagnose_run":"get_run_details",Object.assign(scope(),{run_id:id},diagnose?{mode:"observed"}:{}),signal);if(!current())return;if(data.run?.id!==id||data.run.projectId!==project.value||data.project?.id!==project.value||data.project.provider!=="circleci"||data.connection?.id!==connection.value||data.connection.provider!=="circleci")throw Error("Invalid MCP response.");raw=JSON.stringify(data,null,2);output.textContent=raw;var bytes=new TextEncoder().encode(raw).length,partial=data.response_truncated===true||data.diagnostics_summary?.incomplete===true||data.network_budget?.limit_reached===true;var rawScope=mcpReviewScope(diagnose?"Observed run diagnosis":"Run details",data.project.id,data.connection.id,data.run.id);artifactFormatText(get("mcp-raw-meta"),tr=>tr("Report size")+": "+bytes+" B · "+tr(partial?"Coverage is incomplete.":"Completeness not verified")+(bytes>600000?" · "+tr("Export exceeds the size limit."):"")+mcpReviewScopeLabel(rawScope,tr));renderSummary(data);var displayedJobs=renderJobs(data);appendJobListCoverage(data);renderJobSearch(displayedJobs);fillComparisonChoices();var primaryPartial=partial||!!data.diagnostics_summary?.incomplete;status("mcp-details-status",primaryPartial?"Run details loaded partially.":"MCP response received.",primaryPartial?"":"good");},"mcp-details-status");
     var version=epoch;
     if(!diagnose)task.then(function(){scrollToDetails(panel,version,id);});
   }
   // Only job identifiers observed in the selected run can be opened. No arbitrary IDs or URLs.
   function renderJobs(data){
-    var box=get("mcp-job-list");box.replaceChildren();var seen=new Set();
+    var box=get("mcp-job-list");box.replaceChildren();var seen=new Set(),displayed=[];
     for(var entry of Array.isArray(data.workflows)?data.workflows:[]){
       if(!entry||typeof entry!=="object")continue;
       var jobs=Array.isArray(entry.jobs)?entry.jobs:Array.isArray(entry.failed_jobs)?entry.failed_jobs.map(function(report){return report?.job;}):[];
@@ -320,21 +321,47 @@ export const MCP_PANEL_SCRIPT=String.raw`
         seen.add(job.id);
         // Only presentation of the already admitted job; filtering and click coordinates are unchanged.
         var row=element("div");row.className="job";var main=element("div");main.className="run-main";
-        var title=element("div",job.name||job.id);title.className="run-title";main.appendChild(title);
+        const titleText=String(job.name||job.id);var title=element("div",titleText);title.className="run-title";main.appendChild(title);
         const workflowId=entry.workflow?.id||entry.workflow_id,workflowName=entry.workflow?.name;
         const name=typeof workflowName==="string"&&workflowName.trim()?workflowName:null,wid=typeof workflowId==="string"&&workflowId?workflowId:null;
-        var workflowLine=formatLine(main,"p",tr=>tr("Workflow")+": "+(name?name+(wid&&wid!==name?" · "+wid:""):wid||tr("Not available")));
+        const workflowText=tr=>tr("Workflow")+": "+(name?name+(wid&&wid!==name?" · "+wid:""):wid||tr("Not available"));
+        var workflowLine=formatLine(main,"p",workflowText);
         workflowLine.className="meta";workflowLine.style.overflowWrap="anywhere";
         const statusKey=typeof job.status==="string"&&job.status.trim()?job.status:"unknown",shownJobId=job.id;
-        var jobLine=formatLine(main,"p",tr=>tr("Job ID")+": "+shownJobId+" · "+tr("Observed job status")+": "+tr(statusKey));
+        const jobText=tr=>tr("Job ID")+": "+shownJobId+" · "+tr("Observed job status")+": "+tr(statusKey);
+        var jobLine=formatLine(main,"p",jobText);
         jobLine.className="meta";jobLine.style.overflowWrap="anywhere";
         row.appendChild(main);
         var button=element("button");button.type="button";if(window.bridgeSetUiText)window.bridgeSetUiText(button,"Job details");else button.textContent="Job details";
         (function(id,name){button.addEventListener("click",function(){openJob(id,name);});})(job.id,job.name||job.id);
         row.appendChild(button);box.appendChild(row);
-        if(seen.size>=200)return;
+        displayed.push({node:row,fields:[()=>titleText,workflowText,jobText]});
+        if(seen.size>=200)return displayed;
       }
     }
+    return displayed;
+  }
+  function renderJobSearch(rows){
+    // Search only admitted job cards; the coverage list and original callbacks are untouched.
+    var holder=get("mcp-job-search-holder");holder.replaceChildren();if(rows.length<2)return;
+    var filterBox=element("div"),bar=element("div");bar.className="actions";
+    var label=formatLine(bar,"label",tr=>tr("Search displayed jobs by name, workflow, Job ID or shown status")),input=element("input");
+    input.id="mcp-displayed-job-search";input.type="search";input.maxLength=160;input.autocomplete="off";label.htmlFor=input.id;
+    input.style.flex="1 1 160px";input.style.minWidth="0";bar.appendChild(input);
+    var clear=formatLine(bar,"button",tr=>tr("Clear search"));clear.id="mcp-displayed-job-clear";clear.type="button";
+    filterBox.appendChild(bar);
+    var count=element("p");count.className="meta";count.id="mcp-displayed-job-count";count.setAttribute("role","status");count.setAttribute("aria-live","polite");filterBox.appendChild(count);
+    formatLine(filterBox,"p",tr=>tr("Search affects displayed job rows only, not report or provider coverage.")).className="meta";holder.appendChild(filterBox);
+    function current(){return filterBox.parentNode===holder&&input.parentNode===bar&&count.parentNode===filterBox;}
+    // The count precedes the cards in DOM order. Use the same row formatters with the
+    // new language rather than reading the old, not-yet-retranslated card text.
+    function render(tr){
+      var q=input.value.slice(0,160).trim().toLowerCase(),shown=0;
+      for(const row of rows){row.node.hidden=!!q&&!row.fields.some(field=>field(tr).toLowerCase().includes(q));if(!row.node.hidden)shown++;}
+      return tr("Showing displayed job rows (view only)")+": "+shown+" / "+rows.length+(shown===0?" · "+tr("No matching job rows in this displayed list."):"");
+    }
+    function update(){if(!current())return;clear.disabled=input.value==="";if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(count,render);else count.textContent=render(x=>x);}
+    input.addEventListener("input",update);clear.addEventListener("click",function(){if(!current())return;input.value="";update();});update();
   }
   function fillChoices(id,choices,label){var select=get(id);select.replaceChildren();choices.forEach(function(item,index){var option=element("option");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(option,function(){return label(item);});else option.textContent=label(item);option.value=String(index);select.appendChild(option);});}
   function openJob(id,name){if(active||(!token&&!sessionActive)||!selectedRun||!validJobId(id))return;clearJob();selectedJob=id;var nameNode=get("mcp-job-name"),heading=tr=>String(name)+" · "+tr("Job ID")+": "+id;if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(nameNode,heading);else nameNode.textContent=heading(x=>x);get("mcp-job-panel").hidden=false;var task=loadJob("details");var version=epoch,run=selectedRun;if(task)task.then(function(){scrollToDetails(get("mcp-job-panel"),version,run,id);});}
