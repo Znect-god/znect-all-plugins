@@ -90,3 +90,23 @@ test("20-item loaded sample search preserves every row/selection and previous no
  for(let i=0;i<20;i++){f.searchTerm(list[i].id);assert.deepEqual(visible(f),["Run "+list[i].id]);assert.equal(f.state().observedRuns,projection);}
  assert.equal(f.rows().length,20);assert.equal(f.requests.length,1);
 });
+
+test("visible localized provider status is searchable without expanding the selected fields",async()=>{
+ const data=[{...A,providerPhase:"started"},{...B,providerPhase:"queued"},C,D],f=await loaded(fixture(),data),original=f.rows().slice(),observed=f.state().observedRuns;
+ f.language("ru");assert.equal(f.rows()[1].children[2].textContent,"ошибка");
+ for(const [q,index] of [[" ОШИБКА ",1],["успешно",0],["выполняется",2],["failed",1],["SUCCESS",0],["running",2]]){
+   f.searchTerm(q);assert.deepEqual(f.rows().map(n=>n.hidden),original.map((_,i)=>i!==index));
+   assert.equal(count(f),"Показано запусков из загруженной выборки: 1 / 4");
+   assert.equal(f.state().observedRuns,observed);assert.deepEqual(f.rows(),original);assert.equal(f.requests.length,1);
+ }
+ f.searchTerm("Запущен");assert.ok(f.rows().every(n=>n.hidden),"independent lifecycle is not a searchable outcome field");
+ f.searchTerm("started");assert.ok(f.rows().every(n=>n.hidden));
+});
+test("locale changes recompute the current translated outcome query and count without reloading",async()=>{
+ const f=await loaded(fixture());f.searchTerm("ошибка");assert.ok(f.rows().every(n=>n.hidden));
+ f.language("ru");assert.equal(f.search("recent-run-search").value,"ошибка");assert.deepEqual(f.rows().map(n=>n.hidden),[true,false,true,true]);
+ assert.equal(count(f),"Показано запусков из загруженной выборки: 1 / 4");
+ f.language("en");assert.ok(f.rows().every(n=>n.hidden));assert.equal(count(f),"Showing runs from the loaded sample: 0 / 4 · No matching runs in this loaded sample.");
+ f.searchTerm("failed");assert.deepEqual(f.rows().map(n=>n.hidden),[true,false,true,true]);
+ f.language("ru");assert.deepEqual(f.rows().map(n=>n.hidden),[true,false,true,true]);assert.equal(f.requests.length,1);
+});

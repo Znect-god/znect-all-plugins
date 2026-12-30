@@ -628,12 +628,15 @@ ${REPAIR_REVIEW_PANEL}
       var searchCount=element("p","meta");searchCount.id="recent-run-count";searchCount.setAttribute("role","status");searchCount.setAttribute("aria-live","polite");runsBox.appendChild(searchCount);
       var localRows=[];
       function displayedRunField(value){return typeof value==="string"&&value.trim()?value:null;}
+      function renderLocalRunFilter(tr){
+        var q=search.value.slice(0,160).trim().toLowerCase(),shown=0;
+        for(const row of localRows){row.node.hidden=!!q&&!row.values.some(v=>v.toLowerCase().includes(q))&&!tr(row.statusKey).toLowerCase().includes(q);if(!row.node.hidden)shown++;}
+        return tr("Showing runs from the loaded sample")+": "+shown+" / "+localRows.length+(shown===0?" · "+tr("No matching runs in this loaded sample."):"");
+      }
       function filterLocalRuns(){
         if(searchBar.parentNode!==runsBox||search.parentNode!==searchBar||searchCount.parentNode!==runsBox)return;
-        var q=search.value.slice(0,160).trim().toLowerCase(),shown=0;
-        for(const row of localRows){row.node.hidden=!!q&&!row.values.some(v=>v.toLowerCase().includes(q));if(!row.node.hidden)shown++;}
         searchClear.disabled=search.value==="";
-        uiFormat(searchCount,t=>t("Showing runs from the loaded sample")+": "+shown+" / "+localRows.length+(shown===0?" · "+t("No matching runs in this loaded sample."):""));
+        uiFormat(searchCount,renderLocalRunFilter);
       }
       search.addEventListener("input",filterLocalRuns);
       searchClear.addEventListener("click",function(){if(searchBar.parentNode!==runsBox)return;search.value="";filterLocalRuns();});
@@ -656,7 +659,7 @@ ${REPAIR_REVIEW_PANEL}
         button.addEventListener("click",function(){loadDetails(run.id);});
         row.appendChild(main);row.appendChild(button);row.appendChild(uiElement("span","pill",run.status||"unknown"));
         runsBox.appendChild(row);
-        localRows.push({node:row,values:[String(run.id),String(title??""),branch||"",revision||"",String(run.status||"unknown")]});
+        localRows.push({node:row,statusKey:String(run.status||"unknown"),values:[String(run.id),String(title??""),branch||"",revision||"",String(run.status||"unknown")]});
       });
       filterLocalRuns();
     }).catch(function(error){
