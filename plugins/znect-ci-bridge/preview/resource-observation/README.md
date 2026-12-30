@@ -76,3 +76,15 @@ node --test preview/resource-observation/resource-attempts.test.mjs preview/reso
 - Смена сценария сбрасывает оба выбранных значения и прежний результат; смена языка сохраняет выбор и раскрытие секции. Существующие карточки, сравнение периодов и динамика не меняются от выбора попыток. Для сценария без двух записей селекторы недоступны.
 
 Локальная проверка: `node --test resource-preview.test.mjs resource-attempts.test.mjs resource-history.test.mjs resource-trend.test.mjs resource-attempt-comparison.test.mjs`. Четыре прежних набора assertions сохранены; изменён только точный ожидаемый счётчик 5→7 native selectors и добавлены два точных ID. Новые 9/9, всего 41/41 Node; independent matrix сопоставляет точные прежние 320 views и 360 selection variants. Только source-local synthetic/inert DOM-like proof, не настоящий DOM, provider/CI/Free/resource acceptance или release.
+
+## 30.12.2026 — фактическая локальная браузерная проверка
+
+Записи выше о браузере NOT RUN относятся к прежним source-local проверкам. Теперь тот же автономный макет проверен в реальном desktop-headless Chromium 156.0.8078.159 с Chromium sandbox, offline contexts и отказом всех внешних запросов. На 320/360/560/1280 px в RU/EN проверены 5 сценариев, native keyboard Tab/Enter и disclosure, выбор и сброс попыток, история и все шесть фиксированных trend series; 4/4 profiles, 1084 assertions,76 layout states, no horizontal overflow/JS error/network. Это не физическое mobile/Android/TalkBack и не действующая интеграция.
+
+В обычных двух селекторах попыток теперь первым идёт уже существующий различающий заголовок задания и номера попытки (например, «unit-tests · Попытка 1» / «unit-tests · Попытка 2»), а полный прежний project/pipeline/workflow/job/attempt остаётся без изменений после него. Это исправляет обнаруженное реальным Chromium усечение одинакового начального текста у разных выбранных попыток; прежние selections, сравнения и данные не изменяются.
+
+Из этой папки при наличии проверенного локального Chromium:
+```sh
+CHROMIUM=/path/to/verified/chromium python3 -B resource-attempt-heading.browser.test.py
+```
+Новый test RED0/4→GREEN4/4 (320/1280 × RU/EN), прежние Node suites41/41 PASS. Все наблюдения по-прежнему вымышленные: фактические данные Usage, R3-0/1/2, live provider, W3/Free/Browser, CI и запуск сборки NOT RUN/OPEN. Никаких новых данных, полномочий, сетевых операций или расчёта баланса.

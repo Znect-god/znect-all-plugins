@@ -274,7 +274,7 @@ function compareResourceAttemptRecords(baseline,current){
 function buildResourceAttemptComparisonView(scenario,baselineId,currentId,language){
  const visible=buildResourceAttemptsView(scenario,language),locale=visible.locale,w=RESOURCE_ATTEMPT_COMPARE_WORDS[locale],shared=RESOURCE_WORDS[locale],attemptWords=RESOURCE_ATTEMPT_WORDS[locale];
  const records=RESOURCE_ATTEMPT_FIXTURES[visible.id]??[];
- const choices=Object.freeze(visible.rows.map((row,i)=>Object.freeze({id:String(i+1),label:row.identityText})));
+ const choices=Object.freeze(visible.rows.map((row,i)=>Object.freeze({id:String(i+1),label:row.heading+" · "+row.identityText})));
  const choose=id=>typeof id==="string"&&choices.some(c=>c.id===id)?id:"";
  const aId=choose(baselineId),bId=choose(currentId),a=aId?records[Number(aId)-1]:null,b=bId?records[Number(bId)-1]:null;
  const result=compareResourceAttemptRecords(a,b);
