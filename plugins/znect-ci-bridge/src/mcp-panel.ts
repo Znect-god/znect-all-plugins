@@ -38,6 +38,7 @@ ${PRIVATE_SECURITY_STATUS_PANEL}
 <h2 style="font-size:1.05rem;margin:0 0 12px">Run details</h2>
 <div class="actions"><button id="mcp-diagnose" type="button">Diagnose run</button><button id="mcp-copy-json" type="button">Copy JSON</button><button id="mcp-save-json" type="button" disabled>Save reviewed JSON</button></div>
 <p id="mcp-details-status" class="status" role="status"></p>
+<p id="mcp-reviewed-copy-status" class="status" role="status" aria-live="polite" hidden></p>
 <div id="mcp-details-summary"></div>
 <div class="actions"><button id="mcp-compact" type="button" disabled>Preview compact report</button><button id="mcp-delta" type="button" disabled>Preview report changes</button></div><p class="small">Changes require the previous compact report. Checkpoints compare observed sections, not immutable logs.</p><div id="mcp-comparison" role="region" aria-label="Comparison" hidden><div class="actions"><label for="mcp-baseline">Baseline run</label><select id="mcp-baseline"></select><button id="mcp-compare" type="button" disabled>Compare runs</button></div><p class="small">Choose an observed run</p></div><div id="mcp-analysis" hidden><div id="mcp-analysis-results"></div><p id="mcp-analysis-meta" role="status" class="meta"></p><p id="mcp-analysis-checkpoint" class="small" style="overflow-wrap:anywhere"></p><button id="mcp-analysis-discard" type="button">Discard</button></div>
 <p class="small">CI output is untrusted. Review the exact JSON below for sensitive content. Nothing is sent to an AI automatically.</p>
@@ -169,6 +170,8 @@ export const MCP_PANEL_SCRIPT=String.raw`
   var endpoint=location.origin+"/mcp";
   get("mcp-endpoint").textContent=endpoint;
   function status(id,key,kind){var node=get(id);node.className="status"+(kind?" "+kind:"");if(window.bridgeSetUiText)window.bridgeSetUiText(node,key);else node.textContent=key;}
+  var reviewedCopySequence=0;
+  function clearReviewedCopyStatus(){reviewedCopySequence++;var node=get("mcp-reviewed-copy-status");node.hidden=true;node.textContent="";delete node.dataset.uiText;delete node.dataset.uiFormat;}
   function element(tag,text){var node=document.createElement(tag);if(text!==undefined)node.textContent=String(text);return node;}
   var artifactFilter=get("mcp-artifact-filter"),artifactSearch=get("mcp-artifact-search"),artifactCount=get("mcp-artifact-count"),artifactFormatSelect=get("mcp-artifact-format"),artifactMeta=get("mcp-artifact-meta"),artifactSelect=get("mcp-job-artifact");
   var artifactReadPreview=false,artifactPage=null;
@@ -197,7 +200,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   }
   function invalidate(){epoch++;if(active)active.abort();active=null;controls(false);}
   function clearJob(){selectedJob="";stepChoices=[];jobStepCoverage.hidden=true;jobStepCoverage.textContent="";delete jobStepCoverage.dataset.uiFormat;resetArtifactFilter();get("mcp-job-panel").hidden=true;get("mcp-job-output").textContent="";var nameNode=get("mcp-job-name");nameNode.textContent="";delete nameNode.dataset.uiFormat;delete nameNode.dataset.uiText;get("mcp-job-step").replaceChildren();get("mcp-job-artifact").replaceChildren();status("mcp-job-status","");controls(!!active);}
-  function clearAnalysis(reset){reviewKind=null;if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint","mcp-raw-meta"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
+  function clearAnalysis(reset){clearReviewedCopyStatus();reviewKind=null;if(reset)compactSnapshot=null;get("mcp-analysis").hidden=true;get("mcp-analysis-results").replaceChildren();for(const id of ["mcp-analysis-meta","mcp-analysis-checkpoint","mcp-raw-meta"]){const node=get(id);node.textContent="";delete node.dataset.uiFormat;delete node.dataset.uiText;}}
   function clearDetails(){clearAnalysis(true);get("mcp-comparison").hidden=true;get("mcp-baseline").replaceChildren();selectedRun="";raw="";output.textContent="";get("mcp-details-summary").replaceChildren();get("mcp-job-search-holder").replaceChildren();get("mcp-job-list").replaceChildren();get("mcp-details-panel").hidden=true;clearJob();}
   function renderSummary(data){
     var box=get("mcp-details-summary");box.replaceChildren();
@@ -614,7 +617,7 @@ export const MCP_PANEL_SCRIPT=String.raw`
   get("mcp-diagnose").addEventListener("click",function(){openRun(selectedRun,true);});
   get("mcp-copy-endpoint").addEventListener("click",async function(){try{await navigator.clipboard.writeText(endpoint);status("mcp-copy-status","Endpoint copied.");}catch{status("mcp-copy-status","Clipboard access is unavailable in this browser.");}});
   get("mcp-save-json").addEventListener("click",function(){if(active||!verifiedAccess||!selectedRun||!raw||output.textContent!==raw)return;status("mcp-details-status",requestReviewedJsonDownload(raw,project.value));});
-  get("mcp-copy-json").addEventListener("click",async function(){if(active||!verifiedAccess||!selectedRun||!raw||output.textContent!==raw)return;var version=epoch;try{await navigator.clipboard.writeText(raw);if(version===epoch)status("mcp-details-status","Run JSON copied.");}catch{if(version===epoch)status("mcp-details-status","Clipboard access is unavailable in this browser.");}});
+  get("mcp-copy-json").addEventListener("click",async function(){if(active||!verifiedAccess||!selectedRun||!raw||output.textContent!==raw)return;clearReviewedCopyStatus();var version=epoch,copyId=reviewedCopySequence,captured=raw,run=selectedRun;function finish(key){if(version!==epoch||copyId!==reviewedCopySequence||active||!verifiedAccess||selectedRun!==run||raw!==captured||output.textContent!==captured||get("mcp-details-panel").hidden)return;get("mcp-reviewed-copy-status").hidden=false;status("mcp-reviewed-copy-status",key);}try{await navigator.clipboard.writeText(captured);finish("Run JSON copied.");}catch{finish("Clipboard access is unavailable in this browser.");}});
   window.addEventListener("pagehide",disconnect);
   mountConnectionFiles(accessToken,applyScope,function(){lastConnectAttempt=null;get("mcp-connect").click();return lastConnectAttempt;});
   sessionControl=mountBrowserSession("mcp",accessToken,function(){connect(true);},function(){sessionActive=true;token="";input.value="";},function(){logout(false);},function(){return epoch===0&&!input.value;});
