@@ -571,7 +571,31 @@ export const MCP_PANEL_SCRIPT=String.raw`
     for(const f of view.findings){var section=element("section");section.className="workflow";formatLine(section,"p",tr=>f.fingerprint+" · "+tr(f.status)+" · "+(f.before===null?tr("Not available"):f.before)+" → "+(f.after===null?tr("Not available"):f.after));var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));formatLine(evidence,"p",tr=>tr("Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){formatLine(evidence,"h4",tr=>tr(label));formatLine(evidence,"p",tr=>evidenceCoverageText(items,count,tr));for(const e of items)formatLine(evidence,"p",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));}section.appendChild(evidence);findingRows.push({node:section,status:f.status});box.appendChild(section);}
     formatLine(box,"h3",tr=>tr("Matched job observations"));
     if(!view.pairs.length)formatLine(box,"p",tr=>tr("No comparable job pairs were observed."));
-    for(const x of view.pairs){var line=element("div");line.className="workflow";formatLine(line,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));formatLine(line,"p",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available")));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);}
+    // User-controlled ordering of existing local rows only; observed duration is not cost.
+    var matchRows=[];
+    if(view.pairs.length>1){
+      var sortBar=element("div");sortBar.className="actions";
+      var sortLabel=formatLine(sortBar,"label",tr=>tr("Sort matched job observations")),sort=element("select");
+      sort.id="mcp-comparison-pair-sort";sortLabel.htmlFor=sort.id;
+      for(const [value,label] of [["original","Original order"],["current-duration","Current observed duration (longest first)"],["duration-increase","Observed duration increase (largest first)"],["failed-test-delta","Failed observed test records delta (highest first)"]]){
+        var option=formatLine(sort,"option",tr=>tr(label));option.value=value;
+      }
+      sort.value="original";sortBar.appendChild(sort);box.appendChild(sortBar);
+      sort.addEventListener("change",function(){
+        // The comparison may have been replaced since the control was rendered.
+        if(sortBar.parentNode!==box||sort.parentNode!==sortBar)return;
+        var rows=matchRows.slice(),key=sort.value==="current-duration"?"currentDuration":sort.value==="duration-increase"?"deltaDuration":sort.value==="failed-test-delta"?"failedTestDelta":null;
+        if(!key)sort.value="original";
+        if(key)rows.sort(function(a,b){
+          var av=a[key],bv=b[key],ak=Number.isSafeInteger(av)&&(key!=="currentDuration"||av>=0),bk=Number.isSafeInteger(bv)&&(key!=="currentDuration"||bv>=0);
+          if(ak!==bk)return ak?-1:1;
+          if(ak&&av!==bv)return av>bv?-1:1;
+          return a.index-b.index;
+        });
+        rows.forEach(function(row){box.appendChild(row.node);});
+      });
+    }
+    for(const x of view.pairs){var line=element("div");line.className="workflow";formatLine(line,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));formatLine(line,"p",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available")));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);matchRows.push({node:line,index:matchRows.length,currentDuration:x.afterDuration,deltaDuration:x.duration,failedTestDelta:x.failed});box.appendChild(line);}
     var reportScope=mcpReviewScope("Comparison report",data.scope?.project_id,data.scope?.connection_id,data.current_run_id,data.baseline_run_id);
     var label=tr=>tr("Report size")+": "+bytes+" B · "+tr(view.incomplete?"Coverage is incomplete.":"Complete for the observed report scope.")+mcpReviewScopeLabel(reportScope,tr),meta=get("mcp-analysis-meta");if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(meta,label);else meta.textContent=label(x=>x);
     get("mcp-analysis").hidden=false;raw=serialized;output.textContent=raw;reviewKind="comparison";
