@@ -519,7 +519,29 @@ export const MCP_PANEL_SCRIPT=String.raw`
     if(view.incomplete)formatLine(box,"p",tr=>tr("Coverage is incomplete."));
     if(view.branch!=="same")formatLine(box,"p",tr=>tr("Different or unknown branch; job equivalence is not established."));
     formatLine(box,"h3",tr=>tr("Comparison findings"));
-    for(const f of view.findings){var section=element("section");section.className="workflow";formatLine(section,"p",tr=>f.fingerprint+" · "+tr(f.status)+" · "+(f.before===null?tr("Not available"):f.before)+" → "+(f.after===null?tr("Not available"):f.after));var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));formatLine(evidence,"p",tr=>tr("Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){formatLine(evidence,"h4",tr=>tr(label));formatLine(evidence,"p",tr=>evidenceCoverageText(items,count,tr));for(const e of items)formatLine(evidence,"p",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));}section.appendChild(evidence);box.appendChild(section);}
+    if(!view.findings.length)formatLine(box,"p",tr=>tr("No comparison findings were returned."));
+    // Filter only the already rendered local comparison cards; raw/export and job pairs stay unchanged.
+    var findingRows=[];
+    if(view.findings.length>1){
+      var filterBar=element("div");filterBar.className="actions";
+      var filterLabel=formatLine(filterBar,"label",tr=>tr("Filter returned findings by status")),filter=element("select");
+      filter.id="mcp-comparison-findings-filter";filterLabel.htmlFor=filter.id;
+      var statuses=[["all","All returned findings"],["newly_observed","Newly observed"],["repeated","Repeated observation"],["not_observed","Not observed (resolution not verified)"],["baseline_unknown","Baseline unknown"],["current_unknown","Current unknown"],["unknown","Unknown comparison"]];
+      for(const [value,label] of statuses){var choice=formatLine(filter,"option",tr=>tr(label));choice.value=value;}
+      filter.value="all";filterBar.appendChild(filter);box.appendChild(filterBar);
+      var shown=view.findings.length,countLabel=tr=>tr("Showing returned comparison findings (view only)")+": "+shown+" / "+view.findings.length+(shown===0?" · "+tr("No returned findings with this status."):"");
+      var filterCount=formatLine(box,"p",countLabel);filterCount.className="meta";filterCount.id="mcp-comparison-findings-filter-count";filterCount.setAttribute("role","status");filterCount.setAttribute("aria-live","polite");
+      formatLine(box,"p",tr=>tr("Filtering affects this view only, not report export.")).className="meta";
+      filter.addEventListener("change",function(){
+        if(filterBar.parentNode!==box||filter.parentNode!==filterBar||filterCount.parentNode!==box)return;
+        var selected=filter.value;
+        if(!statuses.some(entry=>entry[0]===selected)){selected="all";filter.value=selected;}
+        shown=0;
+        for(const row of findingRows){row.node.hidden=selected!=="all"&&row.status!==selected;if(!row.node.hidden)shown++;}
+        if(window.bridgeSetUiFormat)window.bridgeSetUiFormat(filterCount,countLabel);else filterCount.textContent=countLabel(x=>x);
+      });
+    }
+    for(const f of view.findings){var section=element("section");section.className="workflow";formatLine(section,"p",tr=>f.fingerprint+" · "+tr(f.status)+" · "+(f.before===null?tr("Not available"):f.before)+" → "+(f.after===null?tr("Not available"):f.after));var evidence=element("details");formatLine(evidence,"summary",tr=>tr("Evidence coordinates"));formatLine(evidence,"p",tr=>tr("Coordinates refer only to inspected excerpts, not full logs."));for(const [label,items,count] of [["Baseline run",f.baselineEvidence,f.before],["Current run",f.currentEvidence,f.after]]){formatLine(evidence,"h4",tr=>tr(label));formatLine(evidence,"p",tr=>evidenceCoverageText(items,count,tr));for(const e of items)formatLine(evidence,"p",tr=>e.run_id+" · "+e.job_id+" · "+tr("Step")+" "+e.step_num+" · "+e.stream+" · "+tr("Lines")+" "+e.line_start+"–"+e.line_end+(e.execution===undefined?"":" · execution "+e.execution));}section.appendChild(evidence);findingRows.push({node:section,status:f.status});box.appendChild(section);}
     formatLine(box,"h3",tr=>tr("Matched job observations"));
     if(!view.pairs.length)formatLine(box,"p",tr=>tr("No comparable job pairs were observed."));
     for(const x of view.pairs){var line=element("div");line.className="workflow";formatLine(line,"p",tr=>x.workflow+" / "+x.job+" · "+tr("Duration delta (ms)")+": "+(x.duration===null?tr("Not available"):x.duration)+" · "+tr("Failed observed test records delta")+": "+(x.failed===null?tr("Not available"):x.failed));formatLine(line,"p",tr=>tr("Failed / observed test records (not suite totals)")+": "+(x.observedTests?tr("Baseline run")+" "+x.observedTests.baselineFailed+" / "+x.observedTests.baselineTotal+" · "+tr("Current run")+" "+x.observedTests.currentFailed+" / "+x.observedTests.currentTotal+" · "+tr("Observed records delta")+": "+x.observedTests.deltaTotal:tr("Not available")));if(window.bridgeAppendDurationPair)window.bridgeAppendDurationPair(line,x.beforeDuration,x.afterDuration);box.appendChild(line);}
